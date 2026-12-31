@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.project-work-time
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.5` |
+| 版本 | `0.68.6` |
 | 插件 ID | `dev.turboism.plugin.project-work-time` |
 | 分类 | `workflow` |
 | 标签 | time, project, status-bar |
@@ -33,7 +33,7 @@ interface: swing
 - 在 Cubism 底部状态栏添加两项紧凑常驻指标：本次编辑器进程启动后的累计前台时长，以及当前活动项目的累计前台工作时长。
 - 直接复用所有插件共享的运行时工时追踪器，不额外启动第二个计时器。
 - 仅当 Cubism 进程处于桌面活动前台时计入当前项目标签页的时长，切换至其他应用时自动暂停。
-- 每秒刷新一次，停用插件时干净移除状态栏标签。
+- 订阅 `ProjectWorkTimeChangedEvent` 事件以事件驱动方式刷新状态栏指标，无需后台轮询，停用插件时干净移除状态栏标签。
 
 ## 要求与兼容性
 
@@ -91,7 +91,7 @@ interface: swing
 
 - **状态：** 预览版。
 - 前台检测为进程级：Cubism 所属对话框以及插件所属 Swing 窗口在激活时均视为前台。
-- 采样周期为每秒一次，切换时各项目累计时长最多可能存在约 1 秒的归属偏移。
+- 计时精度以运行时工时追踪器上报的事件为准，切换项目时各项目累计时长可能存在轻微边界归属偏移。
 - 项目依据显示名与报告的项目目录进行识别；两个同名且无区分目录的打开项目会共享同一累计值。
 - 运行时追踪器将单次采样增量上限限制为 3 个周期，因此系统休眠或进程卡顿不会虚增数小时工时。
 - 若状态栏或工时服务不可用，插件仅记录警告且不显示标签，不会阻塞宿主启动。
@@ -106,6 +106,10 @@ interface: swing
 | 累计时间略低于预期 | 首次采样用于建立基线，第一秒的前台时间不会被回溯计入。 |
 
 ## 更新日志
+
+### 0.68.6
+
+- 同步多语言 README，明确基于 `ProjectWorkTimeChangedEvent` 的事件驱动状态栏更新与运行时追踪器事件精度说明。
 
 ### 0.68.5
 

@@ -939,6 +939,89 @@ class NativeEditIngressTest {
             assertTrue(recovered.degradationCode().isEmpty());
             assertTrue(recovered.changes().get(0).after().orElseThrow().contains("ORIGINAL_SHAPE_POSITIONS"));
         }
+
+        // Clearing an original shape (present -> null) at tip persists FULL REMOVE and allows settled snapshot reuse
+        final MutableDeformerWithExt clearedDeformer =
+                new MutableDeformerWithExt("warp-orig-clear", "ClearedWarp", null);
+        final MutableOriginalShapeEntry clearOrig =
+                new MutableOriginalShapeEntry("Clear original shape", clearedDeformer, beforeShape);
+        manager.commit(clearOrig);
+        assertTrue(ingress.drain() >= 1);
+
+        final var clearObserved =
+                EditorHistoryMetadataRegistry.observed(clearOrig).orElseThrow();
+        assertEquals(dev.turboism.sdk.cubism.history.HistoryAction.DetailLevel.FULL, clearObserved.detailLevel());
+        assertTrue(clearObserved.degradationCode().isEmpty());
+        assertEquals(
+                dev.turboism.sdk.cubism.history.HistoryChange.Operation.REMOVE,
+                clearObserved.changes().get(0).operation());
+        assertFalse(EditorHistorySnapshotSupport.containsPendingPostState(clearObserved));
+        final var settledClearSnapshot = new dev.turboism.sdk.cubism.history.HistorySnapshot(
+                dev.turboism.sdk.cubism.history.HistorySnapshot.Availability.AVAILABLE,
+                1L,
+                1L,
+                1,
+                List.of(new dev.turboism.sdk.cubism.history.HistoryEntry(
+                        0,
+                        "Clear original shape",
+                        true,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        clearObserved)),
+                true,
+                false);
+        assertTrue(EditorHistorySnapshotSupport.canReuseSettledEntry(
+                settledClearSnapshot, List.of(new java.lang.ref.WeakReference<>(clearOrig)), 1, 0, clearOrig));
+
+        // After host undo(), canRedo == true with backUp_forRedo == null still decodes FULL REMOVE off-tip
+        clearOrig.canRedo = true;
+        try (var registry = new dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry()) {
+            final var undoneClear = registry.decode(resolver, clearOrig, "Clear original shape", false)
+                    .detail()
+                    .orElseThrow();
+            assertEquals(dev.turboism.sdk.cubism.history.HistoryAction.DetailLevel.FULL, undoneClear.detailLevel());
+            assertTrue(undoneClear.degradationCode().isEmpty());
+            assertEquals(
+                    dev.turboism.sdk.cubism.history.HistoryChange.Operation.REMOVE,
+                    undoneClear.changes().get(0).operation());
+            assertFalse(EditorHistorySnapshotSupport.containsPendingPostState(undoneClear));
+        }
+
+        // No-original-shape keyform-grid GroupUndo (null -> null child) stays FULL, persists, and is reusable
+        final MutableDeformerWithExt noShapeDeformer =
+                new MutableDeformerWithExt("warp-orig-none", "NoShapeWarp", null);
+        final MutableOriginalShapeEntry noChangeOrig =
+                new MutableOriginalShapeEntry("Original shape no change", noShapeDeformer, null);
+        final MutableAutoFaceEntry companionEdit =
+                new MutableAutoFaceEntry("Auto face companion", 10, new MutableAutoFaceObj(slider));
+        final GroupBasicDataEntry noShapeGroup =
+                new GroupBasicDataEntry("Keyform grid edit", List.of(companionEdit, noChangeOrig));
+        manager.commit(noShapeGroup);
+        assertTrue(ingress.drain() >= 1);
+
+        final var groupObserved =
+                EditorHistoryMetadataRegistry.observed(noShapeGroup).orElseThrow();
+        assertEquals(dev.turboism.sdk.cubism.history.HistoryAction.DetailLevel.FULL, groupObserved.detailLevel());
+        assertTrue(groupObserved.degradationCode().isEmpty());
+        assertFalse(EditorHistorySnapshotSupport.containsPendingPostState(groupObserved));
+        final var settledGroupSnapshot = new dev.turboism.sdk.cubism.history.HistorySnapshot(
+                dev.turboism.sdk.cubism.history.HistorySnapshot.Availability.AVAILABLE,
+                1L,
+                2L,
+                1,
+                List.of(new dev.turboism.sdk.cubism.history.HistoryEntry(
+                        0,
+                        "Keyform grid edit",
+                        true,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        groupObserved)),
+                true,
+                false);
+        assertTrue(EditorHistorySnapshotSupport.canReuseSettledEntry(
+                settledGroupSnapshot, List.of(new java.lang.ref.WeakReference<>(noShapeGroup)), 1, 0, noShapeGroup));
     }
 
     @Test
@@ -1324,6 +1407,16 @@ class NativeEditIngressTest {
                 MutableOriginalShapeExtension.class,
                 "getOriginalShape",
                 "()L" + internal(OriginalShapeSnapshot.class) + ";"));
+        all.add(method(
+                "cubism.editor-history.semantic.undoable.can-redo", MutableOriginalShapeEntry.class, "canRedo", "()Z"));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.group.class", internal(GroupBasicDataEntry.class)));
+        all.add(method(
+                "cubism.editor-history.semantic.group.edits",
+                GroupBasicDataEntry.class,
+                "getEdits",
+                "()Ljava/util/List;"));
+        all.add(method("cubism.editor-history.semantic.group.count", GroupBasicDataEntry.class, "getCount", "()I"));
         all.add(StaticSelector.classSelector(
                 "cubism.editor-model.warp-source.class", internal(MutableDeformerWithExt.class)));
         all.add(method(
@@ -1530,6 +1623,7 @@ class NativeEditIngressTest {
 
     public static final class MutableOriginalShapeEntry extends NativeUndoIngressObserverTest.Entry {
         private final MutableDeformerWithExt deformer;
+        boolean canRedo;
 
         @SuppressWarnings("unused")
         private final OriginalShapeSnapshot backUp_forUndo;
@@ -1546,6 +1640,10 @@ class NativeEditIngressTest {
 
         public MutableDeformerWithExt getTargetDeformerSource() {
             return deformer;
+        }
+
+        public boolean canRedo() {
+            return canRedo;
         }
     }
 

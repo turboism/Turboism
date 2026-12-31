@@ -195,6 +195,83 @@ class RuntimeMeshCanvasSessionTest {
         assertThrows(CubismPermissionException.class, () -> RuntimeMeshCanvasSession.requireOwner(true, readOnly));
     }
 
+    @Test
+    void observeAnchorMovedRunsSynchronouslyOnEdtAttributesFailuresToOwnerAndMigratesBroker() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final List<dev.turboism.core.event.RuntimeEventBroker.SubscriberFailure> failures =
+                new java.util.concurrent.CopyOnWriteArrayList<>();
+        final dev.turboism.core.event.RuntimeEventBroker broker =
+                new dev.turboism.core.event.RuntimeEventBroker(scheduler, 64, ignored -> {}, failures::add);
+        final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("mesh-plugin-a");
+        owner.activate();
+
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final RecordingHost host = new RecordingHost();
+                // Start without broker to verify attachEventBroker preserves exact owner key and operationId.
+                final RuntimeMeshCanvasSession session = new RuntimeMeshCanvasSession(host, null, owner.key());
+                try {
+                    session.install();
+                    final List<Point2> observed = new ArrayList<>();
+                    final java.util.concurrent.atomic.AtomicBoolean ranOnEdt =
+                            new java.util.concurrent.atomic.AtomicBoolean();
+                    session.observeAnchorMoved(anchor -> {
+                        assertTrue(SwingUtilities.isEventDispatchThread());
+                        throw new RuntimeException("anchor listener failure");
+                    });
+                    session.observeAnchorMoved(anchor -> {
+                        ranOnEdt.set(SwingUtilities.isEventDispatchThread());
+                        observed.add(anchor);
+                    });
+
+                    session.attachEventBroker(broker);
+
+                    final MeshCanvasOverlayPanel overlay = overlay(session);
+                    overlay.dispatchEvent(new MouseEvent(
+                            overlay,
+                            MouseEvent.MOUSE_PRESSED,
+                            1L,
+                            InputEvent.BUTTON1_DOWN_MASK,
+                            10,
+                            20,
+                            1,
+                            false,
+                            MouseEvent.BUTTON1));
+
+                    // Synchronous EDT delivery: observed is populated immediately before dispatchEvent returns.
+                    assertTrue(ranOnEdt.get(), "observeAnchorMoved must run synchronously on the Swing EDT");
+                    assertEquals(List.of(new Point2(100.0f, 200.0f)), observed);
+                    assertEquals(1, failures.size());
+                    assertEquals(owner.key(), failures.get(0).owner());
+                    assertEquals(
+                            RuntimeMeshCanvasSession.ANCHOR_MOVED_OPERATION_ID,
+                            failures.get(0).operationId());
+
+                    // Retiring the plugin generation stops further anchor notifications.
+                    owner.beginClosing();
+                    overlay.dispatchEvent(new MouseEvent(
+                            overlay,
+                            MouseEvent.MOUSE_PRESSED,
+                            2L,
+                            InputEvent.BUTTON1_DOWN_MASK,
+                            30,
+                            40,
+                            1,
+                            false,
+                            MouseEvent.BUTTON1));
+                    assertEquals(
+                            List.of(new Point2(100.0f, 200.0f)),
+                            observed,
+                            "retired owner must not receive further anchor-moved events");
+                } finally {
+                    close(session);
+                }
+            });
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     private static MeshCanvasOverlayPanel overlay(final RuntimeMeshCanvasSession session) {
         return (MeshCanvasOverlayPanel) session.overlayForTests();
     }

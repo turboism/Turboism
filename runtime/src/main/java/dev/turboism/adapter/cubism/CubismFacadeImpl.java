@@ -19,6 +19,7 @@ import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
+import dev.turboism.sdk.cubism.SelectionSnapshot;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushService;
 import dev.turboism.sdk.cubism.deformpath.DeformPathService;
 import dev.turboism.sdk.cubism.edit.EditSessionService;
@@ -107,48 +108,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
 
     @Override
     public dev.turboism.sdk.cubism.model.RotationChainPoseService rotationChainPose() {
-        requireActiveScope();
-        final dev.turboism.sdk.cubism.model.RotationChainPoseService unavailable =
-                dev.turboism.sdk.cubism.model.RotationChainPoseService.unavailable();
-        return new dev.turboism.sdk.cubism.model.RotationChainPoseService() {
-            @Override
-            public ChainValidationResult validateChain(
-                    final List<dev.turboism.sdk.cubism.id.DeformerId> chainDeformerIds) {
-                requireModelRead("cubism.rotationChainPose.validateChain");
-                if (!source.isHostPresent() || !hasActiveModel()) return unavailable.validateChain(chainDeformerIds);
-                return dev.turboism.sdk.cubism.model.RotationChainPoseService.forModel(
-                                model().active(), authoringTransactions())
-                        .validateChain(chainDeformerIds);
-            }
-
-            @Override
-            public PoseSolveResult solveFk(final FkPoseRequest request) {
-                Objects.requireNonNull(request, "request");
-                if (request.executionMode() == ExecutionMode.DRY_RUN) {
-                    requireModelRead("cubism.rotationChainPose.solveFk.dryRun");
-                } else {
-                    requireModelWrite("cubism.rotationChainPose.solveFk.commit");
-                }
-                if (!source.isHostPresent() || !hasActiveModel()) return unavailable.solveFk(request);
-                return dev.turboism.sdk.cubism.model.RotationChainPoseService.forModel(
-                                model().active(), authoringTransactions())
-                        .solveFk(request);
-            }
-
-            @Override
-            public PoseSolveResult solveIk(final IkPoseRequest request) {
-                Objects.requireNonNull(request, "request");
-                if (request.executionMode() == ExecutionMode.DRY_RUN) {
-                    requireModelRead("cubism.rotationChainPose.solveIk.dryRun");
-                } else {
-                    requireModelWrite("cubism.rotationChainPose.solveIk.commit");
-                }
-                if (!source.isHostPresent() || !hasActiveModel()) return unavailable.solveIk(request);
-                return dev.turboism.sdk.cubism.model.RotationChainPoseService.forModel(
-                                model().active(), authoringTransactions())
-                        .solveIk(request);
-            }
-        };
+        return CubismFacadeAdapters.rotationChainPose(this);
     }
 
     @Override
@@ -241,6 +201,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     /** Plugin scope auto-tied to atlas registrations; null outside the production composition. */
     final dev.turboism.sdk.plugin.DisposableScope pluginScope;
 
+    final dev.turboism.core.event.PluginEventOwnerKey pluginEventOwner;
     final BooleanSupplier pluginSealed;
     final CubismEditorBridgePort editorBridgeServices;
 
@@ -282,6 +243,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
         this.psdExportService = builder.psdExportService;
         this.psdReplaceService = builder.psdReplaceService;
         this.pluginScope = builder.pluginScope;
+        this.pluginEventOwner = builder.pluginEventOwner;
         this.pluginSealed = builder.pluginSealed;
         this.editorBridgeServices = builder.editorBridgeServices;
         this.rawModelAccess = builder.modelAccess;
@@ -322,6 +284,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
         this.psdExportService = parent.psdExportService;
         this.psdReplaceService = parent.psdReplaceService;
         this.pluginScope = parent.pluginScope;
+        this.pluginEventOwner = parent.pluginEventOwner;
         this.pluginSealed = parent.pluginSealed;
         this.editorBridgeServices = parent.editorBridgeServices;
         this.rawModelAccess = parent.rawModelAccess;
@@ -393,6 +356,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
         private RuntimePsdExportService psdExportService;
         private RuntimePsdReplaceService psdReplaceService;
         private dev.turboism.sdk.plugin.DisposableScope pluginScope;
+        private dev.turboism.core.event.PluginEventOwnerKey pluginEventOwner;
         private BooleanSupplier pluginSealed = () -> false;
         private CubismEditorBridgePort editorBridgeServices = CubismEditorBridgePort.unavailable();
 
@@ -606,6 +570,17 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
         }
 
         /**
+         * Sets the plugin event owner key used for broker-isolated listener subscriptions.
+         *
+         * @param pluginEventOwner plugin event owner key, or {@code null}
+         * @return this builder
+         */
+        public Builder pluginEventOwner(final dev.turboism.core.event.PluginEventOwnerKey pluginEventOwner) {
+            this.pluginEventOwner = pluginEventOwner;
+            return this;
+        }
+
+        /**
          * Sets the plugin sealed state supplier.
          *
          * @param pluginSealed plugin sealed supplier
@@ -764,6 +739,31 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
      */
     public SnapshotWithVersion runtimeWithVersion() {
         return workspaceAndAtlasDelegate.runtimeWithVersion();
+    }
+
+    /**
+     * Reads the current selection snapshot without observing project or document state.
+     *
+     * @return the current selection snapshot; never null
+     * @throws IllegalStateException     if the owning plugin has been disabled, making this facade
+     *                                   reference stale
+     * @throws CubismPermissionException if the owning plugin lacks model-read permission
+     */
+    public SelectionSnapshot selectionSnapshot() {
+        return workspaceAndAtlasDelegate.selectionSnapshot();
+    }
+
+    /**
+     * Reads the active model snapshot via single-document observation without traversing the
+     * full project tree.
+     *
+     * @return the active model snapshot, or empty when no MODEL document is active
+     * @throws IllegalStateException     if the owning plugin has been disabled, making this facade
+     *                                   reference stale
+     * @throws CubismPermissionException if the owning plugin lacks model-read permission
+     */
+    public Optional<ModelSnapshot> activeModelSlice() {
+        return workspaceAndAtlasDelegate.activeModelSlice();
     }
 
     /**

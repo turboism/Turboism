@@ -15,12 +15,14 @@ import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import javax.swing.undo.AbstractUndoableEdit;
 import javax.swing.undo.UndoableEdit;
 import org.junit.jupiter.api.AfterAll;
@@ -723,6 +725,477 @@ final class SwingUndoLazyPostStateCacheTest {
                 List.of(HistoryChange.set(0, "layerState", before, after)),
                 Optional.empty(),
                 Optional.empty());
+    }
+
+    @Test
+    void movieEditorLazyDecodersMergeComplementaryPartialToFull() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion(VERSION, loader).orElseThrow();
+        final SwingUndoDecoderRegistry registry = new SwingUndoDecoderRegistry();
+
+        // 1) decodeEffectSettings: SNAPSHOT_PROJECTION (before-only) + post-undo (after-only) -> FULL
+        final StaticSelector effectClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-cap-c.class");
+        final StaticSelector effectTrackSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-cap-c.track");
+        final StaticSelector effectBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-cap-c.before");
+        final StaticSelector effectAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-cap-c.after");
+        final StaticSelector scaleXFieldSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.movie-effect-visual-state.scale-x");
+        final StaticSelector fMinSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-min");
+        final StaticSelector fMaxSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-max");
+        final StaticSelector fKeyFramesSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.key-frames");
+
+        final Class<?> mvAttrFType = defineBeanWithDoubleMethods(
+                loader,
+                fMinSel.ownerInternalName(),
+                List.of(fMinSel.memberName(), fMaxSel.memberName()),
+                fKeyFramesSel.memberName());
+        defineBeanWithFields(
+                loader,
+                effectTrackSel
+                        .descriptor()
+                        .substring(1, effectTrackSel.descriptor().length() - 1),
+                List.of());
+        final Class<?> visualStateType =
+                defineBeanWithFields(loader, scaleXFieldSel.ownerInternalName(), List.of(scaleXFieldSel));
+        final Class<?> effectEditClass = defineUndoEditWithFields(
+                loader,
+                effectClassSel.ownerInternalName(),
+                "Effect Settings",
+                List.of(effectTrackSel, effectBeforeSel, effectAfterSel));
+
+        final Object beforeScale = mvAttrFType.getDeclaredConstructor().newInstance();
+        setField(beforeScale, fMinSel.memberName() + "_val", 1.0);
+        setField(beforeScale, fMaxSel.memberName() + "_val", 1.0);
+        final Object beforeVisual = visualStateType.getDeclaredConstructor().newInstance();
+        setField(beforeVisual, scaleXFieldSel.memberName(), beforeScale);
+
+        final Object afterScale = mvAttrFType.getDeclaredConstructor().newInstance();
+        setField(afterScale, fMinSel.memberName() + "_val", 2.5);
+        setField(afterScale, fMaxSel.memberName() + "_val", 2.5);
+        final Object afterVisual = visualStateType.getDeclaredConstructor().newInstance();
+        setField(afterVisual, scaleXFieldSel.memberName(), afterScale);
+
+        final Object effectEdit = effectEditClass.getDeclaredConstructor().newInstance();
+        setField(effectEdit, effectBeforeSel.memberName(), beforeVisual);
+        final SwingUndoDecoderRegistry.SwingDecodeResult effectBeforeOnly =
+                registry.decode(resolver, effectEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, effectBeforeOnly.detail().detailLevel());
+        assertTrue(effectBeforeOnly.lazyPostStatePending());
+        EditorHistoryMetadataRegistry.registerObservedSwing(effectEdit, effectBeforeOnly);
+
+        setField(effectEdit, effectBeforeSel.memberName(), null);
+        setField(effectEdit, effectAfterSel.memberName(), afterVisual);
+        final SwingUndoDecoderRegistry.SwingDecodeResult effectAfterOnly =
+                registry.decode(resolver, effectEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, effectAfterOnly.detail().detailLevel());
+        assertTrue(effectAfterOnly.lazyPostStatePending());
+        EditorHistoryMetadataRegistry.registerObservedSwing(effectEdit, effectAfterOnly);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult mergedEffect =
+                EditorHistoryMetadataRegistry.observedSwing(effectEdit).orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, mergedEffect.detail().detailLevel());
+        assertFalse(mergedEffect.lazyPostStatePending());
+        assertEquals(
+                Optional.of("effectSettings"),
+                mergedEffect.detail().changes().get(0).property());
+        final String unknown = HistoryVocabulary.encodeValueToken("UNKNOWN");
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "MOVIE_EFFECT_VISUAL_SUMMARY", unknown, "1.0", unknown, unknown, unknown, unknown)),
+                mergedEffect.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "MOVIE_EFFECT_VISUAL_SUMMARY", unknown, "2.5", unknown, unknown, unknown, unknown)),
+                mergedEffect.detail().changes().get(0).after());
+
+        // 2) decodeTextTrack: SNAPSHOT_PROJECTION (before-only) + post-undo (after-only) -> FULL
+        final StaticSelector textClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-v-a.class");
+        final StaticSelector textTrackSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-v-a.track");
+        final StaticSelector textBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-v-a.before");
+        final StaticSelector textAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-v-a.after");
+        final StaticSelector tlTextSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.text-layer.text");
+        final StaticSelector tlFontSizeSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.text-layer.font-size");
+        final StaticSelector tlStrokeWidthSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.text-layer.stroke-width");
+        final StaticSelector tlAlignSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.text-layer.text-align");
+        final StaticSelector tlVerticalSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.text-layer.vertical-line");
+
+        defineBeanWithFields(
+                loader,
+                textTrackSel.descriptor().substring(1, textTrackSel.descriptor().length() - 1),
+                List.of());
+        final Class<?> textLayerType = defineBeanWithMethods(
+                loader,
+                tlTextSel.ownerInternalName(),
+                Map.of(
+                        tlTextSel.memberName(), tlTextSel.descriptor(),
+                        tlFontSizeSel.memberName(), tlFontSizeSel.descriptor(),
+                        tlStrokeWidthSel.memberName(), tlStrokeWidthSel.descriptor(),
+                        tlAlignSel.memberName(), tlAlignSel.descriptor(),
+                        tlVerticalSel.memberName(), tlVerticalSel.descriptor()));
+        final Class<?> textEditClass = defineUndoEditWithFields(
+                loader,
+                textClassSel.ownerInternalName(),
+                "Text Track",
+                List.of(textTrackSel, textBeforeSel, textAfterSel));
+
+        final Object beforeText = textLayerType.getDeclaredConstructor().newInstance();
+        setField(beforeText, tlTextSel.memberName() + "_val", "Before");
+        setField(beforeText, tlFontSizeSel.memberName() + "_val", 20.0f);
+        setField(beforeText, tlStrokeWidthSel.memberName() + "_val", 0.0f);
+        setField(beforeText, tlAlignSel.memberName() + "_val", 0);
+        setField(beforeText, tlVerticalSel.memberName() + "_val", false);
+
+        final Object afterText = textLayerType.getDeclaredConstructor().newInstance();
+        setField(afterText, tlTextSel.memberName() + "_val", "After");
+        setField(afterText, tlFontSizeSel.memberName() + "_val", 28.0f);
+        setField(afterText, tlStrokeWidthSel.memberName() + "_val", 1.0f);
+        setField(afterText, tlAlignSel.memberName() + "_val", 1);
+        setField(afterText, tlVerticalSel.memberName() + "_val", true);
+
+        final Object textEdit = textEditClass.getDeclaredConstructor().newInstance();
+        setField(textEdit, textBeforeSel.memberName(), beforeText);
+        final SwingUndoDecoderRegistry.SwingDecodeResult textBeforeOnly =
+                registry.decode(resolver, textEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, textBeforeOnly.detail().detailLevel());
+        assertTrue(textBeforeOnly.lazyPostStatePending());
+        EditorHistoryMetadataRegistry.registerObservedSwing(textEdit, textBeforeOnly);
+
+        setField(textEdit, textBeforeSel.memberName(), null);
+        setField(textEdit, textAfterSel.memberName(), afterText);
+        final SwingUndoDecoderRegistry.SwingDecodeResult textAfterOnly =
+                registry.decode(resolver, textEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, textAfterOnly.detail().detailLevel());
+        assertTrue(textAfterOnly.lazyPostStatePending());
+        EditorHistoryMetadataRegistry.registerObservedSwing(textEdit, textAfterOnly);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult mergedText =
+                EditorHistoryMetadataRegistry.observedSwing(textEdit).orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, mergedText.detail().detailLevel());
+        assertFalse(mergedText.lazyPostStatePending());
+        assertEquals(
+                Optional.of("textLayer"), mergedText.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "TEXT_LAYER_SUMMARY",
+                        "Before",
+                        "20.0",
+                        "0.0",
+                        "0",
+                        HistoryVocabulary.encodeBoolean(false),
+                        unknown,
+                        unknown)),
+                mergedText.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "TEXT_LAYER_SUMMARY",
+                        "After",
+                        "28.0",
+                        "1.0",
+                        "1",
+                        HistoryVocabulary.encodeBoolean(true),
+                        unknown,
+                        unknown)),
+                mergedText.detail().changes().get(0).after());
+    }
+
+    @Test
+    void undoneLazyPostStateEditDecodesOnceAndSuppressesNoOpMetadataEpochIncrement() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion(VERSION, loader).orElseThrow();
+        final SwingUndoDecoderRegistry registry = new SwingUndoDecoderRegistry();
+
+        final StaticSelector colorClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.class");
+        final StaticSelector colorAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-0.after");
+        final StaticSelector colorBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-1.before");
+        final StaticSelector colorTargetSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-2.target");
+        final StaticSelector idValueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.id.value");
+        final StaticSelector redSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.red");
+        final StaticSelector greenSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.green");
+        final StaticSelector blueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.blue");
+        final StaticSelector alphaSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.alpha");
+
+        defineBeanWithFields(loader, idValueSel.ownerInternalName(), List.of(idValueSel));
+        final Class<?> paramIdClass = defineSubclassBean(
+                loader,
+                colorTargetSel
+                        .descriptor()
+                        .substring(1, colorTargetSel.descriptor().length() - 1),
+                idValueSel.ownerInternalName());
+        final Object paramId = paramIdClass.getDeclaredConstructor().newInstance();
+        paramIdClass.getSuperclass().getField(idValueSel.memberName()).set(paramId, "ParamClearNull");
+
+        final Class<?> colorType = defineBeanWithMethods(
+                loader,
+                redSel.ownerInternalName(),
+                Map.of(
+                        redSel.memberName(), redSel.descriptor(),
+                        greenSel.memberName(), greenSel.descriptor(),
+                        blueSel.memberName(), blueSel.descriptor(),
+                        alphaSel.memberName(), alphaSel.descriptor()));
+        final Object beforeColor = colorType.getDeclaredConstructor().newInstance();
+        setField(beforeColor, redSel.memberName() + "_val", 0.75f);
+        setField(beforeColor, greenSel.memberName() + "_val", 0.5f);
+        setField(beforeColor, blueSel.memberName() + "_val", 0.25f);
+        setField(beforeColor, alphaSel.memberName() + "_val", 1.0f);
+
+        final Class<?> colorEditClass = defineUndoEditWithFields(
+                loader,
+                colorClassSel.ownerInternalName(),
+                "Clear Color Edit",
+                List.of(colorAfterSel, colorBeforeSel, colorTargetSel));
+
+        final Object edit = colorEditClass.getDeclaredConstructor().newInstance();
+        final UndoableEdit undoable = (UndoableEdit) edit;
+        setField(edit, colorTargetSel.memberName(), paramId);
+        setField(edit, colorBeforeSel.memberName(), beforeColor);
+        // after remains null even after undo(), simulating an edit that legitimately retains lazyPostStatePending=true
+
+        final AtomicLong decodeCount = new AtomicLong();
+        final SwingUndoDecoderRegistry.SwingDecodeResult first = EditorHistorySnapshotSupport.resolveSwingDecode(
+                resolver, registry, decodeCount, edit, EditorHistoryMetadataRegistry.metadata(edit), false);
+        assertEquals(1L, decodeCount.get());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, first.detail().detailLevel());
+        assertTrue(first.lazyPostStatePending());
+
+        // Subsequent projections before undo() must hit cache without re-decoding
+        for (int i = 0; i < 5; i++) {
+            EditorHistorySnapshotSupport.resolveSwingDecode(
+                    resolver, registry, decodeCount, edit, EditorHistoryMetadataRegistry.metadata(edit), false);
+        }
+        assertEquals(1L, decodeCount.get(), "pre-undo projections must reuse cached PARTIAL");
+
+        // Undo edit without populating after (remains null -> lazyPostStatePending stays true)
+        undoable.undo();
+        final long epochBeforeUndoRefresh = EditorHistoryMetadataRegistry.metadataEpoch();
+
+        // First projection after undo() triggers exactly one edge-triggered decode; unchanged result suppresses epoch
+        final SwingUndoDecoderRegistry.SwingDecodeResult afterUndoFirst =
+                EditorHistorySnapshotSupport.resolveSwingDecode(
+                        resolver, registry, decodeCount, edit, EditorHistoryMetadataRegistry.metadata(edit), false);
+        assertEquals(2L, decodeCount.get(), "first projection after undo() must decode once on capability edge");
+        assertTrue(afterUndoFirst.lazyPostStatePending());
+        assertEquals(
+                epochBeforeUndoRefresh,
+                EditorHistoryMetadataRegistry.metadataEpoch(),
+                "semantically unchanged cacheSwingDecode must not increment METADATA_EPOCH");
+
+        // Repeated projections while undone must not re-decode or increment METADATA_EPOCH
+        for (int i = 0; i < 10; i++) {
+            EditorHistorySnapshotSupport.resolveSwingDecode(
+                    resolver, registry, decodeCount, edit, EditorHistoryMetadataRegistry.metadata(edit), false);
+        }
+        assertEquals(2L, decodeCount.get(), "subsequent projections while undone must not re-decode");
+        assertEquals(
+                epochBeforeUndoRefresh,
+                EditorHistoryMetadataRegistry.metadataEpoch(),
+                "repeated projections while undone must not increment METADATA_EPOCH");
+
+        // Even after a global Swing undo transition bump, only one refresh occurs and unchanged write keeps epoch flat
+        EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+        final long epochAfterTransition = EditorHistoryMetadataRegistry.metadataEpoch();
+        EditorHistorySnapshotSupport.resolveSwingDecode(
+                resolver, registry, decodeCount, edit, EditorHistoryMetadataRegistry.metadata(edit), false);
+        assertEquals(3L, decodeCount.get(), "new SWING_UNDO_GENERATION triggers a single edge refresh");
+        assertEquals(
+                epochAfterTransition,
+                EditorHistoryMetadataRegistry.metadataEpoch(),
+                "unchanged re-decode after SWING_UNDO_GENERATION must not increment METADATA_EPOCH");
+        for (int i = 0; i < 5; i++) {
+            EditorHistorySnapshotSupport.resolveSwingDecode(
+                    resolver, registry, decodeCount, edit, EditorHistoryMetadataRegistry.metadata(edit), false);
+        }
+        assertEquals(3L, decodeCount.get(), "projections after generation watermark update must hit cache");
+    }
+
+    @Test
+    void multiChangeBeforeOnlyAndUninstrumentedUndoRedoTriggerSingleEdgeRefreshAndUpgradeToFull() {
+        final HistoryTarget targetA = new HistoryTarget("DESIGN_LAYER", Optional.of("L1"), Optional.empty());
+        final HistoryTarget targetB = new HistoryTarget("DESIGN_LAYER", Optional.of("L2"), Optional.empty());
+        final HistoryEntryDetail multiChangeAfterOnlyDetail = new HistoryEntryDetail(
+                "Multi-change edit",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(targetA, targetB),
+                List.of(
+                        new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("opacity"),
+                                Optional.empty(),
+                                Optional.of("0.8"),
+                                OBJECT_CONTEXT),
+                        new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(1),
+                                Optional.of("visible"),
+                                Optional.empty(),
+                                Optional.of("true"),
+                                OBJECT_CONTEXT)),
+                Optional.empty(),
+                Optional.of("history.swing.compound.partial"));
+        final SwingUndoDecoderRegistry.SwingDecodeResult multiChangePending =
+                new SwingUndoDecoderRegistry.SwingDecodeResult(
+                        "SWING.DESIGN_LAYER", true, "SWING.DESIGN_LAYER", multiChangeAfterOnlyDetail, true, true);
+        final SwingUndoDecoderRegistry.SwingDecodeResult multiChangeFull =
+                new SwingUndoDecoderRegistry.SwingDecodeResult(
+                        "SWING.DESIGN_LAYER",
+                        true,
+                        "SWING.DESIGN_LAYER",
+                        new HistoryEntryDetail(
+                                "Multi-change edit",
+                                HistoryAction.DetailLevel.FULL,
+                                HistoryOrigin.hostUnattributed(),
+                                List.of(targetA, targetB),
+                                List.of(
+                                        HistoryChange.set(0, "opacity", "0.5", "0.8"),
+                                        HistoryChange.set(1, "visible", "false", "true")),
+                                Optional.empty(),
+                                Optional.empty()),
+                        true,
+                        false);
+
+        // 1) Multi-change (changes.size() > 1) edit first observed while undone -> direct redo() without
+        // recordSwingUndoTransition() must invalidate via (canUndo, canRedo) edge detection and upgrade to FULL
+        final AbstractUndoableEdit undoneMultiEdit = new AbstractUndoableEdit();
+        undoneMultiEdit.undo();
+        EditorHistoryMetadataRegistry.cacheSwingDecode(undoneMultiEdit, multiChangePending);
+        assertTrue(
+                EditorHistorySnapshotSupport.swingObservedUsable(
+                        null, undoneMultiEdit, multiChangePending, false, false),
+                "multi-change pending edit must stay cached while undone");
+
+        undoneMultiEdit.redo();
+        assertFalse(
+                EditorHistorySnapshotSupport.swingObservedUsable(
+                        null, undoneMultiEdit, multiChangePending, false, false),
+                "direct redo() without recordSwingUndoTransition() must invalidate multi-change pending cache");
+
+        final long epochBeforeUpgrade = EditorHistoryMetadataRegistry.metadataEpoch();
+        EditorHistoryMetadataRegistry.cacheSwingDecode(undoneMultiEdit, multiChangeFull);
+        assertEquals(
+                epochBeforeUpgrade + 1L,
+                EditorHistoryMetadataRegistry.metadataEpoch(),
+                "PARTIAL -> FULL upgrade must increment METADATA_EPOCH");
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                EditorHistoryMetadataRegistry.observedSwing(undoneMultiEdit)
+                        .orElseThrow()
+                        .detail()
+                        .detailLevel());
+        assertTrue(
+                EditorHistorySnapshotSupport.swingObservedUsable(null, undoneMultiEdit, multiChangeFull, false, false));
+
+        // 2) Multi-change edit first observed before undo() -> direct undo() without recordSwingUndoTransition()
+        final AbstractUndoableEdit activeMultiEdit = new AbstractUndoableEdit();
+        EditorHistoryMetadataRegistry.cacheSwingDecode(activeMultiEdit, multiChangePending);
+        assertTrue(EditorHistorySnapshotSupport.swingObservedUsable(
+                null, activeMultiEdit, multiChangePending, false, false));
+        activeMultiEdit.undo();
+        assertFalse(
+                EditorHistorySnapshotSupport.swingObservedUsable(
+                        null, activeMultiEdit, multiChangePending, false, false),
+                "direct undo() without recordSwingUndoTransition() must invalidate multi-change pending cache");
+    }
+
+    @Test
+    void throwingHostCanUndoOrCanRedoFailsClosedAndKeepsCachedSwingDecode() {
+        final boolean[] shouldThrow = {false};
+        final AbstractUndoableEdit flakyEdit = new AbstractUndoableEdit() {
+            @Override
+            public boolean canUndo() {
+                if (shouldThrow[0]) {
+                    throw new IllegalStateException("host canUndo failed");
+                }
+                return super.canUndo();
+            }
+
+            @Override
+            public boolean canRedo() {
+                if (shouldThrow[0]) {
+                    throw new IllegalStateException("host canRedo failed");
+                }
+                return super.canRedo();
+            }
+        };
+        final SwingUndoDecoderRegistry.SwingDecodeResult partialPending =
+                new SwingUndoDecoderRegistry.SwingDecodeResult(
+                        "SWING.MOVIE_TRACK",
+                        true,
+                        "SWING.MOVIE_TRACK",
+                        partialDetail("history.swing.movie-track.bounds-partial"),
+                        true,
+                        true);
+
+        EditorHistoryMetadataRegistry.cacheSwingDecode(flakyEdit, partialPending);
+        shouldThrow[0] = true;
+
+        assertEquals(
+                EditorHistoryMetadataRegistry.SwingUndoCapabilities.UNKNOWN,
+                EditorHistoryMetadataRegistry.SwingUndoCapabilities.capture(flakyEdit));
+        assertTrue(
+                EditorHistorySnapshotSupport.swingObservedUsable(null, flakyEdit, partialPending, false, false),
+                "host canUndo()/canRedo() RuntimeException must fail closed and retain cached decode");
+    }
+
+    private static Class<?> defineBeanWithDoubleMethods(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final List<String> doubleGetters,
+            final String keyFramesGetter) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        for (final String methodName : doubleGetters) {
+            cw.visitField(Opcodes.ACC_PUBLIC, methodName + "_val", "D", null, null)
+                    .visitEnd();
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, "()D", null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, internalName, methodName + "_val", "D");
+            mv.visitInsn(Opcodes.DRETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        cw.visitField(Opcodes.ACC_PUBLIC, keyFramesGetter + "_val", "[I", null, null)
+                .visitEnd();
+        final MethodVisitor kf = cw.visitMethod(Opcodes.ACC_PUBLIC, keyFramesGetter, "()[I", null, null);
+        kf.visitCode();
+        kf.visitVarInsn(Opcodes.ALOAD, 0);
+        kf.visitFieldInsn(Opcodes.GETFIELD, internalName, keyFramesGetter + "_val", "[I");
+        kf.visitInsn(Opcodes.ARETURN);
+        kf.visitMaxs(0, 0);
+        kf.visitEnd();
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
     }
 
     private static HistoryEntryDetail partialDetail(final String degradationCode) {

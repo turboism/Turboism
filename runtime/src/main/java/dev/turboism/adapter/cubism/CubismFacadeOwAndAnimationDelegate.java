@@ -650,7 +650,11 @@ final class CubismFacadeOwAndAnimationDelegate {
             public CameraScaleSubscription onCameraScaleChanged(final CameraScaleListener listener) {
                 facade.requireModelRead(OW_PREVIEW_READ);
                 if (!facade.source.isHostPresent()) return unavailable.onCameraScaleChanged(listener);
-                final CameraScaleSubscription subscription = live.onCameraScaleChanged(listener);
+                final CameraScaleSubscription subscription =
+                        live instanceof dev.turboism.adapter.cubism.editor.ow.NativeOwPreviewBridge nativeBridge
+                                        && facade.pluginEventOwner != null
+                                ? nativeBridge.onCameraScaleChanged(facade.pluginEventOwner, listener)
+                                : live.onCameraScaleChanged(listener);
                 final dev.turboism.sdk.plugin.DisposableScope scope = facade.pluginScope;
                 if (scope == null || subscription == null) {
                     return subscription;

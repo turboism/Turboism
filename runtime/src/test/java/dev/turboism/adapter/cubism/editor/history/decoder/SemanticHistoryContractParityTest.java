@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
+import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataFieldCatalog;
+import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataFieldSpec;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.cubism.event.CubismOperation;
@@ -48,6 +50,7 @@ class SemanticHistoryContractParityTest {
             "controlPointColors",
             "controlPointCorners",
             "meshTopology",
+            "uvs",
             "formAnimation");
 
     private static final Set<String> EXPECTED_UNMAPPED_OPERATION_PAIRS = Set.of();
@@ -1760,12 +1763,39 @@ class SemanticHistoryContractParityTest {
                 HistoryChange.Operation.SET,
                 CubismOperation.UPDATE_DEFORMER_PROPERTIES);
         assertMapped(
+                "WARP_DEFORMER",
+                "originalShape",
+                HistoryChange.Operation.ADD,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "WARP_DEFORMER",
+                "originalShape",
+                HistoryChange.Operation.REMOVE,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
                 "ROTATION_DEFORMER",
                 "originalShape",
                 HistoryChange.Operation.SET,
                 CubismOperation.UPDATE_DEFORMER_PROPERTIES);
         assertMapped(
+                "ROTATION_DEFORMER",
+                "originalShape",
+                HistoryChange.Operation.ADD,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "ROTATION_DEFORMER",
+                "originalShape",
+                HistoryChange.Operation.REMOVE,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
                 "DEFORMER", "originalShape", HistoryChange.Operation.SET, CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "DEFORMER", "originalShape", HistoryChange.Operation.ADD, CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "DEFORMER",
+                "originalShape",
+                HistoryChange.Operation.REMOVE,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
         assertMapped(
                 "AUTO_FACE_DEFORMER",
                 "sliderValue",
@@ -1803,6 +1833,15 @@ class SemanticHistoryContractParityTest {
         assertMapped(
                 "PART", "enableDrawOrderGroup", HistoryChange.Operation.SET, CubismOperation.UPDATE_PART_COMPOSITING);
 
+        // Native decoder channels registered to prevent EXECUTE_EDITOR_COMMAND fallback
+        assertMapped("ART_MESH", "selection", HistoryChange.Operation.SET, CubismOperation.CHANGE_SELECTION);
+        assertMapped("ART_MESH", "vertexSelection", HistoryChange.Operation.SET, CubismOperation.CHANGE_SELECTION);
+        assertMapped("ART_MESH", "uvs", HistoryChange.Operation.SET, CubismOperation.REPLACE_DRAWABLE_GEOMETRY);
+        assertMapped(
+                "TRACK", "formEditEffect", HistoryChange.Operation.SET, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE);
+        assertMapped(
+                "PARAMETER", "paramType", HistoryChange.Operation.SET, CubismOperation.UPDATE_PARAMETER_DEFINITION);
+
         final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
         final Set<HistoryChange.Operation> expectedSetAddRemove =
                 Set.of(HistoryChange.Operation.SET, HistoryChange.Operation.ADD, HistoryChange.Operation.REMOVE);
@@ -1828,6 +1867,10 @@ class SemanticHistoryContractParityTest {
                 Set.copyOf(vocabulary.target("MORPH_TEXTURE").orElseThrow().operations()),
                 "MORPH_TEXTURE operations must match SwingMorphEditorUndoDecoder output");
         assertEquals(
+                expectedSetAddRemove,
+                Set.copyOf(vocabulary.property("originalShape").orElseThrow().operations()),
+                "originalShape operations must match DeformerToolUndoDecoder output");
+        assertEquals(
                 Set.of(HistoryChange.Operation.ADD, HistoryChange.Operation.REMOVE),
                 Set.copyOf(vocabulary.property("textureIndex").orElseThrow().operations()),
                 "textureIndex operations must match SwingMorphEditorUndoDecoder output");
@@ -1847,6 +1890,369 @@ class SemanticHistoryContractParityTest {
                     vocabulary.property(rule.property()).isPresent(),
                     "Closure rule property missing from HistoryVocabulary: " + rule.id() + " -> " + rule.property());
             assertMapped(rule.targetType(), rule.property(), HistoryChange.Operation.SET, rule.operation());
+        }
+    }
+
+    @Test
+    void everyNativeDecoderEmittedPropertyChannelIsRegisteredInSemanticAndOperationCatalogs() throws IOException {
+        final NativeHistoryOperationCatalog operationCatalog = NativeHistoryOperationCatalog.instance();
+        assertTrue(operationCatalog.isLoaded(), "Declarative editor-history-operations.json catalog must load cleanly");
+
+        final List<String> violations = new ArrayList<>();
+
+        // 1. Audit all declarative BasicDataFieldCatalog field lists against their target types.
+        final Map<String, List<BasicDataFieldSpec>> basicDataTargetFields = new LinkedHashMap<>();
+        basicDataTargetFields.put("ART_MESH", BasicDataFieldCatalog.ART_MESH_FIELDS);
+        basicDataTargetFields.put("ART_PATH", BasicDataFieldCatalog.ART_PATH_FIELDS);
+        basicDataTargetFields.put("WARP_DEFORMER", BasicDataFieldCatalog.WARP_FIELDS);
+        basicDataTargetFields.put("ROTATION_DEFORMER", BasicDataFieldCatalog.ROTATION_FIELDS);
+        basicDataTargetFields.put("PART", BasicDataFieldCatalog.PART_FIELDS);
+        basicDataTargetFields.put("GLUE", BasicDataFieldCatalog.GLUE_FIELDS);
+        basicDataTargetFields.put("ALIAS", BasicDataFieldCatalog.ALIAS_FIELDS);
+        basicDataTargetFields.put("ART_PATH_BRUSH", BasicDataFieldCatalog.ART_PATH_BRUSH_FIELDS);
+        basicDataTargetFields.put("SCENE", BasicDataFieldCatalog.SCENE_BASIC_FIELDS);
+        basicDataTargetFields.put("TRACK", BasicDataFieldCatalog.TRACK_BASIC_FIELDS);
+        for (final Map.Entry<String, List<BasicDataFieldSpec>> entry : basicDataTargetFields.entrySet()) {
+            for (final BasicDataFieldSpec spec : entry.getValue()) {
+                verifyRegisteredChannel(
+                        "basicdata/BasicDataFieldCatalog.java",
+                        entry.getKey(),
+                        HistoryChange.Operation.SET,
+                        spec.property(),
+                        operationCatalog,
+                        violations);
+            }
+        }
+        for (final BasicDataFieldSpec spec : BasicDataFieldCatalog.SCENE_SELECTION_FIELDS) {
+            verifyRegisteredChannel(
+                    "basicdata/BasicDataFieldCatalog.java",
+                    "SCENE",
+                    HistoryChange.Operation.SET,
+                    spec.property(),
+                    operationCatalog,
+                    violations);
+        }
+
+        // 2. Audit explicit (file, targetType, operation, property) channels emitted by non-Swing decoders.
+        final Map<String, List<DecodedPropertyChannel>> auditedDecoderChannels = auditedNativeDecoderChannels();
+        for (final Map.Entry<String, List<DecodedPropertyChannel>> entry : auditedDecoderChannels.entrySet()) {
+            for (final DecodedPropertyChannel channel : entry.getValue()) {
+                verifyRegisteredChannel(
+                        entry.getKey(),
+                        channel.targetType(),
+                        channel.operation(),
+                        channel.property(),
+                        operationCatalog,
+                        violations);
+            }
+        }
+
+        // 3. Statically scan all non-Swing decoder sources to ensure no emitted property bypasses audit or catalog.
+        final Path decoderRoot = Path.of("src/main/java/dev/turboism/adapter/cubism/editor/history/decoder");
+        assertTrue(Files.isDirectory(decoderRoot), "Missing decoder source root: " + decoderRoot.toAbsolutePath());
+        final Set<String> catalogProperties = SemanticHistoryOperationCatalog.properties();
+        final Set<String> basicDataCatalogProperties = new LinkedHashSet<>();
+        for (final List<BasicDataFieldSpec> specs : basicDataTargetFields.values()) {
+            for (final BasicDataFieldSpec spec : specs) {
+                basicDataCatalogProperties.add(spec.property());
+            }
+        }
+        for (final BasicDataFieldSpec spec : BasicDataFieldCatalog.SCENE_SELECTION_FIELDS) {
+            basicDataCatalogProperties.add(spec.property());
+        }
+
+        int scannedFiles = 0;
+        try (Stream<Path> stream = Files.walk(decoderRoot)) {
+            final List<Path> javaFiles = stream.filter(path -> path.toString().endsWith(".java"))
+                    .sorted()
+                    .toList();
+            for (final Path file : javaFiles) {
+                final String fileName = file.getFileName().toString();
+                if (fileName.startsWith("Swing")
+                        || fileName.equals("SemanticHistoryOperationCatalog.java")
+                        || fileName.equals("PropertyUndoDecoder.java")
+                        || fileName.equals("SemanticHistoryDetailFactory.java")
+                        || fileName.equals("NativeHistoryDomainCatalog.java")) {
+                    continue;
+                }
+                scannedFiles++;
+                final String relativePath =
+                        decoderRoot.relativize(file).toString().replace('\\', '/');
+                final String stripped =
+                        stripJavaCommentsPreservingLines(Files.readString(file, StandardCharsets.UTF_8));
+                final Set<String> emittedProperties = extractDecoderEmittedProperties(stripped);
+                final Set<String> auditedPropsForFile = new LinkedHashSet<>();
+                if ("basicdata/BasicDataFieldCatalog.java".equals(relativePath)) {
+                    auditedPropsForFile.addAll(basicDataCatalogProperties);
+                } else {
+                    for (final DecodedPropertyChannel channel :
+                            auditedDecoderChannels.getOrDefault(relativePath, List.of())) {
+                        auditedPropsForFile.add(channel.property());
+                    }
+                }
+                for (final String prop : emittedProperties) {
+                    if (!catalogProperties.contains(prop)) {
+                        violations.add("Decoder "
+                                + relativePath
+                                + " emits property '"
+                                + prop
+                                + "' which is missing from SemanticHistoryOperationCatalog");
+                    }
+                    if (!auditedPropsForFile.contains(prop)) {
+                        violations.add(
+                                "Decoder "
+                                        + relativePath
+                                        + " emits unaudited property '"
+                                        + prop
+                                        + "'; register its (targetType, property) channel in auditedNativeDecoderChannels()"
+                                        + " and ensure SemanticHistoryOperationCatalog + editor-history-operations.json cover it");
+                    }
+                }
+            }
+        }
+        assertTrue(scannedFiles > 0, "Expected to scan non-Swing history decoder source files");
+        assertTrue(
+                violations.isEmpty(),
+                "Found native decoder property channels missing from SemanticHistoryOperationCatalog"
+                        + " or editor-history-operations.json:\n  - "
+                        + String.join("\n  - ", violations));
+    }
+
+    private record DecodedPropertyChannel(String targetType, HistoryChange.Operation operation, String property) {}
+
+    private static Map<String, List<DecodedPropertyChannel>> auditedNativeDecoderChannels() {
+        final Map<String, List<DecodedPropertyChannel>> channels = new LinkedHashMap<>();
+        channels.put(
+                "BasicDataUndoDecoder.java",
+                List.of(
+                        new DecodedPropertyChannel("TRACK", HistoryChange.Operation.SET, "formAnimation"),
+                        new DecodedPropertyChannel("TRACK", HistoryChange.Operation.SET, "formEditEffect"),
+                        new DecodedPropertyChannel("ART_MESH", HistoryChange.Operation.SET, "meshTopology"),
+                        new DecodedPropertyChannel("ART_MESH", HistoryChange.Operation.SET, "uvs"),
+                        new DecodedPropertyChannel("ART_MESH", HistoryChange.Operation.SET, "culling")));
+        channels.put(
+                "DeformerToolUndoDecoder.java",
+                List.of(
+                        new DecodedPropertyChannel("AUTO_FACE_DEFORMER", HistoryChange.Operation.SET, "sliderValue"),
+                        new DecodedPropertyChannel("AUTO_YURE", HistoryChange.Operation.SET, "config"),
+                        new DecodedPropertyChannel("WARP_DEFORMER", HistoryChange.Operation.SET, "autoYureConfig"),
+                        new DecodedPropertyChannel("WARP_DEFORMER", HistoryChange.Operation.SET, "originalShape"),
+                        new DecodedPropertyChannel("ROTATION_DEFORMER", HistoryChange.Operation.SET, "originalShape"),
+                        new DecodedPropertyChannel("DEFORMER", HistoryChange.Operation.SET, "originalShape")));
+        channels.put(
+                "DirectControllableSourceUndoDecoder.java",
+                List.of(
+                        new DecodedPropertyChannel("ART_MESH", HistoryChange.Operation.SET, "visible"),
+                        new DecodedPropertyChannel("ART_MESH", HistoryChange.Operation.SET, "locked"),
+                        new DecodedPropertyChannel("ART_PATH", HistoryChange.Operation.SET, "visible"),
+                        new DecodedPropertyChannel("ART_PATH", HistoryChange.Operation.SET, "locked"),
+                        new DecodedPropertyChannel("WARP_DEFORMER", HistoryChange.Operation.SET, "visible"),
+                        new DecodedPropertyChannel("WARP_DEFORMER", HistoryChange.Operation.SET, "locked"),
+                        new DecodedPropertyChannel("ROTATION_DEFORMER", HistoryChange.Operation.SET, "visible"),
+                        new DecodedPropertyChannel("ROTATION_DEFORMER", HistoryChange.Operation.SET, "locked"),
+                        new DecodedPropertyChannel("PART", HistoryChange.Operation.SET, "visible"),
+                        new DecodedPropertyChannel("PART", HistoryChange.Operation.SET, "locked"),
+                        new DecodedPropertyChannel("GLUE", HistoryChange.Operation.SET, "visible"),
+                        new DecodedPropertyChannel("GLUE", HistoryChange.Operation.SET, "locked"),
+                        new DecodedPropertyChannel("ALIAS", HistoryChange.Operation.SET, "visible"),
+                        new DecodedPropertyChannel("ALIAS", HistoryChange.Operation.SET, "locked")));
+        channels.put(
+                "FormAnimationUndoDecoder.java",
+                List.of(
+                        new DecodedPropertyChannel("FORM_ANIMATION", HistoryChange.Operation.SET, "frame"),
+                        new DecodedPropertyChannel("FORM_ANIMATION", HistoryChange.Operation.SET, "frames")));
+        channels.put(
+                "GenericUndoableDecoder.java",
+                List.of(
+                        new DecodedPropertyChannel("DOCUMENT", HistoryChange.Operation.SET, "selection"),
+                        new DecodedPropertyChannel("DOCUMENT", HistoryChange.Operation.SET, "genericUndo")));
+        channels.put(
+                "KeyFormGridUndoDecoder.java",
+                List.of(
+                        new DecodedPropertyChannel("ART_MESH", HistoryChange.Operation.SET, "keyforms"),
+                        new DecodedPropertyChannel("ART_MESH", HistoryChange.Operation.SET, "keyformBindings"),
+                        new DecodedPropertyChannel("ART_PATH", HistoryChange.Operation.SET, "keyforms"),
+                        new DecodedPropertyChannel("ART_PATH", HistoryChange.Operation.SET, "keyformBindings"),
+                        new DecodedPropertyChannel("WARP_DEFORMER", HistoryChange.Operation.SET, "keyforms"),
+                        new DecodedPropertyChannel("WARP_DEFORMER", HistoryChange.Operation.SET, "keyformBindings"),
+                        new DecodedPropertyChannel("ROTATION_DEFORMER", HistoryChange.Operation.SET, "keyforms"),
+                        new DecodedPropertyChannel("ROTATION_DEFORMER", HistoryChange.Operation.SET, "keyformBindings"),
+                        new DecodedPropertyChannel("PART", HistoryChange.Operation.SET, "keyforms"),
+                        new DecodedPropertyChannel("PART", HistoryChange.Operation.SET, "keyformBindings"),
+                        new DecodedPropertyChannel("GLUE", HistoryChange.Operation.SET, "keyforms"),
+                        new DecodedPropertyChannel("GLUE", HistoryChange.Operation.SET, "keyformBindings")));
+        channels.put(
+                "ListUndoDecoder.java",
+                List.of(
+                        new DecodedPropertyChannel("ART_MESH", HistoryChange.Operation.MOVE, "translation"),
+                        new DecodedPropertyChannel("ART_PATH", HistoryChange.Operation.MOVE, "translation"),
+                        new DecodedPropertyChannel("WARP_DEFORMER", HistoryChange.Operation.MOVE, "translation"),
+                        new DecodedPropertyChannel("ROTATION_DEFORMER", HistoryChange.Operation.MOVE, "translation")));
+        channels.put(
+                "MeshEditorUndoDecoder.java",
+                List.of(new DecodedPropertyChannel("EDITABLE_MESH", HistoryChange.Operation.SET, "meshGeometry")));
+        channels.put(
+                "MorphTargetUndoDecoder.java",
+                List.of(
+                        new DecodedPropertyChannel("MORPH_TARGET", HistoryChange.Operation.SET, "parameterGuid"),
+                        new DecodedPropertyChannel("MORPH_TARGET", HistoryChange.Operation.SET, "keyValue"),
+                        new DecodedPropertyChannel("MORPH_TARGET", HistoryChange.Operation.SET, "baseParameterMap")));
+        channels.put(
+                "NativeSelectionProjection.java",
+                List.of(
+                        new DecodedPropertyChannel("ART_MESH", HistoryChange.Operation.SET, "selection"),
+                        new DecodedPropertyChannel("ART_MESH", HistoryChange.Operation.SET, "vertexSelection")));
+        channels.put(
+                "ParameterBookmarkUndoDecoder.java",
+                List.of(
+                        new DecodedPropertyChannel(
+                                "ANIMATION_PARAMETER_BOOKMARK_TRACK",
+                                HistoryChange.Operation.SET,
+                                "bookmarkTrackOrder"),
+                        new DecodedPropertyChannel(
+                                "ANIMATION_PARAMETER_BOOKMARK", HistoryChange.Operation.SET, "bookmarkCopy"),
+                        new DecodedPropertyChannel(
+                                "ANIMATION_PARAMETER_BOOKMARK", HistoryChange.Operation.SET, "bookmarkOrder"),
+                        new DecodedPropertyChannel(
+                                "ANIMATION_PARAMETER_BOOKMARK", HistoryChange.Operation.SET, "bookmarkTitle"),
+                        new DecodedPropertyChannel(
+                                "ANIMATION_PARAMETER_BOOKMARK", HistoryChange.Operation.SET, "bookmarkParameters"),
+                        new DecodedPropertyChannel(
+                                "ANIMATION_PARAMETER_BOOKMARK", HistoryChange.Operation.SET, "bookmarkPosition")));
+        channels.put(
+                "ParameterSnapshotUndoDecoder.java",
+                List.of(
+                        new DecodedPropertyChannel("PARAMETER", HistoryChange.Operation.SET, "id"),
+                        new DecodedPropertyChannel("PARAMETER", HistoryChange.Operation.SET, "name"),
+                        new DecodedPropertyChannel("PARAMETER", HistoryChange.Operation.SET, "description"),
+                        new DecodedPropertyChannel("PARAMETER", HistoryChange.Operation.SET, "defaultValue"),
+                        new DecodedPropertyChannel("PARAMETER", HistoryChange.Operation.SET, "minValue"),
+                        new DecodedPropertyChannel("PARAMETER", HistoryChange.Operation.SET, "maxValue"),
+                        new DecodedPropertyChannel("PARAMETER", HistoryChange.Operation.SET, "repeat"),
+                        new DecodedPropertyChannel("PARAMETER", HistoryChange.Operation.SET, "combined"),
+                        new DecodedPropertyChannel("PARAMETER", HistoryChange.Operation.SET, "parentGroupGuid"),
+                        new DecodedPropertyChannel("PARAMETER", HistoryChange.Operation.SET, "decimalPlaces"),
+                        new DecodedPropertyChannel("PARAMETER", HistoryChange.Operation.SET, "snapEpsilon"),
+                        new DecodedPropertyChannel("PARAMETER", HistoryChange.Operation.SET, "paramType"),
+                        new DecodedPropertyChannel("PARAMETER_GROUP", HistoryChange.Operation.SET, "id"),
+                        new DecodedPropertyChannel("PARAMETER_GROUP", HistoryChange.Operation.SET, "name"),
+                        new DecodedPropertyChannel("PARAMETER_GROUP", HistoryChange.Operation.SET, "description"),
+                        new DecodedPropertyChannel("PARAMETER_GROUP", HistoryChange.Operation.SET, "parentGroupGuid"),
+                        new DecodedPropertyChannel("PARAMETER_GROUP", HistoryChange.Operation.SET, "childGuids"),
+                        new DecodedPropertyChannel("PARAMETER_GROUP", HistoryChange.Operation.SET, "folderIsOpened"),
+                        new DecodedPropertyChannel("PARAMETER_GROUP", HistoryChange.Operation.SET, "labelColor")));
+        channels.put(
+                "SelectionUndoDecoder.java",
+                List.of(new DecodedPropertyChannel("DOCUMENT", HistoryChange.Operation.SET, "selection")));
+        channels.put(
+                "TextureAtlasUpdateUndoDecoder.java",
+                List.of(new DecodedPropertyChannel("TEXTURE_ATLAS", HistoryChange.Operation.SET, "atlasLayout")));
+        return channels;
+    }
+
+    private static void verifyRegisteredChannel(
+            final String sourceFile,
+            final String targetType,
+            final HistoryChange.Operation operation,
+            final String property,
+            final NativeHistoryOperationCatalog operationCatalog,
+            final List<String> violations) {
+        final String channelId = "(" + targetType + ", " + operation + ", " + property + ")";
+        if (SemanticHistoryOperationCatalog.descriptor(targetType, property).isEmpty()) {
+            violations.add(sourceFile + " emits " + channelId + " missing from SemanticHistoryOperationCatalog");
+        }
+        final Optional<CubismOperation> mapped = operationCatalog.operationForProperty(targetType, operation, property);
+        if (mapped.isEmpty()) {
+            violations.add(sourceFile + " emits " + channelId + " missing from editor-history-operations.json");
+        } else if (!EXPLICIT_GENERIC_FALLBACK_PAIRS.contains(targetType + "." + property)
+                && mapped.orElseThrow() == CubismOperation.EXECUTE_EDITOR_COMMAND) {
+            violations.add(sourceFile
+                    + " emits "
+                    + channelId
+                    + " mapped to EXECUTE_EDITOR_COMMAND without explicit fallback waiver");
+        }
+    }
+
+    private static final Pattern DECODER_HISTORY_CHANGE_SET_MOVE_LITERAL = Pattern.compile(
+            "new\\s+(?:[a-zA-Z0-9_.]+\\.)?HistoryChange\\s*\\(\\s*(?:HistoryChange\\.Operation\\.)?(?:SET|MOVE)\\s*,"
+                    + "\\s*[^,]+,\\s*Optional\\.of\\s*\\(\\s*\"([a-zA-Z][a-zA-Z0-9_]*)\"\\s*\\)");
+
+    private static final Pattern DECODER_HISTORY_CHANGE_SET_MOVE_CONST = Pattern.compile(
+            "new\\s+(?:[a-zA-Z0-9_.]+\\.)?HistoryChange\\s*\\(\\s*(?:HistoryChange\\.Operation\\.)?(?:SET|MOVE)\\s*,"
+                    + "\\s*[^,]+,\\s*Optional\\.of\\s*\\(\\s*([A-Z][A-Z0-9_]*)\\s*\\)");
+
+    private static final Pattern DECODER_HISTORY_CHANGE_TERNARY_CONST = Pattern.compile(
+            "new\\s+(?:[a-zA-Z0-9_.]+\\.)?HistoryChange\\s*\\(\\s*(?:HistoryChange\\.Operation\\.)?(?:SET|MOVE)\\s*,"
+                    + "\\s*[^,]+,\\s*Optional\\.of\\s*\\([^?]+\\?\\s*([A-Z][A-Z0-9_]*)\\s*:\\s*([A-Z][A-Z0-9_]*)\\s*\\)");
+
+    private static final Pattern DECODER_DETAIL_FACTORY_SET_LITERAL = Pattern.compile(
+            "SemanticHistoryDetailFactory\\.set\\s*\\(\\s*[^,]+,\\s*[^,]+,\\s*[^,]+,\\s*\"([a-zA-Z][a-zA-Z0-9_]*)\"");
+
+    private static final Pattern DECODER_DETAIL_FACTORY_SET_CONST = Pattern.compile(
+            "SemanticHistoryDetailFactory\\.set\\s*\\(\\s*[^,]+,\\s*[^,]+,\\s*[^,]+,\\s*([A-Z][A-Z0-9_]*)\\s*,");
+
+    private static final Pattern DECODER_ADD_CHANGE_IF_DIFFERENT_LITERAL =
+            Pattern.compile("addChangeIfDifferent\\s*\\(\\s*[^,]+,\\s*\"([a-zA-Z][a-zA-Z0-9_]*)\"");
+
+    private static final Pattern DECODER_COMPARE_BOOLEAN_LITERAL =
+            Pattern.compile("compareBoolean\\s*\\((?:[^,]+,){1,3}\\s*\"([a-zA-Z][a-zA-Z0-9_]*)\"");
+
+    private static final Pattern DECODER_COMPARE_TYPED_LITERAL = Pattern.compile(
+            "compare(?:String|Float|Int|NullableGuid|GuidList)\\s*\\(\\s*[^,]+,\\s*[^,]+,\\s*[^,]+,\\s*\"([a-zA-Z][a-zA-Z0-9_]*)\"");
+
+    private static final Pattern DECODER_SET_CHANGE_LITERAL =
+            Pattern.compile("\\bsetChange\\s*\\(\\s*\"([a-zA-Z][a-zA-Z0-9_]*)\"");
+
+    private static final Pattern DECODER_SET_CHANGE_CONST =
+            Pattern.compile("\\bsetChange\\s*\\(\\s*([A-Z][A-Z0-9_]*)\\s*,");
+
+    private static final Pattern DECODER_BASIC_DATA_FIELD_LITERAL =
+            Pattern.compile("(?:\\bfield|new\\s+BasicDataFieldSpec)\\s*\\(\\s*\"([a-zA-Z][a-zA-Z0-9_]*)\"\\s*,");
+
+    private static Set<String> extractDecoderEmittedProperties(final String strippedSource) {
+        final Map<String, String> constants = extractStringConstants(strippedSource);
+        final Set<String> emitted = new LinkedHashSet<>();
+        collectLiteralGroup(HISTORY_CHANGE_SET_LITERAL_PATTERN, strippedSource, emitted);
+        collectConstantGroup(HISTORY_CHANGE_SET_CONST_PATTERN, strippedSource, constants, emitted);
+        collectLiteralGroup(DECODER_HISTORY_CHANGE_SET_MOVE_LITERAL, strippedSource, emitted);
+        collectConstantGroup(DECODER_HISTORY_CHANGE_SET_MOVE_CONST, strippedSource, constants, emitted);
+        final Matcher ternaryMatcher = DECODER_HISTORY_CHANGE_TERNARY_CONST.matcher(strippedSource);
+        while (ternaryMatcher.find()) {
+            final String left = constants.get(ternaryMatcher.group(1));
+            final String right = constants.get(ternaryMatcher.group(2));
+            if (left != null) {
+                emitted.add(left);
+            }
+            if (right != null) {
+                emitted.add(right);
+            }
+        }
+        collectLiteralGroup(DECODER_DETAIL_FACTORY_SET_LITERAL, strippedSource, emitted);
+        collectConstantGroup(DECODER_DETAIL_FACTORY_SET_CONST, strippedSource, constants, emitted);
+        collectLiteralGroup(DECODER_ADD_CHANGE_IF_DIFFERENT_LITERAL, strippedSource, emitted);
+        collectLiteralGroup(DECODER_COMPARE_BOOLEAN_LITERAL, strippedSource, emitted);
+        collectLiteralGroup(DECODER_COMPARE_TYPED_LITERAL, strippedSource, emitted);
+        collectLiteralGroup(DECODER_SET_CHANGE_LITERAL, strippedSource, emitted);
+        collectConstantGroup(DECODER_SET_CHANGE_CONST, strippedSource, constants, emitted);
+        collectLiteralGroup(DECODER_BASIC_DATA_FIELD_LITERAL, strippedSource, emitted);
+        return emitted;
+    }
+
+    private static void collectLiteralGroup(final Pattern pattern, final String source, final Set<String> out) {
+        final Matcher matcher = pattern.matcher(source);
+        while (matcher.find()) {
+            out.add(matcher.group(1));
+        }
+    }
+
+    private static void collectConstantGroup(
+            final Pattern pattern, final String source, final Map<String, String> constants, final Set<String> out) {
+        final Matcher matcher = pattern.matcher(source);
+        while (matcher.find()) {
+            final String value = constants.get(matcher.group(1));
+            if (value != null) {
+                out.add(value);
+            }
         }
     }
 
@@ -1886,5 +2292,144 @@ class SemanticHistoryContractParityTest {
                 expected == CubismOperation.EXECUTE_EDITOR_COMMAND ? Optional.empty() : Optional.of("id-1"),
                 resolution.subjectId(),
                 targetType + "." + property);
+    }
+
+    @Test
+    void editorHistoryOperationsCombinationRulesAreValidCommutativeAndCoverFineGrainedPropertyFamilies()
+            throws IOException {
+        final NativeHistoryOperationCatalog catalog = NativeHistoryOperationCatalog.instance();
+        assertTrue(catalog.isLoaded(), "editor-history-operations.json must load cleanly");
+
+        final Path jsonPath = Path.of("src/main/resources/dev/turboism/adapter/cubism/editor-history-operations.json");
+        final JsonNode root = RuntimeJson.strict().readTree(Files.readString(jsonPath, StandardCharsets.UTF_8));
+
+        // 1. Every declared operation family, combination rule, and single-target property mapping references valid
+        // enums
+        final JsonNode familiesNode = root.path("operationFamilies");
+        assertTrue(familiesNode.isArray() && !familiesNode.isEmpty(), "operationFamilies must be non-empty");
+        final Set<String> declaredFamilies = new LinkedHashSet<>();
+        for (final JsonNode familyNode : familiesNode) {
+            final String name = familyNode.path("name").asText("");
+            assertFalse(name.isBlank(), "Operation family name must be non-blank");
+            assertTrue(declaredFamilies.add(name), "Duplicate operation family: " + name);
+            if (!familyNode.path("collapseTo").isMissingNode()
+                    && !familyNode.path("collapseTo").isNull()) {
+                CubismOperation.valueOf(familyNode.path("collapseTo").asText());
+            }
+            final JsonNode membersNode = familyNode.path("members");
+            assertTrue(membersNode.isArray() && !membersNode.isEmpty(), "Empty members in family " + name);
+            for (final JsonNode memberNode : membersNode) {
+                CubismOperation.valueOf(memberNode.asText());
+            }
+        }
+        assertEquals(declaredFamilies, catalog.operationFamilies().keySet());
+
+        final JsonNode rulesNode = root.path("combinationRules");
+        assertTrue(rulesNode.isArray() && !rulesNode.isEmpty(), "combinationRules must be non-empty");
+        for (final JsonNode ruleNode : rulesNode) {
+            final String kind = ruleNode.path("kind").asText("");
+            if ("PAIR".equals(kind)) {
+                final CubismOperation first =
+                        CubismOperation.valueOf(ruleNode.path("first").asText());
+                final CubismOperation second =
+                        CubismOperation.valueOf(ruleNode.path("second").asText());
+                assertNotEquals(first, second, "PAIR rule must reference two distinct operations");
+                CubismOperation.valueOf(ruleNode.path("result").asText());
+            } else if ("FAMILY_WITH_OPERATION".equals(kind)) {
+                final String family = ruleNode.path("family").asText("");
+                assertTrue(declaredFamilies.contains(family), "Unknown family in combination rule: " + family);
+                CubismOperation.valueOf(ruleNode.path("operation").asText());
+                if (!ruleNode.path("preserveFamilyMember").asBoolean(false)) {
+                    CubismOperation.valueOf(ruleNode.path("result").asText());
+                }
+            } else {
+                throw new AssertionError("Unknown combination rule kind: " + kind);
+            }
+        }
+
+        final Map<String, CubismOperation> singleTargetProps = catalog.singleTargetPropertyOperations();
+        assertFalse(singleTargetProps.isEmpty(), "singleTargetPropertyOperations must be non-empty");
+
+        // 2. Commutativity across all CubismOperation pairs (context-agnostic and per target type)
+        final List<String> targetTypeContexts = new ArrayList<>();
+        targetTypeContexts.add(null);
+        targetTypeContexts.addAll(singleTargetProps.keySet());
+        final CubismOperation[] allOps = CubismOperation.values();
+        for (final String targetType : targetTypeContexts) {
+            for (final CubismOperation left : allOps) {
+                for (final CubismOperation right : allOps) {
+                    assertEquals(
+                            catalog.combineOperations(left, right, targetType),
+                            catalog.combineOperations(right, left, targetType),
+                            "Native combineOperations must be commutative for (" + left + ", " + right + ", "
+                                    + targetType + ")");
+                    assertEquals(
+                            catalog.combineCompoundOperations(left, right, targetType),
+                            catalog.combineCompoundOperations(right, left, targetType),
+                            "Compound combineCompoundOperations must be commutative for (" + left + ", " + right + ", "
+                                    + targetType + ")");
+                }
+            }
+        }
+
+        // 3. Completeness: all fine-grained ART_PATH, PART, and ART_MESH property operations in JSON are covered
+        final Set<CubismOperation> artPathOps = new LinkedHashSet<>();
+        final Set<CubismOperation> partPropertyOps = new LinkedHashSet<>();
+        final Set<CubismOperation> artMeshPropertyOps = new LinkedHashSet<>();
+        for (final JsonNode propNode : root.path("propertyOperations")) {
+            final String targetType = propNode.path("targetType").asText("");
+            final String changeOp = propNode.path("changeOperation").asText("");
+            if (!"SET".equals(changeOp)) {
+                continue;
+            }
+            final CubismOperation op =
+                    CubismOperation.valueOf(propNode.path("operation").asText());
+            if ("ART_PATH".equals(targetType) && op.name().startsWith("SET_ART_PATH_")) {
+                artPathOps.add(op);
+            } else if ("PART".equals(targetType)
+                    && (op == CubismOperation.SET_PART_NAME
+                            || op == CubismOperation.UPDATE_PART_COMPOSITING
+                            || op == CubismOperation.UPDATE_PART_PROPERTIES)) {
+                partPropertyOps.add(op);
+            } else if ("ART_MESH".equals(targetType)
+                    && (op == CubismOperation.SET_DRAWABLE_VISIBLE
+                            || op == CubismOperation.SET_DRAWABLE_LOCKED
+                            || op == CubismOperation.REPLACE_CLIP_MASKS
+                            || op == CubismOperation.UPDATE_DRAWABLE_PROPERTIES)) {
+                artMeshPropertyOps.add(op);
+            }
+        }
+        assertEquals(
+                18, artPathOps.size(), "Expected all 18 SET_ART_PATH_* operations in editor-history-operations.json");
+        for (final CubismOperation op : artPathOps) {
+            assertEquals(
+                    CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                    catalog.combineOperations(op, CubismOperation.UPDATE_DRAWABLE_PROPERTIES, "ART_PATH"),
+                    "Native ART_PATH combination missing for " + op);
+            assertEquals(
+                    CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                    catalog.combineCompoundOperations(op, CubismOperation.UPDATE_DRAWABLE_PROPERTIES, "ART_PATH"),
+                    "Compound ART_PATH combination missing for " + op);
+        }
+        for (final CubismOperation op : partPropertyOps) {
+            assertEquals(
+                    CubismOperation.UPDATE_PART_PROPERTIES,
+                    catalog.combineOperations(op, CubismOperation.UPDATE_PART_PROPERTIES, "PART"),
+                    "Native PART combination missing for " + op);
+            assertEquals(
+                    CubismOperation.UPDATE_PART_PROPERTIES,
+                    catalog.combineCompoundOperations(op, CubismOperation.UPDATE_PART_PROPERTIES, "PART"),
+                    "Compound PART combination missing for " + op);
+        }
+        for (final CubismOperation op : artMeshPropertyOps) {
+            assertEquals(
+                    CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                    catalog.combineOperations(op, CubismOperation.UPDATE_DRAWABLE_PROPERTIES, "ART_MESH"),
+                    "Native ART_MESH combination missing for " + op);
+            assertEquals(
+                    CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                    catalog.combineCompoundOperations(op, CubismOperation.UPDATE_DRAWABLE_PROPERTIES, "ART_MESH"),
+                    "Compound ART_MESH combination missing for " + op);
+        }
     }
 }

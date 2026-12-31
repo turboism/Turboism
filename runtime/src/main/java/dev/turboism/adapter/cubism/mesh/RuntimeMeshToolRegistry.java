@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.runtime.Registrations;
 import dev.turboism.internal.Requirements;
 import dev.turboism.permissions.PermissionChecker;
@@ -32,6 +33,7 @@ public final class RuntimeMeshToolRegistry implements MeshToolRegistry {
 
     private final String pluginId;
     private final long pluginGeneration;
+    private final PluginEventOwnerKey pluginEventOwner;
     private final PermissionChecker permissions;
     private final boolean capabilityGranted;
     private final boolean pointAndEdgeLayoutGranted;
@@ -61,9 +63,43 @@ public final class RuntimeMeshToolRegistry implements MeshToolRegistry {
             boolean pointAndEdgeLayoutGranted,
             MeshToolCoordinator coordinator,
             EditorUiContributionAuthority authority) {
+        this(
+                pluginId,
+                pluginGeneration,
+                null,
+                permissions,
+                capabilityGranted,
+                pointAndEdgeLayoutGranted,
+                coordinator,
+                authority);
+    }
+
+    /**
+     * Creates a new {@code RuntimeMeshToolRegistry} instance bound to an explicit plugin event owner key.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @param pluginEventOwner the plugin event owner key, or {@code null} to derive from {@code pluginId} and {@code pluginGeneration}
+     * @param permissions the permissions
+     * @param capabilityGranted whether capability granted is enabled
+     * @param pointAndEdgeLayoutGranted whether point and edge layout granted is enabled
+     * @param coordinator the coordinator
+     * @param authority the authority
+     */
+    public RuntimeMeshToolRegistry(
+            String pluginId,
+            long pluginGeneration,
+            PluginEventOwnerKey pluginEventOwner,
+            PermissionChecker permissions,
+            boolean capabilityGranted,
+            boolean pointAndEdgeLayoutGranted,
+            MeshToolCoordinator coordinator,
+            EditorUiContributionAuthority authority) {
         this.pluginId = Requirements.text(pluginId, "pluginId");
         if (pluginGeneration < 0) throw new IllegalArgumentException("pluginGeneration must not be negative");
         this.pluginGeneration = pluginGeneration;
+        this.pluginEventOwner =
+                pluginEventOwner != null ? pluginEventOwner : new PluginEventOwnerKey(this.pluginId, pluginGeneration);
         this.permissions = Objects.requireNonNull(permissions, "permissions");
         this.capabilityGranted = capabilityGranted;
         this.pointAndEdgeLayoutGranted = pointAndEdgeLayoutGranted;
@@ -110,8 +146,8 @@ public final class RuntimeMeshToolRegistry implements MeshToolRegistry {
             if (tools.containsKey(descriptor.toolId())) {
                 throw new IllegalStateException("mesh tool id is already registered by this plugin generation");
             }
-            final Registration coordinatorRegistration =
-                    coordinator.register(pluginId, pluginGeneration, tool, permissions, pointAndEdgeLayoutGranted);
+            final Registration coordinatorRegistration = coordinator.register(
+                    pluginId, pluginGeneration, pluginEventOwner, tool, permissions, pointAndEdgeLayoutGranted);
             final Registration uiRegistration;
             try {
                 uiRegistration = authority.contribute(descriptor.contribution());

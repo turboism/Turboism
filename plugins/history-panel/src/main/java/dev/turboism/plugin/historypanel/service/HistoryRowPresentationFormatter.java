@@ -54,7 +54,7 @@ final class HistoryRowPresentationFormatter {
     RowPresentation format(final HistoryEntryDetail semantic, final String unavailable) {
         final Optional<UiInlineLabel> richLabel = richInlineLabel(semantic, unavailable)
                 .or(() -> promotedChildLabel(semantic, unavailable))
-                .or(() -> groupedMultiTargetLabel(semantic, unavailable));
+                .or(() -> groupedInlineLabel(semantic, unavailable));
         if (richLabel.isPresent()) {
             return new RowPresentation(richLabel, richLabel.orElseThrow().fallbackText());
         }
@@ -199,13 +199,14 @@ final class HistoryRowPresentationFormatter {
     }
 
     /** Gives related edits one action so the timeline can retain their shared undo step. */
-    private Optional<UiInlineLabel> groupedMultiTargetLabel(final HistoryEntryDetail detail, final String unavailable) {
+    private Optional<UiInlineLabel> groupedInlineLabel(final HistoryEntryDetail detail, final String unavailable) {
         if (detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY
                 || detail.group().isEmpty()) {
             return Optional.empty();
         }
         final List<HistoryTarget> targets = collectUniqueTargets(detail);
-        if (targets.size() < 2
+        if (targets.isEmpty()
+                || (targets.size() == 1 && !detail.changes().isEmpty())
                 || targets.stream()
                         .anyMatch(target -> iconFor(target.type()).isEmpty()
                                 && VOCABULARY.target(target.type()).isEmpty())) {
@@ -415,14 +416,14 @@ final class HistoryRowPresentationFormatter {
             case ADD ->
                 change.property().isEmpty()
                                 || change.property().flatMap(this::property).isPresent()
-                        ? Optional.of(localization.text("history.entry.action.add"))
+                        ? Optional.of(appendActionContext(localization.text("history.entry.action.add"), change))
                         : Optional.empty();
             case REMOVE ->
                 change.property().isEmpty()
                                 || change.property().flatMap(this::property).isPresent()
-                        ? Optional.of(localization.text("history.entry.action.remove"))
+                        ? Optional.of(appendActionContext(localization.text("history.entry.action.remove"), change))
                         : Optional.empty();
-            case MOVE -> Optional.of(localization.text("history.entry.action.move"));
+            case MOVE -> Optional.of(appendActionContext(localization.text("history.entry.action.move"), change));
             case UNKNOWN -> Optional.empty();
         };
     }
@@ -449,29 +450,30 @@ final class HistoryRowPresentationFormatter {
     }
 
     private String formatRichSetAction(final String property, final HistoryChange change) {
+        final Optional<String> before = nonBlankLocalizedValue(change.before());
+        final Optional<String> after = nonBlankLocalizedValue(change.after());
         final String base;
-        if (change.before().isPresent() && change.after().isPresent()) {
+        if (before.isPresent() && after.isPresent()) {
             base = localization.format(
-                    "history.entry.action.set-range",
-                    property,
-                    localizeValue(change.before().orElseThrow()),
-                    localizeValue(change.after().orElseThrow()));
-        } else if (change.after().isPresent()) {
-            base = localization.format(
-                    "history.entry.action.set-after",
-                    property,
-                    localizeValue(change.after().orElseThrow()));
-        } else if (change.before().isPresent()) {
-            base = localization.format(
-                    "history.entry.action.set-before",
-                    property,
-                    localizeValue(change.before().orElseThrow()));
+                    "history.entry.action.set-range", property, before.orElseThrow(), after.orElseThrow());
+        } else if (after.isPresent()) {
+            base = localization.format("history.entry.action.set-after", property, after.orElseThrow());
+        } else if (before.isPresent()) {
+            base = localization.format("history.entry.action.set-before", property, before.orElseThrow());
         } else {
             base = localization.format("history.entry.action.set", property);
         }
+        return appendActionContext(base, change);
+    }
+
+    private String appendActionContext(final String base, final HistoryChange change) {
         return actionContext(change.context())
                 .map(ctx -> localization.format("history.entry.action.with-context", base, ctx))
                 .orElse(base);
+    }
+
+    private Optional<String> nonBlankLocalizedValue(final Optional<String> raw) {
+        return raw.filter(value -> !value.isBlank()).map(this::localizeValue).filter(localized -> !localized.isBlank());
     }
 
     private Optional<String> actionContext(final HistoryEditContext context) {
@@ -777,30 +779,32 @@ final class HistoryRowPresentationFormatter {
             if (propertyText.isEmpty()) {
                 return Optional.empty();
             }
-            if (change.before().isPresent() && change.after().isPresent()) {
+            final Optional<String> before = nonBlankLocalizedValue(change.before());
+            final Optional<String> after = nonBlankLocalizedValue(change.after());
+            if (before.isPresent() && after.isPresent()) {
                 return Optional.of(localization.format(
                         "history.entry.change.set",
                         targetText.orElseThrow(),
                         contextText.orElseThrow(),
                         propertyText.orElseThrow(),
-                        localizeValue(change.before().orElseThrow()),
-                        localizeValue(change.after().orElseThrow())));
+                        before.orElseThrow(),
+                        after.orElseThrow()));
             }
-            if (change.after().isPresent()) {
+            if (after.isPresent()) {
                 return Optional.of(localization.format(
                         "history.entry.change.set-after",
                         targetText.orElseThrow(),
                         contextText.orElseThrow(),
                         propertyText.orElseThrow(),
-                        localizeValue(change.after().orElseThrow())));
+                        after.orElseThrow()));
             }
-            if (change.before().isPresent()) {
+            if (before.isPresent()) {
                 return Optional.of(localization.format(
                         "history.entry.change.set-before",
                         targetText.orElseThrow(),
                         contextText.orElseThrow(),
                         propertyText.orElseThrow(),
-                        localizeValue(change.before().orElseThrow())));
+                        before.orElseThrow()));
             }
             return Optional.of(localization.format(
                     "history.entry.change.set-property",
@@ -817,12 +821,13 @@ final class HistoryRowPresentationFormatter {
                     "history.entry.change.remove", targetText.orElseThrow(), contextText.orElseThrow()));
         }
         if (change.operation() == HistoryChange.Operation.MOVE) {
+            final Optional<String> before = nonBlankLocalizedValue(change.before());
+            final Optional<String> after = nonBlankLocalizedValue(change.after());
             final String amount;
-            if (change.before().isPresent() && change.after().isPresent()) {
-                amount = " " + localizeValue(change.before().orElseThrow()) + "→"
-                        + localizeValue(change.after().orElseThrow());
+            if (before.isPresent() && after.isPresent()) {
+                amount = " " + before.orElseThrow() + "→" + after.orElseThrow();
             } else {
-                amount = change.after().map(value -> " " + localizeValue(value)).orElse("");
+                amount = after.map(value -> " " + value).orElse("");
             }
             return Optional.of(localization.format(
                     "history.entry.change.move", targetText.orElseThrow(), contextText.orElseThrow(), amount));

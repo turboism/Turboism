@@ -100,13 +100,28 @@ do not assume one plugin thread.
 Use [UiScheduler](src/main/java/dev/turboism/sdk/ui/UiScheduler.java) for UI work.
 Keep EDT callbacks short: do not wait on futures or perform blocking I/O there.
 Use [PluginTaskScheduler](src/main/java/dev/turboism/sdk/task/PluginTaskScheduler.java)
-for background work; inspect submission rejection and completion outcomes.
-[PluginTaskKind](src/main/java/dev/turboism/sdk/task/PluginTaskKind.java) selects
-compute, low-frequency refresh or long-running work. Cancellation is cooperative,
-so observe the token. A task worker is not permission to read or mutate host
-objects: use [AsyncHostReadService](src/main/java/dev/turboism/sdk/hostread/AsyncHostReadService.java)
+for bounded one-shot background work; inspect submission rejection and completion
+outcomes. [PluginTaskKind](src/main/java/dev/turboism/sdk/task/PluginTaskKind.java)
+selects compute, low-frequency refresh or long-running work. Cancellation is
+cooperative, so observe the token. A task worker is not permission to read or
+mutate host objects: use
+[AsyncHostReadService](src/main/java/dev/turboism/sdk/hostread/AsyncHostReadService.java)
 and the relevant editing API's documented thread and callback scopes. Schedule
 UI updates explicitly after asynchronous completion.
+
+Production code has a zero-exemption ban on instantiating `javax.swing.Timer` or
+`java.util.Timer`, as well as fixed-delay, fixed-rate, or self-rescheduling
+polling timers and polling loops that sleep or wait with timeouts (such as
+`Thread.sleep`, `TimeUnit.sleep`, or timed `wait`/`await`/`tryAcquire` inside
+loops), enforced by the repository's ast-grep rules (`no-repeating-swing-timer`,
+`no-java-util-timer`, `no-fixed-delay-polling`, and `no-sleep-polling-loop`).
+`PluginTaskScheduler.scheduleWithFixedDelay(FixedDelayTaskRequest)` is deprecated
+since `0.70.20` and must not be used for new plugins; trigger one-shot
+`submit(PluginTaskRequest)` tasks from event-driven subscriptions such as
+[EventBus](src/main/java/dev/turboism/sdk/event/EventBus.java), host lifecycle
+hooks, or
+[UiHostCapabilityService](src/main/java/dev/turboism/sdk/ui/UiHostCapabilityService.java)`.onUiHostReady`
+instead.
 
 ## Auto-mesh algorithms
 
@@ -154,13 +169,17 @@ Optional<ProjectWorkTime> active = snapshot.activeProject();
 List<ProjectWorkTime> projects = snapshot.projects();
 ```
 
-The tracker is shared by every plugin, samples the Editor once per second on the
-runtime's host-read lane, and persists cumulative totals across Editor sessions.
+The tracker is shared by every plugin and persists cumulative totals across
+Editor sessions. It is event-driven with no periodic polling timer: it observes
+process-level foreground state and active project identity in response to AWT
+window-focus events and `ProjectDocumentLifecycleEvent` notifications, and
+accumulates elapsed foreground time from monotonic `nanoClock` deltas recorded
+at state transitions, on `snapshot()` calls, and on service close.
 `ProjectWorkTime` exposes both the current process's `sessionTime` and the
 cross-session `totalTime`; the project key is an opaque persistence identity.
-Access requires `turboism.cubism.project.read`. Values are the latest completed
-observation, so a consumer does not perform a host read on its own thread and
-does not need to duplicate the activation timer.
+Access requires `turboism.cubism.project.read`. Consumers read snapshots
+directly without performing host reads on their own thread or maintaining a
+timer.
 
 For transition-driven consumers, subscribe to `CubismActivityChangedEvent`
 through the event bus; it is published when the desktop foreground state or the

@@ -5,12 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.domain.common.McpPromptCatalog;
+import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.permission.PermissionIds;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -375,6 +377,134 @@ final class McpPluginDevelopmentGuideTest {
         assertTrue(
                 promptText.contains("environment.requiresCubism"),
                 "develop_turboism_plugin prompt must reference environment.requiresCubism");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void bundledPluginDevelopmentGuideMatchesPythonContractsAndAstRules() throws Exception {
+        final String guide;
+        try (InputStream stream = McpPluginDevelopmentGuideTest.class.getResourceAsStream(GUIDE_RESOURCE)) {
+            assertNotNull(stream, "Bundled plugin-development.md resource must exist");
+            guide = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+
+        final Path repoRoot = resolveRepoRoot();
+
+        // 1. Thread-affinity manifest contract (scripts/python-sdk-thread-affinity-manifest.json)
+        final Path threadAffinityPath = repoRoot.resolve("scripts/python-sdk-thread-affinity-manifest.json");
+        assertTrue(Files.isRegularFile(threadAffinityPath), "Expected " + threadAffinityPath);
+        final Map<String, ?> threadAffinityDoc =
+                Json.parseObject(Files.readString(threadAffinityPath, StandardCharsets.UTF_8));
+        final List<Map<String, ?>> threadAffinityEntries = (List<Map<String, ?>>) threadAffinityDoc.get("entries");
+        assertNotNull(threadAffinityEntries, "Thread affinity manifest must contain entries");
+        assertFalse(threadAffinityEntries.isEmpty(), "Thread affinity manifest entries must not be empty");
+        assertTrue(
+                guide.contains("scripts/python-sdk-thread-affinity-manifest.json"),
+                "Guide must reference scripts/python-sdk-thread-affinity-manifest.json");
+        assertTrue(
+                guide.contains("`FORBIDS_UI_THREAD`") && guide.contains("`UI_THREAD_EXEMPT`"),
+                "Guide must document FORBIDS_UI_THREAD and UI_THREAD_EXEMPT thread affinity policies");
+        for (final Map<String, ?> entry : threadAffinityEntries) {
+            final String method = (String) entry.get("method");
+            final String affinity = (String) entry.get("affinity");
+            assertNotNull(method, "Thread affinity entry must specify method");
+            final String snakeMethod = camelToSnake(method);
+            assertTrue(
+                    guide.contains("`" + snakeMethod + "`"),
+                    "Guide must document " + affinity + " method " + method + " (`" + snakeMethod + "`)");
+        }
+
+        // 2. Python SDK root exports contract (sdk/api-contracts/python-current.json)
+        final Path pythonContractPath = repoRoot.resolve("sdk/api-contracts/python-current.json");
+        assertTrue(Files.isRegularFile(pythonContractPath), "Expected " + pythonContractPath);
+        final Map<String, ?> pythonContractDoc =
+                Json.parseObject(Files.readString(pythonContractPath, StandardCharsets.UTF_8));
+        final Map<String, ?> modules = (Map<String, ?>) pythonContractDoc.get("modules");
+        assertNotNull(modules, "python-current.json must contain modules");
+        final Map<String, ?> rootModule = (Map<String, ?>) modules.get("turboism");
+        assertNotNull(rootModule, "python-current.json must contain root turboism module");
+        final List<String> rootExports = (List<String>) rootModule.get("exports");
+        assertNotNull(rootExports, "Root turboism module must declare exports");
+        for (final String keyExport : List.of(
+                "ScriptCancelledError", "SdkFuture", "SdkInputStream", "SdkWritableStream", "ClosableSdkObject")) {
+            assertTrue(
+                    rootExports.contains(keyExport),
+                    "Expected " + keyExport + " in sdk/api-contracts/python-current.json root exports");
+            assertTrue(guide.contains("`" + keyExport + "`"), "Guide must document root export `" + keyExport + "`");
+        }
+        assertTrue(
+                guide.contains("from turboism import ScriptCancelledError"),
+                "Guide must document root package import from turboism import ScriptCancelledError");
+
+        // 3. Static AST rules contract (scripts/python_sdk_template/python-ast-rules.json)
+        final Path astRulesPath = repoRoot.resolve("scripts/python_sdk_template/python-ast-rules.json");
+        assertTrue(Files.isRegularFile(astRulesPath), "Expected " + astRulesPath);
+        final Map<String, ?> astRulesDoc = Json.parseObject(Files.readString(astRulesPath, StandardCharsets.UTF_8));
+        final Map<String, ?> astRules = (Map<String, ?>) astRulesDoc.get("rules");
+        assertNotNull(astRules, "python-ast-rules.json must contain rules section");
+        final List<String> sensitiveFrameAttrs = (List<String>) astRules.get("sensitiveFrameAttrs");
+        assertNotNull(sensitiveFrameAttrs, "python-ast-rules.json must declare sensitiveFrameAttrs");
+        assertFalse(sensitiveFrameAttrs.isEmpty(), "sensitiveFrameAttrs must not be empty");
+        for (final String ruleKey : List.of(
+                "sensitiveFrameAttrs",
+                "sensitiveDunderAttrs",
+                "sysDynamicAttrs",
+                "asyncioNetworkAttrs",
+                "asyncioProcessAttrs")) {
+            assertTrue(astRules.containsKey(ruleKey), "Expected rules." + ruleKey + " in python-ast-rules.json");
+            assertTrue(guide.contains("`" + ruleKey + "`"), "Guide must document AST rule category `" + ruleKey + "`");
+        }
+        for (final String frameAttr : sensitiveFrameAttrs) {
+            assertTrue(
+                    guide.contains("`" + frameAttr + "`"),
+                    "Guide must document sensitiveFrameAttrs entry `" + frameAttr + "`");
+        }
+        for (final String astSymbol : List.of(
+                "__traceback__",
+                "breakpoint",
+                "inspect",
+                "gc",
+                "types",
+                "sys._getframe",
+                "operator.methodcaller",
+                "glob",
+                "configparser",
+                "xml.etree.ElementTree.parse",
+                "logging.FileHandler")) {
+            assertTrue(
+                    guide.contains("`" + astSymbol + "`"),
+                    "Guide must document AST audited symbol `" + astSymbol + "`");
+        }
+
+        // 4. CLI manifest validation and plugin_cli.__all__ contracts
+        assertTrue(
+                guide.contains("`PLUGIN_RETIRED_ID`"),
+                "Guide must document PLUGIN_RETIRED_ID validation error for retired plugin IDs");
+        assertTrue(
+                guide.contains("`PLUGIN_META_MISSING`"),
+                "Guide must document PLUGIN_META_MISSING for missing schema v3+ category");
+        assertTrue(
+                guide.contains("`_resolve_requires_cubism`"),
+                "Guide must document _resolve_requires_cubism alignment in turboism-plugin validate");
+        assertTrue(
+                guide.contains("turboism.plugin_cli.__all__") && guide.contains("__all__ = (\"main\",)"),
+                "Guide must document narrowed turboism.plugin_cli.__all__ = (\"main\",) public export surface");
+    }
+
+    private static String camelToSnake(final String camelCase) {
+        final StringBuilder sb = new StringBuilder(camelCase.length() + 4);
+        for (int i = 0; i < camelCase.length(); i++) {
+            final char c = camelCase.charAt(i);
+            if (Character.isUpperCase(c)) {
+                if (i > 0) {
+                    sb.append('_');
+                }
+                sb.append(Character.toLowerCase(c));
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString().toLowerCase(Locale.ROOT);
     }
 
     private static int resolveCatalogVerifierMaxArtifactMiB() throws Exception {

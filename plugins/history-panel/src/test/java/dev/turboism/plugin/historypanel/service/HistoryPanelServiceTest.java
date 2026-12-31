@@ -3632,6 +3632,563 @@ class HistoryPanelServiceTest {
         assertTrue(rows.get(2).label().contains("Grouped edit"), rows.get(2).label());
     }
 
+    @Test
+    void emptyAndBlankChangeValuesRenderWithoutDanglingArrowsInEnglishAndChinese() {
+        final HistoryEditContext objectContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        final HistoryTarget namedMesh = new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.of("Face"));
+        final HistoryTarget unnamedMesh = new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.empty());
+
+        final List<HistoryEntry> entries = List.of(
+                // Named target, before present, after Optional.empty()
+                new HistoryEntry(
+                        0,
+                        "Edit",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("named-cleared-empty")),
+                        Optional.empty(),
+                        new HistoryEntryDetail(
+                                "Edit",
+                                HistoryAction.DetailLevel.PARTIAL,
+                                HistoryOrigin.hostUnattributed(),
+                                List.of(namedMesh),
+                                List.of(new HistoryChange(
+                                        HistoryChange.Operation.SET,
+                                        Optional.of(0),
+                                        Optional.of("targetDeformer"),
+                                        Optional.of("warp-1"),
+                                        Optional.empty(),
+                                        objectContext)),
+                                Optional.empty(),
+                                Optional.of("history.after-value-unavailable"))),
+                // Named target, before present, legacy after Optional.of("")
+                new HistoryEntry(
+                        1,
+                        "Edit",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("named-cleared-blank")),
+                        Optional.empty(),
+                        new HistoryEntryDetail(
+                                "Edit",
+                                HistoryAction.DetailLevel.FULL,
+                                HistoryOrigin.hostUnattributed(),
+                                List.of(namedMesh),
+                                List.of(new HistoryChange(
+                                        HistoryChange.Operation.SET,
+                                        Optional.of(0),
+                                        Optional.of("targetDeformer"),
+                                        Optional.of("warp-1"),
+                                        Optional.of(""),
+                                        objectContext)),
+                                Optional.empty(),
+                                Optional.empty())),
+                // Named target, legacy before Optional.of(""), after present
+                new HistoryEntry(
+                        2,
+                        "Edit",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("named-init-blank")),
+                        Optional.empty(),
+                        new HistoryEntryDetail(
+                                "Edit",
+                                HistoryAction.DetailLevel.FULL,
+                                HistoryOrigin.hostUnattributed(),
+                                List.of(namedMesh),
+                                List.of(new HistoryChange(
+                                        HistoryChange.Operation.SET,
+                                        Optional.of(0),
+                                        Optional.of("targetDeformer"),
+                                        Optional.of(""),
+                                        Optional.of("warp-2"),
+                                        objectContext)),
+                                Optional.empty(),
+                                Optional.empty())),
+                // Named target, both blank
+                new HistoryEntry(
+                        3,
+                        "Edit",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("named-both-blank")),
+                        Optional.empty(),
+                        new HistoryEntryDetail(
+                                "Edit",
+                                HistoryAction.DetailLevel.FULL,
+                                HistoryOrigin.hostUnattributed(),
+                                List.of(namedMesh),
+                                List.of(new HistoryChange(
+                                        HistoryChange.Operation.SET,
+                                        Optional.of(0),
+                                        Optional.of("targetDeformer"),
+                                        Optional.of(""),
+                                        Optional.of(""),
+                                        objectContext)),
+                                Optional.empty(),
+                                Optional.empty())),
+                // Unnamed target, before present, legacy after Optional.of("")
+                new HistoryEntry(
+                        4,
+                        "Edit",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("unnamed-cleared-blank")),
+                        Optional.empty(),
+                        new HistoryEntryDetail(
+                                "Edit",
+                                HistoryAction.DetailLevel.FULL,
+                                HistoryOrigin.hostUnattributed(),
+                                List.of(unnamedMesh),
+                                List.of(new HistoryChange(
+                                        HistoryChange.Operation.SET,
+                                        Optional.of(0),
+                                        Optional.of("targetDeformer"),
+                                        Optional.of("warp-1"),
+                                        Optional.of(""),
+                                        objectContext)),
+                                Optional.empty(),
+                                Optional.empty())),
+                // Unnamed target, MOVE with legacy after Optional.of("")
+                new HistoryEntry(
+                        5,
+                        "Move",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("unnamed-move-blank")),
+                        Optional.empty(),
+                        new HistoryEntryDetail(
+                                "Move",
+                                HistoryAction.DetailLevel.FULL,
+                                HistoryOrigin.hostUnattributed(),
+                                List.of(unnamedMesh),
+                                List.of(new HistoryChange(
+                                        HistoryChange.Operation.MOVE,
+                                        Optional.of(0),
+                                        Optional.of("position"),
+                                        Optional.of("10, 20"),
+                                        Optional.of(""),
+                                        objectContext)),
+                                Optional.empty(),
+                                Optional.empty())));
+
+        final HistorySnapshot snapshot = available(1, entries.size(), entries.size(), entries, true, false);
+
+        final List<PanelView.Toggle> enRows =
+                toggles(service(new FakeHistory(snapshot), new RecordingUiHost(), bundleLocalization("messages"))
+                        .render(snapshot));
+        assertEquals(6, enRows.size());
+        assertEquals(
+                "Artmesh icon Face Set parent deformer (from warp-1)",
+                enRows.get(0).label());
+        assertEquals(
+                "Artmesh icon Face Set parent deformer (from warp-1)",
+                enRows.get(1).label());
+        assertEquals(
+                "Artmesh icon Face Set parent deformer (warp-2)", enRows.get(2).label());
+        assertEquals("Artmesh icon Face Set parent deformer", enRows.get(3).label());
+        assertTrue(
+                enRows.get(4).label().contains("Artmesh(mesh-1) parent deformer changed from warp-1"),
+                enRows.get(4).label());
+        assertFalse(enRows.get(4).label().contains(" to "), enRows.get(4).label());
+        assertFalse(enRows.get(5).label().contains("\u2192"), enRows.get(5).label());
+        for (final PanelView.Toggle row : enRows) {
+            assertFalse(row.label().contains("\u2192 )"), row.label());
+            assertFalse(row.label().contains("(\u2192"), row.label());
+        }
+
+        final List<PanelView.Toggle> zhRows =
+                toggles(service(new FakeHistory(snapshot), new RecordingUiHost(), bundleLocalization("zh_Hans"))
+                        .render(snapshot));
+        assertEquals(6, zhRows.size());
+        assertEquals("图形网格图标 Face 设置父级变形器（由 warp-1 变更）", zhRows.get(0).label());
+        assertEquals("图形网格图标 Face 设置父级变形器（由 warp-1 变更）", zhRows.get(1).label());
+        assertEquals("图形网格图标 Face 设置父级变形器（warp-2）", zhRows.get(2).label());
+        assertEquals("图形网格图标 Face 设置父级变形器", zhRows.get(3).label());
+        assertTrue(
+                zhRows.get(4).label().contains("父级变形器由 warp-1 变更"),
+                zhRows.get(4).label());
+        assertFalse(zhRows.get(4).label().contains("变更为"), zhRows.get(4).label());
+        assertFalse(zhRows.get(5).label().contains("\u2192"), zhRows.get(5).label());
+        for (final PanelView.Toggle row : zhRows) {
+            assertFalse(row.label().contains("\u2192 ）"), row.label());
+            assertFalse(row.label().contains("（\u2192"), row.label());
+        }
+    }
+
+    @Test
+    void singleTargetNestedMultiKeyformGroupsRenderSemanticActionInsteadOfGroupedEdit() {
+        final HistoryTarget face = new HistoryTarget("ART_MESH", Optional.of("ArtMesh1"), Optional.of("Face"));
+        final HistoryTarget warp = new HistoryTarget("WARP_DEFORMER", Optional.of("Warp1"), Optional.of("Body warp"));
+        final HistoryTarget angleX = new HistoryTarget("PARAMETER", Optional.of("ParamAngleX"), Optional.of("Angle X"));
+        final HistoryEditContext keyformZero = new HistoryEditContext(
+                HistoryEditContext.Kind.KEYFORM,
+                Optional.of("kf-0"),
+                List.of(new HistoryParameterCoordinate(angleX, "0")));
+        final HistoryEditContext keyformThirty = new HistoryEditContext(
+                HistoryEditContext.Kind.KEYFORM,
+                Optional.of("kf-30"),
+                List.of(new HistoryParameterCoordinate(angleX, "30")));
+
+        // 1) Nested GroupUndo[GroupUndo[SimpleUndo x 2 keyforms]] for opacity on one ArtMesh
+        final HistoryEntryDetail opacityKf0 = new HistoryEntryDetail(
+                "Opacity kf0",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(face),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("opacity"),
+                        Optional.of("1.0"),
+                        Optional.of("0.5"),
+                        keyformZero)),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail opacityKf30 = new HistoryEntryDetail(
+                "Opacity kf30",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(face),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("opacity"),
+                        Optional.of("1.0"),
+                        Optional.of("0.5"),
+                        keyformThirty)),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail innerOpacityGroup = new HistoryEntryDetail(
+                "Inner opacity group",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(opacityKf0, opacityKf30), false)),
+                Optional.empty());
+        final HistoryEntryDetail outerOpacityGroup = new HistoryEntryDetail(
+                "Outer opacity group",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 1, List.of(innerOpacityGroup), false)),
+                Optional.empty());
+
+        // 2) Nested GroupUndo[GroupUndo[SimpleUndo x 2 keyforms]] for vertex move on one ArtMesh
+        final HistoryEntryDetail vertexKf0 = new HistoryEntryDetail(
+                "Vertex kf0",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(face),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("vertexPositions"),
+                        Optional.of("0,0"),
+                        Optional.of("10,5"),
+                        keyformZero)),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail vertexKf30 = new HistoryEntryDetail(
+                "Vertex kf30",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(face),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("vertexPositions"),
+                        Optional.of("0,0"),
+                        Optional.of("20,10"),
+                        keyformThirty)),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail innerVertexGroup = new HistoryEntryDetail(
+                "Inner vertex group",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(vertexKf0, vertexKf30), false)),
+                Optional.empty());
+        final HistoryEntryDetail outerVertexGroup = new HistoryEntryDetail(
+                "Outer vertex group",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 1, List.of(innerVertexGroup), false)),
+                Optional.empty());
+
+        // 3) Nested GroupUndo[GroupUndo[SimpleUndo x 2 keyforms]] for control-point edit on one WarpDeformer
+        final HistoryEntryDetail controlKf0 = new HistoryEntryDetail(
+                "Control kf0",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(warp),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("controlPointPositions"),
+                        Optional.of("0,0"),
+                        Optional.of("4,8"),
+                        keyformZero)),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail controlKf30 = new HistoryEntryDetail(
+                "Control kf30",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(warp),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("controlPointPositions"),
+                        Optional.of("0,0"),
+                        Optional.of("8,16"),
+                        keyformThirty)),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail innerControlGroup = new HistoryEntryDetail(
+                "Inner control group",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(controlKf0, controlKf30), false)),
+                Optional.empty());
+        final HistoryEntryDetail outerControlGroup = new HistoryEntryDetail(
+                "Outer control group",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 1, List.of(innerControlGroup), false)),
+                Optional.empty());
+
+        final List<HistoryEntry> entries = List.of(
+                new HistoryEntry(
+                        0,
+                        "Raw opacity group",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("single-target-opacity")),
+                        Optional.empty(),
+                        outerOpacityGroup),
+                new HistoryEntry(
+                        1,
+                        "Raw vertex group",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("single-target-vertex")),
+                        Optional.empty(),
+                        outerVertexGroup),
+                new HistoryEntry(
+                        2,
+                        "Raw control group",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("single-target-control")),
+                        Optional.empty(),
+                        outerControlGroup));
+        final HistorySnapshot snapshot = available(1, entries.size(), entries.size(), entries, true, false);
+        final List<PanelView.Toggle> rows = toggles(renderWithBundle(snapshot));
+
+        assertEquals(3, rows.size());
+        assertNotNull(rows.get(0).inlineLabel());
+        assertEquals(List.of(CubismIcon.ART_MESH), icons(rows.get(0)));
+        assertEquals("Artmesh icon Face Set opacity", rows.get(0).label());
+        assertFalse(rows.get(0).label().contains("Grouped edit"), rows.get(0).label());
+
+        assertNotNull(rows.get(1).inlineLabel());
+        assertEquals(List.of(CubismIcon.ART_MESH), icons(rows.get(1)));
+        assertEquals("Artmesh icon Face Vertex move", rows.get(1).label());
+
+        assertNotNull(rows.get(2).inlineLabel());
+        assertEquals(List.of(CubismIcon.WARP_DEFORMER), icons(rows.get(2)));
+        assertEquals(
+                "Warp deformer icon Body warp Control point edit", rows.get(2).label());
+    }
+
+    @Test
+    void namedTargetAddRemoveMoveIncludeKeyformAndDefaultFormContextAndFallbackWhenTooLong() {
+        final HistoryTarget face = new HistoryTarget("ART_MESH", Optional.of("ArtMesh1"), Optional.of("Face"));
+        final HistoryTarget angleX =
+                new HistoryTarget("PARAMETER", Optional.of("ParamAngleX"), Optional.of("ParamAngleX"));
+        final HistoryEditContext morphKeyform = new HistoryEditContext(
+                HistoryEditContext.Kind.MORPH_KEYFORM,
+                Optional.of("morph-1"),
+                List.of(new HistoryParameterCoordinate(angleX, "1")));
+        final HistoryEditContext keyform = new HistoryEditContext(
+                HistoryEditContext.Kind.KEYFORM,
+                Optional.of("kf-30"),
+                List.of(new HistoryParameterCoordinate(angleX, "30")));
+        final HistoryEditContext defaultForm =
+                new HistoryEditContext(HistoryEditContext.Kind.DEFAULT_FORM, Optional.of("default"), List.of());
+        final HistoryEditContext objectContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        final List<HistoryParameterCoordinate> longCoordinates = new ArrayList<>();
+        final String longPrefix = "Axis".repeat(50) + "_";
+        for (int i = 0; i < 22; i++) {
+            final String axisName = longPrefix + i;
+            longCoordinates.add(new HistoryParameterCoordinate(
+                    new HistoryTarget("PARAMETER", Optional.of("ParamVeryLongAxisName_" + i), Optional.of(axisName)),
+                    "0.5"));
+        }
+        final HistoryEditContext overflowKeyform = new HistoryEditContext(
+                HistoryEditContext.Kind.MORPH_KEYFORM, Optional.of("morph-overflow"), longCoordinates);
+
+        final List<HistoryEntry> entries = List.of(
+                new HistoryEntry(
+                        0,
+                        "Add morph",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("add-morph")),
+                        Optional.empty(),
+                        new HistoryEntryDetail(
+                                "Add morph",
+                                HistoryAction.DetailLevel.FULL,
+                                HistoryOrigin.hostUnattributed(),
+                                List.of(face),
+                                List.of(new HistoryChange(
+                                        HistoryChange.Operation.ADD,
+                                        Optional.of(0),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        morphKeyform)),
+                                Optional.empty(),
+                                Optional.empty())),
+                new HistoryEntry(
+                        1,
+                        "Remove morph",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("remove-morph")),
+                        Optional.empty(),
+                        new HistoryEntryDetail(
+                                "Remove morph",
+                                HistoryAction.DetailLevel.FULL,
+                                HistoryOrigin.hostUnattributed(),
+                                List.of(face),
+                                List.of(new HistoryChange(
+                                        HistoryChange.Operation.REMOVE,
+                                        Optional.of(0),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        morphKeyform)),
+                                Optional.empty(),
+                                Optional.empty())),
+                new HistoryEntry(
+                        2,
+                        "Move keyform",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("move-keyform")),
+                        Optional.empty(),
+                        new HistoryEntryDetail(
+                                "Move keyform",
+                                HistoryAction.DetailLevel.FULL,
+                                HistoryOrigin.hostUnattributed(),
+                                List.of(face),
+                                List.of(new HistoryChange(
+                                        HistoryChange.Operation.MOVE,
+                                        Optional.of(0),
+                                        Optional.of("translation"),
+                                        Optional.empty(),
+                                        Optional.of("10, 5"),
+                                        keyform)),
+                                Optional.empty(),
+                                Optional.empty())),
+                new HistoryEntry(
+                        3,
+                        "Remove default form",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("remove-default")),
+                        Optional.empty(),
+                        new HistoryEntryDetail(
+                                "Remove default form",
+                                HistoryAction.DetailLevel.FULL,
+                                HistoryOrigin.hostUnattributed(),
+                                List.of(face),
+                                List.of(new HistoryChange(
+                                        HistoryChange.Operation.REMOVE,
+                                        Optional.of(0),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        defaultForm)),
+                                Optional.empty(),
+                                Optional.empty())),
+                new HistoryEntry(
+                        4,
+                        "Add object",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("add-object")),
+                        Optional.empty(),
+                        new HistoryEntryDetail(
+                                "Add object",
+                                HistoryAction.DetailLevel.FULL,
+                                HistoryOrigin.hostUnattributed(),
+                                List.of(face),
+                                List.of(new HistoryChange(
+                                        HistoryChange.Operation.ADD,
+                                        Optional.of(0),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        objectContext)),
+                                Optional.empty(),
+                                Optional.empty())),
+                new HistoryEntry(
+                        5,
+                        "Add overflow",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("add-overflow")),
+                        Optional.empty(),
+                        new HistoryEntryDetail(
+                                "Add overflow",
+                                HistoryAction.DetailLevel.FULL,
+                                HistoryOrigin.hostUnattributed(),
+                                List.of(face),
+                                List.of(new HistoryChange(
+                                        HistoryChange.Operation.ADD,
+                                        Optional.of(0),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        overflowKeyform)),
+                                Optional.empty(),
+                                Optional.empty())));
+        final HistorySnapshot snapshot = available(1, entries.size(), entries.size(), entries, true, false);
+        final List<PanelView.Toggle> rows = toggles(renderWithBundle(snapshot));
+
+        assertEquals(6, rows.size());
+        assertEquals(
+                "Artmesh icon Face Add \u00b7 keyform [ParamAngleX=1]",
+                rows.get(0).label());
+        assertEquals(
+                "Artmesh icon Face Remove \u00b7 keyform [ParamAngleX=1]",
+                rows.get(1).label());
+        assertEquals(
+                "Artmesh icon Face Move \u00b7 keyform [ParamAngleX=30]",
+                rows.get(2).label());
+        assertEquals(
+                "Artmesh icon Face Remove \u00b7 default shape", rows.get(3).label());
+        assertEquals("Artmesh icon Face Add", rows.get(4).label());
+        assertFalse(rows.get(4).label().contains("\u00b7"), rows.get(4).label());
+        assertNotNull(rows.get(5).inlineLabel(), "overflow should fall back to concise inline action");
+        assertEquals("Artmesh icon Face Add", rows.get(5).label());
+    }
+
     private static List<PanelView.Toggle> toggles(final PanelView view) {
         final List<PanelView.Toggle> result = new ArrayList<>();
         collectToggles(view, result);

@@ -16,6 +16,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
 import java.nio.file.Files;
@@ -301,9 +302,32 @@ class ExpandedHistoryDecodersTest {
                 decodeOk(registry, resolver, new ChangeMorphTargetParamEntry(0.25f, 0.75f), "Morph param");
         assertEquals(HistoryAction.DetailLevel.FULL, mtParam.detailLevel());
         assertEquals("MORPH_TARGET", mtParam.targets().get(0).type());
+        assertEquals(1, mtParam.changes().size());
         assertEquals("keyValue", mtParam.changes().get(0).property().orElseThrow());
         assertEquals("0.25", mtParam.changes().get(0).before().orElseThrow());
         assertEquals("0.75", mtParam.changes().get(0).after().orElseThrow());
+
+        final HistoryEntryDetail mtParamRebind = decodeOk(
+                registry,
+                resolver,
+                new ChangeMorphTargetParamEntry(
+                        new GuidDouble("param-guid-old"), new GuidDouble("param-guid-new"), 0.5f, 0.5f),
+                "Morph param rebind");
+        assertEquals(HistoryAction.DetailLevel.FULL, mtParamRebind.detailLevel());
+        assertEquals(1, mtParamRebind.changes().size());
+        assertEquals("parameterGuid", mtParamRebind.changes().get(0).property().orElseThrow());
+        assertEquals("param-guid-old", mtParamRebind.changes().get(0).before().orElseThrow());
+        assertEquals("param-guid-new", mtParamRebind.changes().get(0).after().orElseThrow());
+        assertEquals(
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
+                NativeHistoryOperations.resolve(mtParamRebind).operation());
+
+        final NativeHistoryDecodeResult mtParamNoChange = registry.decode(
+                resolver,
+                new ChangeMorphTargetParamEntry(
+                        new GuidDouble("param-guid-same"), new GuidDouble("param-guid-same"), 0.5f, 0.5f),
+                "Morph param noop");
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, mtParamNoChange.outcome());
 
         final HistoryEntryDetail mtAdd = decodeOk(
                 registry,
@@ -895,8 +919,8 @@ class ExpandedHistoryDecodersTest {
                 nestedWithheldDetail.degradationCode().orElseThrow());
         assertEquals(0, liveReadsNestedWithheld.get(), "withheld nested entry must not read live extensions");
 
-        // 4a. Live extension missing or original shape deleted (getOriginalShape() == null) -> PARTIAL +
-        // post-state-unavailable
+        // 4a. Live extension missing or original shape deleted (getOriginalShape() == null) with undoBackup != null
+        // -> FULL + REMOVE (before preserved, after empty)
         final WarpSourceDouble deformerNoExt = new WarpSourceDouble("warp-13", "NoExtWarp", List.of(), null);
         final HistoryEntryDetail noExtDetail = decodeOk(
                 registry,
@@ -904,10 +928,17 @@ class ExpandedHistoryDecodersTest {
                 new DeformerOriginalShapeEntry(deformerNoExt, undoBackup, null),
                 "Original shape no ext",
                 true);
-        assertEquals(HistoryAction.DetailLevel.PARTIAL, noExtDetail.detailLevel());
+        assertEquals(HistoryAction.DetailLevel.FULL, noExtDetail.detailLevel());
+        assertTrue(noExtDetail.degradationCode().isEmpty());
+        assertEquals(1, noExtDetail.changes().size());
         assertEquals(
-                "history.detail.post-state-unavailable",
-                noExtDetail.degradationCode().orElseThrow());
+                HistoryChange.Operation.REMOVE, noExtDetail.changes().get(0).operation());
+        assertEquals("originalShape", noExtDetail.changes().get(0).property().orElseThrow());
+        assertTrue(noExtDetail.changes().get(0).before().orElseThrow().contains("ORIGINAL_SHAPE_POSITIONS"));
+        assertTrue(noExtDetail.changes().get(0).after().isEmpty());
+        assertEquals(
+                HistoryEditContext.Kind.OBJECT,
+                noExtDetail.changes().get(0).context().kind());
 
         final WarpSourceDouble deformerDeletedShape = new WarpSourceDouble(
                 "warp-14", "DeletedShapeWarp", List.of(new OriginalShapeExtensionDouble(null, null)), null);
@@ -917,10 +948,16 @@ class ExpandedHistoryDecodersTest {
                 new DeformerOriginalShapeEntry(deformerDeletedShape, undoBackup, null),
                 "Original shape deleted",
                 true);
-        assertEquals(HistoryAction.DetailLevel.PARTIAL, deletedShapeDetail.detailLevel());
+        assertEquals(HistoryAction.DetailLevel.FULL, deletedShapeDetail.detailLevel());
+        assertTrue(deletedShapeDetail.degradationCode().isEmpty());
+        assertEquals(1, deletedShapeDetail.changes().size());
         assertEquals(
-                "history.detail.post-state-unavailable",
-                deletedShapeDetail.degradationCode().orElseThrow());
+                HistoryChange.Operation.REMOVE,
+                deletedShapeDetail.changes().get(0).operation());
+        assertEquals(
+                "originalShape", deletedShapeDetail.changes().get(0).property().orElseThrow());
+        assertTrue(deletedShapeDetail.changes().get(0).before().orElseThrow().contains("ORIGINAL_SHAPE_POSITIONS"));
+        assertTrue(deletedShapeDetail.changes().get(0).after().isEmpty());
 
         // 4b. Optional live-read selectors absent -> PARTIAL + post-state-unavailable
         final List<StaticSelector> withoutExtSelectors = allSelectors().stream()
@@ -937,6 +974,120 @@ class ExpandedHistoryDecodersTest {
         assertEquals(
                 "history.detail.post-state-unavailable",
                 missingSelectorDetail.degradationCode().orElseThrow());
+
+        // 4c. No original shape before or after (null -> null) -> Outcome.NO_CHANGE
+        final NativeHistoryDecodeResult noExtNoChange = registry.decode(
+                resolver, new DeformerOriginalShapeEntry(deformerNoExt, null, null), "Grid edit no ext", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, noExtNoChange.outcome());
+        assertEquals("history.detail.original-shape-no-change", noExtNoChange.diagnosticId());
+
+        final NativeHistoryDecodeResult nullExtShapeNoChange = registry.decode(
+                resolver,
+                new DeformerOriginalShapeEntry(deformerDeletedShape, null, null),
+                "Grid edit null shape",
+                true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, nullExtShapeNoChange.outcome());
+        assertEquals("history.detail.original-shape-no-change", nullExtShapeNoChange.diagnosticId());
+
+        // 4d. Creating an original shape (null -> present) -> FULL + ADD
+        final HistoryEntryDetail createdLiveDetail = decodeOk(
+                registry,
+                resolver,
+                new DeformerOriginalShapeEntry(deformerTip, null, null),
+                "Original shape created live",
+                true);
+        assertEquals(HistoryAction.DetailLevel.FULL, createdLiveDetail.detailLevel());
+        assertTrue(createdLiveDetail.degradationCode().isEmpty());
+        assertEquals(
+                HistoryChange.Operation.ADD, createdLiveDetail.changes().get(0).operation());
+        assertEquals(
+                "originalShape", createdLiveDetail.changes().get(0).property().orElseThrow());
+        assertTrue(createdLiveDetail.changes().get(0).before().isEmpty());
+        assertTrue(createdLiveDetail.changes().get(0).after().orElseThrow().contains("ORIGINAL_SHAPE_POSITIONS"));
+
+        // 4e. present -> present with identical summary text must stay SET (never collapsed to NO_CHANGE)
+        final OriginalShapeBackupDouble sameSummaryAfter = new OriginalShapeBackupDouble(
+                true, false, CreationMethodDouble.DEFORMER_CREATED, new float[] {9f, 8f, 7f, 6f});
+        final HistoryEntryDetail sameSummaryDetail = decodeOk(
+                registry,
+                resolver,
+                new DeformerOriginalShapeEntry(deformerPopulated, undoBackup, sameSummaryAfter),
+                "Original shape vertices updated",
+                true);
+        assertEquals(HistoryAction.DetailLevel.FULL, sameSummaryDetail.detailLevel());
+        assertEquals(
+                HistoryChange.Operation.SET, sameSummaryDetail.changes().get(0).operation());
+        assertEquals(
+                sameSummaryDetail.changes().get(0).before(),
+                sameSummaryDetail.changes().get(0).after());
+
+        // 4f. canRedo == true with redoBackup == null -> ABSENT without touching live target even off-tip
+        final AtomicInteger liveReadsCanRedo = new AtomicInteger();
+        final WarpSourceDouble deformerAfterUndo = new WarpSourceDouble(
+                "warp-15",
+                "UndoneClearWarp",
+                List.of(new OriginalShapeExtensionDouble(undoBackup, liveReadsCanRedo)),
+                liveReadsCanRedo);
+        final HistoryEntryDetail canRedoRemoveDetail = decodeOk(
+                registry,
+                resolver,
+                new DeformerOriginalShapeEntry(deformerAfterUndo, undoBackup, null, true),
+                "Original shape cleared then undone",
+                false);
+        assertEquals(HistoryAction.DetailLevel.FULL, canRedoRemoveDetail.detailLevel());
+        assertTrue(canRedoRemoveDetail.degradationCode().isEmpty());
+        assertEquals(
+                HistoryChange.Operation.REMOVE,
+                canRedoRemoveDetail.changes().get(0).operation());
+        assertTrue(canRedoRemoveDetail.changes().get(0).before().orElseThrow().contains("ORIGINAL_SHAPE_POSITIONS"));
+        assertTrue(canRedoRemoveDetail.changes().get(0).after().isEmpty());
+        assertEquals(0, liveReadsCanRedo.get(), "canRedo == true with null redoBackup must not read live extensions");
+
+        final NativeHistoryDecodeResult canRedoNoChange = registry.decode(
+                resolver,
+                new DeformerOriginalShapeEntry(deformerAfterUndo, null, null, true),
+                "Original shape null->null undone",
+                false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, canRedoNoChange.outcome());
+        assertEquals("history.detail.original-shape-no-change", canRedoNoChange.diagnosticId());
+        assertEquals(0, liveReadsCanRedo.get(), "canRedo == true null->null must not read live extensions");
+
+        // 4g. UNAVAILABLE fail-closed cases: null deformer, null extensions list, or extension read throwing
+        final HistoryEntryDetail nullDeformerDetail = decodeOk(
+                registry,
+                resolver,
+                new DeformerOriginalShapeEntry(null, undoBackup, null),
+                "Original shape null deformer",
+                true);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nullDeformerDetail.detailLevel());
+        assertEquals(
+                "history.detail.post-state-unavailable",
+                nullDeformerDetail.degradationCode().orElseThrow());
+
+        final WarpSourceDouble deformerNullExtList = new WarpSourceDouble("warp-16", "NullExtListWarp", null, null);
+        final HistoryEntryDetail nullExtListDetail = decodeOk(
+                registry,
+                resolver,
+                new DeformerOriginalShapeEntry(deformerNullExtList, undoBackup, null),
+                "Original shape null extensions list",
+                true);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nullExtListDetail.detailLevel());
+        assertEquals(
+                "history.detail.post-state-unavailable",
+                nullExtListDetail.degradationCode().orElseThrow());
+
+        final WarpSourceDouble deformerThrowingExt = new WarpSourceDouble(
+                "warp-17", "ThrowingExtWarp", List.of(new OriginalShapeExtensionDouble(null, null, true)), null);
+        final HistoryEntryDetail throwingExtDetail = decodeOk(
+                registry,
+                resolver,
+                new DeformerOriginalShapeEntry(deformerThrowingExt, undoBackup, null),
+                "Original shape throwing ext",
+                true);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, throwingExtDetail.detailLevel());
+        assertEquals(
+                "history.detail.post-state-unavailable",
+                throwingExtDetail.degradationCode().orElseThrow());
     }
 
     @Test
@@ -1402,6 +1553,16 @@ class ExpandedHistoryDecodersTest {
                 ChangeMorphTargetParamEntry.class,
                 "getNewKeyValue",
                 "()Ljava/lang/Float;"));
+        s.add(method(
+                "cubism.editor-history.semantic.morph-target-param.old-parameter-guid",
+                ChangeMorphTargetParamEntry.class,
+                "getOldParameterGuid",
+                desc(GuidDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.morph-target-param.new-parameter-guid",
+                ChangeMorphTargetParamEntry.class,
+                "getNewParameterGuid",
+                desc(GuidDouble.class)));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.morph-target-add.class", internal(AddMorphTargetEntry.class)));
         s.add(method(
@@ -1647,6 +1808,11 @@ class ExpandedHistoryDecodersTest {
                 OriginalShapeExtensionDouble.class,
                 "getOriginalShape",
                 desc(OriginalShapeBackupDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.undoable.can-redo",
+                DeformerOriginalShapeEntry.class,
+                "canRedo",
+                "()Z"));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.auto-face-slider.class", internal(AutoFaceSliderEntry.class)));
         s.add(method(
@@ -2200,15 +2366,25 @@ class ExpandedHistoryDecodersTest {
     public static final class OriginalShapeExtensionDouble {
         private final OriginalShapeBackupDouble originalShape;
         private final AtomicInteger reads;
+        private final boolean throwOnRead;
 
         OriginalShapeExtensionDouble(final OriginalShapeBackupDouble originalShape, final AtomicInteger reads) {
+            this(originalShape, reads, false);
+        }
+
+        OriginalShapeExtensionDouble(
+                final OriginalShapeBackupDouble originalShape, final AtomicInteger reads, final boolean throwOnRead) {
             this.originalShape = originalShape;
             this.reads = reads;
+            this.throwOnRead = throwOnRead;
         }
 
         public OriginalShapeBackupDouble getOriginalShape() {
             if (reads != null) {
                 reads.incrementAndGet();
+            }
+            if (throwOnRead) {
+                throw new IllegalStateException("live original shape read failed");
             }
             return originalShape;
         }
@@ -2239,12 +2415,32 @@ class ExpandedHistoryDecodersTest {
     }
 
     public static final class ChangeMorphTargetParamEntry extends BaseUndoable {
+        private final GuidDouble oldParameterGuid;
+        private final GuidDouble newParameterGuid;
         private final Float oldValue;
         private final Float newValue;
 
         ChangeMorphTargetParamEntry(final float oldValue, final float newValue) {
+            this(null, null, oldValue, newValue);
+        }
+
+        ChangeMorphTargetParamEntry(
+                final GuidDouble oldParameterGuid,
+                final GuidDouble newParameterGuid,
+                final Float oldValue,
+                final Float newValue) {
+            this.oldParameterGuid = oldParameterGuid;
+            this.newParameterGuid = newParameterGuid;
             this.oldValue = oldValue;
             this.newValue = newValue;
+        }
+
+        public GuidDouble getOldParameterGuid() {
+            return oldParameterGuid;
+        }
+
+        public GuidDouble getNewParameterGuid() {
+            return newParameterGuid;
         }
 
         public Float getOldKeyValue() {
@@ -2599,6 +2795,7 @@ class ExpandedHistoryDecodersTest {
 
     public static final class DeformerOriginalShapeEntry extends BaseUndoable {
         private final WarpSourceDouble deformer;
+        private final boolean canRedo;
 
         @SuppressWarnings("unused")
         private final OriginalShapeBackupDouble undoBackup;
@@ -2610,13 +2807,26 @@ class ExpandedHistoryDecodersTest {
                 final WarpSourceDouble deformer,
                 final OriginalShapeBackupDouble undoBackup,
                 final OriginalShapeBackupDouble redoBackup) {
+            this(deformer, undoBackup, redoBackup, false);
+        }
+
+        DeformerOriginalShapeEntry(
+                final WarpSourceDouble deformer,
+                final OriginalShapeBackupDouble undoBackup,
+                final OriginalShapeBackupDouble redoBackup,
+                final boolean canRedo) {
             this.deformer = deformer;
             this.undoBackup = undoBackup;
             this.redoBackup = redoBackup;
+            this.canRedo = canRedo;
         }
 
         public WarpSourceDouble getTargetDeformerSource() {
             return deformer;
+        }
+
+        public boolean canRedo() {
+            return canRedo;
         }
     }
 

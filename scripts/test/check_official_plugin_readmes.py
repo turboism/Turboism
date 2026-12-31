@@ -8,12 +8,12 @@ Two tiers, because only one of them describes user-visible harm:
   ordered section set, one mention per declared permission/capability, and a
   changelog entry for the documented version.
 * ``README_zh.md`` / ``README_ja.md`` / ``README_ko.md`` are optional
-  translations. When present they must be readable, titled, non-empty and must
-  match the descriptor version when they declare one. They are deliberately *not*
-  gated on translated heading text, heading order, per-permission tokens or a
-  changelog entry: a translator merging or reordering sections is not user harm,
-  and enforcing it only produced build breaks that were fixed by rewording
-  headings.
+  translations. When present they must be readable, titled, non-empty, match
+  the descriptor version when they declare one, list declared permissions and
+  capabilities, and include a changelog entry for the descriptor version. They
+  are deliberately *not* gated on translated heading wording or section order:
+  a translator merging or reordering sections is not user harm, and enforcing
+  rigid heading order only produced build breaks fixed by rewording headings.
 """
 
 from __future__ import annotations
@@ -22,9 +22,37 @@ import re
 import sys
 from pathlib import Path
 
+_THIS_DIR = str(Path(__file__).resolve().parent)
+if _THIS_DIR not in sys.path:
+    sys.path.insert(0, _THIS_DIR)
 _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+from official_plugin_readme_semantics import (
+    BANNED_POLLING_PATTERNS as BANNED_POLLING_PATTERNS,
+)
+from official_plugin_readme_semantics import (
+    CLAUSE_SPLIT_RE as CLAUSE_SPLIT_RE,
+)
+from official_plugin_readme_semantics import (
+    LOCALIZED_BANNED_POLLING_PATTERNS as LOCALIZED_BANNED_POLLING_PATTERNS,
+)
+from official_plugin_readme_semantics import (
+    LOCALIZED_READONLY_PLUGIN_CLAIM_PATTERNS as LOCALIZED_READONLY_PLUGIN_CLAIM_PATTERNS,
+)
+from official_plugin_readme_semantics import (
+    READONLY_DEGRADATION_CONTEXT_RE as READONLY_DEGRADATION_CONTEXT_RE,
+)
+from official_plugin_readme_semantics import (
+    READONLY_PLUGIN_CLAIM_PATTERNS as READONLY_PLUGIN_CLAIM_PATTERNS,
+)
+from official_plugin_readme_semantics import (
+    active_prose_clauses as _active_prose_clauses_impl,
+)
+from official_plugin_readme_semantics import (
+    find_banned_polling_errors,
+    find_readonly_permission_errors,
+)
 from turboism_dev.json_io import read_json
 from turboism_dev.paths import repo_root
 
@@ -100,17 +128,22 @@ STATUS_VALUE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 NEGATION_RE = re.compile(
-    r"\b(?:not|never|no|neither|nor|without|outside|unlisted|excluded)\b",
+    r"\b(?:not|never|no|neither|nor|without|outside|unlisted|excluded|zero)\b",
     re.IGNORECASE,
 )
 LOCALIZED_NEGATION_RE = re.compile(
     r"(?:"
-    r"未随|未隨|并未|並未|并不|並不|不是|尚未|没有|沒有|不包含|不含|不随|不隨"
+    r"未随|未隨|并未|並未|并不|並不|不是|并非|並非|尚未|没有|沒有|不包含|不含|不随|不隨"
     r"|未包含|未上架|未分发|未分發|未发布|未發布|未内置|未內置|未捆绑|未捆綁|暂未|暫未"
+    r"|无轮询|無輪詢|无需轮询|無需輪詢|不用轮询|不用輪詢|不使用轮询|不使用輪詢|零轮询|零輪詢"
+    r"|ではありません|ではない"
     r"|(?:同梱|含まれ|配布|公開|提供)(?:されてい(?:ません|ない)|されておらず|されず|てい(?:ません|ない)|ておらず|ず)"
     r"|(?:入手|利用)でき(?:ません|ない)"
+    r"|ポーリングなし|ポーリングせず|ポーリングしません|ポーリングタイマーを使用せず"
     r"|포함되어\s*있지\s*않|포함되지\s*않|배포되지\s*않|배포되어\s*있지\s*않"
     r"|제공되지\s*않|게시되지\s*않|등록되지\s*않|사용할\s*수\s*없|이용할\s*수\s*없"
+    r"|아니며|아닙니다|아니라"
+    r"|폴링\s*없이|폴링\s*없음|폴링\s*타이머\s*없이"
     r")"
 )
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|(?<=[。！？；])\s*|\n+")
@@ -497,16 +530,43 @@ def check_stale_cubism_ranges(text: str, latest_reviewed: str | None = None) -> 
     return errors
 
 
+def check_localized_capabilities(text: str, descriptor: dict[str, object]) -> list[str]:
+    """Verify every declared capability token appears in the localized README body."""
+    active = CHANGELOG_SECTION_RE.sub("", strip_effective_body(text))
+    capabilities = descriptor.get("capabilities", [])
+    if not isinstance(capabilities, list):
+        return []
+    missing = [f"`{capability}`" for capability in capabilities if f"`{capability}`" not in active]
+    if missing:
+        return ["capabilities missing from README: " + ", ".join(missing)]
+    return []
+
+
+def check_localized_changelog(text: str, descriptor: dict[str, object]) -> list[str]:
+    """Verify the localized README has a changelog section with an entry for the descriptor version."""
+    current_version = str(descriptor["version"])
+    match = CHANGELOG_SECTION_RE.search(text)
+    if match is None:
+        return [
+            f"changelog section is missing (expected entry for descriptor version {current_version})"
+        ]
+    pattern = rf"^###\s+\[?{re.escape(current_version)}\]?(?![0-9.])"
+    if not re.search(pattern, match.group(0), re.MULTILINE):
+        return [f"changelog does not contain entry for descriptor version {current_version}"]
+    return []
+
+
 def validate_localized_readme(
     module: Path,
     filename: str,
     descriptor: dict[str, object],
     expected_role: tuple[str, str, str] | None = None,
 ) -> list[str]:
-    """Optional translation: readable, titled, non-empty, script-valid, and version-consistent.
+    """Optional translation: readable, titled, non-empty, script-valid, capability/changelog/version-consistent.
 
-    Nothing here depends on translated wording, so a translator may reorder,
-    merge or rename sections without breaking the build.
+    Section order and translated heading wording remain flexible (changelogs are matched
+    with ``CHANGELOG_SECTION_RE``), so a translator may reorder or merge sections without
+    breaking the build.
     """
     readme = module / filename
     if not readme.is_file():
@@ -553,6 +613,10 @@ def validate_localized_readme(
     errors.extend(check_localized_coverage(module, text))
     errors.extend(check_stale_cubism_ranges(text))
     errors.extend(check_permission_inventory(text, descriptor))
+    errors.extend(check_localized_capabilities(text, descriptor))
+    errors.extend(check_localized_changelog(text, descriptor))
+    errors.extend(check_readonly_permission_consistency(text, descriptor, localized=True))
+    errors.extend(check_banned_polling_claims(text, descriptor, localized=True))
     return errors
 
 
@@ -581,6 +645,47 @@ def _has_negation(sentence: str, localized: bool) -> bool:
     if NEGATION_RE.search(sentence):
         return True
     return localized and bool(LOCALIZED_NEGATION_RE.search(sentence))
+
+
+def _active_prose_clauses(text: str) -> list[str]:
+    """Return non-changelog, non-code prose split into clauses for semantic checks."""
+    return _active_prose_clauses_impl(
+        text,
+        strip_effective_body=strip_effective_body,
+        changelog_section_re=CHANGELOG_SECTION_RE,
+        fenced_code_re=FENCED_CODE_RE,
+        strip_markdown_emphasis=_strip_markdown_emphasis,
+    )
+
+
+def check_readonly_permission_consistency(
+    text: str,
+    descriptor: dict[str, object],
+    *,
+    localized: bool = False,
+) -> list[str]:
+    """Reject whole-plugin read-only claims when the descriptor declares any .write permission."""
+    return find_readonly_permission_errors(
+        _active_prose_clauses(text),
+        descriptor,
+        localized=localized,
+        has_negation=_has_negation,
+    )
+
+
+def check_banned_polling_claims(
+    text: str,
+    descriptor: dict[str, object] | None = None,
+    *,
+    localized: bool = False,
+) -> list[str]:
+    """Reject affirmative 1 Hz polling or scheduler claims in event-driven plugin READMEs."""
+    return find_banned_polling_errors(
+        _active_prose_clauses(text),
+        descriptor,
+        localized=localized,
+        has_negation=_has_negation,
+    )
 
 
 def check_body_role_consistency(
@@ -751,6 +856,8 @@ def validate_primary_readme(
         if text.count(token) != 1:
             errors.append(f"permission {token} must appear exactly once")
     errors.extend(check_permission_inventory(text, descriptor))
+    errors.extend(check_readonly_permission_consistency(text, descriptor))
+    errors.extend(check_banned_polling_claims(text, descriptor))
     for capability in descriptor["capabilities"]:
         token = f"`{capability}`"
         if text.count(token) != 1:

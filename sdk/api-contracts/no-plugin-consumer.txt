@@ -77,7 +77,6 @@ dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent
 dev.turboism.sdk.cubism.event.DeformerLockEvent
 dev.turboism.sdk.cubism.event.DeformerOpacityEvent
 dev.turboism.sdk.cubism.event.DeformerVisibilityEvent
-dev.turboism.sdk.cubism.event.DrawableGeometryEvent
 dev.turboism.sdk.cubism.event.DrawableLockEvent
 dev.turboism.sdk.cubism.event.DrawableOpacityEvent
 dev.turboism.sdk.cubism.event.DrawableVisibilityEvent

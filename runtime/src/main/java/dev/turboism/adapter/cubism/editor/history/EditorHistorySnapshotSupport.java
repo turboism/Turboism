@@ -4,7 +4,6 @@ import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegist
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
@@ -18,7 +17,6 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicLong;
-import javax.swing.undo.UndoableEdit;
 
 /** Stateless Swing, merge, detail-freshness, and EDT helpers for {@link EditorHistorySnapshotProvider}. */
 final class EditorHistorySnapshotSupport {
@@ -113,6 +111,24 @@ final class EditorHistorySnapshotSupport {
             final SwingUndoDecoderRegistry.SwingDecodeResult cached,
             final boolean settled,
             final boolean undoObservedSinceCache) {
+        return swingObservedUsable(
+                swingResolver,
+                edit,
+                cached,
+                settled,
+                undoObservedSinceCache,
+                EditorHistoryMetadataRegistry.observedSwingCapabilities(edit),
+                EditorHistoryMetadataRegistry.SwingUndoCapabilities.capture(edit));
+    }
+
+    static boolean swingObservedUsable(
+            final VerifiedMemberResolver swingResolver,
+            final Object edit,
+            final SwingUndoDecoderRegistry.SwingDecodeResult cached,
+            final boolean settled,
+            final boolean undoObservedSinceCache,
+            final EditorHistoryMetadataRegistry.SwingUndoCapabilities cachedCapabilities,
+            final EditorHistoryMetadataRegistry.SwingUndoCapabilities currentCapabilities) {
         if (cached.detail()
                 .degradationCode()
                 .filter("history.swing.decoder-failed"::equals)
@@ -123,14 +139,10 @@ final class EditorHistorySnapshotSupport {
             if (undoObservedSinceCache) {
                 return false;
             }
-            if (edit instanceof UndoableEdit undoable) {
-                try {
-                    if (isPendingBeforeOnly(cached) ? undoable.canUndo() : undoable.canRedo()) {
-                        return false;
-                    }
-                } catch (RuntimeException unavailable) {
-                    // Fail closed: keep cached state when host canUndo()/canRedo() throws.
-                }
+            if (cachedCapabilities != EditorHistoryMetadataRegistry.SwingUndoCapabilities.UNKNOWN
+                    && currentCapabilities != EditorHistoryMetadataRegistry.SwingUndoCapabilities.UNKNOWN
+                    && currentCapabilities != cachedCapabilities) {
+                return false;
             }
         }
         final Optional<HistoryGroup> group = cached.detail().group();
@@ -200,17 +212,6 @@ final class EditorHistorySnapshotSupport {
         } catch (RuntimeException unavailable) {
             return true;
         }
-    }
-
-    private static boolean isPendingBeforeOnly(final SwingUndoDecoderRegistry.SwingDecodeResult cached) {
-        final List<HistoryChange> changes = cached.detail().changes();
-        if (changes.size() != 1) {
-            return false;
-        }
-        final HistoryChange change = changes.get(0);
-        return change.operation() == HistoryChange.Operation.SET
-                && change.before().isEmpty()
-                && change.after().isPresent();
     }
 
     static boolean readSwingGroupActive(final Object swingUndoManager, final VerifiedMemberResolver swingResolver) {
@@ -423,8 +424,17 @@ final class EditorHistorySnapshotSupport {
         final Optional<SwingUndoDecoderRegistry.SwingDecodeResult> cached = metadata.observedSwing();
         final boolean undoObservedSinceCache =
                 metadata.observedSwingUndoGeneration() != EditorHistoryMetadataRegistry.swingUndoGeneration();
+        final EditorHistoryMetadataRegistry.SwingUndoCapabilities currentCapabilities =
+                EditorHistoryMetadataRegistry.SwingUndoCapabilities.capture(edit);
         if (cached.isPresent()
-                && swingObservedUsable(swingResolver, edit, cached.orElseThrow(), settled, undoObservedSinceCache)) {
+                && swingObservedUsable(
+                        swingResolver,
+                        edit,
+                        cached.orElseThrow(),
+                        settled,
+                        undoObservedSinceCache,
+                        metadata.observedSwingCapabilities(),
+                        currentCapabilities)) {
             return cached.orElseThrow();
         }
         swingDecodeCount.incrementAndGet();
@@ -434,7 +444,7 @@ final class EditorHistorySnapshotSupport {
                 .degradationCode()
                 .filter("history.swing.decoder-failed"::equals)
                 .isEmpty()) {
-            EditorHistoryMetadataRegistry.cacheSwingDecode(edit, decoded);
+            EditorHistoryMetadataRegistry.cacheSwingDecode(edit, decoded, currentCapabilities);
             return EditorHistoryMetadataRegistry.observedSwing(edit).orElse(decoded);
         }
         return decoded;

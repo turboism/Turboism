@@ -106,6 +106,8 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private static final String LOG_REFRESH_FAILED = "Physics parameter panel surface refresh failed safely";
     private static final String LOG_REMOVE_FAILED = "Physics parameter panel surface removal failed safely";
     private static final String INTERNAL_OWNER_ID = "turboism.runtime.physics-parameter-panel-surface";
+    /** Operation identifier recorded for physics parameter-state subscriber failures. */
+    public static final String PARAMETER_STATE_OPERATION_ID = "cubism.physics.panel.parameter-state.observe";
 
     private record ParameterStateChangedEvent(
             NativePhysicsParameterPanelSurface source, PhysicsSimulatorParameterState state)
@@ -313,8 +315,27 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
 
     @Override
     public Registration subscribePhysicsParameterState(final Consumer<PhysicsSimulatorParameterState> listener) {
+        return subscribePhysicsParameterStateInternal(null, listener);
+    }
+
+    /**
+     * Subscribes a plugin-owned simulator parameter state listener bound to {@code owner} with
+     * failure attribution under {@link #PARAMETER_STATE_OPERATION_ID}.
+     *
+     * @param owner calling plugin event owner key, never {@code null}
+     * @param listener parameter state listener, never {@code null}
+     * @return registration handle that detaches the listener when closed
+     */
+    public Registration subscribePhysicsParameterState(
+            final PluginEventOwnerKey owner, final Consumer<PhysicsSimulatorParameterState> listener) {
+        return subscribePhysicsParameterStateInternal(Objects.requireNonNull(owner, "owner"), listener);
+    }
+
+    private Registration subscribePhysicsParameterStateInternal(
+            final PluginEventOwnerKey owner, final Consumer<PhysicsSimulatorParameterState> listener) {
         Objects.requireNonNull(listener, "listener");
-        final StateListenerBinding binding = new StateListenerBinding(this, listener);
+        final StateListenerBinding binding =
+                new StateListenerBinding(this, owner, owner != null ? PARAMETER_STATE_OPERATION_ID : null, listener);
         synchronized (listenerLock) {
             if (closed) {
                 return () -> {};
@@ -542,7 +563,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         final PhysicsSimulatorParameterState nextState = readSimulatorState();
         if (!nextState.equals(latestState)) {
             latestState = nextState;
-            eventBroker.publishRuntimeSync(new ParameterStateChangedEvent(this, nextState));
+            eventBroker.publishRuntime(new ParameterStateChangedEvent(this, nextState));
         }
         final String rowGeneration = sourceGenerationSignature(parameterPanel);
         if (!rowGeneration.equals(lastRowGeneration)) {
@@ -784,25 +805,51 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
 
     private static final class StateListenerBinding {
         private final NativePhysicsParameterPanelSurface source;
+        private final PluginEventOwnerKey owner;
+        private final String operationId;
         private final Consumer<PhysicsSimulatorParameterState> listener;
         private Registration registration;
 
         private StateListenerBinding(
                 final NativePhysicsParameterPanelSurface source,
+                final PluginEventOwnerKey owner,
+                final String operationId,
                 final Consumer<PhysicsSimulatorParameterState> listener) {
             this.source = source;
+            this.owner = owner;
+            this.operationId = operationId;
             this.listener = listener;
         }
 
         private void rebindLocked(final RuntimeEventBroker broker) {
             closeLocked();
-            final PluginEventOwnerKey owner = broker.pluginOwner(INTERNAL_OWNER_ID);
-            registration =
-                    broker.subscribeInternal(owner, ParameterStateChangedEvent.class, EventPriority.NORMAL, event -> {
-                        if (event.source() == source) {
-                            listener.accept(event.state());
-                        }
-                    });
+            final Consumer<ParameterStateChangedEvent> callback = event -> {
+                if (event.source() == source) {
+                    listener.accept(event.state());
+                }
+            };
+            if (owner == null) {
+                final PluginEventOwnerKey internalOwner = broker.pluginOwner(INTERNAL_OWNER_ID);
+                registration = broker.subscribeInternal(
+                        internalOwner, ParameterStateChangedEvent.class, EventPriority.NORMAL, callback);
+                return;
+            }
+            if (broker.isSynchronousOnly()) {
+                try {
+                    registration = broker.subscribeInternal(
+                            owner, ParameterStateChangedEvent.class, EventPriority.NORMAL, operationId, callback);
+                } catch (IllegalStateException unknownOnFallback) {
+                    registration = broker.subscribeInternal(
+                            broker.pluginOwner(owner.pluginId()),
+                            ParameterStateChangedEvent.class,
+                            EventPriority.NORMAL,
+                            operationId,
+                            callback);
+                }
+                return;
+            }
+            registration = broker.subscribeInternal(
+                    owner, ParameterStateChangedEvent.class, EventPriority.NORMAL, operationId, callback);
         }
 
         private void closeLocked() {

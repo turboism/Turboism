@@ -449,6 +449,89 @@ class RuntimePreviewFrameServiceTest {
     }
 
     @Test
+    void focusSubscriptionIsolatesPluginOwnersAttributesFailuresAndMigratesAcrossBrokers() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final List<dev.turboism.core.event.RuntimeEventBroker.SubscriberFailure> failures =
+                new java.util.concurrent.CopyOnWriteArrayList<>();
+        final dev.turboism.core.event.RuntimeEventBroker broker =
+                new dev.turboism.core.event.RuntimeEventBroker(scheduler, 64, ignored -> {}, failures::add);
+        final dev.turboism.core.event.RuntimeEventBroker.Owner ownerA = broker.admit("preview-plugin-a");
+        final dev.turboism.core.event.RuntimeEventBroker.Owner ownerB = broker.admit("preview-plugin-b");
+        ownerA.activate();
+        ownerB.activate();
+
+        final AtomicReference<JPanel> focused = new AtomicReference<>();
+        final DisposableScope scopeA = new DisposableScope();
+        final DisposableScope scopeB = new DisposableScope();
+        try (var registry = new RuntimePreviewSurfaceRegistry(component -> component == focused.get())) {
+            final RuntimePreviewFrameService serviceA =
+                    new RuntimePreviewFrameService(registry, PermissionChecker.allowAll(), scopeA, ownerA.key());
+            final RuntimePreviewFrameService serviceB =
+                    new RuntimePreviewFrameService(registry, PermissionChecker.allowAll(), scopeB, ownerB.key());
+
+            final AtomicInteger pluginAFocusedCalls = new AtomicInteger();
+            final List<PreviewFocusEvent> pluginBEvents = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final CountDownLatch pluginBFirstFocused = new CountDownLatch(1);
+            final CountDownLatch pluginBSecondFocused = new CountDownLatch(1);
+
+            // Subscribe BEFORE attachEventBroker to verify broker migration preserves exact owner keys + operationId.
+            serviceA.subscribeFocusChanges(event -> {
+                if (event.kind() == PreviewFocusEvent.Kind.FOCUSED) {
+                    pluginAFocusedCalls.incrementAndGet();
+                    throw new RuntimeException("plugin-a focus listener failure");
+                }
+            });
+            serviceB.subscribeFocusChanges(event -> {
+                pluginBEvents.add(event);
+                if (event.kind() == PreviewFocusEvent.Kind.FOCUSED) {
+                    final long focusedCount = pluginBEvents.stream()
+                            .filter(e -> e.kind() == PreviewFocusEvent.Kind.FOCUSED)
+                            .count();
+                    if (focusedCount == 1) {
+                        pluginBFirstFocused.countDown();
+                    } else if (focusedCount == 2) {
+                        pluginBSecondFocused.countDown();
+                    }
+                }
+            });
+
+            registry.attachEventBroker(broker);
+
+            final JPanel surface1 = surface();
+            focused.set(surface1);
+            registry.register(new Panel(surface1));
+            flushEdt();
+
+            assertTrue(
+                    pluginBFirstFocused.await(2, TimeUnit.SECONDS),
+                    "plugin B must receive FOCUSED event even when plugin A throws");
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertEquals(1, pluginAFocusedCalls.get());
+            assertTrue(
+                    failures.stream()
+                            .anyMatch(f -> ownerA.key().equals(f.owner())
+                                    && RuntimePreviewSurfaceRegistry.FOCUS_OPERATION_ID.equals(f.operationId())),
+                    "focus failure must be attributed to ownerA with exact operationId");
+
+            // Closing scopeA and retiring ownerA stops delivery to plugin A while plugin B keeps receiving events.
+            scopeA.close();
+            ownerA.beginClosing();
+            final JPanel surface2 = surface();
+            focused.set(surface2);
+            registry.register(new Panel(surface2));
+            flushEdt();
+
+            assertTrue(pluginBSecondFocused.await(2, TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertEquals(1, pluginAFocusedCalls.get(), "retired/closed plugin A must not receive further focus events");
+        } finally {
+            scopeA.close();
+            scopeB.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void continuousCapturesReuseSingleReaderAndDisposeOnDrawableSwitchDisplayabilityLossAndClose() throws Exception {
         final AtomicInteger opens = new AtomicInteger();
         final AtomicInteger disposes = new AtomicInteger();

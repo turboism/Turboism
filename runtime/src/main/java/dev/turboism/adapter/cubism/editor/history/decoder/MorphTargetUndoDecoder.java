@@ -9,6 +9,7 @@ import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -31,6 +32,7 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
     private static final String TYPE_DRAWABLE_MORPH_TARGET = "DRAWABLE_MORPH_TARGET";
     private static final String TYPE_WARP_MORPH_TARGET = "WARP_MORPH_TARGET";
     private static final String TYPE_ROTATION_MORPH_TARGET = "ROTATION_MORPH_TARGET";
+    private static final String DIAGNOSTIC_UNCHANGED = "history.detail.unchanged-basic-data";
 
     void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
         registrar.register(
@@ -176,19 +178,75 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
             final HistoryDecoderRuntime handles,
             final Object entry,
             final String label) {
-        final Optional<String> before =
+        final Optional<String> oldParamGuid = extractGuid(
+                handles, handles.structure().morphTargetParamOldParameterGuid().invoke(entry));
+        final Optional<String> newParamGuid = extractGuid(
+                handles, handles.structure().morphTargetParamNewParameterGuid().invoke(entry));
+        final Optional<String> oldKeyValue =
                 formatFloat(handles.structure().morphTargetParamOldValue().invoke(entry));
-        final Optional<String> after =
+        final Optional<String> newKeyValue =
                 formatFloat(handles.structure().morphTargetParamNewValue().invoke(entry));
+        final boolean paramGuidChanged = !oldParamGuid.equals(newParamGuid);
+        final boolean keyValueChanged = !oldKeyValue.equals(newKeyValue);
+        if (!paramGuidChanged && !keyValueChanged) {
+            return NativeHistoryDecodeResult.noChange(DIAGNOSTIC_UNCHANGED);
+        }
         final HistoryTarget target = resolveParamTarget(resolver, handles, entry);
-        return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
+        final HistoryEditContext editContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        if (paramGuidChanged && !keyValueChanged) {
+            return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
+                    label,
+                    HistoryOrigin.hostUnattributed(),
+                    target,
+                    "parameterGuid",
+                    oldParamGuid,
+                    newParamGuid,
+                    editContext));
+        }
+        if (!paramGuidChanged) {
+            return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
+                    label,
+                    HistoryOrigin.hostUnattributed(),
+                    target,
+                    "keyValue",
+                    oldKeyValue,
+                    newKeyValue,
+                    editContext));
+        }
+        final List<HistoryChange> changes = new ArrayList<>(2);
+        changes.add(new HistoryChange(
+                HistoryChange.Operation.SET,
+                Optional.of(0),
+                Optional.of("parameterGuid"),
+                oldParamGuid,
+                newParamGuid,
+                editContext));
+        changes.add(new HistoryChange(
+                HistoryChange.Operation.SET,
+                Optional.of(0),
+                Optional.of("keyValue"),
+                oldKeyValue,
+                newKeyValue,
+                editContext));
+        Optional<String> degradation = Optional.empty();
+        for (final HistoryChange change : changes) {
+            if (change.after().isEmpty()) {
+                degradation = Optional.of("history.after-value-unavailable");
+                break;
+            }
+            if (change.before().isEmpty() && degradation.isEmpty()) {
+                degradation = Optional.of("history.before-value-unavailable");
+            }
+        }
+        return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
                 label,
+                degradation.isEmpty() ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
                 HistoryOrigin.hostUnattributed(),
-                target,
-                "keyValue",
-                before,
-                after,
-                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of())));
+                List.of(target),
+                List.copyOf(changes),
+                Optional.empty(),
+                degradation));
     }
 
     private static NativeHistoryDecodeResult decodeBaseMap(
@@ -288,6 +346,15 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
         } catch (RuntimeException unavailable) {
             return Optional.empty();
         }
+    }
+
+    private static Optional<String> extractGuid(final HistoryDecoderRuntime handles, final Object rawGuid) {
+        if (rawGuid == null) {
+            return Optional.empty();
+        }
+        final String uuid =
+                ModelTargetProjection.semanticString(handles.core().guidValue().invoke(rawGuid));
+        return uuid.isEmpty() ? Optional.empty() : Optional.of(uuid);
     }
 
     private static Optional<String> formatFloat(final Object raw) {

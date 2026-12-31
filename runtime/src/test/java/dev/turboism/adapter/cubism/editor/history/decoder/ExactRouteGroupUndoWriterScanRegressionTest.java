@@ -774,6 +774,16 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
                 "getMorphTarget",
                 desc(MorphTargetDouble.class)));
         s.add(method(
+                "cubism.editor-history.semantic.morph-target-param.old-parameter-guid",
+                MorphTargetParamEntry.class,
+                "getOldParameterGuid",
+                "()Ljava/lang/Object;"));
+        s.add(method(
+                "cubism.editor-history.semantic.morph-target-param.new-parameter-guid",
+                MorphTargetParamEntry.class,
+                "getNewParameterGuid",
+                "()Ljava/lang/Object;"));
+        s.add(method(
                 "cubism.editor-history.semantic.morph-target-param.old-value",
                 MorphTargetParamEntry.class,
                 "getUndoData",
@@ -1367,6 +1377,14 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
 
         public MorphTargetDouble getMorphTarget() {
             return morphTarget;
+        }
+
+        public Object getOldParameterGuid() {
+            return null;
+        }
+
+        public Object getNewParameterGuid() {
+            return null;
         }
 
         public Object getUndoData() {

@@ -278,12 +278,13 @@ final class KernelPluginContextFactory implements AutoCloseable {
                 final var meshTools = new dev.turboism.adapter.cubism.mesh.RuntimeMeshToolRegistry(
                         requestedDescriptor.id(),
                         eventOwner.key().generation(),
+                        eventOwner.key(),
                         dev.turboism.permissions.PermissionChecker.from(
                                 new dev.turboism.permissions.CubismPermissionGate(
                                         requestedDescriptor.id(),
-                                                services.dependencies().permissions(),
+                                        services.dependencies().permissions(),
                                         services.dependencies().cubismAuditSink(),
-                                                services.dependencies().clock())),
+                                        services.dependencies().clock())),
                         true,
                         pointAndEdgeLayout,
                         hostAccess.meshToolCoordinator(),
