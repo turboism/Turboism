@@ -165,6 +165,45 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals("guide", guideListDetail.changes().get(0).property().orElseThrow());
         assertTypedOp(guideListDetail, CubismOperation.UPDATE_EDITOR_UI_STATE);
 
+        // 5b. CGuide_Modeling in-place ListUndo: deep-copy snapshots emit real SET instead of unchanged ITEM_COUNT
+        final ModelingGuide liveGuide = new ModelingGuide(new GuidValue("guide-in-place"), 120.5F, "Center");
+        final InPlaceGuideListEntry inPlaceGuideEntry =
+                new InPlaceGuideListEntry("Move guide", new ArrayList<>(List.of(liveGuide)));
+        liveGuide.reinitFrom(new ModelingGuide(new GuidValue("guide-in-place"), 240.0F, "Center shifted"));
+
+        final VerifiedMemberResolver deepGuideResolver = buildInPlaceListResolver(true);
+        final VerifiedMemberResolver shallowGuideResolver = buildInPlaceListResolver(false);
+
+        assertGuideInPlaceSet(registry.decode(deepGuideResolver, inPlaceGuideEntry, "Move guide", true));
+        final HistoryEntryDetail shallowGuideTop = registry.decode(
+                        shallowGuideResolver, inPlaceGuideEntry, "Move guide", true)
+                .detail()
+                .orElseThrow();
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1"),
+                shallowGuideTop.changes().get(0).before().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1"),
+                shallowGuideTop.changes().get(0).after().orElseThrow());
+
+        final NativeHistoryDecodeResult nonTopGuide =
+                registry.decode(deepGuideResolver, inPlaceGuideEntry, "Move guide", false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nonTopGuide.outcome());
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL,
+                nonTopGuide.detail().orElseThrow().detailLevel());
+        assertEquals(
+                Optional.of("history.detail.post-state-unavailable"),
+                nonTopGuide.detail().orElseThrow().degradationCode());
+
+        inPlaceGuideEntry.undo();
+        assertEquals(120.5F, liveGuide.position());
+        assertGuideInPlaceSet(registry.decode(deepGuideResolver, inPlaceGuideEntry, "Move guide", false));
+
+        inPlaceGuideEntry.redo();
+        assertEquals(240.0F, liveGuide.position());
+        assertGuideInPlaceSet(registry.decode(deepGuideResolver, inPlaceGuideEntry, "Move guide", true));
+
         // 6. AParamCtrlMarkerSource (INSTANCE_OF concrete subclass)
         final ConcreteParamCtrlMarker markerBefore = new ConcreteParamCtrlMarker(
                 new GuidValue("marker-1"), "EyeMarker", false, List.of("ParamEyeL"), List.of("pt1"));
@@ -1464,13 +1503,22 @@ class ExpandedDomainAndListUndoDecoderTest {
 
     public static final class ModelingGuide extends NoToStringBase {
         private final GuidValue guid;
-        private final float position;
-        private final String memo;
+        private float position;
+        private String memo;
 
         public ModelingGuide(final GuidValue guid, final float position, final String memo) {
             this.guid = guid;
             this.position = position;
             this.memo = memo;
+        }
+
+        ModelingGuide deepCopy() {
+            return new ModelingGuide(guid, position, memo);
+        }
+
+        void reinitFrom(final ModelingGuide other) {
+            this.position = other.position;
+            this.memo = other.memo;
         }
 
         public GuidValue guid() {
@@ -1484,6 +1532,114 @@ class ExpandedDomainAndListUndoDecoderTest {
         public String memo() {
             return memo;
         }
+    }
+
+    public static final class InPlaceGuideListEntry extends NoToStringBase {
+        private final String name;
+        private final ArrayList<ModelingGuide> targetList;
+        private final List<ModelingGuide> shallowUndo;
+        private final List<ModelingGuide> deepUndo;
+        private List<ModelingGuide> shallowRedo;
+        private List<ModelingGuide> deepRedo;
+
+        public InPlaceGuideListEntry(final String name, final ArrayList<ModelingGuide> targetList) {
+            this.name = name;
+            this.targetList = targetList;
+            this.shallowUndo = new ArrayList<>(targetList);
+            this.deepUndo = targetList.stream().map(ModelingGuide::deepCopy).toList();
+        }
+
+        void undo() {
+            this.shallowRedo = new ArrayList<>(targetList);
+            this.deepRedo = targetList.stream().map(ModelingGuide::deepCopy).toList();
+            for (int i = 0; i < targetList.size(); i++) {
+                targetList.get(i).reinitFrom(deepUndo.get(i));
+            }
+        }
+
+        void redo() {
+            for (int i = 0; i < targetList.size(); i++) {
+                targetList.get(i).reinitFrom(deepRedo.get(i));
+            }
+        }
+
+        public String presentationName() {
+            return name;
+        }
+
+        public ArrayList<ModelingGuide> getTargetList() {
+            return targetList;
+        }
+
+        public List<ModelingGuide> getTargetListEntriesForUndo() {
+            return shallowUndo;
+        }
+
+        public List<ModelingGuide> getTargetListEntriesForRedo() {
+            return shallowRedo;
+        }
+
+        public List<ModelingGuide> getDeepCopiedEntriesForUndo() {
+            return deepUndo;
+        }
+
+        public List<ModelingGuide> getDeepCopiedEntriesForRedo() {
+            return deepRedo;
+        }
+    }
+
+    private static void assertGuideInPlaceSet(final NativeHistoryDecodeResult result) {
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final HistoryEntryDetail detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals("MODELING_GUIDE", detail.targets().get(0).type());
+        assertEquals(Optional.of("guide-in-place"), detail.targets().get(0).id());
+        assertEquals(1, detail.changes().size());
+        final HistoryChange change = detail.changes().get(0);
+        assertEquals(HistoryChange.Operation.SET, change.operation());
+        assertEquals("guide", change.property().orElseThrow());
+        assertNotEquals(change.before(), change.after());
+        assertTrue(change.before().orElseThrow().contains("120.5"));
+        assertTrue(change.after().orElseThrow().contains("240.0"));
+    }
+
+    private static VerifiedMemberResolver buildInPlaceListResolver(final boolean useDeepCopySnapshots) {
+        final String undoGetter = useDeepCopySnapshots ? "getDeepCopiedEntriesForUndo" : "getTargetListEntriesForUndo";
+        final String redoGetter = useDeepCopySnapshots ? "getDeepCopiedEntriesForRedo" : "getTargetListEntriesForRedo";
+        final List<StaticSelector> selectors = List.of(
+                cls("cubism.editor-history.semantic.list.class", InPlaceGuideListEntry.class),
+                method(
+                        "cubism.editor-history.semantic.list.target",
+                        InPlaceGuideListEntry.class,
+                        "getTargetList",
+                        desc(ArrayList.class)),
+                method(
+                        "cubism.editor-history.semantic.list.undo",
+                        InPlaceGuideListEntry.class,
+                        undoGetter,
+                        desc(List.class)),
+                method(
+                        "cubism.editor-history.semantic.list.redo",
+                        InPlaceGuideListEntry.class,
+                        redoGetter,
+                        desc(List.class)),
+                method("cubism.editor-model.guid.value", GuidValue.class, "value", desc(String.class)),
+                cls("cubism.editor-model.guides-setting.class", GuidesSetting.class),
+                method(
+                        "cubism.editor-model.guides-setting.guides-modeling",
+                        GuidesSetting.class,
+                        "guidesModeling",
+                        desc(List.class)),
+                cls("cubism.editor-model.guide-modeling.class", ModelingGuide.class),
+                method("cubism.editor-model.guide-modeling.guid", ModelingGuide.class, "guid", desc(GuidValue.class)),
+                method("cubism.editor-model.guide-modeling.position", ModelingGuide.class, "position", "()F"),
+                method("cubism.editor-model.guide-modeling.memo", ModelingGuide.class, "memo", desc(String.class)));
+        return TestVerifiedResolvers.create(
+                "5.3.03",
+                "adapter.editor-model.readwrite",
+                Set.of(EditorHistorySemanticSelectorContract.CAPABILITY_ID),
+                selectors,
+                ExpandedDomainAndListUndoDecoderTest.class.getClassLoader());
     }
 
     public abstract static class AbstractParamCtrlMarker extends NoToStringBase {
