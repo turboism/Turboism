@@ -2085,9 +2085,10 @@ class Req:
             self.assertNotIn("turboism._plugin_cli_data", data["modules"])
             self.assertNotIn("turboism._dispatch_table", data["modules"])
             cli_mod = data["modules"]["turboism.plugin_cli"]
-            self.assertIn("main", cli_mod["functions"])
-            self.assertIn("ValidationIssue", cli_mod["classes"])
-            self.assertGreaterEqual(len(cli_mod["constants"]), 40)
+            self.assertEqual(cli_mod["exports"], ["main"])
+            self.assertEqual(list(cli_mod["functions"].keys()), ["main"])
+            self.assertEqual(cli_mod["classes"], {})
+            self.assertEqual(cli_mod["constants"], {})
             self.assertIn(
                 "value", data["modules"]["turboism._runtime"]["constants"]["PROTOCOL_VERSION"]
             )
@@ -2100,6 +2101,105 @@ class Req:
             ]
             self.assertGreater(len(dc_classes), 900)
             self.assertTrue(all("dataclass_options" in cls for cls in dc_classes))
+
+    def test_plugin_cli_explicit_all_narrows_surface_and_allows_legacy_transition(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = Path(raw_tmp)
+            pkg = tmp / "turboism"
+            pkg.mkdir(parents=True)
+            (pkg / "__init__.py").write_text("API_VERSION = 1\n", encoding="utf-8")
+            for empty_sub in (
+                "_plugin_cli_manifest_fields.py",
+                "_plugin_cli_manifest.py",
+                "_plugin_cli_ast_scan.py",
+                "_plugin_cli_ast_audit.py",
+                "_plugin_cli_validate.py",
+                "_plugin_cli_package.py",
+                "_plugin_cli_scaffold.py",
+            ):
+                (pkg / empty_sub).write_text("", encoding="utf-8")
+            (pkg / "_plugin_cli_contracts.py").write_text(
+                """MANIFEST_FILE = "plugin.json"
+MAX_PERMISSIONS = 100
+
+class ValidationIssue:
+    message: str
+""",
+                encoding="utf-8",
+            )
+            (pkg / "_plugin_cli_commands.py").write_text(
+                """def helper_internal() -> None:
+    pass
+
+def main(argv: list[str] | None = None) -> int:
+    return 0
+""",
+                encoding="utf-8",
+            )
+            # Legacy plugin_cli.py without __all__ leaks all _plugin_cli_*.py symbols.
+            (pkg / "plugin_cli.py").write_text(
+                '_SUBMODULES = ("_plugin_cli_contracts", "_plugin_cli_commands")\n',
+                encoding="utf-8",
+            )
+            legacy_surface = extract_python_package_surface(pkg)
+            legacy_cli = legacy_surface["modules"]["turboism.plugin_cli"]
+            self.assertIn("ValidationIssue", legacy_cli["classes"])
+            self.assertIn("MANIFEST_FILE", legacy_cli["constants"])
+            self.assertIn("helper_internal", legacy_cli["functions"])
+            self.assertIn("main", legacy_cli["functions"])
+
+            # Declaring plain-assignment __all__ = ("main",) narrows surface strictly to main.
+            (pkg / "plugin_cli.py").write_text(
+                '__all__ = ("main",)\n_SUBMODULES = ("_plugin_cli_contracts", "_plugin_cli_commands")\n',
+                encoding="utf-8",
+            )
+            narrowed_surface = extract_python_package_surface(pkg)
+            narrowed_cli = narrowed_surface["modules"]["turboism.plugin_cli"]
+            self.assertEqual(narrowed_cli["exports"], ["main"])
+            self.assertEqual(list(narrowed_cli["functions"].keys()), ["main"])
+            self.assertEqual(narrowed_cli["classes"], {})
+            self.assertEqual(narrowed_cli["constants"], {})
+
+            # One-time narrowing from legacy leaked baseline to {"main"} is permitted.
+            self.assertEqual(check_python_compatibility(legacy_surface, narrowed_surface), [])
+
+            # Breaking main()'s signature during narrowing MUST still be rejected.
+            (pkg / "_plugin_cli_commands.py").write_text(
+                """def helper_internal() -> None:
+    pass
+
+def main(argv: list[str]) -> int:
+    return 0
+""",
+                encoding="utf-8",
+            )
+            broken_main_surface = extract_python_package_surface(pkg)
+            broken_violations = check_python_compatibility(legacy_surface, broken_main_surface)
+            self.assertIn(
+                ("PY_FUNCTION_SIGNATURE_CHANGED", "turboism.plugin_cli.main"),
+                {(v.code, v.symbol) for v in broken_violations},
+            )
+
+            # Future non-legacy public additions to plugin_cli.py MUST NOT be silently removable.
+            (pkg / "_plugin_cli_commands.py").write_text(
+                """def main(argv: list[str] | None = None) -> int:
+    return 0
+
+def extra_public() -> int:
+    return 1
+""",
+                encoding="utf-8",
+            )
+            (pkg / "plugin_cli.py").write_text(
+                '__all__ = ("main", "extra_public")\n_SUBMODULES = ("_plugin_cli_contracts", "_plugin_cli_commands")\n',
+                encoding="utf-8",
+            )
+            expanded_surface = extract_python_package_surface(pkg)
+            regressed_violations = check_python_compatibility(expanded_surface, narrowed_surface)
+            self.assertIn(
+                ("PY_FUNCTION_REMOVED", "turboism.plugin_cli.extra_public"),
+                {(v.code, v.symbol) for v in regressed_violations},
+            )
 
     def test_synthetic_param_name_upgrade_allowed_but_semantic_renames_rejected(
         self,

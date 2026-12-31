@@ -7,6 +7,9 @@ import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
@@ -24,6 +27,7 @@ import dev.turboism.sdk.ui.HorizontalToolbarContribution;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.toolbar.HorizontalPanelContribution;
 import dev.turboism.sdk.ui.toolbar.HorizontalStripView;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -51,6 +55,7 @@ public final class CanvasBreadcrumbBarController implements AutoCloseable {
     private Registration activeContribution;
     private HorizontalStripView lastPublishedView;
     private boolean lastPublishedVisible;
+    private SelectionKey lastPublishedSelectionKey;
     private boolean started;
     private boolean closed;
 
@@ -109,12 +114,12 @@ public final class CanvasBreadcrumbBarController implements AutoCloseable {
                 .subscribe(
                         ModelObjectLifecycleEvent.After.class,
                         EventThreadAffinity.UI,
-                        event -> refreshFromCurrentSelection()));
+                        event -> invalidateAndRefreshFromCurrentSelection()));
         scope.register(context.eventBus()
                 .subscribe(
                         HistoryLifecycleEvent.After.class,
                         EventThreadAffinity.UI,
-                        event -> refreshFromCurrentSelection()));
+                        event -> invalidateAndRefreshFromCurrentSelection()));
         scope.register(context.eventBus()
                 .subscribe(
                         ProjectDocumentLifecycleEvent.After.class,
@@ -133,12 +138,14 @@ public final class CanvasBreadcrumbBarController implements AutoCloseable {
             return;
         }
         if (!selectionQuery.isAvailable()) {
+            lastPublishedSelectionKey = null;
             publish(BreadcrumbBarViewBuilder.emptyView(), false);
             return;
         }
         try {
             refreshFromSelection(selectionQuery.currentSelection());
         } catch (CubismServiceException | IllegalStateException | UnsupportedOperationException ignored) {
+            lastPublishedSelectionKey = null;
             publish(BreadcrumbBarViewBuilder.emptyView(), false);
         }
     }
@@ -153,35 +160,57 @@ public final class CanvasBreadcrumbBarController implements AutoCloseable {
             return;
         }
         if (selection == null) {
+            lastPublishedSelectionKey = null;
             publish(BreadcrumbBarViewBuilder.emptyView(), false);
             return;
         }
         final CubismModel model = activeModelOrNull();
         if (model == null) {
+            lastPublishedSelectionKey = null;
             publish(BreadcrumbBarViewBuilder.emptyView(), false);
+            return;
+        }
+        final SelectionKey selectionKey = SelectionKey.from(selection);
+        if (activeContribution != null
+                && resolver.isCachedFor(model)
+                && selectionKey.equals(lastPublishedSelectionKey)) {
             return;
         }
         try {
             final Optional<BreadcrumbChain> chain = resolver.resolve(model, selection);
             if (chain.isEmpty()) {
                 publish(BreadcrumbBarViewBuilder.emptyView(), false);
+                lastPublishedSelectionKey = selectionKey;
                 return;
             }
             publish(viewBuilder.build(chain.get()), true);
+            lastPublishedSelectionKey = selectionKey;
         } catch (RuntimeException failure) {
             logger.warn("canvas-breadcrumb-bar: failed to resolve deformer hierarchy: " + failure.getMessage());
+            lastPublishedSelectionKey = null;
             publish(BreadcrumbBarViewBuilder.emptyView(), false);
         }
     }
 
+    private synchronized void invalidateAndRefreshFromCurrentSelection() {
+        invalidateCache();
+        refreshFromCurrentSelection();
+    }
+
+    private void invalidateCache() {
+        resolver.invalidate();
+        lastPublishedSelectionKey = null;
+    }
+
     private void onProjectDocumentAfter(final ProjectDocumentLifecycleEvent.After event) {
-        if (event.operation() == ProjectDocumentLifecycleEvent.Operation.CLOSE) {
-            synchronized (this) {
+        synchronized (this) {
+            invalidateCache();
+            if (event.operation() == ProjectDocumentLifecycleEvent.Operation.CLOSE) {
                 if (started && !closed) {
                     publish(BreadcrumbBarViewBuilder.emptyView(), false);
                 }
+                return;
             }
-            return;
         }
         refreshFromCurrentSelection();
     }
@@ -239,6 +268,7 @@ public final class CanvasBreadcrumbBarController implements AutoCloseable {
         }
         closed = true;
         started = false;
+        invalidateCache();
         final Registration previous = activeContribution;
         activeContribution = null;
         lastPublishedView = null;
@@ -253,6 +283,20 @@ public final class CanvasBreadcrumbBarController implements AutoCloseable {
                 throw runtime;
             }
             throw new IllegalStateException("CanvasBreadcrumbBarController close failed", e);
+        }
+    }
+
+    private record SelectionKey(
+            List<ModelObjectId> selectedModelObjectIds,
+            List<DeformerId> selectedDeformerIds,
+            List<ArtMeshId> selectedArtMeshIds,
+            int extraSelectionCount) {
+        private static SelectionKey from(final SelectionSummary selection) {
+            return new SelectionKey(
+                    selection.selectedModelObjectIds(),
+                    selection.selectedDeformerIds(),
+                    selection.selectedArtMeshIds(),
+                    BreadcrumbHierarchyResolver.computeExtraSelectionCount(selection));
         }
     }
 }

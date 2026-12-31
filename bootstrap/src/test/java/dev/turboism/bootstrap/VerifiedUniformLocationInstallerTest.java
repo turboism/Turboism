@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-@HostAppLibArtifactTest(reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
 class VerifiedUniformLocationInstallerTest {
     @Test
     void rejectsUnrequestedOldJvmSafeModeDisabledHookAndUnboundArtifact() {
@@ -54,6 +53,8 @@ class VerifiedUniformLocationInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void admitsRequestedArtifactWhoseShaderClassesMatchAReviewedContract() {
         final String supplied = System.getenv("TURBOISM_UNIFORM_HOST_JAR");
         assumeTrue(
@@ -69,6 +70,8 @@ class VerifiedUniformLocationInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void exactReferencesExerciseRegistrationAndRestorationWithoutRunningEditor() throws Exception {
         try (Fixture fixture = fixture()) {
             VerifiedUniformLocationInstaller installer = new VerifiedUniformLocationInstaller(fixture.context());
@@ -83,6 +86,8 @@ class VerifiedUniformLocationInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void failedRetransformRollsBackAllOwnedSlotsAndTransforms() throws Exception {
         try (Fixture fixture = fixture()) {
             VerifiedUniformLocationInstaller installer = new VerifiedUniformLocationInstaller(fixture.context());
@@ -109,6 +114,8 @@ class VerifiedUniformLocationInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void glGetErrorElisionCompositionInstallsAndRestoresInOrder() throws Exception {
         try (Fixture fixture = fixture()) {
             VerifiedGlGetErrorElisionInstaller elision =
@@ -126,6 +133,8 @@ class VerifiedUniformLocationInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void foreignElidedBodyWithoutOurInstallationMarkerIsRejected() throws Exception {
         try (Fixture fixture = fixture()) {
             // A byte-identical elision produced by an unregistered transformer is
@@ -150,6 +159,8 @@ class VerifiedUniformLocationInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void shaderUniformComposedBaselineIsAdmittedOnlyWithItsPatchRecord() throws Exception {
         final String shader = "com/live2d/graphics3d/shader/GShader";
         try (Fixture fixture = fixture()) {
@@ -188,6 +199,8 @@ class VerifiedUniformLocationInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void officialBaselineReportsAnUncomposedSeam() throws Exception {
         try (Fixture fixture = fixture()) {
             VerifiedUniformLocationInstaller uniform = new VerifiedUniformLocationInstaller(fixture.context());
@@ -199,6 +212,8 @@ class VerifiedUniformLocationInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void elisionClosedBeforeUniformKeepsOfficialAdmission() throws Exception {
         try (Fixture fixture = fixture()) {
             VerifiedGlGetErrorElisionInstaller elision =
