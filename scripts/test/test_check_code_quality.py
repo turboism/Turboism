@@ -1092,7 +1092,10 @@ def case_deprecated_override_javadoc_and_since_consistency(root: Path) -> None:
     result = run(root, "javadoc-tags")
     assert result.returncode == 1, "missing @deprecated tag and since drift must fail"
     assert "missing @deprecated tag for legacy:" in result.stdout
-    assert 'mismatched @Deprecated(since) for legacy (expected since="0.42.0", found "0.67.0"):' in result.stdout
+    assert (
+        'mismatched @Deprecated(since) for legacy (expected since="0.42.0", found "0.67.0"):'
+        in result.stdout
+    )
     assert "missing @deprecated tag for legacyTwo:" in result.stdout
     assert "legacyThree" not in result.stdout
 

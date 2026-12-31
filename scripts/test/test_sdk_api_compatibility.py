@@ -878,7 +878,7 @@ public interface Service extends Marker {
             caller_file.parent.mkdir(parents=True, exist_ok=True)
             caller_file.write_text(
                 "import dev.turboism.sdk.Service;\n"
-                "class Demo { String run(Service s) throws Exception { return s.compute(\"x\"); } }\n",
+                'class Demo { String run(Service s) throws Exception { return s.compute("x"); } }\n',
                 encoding="utf-8",
             )
             caller_violations = validate_retirement_manifest(
