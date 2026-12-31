@@ -69,7 +69,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
     private final WeaveSpec<T> spec;
     private final InstallContext context;
     private final T contract;
-    private final LazyBridgeHandle<T> bridgeHandle;
+    private final WeaveDeferral.LazyBridgeHandle<T> bridgeHandle;
     private final List<WeaveTarget> registered = new ArrayList<>();
     private final Map<ClassFileTransformer, ClassFileTransformer> registeredTransformers = new IdentityHashMap<>();
     private final Set<String> pendingLazyOwners = ConcurrentHashMap.newKeySet();
@@ -89,7 +89,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         this.spec = spec;
         this.context = context;
         this.contract = contract;
-        this.bridgeHandle = new LazyBridgeHandle<>(
+        this.bridgeHandle = new WeaveDeferral.LazyBridgeHandle<>(
                 spec.feature(),
                 spec.bridge(),
                 contract,
