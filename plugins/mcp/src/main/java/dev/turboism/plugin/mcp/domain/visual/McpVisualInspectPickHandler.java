@@ -28,6 +28,7 @@ import dev.turboism.sdk.cubism.model.WarpDeformer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -163,16 +164,69 @@ final class McpVisualInspectPickHandler {
                 if (cubism == null) {
                     throw new IllegalStateException("CubismFacade is unavailable for detached pose picking");
                 }
+                Set<String> targetArtMeshIds = null;
+                List<Drawable> allDrawables = null;
+                Map<String, McpVisualInspectSupport.EffectivePartState> partStates = null;
+                if (request.targetIds() != null && !request.targetIds().isEmpty()) {
+                    final McpRenderGeometry.RenderContext before = render.context();
+                    McpVisualInspectSupport.verifyExpectedStateValue(request.expectedState(), before.state());
+                    final CubismModel model = before.model();
+                    final Map<String, ModelObjectReference> aliasMap = McpVisualInspectSupport.resolveAliasMap(model);
+                    allDrawables = model.drawables().all();
+                    targetArtMeshIds = McpVisualInspectSupport.resolvePickTargetArtMeshes(
+                            model, aliasMap, request.targetIds(), allDrawables);
+                    if (targetArtMeshIds != null && !targetArtMeshIds.isEmpty()) {
+                        partStates = McpVisualInspectSupport.computePartHierarchy(model);
+                    }
+                }
+                final boolean filterTargets = targetArtMeshIds != null && !targetArtMeshIds.isEmpty();
                 final McpSoftwarePoseEvaluator.ModelPoseSnapshot poseSnapshot =
                         McpSoftwarePoseEvaluator.captureSnapshot(
-                                cubism, render, request.expectedState(), null, request.includeHidden());
+                                cubism,
+                                render,
+                                request.expectedState(),
+                                null,
+                                request.includeHidden(),
+                                filterTargets ? targetArtMeshIds : null);
+                int skippedEvaluatedMeshCount = 0;
+                if (filterTargets && allDrawables != null) {
+                    final Set<String> capturedDrawableIds = poseSnapshot.drawableIds();
+                    for (Drawable drawable : allDrawables) {
+                        final String id = drawable.id().value();
+                        if (capturedDrawableIds.contains(id)) {
+                            continue;
+                        }
+                        if (request.includeHidden()) {
+                            skippedEvaluatedMeshCount++;
+                            continue;
+                        }
+                        final String parentPartId = McpVisualInspectSupport.safeCall(
+                                        drawable::parentPartId, Optional.<PartId>empty())
+                                .map(PartId::value)
+                                .orElse(null);
+                        final McpVisualInspectSupport.EffectivePartState partState =
+                                (parentPartId != null && partStates != null) ? partStates.get(parentPartId) : null;
+                        final boolean drawableVisible = McpVisualInspectSupport.safeCall(
+                                drawable::visibleInHierarchy,
+                                McpVisualInspectSupport.safeCall(drawable::visible, true));
+                        final boolean effectiveVisible =
+                                drawableVisible && (partState == null || partState.visibleInHierarchy());
+                        final float drawableOpacity = Math.max(
+                                0.0F, Math.min(1.0F, McpVisualInspectSupport.safeCall(drawable::getOpacity, 1.0F)));
+                        final float effectiveOpacity =
+                                drawableOpacity * (partState == null ? 1.0F : partState.opacity());
+                        if (effectiveVisible && effectiveOpacity > 0.0F) {
+                            skippedEvaluatedMeshCount++;
+                        }
+                    }
+                }
                 return new PickSnapshot(
                         request,
                         poseSnapshot.state(),
                         List.of(),
                         Map.of(),
-                        null,
-                        0,
+                        targetArtMeshIds,
+                        skippedEvaluatedMeshCount,
                         Map.of(),
                         Map.of(),
                         Map.of(),
@@ -189,10 +243,32 @@ final class McpVisualInspectPickHandler {
             final Map<String, McpVisualInspectSupport.EffectivePartState> partStates =
                     McpVisualInspectSupport.computePartHierarchy(model);
             final List<Drawable> allDrawables = model.drawables().all();
-            final Set<String> referencedMaskIds =
-                    McpVisualInspectSupport.collectReferencedMaskIds(partStates, allDrawables, List.of());
             final Set<String> targetArtMeshIds = McpVisualInspectSupport.resolvePickTargetArtMeshes(
                     model, aliasMap, request.targetIds(), allDrawables);
+            final boolean filterTargets = targetArtMeshIds != null && !targetArtMeshIds.isEmpty();
+            final Set<String> referencedMaskIds;
+            if (filterTargets) {
+                referencedMaskIds = new LinkedHashSet<>();
+                for (Drawable drawable : allDrawables) {
+                    if (!targetArtMeshIds.contains(drawable.id().value())) {
+                        continue;
+                    }
+                    referencedMaskIds.addAll(McpVisualInspectSupport.extractArtMeshIds(
+                            McpVisualInspectSupport.safeCall(drawable::maskIds, List.<ArtMeshId>of())));
+                    final String parentPartId = McpVisualInspectSupport.safeCall(
+                                    drawable::parentPartId, Optional.<PartId>empty())
+                            .map(PartId::value)
+                            .orElse(null);
+                    final McpVisualInspectSupport.EffectivePartState partState =
+                            parentPartId != null ? partStates.get(parentPartId) : null;
+                    if (partState != null) {
+                        referencedMaskIds.addAll(partState.maskIds());
+                    }
+                }
+            } else {
+                referencedMaskIds =
+                        McpVisualInspectSupport.collectReferencedMaskIds(partStates, allDrawables, List.of());
+            }
 
             final List<McpRasterPickTypes.PickMesh> pickMeshes = new ArrayList<>();
             final Map<String, McpRasterPickTypes.PickMesh> extraMaskMeshes = new LinkedHashMap<>();
@@ -231,6 +307,8 @@ final class McpVisualInspectPickHandler {
             for (int index = 0; index < allDrawables.size(); index++) {
                 final Drawable drawable = allDrawables.get(index);
                 final String id = drawable.id().value();
+                final boolean isTarget = !filterTargets || targetArtMeshIds.contains(id);
+                final boolean isReferencedMask = referencedMaskIds.contains(id);
                 final String parentPartId = McpVisualInspectSupport.safeCall(
                                 drawable::parentPartId, Optional.<PartId>empty())
                         .map(PartId::value)
@@ -247,7 +325,7 @@ final class McpVisualInspectPickHandler {
 
                 final boolean isHiddenOrZero = !effectiveVisible || effectiveOpacity <= 0.0F;
                 if (!request.includeHidden() && isHiddenOrZero) {
-                    if (referencedMaskIds.contains(id)) {
+                    if (isReferencedMask) {
                         final String parentDeformerId = McpVisualInspectSupport.safeCall(
                                         drawable::parentDeformerId, Optional.<DeformerId>empty())
                                 .map(DeformerId::value)
@@ -286,6 +364,9 @@ final class McpVisualInspectPickHandler {
                     continue;
                 }
                 evaluatedMeshCount++;
+                if (filterTargets && !isTarget && !isReferencedMask) {
+                    continue;
+                }
                 final String parentDeformerId = McpVisualInspectSupport.safeCall(
                                 drawable::parentDeformerId, Optional.<DeformerId>empty())
                         .map(DeformerId::value)
@@ -295,12 +376,6 @@ final class McpVisualInspectPickHandler {
                 if (!intersectsAnyPickQuery(aabb, queryModelX, queryModelY, radiusModel, queryModelRects)) {
                     continue;
                 }
-                final List<String> ownMasks = McpVisualInspectSupport.extractArtMeshIds(
-                        McpVisualInspectSupport.safeCall(drawable::maskIds, List.<ArtMeshId>of()));
-                final boolean ownInvert = McpVisualInspectSupport.safeCall(drawable::invertedMask, false);
-                final List<String> effectiveMasks = McpVisualInspectSupport.mergeMaskIds(ownMasks, partState);
-                final boolean effectiveInvert =
-                        ownMasks.isEmpty() ? (partState != null && partState.invertClippingMask()) : ownInvert;
                 final float[] uvs = McpVisualInspectSupport.safeFloatSequence(drawable::vertexUvs);
                 final int[] indices = McpVisualInspectSupport.safeIntSequence(drawable::indices);
                 final TexturePixels pixels = textureBatch
@@ -308,6 +383,33 @@ final class McpVisualInspectPickHandler {
                                 drawable,
                                 () -> McpVisualInspectSupport.safeCall(drawable::texturePixels, Optional.empty()))
                         .orElse(null);
+                if (!isTarget) {
+                    extraMaskMeshes.put(
+                            id,
+                            new McpRasterPickTypes.PickMesh(
+                                    id,
+                                    McpVisualInspectSupport.safeCall(drawable::name, id),
+                                    parentDeformerId,
+                                    parentPartId,
+                                    McpVisualInspectSupport.safeCall(drawable::drawOrder, 0),
+                                    index,
+                                    effectiveOpacity,
+                                    effectiveVisible,
+                                    positions,
+                                    uvs,
+                                    indices,
+                                    pixels,
+                                    List.of(),
+                                    false,
+                                    aabb));
+                    continue;
+                }
+                final List<String> ownMasks = McpVisualInspectSupport.extractArtMeshIds(
+                        McpVisualInspectSupport.safeCall(drawable::maskIds, List.<ArtMeshId>of()));
+                final boolean ownInvert = McpVisualInspectSupport.safeCall(drawable::invertedMask, false);
+                final List<String> effectiveMasks = McpVisualInspectSupport.mergeMaskIds(ownMasks, partState);
+                final boolean effectiveInvert =
+                        ownMasks.isEmpty() ? (partState != null && partState.invertClippingMask()) : ownInvert;
                 pickMeshes.add(new McpRasterPickTypes.PickMesh(
                         id,
                         McpVisualInspectSupport.safeCall(drawable::name, id),
@@ -459,9 +561,11 @@ final class McpVisualInspectPickHandler {
                     }
                     resolvedPoseValues.put(paramId, value);
                 }
-                targetArtMeshIds = McpRasterPickTypes.resolvePickTargetArtMeshIds(poseSnapshot, request.targetIds());
+                targetArtMeshIds = snapshot.targetArtMeshIds() != null
+                        ? snapshot.targetArtMeshIds()
+                        : McpRasterPickTypes.resolvePickTargetArtMeshIds(poseSnapshot, request.targetIds());
                 final McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiled =
-                        McpSoftwarePoseEvaluator.compile(poseSnapshot);
+                        McpSoftwarePoseEvaluator.compile(poseSnapshot, targetArtMeshIds);
                 final McpSoftwarePoseEvaluator.EvaluatedScene scene =
                         McpSoftwarePoseEvaluator.evaluateScene(compiled, resolvedPoseValues);
                 final Map<String, String> partIdByDrawable = poseSnapshot.partIdByDrawableId();
@@ -517,7 +621,7 @@ final class McpVisualInspectPickHandler {
                 effectiveState = poseSnapshot.stateForPose(resolvedPoseValues);
                 pickMeshes = List.copyOf(evaluatedPickMeshes);
                 extraMaskMeshes = Map.copyOf(evaluatedExtraMasks);
-                evaluatedMeshCount = meshCount;
+                evaluatedMeshCount = snapshot.evaluatedMeshCount() + meshCount;
                 deformerNodes = McpRasterPickTypes.deformerChainNodes(poseSnapshot);
                 deformerParents = McpRasterPickTypes.deformerParentIds(poseSnapshot);
                 partNodes = McpRasterPickTypes.partChainNodes(poseSnapshot);

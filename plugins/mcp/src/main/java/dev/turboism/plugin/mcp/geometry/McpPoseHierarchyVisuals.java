@@ -2,13 +2,17 @@ package dev.turboism.plugin.mcp.geometry;
 
 import static dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator.*;
 
+import dev.turboism.sdk.cubism.model.AnimationFormScope;
+import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /** Deformer chain application and hierarchy visibility/color/mask propagation for {@link McpSoftwarePoseEvaluator}. */
 final class McpPoseHierarchyVisuals {
@@ -335,5 +339,266 @@ final class McpPoseHierarchyVisuals {
                 McpPoseStageEvaluators.clamp01(1.0F - (1.0F - a.green()) * (1.0F - b.green())),
                 McpPoseStageEvaluators.clamp01(1.0F - (1.0F - a.blue()) * (1.0F - b.blue())),
                 1.0F);
+    }
+
+    static EvaluatedScene evaluateScene(
+            final CompiledPoseSnapshot compiled, final Map<String, Float> poseValues, final PoseOverrides overrides) {
+        final PoseOverrides effectiveOverrides = overrides == null ? PoseOverrides.NONE : overrides;
+        final Map<String, Float> partOpacityOverrides = effectiveOverrides.partOpacityOverrides();
+        final Map<String, DrawableFormOverride> formOverrides = effectiveOverrides.drawableFormOverrides();
+        final ModelPoseSnapshot snapshot = compiled.snapshot();
+        final Map<String, Float> resolvedParams =
+                new HashMap<>(compiled.parameters().size());
+        for (ParameterSpec spec : compiled.parameters()) {
+            resolvedParams.put(spec.id(), poseValues.getOrDefault(spec.id(), spec.baselineValue()));
+        }
+
+        // 1. Evaluate Parts (ordinary keyframes + BlendShapes + optional animation opacity overrides).
+        final Map<String, McpPoseStageEvaluators.EvaluatedPart> evaluatedParts =
+                compiled.parts().isEmpty()
+                        ? Map.of()
+                        : new HashMap<>(compiled.parts().size());
+        for (McpPoseSnapshotCompiler.CompiledPart part : compiled.parts()) {
+            McpPoseStageEvaluators.EvaluatedPart evalPart =
+                    McpPoseStageEvaluators.evaluatePart(part, snapshot, resolvedParams);
+            final Float opacityOverride = partOpacityOverrides.get(part.node().id());
+            if (opacityOverride != null && Float.isFinite(opacityOverride)) {
+                evalPart = new McpPoseStageEvaluators.EvaluatedPart(
+                        evalPart.id(),
+                        evalPart.parentPartId(),
+                        evalPart.visibleInHierarchy(),
+                        McpPoseStageEvaluators.clamp01(opacityOverride),
+                        evalPart.multiplyColor(),
+                        evalPart.screenColor(),
+                        evalPart.maskIds(),
+                        evalPart.invertClippingMask());
+            }
+            evaluatedParts.put(part.node().id(), evalPart);
+        }
+
+        // 2. Evaluate Deformers (ordinary keyframes + BlendShapes).
+        final Map<String, McpPoseStageEvaluators.EvaluatedDeformer> evaluatedDeformers =
+                compiled.deformers().isEmpty()
+                        ? Map.of()
+                        : new HashMap<>(compiled.deformers().size());
+        for (McpPoseSnapshotCompiler.CompiledDeformer deformer : compiled.deformers()) {
+            evaluatedDeformers.put(
+                    deformer.node().id(), McpPoseStageEvaluators.evaluateDeformer(deformer, snapshot, resolvedParams));
+        }
+
+        // 3. Evaluate Drawables to model-space positions (with optional Form Animation overrides).
+        final boolean hasGlues = !compiled.glues().isEmpty();
+        final boolean hasAliases = !compiled.aliases().isEmpty();
+        final List<McpPoseStageEvaluators.EvaluatedDrawableStage> drawableStages =
+                new ArrayList<>(compiled.activeDrawables().size());
+        final Map<String, float[]> modelPositionsByDrawableId =
+                hasGlues ? new HashMap<>(compiled.activeDrawables().size()) : Map.of();
+        for (McpPoseSnapshotCompiler.CompiledDrawable compiledDrawable : compiled.activeDrawables()) {
+            final DrawableNode drawable = compiledDrawable.node();
+            McpPoseStageEvaluators.EvaluatedDrawable eval =
+                    McpPoseStageEvaluators.evaluateDrawable(compiledDrawable, snapshot, resolvedParams);
+            final DrawableFormOverride formOverride =
+                    McpPoseStageEvaluators.lookupFormOverride(formOverrides, drawable);
+            float[] localPositions = eval.positions();
+            if (formOverride != null) {
+                if (formOverride.scope() == AnimationFormScope.LOCAL
+                        && formOverride.points() != null
+                        && formOverride.points().length == localPositions.length) {
+                    localPositions = formOverride.points().clone();
+                }
+                eval = new McpPoseStageEvaluators.EvaluatedDrawable(
+                        localPositions,
+                        formOverride.drawOrder().orElse(eval.drawOrder()),
+                        formOverride
+                                .opacity()
+                                .map(McpPoseStageEvaluators::clamp01)
+                                .orElse(eval.opacity()),
+                        formOverride.multiplyColor().orElse(eval.multiplyColor()),
+                        formOverride.screenColor().orElse(eval.screenColor()));
+            }
+            float[] transformed = applyDeformerChain(localPositions, drawable.parentDeformerId(), evaluatedDeformers);
+            if (formOverride != null
+                    && formOverride.scope() == AnimationFormScope.GLOBAL
+                    && formOverride.points() != null
+                    && formOverride.points().length == transformed.length) {
+                transformed = formOverride.points().clone();
+            }
+            if (hasGlues) {
+                modelPositionsByDrawableId.put(drawable.id(), transformed);
+            }
+            drawableStages.add(new McpPoseStageEvaluators.EvaluatedDrawableStage(drawable, eval, transformed));
+        }
+
+        // 4. Apply Glue seam vertex blending in model space.
+        if (hasGlues) {
+            McpPoseStageEvaluators.applyGlues(compiled.glues(), modelPositionsByDrawableId, resolvedParams);
+        }
+
+        // 5. Finalize RenderMeshes with combined Deformer + Part hierarchy visuals and masks.
+        final List<McpMeshRasterizer.RenderMesh> meshes = new ArrayList<>(drawableStages.size());
+        final Map<String, McpMeshRasterizer.RenderMesh> meshById =
+                hasAliases ? new HashMap<>(drawableStages.size()) : Map.of();
+        final Map<String, DrawableNode> drawableNodeById = hasAliases ? new HashMap<>(drawableStages.size()) : Map.of();
+        for (McpPoseStageEvaluators.EvaluatedDrawableStage stage : drawableStages) {
+            final DrawableNode drawable = stage.node();
+            final McpPoseStageEvaluators.EvaluatedDrawable eval = stage.eval();
+            final HierarchyVisual visual = combineFullHierarchyVisual(
+                    drawable.visibleInHierarchy(),
+                    eval.opacity(),
+                    eval.multiplyColor(),
+                    eval.screenColor(),
+                    drawable.maskIds(),
+                    drawable.invertedMask(),
+                    drawable.parentDeformerId(),
+                    drawable.parentPartId(),
+                    evaluatedDeformers,
+                    evaluatedParts);
+            final McpMeshRasterizer.RenderMesh rm = new McpMeshRasterizer.RenderMesh(
+                    drawable.id(),
+                    drawable.name(),
+                    drawable.parentDeformerId(),
+                    eval.drawOrder(),
+                    drawable.stableOrder(),
+                    visual.opacity(),
+                    visual.visible(),
+                    stage.modelPositions(),
+                    drawable.uvs(),
+                    drawable.indices(),
+                    drawable.pixels(),
+                    drawable.blendMode(),
+                    visual.multiplyColor(),
+                    visual.screenColor(),
+                    visual.maskIds(),
+                    visual.invertedMask());
+            meshes.add(rm);
+            if (hasAliases) {
+                meshById.put(rm.id(), rm);
+                drawableNodeById.put(drawable.id(), drawable);
+            }
+        }
+
+        // 6. Evaluate ArtPaths.
+        final List<McpMeshRasterizer.RenderArtPath> artPaths =
+                new ArrayList<>(compiled.activeArtPaths().size());
+        final Map<String, McpMeshRasterizer.RenderArtPath> artPathById =
+                hasAliases ? new HashMap<>(compiled.activeArtPaths().size()) : Map.of();
+        final Map<String, ArtPathNode> artPathNodeById =
+                hasAliases ? new HashMap<>(compiled.activeArtPaths().size()) : Map.of();
+        for (McpPoseSnapshotCompiler.CompiledArtPath compiledPath : compiled.activeArtPaths()) {
+            final ArtPathNode path = compiledPath.node();
+            final McpPoseStageEvaluators.EvaluatedArtPath eval =
+                    McpPoseStageEvaluators.evaluateArtPath(compiledPath, snapshot, resolvedParams);
+            final List<ArtPathPoint> transformedPts = McpPoseStageEvaluators.transformArtPathPoints(
+                    eval.points(), path.parentDeformerId(), evaluatedDeformers);
+            final HierarchyVisual visual = combineFullHierarchyVisual(
+                    path.visibleInHierarchy(),
+                    eval.opacity(),
+                    eval.multiplyColor(),
+                    eval.screenColor(),
+                    path.maskIds(),
+                    path.invertedMask(),
+                    path.parentDeformerId(),
+                    path.parentPartId(),
+                    evaluatedDeformers,
+                    evaluatedParts);
+            final McpMeshRasterizer.RenderArtPath rap = new McpMeshRasterizer.RenderArtPath(
+                    path.id(),
+                    path.name(),
+                    path.parentDeformerId(),
+                    eval.drawOrder(),
+                    path.stableOrder(),
+                    visual.opacity(),
+                    visual.visible(),
+                    path.closed(),
+                    path.curveType(),
+                    transformedPts,
+                    path.blendMode(),
+                    visual.multiplyColor(),
+                    visual.screenColor(),
+                    visual.maskIds(),
+                    visual.invertedMask());
+            artPaths.add(rap);
+            if (hasAliases) {
+                artPathById.put(rap.id(), rap);
+                artPathNodeById.put(path.id(), path);
+            }
+        }
+
+        // 7. Evaluate Model Aliases.
+        if (hasAliases) {
+            McpPoseStageEvaluators.evaluateAliases(
+                    compiled.aliases(),
+                    snapshot,
+                    resolvedParams,
+                    evaluatedParts,
+                    meshes,
+                    artPaths,
+                    meshById,
+                    artPathById,
+                    drawableNodeById,
+                    artPathNodeById);
+        }
+
+        meshes.sort(Comparator.comparingInt(McpMeshRasterizer.RenderMesh::drawOrder)
+                .thenComparingInt(McpMeshRasterizer.RenderMesh::stableOrder));
+        if (!artPaths.isEmpty()) {
+            artPaths.sort(Comparator.comparingInt(McpMeshRasterizer.RenderArtPath::drawOrder)
+                    .thenComparingInt(McpMeshRasterizer.RenderArtPath::stableOrder));
+        }
+        final List<McpRasterInspectTypes.DeformerOverlayNode> deformerOverlayNodes =
+                buildDeformerOverlayNodes(snapshot, evaluatedDeformers);
+        return new EvaluatedScene(
+                List.copyOf(meshes), artPaths.isEmpty() ? List.of() : List.copyOf(artPaths), deformerOverlayNodes);
+    }
+
+    static List<EvaluatedGeometryMesh> evaluateGeometry(
+            final CompiledGeometrySnapshot compiled, final Map<String, Float> poseValues) {
+        Objects.requireNonNull(compiled, "compiled");
+        Objects.requireNonNull(poseValues, "poseValues");
+        if (compiled.drawables().isEmpty()) {
+            return List.of();
+        }
+        final ModelPoseSnapshot snapshot = compiled.snapshot();
+        final Map<String, Float> resolvedParams =
+                new HashMap<>(Math.max(16, (int) (compiled.parameters().size() / 0.75f) + 1));
+        for (ParameterSpec spec : compiled.parameters()) {
+            resolvedParams.put(spec.id(), poseValues.getOrDefault(spec.id(), spec.baselineValue()));
+        }
+
+        // 1. Evaluate required ancestor deformers (ordinary keyframes + BlendShapes).
+        final Map<String, McpPoseStageEvaluators.EvaluatedDeformer> evaluatedDeformers =
+                compiled.deformers().isEmpty()
+                        ? Map.of()
+                        : new HashMap<>(Math.max(16, (int) (compiled.deformers().size() / 0.75f) + 1));
+        for (McpPoseSnapshotCompiler.CompiledDeformer deformer : compiled.deformers()) {
+            evaluatedDeformers.put(
+                    deformer.node().id(), McpPoseStageEvaluators.evaluateDeformer(deformer, snapshot, resolvedParams));
+        }
+
+        // 2. Evaluate required drawables' local vertex positions and apply ancestor deformer chains.
+        final boolean hasGlues = !compiled.glues().isEmpty();
+        final List<EvaluatedGeometryMesh> meshes =
+                new ArrayList<>(compiled.drawables().size());
+        final Map<String, float[]> modelPositionsByDrawableId = hasGlues
+                ? new HashMap<>(Math.max(16, (int) (compiled.drawables().size() / 0.75f) + 1))
+                : Map.of();
+        for (McpPoseSnapshotCompiler.CompiledDrawable compiledDrawable : compiled.drawables()) {
+            final DrawableNode drawable = compiledDrawable.node();
+            final float[] localPositions =
+                    McpPoseStageEvaluators.evaluateDrawablePositions(compiledDrawable, snapshot, resolvedParams);
+            final float[] transformed =
+                    applyDeformerChain(localPositions, drawable.parentDeformerId(), evaluatedDeformers);
+            if (hasGlues) {
+                modelPositionsByDrawableId.put(drawable.id(), transformed);
+            }
+            meshes.add(new EvaluatedGeometryMesh(drawable.id(), drawable.name(), transformed, drawable.indices()));
+        }
+
+        // 3. Apply filtered Glue seam vertex blending in original snapshot order.
+        if (hasGlues) {
+            McpPoseStageEvaluators.applyGlues(compiled.glues(), modelPositionsByDrawableId, resolvedParams);
+        }
+
+        return List.copyOf(meshes);
     }
 }

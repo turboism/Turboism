@@ -9,6 +9,9 @@ import com.izforge.izpack.installer.automation.PanelAutomation;
 /** Fail-closed automation gate: an auto-install record must affirm every acknowledgement. */
 public final class EulaAcknowledgementPanelAutomationHelper implements PanelAutomation {
 
+    /** Creates the automation helper for the EULA acknowledgement panel. */
+    public EulaAcknowledgementPanelAutomationHelper() {}
+
     @Override
     public void createInstallationRecord(InstallData installData, IXMLElement panelRoot) {
         EulaAcknowledgements.writeRecord(installData, panelRoot);
