@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.54
+version: 0.68.55
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.54` |
+| 版本 | `0.68.55` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 248 个工具 · 27 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -666,6 +666,10 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.55
+
+- 在 `turboism.export.moc.plan` / `execute` 中补齐原生 `NIZIMA` 双分辨率三包导出链路（`export.zip`、`preview.zip`、`original.zip`），支持 `settings.nizimaModelName` 与 `settings.nizimaPreviewTextureScale`、已保存 `.cmo3` 可用性校验、统一双分辨率像素预算及 `MOC_NIZIMA_PACKAGE` 清单输出，并保持 `SDK` 模式完全兼容。
 
 ### 0.68.54
 

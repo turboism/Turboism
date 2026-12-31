@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.54
+version: 0.68.55
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.54` |
+| バージョン | `0.68.55` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 248 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -666,6 +666,10 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.55
+
+- `turboism.export.moc.plan` / `execute` において、ネイティブ `NIZIMA` デュアル解像度 3 バンドル書き出し（`export.zip`・`preview.zip`・`original.zip`）に対応。`settings.nizimaModelName`・`settings.nizimaPreviewTextureScale`、保存済み `.cmo3` の検証、統合ピクセル予算チェック、`MOC_NIZIMA_PACKAGE` マニフェスト出力を追加（`SDK` モードは変更なし）。
 
 ### 0.68.54
 

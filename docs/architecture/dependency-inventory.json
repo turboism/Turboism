@@ -965,6 +965,7 @@
         "dev.turboism.plugin.mcp.geometry.eval",
         "dev.turboism.plugin.mcp.geometry.pick",
         "dev.turboism.plugin.mcp.support",
+        "dev.turboism.plugin.mcp.support.moc",
         "dev.turboism.plugin.mcp.transport",
         "dev.turboism.plugin.mcp.ui",
         "dev.turboism.plugin.mcp.vts"

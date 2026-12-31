@@ -398,6 +398,14 @@
       "alias": "cubism.editor-model.simple-undo.create",
       "kind": "constructor"
     },
+    "officialExportModelSourceDocument": {
+      "alias": "cubism.editor-model.official-export.model-source-document",
+      "kind": "method"
+    },
+    "officialExportModelingDocumentFile": {
+      "alias": "cubism.editor-model.official-export.modeling-document-file",
+      "kind": "method"
+    },
     "parameterClass": {
       "alias": "cubism.editor-model.parameter.class",
       "kind": "class"
