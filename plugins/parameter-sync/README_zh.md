@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: modeling
 tags: parameter, sync, link, workflow
-turboismApi: "[0.67.0,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: swing
 ---
