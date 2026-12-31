@@ -2640,6 +2640,180 @@ class EditorObjectReadAccessTest {
     }
 
     @Test
+    void drawablesFindAndSelectUseReadScopeHashIndexAndInvalidateOnWrite() {
+        final int meshCount = 60;
+        final Fixture fixture = largeModelFixture(meshCount, 4, 0, 0);
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(resolver("5.3.02", true), "session-artmesh-idx").active();
+
+        final List<String> allMeshIds = new java.util.ArrayList<>();
+        for (final ArtMeshSource src : fixture.source.artMeshSources) {
+            allMeshIds.add(src.id.value());
+        }
+
+        try (var ignored = model.openReadScope()) {
+            fixture.resetCollectionCalls();
+            fixture.resetIdReads();
+
+            // Repeated drawables().find(id) inside ReadScope must build the snapshot and index once.
+            final List<dev.turboism.sdk.cubism.model.Drawable> found = new java.util.ArrayList<>();
+            for (final String id : allMeshIds) {
+                found.add(model.drawables().find(new ArtMeshId(id)));
+            }
+            assertEquals(1, fixture.source.allArtMeshesCalls, "ReadScope must reuse a single ArtMesh snapshot");
+            assertEquals(
+                    fixture.source.artMeshSources.size(),
+                    fixture.idReads(),
+                    "ReadScope must resolve each ArtMesh ID only once across all find() calls");
+            for (int i = 0; i < allMeshIds.size(); i++) {
+                assertEquals(allMeshIds.get(i), found.get(i).id().value());
+            }
+
+            // Missing ID must still throw NoSuchElementException with exact message without rescanning.
+            final var missingFind = assertThrows(
+                    java.util.NoSuchElementException.class,
+                    () -> model.drawables().find(new ArtMeshId("ArtMeshAbsent")));
+            assertEquals("Cubism ArtMesh is absent: ArtMeshAbsent", missingFind.getMessage());
+            assertEquals(1, fixture.source.allArtMeshesCalls);
+
+            // Duplicate ID and missing ID in drawables().select(...) preserve exact error contracts.
+            final var duplicateSelect = assertThrows(
+                    IllegalArgumentException.class,
+                    () -> model.drawables()
+                            .select(List.of(new ArtMeshId(allMeshIds.get(0)), new ArtMeshId(allMeshIds.get(0)))));
+            assertEquals("Duplicate ArtMesh selection ID.", duplicateSelect.getMessage());
+            final var missingSelect = assertThrows(
+                    java.util.NoSuchElementException.class,
+                    () -> model.drawables()
+                            .select(List.of(new ArtMeshId(allMeshIds.get(0)), new ArtMeshId("ArtMeshSelectAbsent"))));
+            assertEquals("Cubism ArtMesh is absent: ArtMeshSelectAbsent", missingSelect.getMessage());
+            assertEquals(1, fixture.source.allArtMeshesCalls);
+
+            // A write inside the scope triggers invalidateReadSnapshot() and refreshes artMeshRefById.
+            found.get(0).setVisible(false);
+
+            final ArtMeshSource addedMesh = new ArtMeshSource("ArtMeshAdded", "Added Mesh", false, fixture.failures);
+            fixture.source.artMeshSources.add(addedMesh);
+            fixture.source.model.artMeshes.add(new ArtMesh(addedMesh));
+
+            assertEquals(
+                    "ArtMeshAdded",
+                    model.drawables().find(new ArtMeshId("ArtMeshAdded")).id().value());
+            assertTrue(
+                    fixture.source.allArtMeshesCalls >= 2,
+                    "Write invalidation must clear cached artMeshRefById index and force a fresh snapshot");
+        }
+
+        // Unscoped multi-ID select() builds a local map in a single scan and reports missing ID cleanly.
+        fixture.resetCollectionCalls();
+        final var unscopedMissingSelect = assertThrows(
+                java.util.NoSuchElementException.class,
+                () -> model.drawables()
+                        .select(List.of(
+                                new ArtMeshId(allMeshIds.get(allMeshIds.size() - 1)),
+                                new ArtMeshId(allMeshIds.get(0)),
+                                new ArtMeshId("ArtMeshUnscopedAbsent"))));
+        assertEquals("Cubism ArtMesh is absent: ArtMeshUnscopedAbsent", unscopedMissingSelect.getMessage());
+        assertEquals(1, fixture.source.allArtMeshesCalls, "Unscoped multi-ID select must scan ArtMeshes once");
+    }
+
+    @Test
+    void requireCurrentSourceChecksReuseReadScopeIndexesAndInvalidateOnWrite() {
+        final Fixture fixture = largeModelFixture(40, 20, 0, 0);
+        for (int i = 0; i < 15; i++) {
+            fixture.source.partSources.add(new PartSource("PartExtra" + i));
+        }
+        Host.document = fixture.document;
+        final var resolver = resolver("5.3.02", true);
+        final var core = new EditorObjectReadCore(resolver, (id, m) -> {}, null);
+
+        final ArtMeshSource staleMesh = new ArtMeshSource("ArtMeshStale", "Stale Mesh", false, fixture.failures);
+        final WarpSource staleDeformer = new WarpSource("WarpStale", "Stale Warp", fixture.failures);
+        final PartSource stalePart = new PartSource("PartStale");
+
+        try (var ignored = core.openReadSnapshotScope()) {
+            fixture.resetCollectionCalls();
+
+            // Null sources are tolerated for Part and Deformer without scanning the host.
+            core.requireCurrentPartSource("session-src", fixture.source, fixture.source.model, null);
+            core.requireCurrentDeformerSource("session-src", fixture.source, fixture.source.model, null);
+            assertEquals(0, fixture.source.allPartsCalls);
+            assertEquals(0, fixture.source.allDeformersCalls);
+
+            // Repeated liveness checks across all ArtMeshes, Deformers, and Parts trigger one scan each.
+            for (final ArtMeshSource mesh : fixture.source.artMeshSources) {
+                core.requireCurrentArtMeshSource("session-src", fixture.source, fixture.source.model, mesh);
+            }
+            for (final ObjectSource deformer : fixture.source.deformerSources) {
+                core.requireCurrentDeformerSource("session-src", fixture.source, fixture.source.model, deformer);
+            }
+            for (final PartSource part : fixture.source.partSources) {
+                core.requireCurrentPartSource("session-src", fixture.source, fixture.source.model, part);
+            }
+            assertEquals(1, fixture.source.allArtMeshesCalls);
+            assertEquals(1, fixture.source.allDeformersCalls);
+            assertEquals(1, fixture.source.allPartsCalls);
+
+            // Stale references throw IllegalStateException with exact messages without rescanning.
+            final var staleMeshEx = assertThrows(
+                    IllegalStateException.class,
+                    () -> core.requireCurrentArtMeshSource(
+                            "session-src", fixture.source, fixture.source.model, staleMesh));
+            assertEquals("ArtMesh reference is stale: ArtMeshStale", staleMeshEx.getMessage());
+
+            final var staleDeformerEx = assertThrows(
+                    IllegalStateException.class,
+                    () -> core.requireCurrentDeformerSource(
+                            "session-src", fixture.source, fixture.source.model, staleDeformer));
+            assertEquals("Deformer reference is stale: WarpStale", staleDeformerEx.getMessage());
+
+            final var stalePartEx = assertThrows(
+                    IllegalStateException.class,
+                    () -> core.requireCurrentPartSource(
+                            "session-src", fixture.source, fixture.source.model, stalePart));
+            assertEquals("Part reference is stale: PartStale", stalePartEx.getMessage());
+
+            assertEquals(1, fixture.source.allArtMeshesCalls);
+            assertEquals(1, fixture.source.allDeformersCalls);
+            assertEquals(1, fixture.source.allPartsCalls);
+
+            // Invalidate the read snapshot and remove one object from each family; stale checks must observe removal.
+            final ArtMeshSource removedMesh = fixture.source.artMeshSources.remove(0);
+            fixture.source.model.artMeshes.remove(0);
+            final ObjectSource removedDeformer = fixture.source.deformerSources.remove(0);
+            fixture.source.model.deformers.remove(0);
+            final PartSource removedPart = fixture.source.partSources.remove(0);
+            core.invalidateReadSnapshot();
+
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> core.requireCurrentArtMeshSource(
+                            "session-src", fixture.source, fixture.source.model, removedMesh));
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> core.requireCurrentDeformerSource(
+                            "session-src", fixture.source, fixture.source.model, removedDeformer));
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> core.requireCurrentPartSource(
+                            "session-src", fixture.source, fixture.source.model, removedPart));
+            assertEquals(2, fixture.source.allArtMeshesCalls);
+            assertEquals(2, fixture.source.allDeformersCalls);
+            assertEquals(2, fixture.source.allPartsCalls);
+        }
+
+        // Unscoped requireCurrentPartSource checks live list in place (without List.copyOf, so null entries do not
+        // fail).
+        fixture.source.partSources.add(null);
+        final PartSource validPart = fixture.source.partSources.get(0);
+        core.requireCurrentPartSource(fixture.source, validPart);
+        core.requireCurrentPartSource("session-src", fixture.source, fixture.source.model, validPart);
+        final var unscopedStalePart = assertThrows(
+                IllegalStateException.class, () -> core.requireCurrentPartSource(fixture.source, stalePart));
+        assertEquals("Part reference is stale: PartStale", unscopedStalePart.getMessage());
+    }
+
+    @Test
     void artPathIndexDoesNotDoubleScanCollectionWhenUnscoped() {
         final Fixture fixture = largeModelFixture(4, 2, 16, 0);
         Host.document = fixture.document;

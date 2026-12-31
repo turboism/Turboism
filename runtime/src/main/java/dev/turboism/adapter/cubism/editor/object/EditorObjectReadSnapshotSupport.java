@@ -523,11 +523,44 @@ abstract class EditorObjectReadSnapshotSupport {
      */
     public void requireCurrentPartSource(final Object modelSource, final Object partSource) {
         if (partSource == null) return;
-        final List<?> parts = list(handles().modelSourceParts().invoke(modelSource), "Editor Part source collection");
-        for (Object candidate : parts) {
-            if (candidate == partSource) return;
+        if (!containsPartSourceUnscoped(modelSource, partSource)) {
+            throw stale("Part", partSourceIdForError(partSource));
         }
-        throw stale("Part", objectId(partSource));
+    }
+
+    /**
+     * Part source validated against the active read snapshot when a read scope is open.
+     *
+     * @param identity the identity
+     * @param modelSource the model source
+     * @param model the model
+     * @param partSource the part source
+     */
+    public void requireCurrentPartSource(
+            final String identity, final Object modelSource, final Object model, final Object partSource) {
+        if (partSource == null) return;
+        if (!containsPartSource(identity, modelSource, model, partSource)) {
+            throw stale("Part", partSourceIdForError(partSource));
+        }
+    }
+
+    boolean containsPartSourceUnscoped(final Object modelSource, final Object partSource) {
+        final Object raw = handles().modelSourceParts().invoke(modelSource);
+        if (!(raw instanceof List<?> parts)) {
+            throw unavailable("Editor Part source collection is unavailable.");
+        }
+        for (Object candidate : parts) {
+            if (candidate == partSource) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String partSourceIdForError(final Object partSource) {
+        return handles().partSourceClass().isInstance(partSource)
+                ? partId(partSource).value()
+                : objectId(partSource);
     }
 
     /**
@@ -541,7 +574,7 @@ abstract class EditorObjectReadSnapshotSupport {
     public void requireCurrentDeformerSource(
             final String identity, final Object modelSource, final Object model, final Object deformerSource) {
         if (deformerSource == null) return;
-        if (deformerRefs(identity, modelSource, model).stream().noneMatch(value -> value.source() == deformerSource)) {
+        if (!containsDeformerSource(identity, modelSource, model, deformerSource)) {
             throw stale("Deformer", objectId(deformerSource));
         }
     }
@@ -556,7 +589,7 @@ abstract class EditorObjectReadSnapshotSupport {
      */
     public void requireCurrentArtMeshSource(
             final String identity, final Object modelSource, final Object model, final Object artMeshSource) {
-        if (artMeshes(identity, modelSource, model).stream().noneMatch(value -> value.source() == artMeshSource)) {
+        if (!containsArtMeshSource(identity, modelSource, model, artMeshSource)) {
             throw stale("ArtMesh", objectId(artMeshSource));
         }
     }
@@ -895,6 +928,15 @@ abstract class EditorObjectReadSnapshotSupport {
      * @return the deformer refs
      */
     public abstract List<DeformerRef> deformerRefs(final String identity, final Object source, final Object model);
+
+    abstract boolean containsArtMeshSource(
+            final String identity, final Object modelSource, final Object model, final Object artMeshSource);
+
+    abstract boolean containsDeformerSource(
+            final String identity, final Object modelSource, final Object model, final Object deformerSource);
+
+    abstract boolean containsPartSource(
+            final String identity, final Object modelSource, final Object model, final Object partSource);
 
     record ArtMeshSnapshot(List<?> sources, IdentityHashMap<Object, Object> instancesBySource) {
         boolean contains(final Object source) {

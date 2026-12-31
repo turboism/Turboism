@@ -683,7 +683,26 @@ class EditorFileCommandRequestTest {
         EditorCsvModelIdsImportOptions importIdsOpts = new EditorCsvModelIdsImportOptions(EditorCsvEncoding.SHIFT_JIS);
         EditorCsvParameterExportOptions exportParamOpts =
                 new EditorCsvParameterExportOptions(EditorCsvEncoding.SHIFT_JIS);
+        EditorCsvParameterExportOptions exportParamDefaults = EditorCsvParameterExportOptions.defaults();
+        EditorCsvParameterExportOptions exportParamEmptyGuid =
+                new EditorCsvParameterExportOptions(EditorCsvEncoding.UTF_8, true);
         EditorCsvParameterImportOptions importParamOpts = EditorCsvParameterImportOptions.defaults();
+        EditorCsvParameterImportOptions importParamCompat =
+                new EditorCsvParameterImportOptions(EditorCsvEncoding.SHIFT_JIS);
+        EditorCsvParameterImportOptions importParamReplace =
+                new EditorCsvParameterImportOptions(EditorCsvEncoding.UTF_8, true);
+
+        assertEquals(EditorCsvEncoding.UTF_8, exportParamDefaults.encoding());
+        assertFalse(exportParamDefaults.emptyGuid());
+        assertEquals(EditorCsvEncoding.SHIFT_JIS, exportParamOpts.encoding());
+        assertFalse(exportParamOpts.emptyGuid());
+        assertTrue(exportParamEmptyGuid.emptyGuid());
+
+        assertEquals(EditorCsvEncoding.UTF_8, importParamOpts.encoding());
+        assertFalse(importParamOpts.replaceExisting());
+        assertEquals(EditorCsvEncoding.SHIFT_JIS, importParamCompat.encoding());
+        assertFalse(importParamCompat.replaceExisting());
+        assertTrue(importParamReplace.replaceExisting());
 
         assertEquals(
                 Optional.of(exportIdsDefaults),
@@ -735,7 +754,9 @@ class EditorFileCommandRequestTest {
                         Optional.of(importParamOpts)));
         assertThrows(NullPointerException.class, () -> new EditorCsvModelIdsImportOptions(null));
         assertThrows(NullPointerException.class, () -> new EditorCsvParameterExportOptions(null));
+        assertThrows(NullPointerException.class, () -> new EditorCsvParameterExportOptions(null, true));
         assertThrows(NullPointerException.class, () -> new EditorCsvParameterImportOptions(null));
+        assertThrows(NullPointerException.class, () -> new EditorCsvParameterImportOptions(null, true));
     }
 
     private static UserFileHandle handle(final UserFileMode mode, final UserFileHandleState state) {

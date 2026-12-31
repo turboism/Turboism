@@ -167,10 +167,11 @@ public final class McpDocumentFileSchemas {
             case McpDocumentFileDomain.CSV_IMPORT_PARAMETERS -> {
                 input.put("grantId", text(128));
                 input.put("expectedState", state());
+                input.put("replaceExisting", booleanSchema());
                 required.addAll(List.of("grantId", "expectedState"));
                 title = "Import parameter definitions from CSV";
                 description =
-                        "Invokes typed CSV_IMPORT_MODEL_IDS_PARAMETER on the expected active modeling document using a same-session one-use READ grant restricted to allowedExtensions=[csv]. Validates expectedState before grant consumption and immediately before dispatch. EXTERNAL_SIDE_EFFECT; query documents.file_result on timeout. No raw paths/handles.";
+                        "Invokes typed CSV_IMPORT_MODEL_IDS_PARAMETER on the expected active modeling document using a same-session one-use READ grant restricted to allowedExtensions=[csv]. Optional replaceExisting (boolean, default false) ignores CSV GUIDs and atomically replaces all existing parameters and non-root parameter groups in a single native Undo group when true, or performs incremental GUID merge when false. Validates expectedState before grant consumption and immediately before dispatch. EXTERNAL_SIDE_EFFECT; query documents.file_result on timeout. No raw paths/handles.";
             }
             case McpDocumentFileDomain.CSV_EXPORT_MODEL_IDS -> {
                 input.put("grantId", text(128));
@@ -185,10 +186,11 @@ public final class McpDocumentFileSchemas {
                 input.put("grantId", text(128));
                 input.put("expectedState", state());
                 input.put("overwritePolicy", overwritePolicy());
+                input.put("emptyGuid", booleanSchema());
                 required.addAll(List.of("grantId", "expectedState", "overwritePolicy"));
                 title = "Export parameter definitions to CSV";
                 description =
-                        "Invokes typed CSV_EXPORT_MODEL_IDS_PARAMETER on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[csv]. Validates expectedState before grant consumption and immediately before dispatch. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
+                        "Invokes typed CSV_EXPORT_MODEL_IDS_PARAMETER on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[csv]. Optional emptyGuid (boolean, default false) writes an empty GUID column across all parameter and parameter-group rows to produce a cross-model reusable template CSV when true. Validates expectedState before grant consumption and immediately before dispatch. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
             }
             case McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION -> {
                 input.put("grantId", text(128));

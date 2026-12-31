@@ -755,6 +755,18 @@
         ":testing:test-support"
       ]
     },
+    ":plugins:viewport-solo-bar": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
     ":plugins:virtual-bone-deformer": {
       "annotationProcessor": [
         ":event-processor"
@@ -1156,6 +1168,14 @@
         "dev.turboism.plugin.uitheme.domain",
         "dev.turboism.plugin.uitheme.service",
         "dev.turboism.plugin.uitheme.ui"
+      ]
+    },
+    ":plugins:viewport-solo-bar": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.viewportsolobar",
+        "dev.turboism.plugin.viewportsolobar.model",
+        "dev.turboism.plugin.viewportsolobar.ui"
       ]
     },
     ":plugins:virtual-bone-deformer": {

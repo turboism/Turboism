@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry.WriterFootprint;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
@@ -45,8 +46,26 @@ final class PartMembershipDecoder implements NativeHistoryDecoder {
             registrar.register(
                     variant.classAlias(),
                     variant.requiredAliases(),
-                    (entry, label, context, depth, registry) -> decodeVariant(entry, label, context, variant));
+                    (entry, label, context, depth, registry) -> decodeVariant(entry, label, context, variant),
+                    WriterFootprint.writer((resolver, handles, entry, collector) ->
+                            collectWriterTargets(handles, entry, variant, collector)));
         }
+    }
+
+    private static void collectWriterTargets(
+            final HistoryDecoderRuntime handles,
+            final Object entry,
+            final PartMembershipVariant variant,
+            final WriterFootprint.TargetCollector collector) {
+        final GeneratedHistoryDecoderStructureCallSites structure = handles.structure();
+        final Object part = variant.partGetter().apply(structure).invoke(entry);
+        final Object child = variant.childGetter().apply(structure).invoke(entry);
+        if (part == null || child == null) {
+            collector.abortScan();
+            return;
+        }
+        collector.recordTarget(part, WriterFootprint.TargetScope.DEFAULT);
+        collector.recordTarget(child, WriterFootprint.TargetScope.DEFAULT);
     }
 
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {

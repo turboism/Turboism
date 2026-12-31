@@ -715,6 +715,162 @@ class McpDocumentFileDomainTest {
     }
 
     @Test
+    void csvParameterSchemasAndOptionsParserForwardReplaceExistingAndEmptyGuid() {
+        var importDef = McpDocumentFileSchemas.definition(McpDocumentFileDomain.CSV_IMPORT_PARAMETERS);
+        @SuppressWarnings("unchecked")
+        var importProps = (Map<String, Object>) ((Map<String, Object>) importDef.get("inputSchema")).get("properties");
+        assertTrue(importProps.containsKey("replaceExisting"));
+
+        var exportDef = McpDocumentFileSchemas.definition(McpDocumentFileDomain.CSV_EXPORT_PARAMETERS);
+        @SuppressWarnings("unchecked")
+        var exportProps = (Map<String, Object>) ((Map<String, Object>) exportDef.get("inputSchema")).get("properties");
+        assertTrue(exportProps.containsKey("emptyGuid"));
+
+        var f = new Fixture();
+        f.command = EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER;
+        f.commandId = EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER.id();
+
+        var importDefaultOut = f.call(
+                McpDocumentFileDomain.CSV_IMPORT_PARAMETERS,
+                Map.of(
+                        "operationId",
+                        "csv-import-param-default",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("csv")),
+                        "expectedState",
+                        f.state));
+        assertEquals("EXECUTED", importDefaultOut.get("outcome"), importDefaultOut.toString());
+        assertEquals(Optional.empty(), f.lastRequest.options());
+
+        var importReplaceOut = f.call(
+                McpDocumentFileDomain.CSV_IMPORT_PARAMETERS,
+                Map.of(
+                        "operationId",
+                        "csv-import-param-replace",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("csv")),
+                        "expectedState",
+                        f.state,
+                        "replaceExisting",
+                        true));
+        assertEquals("EXECUTED", importReplaceOut.get("outcome"), importReplaceOut.toString());
+        assertEquals(
+                Optional.of(new EditorCsvParameterImportOptions(EditorCsvEncoding.UTF_8, true)),
+                f.lastRequest.options());
+
+        var importReplaceFalseOut = f.call(
+                McpDocumentFileDomain.CSV_IMPORT_PARAMETERS,
+                Map.of(
+                        "operationId",
+                        "csv-import-param-replace-false",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("csv")),
+                        "expectedState",
+                        f.state,
+                        "replaceExisting",
+                        false));
+        assertEquals("EXECUTED", importReplaceFalseOut.get("outcome"), importReplaceFalseOut.toString());
+        assertEquals(
+                Optional.of(new EditorCsvParameterImportOptions(EditorCsvEncoding.UTF_8, false)),
+                f.lastRequest.options());
+
+        assertEquals(
+                Optional.of(new EditorCsvParameterImportOptions(EditorCsvEncoding.SHIFT_JIS, true)),
+                McpCsvOptionsParser.parse(
+                        EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER,
+                        Map.of("encoding", "SHIFT_JIS", "replaceExisting", true)));
+
+        assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> f.call(
+                        McpDocumentFileDomain.CSV_IMPORT_PARAMETERS,
+                        Map.of(
+                                "operationId",
+                                "csv-import-param-invalid",
+                                "grantId",
+                                f.grant(UserFileMode.READ, List.of("csv")),
+                                "expectedState",
+                                f.state,
+                                "replaceExisting",
+                                "yes")));
+
+        f.command = EditorFileCommand.CSV_EXPORT_MODEL_IDS_PARAMETER;
+        f.commandId = EditorFileCommand.CSV_EXPORT_MODEL_IDS_PARAMETER.id();
+
+        var exportDefaultOut = f.call(
+                McpDocumentFileDomain.CSV_EXPORT_PARAMETERS,
+                Map.of(
+                        "operationId",
+                        "csv-export-param-default",
+                        "grantId",
+                        f.grant(UserFileMode.WRITE, List.of("csv")),
+                        "expectedState",
+                        f.state,
+                        "overwritePolicy",
+                        "REJECT_EXISTING"));
+        assertEquals("EXECUTED", exportDefaultOut.get("outcome"), exportDefaultOut.toString());
+        assertEquals(Optional.empty(), f.lastRequest.options());
+
+        var exportEmptyGuidOut = f.call(
+                McpDocumentFileDomain.CSV_EXPORT_PARAMETERS,
+                Map.of(
+                        "operationId",
+                        "csv-export-param-empty-guid",
+                        "grantId",
+                        f.grant(UserFileMode.WRITE, List.of("csv")),
+                        "expectedState",
+                        f.state,
+                        "overwritePolicy",
+                        "REJECT_EXISTING",
+                        "emptyGuid",
+                        true));
+        assertEquals("EXECUTED", exportEmptyGuidOut.get("outcome"), exportEmptyGuidOut.toString());
+        assertEquals(
+                Optional.of(new EditorCsvParameterExportOptions(EditorCsvEncoding.UTF_8, true)),
+                f.lastRequest.options());
+
+        var exportEmptyGuidFalseOut = f.call(
+                McpDocumentFileDomain.CSV_EXPORT_PARAMETERS,
+                Map.of(
+                        "operationId",
+                        "csv-export-param-empty-guid-false",
+                        "grantId",
+                        f.grant(UserFileMode.WRITE, List.of("csv")),
+                        "expectedState",
+                        f.state,
+                        "overwritePolicy",
+                        "REJECT_EXISTING",
+                        "emptyGuid",
+                        false));
+        assertEquals("EXECUTED", exportEmptyGuidFalseOut.get("outcome"), exportEmptyGuidFalseOut.toString());
+        assertEquals(
+                Optional.of(new EditorCsvParameterExportOptions(EditorCsvEncoding.UTF_8, false)),
+                f.lastRequest.options());
+
+        assertEquals(
+                Optional.of(new EditorCsvParameterExportOptions(EditorCsvEncoding.SHIFT_JIS, true)),
+                McpCsvOptionsParser.parse(
+                        EditorFileCommand.CSV_EXPORT_MODEL_IDS_PARAMETER,
+                        Map.of("encoding", "SHIFT_JIS", "emptyGuid", true)));
+
+        assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> f.call(
+                        McpDocumentFileDomain.CSV_EXPORT_PARAMETERS,
+                        Map.of(
+                                "operationId",
+                                "csv-export-param-invalid",
+                                "grantId",
+                                f.grant(UserFileMode.WRITE, List.of("csv")),
+                                "expectedState",
+                                f.state,
+                                "overwritePolicy",
+                                "REJECT_EXISTING",
+                                "emptyGuid",
+                                123)));
+    }
+
+    @Test
     void exportModelAsPngAndPsdForwardOptionalBackgroundColor() {
         var f = new Fixture();
         f.expectedOverwritePolicy = EditorOverwritePolicy.REPLACE_EXISTING;

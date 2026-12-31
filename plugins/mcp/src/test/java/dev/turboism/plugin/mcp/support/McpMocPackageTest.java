@@ -752,6 +752,106 @@ public class McpMocPackageTest {
                 "All sibling workers should be interrupted when caller is interrupted");
     }
 
+    @Test
+    void standardMocArchiveUsesStoredForPngAndDeflatedForMocAndJson() throws Exception {
+        var archive = McpMocPackage.build(export(), new McpMocPackage.Budgets(1024, 4096, 4), Map.of(), "source");
+        var entryMethods = new LinkedHashMap<String, Integer>();
+        var entryCrcs = new LinkedHashMap<String, Long>();
+        var entrySizes = new LinkedHashMap<String, Long>();
+        var entryCompressedSizes = new LinkedHashMap<String, Long>();
+        var entryBytes = new LinkedHashMap<String, byte[]>();
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(archive.bytes()))) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                byte[] content = zip.readAllBytes();
+                entryMethods.put(entry.getName(), entry.getMethod());
+                entryCrcs.put(entry.getName(), entry.getCrc());
+                entrySizes.put(entry.getName(), entry.getSize());
+                entryCompressedSizes.put(entry.getName(), entry.getCompressedSize());
+                entryBytes.put(entry.getName(), content);
+            }
+        }
+        for (var e : entryBytes.entrySet()) {
+            String name = e.getKey();
+            byte[] content = e.getValue();
+            if (name.endsWith(".png")) {
+                assertEquals(ZipEntry.STORED, entryMethods.get(name), name);
+                assertEquals(content.length, entrySizes.get(name), name);
+                assertEquals(content.length, entryCompressedSizes.get(name), name);
+                var crc = new CRC32();
+                crc.update(content);
+                assertEquals(crc.getValue(), entryCrcs.get(name), name);
+            } else {
+                assertEquals(ZipEntry.DEFLATED, entryMethods.get(name), name);
+            }
+        }
+        assertEquals(McpMocPackage.hash(archive.bytes()), archive.sha256());
+    }
+
+    @Test
+    void nizimaSameScaleReusesMainEncodedTexturesWithoutSecondEncodePass() throws Exception {
+        var raw = new LinkedHashMap<>(McpMocPackage.project(SETTINGS));
+        raw.put("exportType", "NIZIMA");
+        raw.put("nizimaModelName", "same_scale_avatar");
+        raw.put("textureScale", 2);
+        raw.put("nizimaPreviewTextureScale", 2);
+        var nizimaSettings = McpMocPackage.settings(raw);
+
+        byte[] cmo3Bytes = "CMO3-SAME-SCALE-PAYLOAD".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var sharedTextures = List.of(patternedTexture(4, 4, 11), patternedTexture(4, 2, 22));
+        var bundle = new CubismMocExport.NizimaBundle(
+                "same_scale_avatar",
+                new ArrayList<>(sharedTextures),
+                Optional.of(NATIVE_MODEL_JSON),
+                "same_scale.cmo3",
+                cmo3Bytes);
+        var nizimaExport = new CubismMocExport(
+                moc(),
+                sharedTextures,
+                nizimaSettings,
+                Optional.empty(),
+                Optional.of(NATIVE_MODEL_JSON),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(bundle));
+
+        var encodeCount = new java.util.concurrent.atomic.AtomicInteger();
+        var budgets = new McpMocPackage.Budgets(1024, 65536, 128);
+        var state = new McpImageBindingDomainTest.Fixture().binding();
+        var fidelity = RuntimeExportFidelityReport.lossless(CubismMocFormat.V5_03_00);
+        var archive = McpMocPackage.buildNizimaArchive(
+                nizimaExport,
+                budgets,
+                state,
+                "source",
+                MocVersion.V5_3,
+                McpMocPackage.BundledAssets.empty(),
+                fidelity,
+                (tex, limit, allowStrips) -> {
+                    encodeCount.incrementAndGet();
+                    return tex.encodePng(allowStrips);
+                });
+
+        assertEquals(
+                sharedTextures.size(),
+                encodeCount.get(),
+                "Texture encoder must run only once per page when main and preview share identical textures");
+
+        var outer = unzip(archive.bytes());
+        var exportZip = unzip(outer.get("export.zip"));
+        var previewZip = unzip(outer.get("preview.zip"));
+        assertArrayEquals(exportZip.get("textures/texture_00.png"), previewZip.get("textures/texture_00.png"));
+        assertArrayEquals(exportZip.get("textures/texture_01.png"), previewZip.get("textures/texture_01.png"));
+        assertEquals(McpMocPackage.hash(archive.bytes()), archive.sha256());
+
+        // Determinism check against default build path.
+        var defaultBuild = McpMocPackage.build(nizimaExport, budgets, state, "source", MocVersion.V5_3, null);
+        assertArrayEquals(defaultBuild.bytes(), archive.bytes());
+        assertEquals(defaultBuild.sha256(), archive.sha256());
+    }
+
     private static CubismExportTexture patternedTexture(int width, int height, int seed) {
         int[] argb = new int[width * height];
         for (int y = 0; y < height; y++) {

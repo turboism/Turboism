@@ -1,14 +1,24 @@
 package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
-import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.ArtifactJarSession;
+import java.io.IOException;
 import java.lang.instrument.ClassFileTransformer;
+import java.lang.instrument.IllegalClassFormatException;
 import java.lang.instrument.Instrumentation;
+import java.nio.file.Path;
+import java.security.ProtectionDomain;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongSupplier;
 
@@ -78,6 +88,7 @@ final class HistoryHookLifecycle<R> {
 
     private final Instrumentation instrumentation;
     private final ClassLoader hostClassLoader;
+    private final Path hostArtifact;
     private final String callbackKey;
     private final List<ClassFileTransformer> transformers;
     private final List<Target> targets;
@@ -88,6 +99,9 @@ final class HistoryHookLifecycle<R> {
     private final AtomicBoolean installed = new AtomicBoolean(false);
     private final List<ClassFileTransformer> registeredTransformers = new ArrayList<>();
     private final List<Class<?>> transformedClasses = new ArrayList<>();
+    private final Map<String, Target> lazyTargetsByInternal = new ConcurrentHashMap<>();
+    private final Set<String> lazilyTransformedInternalNames = ConcurrentHashMap.newKeySet();
+    private volatile Runnable lazyFailureCallback;
     private R publishedReceiver;
     private List<StagedTarget> stagedTargets = List.of();
 
@@ -100,14 +114,41 @@ final class HistoryHookLifecycle<R> {
             final RestoreMode restoreMode,
             final InlineFailureFormat inlineFailureFormat,
             final Messages messages) {
+        this(
+                instrumentation,
+                hostClassLoader,
+                null,
+                callbackKey,
+                transformers,
+                targets,
+                restoreMode,
+                inlineFailureFormat,
+                messages);
+    }
+
+    HistoryHookLifecycle(
+            final Instrumentation instrumentation,
+            final ClassLoader hostClassLoader,
+            final Path hostArtifact,
+            final String callbackKey,
+            final List<? extends ClassFileTransformer> transformers,
+            final List<Target> targets,
+            final RestoreMode restoreMode,
+            final InlineFailureFormat inlineFailureFormat,
+            final Messages messages) {
         this.instrumentation = Objects.requireNonNull(instrumentation, "instrumentation");
         this.hostClassLoader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
+        this.hostArtifact = hostArtifact;
         this.callbackKey = Objects.requireNonNull(callbackKey, "callbackKey");
         this.transformers = List.copyOf(Objects.requireNonNull(transformers, "transformers"));
         this.targets = List.copyOf(Objects.requireNonNull(targets, "targets"));
         this.restoreMode = Objects.requireNonNull(restoreMode, "restoreMode");
         this.inlineFailureFormat = Objects.requireNonNull(inlineFailureFormat, "inlineFailureFormat");
         this.messages = Objects.requireNonNull(messages, "messages");
+    }
+
+    void setLazyFailureCallback(final Runnable callback) {
+        this.lazyFailureCallback = callback;
     }
 
     synchronized void install(final R receiver) throws Exception {
@@ -145,6 +186,11 @@ final class HistoryHookLifecycle<R> {
                 public void resetAfterBatchRollback() {
                     HistoryHookLifecycle.this.close();
                 }
+
+                @Override
+                public void setLazyFailureCallback(final Runnable callback) {
+                    HistoryHookLifecycle.this.lazyFailureCallback = callback;
+                }
             });
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -168,38 +214,185 @@ final class HistoryHookLifecycle<R> {
         }
         publishedReceiver = receiver;
         registeredTransformers.clear();
-        for (final ClassFileTransformer transformer : transformers) {
-            instrumentation.addTransformer(transformer, true);
-            registeredTransformers.add(transformer);
-        }
+        lazyTargetsByInternal.clear();
+        lazilyTransformedInternalNames.clear();
         synchronized (transformedClasses) {
             transformedClasses.clear();
+        }
+        final LoadedClassIndex loadedIndex = LoadedClassIndex.snapshot(instrumentation);
+        boolean hasUnloadedTarget = false;
+        for (final Target target : targets) {
+            final String binaryName = target.ownerInternalName().replace('/', '.');
+            if (findLoadedTarget(loadedIndex, binaryName) == null) {
+                hasUnloadedTarget = true;
+                break;
+            }
+        }
+        for (final ClassFileTransformer transformer : transformers) {
+            final ClassFileTransformer registered =
+                    hasUnloadedTarget ? wrapForLazyVerification(transformer) : transformer;
+            instrumentation.addTransformer(registered, true);
+            registeredTransformers.add(registered);
         }
         final List<Class<?>> loadedClasses = new ArrayList<>(targets.size());
         final List<StagedTarget> staged = new ArrayList<>(targets.size());
         for (final Target target : targets) {
             final String binaryName = target.ownerInternalName().replace('/', '.');
             try {
-                final Class<?> loaded = HostClassCache.load(hostClassLoader, binaryName, false);
-                if (loaded.getClassLoader() != hostClassLoader || !instrumentation.isModifiableClass(loaded)) {
-                    throw new IllegalStateException(messages.targetNotModifiablePrefix() + binaryName);
+                final Class<?> loaded = findLoadedTarget(loadedIndex, binaryName);
+                if (loaded != null) {
+                    if (loaded.getClassLoader() != hostClassLoader || !instrumentation.isModifiableClass(loaded)) {
+                        throw new IllegalStateException(messages.targetNotModifiablePrefix() + binaryName);
+                    }
+                    synchronized (transformedClasses) {
+                        transformedClasses.add(loaded);
+                    }
+                    loadedClasses.add(loaded);
+                    staged.add(new StagedTarget(
+                            target, binaryName, target.transformationCount().getAsLong()));
+                } else {
+                    if (!staticTargetExists(target.ownerInternalName())) {
+                        if (target.required()) {
+                            throw new IllegalStateException(
+                                    messages.retransformationFailedPrefix() + binaryName,
+                                    new ClassNotFoundException(binaryName));
+                        }
+                        continue;
+                    }
+                    lazyTargetsByInternal.put(target.ownerInternalName(), target);
                 }
-                synchronized (transformedClasses) {
-                    transformedClasses.add(loaded);
-                }
-                loadedClasses.add(loaded);
-                staged.add(new StagedTarget(
-                        target, binaryName, target.transformationCount().getAsLong()));
-            } catch (final ClassNotFoundException missing) {
-                if (target.required()) {
-                    throw new IllegalStateException(messages.retransformationFailedPrefix() + binaryName, missing);
-                }
+            } catch (final IllegalStateException failure) {
+                throw failure;
             } catch (final Exception failure) {
                 throw new IllegalStateException(messages.retransformationFailedPrefix() + binaryName, failure);
             }
         }
         stagedTargets = List.copyOf(staged);
         return List.copyOf(loadedClasses);
+    }
+
+    private Class<?> findLoadedTarget(final LoadedClassIndex loadedIndex, final String binaryName) {
+        final List<Class<?>> onHostLoader = loadedIndex.select(List.of(binaryName), hostClassLoader);
+        if (!onHostLoader.isEmpty()) {
+            return onHostLoader.get(0);
+        }
+        for (final Class<?> candidate : loadedIndex.all()) {
+            if (candidate != null && binaryName.equals(candidate.getName())) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private boolean staticTargetExists(final String internalName) throws IOException {
+        final String entryName = internalName + ".class";
+        if (hostArtifact != null) {
+            try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(hostArtifact)) {
+                return handle.jar().getJarEntry(entryName) != null;
+            }
+        }
+        return hostClassLoader.getResource(entryName) != null;
+    }
+
+    private ClassFileTransformer wrapForLazyVerification(final ClassFileTransformer delegate) {
+        if (delegate instanceof TargetedClassFileTransformer targeted) {
+            return new TargetedLazyVerifyingTransformer(targeted);
+        }
+        return new LazyVerifyingTransformer(delegate);
+    }
+
+    private byte[] transformWithLazyVerification(
+            final ClassFileTransformer delegate,
+            final Module module,
+            final ClassLoader loader,
+            final String className,
+            final Class<?> classBeingRedefined,
+            final ProtectionDomain protectionDomain,
+            final byte[] classfileBuffer)
+            throws IllegalClassFormatException {
+        final Target lazyTarget = (classBeingRedefined == null && loader == hostClassLoader && className != null)
+                ? lazyTargetsByInternal.get(className)
+                : null;
+        final boolean delegateOwnsTarget = lazyTarget != null
+                && (transformers.size() == 1
+                        || (delegate instanceof TargetedClassFileTransformer targeted
+                                && targeted.targetInternalNames().contains(className)));
+        if (!delegateOwnsTarget) {
+            return delegate.transform(
+                    module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+        }
+        final long beforeCount = lazyTarget.transformationCount().getAsLong();
+        final byte[] result;
+        try {
+            result = delegate.transform(
+                    module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            handleLazyVerificationFailure();
+            if (failure instanceof IllegalClassFormatException icfe) {
+                throw icfe;
+            }
+            if (failure instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IllegalStateException(
+                    messages.retransformationFailedPrefix() + className.replace('/', '.'), failure);
+        }
+        if (result == null || lazyTarget.transformationCount().getAsLong() <= beforeCount) {
+            handleLazyVerificationFailure();
+            return null;
+        }
+        lazilyTransformedInternalNames.add(className);
+        lazyTargetsByInternal.remove(className);
+        return result;
+    }
+
+    private void handleLazyVerificationFailure() {
+        final Runnable callback = lazyFailureCallback;
+        try {
+            close();
+        } catch (final Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
+        }
+        if (callback != null) {
+            callback.run();
+        }
+    }
+
+    private class LazyVerifyingTransformer implements ClassFileTransformer {
+        private final ClassFileTransformer delegate;
+
+        private LazyVerifyingTransformer(final ClassFileTransformer delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public byte[] transform(
+                final Module module,
+                final ClassLoader loader,
+                final String className,
+                final Class<?> classBeingRedefined,
+                final ProtectionDomain protectionDomain,
+                final byte[] classfileBuffer)
+                throws IllegalClassFormatException {
+            return transformWithLazyVerification(
+                    delegate, module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+        }
+    }
+
+    private final class TargetedLazyVerifyingTransformer extends LazyVerifyingTransformer
+            implements TargetedClassFileTransformer {
+        private final Set<String> targetNames;
+
+        private TargetedLazyVerifyingTransformer(final TargetedClassFileTransformer delegate) {
+            super(delegate);
+            this.targetNames = delegate.targetInternalNames();
+        }
+
+        @Override
+        public Set<String> targetInternalNames() {
+            return targetNames;
+        }
     }
 
     private synchronized void finishAfterRetransform() {
@@ -263,9 +456,20 @@ final class HistoryHookLifecycle<R> {
             publishedReceiver = null;
         }
         final List<Class<?>> snapshot;
+        final Set<String> lazyInternalNames = Set.copyOf(lazilyTransformedInternalNames);
+        lazyTargetsByInternal.clear();
+        lazilyTransformedInternalNames.clear();
         synchronized (transformedClasses) {
-            snapshot = List.copyOf(transformedClasses);
+            final Set<Class<?>> combined = new LinkedHashSet<>(transformedClasses);
             transformedClasses.clear();
+            if (!lazyInternalNames.isEmpty()) {
+                final List<String> lazyBinaryNames = lazyInternalNames.stream()
+                        .map(name -> name.replace('/', '.'))
+                        .toList();
+                combined.addAll(
+                        LoadedClassIndex.captureFresh(instrumentation).select(lazyBinaryNames, hostClassLoader));
+            }
+            snapshot = List.copyOf(combined);
         }
         stagedTargets = List.of();
 

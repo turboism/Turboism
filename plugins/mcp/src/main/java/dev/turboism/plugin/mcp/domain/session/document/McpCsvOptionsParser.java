@@ -47,14 +47,15 @@ public final class McpCsvOptionsParser {
                                 new EditorCsvModelIdsImportOptions(parseCsvEncoding(args, EditorCsvEncoding.UTF_8)))
                         : Optional.empty();
             case CSV_EXPORT_MODEL_IDS_PARAMETER ->
-                hasEncoding(args)
-                        ? Optional.of(
-                                new EditorCsvParameterExportOptions(parseCsvEncoding(args, EditorCsvEncoding.UTF_8)))
+                (hasEncoding(args) || args.containsKey("emptyGuid"))
+                        ? Optional.of(new EditorCsvParameterExportOptions(
+                                parseCsvEncoding(args, EditorCsvEncoding.UTF_8), booleanArg(args, "emptyGuid", false)))
                         : Optional.empty();
             case CSV_IMPORT_MODEL_IDS_PARAMETER ->
-                hasEncoding(args)
-                        ? Optional.of(
-                                new EditorCsvParameterImportOptions(parseCsvEncoding(args, EditorCsvEncoding.UTF_8)))
+                (hasEncoding(args) || args.containsKey("replaceExisting"))
+                        ? Optional.of(new EditorCsvParameterImportOptions(
+                                parseCsvEncoding(args, EditorCsvEncoding.UTF_8),
+                                booleanArg(args, "replaceExisting", false)))
                         : Optional.empty();
             default -> Optional.empty();
         };

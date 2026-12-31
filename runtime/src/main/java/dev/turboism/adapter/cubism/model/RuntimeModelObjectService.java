@@ -584,17 +584,17 @@ public final class RuntimeModelObjectService implements ModelObjectService {
 
     private static List<ModelObjectDescriptor> list(final CubismModel model) {
         try (CubismModel.ReadScope ignored = model.openReadScope()) {
-            final Map<DeformerId, ModelObjectKind> deformerKinds = deformerKinds(model);
+            final List<WarpDeformer> warpDeformers = model.warpDeformers().all();
+            final List<RotationDeformer> rotationDeformers =
+                    model.rotationDeformers().all();
+            final Map<DeformerId, ModelObjectKind> deformerKinds = deformerKinds(warpDeformers, rotationDeformers);
             final ArrayList<ModelObjectDescriptor> result = new ArrayList<>();
             model.parts().all().forEach(part -> result.add(describe(part)));
             model.drawables().all().forEach(drawable -> result.add(describe(deformerKinds, drawable)));
-            model.warpDeformers()
-                    .all()
-                    .forEach(deformer -> result.add(describe(deformerKinds, ModelObjectKind.WARP_DEFORMER, deformer)));
-            model.rotationDeformers()
-                    .all()
-                    .forEach(deformer ->
-                            result.add(describe(deformerKinds, ModelObjectKind.ROTATION_DEFORMER, deformer)));
+            warpDeformers.forEach(
+                    deformer -> result.add(describe(deformerKinds, ModelObjectKind.WARP_DEFORMER, deformer)));
+            rotationDeformers.forEach(
+                    deformer -> result.add(describe(deformerKinds, ModelObjectKind.ROTATION_DEFORMER, deformer)));
             model.glues().all().forEach(glue -> result.add(describe(glue)));
             try {
                 model.artPaths().all().forEach(artPath -> result.add(describe(deformerKinds, artPath)));
@@ -690,13 +690,15 @@ public final class RuntimeModelObjectService implements ModelObjectService {
     }
 
     private static Map<DeformerId, ModelObjectKind> deformerKinds(final CubismModel model) {
+        return deformerKinds(
+                model.warpDeformers().all(), model.rotationDeformers().all());
+    }
+
+    private static Map<DeformerId, ModelObjectKind> deformerKinds(
+            final List<WarpDeformer> warpDeformers, final List<RotationDeformer> rotationDeformers) {
         final LinkedHashMap<DeformerId, ModelObjectKind> result = new LinkedHashMap<>();
-        model.warpDeformers()
-                .all()
-                .forEach(value -> putDeformerKind(result, value.id(), ModelObjectKind.WARP_DEFORMER));
-        model.rotationDeformers()
-                .all()
-                .forEach(value -> putDeformerKind(result, value.id(), ModelObjectKind.ROTATION_DEFORMER));
+        warpDeformers.forEach(value -> putDeformerKind(result, value.id(), ModelObjectKind.WARP_DEFORMER));
+        rotationDeformers.forEach(value -> putDeformerKind(result, value.id(), ModelObjectKind.ROTATION_DEFORMER));
         return Map.copyOf(result);
     }
 

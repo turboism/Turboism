@@ -57,6 +57,218 @@ class HistoryListFormParameterDomainDecodingTest {
     }
 
     @Test
+    void inPlaceGluePartAndAliasListUndoDecodeAcrossTopOfStackUndoAndRedo() {
+        final VerifiedMemberResolver deepCopyResolver = inPlaceGluePartAliasResolver();
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        // 1. CPartForm in-place edit (drawOrder + opacity)
+        final PartSource partSource = new PartSource("PartBody", "Body", new Grid(List.of()));
+        final PartForm livePart =
+                new PartForm(partSource, "f-part", 10, 1.0F, new FloatColor(1, 1, 1), new FloatColor(0, 0, 0));
+        final InPlaceFormListEntry<PartForm> partEntry = new InPlaceFormListEntry<>(
+                "Edit part", new ArrayList<>(List.of(livePart)), PartForm::deepCopy, PartForm::reinitFrom);
+        livePart.reinitFrom(
+                new PartForm(partSource, "f-part", 25, 0.5F, new FloatColor(1, 1, 1), new FloatColor(0, 0, 0)));
+
+        assertPartInPlaceDiff(registry.decode(deepCopyResolver, partEntry, "Edit part", true));
+        partEntry.undo();
+        assertEquals(10, livePart.drawOrder());
+        assertPartInPlaceDiff(registry.decode(deepCopyResolver, partEntry, "Edit part", false));
+        partEntry.redo();
+        assertEquals(25, livePart.drawOrder());
+        assertPartInPlaceDiff(registry.decode(deepCopyResolver, partEntry, "Edit part", true));
+
+        // 2. CAliasForm in-place edit (drawOrder + opacity)
+        final AliasSource aliasSource = new AliasSource("Alias1", "Body alias", new Grid(List.of()));
+        final AliasForm liveAlias =
+                new AliasForm(aliasSource, "f-alias", 100, 1.0F, new FloatColor(1, 1, 1), new FloatColor(0, 0, 0));
+        final InPlaceFormListEntry<AliasForm> aliasEntry = new InPlaceFormListEntry<>(
+                "Edit alias", new ArrayList<>(List.of(liveAlias)), AliasForm::deepCopy, AliasForm::reinitFrom);
+        liveAlias.reinitFrom(
+                new AliasForm(aliasSource, "f-alias", 120, 0.75F, new FloatColor(1, 1, 1), new FloatColor(0, 0, 0)));
+
+        assertAliasInPlaceDiff(registry.decode(deepCopyResolver, aliasEntry, "Edit alias", true));
+        aliasEntry.undo();
+        assertEquals(100, liveAlias.drawOrder());
+        assertAliasInPlaceDiff(registry.decode(deepCopyResolver, aliasEntry, "Edit alias", false));
+        aliasEntry.redo();
+        assertEquals(120, liveAlias.drawOrder());
+        assertAliasInPlaceDiff(registry.decode(deepCopyResolver, aliasEntry, "Edit alias", true));
+
+        // 3. CGlueForm in-place edit (intensity)
+        final GlueSource glueSource = new GlueSource("Glue1", "Arm glue", new Grid(List.of()));
+        final GlueForm liveGlue = new GlueForm(glueSource, "f-glue", 0.25F);
+        final InPlaceFormListEntry<GlueForm> glueEntry = new InPlaceFormListEntry<>(
+                "Edit glue", new ArrayList<>(List.of(liveGlue)), GlueForm::deepCopy, GlueForm::reinitFrom);
+        liveGlue.reinitFrom(new GlueForm(glueSource, "f-glue", 0.85F));
+
+        assertGlueInPlaceDiff(registry.decode(deepCopyResolver, glueEntry, "Edit glue", true));
+        glueEntry.undo();
+        assertEquals(0.25F, liveGlue.intensity());
+        assertGlueInPlaceDiff(registry.decode(deepCopyResolver, glueEntry, "Edit glue", false));
+        glueEntry.redo();
+        assertEquals(0.85F, liveGlue.intensity());
+        assertGlueInPlaceDiff(registry.decode(deepCopyResolver, glueEntry, "Edit glue", true));
+    }
+
+    private static void assertPartInPlaceDiff(final NativeHistoryDecodeResult result) {
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final HistoryEntryDetail detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals("PART", detail.targets().get(0).type());
+        assertEquals(Optional.of("PartBody"), detail.targets().get(0).id());
+        assertEquals("drawOrder", detail.changes().get(0).property().orElseThrow());
+        assertEquals("10", detail.changes().get(0).before().orElseThrow());
+        assertEquals("25", detail.changes().get(0).after().orElseThrow());
+        assertEquals("opacity", detail.changes().get(1).property().orElseThrow());
+        assertEquals("1.0", detail.changes().get(1).before().orElseThrow());
+        assertEquals("0.5", detail.changes().get(1).after().orElseThrow());
+    }
+
+    private static void assertAliasInPlaceDiff(final NativeHistoryDecodeResult result) {
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final HistoryEntryDetail detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals("ALIAS", detail.targets().get(0).type());
+        assertEquals(Optional.of("Alias1"), detail.targets().get(0).id());
+        assertEquals("drawOrder", detail.changes().get(0).property().orElseThrow());
+        assertEquals("100", detail.changes().get(0).before().orElseThrow());
+        assertEquals("120", detail.changes().get(0).after().orElseThrow());
+        assertEquals("opacity", detail.changes().get(1).property().orElseThrow());
+        assertEquals("1.0", detail.changes().get(1).before().orElseThrow());
+        assertEquals("0.75", detail.changes().get(1).after().orElseThrow());
+    }
+
+    private static void assertGlueInPlaceDiff(final NativeHistoryDecodeResult result) {
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final HistoryEntryDetail detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals("GLUE", detail.targets().get(0).type());
+        assertEquals(Optional.of("Glue1"), detail.targets().get(0).id());
+        assertEquals(1, detail.changes().size());
+        assertEquals("intensity", detail.changes().get(0).property().orElseThrow());
+        assertEquals("0.25", detail.changes().get(0).before().orElseThrow());
+        assertEquals("0.85", detail.changes().get(0).after().orElseThrow());
+    }
+
+    private static VerifiedMemberResolver inPlaceGluePartAliasResolver() {
+        final List<StaticSelector> selectors = new ArrayList<>();
+        selectors.add(cls("cubism.editor-history.semantic.list.class", InPlaceFormListEntry.class));
+        selectors.add(method(
+                "cubism.editor-history.semantic.list.target",
+                InPlaceFormListEntry.class,
+                "getTargetList",
+                desc(ArrayList.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.list.undo",
+                InPlaceFormListEntry.class,
+                "getDeepCopiedEntriesForUndo",
+                desc(List.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.list.redo",
+                InPlaceFormListEntry.class,
+                "getDeepCopiedEntriesForRedo",
+                desc(List.class)));
+        selectors.add(
+                method("cubism.editor-history.semantic.form.guid", BaseForm.class, "guid", desc(GuidValue.class)));
+        selectors.add(method("cubism.editor-model.form-guid.value", GuidValue.class, "value", desc(String.class)));
+        selectors.add(method("cubism.editor-model.float-color.red", FloatColor.class, "r", "()F"));
+        selectors.add(method("cubism.editor-model.float-color.green", FloatColor.class, "g", "()F"));
+        selectors.add(method("cubism.editor-model.float-color.blue", FloatColor.class, "b", "()F"));
+        selectors.add(method(
+                "cubism.editor-model.parameter-controllable-source.id", BaseSource.class, "id", desc(IdValue.class)));
+        selectors.add(method(
+                "cubism.editor-model.parameter-controllable-source.local-name",
+                BaseSource.class,
+                "name",
+                desc(String.class)));
+        selectors.add(method("cubism.editor-model.id.value", IdValue.class, "value", desc(String.class)));
+        selectors.add(method(
+                "cubism.editor-model.parameter-controllable.keyform-grid", BaseSource.class, "grid", desc(Grid.class)));
+        selectors.add(method("cubism.editor-model.keyform-grid.bindings", Grid.class, "bindings", desc(List.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-grid.forms-for-guid",
+                Grid.class,
+                "formsFor",
+                "(" + internal(GuidValue.class) + ")" + internal(List.class)));
+        selectors.add(cls("cubism.editor-history.semantic.keyform-on-grid.class", Object.class));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-on-grid.access-key",
+                Object.class,
+                "toString",
+                desc(String.class)));
+        selectors.add(cls("cubism.editor-history.semantic.keyform-access-key.class", Object.class));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-access-key.coordinates",
+                Object.class,
+                "toString",
+                desc(String.class)));
+        selectors.add(cls("cubism.editor-history.semantic.key-on-parameter.class", Object.class));
+        selectors.add(method(
+                "cubism.editor-history.semantic.key-on-parameter.binding",
+                Object.class,
+                "toString",
+                desc(String.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.key-on-parameter.value", Object.class, "toString", desc(String.class)));
+        selectors.add(cls("cubism.editor-model.keyform-binding.class", Object.class));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-binding.parameter",
+                Object.class,
+                "toString",
+                desc(String.class)));
+        selectors.add(method("cubism.editor-model.parameter-source.id", ParamSource.class, "id", desc(IdValue.class)));
+        selectors.add(
+                method("cubism.editor-model.parameter-source.name", ParamSource.class, "name", desc(String.class)));
+        // PART
+        selectors.add(cls("cubism.editor-model.part-form.class", PartForm.class));
+        selectors.add(method(
+                "cubism.editor-history.semantic.part-form.source", PartForm.class, "source", desc(PartSource.class)));
+        selectors.add(method("cubism.editor-model.part-form.draw-order", PartForm.class, "drawOrder", "()I"));
+        selectors.add(cls("cubism.editor-model.part-source.class", PartSource.class));
+        selectors.add(
+                method("cubism.editor-model.part-source.id", PartSource.class, "partId", desc(PartIdValue.class)));
+        selectors.add(method("cubism.editor-model.part-id.value", PartIdValue.class, "value", desc(String.class)));
+        selectors.add(method("cubism.editor-model.part-form.opacity", PartForm.class, "opacity", "()F"));
+        selectors.add(method(
+                "cubism.editor-model.part-form.multiply-color",
+                PartForm.class,
+                "multiplyColor",
+                desc(FloatColor.class)));
+        selectors.add(method(
+                "cubism.editor-model.part-form.screen-color", PartForm.class, "screenColor", desc(FloatColor.class)));
+        // ALIAS
+        selectors.add(cls("cubism.editor-model.alias-form.class", AliasForm.class));
+        selectors.add(method(
+                "cubism.editor-history.semantic.alias-form.source",
+                AliasForm.class,
+                "source",
+                desc(AliasSource.class)));
+        selectors.add(method("cubism.editor-model.alias-form.draw-order", AliasForm.class, "drawOrder", "()I"));
+        selectors.add(method("cubism.editor-model.alias-form.opacity", AliasForm.class, "opacity", "()F"));
+        selectors.add(method(
+                "cubism.editor-model.alias-form.multiply-color",
+                AliasForm.class,
+                "multiplyColor",
+                desc(FloatColor.class)));
+        selectors.add(method(
+                "cubism.editor-model.alias-form.screen-color", AliasForm.class, "screenColor", desc(FloatColor.class)));
+        selectors.add(cls("cubism.editor-model.alias-source.class", AliasSource.class));
+        // GLUE
+        selectors.add(cls("cubism.editor-model.glue-form.class", GlueForm.class));
+        selectors.add(method(
+                "cubism.editor-history.semantic.glue-form.source", GlueForm.class, "source", desc(GlueSource.class)));
+        selectors.add(method("cubism.editor-model.glue-form.intensity", GlueForm.class, "intensity", "()F"));
+
+        return TestVerifiedResolvers.create(
+                "5.3.03",
+                "adapter.editor-model.readwrite",
+                Set.of(EditorHistorySemanticSelectorContract.CAPABILITY_ID),
+                selectors,
+                HistoryListFormParameterDomainDecodingTest.class.getClassLoader());
+    }
+
+    @Test
     void listUndoRetainsTargetAndReturnsPartialWhenLivePostStateWithheld() {
         final PartSource source = new PartSource("PartHead", "Head", new Grid(List.of()));
         final PartForm before = new PartForm(source, "f1", 10, 1.0F, new FloatColor(1, 1, 1), new FloatColor(0, 0, 0));
@@ -1640,6 +1852,12 @@ class HistoryListFormParameterDomainDecodingTest {
         }
     }
 
+    public static final class GlueSource extends BaseSource {
+        public GlueSource(final String idText, final String name, final Grid grid) {
+            super(idText, name, grid);
+        }
+    }
+
     public abstract static class BaseForm {
         private final GuidValue guid;
 
@@ -1652,12 +1870,39 @@ class HistoryListFormParameterDomainDecodingTest {
         }
     }
 
+    public static final class GlueForm extends BaseForm {
+        private final GlueSource source;
+        private float intensity;
+
+        public GlueForm(final GlueSource source, final String guid, final float intensity) {
+            super(guid);
+            this.source = source;
+            this.intensity = intensity;
+        }
+
+        GlueForm deepCopy() {
+            return new GlueForm(source, guid().value(), intensity);
+        }
+
+        void reinitFrom(final GlueForm other) {
+            this.intensity = other.intensity;
+        }
+
+        public GlueSource source() {
+            return source;
+        }
+
+        public float intensity() {
+            return intensity;
+        }
+    }
+
     public static final class PartForm extends BaseForm {
         private final PartSource source;
-        private final int drawOrder;
-        private final float opacity;
-        private final FloatColor multiplyColor;
-        private final FloatColor screenColor;
+        private int drawOrder;
+        private float opacity;
+        private FloatColor multiplyColor;
+        private FloatColor screenColor;
 
         public PartForm(
                 final PartSource source,
@@ -1672,6 +1917,17 @@ class HistoryListFormParameterDomainDecodingTest {
             this.opacity = opacity;
             this.multiplyColor = multiplyColor;
             this.screenColor = screenColor;
+        }
+
+        PartForm deepCopy() {
+            return new PartForm(source, guid().value(), drawOrder, opacity, multiplyColor, screenColor);
+        }
+
+        void reinitFrom(final PartForm other) {
+            this.drawOrder = other.drawOrder;
+            this.opacity = other.opacity;
+            this.multiplyColor = other.multiplyColor;
+            this.screenColor = other.screenColor;
         }
 
         public PartSource source() {
@@ -1697,10 +1953,10 @@ class HistoryListFormParameterDomainDecodingTest {
 
     public static final class AliasForm extends BaseForm {
         private final AliasSource source;
-        private final int drawOrder;
-        private final float opacity;
-        private final FloatColor multiplyColor;
-        private final FloatColor screenColor;
+        private int drawOrder;
+        private float opacity;
+        private FloatColor multiplyColor;
+        private FloatColor screenColor;
 
         public AliasForm(
                 final AliasSource source,
@@ -1715,6 +1971,17 @@ class HistoryListFormParameterDomainDecodingTest {
             this.opacity = opacity;
             this.multiplyColor = multiplyColor;
             this.screenColor = screenColor;
+        }
+
+        AliasForm deepCopy() {
+            return new AliasForm(source, guid().value(), drawOrder, opacity, multiplyColor, screenColor);
+        }
+
+        void reinitFrom(final AliasForm other) {
+            this.drawOrder = other.drawOrder;
+            this.opacity = other.opacity;
+            this.multiplyColor = other.multiplyColor;
+            this.screenColor = other.screenColor;
         }
 
         public AliasSource source() {
@@ -1735,6 +2002,63 @@ class HistoryListFormParameterDomainDecodingTest {
 
         public FloatColor screenColor() {
             return screenColor;
+        }
+    }
+
+    public static final class InPlaceFormListEntry<T> extends UndoEntry {
+        private final ArrayList<T> targetList;
+        private final List<T> shallowUndo;
+        private final List<T> deepUndo;
+        private final java.util.function.UnaryOperator<T> copier;
+        private final java.util.function.BiConsumer<T, T> reiniter;
+        private List<T> shallowRedo;
+        private List<T> deepRedo;
+
+        public InPlaceFormListEntry(
+                final String name,
+                final ArrayList<T> targetList,
+                final java.util.function.UnaryOperator<T> copier,
+                final java.util.function.BiConsumer<T, T> reiniter) {
+            super(name);
+            this.targetList = targetList;
+            this.copier = copier;
+            this.reiniter = reiniter;
+            this.shallowUndo = new ArrayList<>(targetList);
+            this.deepUndo = targetList.stream().map(copier).toList();
+        }
+
+        void undo() {
+            this.shallowRedo = new ArrayList<>(targetList);
+            this.deepRedo = targetList.stream().map(copier).toList();
+            for (int i = 0; i < targetList.size(); i++) {
+                reiniter.accept(targetList.get(i), deepUndo.get(i));
+            }
+        }
+
+        void redo() {
+            for (int i = 0; i < targetList.size(); i++) {
+                reiniter.accept(targetList.get(i), deepRedo.get(i));
+            }
+        }
+
+        public ArrayList<T> getTargetList() {
+            return targetList;
+        }
+
+        public List<T> getTargetListEntriesForUndo() {
+            return shallowUndo;
+        }
+
+        public List<T> getTargetListEntriesForRedo() {
+            return shallowRedo;
+        }
+
+        public List<T> getDeepCopiedEntriesForUndo() {
+            return deepUndo;
+        }
+
+        public List<T> getDeepCopiedEntriesForRedo() {
+            return deepRedo;
         }
     }
 

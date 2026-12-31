@@ -69,6 +69,14 @@ public final class BatchRetransform {
          * individually.
          */
         void resetAfterBatchRollback();
+
+        /**
+         * Registers a callback invoked if a lazy load-time target fails verification when first
+         * loaded.
+         *
+         * @param callback the capability revocation callback, or {@code null} to clear
+         */
+        default void setLazyFailureCallback(final Runnable callback) {}
     }
 
     /** Receiver installed by the bootstrap phase pipeline to collect deferred weaves. */
