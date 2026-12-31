@@ -2443,7 +2443,8 @@ class HistoryPanelServiceTest {
         final PanelView.Toggle row = toggles(renderWithBundle(snapshot)).get(0);
 
         assertNotNull(row.inlineLabel(), "non-icon multi-target group should produce UiInlineLabel");
-        assertEquals("Angle X, Angle Y Set value (0 \u2192 15)", row.label());
+        assertEquals("Angle X, Angle Y Set value", row.label());
+        assertFalse(row.label().contains("0 \u2192 15"), row.label());
         assertFalse(row.label().contains("Grouped edit"), row.label());
     }
 
@@ -3284,6 +3285,351 @@ class HistoryPanelServiceTest {
                 rows.get(0).label());
         assertFalse(rows.get(0).label().contains("1.0"), rows.get(0).label());
         assertTrue(rows.get(1).label().contains("Blend=1.0"), rows.get(1).label());
+    }
+
+    @Test
+    void namedBeforeOnlySetRendersLocalizedBeforeValueAndPreservesContext() {
+        final HistoryTarget namedMesh = new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.of("Face"));
+        final HistoryEditContext objectContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        final HistoryEditContext keyformContext = new HistoryEditContext(
+                HistoryEditContext.Kind.KEYFORM,
+                Optional.of("kf-1"),
+                List.of(new HistoryParameterCoordinate(
+                        new HistoryTarget("PARAMETER", Optional.of("ParamAngleX"), Optional.of("Angle X")), "10")));
+
+        final HistoryEntry plainBeforeOnly = new HistoryEntry(
+                0,
+                "Before-only plain",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("named-set-before-plain")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Before-only plain",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(namedMesh),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("opacity"),
+                                Optional.of("0.5"),
+                                Optional.empty(),
+                                objectContext)),
+                        Optional.empty(),
+                        Optional.of("history.detail.post-state-unavailable")));
+        final HistoryEntry encodedWithContext = new HistoryEntry(
+                1,
+                "Before-only encoded",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("named-set-before-encoded")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Before-only encoded",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(namedMesh),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("visible"),
+                                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
+                                Optional.empty(),
+                                keyformContext)),
+                        Optional.empty(),
+                        Optional.of("history.detail.post-state-unavailable")));
+
+        final List<PanelView.Toggle> rows = toggles(
+                renderWithBundle(available(1, 2, 2, List.of(plainBeforeOnly, encodedWithContext), true, false)));
+        assertEquals(2, rows.size());
+        assertEquals("Artmesh icon Face Set opacity (from 0.5)", rows.get(0).label());
+        assertEquals(
+                "Artmesh icon Face Set visibility (from No) · keyform [Angle X=10]",
+                rows.get(1).label());
+        assertFalse(rows.get(1).label().contains("@hv:"), rows.get(1).label());
+    }
+
+    @Test
+    void groupedMultiTargetHandlesIdenticalValuesMixedTypesHeterogeneousPropertiesAndTruncation() {
+        final HistoryEntryDetail sameValueA = new HistoryEntryDetail(
+                "Param A",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("PARAMETER", Optional.of("ParamAngleX"), Optional.of("Angle X"))),
+                List.of(HistoryChange.set(0, "value", "0", "15")),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail sameValueB = new HistoryEntryDetail(
+                "Param B",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("PARAMETER", Optional.of("ParamAngleY"), Optional.of("Angle Y"))),
+                List.of(HistoryChange.set(0, "value", "0", "15")),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntry sameValuesGroup = new HistoryEntry(
+                0,
+                "Same values",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("group-same-values")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Same values",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(),
+                        List.of(),
+                        Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(sameValueA, sameValueB), false)),
+                        Optional.empty()));
+
+        final HistoryEntryDetail mixedMesh = new HistoryEntryDetail(
+                "Mesh",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("ArtMesh1"), Optional.of("Face"))),
+                List.of(HistoryChange.set(0, "opacity", "1.0", "0.5")),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail mixedWarp = new HistoryEntryDetail(
+                "Warp",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("WARP_DEFORMER", Optional.of("Warp1"), Optional.of("Body warp"))),
+                List.of(HistoryChange.set(0, "opacity", "1.0", "0.5")),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntry mixedTypeGroup = new HistoryEntry(
+                1,
+                "Mixed types",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("group-mixed-types")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Mixed types",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(),
+                        List.of(),
+                        Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(mixedMesh, mixedWarp), false)),
+                        Optional.empty()));
+
+        final HistoryEntryDetail drawOrderChild = new HistoryEntryDetail(
+                "Mesh drawOrder",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("ArtMesh2"), Optional.of("Hair"))),
+                List.of(HistoryChange.set(0, "drawOrder", "500", "510")),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntry heterogeneousGroup = new HistoryEntry(
+                2,
+                "Heterogeneous",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("group-heterogeneous")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Heterogeneous",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(),
+                        List.of(),
+                        Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(mixedMesh, drawOrderChild), false)),
+                        Optional.empty()));
+
+        final HistoryEntry truncatedGroup = new HistoryEntry(
+                3,
+                "Truncated",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("group-truncated")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Truncated",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(),
+                        List.of(),
+                        Optional.of(new HistoryGroup(Optional.empty(), 10, List.of(sameValueA, sameValueB), true)),
+                        Optional.of("history.detail.group-truncated")));
+
+        final List<PanelView.Toggle> rows = toggles(renderWithBundle(available(
+                1, 4, 4, List.of(sameValuesGroup, mixedTypeGroup, heterogeneousGroup, truncatedGroup), true, false)));
+        assertEquals(4, rows.size());
+        assertEquals("Angle X, Angle Y Set value (0 \u2192 15)", rows.get(0).label());
+        assertEquals(List.of(), icons(rows.get(1)), "mixed-type group must omit single-type icon");
+        assertEquals("Face, Body warp Set opacity (1.0 \u2192 0.5)", rows.get(1).label());
+        assertTrue(rows.get(2).label().contains("Grouped edit"), rows.get(2).label());
+        assertFalse(rows.get(2).label().contains("Set opacity"), rows.get(2).label());
+        assertTrue(
+                rows.get(3).label().contains("Large grouped edit"), rows.get(3).label());
+        assertFalse(rows.get(3).label().contains("Set value"), rows.get(3).label());
+    }
+
+    @Test
+    void groupedMultiTargetRelationRendersTargetContainerInsteadOfGenericMove() {
+        final HistoryTarget meshA = new HistoryTarget("ART_MESH", Optional.of("ArtMesh1"), Optional.of("Face"));
+        final HistoryTarget meshB = new HistoryTarget("ART_MESH", Optional.of("ArtMesh2"), Optional.of("Hair"));
+        final HistoryTarget warpA = new HistoryTarget("WARP_DEFORMER", Optional.of("Warp1"), Optional.of("Body warp"));
+        final HistoryTarget partA = new HistoryTarget("PART", Optional.of("Part1"), Optional.of("Head"));
+        final HistoryTarget partB = new HistoryTarget("PART", Optional.of("Part2"), Optional.of("Body"));
+        final HistoryTarget parentWarp =
+                new HistoryTarget("WARP_DEFORMER", Optional.of("WarpParent"), Optional.of("Root warp"));
+        final HistoryRelationChange.Endpoint root =
+                new HistoryRelationChange.Endpoint(HistoryRelationChange.State.ROOT, Optional.empty());
+        final HistoryRelationChange.Endpoint headPart =
+                new HistoryRelationChange.Endpoint(HistoryRelationChange.State.TARGET, Optional.of(partA));
+        final HistoryRelationChange.Endpoint bodyPart =
+                new HistoryRelationChange.Endpoint(HistoryRelationChange.State.TARGET, Optional.of(partB));
+        final HistoryRelationChange.Endpoint warpParentEndpoint =
+                new HistoryRelationChange.Endpoint(HistoryRelationChange.State.TARGET, Optional.of(parentWarp));
+        final HistoryEditContext objectContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+
+        final HistoryEntryDetail meshAToPart = new HistoryEntryDetail(
+                "Move A",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(meshA),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        objectContext,
+                        Optional.of(new HistoryRelationChange(
+                                HistoryRelationChange.Kind.PART_MEMBERSHIP, root, headPart)))),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail meshBToPart = new HistoryEntryDetail(
+                "Move B",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(meshB),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        objectContext,
+                        Optional.of(new HistoryRelationChange(
+                                HistoryRelationChange.Kind.PART_MEMBERSHIP, bodyPart, headPart)))),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntry samePartGroup = new HistoryEntry(
+                0,
+                "Batch move to part",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("group-part-reparent")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Batch move to part",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(),
+                        List.of(),
+                        Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(meshAToPart, meshBToPart), false)),
+                        Optional.empty()));
+
+        final HistoryEntryDetail meshAToWarp = new HistoryEntryDetail(
+                "Reparent mesh",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(meshA),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        objectContext,
+                        Optional.of(new HistoryRelationChange(
+                                HistoryRelationChange.Kind.DEFORMER_PARENT, root, warpParentEndpoint)))),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail warpAToWarp = new HistoryEntryDetail(
+                "Reparent warp",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(warpA),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        objectContext,
+                        Optional.of(new HistoryRelationChange(
+                                HistoryRelationChange.Kind.DEFORMER_PARENT, root, warpParentEndpoint)))),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntry mixedDeformerGroup = new HistoryEntry(
+                1,
+                "Batch reparent deformer",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("group-deformer-reparent")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Batch reparent deformer",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(),
+                        List.of(),
+                        Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(meshAToWarp, warpAToWarp), false)),
+                        Optional.empty()));
+
+        final HistoryEntryDetail meshBToOtherPart = new HistoryEntryDetail(
+                "Move B other",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(meshB),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        objectContext,
+                        Optional.of(new HistoryRelationChange(
+                                HistoryRelationChange.Kind.PART_MEMBERSHIP, root, bodyPart)))),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntry mismatchedParentGroup = new HistoryEntry(
+                2,
+                "Mismatched parents",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("group-mismatched-parents")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Mismatched parents",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(),
+                        List.of(),
+                        Optional.of(
+                                new HistoryGroup(Optional.empty(), 2, List.of(meshAToPart, meshBToOtherPart), false)),
+                        Optional.empty()));
+
+        final List<PanelView.Toggle> rows = toggles(renderWithBundle(
+                available(1, 3, 3, List.of(samePartGroup, mixedDeformerGroup, mismatchedParentGroup), true, false)));
+        assertEquals(3, rows.size());
+        assertEquals(List.of(CubismIcon.ART_MESH, CubismIcon.PART), icons(rows.get(0)));
+        assertEquals("Artmesh icon Face, Hair joins Part icon Head", rows.get(0).label());
+        assertFalse(rows.get(0).label().endsWith(" Move"), rows.get(0).label());
+        assertEquals(List.of(CubismIcon.WARP_DEFORMER), icons(rows.get(1)));
+        assertEquals(
+                "Face, Body warp is set under Warp deformer icon Root warp as its child",
+                rows.get(1).label());
+        assertTrue(rows.get(2).label().contains("Grouped edit"), rows.get(2).label());
     }
 
     private static List<PanelView.Toggle> toggles(final PanelView view) {

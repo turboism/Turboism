@@ -19,6 +19,7 @@ import dev.turboism.sdk.cubism.model.ModelImageRelation;
 import dev.turboism.sdk.cubism.model.RawLayerBinding;
 import dev.turboism.sdk.cubism.model.TextureInputBinding;
 import dev.turboism.sdk.cubism.model.TextureRelationsSnapshot;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.awt.Window;
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -1000,21 +1001,23 @@ public final class OfficialPsdFixturePreparationTest {
             } finally {
                 thread.setContextClassLoader(originalContext);
             }
+            final ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
             final Class<?> mainFrameController = load(loader, "com.live2d.cubism.view.CEMainFrameCtrl");
             final Class<?> cFrame = load(loader, "com.live2d.ui.window.CFrame");
-            final Class<?> windowBase = load(loader, "com.live2d.ui.window.V");
-            final Class<?> option = load(loader, "com.live2d.cubism.process.psd.a$a");
-            final Class<?> previewOption = load(loader, "com.live2d.cubism.doc.modeling.ui.b");
+            final Class<?> windowBase = load(loader, hostMappings.resolveClassOrThrow("externalPsd.windowFrame"));
+            final Class<?> option = load(loader, hostMappings.resolveClassOrThrow("externalPsd.importDialogOptionA"));
+            final Class<?> previewOption = load(loader, hostMappings.resolveClassOrThrow("externalPsd.modelingUiHost"));
             final Class<?> modelDocument = load(loader, "com.live2d.cubism.doc.modeling.CModelingDocument");
-            final Class<?> renderer = load(loader, "com.live2d.cubism.process.psd.e");
-            final Class<?> list = load(loader, "com.live2d.ui.swingImpl.q");
-            final Class<?> button = load(loader, "com.live2d.ui.swingImpl.j");
-            final Class<?> buttonSubclass = load(loader, "com.live2d.ui.control.CButton$b");
+            final Class<?> renderer = load(loader, hostMappings.resolveClassOrThrow("externalPsd.psdImportProcessor"));
+            final Class<?> list = load(loader, hostMappings.resolveClassOrThrow("externalPsd.swingRadioControl"));
+            final Class<?> button = load(loader, hostMappings.resolveClassOrThrow("externalPsd.swingButtonControl"));
+            final Class<?> buttonSubclass =
+                    load(loader, hostMappings.resolveClassOrThrow("externalPsd.buttonControlState"));
             final Class<?> cButton = load(loader, "com.live2d.ui.control.CButton");
             final Class<?> action = load(loader, "com.live2d.ui.event.CAction");
-            final Class<?> localizer = load(loader, "b.c");
-            final Class<?> home = load(loader, "com.live2d.cubism.appCtrlImpl.ui.e.a");
-            final Class<?> homeWindow = load(loader, "com.live2d.ui.window.m");
+            final Class<?> localizer = load(loader, hostMappings.resolveClassOrThrow("externalPsd.localizer"));
+            final Class<?> home = load(loader, hostMappings.resolveClassOrThrow("externalPsd.appUiDialog"));
+            final Class<?> homeWindow = load(loader, hostMappings.resolveClassOrThrow("externalPsd.windowModal"));
             final Class<?> documentInterface = load(loader, "com.live2d.cubism.doc.IDocument");
             final Class<?> selector = load(loader, "com.live2d.doc.selection.ISelector");
             final Class<?> selectionBase = load(loader, "com.live2d.cubism.doc.selection.ACGuidSelection");
@@ -1076,7 +1079,8 @@ public final class OfficialPsdFixturePreparationTest {
             final java.lang.reflect.Constructor<?> buttonActionConstructor = cButton.getConstructor(action);
             assertEquals(cButton, buttonActionConstructor.getDeclaringClass(), "CButton(CAction) shape is exact");
 
-            final Field instance = localizer.getDeclaredField("a");
+            final Field instance =
+                    localizer.getDeclaredField(hostMappings.resolveFieldOrThrow("externalPsd.localizer", "instance"));
             assertTrue(
                     Modifier.isPublic(instance.getModifiers())
                             && Modifier.isStatic(instance.getModifiers())

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.command.lipsync;
 
 import dev.turboism.sdk.cubism.command.EditorLipSyncRequest;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,7 @@ public final class VerifiedAnimationLipSyncBakeSupport {
 
     private static final double ATTR_VALUE_TOLERANCE = 1e-6;
     private static final double SOUND_MUTE_DB_THRESHOLD = -48.0;
+    private static final int MAX_VERIFY_SAMPLE_COUNT = 8;
 
     private final Supplier<GeneratedLipSyncCommandCallSites> callSitesSupplier;
 
@@ -187,6 +189,7 @@ public final class VerifiedAnimationLipSyncBakeSupport {
         final Object soundEffect = sites.trackGetSoundEffect().invoke(soundTrack);
         final Object volumeAttr =
                 soundEffect == null ? null : sites.soundEffectAttrVolumeField().read(soundEffect);
+        final Double constantTrackGain = resolveConstantTrackGain(sites, volumeType, muted, volumeAttr, bakeStart);
 
         final Map<Integer, Double> bakedKeyframes = new LinkedHashMap<>();
         final int step = request.bakeFrameStep();
@@ -195,51 +198,75 @@ public final class VerifiedAnimationLipSyncBakeSupport {
             final Object rawLevel = sites.movieSoundLevelGetLevel01().invoke(movieSoundLevel, timeSec);
             final double level01 =
                     rawLevel instanceof Number n && Double.isFinite(n.doubleValue()) ? n.doubleValue() : 0.0;
-            final double finalLevel =
-                    computeEffectiveLipSyncLevel(sites, level01, volumeType, muted, volumeAttr, frame);
-            bakedKeyframes.put(frame, finalLevel);
+            final double gain = constantTrackGain != null
+                    ? constantTrackGain
+                    : computeVolumeGain(sites.attrGetValue().invoke(volumeAttr, frame));
+            bakedKeyframes.put(frame, clamp01(level01 * gain));
         }
-        return new LipSyncBakePlan(valueData, bakeStart, bakeEnd, preBakeKeyframes, bakedKeyframes);
+        return new LipSyncBakePlan(soundLevelAttr, valueData, bakeStart, bakeEnd, preBakeKeyframes, bakedKeyframes);
     }
 
-    private static double computeEffectiveLipSyncLevel(
+    private static Double resolveConstantTrackGain(
             final GeneratedLipSyncCommandCallSites sites,
-            final double rawLevel,
             final AnimationLipSyncEffect.VolumeType volumeType,
             final boolean muted,
             final Object volumeAttr,
-            final int frame) {
+            final int sampleFrame) {
         if (volumeType == AnimationLipSyncEffect.VolumeType.SOUND_SOURCE) {
-            return clamp01(rawLevel);
+            return 1.0;
         }
         if (muted) {
             return 0.0;
         }
         if (volumeAttr == null) {
-            return clamp01(rawLevel);
+            return 1.0;
         }
-        final Object rawDb = sites.attrGetValue().invoke(volumeAttr, frame);
+        final Object rawVolumeFrames = sites.attrFGetKeyFrames().invoke(volumeAttr);
+        if (rawVolumeFrames instanceof int[] volumeFrames && volumeFrames.length <= 1) {
+            return computeVolumeGain(sites.attrGetValue().invoke(volumeAttr, sampleFrame));
+        }
+        return null;
+    }
+
+    private static double computeVolumeGain(final Object rawDb) {
         if (!(rawDb instanceof Number dbNum) || !Double.isFinite(dbNum.doubleValue())) {
-            return clamp01(rawLevel);
+            return 1.0;
         }
         final double db = dbNum.doubleValue();
-        final double gain = db <= SOUND_MUTE_DB_THRESHOLD ? 0.0 : Math.pow(10.0, db / 20.0);
-        return clamp01(rawLevel * gain);
+        return db <= SOUND_MUTE_DB_THRESHOLD ? 0.0 : Math.pow(10.0, db / 20.0);
     }
 
     /**
-     * Clears keyframes in {@code [startFrame, endFrame]}, writes {@code keyframes}, and calls {@code forceUpdate()}.
+     * Clears stale keyframes in {@code [startFrame, endFrame]}, writes {@code keyframes}, and calls
+     * {@code forceUpdate()}.
      *
+     * @param soundLevelAttr native {@code ATTR_SOUND_LEVEL} attribute
      * @param sequence native {@code CMutableSequence}
      * @param startFrame inclusive start frame
      * @param endFrame inclusive end frame
      * @param keyframes frame-to-value map to write
      */
     public void applyBakedCurve(
-            final Object sequence, final int startFrame, final int endFrame, final Map<Integer, Double> keyframes) {
+            final Object soundLevelAttr,
+            final Object sequence,
+            final int startFrame,
+            final int endFrame,
+            final Map<Integer, Double> keyframes) {
         final GeneratedLipSyncCommandCallSites sites = callSitesSupplier.get();
-        for (int frame = startFrame; frame <= endFrame; frame++) {
-            sites.mutableSequenceRemoveDoubleValueAuto().invoke(sequence, frame);
+        final Object rawExistingFrames =
+                soundLevelAttr == null ? null : sites.attrFGetKeyFrames().invoke(soundLevelAttr);
+        if (rawExistingFrames instanceof int[] existingFrames) {
+            for (int frame : existingFrames) {
+                if (frame >= startFrame && frame <= endFrame && !keyframes.containsKey(frame)) {
+                    sites.mutableSequenceRemoveDoubleValueAuto().invoke(sequence, frame);
+                }
+            }
+        } else {
+            for (int frame = startFrame; frame <= endFrame; frame++) {
+                if (!keyframes.containsKey(frame)) {
+                    sites.mutableSequenceRemoveDoubleValueAuto().invoke(sequence, frame);
+                }
+            }
         }
         for (Map.Entry<Integer, Double> entry : keyframes.entrySet()) {
             sites.mutableSequenceSetDoubleValueAuto().invoke(sequence, entry.getKey(), entry.getValue());
@@ -248,20 +275,66 @@ public final class VerifiedAnimationLipSyncBakeSupport {
     }
 
     /**
-     * Verifies via readback that every expected baked keyframe matches within tolerance.
+     * Verifies via keyframe count check and bounded readback sampling that baked keyframes match within tolerance.
      *
+     * @param soundLevelAttr native {@code ATTR_SOUND_LEVEL} attribute
      * @param sequence native {@code CMutableSequence}
+     * @param startFrame inclusive start frame
+     * @param endFrame inclusive end frame
      * @param expectedKeyframes expected frame-to-value map
      */
-    public void verifyBakedCurve(final Object sequence, final Map<Integer, Double> expectedKeyframes) {
+    public void verifyBakedCurve(
+            final Object soundLevelAttr,
+            final Object sequence,
+            final int startFrame,
+            final int endFrame,
+            final Map<Integer, Double> expectedKeyframes) {
         final GeneratedLipSyncCommandCallSites sites = callSitesSupplier.get();
-        for (Map.Entry<Integer, Double> entry : expectedKeyframes.entrySet()) {
-            final Object actual = sites.mutableSequenceGetDoubleValue().invoke(sequence, entry.getKey());
-            if (!(actual instanceof Number number)
-                    || Math.abs(number.doubleValue() - entry.getValue()) > ATTR_VALUE_TOLERANCE) {
-                throw new IllegalStateException("LipSync baked keyframe readback mismatch at frame " + entry.getKey()
-                        + ": expected=" + entry.getValue() + " actual=" + actual);
+        final Object rawActualFrames =
+                soundLevelAttr == null ? null : sites.attrFGetKeyFrames().invoke(soundLevelAttr);
+        if (rawActualFrames instanceof int[] actualFrames) {
+            int actualCountInRange = 0;
+            for (int frame : actualFrames) {
+                if (frame >= startFrame && frame <= endFrame) {
+                    actualCountInRange++;
+                }
             }
+            if (actualCountInRange != expectedKeyframes.size()) {
+                throw new IllegalStateException("LipSync baked keyframe count mismatch in [" + startFrame + ", "
+                        + endFrame + "]: expected=" + expectedKeyframes.size() + " actual=" + actualCountInRange);
+            }
+        }
+        if (expectedKeyframes.isEmpty()) {
+            return;
+        }
+        final List<Map.Entry<Integer, Double>> entries = new ArrayList<>(expectedKeyframes.entrySet());
+        final int size = entries.size();
+        if (size <= MAX_VERIFY_SAMPLE_COUNT) {
+            for (Map.Entry<Integer, Double> entry : entries) {
+                verifyKeyframeValue(sites, sequence, entry.getKey(), entry.getValue());
+            }
+            return;
+        }
+        final int lastIndex = size - 1;
+        final int sampleIntervals = MAX_VERIFY_SAMPLE_COUNT - 1;
+        for (int i = 0; i < MAX_VERIFY_SAMPLE_COUNT; i++) {
+            final int sampleIndex = (int) (((long) i * lastIndex + (sampleIntervals / 2)) / sampleIntervals);
+            final Map.Entry<Integer, Double> entry = entries.get(sampleIndex);
+            verifyKeyframeValue(sites, sequence, entry.getKey(), entry.getValue());
+        }
+    }
+
+    private static void verifyKeyframeValue(
+            final GeneratedLipSyncCommandCallSites sites,
+            final Object sequence,
+            final int frame,
+            final double expectedValue) {
+        final Object actual = sites.mutableSequenceGetDoubleValue().invoke(sequence, frame);
+        if (!(actual instanceof Number number)
+                || !Double.isFinite(number.doubleValue())
+                || Math.abs(number.doubleValue() - expectedValue) > ATTR_VALUE_TOLERANCE) {
+            throw new IllegalStateException("LipSync baked keyframe readback mismatch at frame " + frame + ": expected="
+                    + expectedValue + " actual=" + actual);
         }
     }
 
@@ -275,6 +348,7 @@ public final class VerifiedAnimationLipSyncBakeSupport {
     /**
      * Pre-sampled LipSync audio bake plan and pre-bake snapshot for exact Undo/Redo.
      *
+     * @param soundLevelAttr native {@code ATTR_SOUND_LEVEL} attribute
      * @param sequence native {@code CMutableSequence}
      * @param startFrame inclusive start frame
      * @param endFrame inclusive end frame
@@ -282,6 +356,7 @@ public final class VerifiedAnimationLipSyncBakeSupport {
      * @param bakedKeyframes target keyframes to write
      */
     public record LipSyncBakePlan(
+            Object soundLevelAttr,
             Object sequence,
             int startFrame,
             int endFrame,

@@ -5,7 +5,9 @@ import tempfile
 import unittest
 import zipfile
 
-spec = importlib.util.spec_from_file_location("bundle", Path(__file__).parents[1] / "check_bundle.py")
+spec = importlib.util.spec_from_file_location(
+    "bundle", Path(__file__).parents[1] / "check_bundle.py"
+)
 bundle = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bundle)
 
@@ -17,8 +19,13 @@ class BundleTest(unittest.TestCase):
             for name, data in {
                 "mcp.jar": {"id": plugin_id, "version": "0.68.0"},
                 "acp.jar": {"id": "dev.turboism.plugin.acp", "version": "0.68.0"},
-                "acp-host-validation-probe.jar": {"id": "dev.turboism.validation.acp", "version": "0.0.0",
-                    "dependencies": [{"id": "dev.turboism.plugin.mcp", "version": dependency, "type": "required"}]},
+                "acp-host-validation-probe.jar": {
+                    "id": "dev.turboism.validation.acp",
+                    "version": "0.0.0",
+                    "dependencies": [
+                        {"id": "dev.turboism.plugin.mcp", "version": dependency, "type": "required"}
+                    ],
+                },
             }.items():
                 with zipfile.ZipFile(root / name, "w") as jar:
                     jar.writestr("META-INF/turboism/plugin.json", json.dumps(data))

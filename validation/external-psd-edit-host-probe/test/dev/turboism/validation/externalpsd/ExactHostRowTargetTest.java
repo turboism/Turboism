@@ -1,5 +1,6 @@
 package dev.turboism.validation.externalpsd;
 
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.io.InputStream;
@@ -24,6 +25,10 @@ import javax.swing.table.TableColumnModel;
 
 /** Offline tests for the exact 5.3.02 host row resolver; no pseudo host is in the probe build. */
 public final class ExactHostRowTargetTest {
+    private static final ProbeHostMappingResolver HOST_MAPPINGS = ProbeHostMappingResolver.loadDefault();
+    private static final String TABLE_MODEL_CLASS = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.treeTable");
+    private static final String TABLE_MODEL_ENTRY =
+            HOST_MAPPINGS.resolveClassInternalOrThrow("externalPsd.treeTable") + ".class";
     private static final String SHAPE_JAR_PROPERTY = "turboism.validation.externalpsd.shapeJar";
     private static final String SHAPE_CLASSPATH_PROPERTY = "turboism.validation.externalpsd.shapeClasspath";
     private static final String SHAPE_REQUIRED_PROPERTY = "turboism.validation.externalpsd.shapeRequired";
@@ -59,7 +64,7 @@ public final class ExactHostRowTargetTest {
 
     private static void testReviewedArtifactShape(final ShapeConfig shape) throws Exception {
         try (URLClassLoader loader = reviewedLoader(shape)) {
-            final Class<?> modelClass = Class.forName("com.live2d.ui.treeTable.j", false, loader);
+            final Class<?> modelClass = Class.forName(TABLE_MODEL_CLASS, false, loader);
             assertTrue(
                     ExactHostRowTarget.isReviewedTableModelClass(modelClass),
                     "configured JAR exposes the reviewed table model binary name");
@@ -87,7 +92,7 @@ public final class ExactHostRowTargetTest {
 
     private static void testWrongModelIdentityRejected(final ShapeConfig shape) throws Exception {
         try (URLClassLoader loader = reviewedLoader(shape)) {
-            final Class<?> modelClass = Class.forName("com.live2d.ui.treeTable.j", false, loader);
+            final Class<?> modelClass = Class.forName(TABLE_MODEL_CLASS, false, loader);
             final ExactHostRowTarget.HostAccessPreparation preparation =
                     ExactHostRowTarget.prepareHostAccess(modelClass);
             assertTrue(preparation.available(), "reviewed context is available for the model identity negative test");
@@ -107,7 +112,7 @@ public final class ExactHostRowTargetTest {
             writeFixtureJar(fixtureJar);
             final URL[] urls = {fixtureJar.toUri().toURL()};
             try (URLClassLoader loader = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader())) {
-                final Class<?> fixtureClass = Class.forName("com.live2d.ui.treeTable.j", false, loader);
+                final Class<?> fixtureClass = Class.forName(TABLE_MODEL_CLASS, false, loader);
                 final ExactHostRowTarget.HostAccessPreparation preparation =
                         ExactHostRowTarget.prepareHostAccess(fixtureClass);
                 assertTrue(!preparation.available(), "wrong loaded JAR is rejected");
@@ -119,11 +124,10 @@ public final class ExactHostRowTargetTest {
     }
 
     private static void writeFixtureJar(final Path destination) throws Exception {
-        try (InputStream input =
-                ExactHostRowTargetTest.class.getClassLoader().getResourceAsStream("com/live2d/ui/treeTable/j.class")) {
+        try (InputStream input = ExactHostRowTargetTest.class.getClassLoader().getResourceAsStream(TABLE_MODEL_ENTRY)) {
             assertTrue(input != null, "test-only exact-name fixture is available");
             try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(destination))) {
-                output.putNextEntry(new JarEntry("com/live2d/ui/treeTable/j.class"));
+                output.putNextEntry(new JarEntry(TABLE_MODEL_ENTRY));
                 input.transferTo(output);
                 output.closeEntry();
             }

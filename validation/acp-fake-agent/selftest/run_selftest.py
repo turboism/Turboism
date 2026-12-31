@@ -108,7 +108,11 @@ def run(port, workdir, agent_jar, mcp_jar, java, fault):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
-        env={**os.environ, "TURBOISM_ACP_FAKE_RUN_ID": "selftest-run-0001", "TURBOISM_ACP_FAKE_NATIVE_RENDER": "1"},
+        env={
+            **os.environ,
+            "TURBOISM_ACP_FAKE_RUN_ID": "selftest-run-0001",
+            "TURBOISM_ACP_FAKE_NATIVE_RENDER": "1",
+        },
     )
 
     def send(message):
@@ -150,7 +154,9 @@ def run(port, workdir, agent_jar, mcp_jar, java, fault):
         if time.time() > deadline:
             fail(f"agent did not write {result_file} within 90s")
         if process.poll() is not None:
-            fail(f"agent exited early with {process.returncode}; stderr={process.stderr.read()[:2000]}")
+            fail(
+                f"agent exited early with {process.returncode}; stderr={process.stderr.read()[:2000]}"
+            )
         time.sleep(0.5)
     process.stdin.close()
     try:
@@ -161,7 +167,10 @@ def run(port, workdir, agent_jar, mcp_jar, java, fault):
     updates = [json.loads(line) for line in process.stdout if line.strip()]
     if fault:
         rows = dict(line.partition("=")[::2] for line in result_file.read_text().splitlines())
-        if rows.get("status") != "FAIL" or rows.get("assertion.nativeRenderTypedImage.status") != "FAIL":
+        if (
+            rows.get("status") != "FAIL"
+            or rows.get("assertion.nativeRenderTypedImage.status") != "FAIL"
+        ):
             fail(f"corrupt render {fault} was not rejected")
         if updates or (agent_state_dir / "agent-native-render.png").exists():
             fail(f"corrupt render {fault} was forwarded or saved")
@@ -180,9 +189,16 @@ def run(port, workdir, agent_jar, mcp_jar, java, fault):
     if metadata != raw_output.get("structuredContent") or raw_output.get("isError") is True:
         fail("Raw MCP envelope metadata/status changed")
     png = base64.b64decode(image["data"], validate=True)
-    if update["status"] != "completed" or image["type"] != "image" or image["mimeType"] != "image/png":
+    if (
+        update["status"] != "completed"
+        or image["type"] != "image"
+        or image["mimeType"] != "image/png"
+    ):
         fail("ACP image type lost")
-    if hashlib.sha256(png).hexdigest() != metadata["sha256"] or png != (agent_state_dir / "agent-native-render.png").read_bytes():
+    if (
+        hashlib.sha256(png).hexdigest() != metadata["sha256"]
+        or png != (agent_state_dir / "agent-native-render.png").read_bytes()
+    ):
         fail("ACP image differs from verified bytes")
     if image["data"] in blocks[0]["text"]:
         fail("Image base64 leaked into text")
@@ -195,7 +211,11 @@ def run(port, workdir, agent_jar, mcp_jar, java, fault):
                 "method": "tools/call",
                 "params": {
                     "name": "turboism.model_objects.apply",
-                    "arguments": {"operations": [{"operation": "rename", "kind": "part", "id": "obj-part-1", "name": "X"}]},
+                    "arguments": {
+                        "operations": [
+                            {"operation": "rename", "kind": "part", "id": "obj-part-1", "name": "X"}
+                        ]
+                    },
                 },
             }
         ).encode(),

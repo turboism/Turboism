@@ -1,6 +1,7 @@
 package dev.turboism.plugin.textureatlasstats;
 
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -10,6 +11,10 @@ import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ModelImageEntry;
 import dev.turboism.sdk.cubism.model.ModelImageGroup;
 import dev.turboism.sdk.cubism.model.ModelImageRelation;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.model.ModelSelectionResult;
+import dev.turboism.sdk.cubism.model.ModelSelectionService;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.TextureInputBinding;
 import dev.turboism.sdk.cubism.model.TextureRelationsSnapshot;
@@ -18,6 +23,7 @@ import dev.turboism.sdk.cubism.textureatlas.TexelDensitySummary;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorItem;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorPage;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession;
+import dev.turboism.sdk.cubism.textureatlas.TextureAtlasItemTransform;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -61,10 +67,13 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
     private static final long FNV1A_64_PRIME = 0x100000001b3L;
 
     private static final String BAR_SUMMARY_KEY = "texture-atlas-stats.bar.summary";
-    private static final String BAR_SUMMARY_OCCUPANCY_KEY = "texture-atlas-stats.bar.summary.occupancy";
+    private static final String BAR_SUMMARY_OCCUPANCY_VRAM_KEY = "texture-atlas-stats.bar.summary.occupancy.vram";
+    private static final String BAR_SUMMARY_OCCUPANCY_VRAM_OVER_KEY =
+            "texture-atlas-stats.bar.summary.occupancy.vram.over";
     private static final String UNAVAILABLE_KEY = "texture-atlas-stats.unavailable";
     private static final String OPEN_WINDOW_BUTTON_KEY = "texture-atlas-stats.button.open-window";
     private static final String WINDOW_TITLE_KEY = "texture-atlas-stats.window.title";
+    private static final String TWO_DECIMAL_FORMAT = "%.2f";
 
     @FunctionalInterface
     interface DensityAnalyzer {
@@ -81,6 +90,9 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
     private UiScheduler uiScheduler;
     private CubismFacade cubism;
     private TextureAtlasEditorSession session;
+    private ModelSelectionService modelSelectionService;
+    private TextureAtlasBudgetConfig.Store budgetStore;
+    private volatile TextureAtlasBudgetConfig budgetConfig = TextureAtlasBudgetConfig.DEFAULTS;
     private PluginLocalization localization;
     private HostViewPanelHandle panel;
     private Registration openWindowActionRegistration;
@@ -118,10 +130,15 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
                     context.services().find(HostViewPanel.class).orElseGet(HostViewPanel::unavailable);
             cubism = context.cubism();
             session = cubism.textureAtlasEditorSession();
+            modelSelectionService =
+                    context.services().find(ModelSelectionService.class).orElseGet(ModelSelectionService::unavailable);
+            budgetStore = new TextureAtlasBudgetConfig.Store(
+                    context.config(), context.disposableScope(), context.logger()::warn);
+            budgetConfig = budgetStore.load();
             localization = context.localization();
             openWindowActionRegistration = registerOpenWindowAction(context, localization);
             final Optional<TextureAtlasStatisticsSnapshot> initial =
-                    TextureAtlasStatisticsSnapshot.readFooterSummary(session);
+                    TextureAtlasStatisticsSnapshot.readFooterSummary(session, budgetConfig);
             latestSnapshot = initial.orElse(null);
             publishedView = initial.map(snapshot -> buildBarView(snapshot, localization))
                     .orElseGet(() -> PanelView.text(NO_LINE));
@@ -152,6 +169,28 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
         refresh();
     }
 
+    /**
+     * Reloads persisted budget thresholds and re-evaluates statistics when this plugin's budget
+     * configuration document settles after a write.
+     *
+     * @param event settled plugin configuration change event
+     */
+    @SubscribeEvent
+    public void onPluginConfigChanged(final PluginConfigChangedEvent.After event) {
+        if (event == null || !event.succeeded() || !enabled) {
+            return;
+        }
+        if (!TextureAtlasBudgetConfig.CONFIG_PATH.equals(event.documentPath())) {
+            return;
+        }
+        final TextureAtlasBudgetConfig.Store store = budgetStore;
+        if (store == null) {
+            return;
+        }
+        budgetConfig = store.reload();
+        republishWithCurrentBudget();
+    }
+
     @Override
     public void disable() {
         enabled = false;
@@ -169,6 +208,9 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
         }
         cubism = null;
         session = null;
+        modelSelectionService = null;
+        budgetStore = null;
+        budgetConfig = TextureAtlasBudgetConfig.DEFAULTS;
         localization = null;
         publishedView = null;
         latestSnapshot = null;
@@ -205,6 +247,58 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
         return readDetailedSnapshot(activeCubism, activeSession);
     }
 
+    /** Returns the active budget configuration for tests and UI wiring. */
+    TextureAtlasBudgetConfig currentBudgetConfig() {
+        return budgetConfig;
+    }
+
+    /** Creates the controlled window actions bridge for the standalone statistics window and tests. */
+    AtlasWindowActions createWindowActions() {
+        return new AtlasWindowActions() {
+            @Override
+            public void refresh() {
+                refreshFromWindow();
+            }
+
+            @Override
+            public boolean isSessionAvailable() {
+                final TextureAtlasEditorSession activeSession = session;
+                return enabled && activeSession != null && activeSession.isAvailable();
+            }
+
+            @Override
+            public boolean isModelFocusAvailable() {
+                final ModelSelectionService selection = modelSelectionService;
+                return enabled && selection != null && selection.isAvailable();
+            }
+
+            @Override
+            public boolean selectPage(final int pageIndex) {
+                return selectAtlasPage(pageIndex);
+            }
+
+            @Override
+            public boolean focusArtMesh(final String artMeshId) {
+                return focusArtMeshInModelView(artMeshId);
+            }
+
+            @Override
+            public ScaleActionResult scaleModelImage(final String modelImageId, final double requestedScale) {
+                return applyModelImageScale(modelImageId, requestedScale);
+            }
+
+            @Override
+            public void updateBudget(final TextureAtlasBudgetConfig nextConfig) {
+                applyBudgetUpdate(nextConfig);
+            }
+
+            @Override
+            public void resetBudget() {
+                applyBudgetReset();
+            }
+        };
+    }
+
     /** Opens or focuses the standalone statistics window with the latest detailed snapshot. */
     void openStatisticsWindow() {
         final CubismFacade activeCubism = cubism;
@@ -214,8 +308,9 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
             return;
         }
         final TextureAtlasStatisticsSnapshot snapshot = readDetailedSnapshot(activeCubism, activeSession)
-                .orElseGet(
-                        () -> latestSnapshot != null ? latestSnapshot : TextureAtlasStatisticsSnapshot.unavailable());
+                .orElseGet(() -> latestSnapshot != null
+                        ? latestSnapshot.withBudget(budgetConfig)
+                        : TextureAtlasStatisticsSnapshot.unavailable(budgetConfig));
         latestSnapshot = snapshot;
         dispatchToUi(() -> {
             if (!enabled) {
@@ -223,7 +318,7 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
             }
             TextureAtlasStatisticsWindow window = statisticsWindow;
             if (window == null) {
-                window = TextureAtlasStatisticsWindow.create(i18n, this::refreshFromWindow, this::onWindowClosed);
+                window = TextureAtlasStatisticsWindow.create(i18n, createWindowActions(), this::onWindowClosed);
                 if (window == null) {
                     return;
                 }
@@ -262,7 +357,7 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
         if (!panelVisible && !windowVisible) return;
         final Optional<TextureAtlasStatisticsSnapshot> snapshotOpt = windowVisible
                 ? readDetailedSnapshot(activeCubism, activeSession)
-                : TextureAtlasStatisticsSnapshot.readFooterSummary(activeSession);
+                : TextureAtlasStatisticsSnapshot.readFooterSummary(activeSession, budgetConfig);
         snapshotOpt.ifPresent(snapshot -> {
             latestSnapshot = snapshot;
             if (panelVisible) {
@@ -276,8 +371,9 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
 
     private Optional<TextureAtlasStatisticsSnapshot> readDetailedSnapshot(
             final CubismFacade activeCubism, final TextureAtlasEditorSession activeSession) {
+        final TextureAtlasBudgetConfig activeBudget = budgetConfig;
         final Optional<TextureAtlasStatisticsSnapshot> base =
-                TextureAtlasStatisticsSnapshot.readFooterSummary(activeSession);
+                TextureAtlasStatisticsSnapshot.readFooterSummary(activeSession, activeBudget);
         if (base.isEmpty()) {
             return Optional.empty();
         }
@@ -286,13 +382,14 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
             return Optional.of(summary);
         }
         final TexelDensitySummary density = resolveTexelDensity(activeCubism, summary.pages());
-        return Optional.of(new TextureAtlasStatisticsSnapshot(
+        return Optional.of(TextureAtlasStatisticsSnapshot.of(
                 true,
                 summary.totalModelImages(),
                 summary.currentPageModelImages(),
                 summary.pages(),
                 summary.activePage(),
-                density));
+                density,
+                activeBudget));
     }
 
     private TexelDensitySummary resolveTexelDensity(
@@ -538,16 +635,124 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
                                 actionContext -> openStatisticsWindow()));
     }
 
+    private boolean selectAtlasPage(final int pageIndex) {
+        final TextureAtlasEditorSession activeSession = session;
+        if (!enabled || activeSession == null || !activeSession.isAvailable() || pageIndex < 0) {
+            return false;
+        }
+        try {
+            return activeSession.selectPage(pageIndex);
+        } catch (RuntimeException failure) {
+            if (context != null) {
+                context.logger().warn("Failed to select texture atlas page " + pageIndex + ": " + failure.getMessage());
+            }
+            return false;
+        }
+    }
+
+    private boolean focusArtMeshInModelView(final String artMeshId) {
+        final ModelSelectionService selection = modelSelectionService;
+        if (!enabled || selection == null || !selection.isAvailable() || artMeshId == null || artMeshId.isBlank()) {
+            return false;
+        }
+        try {
+            final ModelSelectionResult result =
+                    selection.selectObject(new ModelObjectReference(ModelObjectKind.ART_MESH, artMeshId.strip()), true);
+            return result != null && result.isSuccess();
+        } catch (RuntimeException failure) {
+            if (context != null) {
+                context.logger().warn("Failed to focus ArtMesh " + artMeshId + ": " + failure.getMessage());
+            }
+            return false;
+        }
+    }
+
+    private AtlasWindowActions.ScaleActionResult applyModelImageScale(
+            final String modelImageId, final double requestedScale) {
+        final TextureAtlasEditorSession activeSession = session;
+        if (!enabled || activeSession == null || !activeSession.isAvailable()) {
+            return AtlasWindowActions.ScaleActionResult.unavailable(requestedScale);
+        }
+        if (modelImageId == null
+                || modelImageId.isBlank()
+                || !Double.isFinite(requestedScale)
+                || requestedScale <= 0.0) {
+            return AtlasWindowActions.ScaleActionResult.invalid(requestedScale);
+        }
+        final double clampedScale = Math.max(
+                AtlasWindowActions.MIN_SAFE_SCALE, Math.min(AtlasWindowActions.MAX_SAFE_SCALE, requestedScale));
+        final boolean clamped = Math.abs(clampedScale - requestedScale) > 1e-9;
+        try {
+            final TextureAtlasItemTransform transform =
+                    new TextureAtlasItemTransform(modelImageId.strip(), null, null, null, null, clampedScale);
+            final int updated = activeSession.transformItems(List.of(transform));
+            if (updated <= 0) {
+                return AtlasWindowActions.ScaleActionResult.unavailable(requestedScale);
+            }
+            return AtlasWindowActions.ScaleActionResult.applied(requestedScale, clampedScale, clamped);
+        } catch (RuntimeException failure) {
+            if (context != null) {
+                context.logger().warn("Failed to scale model image " + modelImageId + ": " + failure.getMessage());
+            }
+            return AtlasWindowActions.ScaleActionResult.unavailable(requestedScale);
+        }
+    }
+
+    private void applyBudgetUpdate(final TextureAtlasBudgetConfig nextConfig) {
+        if (!enabled || nextConfig == null) {
+            return;
+        }
+        final TextureAtlasBudgetConfig.Store store = budgetStore;
+        budgetConfig = store != null ? store.save(nextConfig) : nextConfig;
+        republishWithCurrentBudget();
+    }
+
+    private void applyBudgetReset() {
+        if (!enabled) {
+            return;
+        }
+        final TextureAtlasBudgetConfig.Store store = budgetStore;
+        budgetConfig = store != null ? store.resetToDefaults() : TextureAtlasBudgetConfig.DEFAULTS;
+        republishWithCurrentBudget();
+    }
+
+    private void republishWithCurrentBudget() {
+        final PluginLocalization i18n = localization;
+        final HostViewPanelHandle target = panel;
+        final TextureAtlasStatisticsSnapshot current = latestSnapshot;
+        if (!enabled || i18n == null) {
+            return;
+        }
+        if (current != null) {
+            final TextureAtlasStatisticsSnapshot updated = current.withBudget(budgetConfig);
+            latestSnapshot = updated;
+            if (target != null && target.isVisible()) {
+                publish(target, buildBarView(updated, i18n));
+            }
+            final TextureAtlasStatisticsWindow window = statisticsWindow;
+            if (window != null) {
+                dispatchWindowUpdate(window, updated);
+            }
+        }
+    }
+
     static PanelView buildBarView(final TextureAtlasStatisticsSnapshot snapshot, final PluginLocalization i18n) {
         if (!snapshot.available()) {
             return PanelView.text(i18n.text(UNAVAILABLE_KEY));
         }
         final String summaryLine = snapshot.activePage()
-                .map(page -> i18n.format(
-                        BAR_SUMMARY_OCCUPANCY_KEY,
-                        snapshot.totalModelImages(),
-                        snapshot.currentPageModelImages(),
-                        formatOccupancyPercent(page)))
+                .map(page -> {
+                    final String occupancy = formatOccupancyPercent(page);
+                    final String vram = formatMegabytes(snapshot.totalVramMegabytes());
+                    final boolean overBudget =
+                            snapshot.budgetEvaluation().status() == TextureAtlasBudgetConfig.BudgetStatus.EXCEEDED;
+                    return i18n.format(
+                            overBudget ? BAR_SUMMARY_OCCUPANCY_VRAM_OVER_KEY : BAR_SUMMARY_OCCUPANCY_VRAM_KEY,
+                            snapshot.totalModelImages(),
+                            snapshot.currentPageModelImages(),
+                            occupancy,
+                            vram);
+                })
                 .orElseGet(() ->
                         i18n.format(BAR_SUMMARY_KEY, snapshot.totalModelImages(), snapshot.currentPageModelImages()));
         final PanelView.Button openButton =
@@ -562,6 +767,10 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
 
     private static String formatOccupancyPercent(final TextureAtlasEditorPage page) {
         return String.format(Locale.ROOT, ONE_DECIMAL_FORMAT, page.occupancyRatio() * PERCENT_SCALE);
+    }
+
+    private static String formatMegabytes(final double megabytes) {
+        return String.format(Locale.ROOT, TWO_DECIMAL_FORMAT, megabytes);
     }
 
     private void publish(final HostViewPanelHandle target, final PanelView view) {

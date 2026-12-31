@@ -6,7 +6,9 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
@@ -29,6 +31,42 @@ public record AcpAttachment(String name, String mimeType, String uri, String dat
      */
     public static AcpAttachment fromPath(final Path path) throws IOException {
         if (!Files.isRegularFile(path)) throw new IOException("Not a regular file: " + path.getFileName());
+        return readAttachment(path);
+    }
+
+    /**
+     * Loads an attachment only when its canonical real path stays within {@code baseDirectory} and
+     * refers to a non-symlink regular file.
+     *
+     * @param baseDirectory the allowed base directory
+     * @param path the candidate attachment path
+     * @return the loaded attachment
+     * @throws IOException if the path escapes {@code baseDirectory}, is a symbolic link, or cannot be read
+     */
+    public static AcpAttachment fromPathWithin(final Path baseDirectory, final Path path) throws IOException {
+        if (baseDirectory == null || path == null) {
+            throw new IOException("Attachment base directory and path are required");
+        }
+        final Path realBase = baseDirectory.toRealPath();
+        if (!Files.isDirectory(realBase, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Attachment base directory is not a directory");
+        }
+        final Path candidate = path.isAbsolute()
+                ? path.toAbsolutePath().normalize()
+                : realBase.resolve(path).normalize();
+        final Path realTarget = candidate.toRealPath();
+        if (!realTarget.startsWith(realBase) || realTarget.equals(realBase)) {
+            throw new IOException("Attachment path escapes base directory");
+        }
+        final BasicFileAttributes attributes =
+                Files.readAttributes(realTarget, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (attributes.isSymbolicLink() || !attributes.isRegularFile()) {
+            throw new IOException("Not a regular file: " + realTarget.getFileName());
+        }
+        return readAttachment(realTarget);
+    }
+
+    private static AcpAttachment readAttachment(final Path path) throws IOException {
         final byte[] bytes;
         try (var input = Files.newInputStream(path)) {
             bytes = input.readNBytes(MAX_BYTES + 1);

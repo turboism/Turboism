@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 
 /** Host-session owner of ordinary tools. All transitions and native operations serialize on the EDT. */
@@ -63,6 +64,18 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
     /** Whether {@link #connect} ever bound host state, so {@link #disconnect} has work to do. */
     private volatile boolean everConnected;
 
+    private volatile Consumer<Object> viewActivatedObserver;
+
+    /**
+     * Registers an optional observer notified on the EDT whenever the host activates a non-null
+     * view context.
+     *
+     * @param observer observer invoked with the newly active view context, or {@code null} to clear
+     */
+    public void setViewActivatedObserver(final Consumer<Object> observer) {
+        this.viewActivatedObserver = observer;
+    }
+
     /**
      * Queues host generation binding and native view-change subscription on the EDT without
      * blocking startup while the host still owns the EDT.
@@ -92,6 +105,7 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
                     viewCallback = resolver.createBiFunctionalListElementProxy(VIEW_LISTENERS, (previous, next) -> {
                         if (active != null && active.identity.view() != next) deactivateOnEdt();
                         if (!reconcileLifetimeOnEdt()) changed();
+                        notifyViewActivatedOnEdt(next);
                         // Native view notifications ignore the erased callback result.
                         return null;
                     });
@@ -325,7 +339,23 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
         edtEventually(() -> {
             if (active != null && active.identity.app() == app && active.identity.view() != nextView) deactivateOnEdt();
             if (!reconcileLifetimeOnEdt()) changed();
+            notifyViewActivatedOnEdt(nextView);
         });
+    }
+
+    private void notifyViewActivatedOnEdt(final Object nextView) {
+        final Consumer<Object> observer = this.viewActivatedObserver;
+        if (observer == null || nextView == null) {
+            return;
+        }
+        try {
+            observer.accept(nextView);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            dev.turboism.runtime.log.RuntimeDiagnostics.warn(
+                    LOG_CATEGORY,
+                    "view activation observer failed: " + failure.getClass().getSimpleName());
+        }
     }
 
     /** Queues an EDT reconciliation pass for programmatic selection or session changes. */

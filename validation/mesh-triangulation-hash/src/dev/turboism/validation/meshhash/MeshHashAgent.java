@@ -1,5 +1,6 @@
 package dev.turboism.validation.meshhash;
 
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
@@ -23,9 +24,11 @@ import java.security.MessageDigest;
  * buffer values plus point/edge counts — and is written to a bounded evidence file.</p>
  */
 public final class MeshHashAgent {
-    static final String TRIPLE_INTERNAL = "com/live2d/graphics3d/editableMesh/triangulation/l";
+    private static final ProbeHostMappingResolver MAPPINGS = ProbeHostMappingResolver.loadDefault();
+    static final String TRIPLE_INTERNAL = MAPPINGS.resolveClassInternalOrThrow("meshHash.cornerTriple");
     static final String MESH_INTERNAL = "com/live2d/graphics3d/editableMesh/GEditableMesh2";
-    private static final String MESH_UPDATE_DESCRIPTOR = "(Lcom/live2d/util/j/a;Z)V";
+    private static final String MESH_UPDATE_DESCRIPTOR =
+            "(L" + MAPPINGS.resolveClassInternalOrThrow("meshHash.updateMeshInput", "5.3.03") + ";Z)V";
     private static final String POINT_DESCRIPTOR = "Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;";
     private static final String OPT_IN_TOKEN = "MESH_HASH_EXPLICIT_OPT_IN";
     private static final String MODE_PROBE = "probe";

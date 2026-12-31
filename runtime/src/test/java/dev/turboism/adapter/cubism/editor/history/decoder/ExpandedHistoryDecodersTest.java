@@ -17,6 +17,7 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryGroup;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -174,6 +175,120 @@ class ExpandedHistoryDecodersTest {
         assertEquals(
                 "history.detail.add-remove-polymorphic-fallback",
                 removeDetail.degradationCode().orElseThrow());
+
+        final NativeHistoryDecodeResult sentinelAddResult =
+                registry.decode(resolver, new SyntheticFutureAddOrRemove(true, -1), "Append future item");
+        assertEquals(
+                NativeHistoryDecodeResult.Outcome.DECODED,
+                sentinelAddResult.outcome(),
+                sentinelAddResult.diagnosticId());
+        final HistoryEntryDetail sentinelAddDetail = sentinelAddResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, sentinelAddDetail.detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD, sentinelAddDetail.changes().get(0).operation());
+        assertEquals(
+                "history.detail.add-remove-polymorphic-fallback",
+                sentinelAddDetail.degradationCode().orElseThrow());
+
+        final NativeHistoryDecodeResult sentinelRemoveResult =
+                registry.decode(resolver, new SyntheticFutureAddOrRemove(false, -1), "Remove appended future item");
+        assertEquals(
+                NativeHistoryDecodeResult.Outcome.DECODED,
+                sentinelRemoveResult.outcome(),
+                sentinelRemoveResult.diagnosticId());
+        final HistoryEntryDetail sentinelRemoveDetail =
+                sentinelRemoveResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, sentinelRemoveDetail.detailLevel());
+        assertEquals(
+                HistoryChange.Operation.REMOVE,
+                sentinelRemoveDetail.changes().get(0).operation());
+        assertEquals(
+                "history.detail.add-remove-polymorphic-fallback",
+                sentinelRemoveDetail.degradationCode().orElseThrow());
+    }
+
+    @Test
+    void groupUndoWrappingSentinelIndexAddOrRemoveChildrenDecodesAtFullDetail() {
+        final VerifiedMemberResolver resolver = resolver(selectorsWithGroup());
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        final GroupUndoDouble multiChildGroup = new GroupUndoDouble(List.of(
+                new StepFrameAddOrRemove(true, new AttrDouble("step-12", "Step12")),
+                new LayerInputAddOrRemove(true, new GuidDouble("layer-in-1")),
+                new ModelImageInputAddOrRemove(false, new ModelImageDouble("InputImg")),
+                new ChildLayerAddOrRemove(true, new LayerEntryDouble("layer-1", "HeadLayer")),
+                new ExtensionAddOrRemove(true, new ExtensionDouble("ext-1"))));
+        final HistoryEntryDetail multiDetail =
+                decodeOk(registry, resolver, multiChildGroup, "Batch add/remove with sentinel index");
+        assertEquals(HistoryAction.DetailLevel.FULL, multiDetail.detailLevel());
+        assertTrue(
+                multiDetail.degradationCode().isEmpty(),
+                "Expected no history.detail.group-partial degradation, got: " + multiDetail.degradationCode());
+        final HistoryGroup group = multiDetail.group().orElseThrow();
+        assertEquals(5, group.children().size());
+        assertTrue(
+                group.children().stream().allMatch(child -> child.detailLevel() == HistoryAction.DetailLevel.FULL),
+                "All sentinel-index AddOrRemove children should decode at FULL detail");
+
+        final GroupUndoDouble singleChildGroup =
+                new GroupUndoDouble(List.of(new StepFrameAddOrRemove(true, new AttrDouble("step-99", "Step99"))));
+        final HistoryEntryDetail hoistedDetail =
+                decodeOk(registry, resolver, singleChildGroup, "Single sentinel step frame");
+        assertEquals(HistoryAction.DetailLevel.FULL, hoistedDetail.detailLevel());
+        assertTrue(hoistedDetail.degradationCode().isEmpty());
+        assertEquals(1, hoistedDetail.targets().size());
+        assertEquals("STEP_FRAME", hoistedDetail.targets().get(0).type());
+        assertEquals("step-99", hoistedDetail.targets().get(0).id().orElseThrow());
+        assertEquals(HistoryChange.Operation.ADD, hoistedDetail.changes().get(0).operation());
+    }
+
+    @Test
+    void addOrRemoveRejectsIndicesBelowSentinelAndInvalidShapeTypes() {
+        final VerifiedMemberResolver resolver = resolver(allSelectors());
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        final NativeHistoryDecodeResult descriptorTooLow = registry.decode(
+                resolver,
+                new StepFrameAddOrRemove(true, -2, new AttrDouble("step-bad", "StepBad")),
+                "Corrupted descriptor index");
+        assertEquals(NativeHistoryDecodeResult.Outcome.FAILED, descriptorTooLow.outcome());
+        assertEquals("history.detail.add-remove-shape-invalid", descriptorTooLow.diagnosticId());
+        assertTrue(descriptorTooLow.detail().isEmpty());
+
+        final NativeHistoryDecodeResult polymorphicTooLow =
+                registry.decode(resolver, new SyntheticFutureAddOrRemove(false, -2), "Corrupted polymorphic index");
+        assertEquals(NativeHistoryDecodeResult.Outcome.FAILED, polymorphicTooLow.outcome());
+        assertEquals("history.detail.add-remove-shape-invalid", polymorphicTooLow.diagnosticId());
+        assertTrue(polymorphicTooLow.detail().isEmpty());
+
+        final VerifiedMemberResolver malformedResolver = resolver(List.of(
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.add-remove.class", internal(MalformedAddOrRemove.class)),
+                method(
+                        "cubism.editor-history.semantic.add-remove.owner",
+                        MalformedAddOrRemove.class,
+                        "getOwner",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-history.semantic.add-remove.index",
+                        MalformedAddOrRemove.class,
+                        "getInsertIndex",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-history.semantic.add-remove.is-add",
+                        MalformedAddOrRemove.class,
+                        "isAdd",
+                        "()Ljava/lang/Object;")));
+
+        final NativeHistoryDecodeResult badIndexType = registry.decode(
+                malformedResolver, new MalformedAddOrRemove(Boolean.TRUE, "bad-index"), "Bad index type");
+        assertEquals(NativeHistoryDecodeResult.Outcome.FAILED, badIndexType.outcome());
+        assertEquals("history.detail.add-remove-shape-invalid", badIndexType.diagnosticId());
+
+        final NativeHistoryDecodeResult badAddType =
+                registry.decode(malformedResolver, new MalformedAddOrRemove("not-boolean", -1), "Bad add type");
+        assertEquals(NativeHistoryDecodeResult.Outcome.FAILED, badAddType.outcome());
+        assertEquals("history.detail.add-remove-shape-invalid", badAddType.diagnosticId());
     }
 
     @Test
@@ -616,20 +731,37 @@ class ExpandedHistoryDecodersTest {
                 nonTipDetail.degradationCode().orElseThrow());
         assertEquals(0, liveReadsDisallowed.get(), "disallowed live read must not touch live slider");
 
-        // 3b. Nested inside GroupUndo (depth > 0) -> conservatively refuses live read -> PARTIAL +
-        // post-state-unavailable
+        // 3b. Nested inside GroupUndo (depth > 0): live read is governed by context.mayReadLiveTarget(entry).
+        // When permitted (not withheld), reads live slider -> FULL; when withheld by WriterScan -> PARTIAL.
         final AtomicInteger liveReadsNested = new AtomicInteger();
         final AutoFaceSliderEntry nested = new AutoFaceSliderEntry(
                 15, null, new AutoFaceSliderObjDouble(new AutoFaceSliderControlDouble(75, liveReadsNested)));
-        final NativeHistoryDecodeResult nestedResult =
-                registry.decode(nested, "Auto face nested", new NativeHistoryDecodeContext(resolver, true), 1);
-        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nestedResult.outcome());
-        final HistoryEntryDetail nestedDetail = nestedResult.detail().orElseThrow();
-        assertEquals(HistoryAction.DetailLevel.PARTIAL, nestedDetail.detailLevel());
+        final NativeHistoryDecodeResult nestedAllowedResult =
+                registry.decode(nested, "Auto face nested allowed", new NativeHistoryDecodeContext(resolver, true), 1);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nestedAllowedResult.outcome());
+        final HistoryEntryDetail nestedAllowedDetail =
+                nestedAllowedResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, nestedAllowedDetail.detailLevel());
+        assertTrue(nestedAllowedDetail.degradationCode().isEmpty());
+        assertEquals("15", nestedAllowedDetail.changes().get(0).before().orElseThrow());
+        assertEquals("75", nestedAllowedDetail.changes().get(0).after().orElseThrow());
+        assertEquals(1, liveReadsNested.get(), "permitted nested live read must read live slider");
+
+        final AtomicInteger liveReadsNestedWithheld = new AtomicInteger();
+        final AutoFaceSliderEntry nestedWithheld = new AutoFaceSliderEntry(
+                15, null, new AutoFaceSliderObjDouble(new AutoFaceSliderControlDouble(75, liveReadsNestedWithheld)));
+        final NativeHistoryDecodeContext withheldContext = new NativeHistoryDecodeContext(resolver, true);
+        withheldContext.withholdLivePostState(nestedWithheld);
+        final NativeHistoryDecodeResult nestedWithheldResult =
+                registry.decode(nestedWithheld, "Auto face nested withheld", withheldContext, 1);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nestedWithheldResult.outcome());
+        final HistoryEntryDetail nestedWithheldDetail =
+                nestedWithheldResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nestedWithheldDetail.detailLevel());
         assertEquals(
                 "history.detail.post-state-unavailable",
-                nestedDetail.degradationCode().orElseThrow());
-        assertEquals(0, liveReadsNested.get(), "nested depth > 0 must not read live slider");
+                nestedWithheldDetail.degradationCode().orElseThrow());
+        assertEquals(0, liveReadsNestedWithheld.get(), "withheld nested entry must not read live slider");
 
         // 4a. Live target missing (getObj() == null) -> PARTIAL + post-state-unavailable
         final HistoryEntryDetail missingObjDetail =
@@ -721,26 +853,47 @@ class ExpandedHistoryDecodersTest {
                 nonTipDetail.degradationCode().orElseThrow());
         assertEquals(0, liveReadsDisallowed.get(), "disallowed live read must not touch live extensions");
 
-        // 3b. Nested inside GroupUndo (depth > 0) -> conservatively refuses live read -> PARTIAL +
-        // post-state-unavailable
+        // 3b. Nested inside GroupUndo (depth > 0): live read is governed by context.mayReadLiveTarget(entry).
+        // When permitted (not withheld), reads live extension -> FULL; when withheld by WriterScan -> PARTIAL.
         final AtomicInteger liveReadsNested = new AtomicInteger();
         final WarpSourceDouble deformerNested = new WarpSourceDouble(
                 "warp-12",
                 "HairWarp",
                 List.of(new OriginalShapeExtensionDouble(redoBackup, liveReadsNested)),
                 liveReadsNested);
-        final NativeHistoryDecodeResult nestedResult = registry.decode(
+        final NativeHistoryDecodeResult nestedAllowedResult = registry.decode(
                 new DeformerOriginalShapeEntry(deformerNested, undoBackup, null),
-                "Original shape nested",
+                "Original shape nested allowed",
                 new NativeHistoryDecodeContext(resolver, true),
                 1);
-        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nestedResult.outcome());
-        final HistoryEntryDetail nestedDetail = nestedResult.detail().orElseThrow();
-        assertEquals(HistoryAction.DetailLevel.PARTIAL, nestedDetail.detailLevel());
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nestedAllowedResult.outcome());
+        final HistoryEntryDetail nestedAllowedDetail =
+                nestedAllowedResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, nestedAllowedDetail.detailLevel());
+        assertTrue(nestedAllowedDetail.degradationCode().isEmpty());
+        assertTrue(nestedAllowedDetail.changes().get(0).after().orElseThrow().contains("ORIGINAL_SHAPE_POSITIONS"));
+        assertTrue(liveReadsNested.get() > 0, "permitted nested live read must read live extensions");
+
+        final AtomicInteger liveReadsNestedWithheld = new AtomicInteger();
+        final WarpSourceDouble deformerNestedWithheld = new WarpSourceDouble(
+                "warp-12b",
+                "HairWarpWithheld",
+                List.of(new OriginalShapeExtensionDouble(redoBackup, liveReadsNestedWithheld)),
+                liveReadsNestedWithheld);
+        final DeformerOriginalShapeEntry nestedWithheldEntry =
+                new DeformerOriginalShapeEntry(deformerNestedWithheld, undoBackup, null);
+        final NativeHistoryDecodeContext withheldContext = new NativeHistoryDecodeContext(resolver, true);
+        withheldContext.withholdLivePostState(nestedWithheldEntry);
+        final NativeHistoryDecodeResult nestedWithheldResult =
+                registry.decode(nestedWithheldEntry, "Original shape nested withheld", withheldContext, 1);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nestedWithheldResult.outcome());
+        final HistoryEntryDetail nestedWithheldDetail =
+                nestedWithheldResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nestedWithheldDetail.detailLevel());
         assertEquals(
                 "history.detail.post-state-unavailable",
-                nestedDetail.degradationCode().orElseThrow());
-        assertEquals(0, liveReadsNested.get(), "nested depth > 0 must not read live extensions");
+                nestedWithheldDetail.degradationCode().orElseThrow());
+        assertEquals(0, liveReadsNestedWithheld.get(), "withheld nested entry must not read live extensions");
 
         // 4a. Live extension missing or original shape deleted (getOriginalShape() == null) -> PARTIAL +
         // post-state-unavailable
@@ -980,8 +1133,18 @@ class ExpandedHistoryDecodersTest {
         assertEquals(expectedOperation, detail.changes().get(0).operation(), "operation for " + entry.getClass());
         assertEquals(expectedTargetType, detail.targets().get(0).type(), "targetType for " + entry.getClass());
         if (expectedTargetId != null) {
+            assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel(), "detailLevel for " + entry.getClass());
+            assertTrue(detail.degradationCode().isEmpty(), "degradationCode for " + entry.getClass());
             assertEquals(
                     expectedTargetId, detail.targets().get(0).id().orElseThrow(), "targetId for " + entry.getClass());
+        } else {
+            assertEquals(
+                    HistoryAction.DetailLevel.PARTIAL, detail.detailLevel(), "detailLevel for " + entry.getClass());
+            assertTrue(detail.targets().get(0).id().isEmpty(), "targetId for " + entry.getClass());
+            assertEquals(
+                    "history.detail.native-target-unavailable",
+                    detail.degradationCode().orElseThrow(),
+                    "degradationCode for " + entry.getClass());
         }
     }
 
@@ -1012,6 +1175,21 @@ class ExpandedHistoryDecodersTest {
                 Set.of("cubism.editor-history.semantic-read"),
                 selectors,
                 ExpandedHistoryDecodersTest.class.getClassLoader());
+    }
+
+    private static List<StaticSelector> selectorsWithGroup() {
+        final ArrayList<StaticSelector> s = new ArrayList<>(allSelectors());
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.group.class", internal(GroupUndoDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.group.edits", GroupUndoDouble.class, "getEdits", "()Ljava/util/List;"));
+        s.add(method("cubism.editor-history.semantic.group.count", GroupUndoDouble.class, "getCount", "()I"));
+        s.add(method(
+                "cubism.editor-history.entry.presentation-name",
+                BaseUndoable.class,
+                "getPresentationName",
+                "()Ljava/lang/String;"));
+        return s;
     }
 
     private static List<StaticSelector> allSelectors() {
@@ -1547,7 +1725,49 @@ class ExpandedHistoryDecodersTest {
 
     // ---- Test doubles ----
 
-    public static class BaseUndoable {}
+    public static class BaseUndoable {
+        public String getPresentationName() {
+            return "Undoable";
+        }
+    }
+
+    public static final class GroupUndoDouble extends BaseUndoable {
+        private final List<Object> edits;
+
+        GroupUndoDouble(final List<Object> edits) {
+            this.edits = edits;
+        }
+
+        public List<Object> getEdits() {
+            return edits;
+        }
+
+        public int getCount() {
+            return edits.size();
+        }
+    }
+
+    public static final class MalformedAddOrRemove extends BaseUndoable {
+        private final Object add;
+        private final Object index;
+
+        MalformedAddOrRemove(final Object add, final Object index) {
+            this.add = add;
+            this.index = index;
+        }
+
+        public Object isAdd() {
+            return add;
+        }
+
+        public Object getInsertIndex() {
+            return index;
+        }
+
+        public Object getOwner() {
+            return new Object();
+        }
+    }
 
     public static class BaseAddOrRemove extends BaseUndoable {
         private final boolean add;
@@ -1660,7 +1880,7 @@ class ExpandedHistoryDecodersTest {
         private final LayerEntryDouble item;
 
         ChildLayerAddOrRemove(final boolean add, final LayerEntryDouble item) {
-            super(add, 0, new Object());
+            super(add, -1, new Object());
             this.item = item;
         }
 
@@ -1673,7 +1893,7 @@ class ExpandedHistoryDecodersTest {
         private final GuidDouble guid;
 
         LayerInputAddOrRemove(final boolean add, final GuidDouble guid) {
-            super(add, 0, new Object());
+            super(add, -1, new Object());
             this.guid = guid;
         }
 
@@ -1686,7 +1906,7 @@ class ExpandedHistoryDecodersTest {
         private final ModelImageDouble item;
 
         ModelImageInputAddOrRemove(final boolean add, final ModelImageDouble item) {
-            super(add, 0, new Object());
+            super(add, -1, new Object());
             this.item = item;
         }
 
@@ -1712,7 +1932,11 @@ class ExpandedHistoryDecodersTest {
         private final AttrDouble item;
 
         StepFrameAddOrRemove(final boolean add, final AttrDouble item) {
-            super(add, 0, new Object());
+            this(add, -1, item);
+        }
+
+        StepFrameAddOrRemove(final boolean add, final int index, final AttrDouble item) {
+            super(add, index, new Object());
             this.item = item;
         }
 
@@ -1725,7 +1949,7 @@ class ExpandedHistoryDecodersTest {
         private final ExtensionDouble item;
 
         ExtensionAddOrRemove(final boolean add, final ExtensionDouble item) {
-            super(add, 0, new Object());
+            super(add, -1, new Object());
             this.item = item;
         }
 
@@ -1758,13 +1982,13 @@ class ExpandedHistoryDecodersTest {
 
     public static final class AutoDeformerNodeAddOrRemove extends BaseAddOrRemove {
         AutoDeformerNodeAddOrRemove(final boolean add, final Object owner) {
-            super(add, 0, owner);
+            super(add, -1, owner);
         }
     }
 
     public static final class AutoDeformerIgnoreAddOrRemove extends BaseAddOrRemove {
         AutoDeformerIgnoreAddOrRemove(final boolean add, final Object owner) {
-            super(add, 0, owner);
+            super(add, -1, owner);
         }
     }
 

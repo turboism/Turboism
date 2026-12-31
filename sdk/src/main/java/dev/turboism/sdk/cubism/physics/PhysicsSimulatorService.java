@@ -143,7 +143,7 @@ public interface PhysicsSimulatorService {
     /**
      * Exports active model physics settings in Cubism {@code .physics3.json} format.
      *
-     * @param includeFps the include FPS
+     * @param includeFps whether to retain physics FPS settings ({@code true}) or omit them ({@code false})
      * @return the export physics JSON
      */
     PhysicsJsonExportResult exportPhysicsJson(boolean includeFps);

@@ -8,6 +8,7 @@ history.entry.action.remove
 history.entry.action.selection
 history.entry.action.set
 history.entry.action.set-after
+history.entry.action.set-before
 history.entry.action.set-range
 history.entry.action.vertex-move
 history.entry.action.vertex-selection
@@ -307,6 +308,7 @@ history.property.settings
 history.property.sketch
 history.property.slider-value
 history.property.snap-epsilon
+history.property.source-region
 history.property.sprite-data
 history.property.start
 history.property.start-frame
