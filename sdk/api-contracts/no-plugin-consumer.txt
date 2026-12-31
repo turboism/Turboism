@@ -13,7 +13,6 @@ dev.turboism.sdk.config.ConfigSchemaValidationError
 dev.turboism.sdk.config.ConfigSchemaValidationException
 dev.turboism.sdk.config.ConfigValue
 dev.turboism.sdk.config.ConfigValueSource
-dev.turboism.sdk.config.PluginConfigStore
 dev.turboism.sdk.cubism.ActiveReadProjections
 dev.turboism.sdk.cubism.CubismActivitySnapshot
 dev.turboism.sdk.cubism.DocumentKind
