@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain.session;
 import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.immutableMap;
 
+import dev.turboism.plugin.mcp.domain.session.modeling.McpGenerateMeshCommandSupport;
 import dev.turboism.plugin.mcp.domain.session.modeling.McpTextureAtlasCommandContract;
 import dev.turboism.sdk.cubism.command.EditorAddParameterForRotationDeformerRequest;
 import dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest;
@@ -378,34 +379,16 @@ final class McpParameterizedCommandRegistry {
                     "generate_mesh_in_modeling_mode",
                     EditorParameterizedCommand.GENERATE_MESH_IN_MODELING_MODE,
                     EditorGenerateMeshInModelingModeRequest.class,
-                    List.of("outerDensity", "innerDensity", "margin"),
-                    objectSchema(
-                            immutableMap(
-                                    entry("kind", constantSchema("generate_mesh_in_modeling_mode")),
-                                    entry("outerDensity", integerSchema("Outer polygon density.", 1, 1000)),
-                                    entry("innerDensity", integerSchema("Inner polygon density.", 1, 1000)),
-                                    entry("margin", integerSchema("Outer polygon margin in pixels.", 0, 1000))),
-                            List.of("kind", "outerDensity", "innerDensity", "margin")),
-                    arguments -> new EditorGenerateMeshInModelingModeRequest(
-                            McpHistoryCommandDomain.requiredInteger(arguments, "outerDensity"),
-                            McpHistoryCommandDomain.requiredInteger(arguments, "innerDensity"),
-                            McpHistoryCommandDomain.requiredInteger(arguments, "margin"))),
+                    McpGenerateMeshCommandSupport.FIELDS,
+                    McpGenerateMeshCommandSupport.generateMeshSchema("generate_mesh_in_modeling_mode"),
+                    McpGenerateMeshCommandSupport::parseGenerateMeshInModelingMode),
             new Contract(
                     "generate_mesh_in_mesh_editor_mode",
                     EditorParameterizedCommand.GENERATE_MESH_IN_MESH_EDITOR_MODE,
                     EditorGenerateMeshInMeshEditorModeRequest.class,
-                    List.of("outerDensity", "innerDensity", "margin"),
-                    objectSchema(
-                            immutableMap(
-                                    entry("kind", constantSchema("generate_mesh_in_mesh_editor_mode")),
-                                    entry("outerDensity", integerSchema("Outer polygon density.", 1, 1000)),
-                                    entry("innerDensity", integerSchema("Inner polygon density.", 1, 1000)),
-                                    entry("margin", integerSchema("Outer polygon margin in pixels.", 0, 1000))),
-                            List.of("kind", "outerDensity", "innerDensity", "margin")),
-                    arguments -> new EditorGenerateMeshInMeshEditorModeRequest(
-                            McpHistoryCommandDomain.requiredInteger(arguments, "outerDensity"),
-                            McpHistoryCommandDomain.requiredInteger(arguments, "innerDensity"),
-                            McpHistoryCommandDomain.requiredInteger(arguments, "margin"))),
+                    McpGenerateMeshCommandSupport.FIELDS,
+                    McpGenerateMeshCommandSupport.generateMeshSchema("generate_mesh_in_mesh_editor_mode"),
+                    McpGenerateMeshCommandSupport::parseGenerateMeshInMeshEditorMode),
             new Contract(
                     "auto_blend_4_corner",
                     EditorParameterizedCommand.AUTO_BLEND_4_CORNER,

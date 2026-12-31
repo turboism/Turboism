@@ -1149,6 +1149,146 @@ final class McpHistoryCommandDomainTest {
         assertTrue(req.showWhenHideTrack());
     }
 
+    @Test
+    void generateMeshParameterizedCommandsSupportOptionalSettingsAndPresets() {
+        final McpParameterizedCommandRegistry registry = McpParameterizedCommandRegistry.defaultRegistry();
+
+        // 1. 3-arg backward compatibility with innerDensity = 0 leaves 5 optional fields null.
+        final var modelingThreeArg =
+                (dev.turboism.sdk.cubism.command.EditorGenerateMeshInModelingModeRequest) registry.parse(
+                        "generate_mesh_in_modeling_mode",
+                        Map.of(
+                                "kind",
+                                "generate_mesh_in_modeling_mode",
+                                "outerDensity",
+                                20,
+                                "innerDensity",
+                                0,
+                                "margin",
+                                5));
+        assertEquals(20, modelingThreeArg.outerDensity());
+        assertEquals(0, modelingThreeArg.innerDensity());
+        assertEquals(5, modelingThreeArg.margin());
+        assertEquals(null, modelingThreeArg.innerMargin());
+        assertEquals(null, modelingThreeArg.minMargin());
+        assertEquals(null, modelingThreeArg.densityScale());
+        assertEquals(null, modelingThreeArg.minBoundsPt());
+        assertEquals(null, modelingThreeArg.thresholdAlpha());
+
+        // 2. Full 8-parameter invocation in modeling mode.
+        final var modelingFull =
+                (dev.turboism.sdk.cubism.command.EditorGenerateMeshInModelingModeRequest) registry.parse(
+                        "generate_mesh_in_modeling_mode",
+                        Map.of(
+                                "kind", "generate_mesh_in_modeling_mode",
+                                "outerDensity", 32,
+                                "innerDensity", 0,
+                                "margin", 8,
+                                "innerMargin", 6,
+                                "minMargin", 2,
+                                "densityScale", 1.5,
+                                "minBoundsPt", 10,
+                                "thresholdAlpha", 128));
+        assertEquals(32, modelingFull.outerDensity());
+        assertEquals(0, modelingFull.innerDensity());
+        assertEquals(8, modelingFull.margin());
+        assertEquals(6, modelingFull.innerMargin());
+        assertEquals(2, modelingFull.minMargin());
+        assertEquals(1.5f, modelingFull.densityScale());
+        assertEquals(10, modelingFull.minBoundsPt());
+        assertEquals(128, modelingFull.thresholdAlpha());
+
+        // 3. Preset expansion + explicit field overrides in both modes.
+        final var meshEditorPresetOverride =
+                (dev.turboism.sdk.cubism.command.EditorGenerateMeshInMeshEditorModeRequest) registry.parse(
+                        "generate_mesh_in_mesh_editor_mode",
+                        Map.of(
+                                "kind",
+                                "generate_mesh_in_mesh_editor_mode",
+                                "preset",
+                                "heavy",
+                                "innerDensity",
+                                0,
+                                "thresholdAlpha",
+                                42));
+        assertEquals(25, meshEditorPresetOverride.outerDensity());
+        assertEquals(0, meshEditorPresetOverride.innerDensity());
+        assertEquals(3, meshEditorPresetOverride.margin());
+        assertEquals(2, meshEditorPresetOverride.innerMargin());
+        assertEquals(2, meshEditorPresetOverride.minMargin());
+        assertEquals(1.0f, meshEditorPresetOverride.densityScale());
+        assertEquals(5, meshEditorPresetOverride.minBoundsPt());
+        assertEquals(42, meshEditorPresetOverride.thresholdAlpha());
+
+        final var modelingPresetOnly =
+                (dev.turboism.sdk.cubism.command.EditorGenerateMeshInModelingModeRequest) registry.parse(
+                        "generate_mesh_in_modeling_mode",
+                        Map.of("kind", "generate_mesh_in_modeling_mode", "preset", "deformation"));
+        assertEquals(15, modelingPresetOnly.outerDensity());
+        assertEquals(15, modelingPresetOnly.innerDensity());
+        assertEquals(2, modelingPresetOnly.margin());
+        assertEquals(2, modelingPresetOnly.innerMargin());
+        assertEquals(2, modelingPresetOnly.minMargin());
+        assertEquals(1.0f, modelingPresetOnly.densityScale());
+        assertEquals(4, modelingPresetOnly.minBoundsPt());
+        assertEquals(0, modelingPresetOnly.thresholdAlpha());
+
+        // 4. Missing required fields when preset is omitted must fail.
+        assertThrows(
+                McpHistoryCommandDomain.InputException.class,
+                () -> registry.parse(
+                        "generate_mesh_in_modeling_mode",
+                        Map.of("kind", "generate_mesh_in_modeling_mode", "outerDensity", 20, "margin", 5)));
+        assertThrows(
+                McpHistoryCommandDomain.InputException.class,
+                () -> registry.parse(
+                        "generate_mesh_in_mesh_editor_mode", Map.of("kind", "generate_mesh_in_mesh_editor_mode")));
+
+        // 5. Invalid bounds and unknown presets must fail.
+        assertThrows(
+                McpHistoryCommandDomain.InputException.class,
+                () -> registry.parse(
+                        "generate_mesh_in_modeling_mode",
+                        Map.of("kind", "generate_mesh_in_modeling_mode", "preset", "ultra")));
+        assertThrows(
+                McpHistoryCommandDomain.InputException.class,
+                () -> registry.parse(
+                        "generate_mesh_in_modeling_mode",
+                        Map.of(
+                                "kind", "generate_mesh_in_modeling_mode",
+                                "outerDensity", 20,
+                                "innerDensity", -1,
+                                "margin", 5)));
+        assertThrows(
+                McpHistoryCommandDomain.InputException.class,
+                () -> registry.parse(
+                        "generate_mesh_in_modeling_mode",
+                        Map.of(
+                                "kind", "generate_mesh_in_modeling_mode",
+                                "outerDensity", 20,
+                                "innerDensity", 10,
+                                "margin", 5,
+                                "densityScale", 0.0)));
+        assertThrows(
+                McpHistoryCommandDomain.InputException.class,
+                () -> registry.parse(
+                        "generate_mesh_in_modeling_mode",
+                        Map.of(
+                                "kind", "generate_mesh_in_modeling_mode",
+                                "outerDensity", 20,
+                                "innerDensity", 10,
+                                "margin", 5,
+                                "densityScale", Double.NaN)));
+        assertThrows(
+                McpHistoryCommandDomain.InputException.class,
+                () -> registry.parse(
+                        "generate_mesh_in_mesh_editor_mode",
+                        Map.of(
+                                "kind", "generate_mesh_in_mesh_editor_mode",
+                                "preset", "light",
+                                "thresholdAlpha", 256)));
+    }
+
     private static HistorySnapshot snapshot(
             final long generation, final long revision, final int position, final int size) {
         final List<HistoryEntry> entries = new ArrayList<>();
