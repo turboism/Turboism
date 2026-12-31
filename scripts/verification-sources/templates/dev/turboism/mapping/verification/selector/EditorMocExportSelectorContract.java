@@ -154,24 +154,6 @@ public final class EditorMocExportSelectorContract {
     /** Selector aliases for official {@code CMocExportType} constants. */
     public static final Set<String> EXPORT_TYPE_ALIASES = Set.of(EXPORT_TYPE_SDK_ALIAS, EXPORT_TYPE_NIZIMA_ALIAS);
 
-    /** Selector alias for {@code CModelExportSettingDialogData.getExportType()}. */
-    public static final String DIALOG_DATA_GET_EXPORT_TYPE_ALIAS =
-            "cubism.editor-model.official-export.dialog-data-get-export-type";
-    /** Selector alias for {@code CModelExportSettingDialogData.setExportType(CMocExportType)}. */
-    public static final String DIALOG_DATA_SET_EXPORT_TYPE_ALIAS =
-            "cubism.editor-model.official-export.dialog-data-set-export-type";
-    /** Selector alias for {@code CModelExportSettingDialogData.getExportNizimaModelName()}. */
-    public static final String DIALOG_DATA_GET_NIZIMA_MODEL_NAME_ALIAS =
-            "cubism.editor-model.official-export.dialog-data-get-nizima-model-name";
-    /** Selector alias for {@code CModelExportSettingDialogData.setExportNizimaModelName(String)}. */
-    public static final String DIALOG_DATA_SET_NIZIMA_MODEL_NAME_ALIAS =
-            "cubism.editor-model.official-export.dialog-data-set-nizima-model-name";
-    /** Selector alias for {@code CModelExportSettingDialogData.getExportNizimaPreviewTextureScale()}. */
-    public static final String DIALOG_DATA_GET_NIZIMA_PREVIEW_TEXTURE_SCALE_ALIAS =
-            "cubism.editor-model.official-export.dialog-data-get-nizima-preview-texture-scale";
-    /** Selector alias for {@code CModelExportSettingDialogData.setExportNizimaPreviewTextureScale(int)}. */
-    public static final String DIALOG_DATA_SET_NIZIMA_PREVIEW_TEXTURE_SCALE_ALIAS =
-            "cubism.editor-model.official-export.dialog-data-set-nizima-preview-texture-scale";
     /** Selector alias for {@code CModelSource.getDocument()}. */
     public static final String MODEL_SOURCE_DOCUMENT_ALIAS =
             "cubism.editor-model.official-export.model-source-document";
@@ -179,16 +161,8 @@ public final class EditorMocExportSelectorContract {
     public static final String MODELING_DOCUMENT_FILE_ALIAS =
             "cubism.editor-model.official-export.modeling-document-file";
     /** Selector aliases required for native {@code NIZIMA} dual-resolution three-bundle export. */
-    public static final Set<String> NIZIMA_EXPORT_ALIASES = Set.of(
-            EXPORT_TYPE_NIZIMA_ALIAS,
-            DIALOG_DATA_GET_EXPORT_TYPE_ALIAS,
-            DIALOG_DATA_SET_EXPORT_TYPE_ALIAS,
-            DIALOG_DATA_GET_NIZIMA_MODEL_NAME_ALIAS,
-            DIALOG_DATA_SET_NIZIMA_MODEL_NAME_ALIAS,
-            DIALOG_DATA_GET_NIZIMA_PREVIEW_TEXTURE_SCALE_ALIAS,
-            DIALOG_DATA_SET_NIZIMA_PREVIEW_TEXTURE_SCALE_ALIAS,
-            MODEL_SOURCE_DOCUMENT_ALIAS,
-            MODELING_DOCUMENT_FILE_ALIAS);
+    public static final Set<String> NIZIMA_EXPORT_ALIASES =
+            Set.of(EXPORT_TYPE_NIZIMA_ALIAS, MODEL_SOURCE_DOCUMENT_ALIAS, MODELING_DOCUMENT_FILE_ALIAS);
 
     /** Selector alias for {@code CModelSource.getModelViewerSetting()}. */
     public static final String MODEL_VIEWER_SETTING_ALIAS = "cubism.editor-model.official-export.model-viewer-setting";

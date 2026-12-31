@@ -13315,42 +13315,6 @@
         "template": 63
       }
     ],
-    "cubism.editor-model.official-export.dialog-data-get-export-type": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 63
-      }
-    ],
-    "cubism.editor-model.official-export.dialog-data-set-export-type": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 63
-      }
-    ],
-    "cubism.editor-model.official-export.dialog-data-get-nizima-model-name": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 63
-      }
-    ],
-    "cubism.editor-model.official-export.dialog-data-set-nizima-model-name": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 63
-      }
-    ],
-    "cubism.editor-model.official-export.dialog-data-get-nizima-preview-texture-scale": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 63
-      }
-    ],
-    "cubism.editor-model.official-export.dialog-data-set-nizima-preview-texture-scale": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 63
-      }
-    ],
     "cubism.editor-model.official-export.model-source-document": [
       {
         "versions": "5.0.00-5.3.05",

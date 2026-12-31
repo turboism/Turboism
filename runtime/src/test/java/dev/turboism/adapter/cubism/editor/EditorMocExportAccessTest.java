@@ -693,36 +693,6 @@ class EditorMocExportAccessTest {
                 "id",
                 "()" + type(HitAreaId.class)));
         out.add(method(
-                EditorMocExportSelectorContract.DIALOG_DATA_GET_EXPORT_TYPE_ALIAS,
-                DialogData.class,
-                "exportType",
-                "()" + type(ExportType.class)));
-        out.add(method(
-                EditorMocExportSelectorContract.DIALOG_DATA_GET_NIZIMA_MODEL_NAME_ALIAS,
-                DialogData.class,
-                "exportModelName",
-                "()Ljava/lang/String;"));
-        out.add(method(
-                EditorMocExportSelectorContract.DIALOG_DATA_GET_NIZIMA_PREVIEW_TEXTURE_SCALE_ALIAS,
-                DialogData.class,
-                "previewTextureScale",
-                "()I"));
-        out.add(method(
-                EditorMocExportSelectorContract.DIALOG_DATA_SET_EXPORT_TYPE_ALIAS,
-                DialogData.class,
-                "setExportType",
-                "(" + type(ExportType.class) + ")V"));
-        out.add(method(
-                EditorMocExportSelectorContract.DIALOG_DATA_SET_NIZIMA_MODEL_NAME_ALIAS,
-                DialogData.class,
-                "setExportModelName",
-                "(Ljava/lang/String;)V"));
-        out.add(method(
-                EditorMocExportSelectorContract.DIALOG_DATA_SET_NIZIMA_PREVIEW_TEXTURE_SCALE_ALIAS,
-                DialogData.class,
-                "setPreviewTextureScale",
-                "(I)V"));
-        out.add(method(
                 EditorMocExportSelectorContract.MODEL_SOURCE_DOCUMENT_ALIAS,
                 Source.class,
                 "document",
@@ -1251,36 +1221,6 @@ class EditorMocExportAccessTest {
 
         public java.io.File file() {
             return file;
-        }
-    }
-
-    public static final class DialogData {
-        ExportType exportType = ExportType.SDK;
-        String exportModelName = "model";
-        int previewTextureScale = 4;
-
-        public ExportType exportType() {
-            return exportType;
-        }
-
-        public String exportModelName() {
-            return exportModelName;
-        }
-
-        public int previewTextureScale() {
-            return previewTextureScale;
-        }
-
-        public void setExportType(ExportType value) {
-            this.exportType = value;
-        }
-
-        public void setExportModelName(String value) {
-            this.exportModelName = value;
-        }
-
-        public void setPreviewTextureScale(int value) {
-            this.previewTextureScale = value;
         }
     }
 
