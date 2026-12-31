@@ -1,0 +1,275 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.ui.panel.host",
+  "className": "GeneratedEmbeddedPanelHostCallSites",
+  "description": "Prebound verified call-site handle table for native embedded-panel dock, window-menu, and floating-frame host bridges.",
+  "strictAccessors": true,
+  "entries": {
+    "appControllerInstance": {
+      "alias": "cubism.ui-panel.app-controller.instance",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "appControllerMainFrame": {
+      "alias": "cubism.ui-panel.app-controller.main-frame",
+      "kind": "method",
+      "optional": true
+    },
+    "appControllerRepaint": {
+      "alias": "cubism.ui-panel.app-controller.repaint",
+      "kind": "method",
+      "optional": true
+    },
+    "dockMainFrameCtrl": {
+      "alias": "cubism.ui-panel.dock.main-frame-ctrl",
+      "kind": "method",
+      "optional": true
+    },
+    "dockPaletteManager": {
+      "alias": "cubism.ui-panel.dock.palette-manager",
+      "kind": "method",
+      "optional": true
+    },
+    "dockSetPaletteVisible": {
+      "alias": "cubism.ui-panel.dock.set-palette-visible",
+      "kind": "method",
+      "optional": true
+    },
+    "dockTabPopupMenuAppend": {
+      "alias": "cubism.ui-panel.dock-tab-popup.menu-append",
+      "kind": "method",
+      "optional": true
+    },
+    "dockUpdateWindowMenu": {
+      "alias": "cubism.ui-panel.dock.update-window-menu",
+      "kind": "method",
+      "optional": true
+    },
+    "mainFrameDockManager": {
+      "alias": "cubism.ui-panel.main-frame.dock-manager",
+      "kind": "method",
+      "optional": true
+    },
+    "mainFramePaletteMenuMap": {
+      "alias": "cubism.ui-panel.main-frame.palette-menu-map",
+      "kind": "method",
+      "optional": true
+    },
+    "mainFrameWindow": {
+      "alias": "cubism.ui-panel.main-frame.window",
+      "kind": "method",
+      "optional": true
+    },
+    "menuAdd": {
+      "alias": "cubism.ui-panel.menu.add",
+      "kind": "method",
+      "optional": true
+    },
+    "menuBarMenus": {
+      "alias": "cubism.ui-panel.menu-bar.menus",
+      "kind": "method",
+      "optional": true
+    },
+    "menuItemCheckCreate": {
+      "alias": "cubism.ui-panel.menu-item.check.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "menuItemCreate": {
+      "alias": "cubism.ui-panel.menu-item.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "menuItemIsSelected": {
+      "alias": "cubism.ui-panel.menu-item.is-selected",
+      "kind": "method",
+      "optional": true
+    },
+    "menuItemSwing": {
+      "alias": "cubism.ui-panel.menu-item.swing",
+      "kind": "method",
+      "optional": true
+    },
+    "menuItems": {
+      "alias": "cubism.ui-panel.menu.items",
+      "kind": "method",
+      "optional": true
+    },
+    "menuSwing": {
+      "alias": "cubism.ui-panel.menu.swing",
+      "kind": "method",
+      "optional": true
+    },
+    "paletteBoxAddTab": {
+      "alias": "cubism.ui-panel.palette-box.add-tab",
+      "kind": "method",
+      "optional": true
+    },
+    "paletteBoxCreate": {
+      "alias": "cubism.ui-panel.palette-box.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "paletteBoxPalettes": {
+      "alias": "cubism.ui-panel.palette-box.palettes",
+      "kind": "method",
+      "optional": true
+    },
+    "paletteBoxRemoveTab": {
+      "alias": "cubism.ui-panel.palette-box.remove-tab",
+      "kind": "method",
+      "optional": true
+    },
+    "paletteBoxSetSelected": {
+      "alias": "cubism.ui-panel.palette-box.set-selected",
+      "kind": "method",
+      "optional": true
+    },
+    "paletteCreate": {
+      "alias": "cubism.ui-panel.palette.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "paletteFrameCreate": {
+      "alias": "cubism.ui-panel.palette-frame.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "paletteFrameRoot": {
+      "alias": "cubism.ui-panel.palette-frame.root",
+      "kind": "method",
+      "optional": true
+    },
+    "paletteFrameWindow": {
+      "alias": "cubism.ui-panel.palette-frame.window",
+      "kind": "method",
+      "optional": true
+    },
+    "paletteId": {
+      "alias": "cubism.ui-panel.palette.id",
+      "kind": "method",
+      "optional": true
+    },
+    "paletteIdCreate": {
+      "alias": "cubism.ui-panel.palette-id.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "paletteManagerAdd": {
+      "alias": "cubism.ui-panel.palette-manager.add",
+      "kind": "method",
+      "optional": true
+    },
+    "paletteManagerClose": {
+      "alias": "cubism.ui-panel.palette-manager.close",
+      "kind": "method",
+      "optional": true
+    },
+    "paletteManagerCurrentWorkspace": {
+      "alias": "cubism.ui-panel.palette-manager.current-workspace",
+      "kind": "method",
+      "optional": true
+    },
+    "paletteManagerFireState": {
+      "alias": "cubism.ui-panel.palette-manager.fire-state",
+      "kind": "method",
+      "optional": true
+    },
+    "paletteManagerGet": {
+      "alias": "cubism.ui-panel.palette-manager.get",
+      "kind": "method",
+      "optional": true
+    },
+    "paletteManagerMainFrameWindow": {
+      "alias": "cubism.ui-panel.palette-manager.main-frame-window",
+      "kind": "method",
+      "optional": true
+    },
+    "paletteManagerRemoveUpdate": {
+      "alias": "cubism.ui-panel.palette-manager.remove-update",
+      "kind": "method",
+      "optional": true
+    },
+    "paletteManagerVerifyCleanup": {
+      "alias": "cubism.ui-panel.palette-manager.verify-cleanup",
+      "kind": "method",
+      "optional": true
+    },
+    "paletteSetPanel": {
+      "alias": "cubism.ui-panel.palette.set-panel",
+      "kind": "method",
+      "optional": true
+    },
+    "rootComponent": {
+      "alias": "cubism.ui-panel.root.component",
+      "kind": "method",
+      "optional": true
+    },
+    "rootSetComponent": {
+      "alias": "cubism.ui-panel.root.set-component",
+      "kind": "method",
+      "optional": true
+    },
+    "swingContainerCreate": {
+      "alias": "cubism.ui-panel.swing-container.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "widgetName": {
+      "alias": "cubism.ui-panel.widget.name",
+      "kind": "method",
+      "optional": true
+    },
+    "widgetRepaint": {
+      "alias": "cubism.ui-panel.widget.repaint",
+      "kind": "method",
+      "optional": true
+    },
+    "widgetRevalidate": {
+      "alias": "cubism.ui-panel.widget.revalidate",
+      "kind": "method",
+      "optional": true
+    },
+    "widgetSetName": {
+      "alias": "cubism.ui-panel.widget.set-name",
+      "kind": "method",
+      "optional": true
+    },
+    "windowMenuBar": {
+      "alias": "cubism.ui-panel.window.menu-bar",
+      "kind": "method",
+      "optional": true
+    },
+    "windowSetVisible": {
+      "alias": "cubism.ui-panel.window.set-visible",
+      "kind": "method",
+      "optional": true
+    },
+    "workspaceActivate": {
+      "alias": "cubism.ui-panel.workspace.activate",
+      "kind": "method",
+      "optional": true
+    },
+    "workspaceAddPaletteFrame": {
+      "alias": "cubism.ui-panel.workspace.add-palette-frame",
+      "kind": "method",
+      "optional": true
+    },
+    "workspaceFirstPaletteBox": {
+      "alias": "cubism.ui-panel.workspace.first-palette-box",
+      "kind": "method",
+      "optional": true
+    },
+    "workspacePaletteBoxFor": {
+      "alias": "cubism.ui-panel.workspace.palette-box-for",
+      "kind": "method",
+      "optional": true
+    },
+    "workspaceRootContainer": {
+      "alias": "cubism.ui-panel.workspace.root-container",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

@@ -10,9 +10,9 @@ import java.util.ResourceBundle;
  * The plugin's real English catalog, exposed as a {@link PluginLocalization} so a test asserts the
  * strings a user actually sees instead of falling back to the fail-closed sentinel.
  */
-final class TestLocalization implements PluginLocalization {
+public final class TestLocalization implements PluginLocalization {
 
-    static final TestLocalization ENGLISH = new TestLocalization(Locale.ENGLISH);
+    public static final TestLocalization ENGLISH = new TestLocalization(Locale.ENGLISH);
 
     private final ResourceBundle bundle;
 
@@ -41,7 +41,7 @@ final class TestLocalization implements PluginLocalization {
     }
 
     /** @return the raw catalog value, for asserting a control's rendered label */
-    String raw(final String key) {
+    public String raw(final String key) {
         try {
             return bundle.getString(key);
         } catch (MissingResourceException absent) {

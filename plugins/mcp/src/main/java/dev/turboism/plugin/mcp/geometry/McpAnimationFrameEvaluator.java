@@ -1,24 +1,18 @@
 package dev.turboism.plugin.mcp.geometry;
 
-import dev.turboism.sdk.cubism.model.AnimationCurveTools;
-import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import static dev.turboism.plugin.mcp.geometry.eval.McpAnimationFrameMath.*;
+
 import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
-import dev.turboism.sdk.cubism.model.AnimationFormPoint;
-import dev.turboism.sdk.cubism.model.AnimationFormState;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
-import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
-import dev.turboism.sdk.cubism.model.Color;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 
@@ -97,7 +91,14 @@ public final class McpAnimationFrameEvaluator {
             return !onlyTrackGuids.isEmpty();
         }
 
-        boolean matchesOnlyDirect(final String trackGuid, final String trackPath) {
+        /**
+         * Returns whether this track directly matches the allow-list.
+         *
+         * @param trackGuid track GUID
+         * @param trackPath slash-delimited track path
+         * @return {@code true} if directly allow-listed
+         */
+        public boolean matchesOnlyDirect(final String trackGuid, final String trackPath) {
             return onlyTrackGuids.contains(trackGuid) || onlyTrackGuids.contains(trackPath);
         }
 
@@ -155,7 +156,7 @@ public final class McpAnimationFrameEvaluator {
          * @param newReason replacement reason tag
          * @return updated {@link Contribution}
          */
-        Contribution withReason(final String newReason) {
+        public Contribution withReason(final String newReason) {
             return new Contribution(
                     order,
                     channelKind,
@@ -236,7 +237,7 @@ public final class McpAnimationFrameEvaluator {
 
     /**
      * Evaluates one scalar attribute curve at {@code frame} using
-     * {@link AnimationCurveTools#evaluateScalarSegment}.
+     * {@link dev.turboism.sdk.cubism.model.AnimationCurveTools#evaluateScalarSegment}.
      *
      * @param attribute immutable attribute snapshot with frame-sorted keyframes
      * @param frame target frame position
@@ -245,55 +246,7 @@ public final class McpAnimationFrameEvaluator {
     public static OptionalDouble evaluateScalarAttribute(
             final McpAnimationSceneSnapshot.AttributeSnapshot attribute, final double frame) {
         Objects.requireNonNull(attribute, "attribute");
-        if (!Double.isFinite(frame)) {
-            throw new IllegalArgumentException("frame must be finite");
-        }
-        final List<McpAnimationSceneSnapshot.KeyframeSnapshot> scalarKeys = new ArrayList<>();
-        for (McpAnimationSceneSnapshot.KeyframeSnapshot kf : attribute.keyframes()) {
-            if (kf.value().isPresent() && Double.isFinite(kf.value().getAsDouble())) {
-                scalarKeys.add(kf);
-            }
-        }
-        if (scalarKeys.isEmpty()) {
-            return OptionalDouble.empty();
-        }
-        final McpAnimationSceneSnapshot.KeyframeSnapshot first = scalarKeys.get(0);
-        if (frame <= first.frame()) {
-            return OptionalDouble.of(first.value().getAsDouble());
-        }
-        final McpAnimationSceneSnapshot.KeyframeSnapshot last = scalarKeys.get(scalarKeys.size() - 1);
-        if (frame >= last.frame()) {
-            return OptionalDouble.of(last.value().getAsDouble());
-        }
-        // Binary search for surrounding interval [left, right].
-        int lo = 0;
-        int hi = scalarKeys.size() - 1;
-        while (lo + 1 < hi) {
-            final int mid = (lo + hi) >>> 1;
-            if (scalarKeys.get(mid).frame() <= frame) {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        final McpAnimationSceneSnapshot.KeyframeSnapshot left = scalarKeys.get(lo);
-        final McpAnimationSceneSnapshot.KeyframeSnapshot right = scalarKeys.get(hi);
-        if (frame == left.frame()) {
-            return OptionalDouble.of(left.value().getAsDouble());
-        }
-        if (frame == right.frame()) {
-            return OptionalDouble.of(right.value().getAsDouble());
-        }
-        final double evaluated = AnimationCurveTools.evaluateScalarSegment(
-                left.frame(),
-                left.value().getAsDouble(),
-                right.frame(),
-                right.value().getAsDouble(),
-                left.curveType().orElse(AnimationCurveType.LINEAR),
-                left.outHandle().orElse(null),
-                right.inHandle().orElse(null),
-                frame);
-        return OptionalDouble.of(evaluated);
+        return evaluateScalarKeyframes(attribute.keyframes(), frame);
     }
 
     /**
@@ -346,7 +299,11 @@ public final class McpAnimationFrameEvaluator {
                 activeSceneStack,
                 0);
 
-        final List<Contribution> finalized = finalizeOverrideReasons(contributions);
+        final List<Contribution> finalized = finalizeOverrideReasons(
+                contributions,
+                Contribution::reason,
+                c -> c.channelKind() + ":" + c.channelId(),
+                Contribution::withReason);
         return new FrameEvaluation(
                 frame,
                 Collections.unmodifiableMap(currentParams),
@@ -470,8 +427,15 @@ public final class McpAnimationFrameEvaluator {
         boolean filteredOut = ancestorFilteredOut || excluded;
         if (!filteredOut && ctx.filter.hasOnly()) {
             if (!effectiveSelectedByOnly) {
-                final boolean descendantSelected =
-                        subtreeMatchesOnly(ctx.document, ctx.filter, track, trackPath, activeSceneStack);
+                final boolean descendantSelected = subtreeMatchesOnly(
+                        guid -> {
+                            final var nested = ctx.document.scenesByGuid().get(guid);
+                            return nested != null ? nested.tracks() : null;
+                        },
+                        ctx.filter::matchesOnlyDirect,
+                        track,
+                        trackPath,
+                        activeSceneStack);
                 if (!descendantSelected) {
                     filteredOut = true;
                 }
@@ -582,7 +546,13 @@ public final class McpAnimationFrameEvaluator {
             return;
         }
         final double rawEvaluated = evaluatedOpt.getAsDouble();
-        final double weight = computeFadeWeight(scene, track, attr, localFrame);
+        final double weight = computeFadeWeight(
+                scene.framesPerSecond(),
+                track.startFrame(),
+                track.durationFrames(),
+                attr.fadeInMillis(),
+                attr.fadeOutMillis(),
+                localFrame);
 
         if (trackSkipReason != null) {
             ctx.addContribution(
@@ -698,9 +668,17 @@ public final class McpAnimationFrameEvaluator {
                         "Form Animation override for " + objectTrack.objectName());
                 continue;
             }
-            final InterpolatedFormResult interpolated = interpolateFormTrack(objectTrack, effectiveFrame);
+            final InterpolatedFormResult interpolated =
+                    interpolateFormTrack(objectTrack.scope(), objectTrack.keyframes(), effectiveFrame);
             if (interpolated != null) {
-                final McpSoftwarePoseEvaluator.DrawableFormOverride override = interpolated.override();
+                final McpSoftwarePoseEvaluator.DrawableFormOverride override =
+                        new McpSoftwarePoseEvaluator.DrawableFormOverride(
+                                interpolated.scope(),
+                                interpolated.points(),
+                                interpolated.drawOrder(),
+                                interpolated.opacity(),
+                                interpolated.multiplyColor(),
+                                interpolated.screenColor());
                 ctx.forms.put(objectTrack.objectGuid(), override);
                 final String reason = interpolated.linearlyInterpolated() ? REASON_APPROXIMATED : REASON_APPLIED;
                 final String note = interpolated.linearlyInterpolated()
@@ -890,7 +868,21 @@ public final class McpAnimationFrameEvaluator {
             ctx.diagnostics.add("Nested scene not found in document snapshot: " + linkedSceneGuid);
             return;
         }
-        final NestedFrameMapping nestedMapping = mapNestedSceneFrame(track, nestedScene, parentFrame);
+        final NestedFrameMapping nestedMapping = mapNestedSceneFrame(
+                track,
+                nestedScene.startFrame(),
+                nestedScene.durationFrames(),
+                nestedScene.workspaceStartFrame(),
+                nestedScene.workspaceEndFrame(),
+                parentFrame,
+                remapAttrId -> {
+                    for (McpAnimationSceneSnapshot.AttributeSnapshot attr : track.attributes()) {
+                        if (remapAttrId.equals(attr.id())) {
+                            return evaluateScalarAttribute(attr, parentFrame);
+                        }
+                    }
+                    return OptionalDouble.empty();
+                });
         if (!nestedMapping.inRange()) {
             // Record out-of-range skipped contributions recursively for visibility in trace.
             activeSceneStack.add(linkedSceneGuid);
@@ -992,363 +984,5 @@ public final class McpAnimationFrameEvaluator {
                 }
             }
         }
-    }
-
-    private record TrackFrameMapping(double localFrame, boolean inRange) {}
-
-    private static TrackFrameMapping mapTrackFrame(
-            final McpAnimationSceneSnapshot.TrackSnapshot track, final double sceneFrame) {
-        if (track.kind() == AnimationTrackKind.GROUP || track.kind() == AnimationTrackKind.SCENE) {
-            return new TrackFrameMapping(sceneFrame, true);
-        }
-        final int start = track.startFrame();
-        final int duration = track.durationFrames();
-        final int offset = track.internalOffset();
-        if (duration <= 0) {
-            return new TrackFrameMapping(sceneFrame + offset, true);
-        }
-        if (sceneFrame < start) {
-            return new TrackFrameMapping(sceneFrame + offset, false);
-        }
-        final double elapsed = sceneFrame - start;
-        if (elapsed >= duration) {
-            if (!track.repeat()) {
-                return new TrackFrameMapping(sceneFrame + offset, false);
-            }
-            final double wrapped = positiveModulo(elapsed, duration);
-            return new TrackFrameMapping(start + wrapped + offset, true);
-        }
-        return new TrackFrameMapping(sceneFrame + offset, true);
-    }
-
-    private record NestedFrameMapping(double nestedFrame, boolean inRange) {}
-
-    private static NestedFrameMapping mapNestedSceneFrame(
-            final McpAnimationSceneSnapshot.TrackSnapshot track,
-            final McpAnimationSceneSnapshot.SceneSnapshot nestedScene,
-            final double parentFrame) {
-        final int start = track.startFrame();
-        final int duration = track.durationFrames();
-        if (duration > 0) {
-            if (parentFrame < start) {
-                return new NestedFrameMapping(nestedScene.startFrame(), false);
-            }
-            if (!track.repeat() && parentFrame >= start + duration) {
-                return new NestedFrameMapping(nestedScene.startFrame(), false);
-            }
-        }
-
-        final Optional<AnimationSceneTrackSettings> settingsOpt = track.sceneTrackSettings();
-        if (settingsOpt.isPresent()) {
-            final AnimationSceneTrackSettings settings = settingsOpt.get();
-            if (settings.timeRemapped() && settings.timeRemapAttributeId().isPresent()) {
-                final String remapAttrId = settings.timeRemapAttributeId().get();
-                for (McpAnimationSceneSnapshot.AttributeSnapshot attr : track.attributes()) {
-                    if (remapAttrId.equals(attr.id())) {
-                        final OptionalDouble remapped = evaluateScalarAttribute(attr, parentFrame);
-                        if (remapped.isPresent()) {
-                            double targetFrame = remapped.getAsDouble();
-                            if (settings.timeRemapRangeMax() >= settings.timeRemapRangeMin()) {
-                                targetFrame = Math.max(
-                                        settings.timeRemapRangeMin(),
-                                        Math.min(settings.timeRemapRangeMax(), targetFrame));
-                            }
-                            if (settings.workAreaReferenced()
-                                    && (targetFrame < nestedScene.workspaceStartFrame()
-                                            || targetFrame > nestedScene.workspaceEndFrame())) {
-                                return new NestedFrameMapping(targetFrame, false);
-                            }
-                            return new NestedFrameMapping(targetFrame, true);
-                        }
-                        break;
-                    }
-                }
-            }
-            final double windowStart = settings.workAreaReferenced()
-                    ? nestedScene.workspaceStartFrame()
-                    : settings.resourceSceneStartFrame();
-            final double windowDuration = settings.workAreaReferenced()
-                    ? Math.max(0, nestedScene.workspaceEndFrame() - nestedScene.workspaceStartFrame() + 1)
-                    : settings.resourceSceneDuration();
-            double elapsed = (parentFrame - start) + track.internalOffset();
-            if (windowDuration > 0) {
-                if (track.repeat()) {
-                    elapsed = positiveModulo(elapsed, windowDuration);
-                } else if (elapsed < 0 || elapsed >= windowDuration) {
-                    return new NestedFrameMapping(windowStart + elapsed, false);
-                }
-            }
-            return new NestedFrameMapping(windowStart + elapsed, true);
-        }
-
-        // Default nested scene mapping without explicit sceneTrackSettings.
-        final double windowStart = nestedScene.startFrame();
-        final double windowDuration = nestedScene.durationFrames();
-        double elapsed = (parentFrame - start) + track.internalOffset();
-        if (windowDuration > 0) {
-            if (track.repeat()) {
-                elapsed = positiveModulo(elapsed, windowDuration);
-            } else if (elapsed < 0 || elapsed >= windowDuration) {
-                return new NestedFrameMapping(windowStart + elapsed, false);
-            }
-        }
-        return new NestedFrameMapping(windowStart + elapsed, true);
-    }
-
-    private static double computeFadeWeight(
-            final McpAnimationSceneSnapshot.SceneSnapshot scene,
-            final McpAnimationSceneSnapshot.TrackSnapshot track,
-            final McpAnimationSceneSnapshot.AttributeSnapshot attr,
-            final double localFrame) {
-        final double fps = scene.framesPerSecond();
-        if (fps <= 0.0 || !Double.isFinite(fps)) {
-            return 1.0;
-        }
-        double weight = 1.0;
-        if (attr.fadeInMillis().isPresent() && attr.fadeInMillis().getAsInt() > 0) {
-            final double fadeInFrames = (attr.fadeInMillis().getAsInt() / 1000.0) * fps;
-            final double elapsed = localFrame - track.startFrame();
-            if (elapsed <= 0.0) {
-                weight = 0.0;
-            } else if (elapsed < fadeInFrames) {
-                weight = Math.min(weight, elapsed / fadeInFrames);
-            }
-        }
-        if (attr.fadeOutMillis().isPresent() && attr.fadeOutMillis().getAsInt() > 0 && track.durationFrames() > 0) {
-            final double fadeOutFrames = (attr.fadeOutMillis().getAsInt() / 1000.0) * fps;
-            final double trackEnd = track.startFrame() + track.durationFrames();
-            final double remaining = trackEnd - localFrame;
-            if (remaining <= 0.0) {
-                weight = 0.0;
-            } else if (remaining < fadeOutFrames) {
-                weight = Math.min(weight, remaining / fadeOutFrames);
-            }
-        }
-        return Math.max(0.0, Math.min(1.0, weight));
-    }
-
-    private record InterpolatedFormResult(
-            McpSoftwarePoseEvaluator.DrawableFormOverride override, boolean linearlyInterpolated) {}
-
-    private static InterpolatedFormResult interpolateFormTrack(
-            final McpAnimationSceneSnapshot.FormObjectTrackSnapshot track, final double frame) {
-        final List<McpAnimationSceneSnapshot.FormKeyframeSnapshot> keys = track.keyframes();
-        if (keys.isEmpty()) {
-            return null;
-        }
-        final McpAnimationSceneSnapshot.FormKeyframeSnapshot first = keys.get(0);
-        if (frame <= first.frame()) {
-            return new InterpolatedFormResult(formOverrideFromKeyframe(track.scope(), first), false);
-        }
-        final McpAnimationSceneSnapshot.FormKeyframeSnapshot last = keys.get(keys.size() - 1);
-        if (frame >= last.frame()) {
-            return new InterpolatedFormResult(formOverrideFromKeyframe(track.scope(), last), false);
-        }
-        int lo = 0;
-        int hi = keys.size() - 1;
-        while (lo + 1 < hi) {
-            final int mid = (lo + hi) >>> 1;
-            if (keys.get(mid).frame() <= frame) {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        final McpAnimationSceneSnapshot.FormKeyframeSnapshot left = keys.get(lo);
-        final McpAnimationSceneSnapshot.FormKeyframeSnapshot right = keys.get(hi);
-        if (frame == left.frame()) {
-            return new InterpolatedFormResult(formOverrideFromKeyframe(track.scope(), left), false);
-        }
-        if (frame == right.frame()) {
-            return new InterpolatedFormResult(formOverrideFromKeyframe(track.scope(), right), false);
-        }
-        final double t = (frame - left.frame()) / ((double) right.frame() - (double) left.frame());
-        float[] blendedPoints = null;
-        if (!left.points().isEmpty() && left.points().size() == right.points().size()) {
-            blendedPoints = new float[left.points().size() * 2];
-            for (int i = 0; i < left.points().size(); i++) {
-                final AnimationFormPoint a = left.points().get(i);
-                final AnimationFormPoint b = right.points().get(i);
-                blendedPoints[i * 2] = (float) (a.x() + t * (b.x() - a.x()));
-                blendedPoints[i * 2 + 1] = (float) (a.y() + t * (b.y() - a.y()));
-            }
-        } else if (!left.points().isEmpty()) {
-            blendedPoints = toFloatArray(left.points());
-        }
-        final Optional<AnimationFormState> leftState = left.targetState();
-        final Optional<AnimationFormState> rightState = right.targetState();
-        final Optional<Integer> drawOrder = interpolateOptionalInt(
-                leftState.flatMap(AnimationFormState::drawOrder), rightState.flatMap(AnimationFormState::drawOrder), t);
-        final Optional<Float> opacity = interpolateOptionalFloat(
-                leftState.flatMap(AnimationFormState::opacity), rightState.flatMap(AnimationFormState::opacity), t);
-        final Optional<Color> multiply = interpolateOptionalColor(
-                leftState.flatMap(AnimationFormState::multiplyColor),
-                rightState.flatMap(AnimationFormState::multiplyColor),
-                t);
-        final Optional<Color> screen = interpolateOptionalColor(
-                leftState.flatMap(AnimationFormState::screenColor),
-                rightState.flatMap(AnimationFormState::screenColor),
-                t);
-        return new InterpolatedFormResult(
-                new McpSoftwarePoseEvaluator.DrawableFormOverride(
-                        track.scope(), blendedPoints, drawOrder, opacity, multiply, screen),
-                true);
-    }
-
-    private static McpSoftwarePoseEvaluator.DrawableFormOverride formOverrideFromKeyframe(
-            final dev.turboism.sdk.cubism.model.AnimationFormScope scope,
-            final McpAnimationSceneSnapshot.FormKeyframeSnapshot kf) {
-        final float[] pts = kf.points().isEmpty() ? null : toFloatArray(kf.points());
-        final Optional<AnimationFormState> state = kf.targetState();
-        return new McpSoftwarePoseEvaluator.DrawableFormOverride(
-                scope,
-                pts,
-                state.flatMap(AnimationFormState::drawOrder),
-                state.flatMap(AnimationFormState::opacity),
-                state.flatMap(AnimationFormState::multiplyColor),
-                state.flatMap(AnimationFormState::screenColor));
-    }
-
-    private static float[] toFloatArray(final List<AnimationFormPoint> points) {
-        final float[] out = new float[points.size() * 2];
-        for (int i = 0; i < points.size(); i++) {
-            out[i * 2] = (float) points.get(i).x();
-            out[i * 2 + 1] = (float) points.get(i).y();
-        }
-        return out;
-    }
-
-    private static Optional<Integer> interpolateOptionalInt(
-            final Optional<Integer> a, final Optional<Integer> b, final double t) {
-        if (a.isPresent() && b.isPresent()) {
-            return Optional.of((int) Math.round(a.get() + t * (b.get() - a.get())));
-        }
-        return a.isPresent() ? a : b;
-    }
-
-    private static Optional<Float> interpolateOptionalFloat(
-            final Optional<Float> a, final Optional<Float> b, final double t) {
-        if (a.isPresent() && b.isPresent()) {
-            return Optional.of(clamp01((float) (a.get() + t * (b.get() - a.get()))));
-        }
-        return a.isPresent() ? a : b;
-    }
-
-    private static Optional<Color> interpolateOptionalColor(
-            final Optional<Color> a, final Optional<Color> b, final double t) {
-        if (a.isPresent() && b.isPresent()) {
-            final Color ca = a.get();
-            final Color cb = b.get();
-            return Optional.of(new Color(
-                    clamp01((float) (ca.red() + t * (cb.red() - ca.red()))),
-                    clamp01((float) (ca.green() + t * (cb.green() - ca.green()))),
-                    clamp01((float) (ca.blue() + t * (cb.blue() - ca.blue()))),
-                    clamp01((float) (ca.alpha() + t * (cb.alpha() - ca.alpha())))));
-        }
-        return a.isPresent() ? a : b;
-    }
-
-    private static List<Contribution> finalizeOverrideReasons(final List<Contribution> raw) {
-        final Map<String, Integer> lastAppliedIndexByChannel = new HashMap<>();
-        for (int i = 0; i < raw.size(); i++) {
-            final Contribution c = raw.get(i);
-            if (REASON_APPLIED.equals(c.reason()) || REASON_APPROXIMATED.equals(c.reason())) {
-                lastAppliedIndexByChannel.put(c.channelKind() + ":" + c.channelId(), i);
-            }
-        }
-        final List<Contribution> result = new ArrayList<>(raw.size());
-        for (int i = 0; i < raw.size(); i++) {
-            final Contribution c = raw.get(i);
-            if (REASON_APPLIED.equals(c.reason()) || REASON_APPROXIMATED.equals(c.reason())) {
-                final Integer winner = lastAppliedIndexByChannel.get(c.channelKind() + ":" + c.channelId());
-                if (winner != null && winner != i) {
-                    result.add(c.withReason(REASON_OVERRIDDEN));
-                    continue;
-                }
-            }
-            result.add(c);
-        }
-        return result;
-    }
-
-    private static String determineSkipReason(
-            final boolean filteredOut, final boolean muted, final boolean hidden, final boolean inRange) {
-        if (filteredOut) {
-            return REASON_FILTERED_OUT;
-        }
-        if (muted) {
-            return REASON_MUTED;
-        }
-        if (hidden) {
-            return REASON_HIDDEN;
-        }
-        if (!inRange) {
-            return REASON_OUT_OF_RANGE;
-        }
-        return null;
-    }
-
-    private static boolean hasAnySoloTrack(final List<McpAnimationSceneSnapshot.TrackSnapshot> tracks) {
-        for (McpAnimationSceneSnapshot.TrackSnapshot track : tracks) {
-            if (track.soloSwitch() || hasAnySoloTrack(track.children())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean subtreeHasSolo(final McpAnimationSceneSnapshot.TrackSnapshot track) {
-        for (McpAnimationSceneSnapshot.TrackSnapshot child : track.children()) {
-            if (child.soloSwitch() || subtreeHasSolo(child)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean subtreeMatchesOnly(
-            final McpAnimationSceneSnapshot.DocumentSnapshot document,
-            final TrackSelectionFilter filter,
-            final McpAnimationSceneSnapshot.TrackSnapshot track,
-            final String trackPath,
-            final Set<String> visitedScenes) {
-        for (McpAnimationSceneSnapshot.TrackSnapshot child : track.children()) {
-            final String childPath = trackPath + "/" + child.guid();
-            if (filter.matchesOnlyDirect(child.guid(), childPath)
-                    || subtreeMatchesOnly(document, filter, child, childPath, visitedScenes)) {
-                return true;
-            }
-        }
-        if (track.kind() == AnimationTrackKind.SCENE && track.linkedSceneGuid().isPresent()) {
-            final String linkedGuid = track.linkedSceneGuid().get();
-            if (!visitedScenes.contains(linkedGuid)) {
-                final McpAnimationSceneSnapshot.SceneSnapshot nested =
-                        document.scenesByGuid().get(linkedGuid);
-                if (nested != null) {
-                    final Set<String> nextVisited = new HashSet<>(visitedScenes);
-                    nextVisited.add(linkedGuid);
-                    for (McpAnimationSceneSnapshot.TrackSnapshot nestedTrack : nested.tracks()) {
-                        final String nestedPath = trackPath + "/" + nestedTrack.guid();
-                        if (filter.matchesOnlyDirect(nestedTrack.guid(), nestedPath)
-                                || subtreeMatchesOnly(document, filter, nestedTrack, nestedPath, nextVisited)) {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
-    private static double positiveModulo(final double value, final double modulus) {
-        final double rem = value % modulus;
-        return rem < 0.0 ? rem + modulus : rem;
-    }
-
-    private static float clamp01(final float value) {
-        if (!Float.isFinite(value)) {
-            return 1.0F;
-        }
-        return Math.max(0.0F, Math.min(1.0F, value));
     }
 }

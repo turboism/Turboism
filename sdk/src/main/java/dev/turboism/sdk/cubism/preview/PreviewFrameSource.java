@@ -4,6 +4,7 @@ import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.PanelView;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import java.util.function.BiConsumer;
@@ -54,6 +55,21 @@ public interface PreviewFrameSource extends AutoCloseable {
      *     {@link PreviewFrameSourceClosedException} or an implementation-defined capture failure
      */
     CompletionStage<PreviewFrame> capture();
+
+    /**
+     * Reads one frame of the preview using the supplied {@code options}.
+     *
+     * <p>The default implementation validates {@code options} and delegates to {@link #capture()} so
+     * existing implementations remain source- and binary-compatible.</p>
+     *
+     * @param options capture options controlling framebuffer readback, never {@code null}
+     * @return a stage completing with the frame, or failing with
+     *     {@link PreviewFrameSourceClosedException} or an implementation-defined capture failure
+     */
+    default CompletionStage<PreviewFrame> capture(final PreviewCaptureOptions options) {
+        Objects.requireNonNull(options, "options");
+        return capture();
+    }
 
     /**
      * Reads one raw uncompressed frame of the preview without PNG encoding overhead.

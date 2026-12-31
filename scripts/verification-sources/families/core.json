@@ -13,5 +13,12 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
-  }
+  },
+  "manifest": {
+    "style": "core-public-api",
+    "className": "CorePublicApiVerificationManifest",
+    "recordSlug": "core-model-read",
+    "excludedVersions": [ "5.3.00", "5.3.01", "5.3.03" ]
+  },
+  "selectorContracts": "scripts/verification-sources/selector-contracts/core.json"
 }

@@ -13,5 +13,15 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "record",
+    "className": "TempSnapshotVerificationManifest",
+    "recordSlug": "temp-snapshot",
+    "label": "temp-snapshot",
+    "capabilityConstants": [ {
+      "name": "CAPABILITY_MODELING_VIEW",
+      "value": "cubism.temp-snapshot.modeling-view"
+    } ]
   }
 }

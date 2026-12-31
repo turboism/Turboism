@@ -177,6 +177,10 @@ public final class RuntimePluginTaskScheduler implements PluginTaskScheduler, Au
         }
     }
 
+    /**
+     * @deprecated Since 0.70.20. Periodic fixed-delay polling is deprecated.
+     *     Use event-driven subscriptions combined with one-shot {@link #submit(PluginTaskRequest)} tasks instead.
+     */
     @Override
     @Deprecated(since = "0.70.20")
     public TaskSubmission scheduleWithFixedDelay(final FixedDelayTaskRequest request) {

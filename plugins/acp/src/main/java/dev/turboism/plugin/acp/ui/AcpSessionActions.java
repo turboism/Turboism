@@ -3,6 +3,7 @@ package dev.turboism.plugin.acp.ui;
 import dev.turboism.plugin.acp.protocol.AcpClient;
 import dev.turboism.plugin.acp.session.ConversationHistory;
 import dev.turboism.plugin.acp.support.AcpMarkdownExporter;
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -344,11 +345,7 @@ final class AcpSessionActions {
         shell.add(body, BorderLayout.CENTER);
         dialog.setContentPane(AcpWindowShadow.install(dialog, shell));
         dialog.getRootPane().setDefaultButton(saveButton);
-        dialog.getRootPane()
-                .registerKeyboardAction(
-                        ignored -> dialog.dispose(),
-                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                        JComponent.WHEN_IN_FOCUSED_WINDOW);
+        SwingDialogShortcuts.installEscapeToDispose(dialog);
         themeTreeApplier.accept(dialog.getContentPane());
         errorLabel.setForeground(AcpChatTheme.error());
         dialog.pack();
@@ -512,11 +509,7 @@ final class AcpSessionActions {
                 cancelButton.requestFocusInWindow();
             }
         });
-        dialog.getRootPane()
-                .registerKeyboardAction(
-                        ignored -> dialog.dispose(),
-                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                        JComponent.WHEN_IN_FOCUSED_WINDOW);
+        SwingDialogShortcuts.installEscapeToDispose(dialog);
     }
 
     static void copyMarkdown(
