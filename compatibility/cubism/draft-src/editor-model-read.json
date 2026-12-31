@@ -16626,6 +16626,42 @@
         "versions": "5.0.00-5.3.05",
         "template": 8
       }
+    ],
+    "cubism.editor-model.timeline-track-shift-utils.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.timeline-track-shift-utils.shift-track": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.track-source.handler": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-handler.create-sequence-undo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.track-handler.create-basic-data-undo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.track-group.link-valid-children": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
     ]
   },
   "envelopes": [

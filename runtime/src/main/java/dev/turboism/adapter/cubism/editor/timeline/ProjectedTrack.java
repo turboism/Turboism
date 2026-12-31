@@ -314,13 +314,27 @@ final class ProjectedTrack
 
     @Override
     public void setStartFrame(final int newStartFrame) {
-        editTrack(
-                "Turboism: Set Track Start Frame",
-                () -> core.handles().trackCurve().trackSourceSetStart().invoke(trackSource, newStartFrame),
-                () -> core.intValue(
-                                core.handles().trackCurve().trackSourceStart().invoke(trackSource),
-                                "Editor animation track start frame")
-                        == newStartFrame);
+        shiftStartFrame(newStartFrame, true);
+    }
+
+    @Override
+    public void shiftBy(final int deltaFrames) {
+        ProjectedTrackShiftSupport.shiftBy(this, deltaFrames, true);
+    }
+
+    @Override
+    public void shiftBy(final int deltaFrames, final boolean includeChildren) {
+        ProjectedTrackShiftSupport.shiftBy(this, deltaFrames, includeChildren);
+    }
+
+    @Override
+    public void shiftStartFrame(final int newStartFrame) {
+        ProjectedTrackShiftSupport.shiftStartFrame(this, newStartFrame, true);
+    }
+
+    @Override
+    public void shiftStartFrame(final int newStartFrame, final boolean includeChildren) {
+        ProjectedTrackShiftSupport.shiftStartFrame(this, newStartFrame, includeChildren);
     }
 
     @Override

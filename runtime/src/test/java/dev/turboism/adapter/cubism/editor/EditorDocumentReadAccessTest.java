@@ -4891,6 +4891,40 @@ public class EditorDocumentReadAccessTest {
                 TrackSource.class,
                 "setUserData",
                 "(Ljava/util/HashMap;)V"));
+        values.add(new StaticSelector(
+                "id.timeline-track-shift-utils.instance",
+                "cubism.editor-model.timeline-track-shift-utils.instance",
+                StaticSelector.Kind.FIELD,
+                internal(TrackShiftUtils.class),
+                "INSTANCE",
+                "L" + internal(TrackShiftUtils.class) + ";",
+                StaticSelector.ACCESS_STATIC,
+                0));
+        values.add(method(
+                "cubism.editor-model.timeline-track-shift-utils.shift-track",
+                TrackShiftUtils.class,
+                "shiftTrack",
+                "(L" + internal(TrackSource.class) + ";IZ)V"));
+        values.add(method(
+                "cubism.editor-model.track-source.handler",
+                TrackSource.class,
+                "getHandler",
+                "()L" + internal(TrackHandler.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.track-handler.create-sequence-undo",
+                TrackHandler.class,
+                "createSequenceUndo",
+                "(Ljava/lang/String;)L" + internal(Undo.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.track-handler.create-basic-data-undo",
+                TrackHandler.class,
+                "createBasicDataUndo",
+                "(Ljava/lang/String;)L" + internal(Undo.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.track-group.link-valid-children",
+                GroupTrack.class,
+                "getLinkValidChildTracks",
+                "()Ljava/util/List;"));
         values.add(method("cubism.editor-model.attr.set-active", Attr.class, "setActive", "(Z)V"));
         values.add(method("cubism.editor-model.attr.freeze-mode", Attr.class, "isFreezeMode", "()Z"));
         values.add(method("cubism.editor-model.attr.set-freeze-mode", Attr.class, "setFreezeMode", "(Z)V"));

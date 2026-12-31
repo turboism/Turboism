@@ -164,12 +164,91 @@ public interface AnimationTrack {
     }
 
     /**
-     * Sets the track's start frame in one host undo step.
+     * Moves the track to {@code startFrame} using the host's native whole-track shift semantics
+     * in one host undo step, synchronizing all coupled track subsystems (track start, audio and
+     * nested-scene start frames, float/int/point attribute keyframes and Bezier handles, TimeRemap
+     * value offsets, parameter-group frame steps, form animations, motion user-data events, and
+     * editable child tracks for group tracks).
      *
-     * @param startFrame first timeline frame occupied by this track
+     * <p>Equivalent to {@link #shiftStartFrame(int, boolean) shiftStartFrame(startFrame, true)}.
+     * When {@code startFrame} equals the track's current start frame, this method is an idempotent
+     * no-op and records no undo entry.</p>
+     *
+     * @param startFrame target first timeline frame occupied by this track
+     * @throws IllegalStateException when the track (or any ancestor group) is not editable
      * @throws UnsupportedOperationException when track writes lack exact verified host evidence
      */
     default void setStartFrame(final int startFrame) {
+        throw new UnsupportedOperationException(
+                "Animation track writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Shifts this track (and, for group tracks, its editable child tracks) by {@code deltaFrames}
+     * frames in one host undo step using the host's native whole-track shift operation.
+     *
+     * <p>Equivalent to {@link #shiftBy(int, boolean) shiftBy(deltaFrames, true)}. When
+     * {@code deltaFrames == 0}, this method is an idempotent no-op and records no undo entry.</p>
+     *
+     * @param deltaFrames relative frame offset to apply (positive shifts later, negative earlier)
+     * @throws IllegalStateException when the track (or any ancestor group) is not editable
+     * @throws UnsupportedOperationException when track writes lack exact verified host evidence
+     */
+    default void shiftBy(final int deltaFrames) {
+        shiftBy(deltaFrames, true);
+    }
+
+    /**
+     * Shifts this track by {@code deltaFrames} frames in one host undo step using the host's
+     * native whole-track shift operation, synchronizing all coupled track subsystems (track start,
+     * audio and nested-scene start frames, float/int/point attribute keyframes and Bezier handles,
+     * TimeRemap value offsets, parameter-group frame steps, form animations, and motion user-data
+     * events).
+     *
+     * <p>When {@code deltaFrames == 0}, this method is an idempotent no-op and records no undo
+     * entry.</p>
+     *
+     * @param deltaFrames relative frame offset to apply (positive shifts later, negative earlier)
+     * @param includeChildren when {@code true} and this track is a group track, recursively shifts
+     *     editable child tracks by the same {@code deltaFrames} inside the same undo step
+     * @throws IllegalStateException when the track (or any ancestor group) is not editable
+     * @throws UnsupportedOperationException when track writes lack exact verified host evidence
+     */
+    default void shiftBy(final int deltaFrames, final boolean includeChildren) {
+        throw new UnsupportedOperationException(
+                "Animation track writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Shifts this track (and, for group tracks, its editable child tracks) so that its start frame
+     * becomes {@code newStartFrame} in one host undo step.
+     *
+     * <p>Equivalent to {@link #shiftStartFrame(int, boolean) shiftStartFrame(newStartFrame, true)}.
+     * When {@code newStartFrame} equals the track's current start frame, this method is an
+     * idempotent no-op and records no undo entry.</p>
+     *
+     * @param newStartFrame target first timeline frame occupied by this track
+     * @throws IllegalStateException when the track (or any ancestor group) is not editable
+     * @throws UnsupportedOperationException when track writes lack exact verified host evidence
+     */
+    default void shiftStartFrame(final int newStartFrame) {
+        shiftStartFrame(newStartFrame, true);
+    }
+
+    /**
+     * Shifts this track by {@code newStartFrame - currentStartFrame} in one host undo step using
+     * the host's native whole-track shift operation.
+     *
+     * <p>When {@code newStartFrame} equals the track's current start frame, this method is an
+     * idempotent no-op and records no undo entry.</p>
+     *
+     * @param newStartFrame target first timeline frame occupied by this track
+     * @param includeChildren when {@code true} and this track is a group track, recursively shifts
+     *     editable child tracks by the same offset inside the same undo step
+     * @throws IllegalStateException when the track (or any ancestor group) is not editable
+     * @throws UnsupportedOperationException when track writes lack exact verified host evidence
+     */
+    default void shiftStartFrame(final int newStartFrame, final boolean includeChildren) {
         throw new UnsupportedOperationException(
                 "Animation track writes are unavailable without exact verified host evidence.");
     }
