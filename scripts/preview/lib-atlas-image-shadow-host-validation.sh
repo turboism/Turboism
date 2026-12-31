@@ -1,5 +1,23 @@
 #!/usr/bin/env bash
-# Shared helper functions for run-atlas-image-shadow-host-validation.sh.
+# Shared helper functions for run-atlas-image-shadow-host-validation.sh (sourced).
+
+# Shared wrapper state variables inherited from the sourcing scope.
+declare atlas_off_config atlas_off_config_sha256 atlas_pref_off atlas_reuse_off_config_sha256
+declare atlas_reuse_pref_off bundle_root close_poll_seconds driver driver_timeout_seconds dry_run
+declare editor_reopen editor_settle_seconds exit_timeout_seconds export_after_editor export_probe
+declare fixture fixture_name fixture_sha256 heavy_fixture_name jfr_enabled layout_dialog_seconds
+declare layout_mode layout_scale_percent menu_dump mesh_hash_agent mesh_hash_agent_sha256
+declare mesh_hash_mode mesh_off_config mesh_off_config_sha256 mesh_pref_off official_jar_sha256
+declare prepare_dir production_agent resource_observation result_timeout_seconds reuse_off_config
+declare run_label startup_seconds t039_agent t039_before_main tilepatch_agent
+declare tilepatch_agent_sha256 tilepatch_mode timing_agent timing_agent_sha256 tlindex_off_config
+declare tlindex_off_config_sha256 tlindex_pref_off tri_dweave_leg tri_dweave_mode
+declare tri_fresh_guard_metadata tri_identity_probe tri_single_agent_flag
+declare tri_single_agent_startup_probe tri_tlindex_leg tri_tlindex_mode tri_tlprod_home_config
+declare tri_tlprod_home_config_sha256 tri_tlprod_leg tri_weave_agent tri_weave_agent_sha256
+declare tri_weave_leg tri_weave_mode version
+declare -A values
+declare -a runner_args
 
 fail() {
   printf 'atlas-image-shadow host validation: %s\n' "$*" >&2

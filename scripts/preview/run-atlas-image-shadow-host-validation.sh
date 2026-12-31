@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Thin blocked T040 wrapper. The unified Runner remains the only lifecycle owner.
+# shellcheck disable=SC2034 # Shared wrapper state is read by sourced lib-atlas-image-shadow-host-validation.sh.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -8,7 +9,7 @@ worktree_id="$(TURBOISM_WORKTREE_ID="${TURBOISM_WORKTREE_ID:-}" \
   bash "$root/scripts/dev/worktree-id.sh")"
 # shellcheck source=/dev/null
 source "$root/scripts/preview/host-validation-env.sh"
-# shellcheck source=/dev/null
+# shellcheck source=scripts/preview/lib-atlas-image-shadow-host-validation.sh
 source "$root/scripts/preview/lib-atlas-image-shadow-host-validation.sh"
 # `turboism_select_fixture` also assigns `fixture_sha256` from an unrelated .env key, so the
 # reviewed pairs live in their own variables and are re-asserted after every selector call.
@@ -740,6 +741,7 @@ driver="$(require_artifact "${values[driver]}" "${values[driverSha256]}" \
   atlas-image-shadow-scene-driver.jar driver)"
 [[ -f "$runner" ]] || fail "Runner is missing: $runner"
 
+declare -a runner_args=()
 atlas_shadow_build_runner_args
 atlas_shadow_emit_diagnostics
 
