@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.descriptor.DescriptorParseException;
 import dev.turboism.core.descriptor.PluginDescriptorParser;
+import dev.turboism.runtime.env.HostOperatingSystem;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.runtime.json.RuntimeJsonFields;
 import dev.turboism.sdk.io.BoundedInput;
@@ -22,7 +23,6 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -618,7 +618,7 @@ public final class PythonPluginManifestReader {
             return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
                     .isOther();
         } catch (UnsupportedOperationException | IllegalArgumentException | IOException unavailable) {
-            return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+            return HostOperatingSystem.isWindows();
         }
     }
 
