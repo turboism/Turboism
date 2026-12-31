@@ -656,12 +656,7 @@
     ":plugins:external-psd-edit": 1000,
     ":plugins:frame-animation-import": 1000,
     ":plugins:geometric-mesh-layout": 1000,
-    ":plugins:history-panel": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/historypanel/service/HistoryPanelService.java": 1273
-      }
-    },
+    ":plugins:history-panel": 1000,
     ":plugins:main-view-ime-lock": 1000,
     ":plugins:mcp": {
       "maxFileLines": 1000,
