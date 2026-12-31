@@ -1760,6 +1760,107 @@ class NativeHistoryOperationsTest {
         assertEquals(Optional.of(paramId), resolution.subjectId());
     }
 
+    @Test
+    void newlyRegisteredNativeChannelsAndSameLeafMergeRulesResolveWithoutGenericFallback() {
+        // 1. All 5 newly registered single-property channels resolve directly
+        assertTyped("ART_MESH", "mesh-1", "selection", CubismOperation.CHANGE_SELECTION);
+        assertTyped("ART_MESH", "mesh-1", "vertexSelection", CubismOperation.CHANGE_SELECTION);
+        assertTyped("ART_MESH", "mesh-1", "uvs", CubismOperation.REPLACE_DRAWABLE_GEOMETRY);
+        assertTyped("TRACK", "track-1", "formEditEffect", CubismOperation.UPDATE_ANIMATION_ATTRIBUTE);
+        assertTyped("PARAMETER", "ParamAngleX", "paramType", CubismOperation.UPDATE_PARAMETER_DEFINITION);
+
+        // 2. Same-leaf topology + uvs + culling merges to REPLACE_DRAWABLE_GEOMETRY in any order
+        final HistoryEntryDetail topologyCombinedLeaf = new HistoryEntryDetail(
+                "Edit Mesh Topology",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.of("Face"))),
+                List.of(change("meshTopology"), change("uvs"), change("culling")),
+                Optional.empty(),
+                Optional.empty());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.REPLACE_DRAWABLE_GEOMETRY, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(topologyCombinedLeaf));
+
+        final HistoryEntryDetail cullingFirstLeaf = new HistoryEntryDetail(
+                "Edit Mesh Topology",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.of("Face"))),
+                List.of(change("culling"), change("uvs"), change("meshTopology")),
+                Optional.empty(),
+                Optional.empty());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.REPLACE_DRAWABLE_GEOMETRY, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(cullingFirstLeaf));
+
+        // Same-subject group combining REPLACE_DRAWABLE_GEOMETRY + UPDATE_DRAWABLE_PROPERTIES (both orders)
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.REPLACE_DRAWABLE_GEOMETRY, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("ART_MESH", "mesh-1", "meshTopology"), leaf("ART_MESH", "mesh-1", "culling"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.REPLACE_DRAWABLE_GEOMETRY, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("ART_MESH", "mesh-1", "culling"), leaf("ART_MESH", "mesh-1", "uvs"))));
+
+        // 3. Same-leaf and same-subject group combining UPDATE_ANIMATION_ATTRIBUTE + UPDATE_ANIMATION_TRACK (both
+        // orders)
+        final HistoryEntryDetail trackAttrAndTrackLeaf = new HistoryEntryDetail(
+                "Edit Track Form",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("TRACK", Optional.of("track-1"), Optional.of("ModelTrack"))),
+                List.of(change("formAnimation"), change("formEditEffect"), change("name")),
+                Optional.empty(),
+                Optional.empty());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, Optional.of("track-1")),
+                NativeHistoryOperations.resolve(trackAttrAndTrackLeaf));
+
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, Optional.of("track-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("TRACK", "track-1", "formEditEffect"), leaf("TRACK", "track-1", "duration"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, Optional.of("track-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("TRACK", "track-1", "duration"), leaf("TRACK", "track-1", "formEditEffect"))));
+
+        // 4. Same-leaf paramType + other parameter definition properties merges to UPDATE_PARAMETER_DEFINITION
+        final HistoryEntryDetail paramCombinedLeaf = new HistoryEntryDetail(
+                "Edit Parameter",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("PARAMETER", Optional.of("ParamAngleX"), Optional.of("Angle X"))),
+                List.of(change("paramType"), change("name"), change("defaultValue")),
+                Optional.empty(),
+                Optional.empty());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_PARAMETER_DEFINITION, Optional.of("ParamAngleX")),
+                NativeHistoryOperations.resolve(paramCombinedLeaf));
+
+        // 5. Conservative guardrails: unrelated operations still stay EXECUTE_EDITOR_COMMAND
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(
+                                group(leaf("ART_MESH", "mesh-1", "uvs"), leaf("ART_MESH", "mesh-1", "opacity")))
+                        .operation());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(
+                                group(leaf("TRACK", "track-1", "formEditEffect"), leaf("SCENE", "scene-1", "name")))
+                        .operation());
+    }
+
     private static HistoryEntryDetail combinedLeaf(final String paramId, final String before, final String after) {
         return new HistoryEntryDetail(
                 "Toggle combined",

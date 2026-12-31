@@ -196,8 +196,8 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.atlas.result` | 호스트 접근 없이 유지된 아틀라스 작업 결과를 읽습니다. |
 | `turboism.atlas.cancel` | 네이티브 진입 전에 취소를 요청합니다. |
 | `turboism.atlas.window` | 라이브 텍스처 아틀라스 편집기 세션 요약을 검사하고 패킹 알고리즘 목록 조회 및 활성 자동 레이아웃 알고리즘을 선택합니다. |
-| `turboism.export.moc.plan` | 내보내기 설정/소스 메타데이터(Cubism 5.0.00–5.3.05, 선택적 `targetFormat`, 물리/사용자 데이터/히트 영역/포즈/표정/표시 정보 포함)를 검사하고 불변 세션 계획을 발급합니다. |
-| `turboism.export.moc.execute` | 공식 MOC/Core 검증, PNG/정규화 네이티브 `model3.json` ZIP 인코딩 및 승인된 원자적 파일 쓰기를 시작합니다. |
+| `turboism.export.moc.plan` | 내보내기 설정/소스 메타데이터(Cubism 5.0.00–5.3.05, 선택적 `settings.targetFormat`, `settings.exportType`(`SDK`/`NIZIMA`), `settings.nizimaModelName`, `settings.nizimaPreviewTextureScale`, 물리/사용자 데이터/히트 영역/포즈/표정/표시 정보 포함)를 검사하고 `NIZIMA` 모드에서 저장된 `.cmo3` 가용성 및 통합 듀얼 해상도 픽셀 예산을 검증한 뒤 불변 세션 계획을 발급합니다. |
+| `turboism.export.moc.execute` | 공식 MOC/Core 검증, ZIP 인코딩(기본 `SDK` 단일 번들 `MOC_STATIC_PACKAGE`: PNG/정규화 네이티브 `model3.json` 및 선택적 보조 파일, 또는 `NIZIMA` 듀얼 해상도 3번들 `MOC_NIZIMA_PACKAGE`: `export.zip`, `preview.zip`, `original.zip`, `export-fidelity-report.json`, `export-manifest.json`) 및 승인된 원자적 파일 쓰기를 시작합니다. |
 | `turboism.export.moc.result` | 호스트 읽기 없이 유지된 내보내기 결과와 아티팩트 해시를 읽습니다. |
 | `turboism.export.moc.cancel` | 파일 쓰기 진입 전에 취소를 요청합니다. |
 | `turboism.history.read` | 불변 네이티브 Undo 히스토리 스냅샷을 읽습니다. |
@@ -940,7 +940,7 @@ ArtMesh `mesh_form` 행은 `opacity`(유한 네이티브 저장값, 또는 해�
 
 ## 승인된 MOC 패키지
 
-`turboism.export.moc.plan`은 `documentId`/`modelId`, `operationId`, `["zip"]` 필터로 제한된 동일 세션 `WRITE` `grantId`, `writePolicy: "REPLACE_AUTHORIZED_FILE"`, 모든 네이티브 내보내기 설정 및 예산(`maxMocBytes` 64..67,108,864, `maxArchiveBytes` 1..134,217,728, `maxTotalPixels` 1..33,554,432)을 검증하고 불변 `executeRequest`를 발급합니다(5분 유효, 최대 16개 유지). `turboism.export.moc.execute`는 Cubism 5.0.00–5.3.05 전반에서 공식 MOC 내보내기와 Core 검사를 수행해 `model.moc3`, `textures/texture_NN.png`, 정규화 `model.model3.json`(선택적 `.cdi3.json`, `.physics3.json`, `.userdata3.json`, `.pose3.json`, `expressions/<name>.exp3.json`, `HitAreas` 포함) 및 `export-manifest.json` ZIP을 원자적으로 기록합니다.
+`turboism.export.moc.plan`은 `documentId`/`modelId`, `operationId`, `["zip"]` 필터로 제한된 동일 세션 `WRITE` `grantId`, `writePolicy: "REPLACE_AUTHORIZED_FILE"`, 모든 네이티브 내보내기 설정(선택적 `settings.targetFormat`, `settings.textureScale`, `settings.exportType`(기본 `SDK` 또는 `NIZIMA`), `settings.nizimaModelName`(기본 `model`), `settings.nizimaPreviewTextureScale` 포함) 및 예산(`maxMocBytes` 64..67,108,864, `maxArchiveBytes` 1..134,217,728, `maxTotalPixels` 1..33,554,432)을 검증하며, `NIZIMA` 모드에서는 저장된 `.cmo3` 가용성과 통합 듀얼 해상도 픽셀 예산을 함께 확인한 뒤 불변 `executeRequest`를 발급합니다(5분 유효, 최대 16개 유지). `turboism.export.moc.execute`는 Cubism 5.0.00–5.3.05 전반에서 공식 MOC 내보내기와 Core 검사를 수행해 ZIP을 원자적으로 기록합니다. 기본 `SDK` 단일 번들 모드(`export-manifest.json` 형식 `MOC_STATIC_PACKAGE`)는 변경 없이 `model.moc3`, `textures/texture_NN.png`, 정규화 `model.model3.json`(선택적 `.cdi3.json`, `.physics3.json`, `.userdata3.json`, `.pose3.json`, `expressions/<name>.exp3.json`, `HitAreas` 포함), `export-fidelity-report.json` 및 `export-manifest.json`을 출력합니다. `settings.exportType`이 `NIZIMA`이면 `settings.nizimaModelName`(기본 `model`)을 사용해 결정론적 3번들 아카이브(`export-manifest.json` 형식 `MOC_NIZIMA_PACKAGE`: 메인 `textureScale`의 `export.zip`, `settings.nizimaPreviewTextureScale`의 `preview.zip`, 저장된 `.cmo3`의 `original.zip`, `export-fidelity-report.json`, `export-manifest.json`)를 출력합니다.
 
 ### 파라미터 구조 읽기
 
