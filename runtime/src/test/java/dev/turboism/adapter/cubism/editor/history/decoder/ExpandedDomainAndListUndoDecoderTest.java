@@ -148,7 +148,7 @@ class ExpandedDomainAndListUndoDecoderTest {
                 HistoryVocabulary.encodeValueToken(
                         "DOMAIN_GUIDES", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2")),
                 guidesDetail.changes().get(0).after().orElseThrow());
-        assertTypedOp(guidesDetail, CubismOperation.UPDATE_EDITOR_UI_STATE);
+        assertTypedOp(guidesDetail, CubismOperation.UPDATE_MODELING_GUIDE);
 
         // 5. CGuide_Modeling (ListUndo)
         final ModelingGuide gBefore = new ModelingGuide(new GuidValue("guide-1"), 120.5F, "Center");
@@ -163,7 +163,7 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals(
                 Optional.of("Center shifted"), guideListDetail.targets().get(0).displayName());
         assertEquals("guide", guideListDetail.changes().get(0).property().orElseThrow());
-        assertTypedOp(guideListDetail, CubismOperation.UPDATE_EDITOR_UI_STATE);
+        assertTypedOp(guideListDetail, CubismOperation.UPDATE_MODELING_GUIDE);
 
         // 6. AParamCtrlMarkerSource (INSTANCE_OF concrete subclass)
         final ConcreteParamCtrlMarker markerBefore = new ConcreteParamCtrlMarker(
@@ -586,7 +586,7 @@ class ExpandedDomainAndListUndoDecoderTest {
                         resolver50,
                         new ListEntry("Add guide", List.of(guide), List.of(), List.of(guide)),
                         "Add guide"),
-                CubismOperation.UPDATE_EDITOR_UI_STATE);
+                CubismOperation.UPDATE_MODELING_GUIDE);
     }
 
     @Test
@@ -604,7 +604,7 @@ class ExpandedDomainAndListUndoDecoderTest {
                 registry, resolver, new ListEntry("Add guide", List.of(g1), List.of(), List.of(g1)), "Add guide");
         assertEquals(1, addDetail.changes().size());
         assertEquals(HistoryChange.Operation.ADD, addDetail.changes().get(0).operation());
-        assertTypedOp(addDetail, CubismOperation.UPDATE_EDITOR_UI_STATE);
+        assertTypedOp(addDetail, CubismOperation.UPDATE_MODELING_GUIDE);
 
         // Remove to empty
         final HistoryEntryDetail removeDetail = decodeOk(
@@ -612,7 +612,7 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals(1, removeDetail.changes().size());
         assertEquals(
                 HistoryChange.Operation.REMOVE, removeDetail.changes().get(0).operation());
-        assertTypedOp(removeDetail, CubismOperation.UPDATE_EDITOR_UI_STATE);
+        assertTypedOp(removeDetail, CubismOperation.UPDATE_MODELING_GUIDE);
 
         // Mixed batch: g1 modified (SET), g3 added (ADD), g2 removed (REMOVE)
         final HistoryEntryDetail mixedDetail = decodeOk(
@@ -624,7 +624,7 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals(
                 List.of(HistoryChange.Operation.SET, HistoryChange.Operation.ADD, HistoryChange.Operation.REMOVE),
                 mixedDetail.changes().stream().map(HistoryChange::operation).toList());
-        assertTypedOp(mixedDetail, CubismOperation.UPDATE_EDITOR_UI_STATE);
+        assertTypedOp(mixedDetail, CubismOperation.UPDATE_MODELING_GUIDE);
 
         // TemporarySettingInfo add from empty and remove to empty
         final TempMotionSyncSettingInfo ts1 =

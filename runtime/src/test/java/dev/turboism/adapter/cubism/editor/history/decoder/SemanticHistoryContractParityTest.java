@@ -1763,12 +1763,39 @@ class SemanticHistoryContractParityTest {
                 HistoryChange.Operation.SET,
                 CubismOperation.UPDATE_DEFORMER_PROPERTIES);
         assertMapped(
+                "WARP_DEFORMER",
+                "originalShape",
+                HistoryChange.Operation.ADD,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "WARP_DEFORMER",
+                "originalShape",
+                HistoryChange.Operation.REMOVE,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
                 "ROTATION_DEFORMER",
                 "originalShape",
                 HistoryChange.Operation.SET,
                 CubismOperation.UPDATE_DEFORMER_PROPERTIES);
         assertMapped(
+                "ROTATION_DEFORMER",
+                "originalShape",
+                HistoryChange.Operation.ADD,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "ROTATION_DEFORMER",
+                "originalShape",
+                HistoryChange.Operation.REMOVE,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
                 "DEFORMER", "originalShape", HistoryChange.Operation.SET, CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "DEFORMER", "originalShape", HistoryChange.Operation.ADD, CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "DEFORMER",
+                "originalShape",
+                HistoryChange.Operation.REMOVE,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
         assertMapped(
                 "AUTO_FACE_DEFORMER",
                 "sliderValue",
@@ -1839,6 +1866,10 @@ class SemanticHistoryContractParityTest {
                 expectedSetAddRemove,
                 Set.copyOf(vocabulary.target("MORPH_TEXTURE").orElseThrow().operations()),
                 "MORPH_TEXTURE operations must match SwingMorphEditorUndoDecoder output");
+        assertEquals(
+                expectedSetAddRemove,
+                Set.copyOf(vocabulary.property("originalShape").orElseThrow().operations()),
+                "originalShape operations must match DeformerToolUndoDecoder output");
         assertEquals(
                 Set.of(HistoryChange.Operation.ADD, HistoryChange.Operation.REMOVE),
                 Set.copyOf(vocabulary.property("textureIndex").orElseThrow().operations()),

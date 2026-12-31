@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicLong;
+import javax.swing.undo.UndoableEdit;
 
 /** Process-local, weakly held metadata for native Undo entries. */
 public final class EditorHistoryMetadataRegistry {
@@ -70,7 +71,9 @@ public final class EditorHistoryMetadataRegistry {
                         current.detail(),
                         current.observedDetail(),
                         current.observedNativeGroupCount(),
-                        current.observedSwing()));
+                        current.observedSwing(),
+                        current.observedSwingUndoGeneration(),
+                        current.observedSwingCapabilities()));
         METADATA_EPOCH.incrementAndGet();
     }
 
@@ -92,7 +95,9 @@ public final class EditorHistoryMetadataRegistry {
                         Optional.of(Objects.requireNonNull(detail, "detail")),
                         current.observedDetail(),
                         current.observedNativeGroupCount(),
-                        current.observedSwing()));
+                        current.observedSwing(),
+                        current.observedSwingUndoGeneration(),
+                        current.observedSwingCapabilities()));
         METADATA_EPOCH.incrementAndGet();
     }
 
@@ -123,7 +128,9 @@ public final class EditorHistoryMetadataRegistry {
                         Optional.of(trustedDetail),
                         current.observedDetail(),
                         current.observedNativeGroupCount(),
-                        current.observedSwing()));
+                        current.observedSwing(),
+                        current.observedSwingUndoGeneration(),
+                        current.observedSwingCapabilities()));
         METADATA_EPOCH.incrementAndGet();
     }
 
@@ -169,7 +176,9 @@ public final class EditorHistoryMetadataRegistry {
                         current.detail(),
                         Optional.of(observedDetail),
                         nativeGroupCount,
-                        current.observedSwing()));
+                        current.observedSwing(),
+                        current.observedSwingUndoGeneration(),
+                        current.observedSwingCapabilities()));
         METADATA_EPOCH.incrementAndGet();
     }
 
@@ -193,6 +202,7 @@ public final class EditorHistoryMetadataRegistry {
         }
         final SwingUndoDecoderRegistry.SwingDecodeResult effective =
                 mergeComplementaryPartial(current.observedSwing(), result);
+        final SwingUndoCapabilities observedCapabilities = SwingUndoCapabilities.capture(entry);
         ENTRIES.put(
                 new IdentityReference(entry, null),
                 new EntryMetadata(
@@ -203,7 +213,8 @@ public final class EditorHistoryMetadataRegistry {
                         Optional.of(effective.detail()),
                         current.observedNativeGroupCount(),
                         Optional.of(effective),
-                        SWING_UNDO_GENERATION.get()));
+                        SWING_UNDO_GENERATION.get(),
+                        observedCapabilities));
         METADATA_EPOCH.incrementAndGet();
     }
 
@@ -213,10 +224,24 @@ public final class EditorHistoryMetadataRegistry {
      * observed details and never downgrading an already-cached {@link HistoryAction.DetailLevel#FULL}
      * result to {@link HistoryAction.DetailLevel#PARTIAL}.
      */
+    static void cacheSwingDecode(final Object swingEdit, final SwingUndoDecoderRegistry.SwingDecodeResult decoded) {
+        final Object entry = Objects.requireNonNull(swingEdit, "swingEdit");
+        cacheSwingDecode(entry, decoded, SwingUndoCapabilities.capture(entry));
+    }
+
+    /**
+     * Caches a Swing decode result along with the observed {@link UndoableEdit} capability
+     * watermark. When the merged result and observed detail are semantically unchanged, updates the
+     * entry's generation and capability watermarks in place without incrementing
+     * {@code METADATA_EPOCH}.
+     */
     static synchronized void cacheSwingDecode(
-            final Object swingEdit, final SwingUndoDecoderRegistry.SwingDecodeResult decoded) {
+            final Object swingEdit,
+            final SwingUndoDecoderRegistry.SwingDecodeResult decoded,
+            final SwingUndoCapabilities observedCapabilities) {
         final Object entry = Objects.requireNonNull(swingEdit, "swingEdit");
         final SwingUndoDecoderRegistry.SwingDecodeResult result = Objects.requireNonNull(decoded, "decoded");
+        final SwingUndoCapabilities capabilities = Objects.requireNonNull(observedCapabilities, "observedCapabilities");
         final EntryMetadata current = metadataLocked(entry);
         if (shouldPreserveExistingFull(current.observedSwing(), result)) {
             return;
@@ -230,6 +255,9 @@ public final class EditorHistoryMetadataRegistry {
                         .isPresent()
                 ? Optional.of(effective.detail())
                 : current.observedDetail();
+        final Optional<SwingUndoDecoderRegistry.SwingDecodeResult> updatedObservedSwing = Optional.of(effective);
+        final boolean semanticallyUnchanged = current.observedSwing().equals(updatedObservedSwing)
+                && current.observedDetail().equals(updatedObservedDetail);
         ENTRIES.put(
                 new IdentityReference(entry, null),
                 new EntryMetadata(
@@ -239,9 +267,12 @@ public final class EditorHistoryMetadataRegistry {
                         current.detail(),
                         updatedObservedDetail,
                         current.observedNativeGroupCount(),
-                        Optional.of(effective),
-                        SWING_UNDO_GENERATION.get()));
-        METADATA_EPOCH.incrementAndGet();
+                        updatedObservedSwing,
+                        SWING_UNDO_GENERATION.get(),
+                        capabilities));
+        if (!semanticallyUnchanged) {
+            METADATA_EPOCH.incrementAndGet();
+        }
     }
 
     private static final int MAX_GROUP_MERGE_DEPTH = 4;
@@ -296,7 +327,8 @@ public final class EditorHistoryMetadataRegistry {
         if (prevGroupOpt.isEmpty() || candGroupOpt.isEmpty()) {
             return candidateDetail;
         }
-        return mergeGroupedDetail(previousDetail, candidateDetail, prevGroupOpt.orElseThrow(), candGroupOpt.orElseThrow(), depth);
+        return mergeGroupedDetail(
+                previousDetail, candidateDetail, prevGroupOpt.orElseThrow(), candGroupOpt.orElseThrow(), depth);
     }
 
     private static HistoryEntryDetail mergeLeafDetail(
@@ -338,8 +370,8 @@ public final class EditorHistoryMetadataRegistry {
                 && !candidateDetail.targets().isEmpty()
                 && candidateDetail.changes().size() == 1;
         if (prevHoisted && candHoisted) {
-            final HistoryEntryDetail mergedChild =
-                    mergeDetail(prevGroup.children().get(0), candGroup.children().get(0), depth + 1);
+            final HistoryEntryDetail mergedChild = mergeDetail(
+                    prevGroup.children().get(0), candGroup.children().get(0), depth + 1);
             final Optional<HistoryChange> mergedChange =
                     tryMergeComplementarySetChange(previousDetail, candidateDetail);
             final boolean nestedTruncated =
@@ -358,7 +390,8 @@ public final class EditorHistoryMetadataRegistry {
                         Optional.of(mergedGroup),
                         Optional.empty());
             }
-            if (mergedChange.isPresent() || !mergedChild.equals(candGroup.children().get(0))) {
+            if (mergedChange.isPresent()
+                    || !mergedChild.equals(candGroup.children().get(0))) {
                 final Optional<String> degradationCode = candidateDetail
                         .degradationCode()
                         .or(previousDetail::degradationCode)
@@ -384,8 +417,8 @@ public final class EditorHistoryMetadataRegistry {
         boolean allChildrenFull = true;
         boolean anyNestedTruncated = false;
         for (int index = 0; index < childCount; index++) {
-            final HistoryEntryDetail mergedChild =
-                    mergeDetail(prevGroup.children().get(index), candGroup.children().get(index), depth + 1);
+            final HistoryEntryDetail mergedChild = mergeDetail(
+                    prevGroup.children().get(index), candGroup.children().get(index), depth + 1);
             mergedChildren.add(mergedChild);
             if (mergedChild.detailLevel() != HistoryAction.DetailLevel.FULL) {
                 allChildrenFull = false;
@@ -520,8 +553,7 @@ public final class EditorHistoryMetadataRegistry {
         return false;
     }
 
-    private static boolean containsSingleSidedSetOrPendingPostState(
-            final HistoryEntryDetail detail, final int depth) {
+    private static boolean containsSingleSidedSetOrPendingPostState(final HistoryEntryDetail detail, final int depth) {
         if (detail == null || depth > MAX_GROUP_MERGE_DEPTH) {
             return false;
         }
@@ -597,7 +629,9 @@ public final class EditorHistoryMetadataRegistry {
                         current.detail(),
                         current.observedDetail(),
                         current.observedNativeGroupCount(),
-                        current.observedSwing()));
+                        current.observedSwing(),
+                        current.observedSwingUndoGeneration(),
+                        current.observedSwingCapabilities()));
         METADATA_EPOCH.incrementAndGet();
     }
 
@@ -632,7 +666,9 @@ public final class EditorHistoryMetadataRegistry {
                         Optional.of(trustedDetail),
                         current.observedDetail(),
                         current.observedNativeGroupCount(),
-                        current.observedSwing()));
+                        current.observedSwing(),
+                        current.observedSwingUndoGeneration(),
+                        current.observedSwingCapabilities()));
         METADATA_EPOCH.incrementAndGet();
     }
 
@@ -765,6 +801,18 @@ public final class EditorHistoryMetadataRegistry {
         return metadata(swingEdit).observedSwing();
     }
 
+    /**
+     * Returns the {@link UndoableEdit} capability watermark recorded when {@code swingEdit} was
+     * last cached, without creating a metadata entry if none exists.
+     */
+    static synchronized SwingUndoCapabilities observedSwingCapabilities(final Object swingEdit) {
+        if (swingEdit == null) {
+            return SwingUndoCapabilities.UNKNOWN;
+        }
+        final EntryMetadata existing = ENTRIES.get(new IdentityReference(swingEdit, null));
+        return existing != null ? existing.observedSwingCapabilities() : SwingUndoCapabilities.UNKNOWN;
+    }
+
     private static Optional<Object> appended(final List<?> before, final List<?> after) {
         final List<?> oldEntries = List.copyOf(Objects.requireNonNull(before, "before"));
         final List<?> newEntries = List.copyOf(Objects.requireNonNull(after, "after"));
@@ -808,6 +856,36 @@ public final class EditorHistoryMetadataRegistry {
         return normalized;
     }
 
+    enum SwingUndoCapabilities {
+        UNKNOWN,
+        NONE,
+        CAN_UNDO,
+        CAN_REDO,
+        CAN_UNDO_AND_REDO;
+
+        static SwingUndoCapabilities capture(final Object edit) {
+            if (!(edit instanceof UndoableEdit undoable)) {
+                return UNKNOWN;
+            }
+            try {
+                final boolean canUndo = undoable.canUndo();
+                final boolean canRedo = undoable.canRedo();
+                if (canUndo && canRedo) {
+                    return CAN_UNDO_AND_REDO;
+                }
+                if (canUndo) {
+                    return CAN_UNDO;
+                }
+                if (canRedo) {
+                    return CAN_REDO;
+                }
+                return NONE;
+            } catch (RuntimeException unavailable) {
+                return UNKNOWN;
+            }
+        }
+    }
+
     record EntryMetadata(
             HistoryEntryId entryId,
             Optional<String> transactionId,
@@ -816,7 +894,8 @@ public final class EditorHistoryMetadataRegistry {
             Optional<HistoryEntryDetail> observedDetail,
             OptionalInt observedNativeGroupCount,
             Optional<SwingUndoDecoderRegistry.SwingDecodeResult> observedSwing,
-            long observedSwingUndoGeneration) {
+            long observedSwingUndoGeneration,
+            SwingUndoCapabilities observedSwingCapabilities) {
         EntryMetadata {
             Objects.requireNonNull(entryId, "entryId");
             transactionId = Objects.requireNonNull(transactionId, "transactionId");
@@ -825,6 +904,7 @@ public final class EditorHistoryMetadataRegistry {
             observedDetail = Objects.requireNonNull(observedDetail, "observedDetail");
             observedNativeGroupCount = Objects.requireNonNull(observedNativeGroupCount, "observedNativeGroupCount");
             observedSwing = Objects.requireNonNull(observedSwing, "observedSwing");
+            observedSwingCapabilities = Objects.requireNonNull(observedSwingCapabilities, "observedSwingCapabilities");
         }
 
         EntryMetadata(
@@ -835,7 +915,16 @@ public final class EditorHistoryMetadataRegistry {
                 final Optional<HistoryEntryDetail> observedDetail,
                 final OptionalInt observedNativeGroupCount,
                 final Optional<SwingUndoDecoderRegistry.SwingDecodeResult> observedSwing) {
-            this(entryId, transactionId, action, detail, observedDetail, observedNativeGroupCount, observedSwing, 0L);
+            this(
+                    entryId,
+                    transactionId,
+                    action,
+                    detail,
+                    observedDetail,
+                    observedNativeGroupCount,
+                    observedSwing,
+                    0L,
+                    SwingUndoCapabilities.UNKNOWN);
         }
     }
 

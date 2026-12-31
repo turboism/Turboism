@@ -4,8 +4,6 @@ import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegist
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.sdk.cubism.history.HistoryAction;
-import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
@@ -19,12 +17,10 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicLong;
-import javax.swing.undo.UndoableEdit;
 
 /** Stateless Swing, merge, detail-freshness, and EDT helpers for {@link EditorHistorySnapshotProvider}. */
 final class EditorHistorySnapshotSupport {
     private static final int INSIGNIFICANT_PRUNE_MIN_POSITION = 2;
-    private static final int MAX_GROUP_DEPTH = 4;
     private static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
 
     private EditorHistorySnapshotSupport() {}
@@ -115,6 +111,24 @@ final class EditorHistorySnapshotSupport {
             final SwingUndoDecoderRegistry.SwingDecodeResult cached,
             final boolean settled,
             final boolean undoObservedSinceCache) {
+        return swingObservedUsable(
+                swingResolver,
+                edit,
+                cached,
+                settled,
+                undoObservedSinceCache,
+                EditorHistoryMetadataRegistry.observedSwingCapabilities(edit),
+                EditorHistoryMetadataRegistry.SwingUndoCapabilities.capture(edit));
+    }
+
+    static boolean swingObservedUsable(
+            final VerifiedMemberResolver swingResolver,
+            final Object edit,
+            final SwingUndoDecoderRegistry.SwingDecodeResult cached,
+            final boolean settled,
+            final boolean undoObservedSinceCache,
+            final EditorHistoryMetadataRegistry.SwingUndoCapabilities cachedCapabilities,
+            final EditorHistoryMetadataRegistry.SwingUndoCapabilities currentCapabilities) {
         if (cached.detail()
                 .degradationCode()
                 .filter("history.swing.decoder-failed"::equals)
@@ -125,14 +139,10 @@ final class EditorHistorySnapshotSupport {
             if (undoObservedSinceCache) {
                 return false;
             }
-            if (edit instanceof UndoableEdit undoable) {
-                try {
-                    if (isPendingBeforeOnly(cached) ? undoable.canUndo() : undoable.canRedo()) {
-                        return false;
-                    }
-                } catch (RuntimeException unavailable) {
-                    // Fail closed: keep cached state when host canUndo()/canRedo() throws.
-                }
+            if (cachedCapabilities != EditorHistoryMetadataRegistry.SwingUndoCapabilities.UNKNOWN
+                    && currentCapabilities != EditorHistoryMetadataRegistry.SwingUndoCapabilities.UNKNOWN
+                    && currentCapabilities != cachedCapabilities) {
+                return false;
             }
         }
         final Optional<HistoryGroup> group = cached.detail().group();
@@ -202,73 +212,6 @@ final class EditorHistorySnapshotSupport {
         } catch (RuntimeException unavailable) {
             return true;
         }
-    }
-
-    private static boolean isPendingBeforeOnly(final SwingUndoDecoderRegistry.SwingDecodeResult cached) {
-        return isPendingBeforeOnly(cached.detail(), 0);
-    }
-
-    private static boolean isPendingBeforeOnly(final HistoryEntryDetail detail, final int depth) {
-        if (detail == null || depth > MAX_GROUP_DEPTH) {
-            return false;
-        }
-        final List<HistoryChange> changes = detail.changes();
-        if (changes.size() == 1) {
-            final HistoryChange change = changes.get(0);
-            if (change.operation() == HistoryChange.Operation.SET) {
-                if (change.before().isEmpty() && change.after().isPresent()) {
-                    return true;
-                }
-                if (change.before().isPresent() && change.after().isEmpty()) {
-                    return false;
-                }
-            }
-        }
-        final Optional<HistoryGroup> group = detail.group();
-        if (group.isEmpty()) {
-            return false;
-        }
-        boolean anyPendingBefore = false;
-        for (final HistoryEntryDetail child : group.orElseThrow().children()) {
-            if (child.detailLevel() == HistoryAction.DetailLevel.FULL) {
-                continue;
-            }
-            if (containsPendingAfterOnly(child, depth + 1)) {
-                return false;
-            }
-            if (isPendingBeforeOnly(child, depth + 1)) {
-                anyPendingBefore = true;
-            }
-        }
-        return anyPendingBefore;
-    }
-
-    private static boolean containsPendingAfterOnly(final HistoryEntryDetail detail, final int depth) {
-        if (detail == null || depth > MAX_GROUP_DEPTH) {
-            return false;
-        }
-        final List<HistoryChange> changes = detail.changes();
-        if (changes.size() == 1) {
-            final HistoryChange change = changes.get(0);
-            if (change.operation() == HistoryChange.Operation.SET
-                    && change.before().isPresent()
-                    && change.after().isEmpty()) {
-                return true;
-            }
-        }
-        final Optional<HistoryGroup> group = detail.group();
-        if (group.isEmpty()) {
-            return false;
-        }
-        for (final HistoryEntryDetail child : group.orElseThrow().children()) {
-            if (child.detailLevel() == HistoryAction.DetailLevel.FULL) {
-                continue;
-            }
-            if (containsPendingAfterOnly(child, depth + 1)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     static boolean readSwingGroupActive(final Object swingUndoManager, final VerifiedMemberResolver swingResolver) {
@@ -481,8 +424,17 @@ final class EditorHistorySnapshotSupport {
         final Optional<SwingUndoDecoderRegistry.SwingDecodeResult> cached = metadata.observedSwing();
         final boolean undoObservedSinceCache =
                 metadata.observedSwingUndoGeneration() != EditorHistoryMetadataRegistry.swingUndoGeneration();
+        final EditorHistoryMetadataRegistry.SwingUndoCapabilities currentCapabilities =
+                EditorHistoryMetadataRegistry.SwingUndoCapabilities.capture(edit);
         if (cached.isPresent()
-                && swingObservedUsable(swingResolver, edit, cached.orElseThrow(), settled, undoObservedSinceCache)) {
+                && swingObservedUsable(
+                        swingResolver,
+                        edit,
+                        cached.orElseThrow(),
+                        settled,
+                        undoObservedSinceCache,
+                        metadata.observedSwingCapabilities(),
+                        currentCapabilities)) {
             return cached.orElseThrow();
         }
         swingDecodeCount.incrementAndGet();
@@ -492,7 +444,7 @@ final class EditorHistorySnapshotSupport {
                 .degradationCode()
                 .filter("history.swing.decoder-failed"::equals)
                 .isEmpty()) {
-            EditorHistoryMetadataRegistry.cacheSwingDecode(edit, decoded);
+            EditorHistoryMetadataRegistry.cacheSwingDecode(edit, decoded, currentCapabilities);
             return EditorHistoryMetadataRegistry.observedSwing(edit).orElse(decoded);
         }
         return decoded;
