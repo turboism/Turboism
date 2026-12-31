@@ -516,8 +516,9 @@ public final class HistoryPanelService {
         }
         final List<HistoryTarget> targets = collectUniqueTargets(semantic);
         final boolean controlPoints = isKnownWarpControlEdit(semantic.origin())
-                || firstGroupedChange(semantic, 0)
-                        .filter(change -> isControlPointChange(change, targets))
+                || collectGroupedChanges(semantic)
+                        .filter(changes ->
+                                changes.stream().allMatch(change -> isControlPointChange(change.change(), targets)))
                         .isPresent();
         final String subject = controlPoints ? deformerNames(targets) : targetNames(targets);
         final String headline = (controlPoints
@@ -662,38 +663,73 @@ public final class HistoryPanelService {
             return Optional.empty();
         }
         final List<HistoryTarget> targets = collectUniqueTargets(detail);
-        if (targets.size() < 2) {
+        if (targets.size() < 2
+                || targets.stream()
+                        .anyMatch(target -> iconFor(target.type()).isEmpty()
+                                && VOCABULARY.target(target.type()).isEmpty())) {
             return Optional.empty();
         }
-        final HistoryTarget primary = targets.get(0);
-        final Optional<IconSpec> icon = iconFor(primary.type());
-        final Optional<HistoryChange> primaryChange = firstGroupedChange(detail, 0);
-        if (primaryChange.isEmpty()
-                || (icon.isEmpty() && VOCABULARY.target(primary.type()).isEmpty())) {
+        final Optional<List<GroupedChange>> collected = collectGroupedChanges(detail);
+        if (collected.isEmpty()) {
             return Optional.empty();
         }
-        final HistoryChange change = primaryChange.orElseThrow();
-        if (isControlPointChange(change, targets)) {
+        final List<GroupedChange> changes = collected.orElseThrow();
+        final Optional<IconSpec> icon = commonIcon(detail.origin(), targets);
+        if (changes.stream().allMatch(gc -> isControlPointChange(gc.change(), targets))) {
             return subjectActionLabel(
                     icon, deformerNames(targets), localization.text(CONTROL_POINT_EDIT_KEY) + unavailable);
+        }
+        final boolean anyRelation =
+                changes.stream().anyMatch(gc -> gc.change().relation().isPresent());
+        if (anyRelation) {
+            if (!changes.stream().allMatch(gc -> gc.change().relation().isPresent())) {
+                return Optional.empty();
+            }
+            return groupedRelationInlineLabel(changes, unavailable);
         }
         final String displayNames = targetNames(targets);
         final String subject = displayNames.isEmpty() ? targetNamesOrIds(targets) : displayNames;
         if (subject.isEmpty()) {
             return Optional.empty();
         }
-        final boolean vertexMove = isVertexMoveChange(change, targets);
-        final Optional<String> action =
-                vertexMove ? Optional.of(localization.text("history.entry.action.vertex-move")) : richAction(change);
-        if (action.isEmpty()) {
+        if (changes.stream().allMatch(gc -> isVertexMoveChange(gc.change(), targets))) {
+            return subjectActionLabel(
+                    icon, subject, localization.text("history.entry.action.vertex-move") + unavailable);
+        }
+        if (changes.stream()
+                .allMatch(gc -> isSetProperty(gc.change(), PROPERTY_VERTEX_SELECTION)
+                        || isSetProperty(gc.change(), PROPERTY_OBJECT_SELECTION))) {
+            final String selectionKey =
+                    changes.stream().anyMatch(gc -> isSetProperty(gc.change(), PROPERTY_VERTEX_SELECTION))
+                            ? "history.entry.action.vertex-selection"
+                            : "history.entry.action.selection";
+            return subjectActionLabel(icon, subject, localization.text(selectionKey) + unavailable);
+        }
+        final HistoryChange first = changes.get(0).change();
+        final boolean sameOperationAndProperty = changes.stream()
+                .allMatch(gc -> gc.change().operation() == first.operation()
+                        && gc.change().property().equals(first.property()));
+        if (!sameOperationAndProperty) {
             return Optional.empty();
         }
-        final Optional<UiInlineLabel> full = subjectActionLabel(icon, subject, action.orElseThrow() + unavailable);
-        if (full.isPresent()) {
-            return full;
+        final boolean sameValuesAndContext = changes.stream()
+                .allMatch(gc -> gc.change().before().equals(first.before())
+                        && gc.change().after().equals(first.after())
+                        && gc.change().context().equals(first.context()));
+        if (sameValuesAndContext) {
+            final Optional<String> action = richAction(first);
+            if (action.isEmpty()) {
+                return Optional.empty();
+            }
+            final Optional<UiInlineLabel> full = subjectActionLabel(icon, subject, action.orElseThrow() + unavailable);
+            if (full.isPresent()) {
+                return full;
+            }
         }
-        return conciseRichAction(change).flatMap(concise -> subjectActionLabel(icon, subject, concise + unavailable));
+        return conciseRichAction(first).flatMap(concise -> subjectActionLabel(icon, subject, concise + unavailable));
     }
+
+    private record GroupedChange(HistoryEntryDetail owner, HistoryChange change) {}
 
     private static List<HistoryTarget> collectUniqueTargets(final HistoryEntryDetail detail) {
         final List<HistoryTarget> result = new ArrayList<>();
@@ -718,23 +754,70 @@ public final class HistoryPanelService {
         });
     }
 
-    private static Optional<HistoryChange> firstGroupedChange(final HistoryEntryDetail detail, final int depth) {
+    private static Optional<List<GroupedChange>> collectGroupedChanges(final HistoryEntryDetail detail) {
+        final List<GroupedChange> accumulator = new ArrayList<>();
+        if (!collectGroupedChangesInto(detail, accumulator, 0) || accumulator.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(accumulator);
+    }
+
+    private static boolean collectGroupedChangesInto(
+            final HistoryEntryDetail detail, final List<GroupedChange> accumulator, final int depth) {
         if (depth > MAX_GROUP_TRAVERSAL_DEPTH) {
-            return Optional.empty();
+            return false;
         }
-        if (!detail.changes().isEmpty()) {
-            return Optional.of(detail.changes().get(0));
+        if (detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY) {
+            return true;
         }
-        if (detail.group().isEmpty()) {
-            return Optional.empty();
-        }
-        for (final HistoryEntryDetail child : detail.group().orElseThrow().children()) {
-            final Optional<HistoryChange> found = firstGroupedChange(child, depth + 1);
-            if (found.isPresent()) {
-                return found;
+        final Optional<HistoryGroup> group = detail.group();
+        if (group.isPresent()) {
+            final HistoryGroup historyGroup = group.orElseThrow();
+            if (historyGroup.truncated()) {
+                return false;
             }
+            if (!historyGroup.children().isEmpty() && depth == MAX_GROUP_TRAVERSAL_DEPTH) {
+                return false;
+            }
+            final int beforeSize = accumulator.size();
+            for (final HistoryEntryDetail child : historyGroup.children()) {
+                if (!collectGroupedChangesInto(child, accumulator, depth + 1)) {
+                    return false;
+                }
+            }
+            if (accumulator.size() == beforeSize) {
+                for (final HistoryChange change : detail.changes()) {
+                    accumulator.add(new GroupedChange(detail, change));
+                }
+            }
+            return true;
         }
-        return Optional.empty();
+        for (final HistoryChange change : detail.changes()) {
+            accumulator.add(new GroupedChange(detail, change));
+        }
+        return true;
+    }
+
+    private Optional<UiInlineLabel> groupedRelationInlineLabel(
+            final List<GroupedChange> changes, final String unavailable) {
+        final List<HistoryRelationLabelFormatter.RelationEntry> entries = new ArrayList<>(changes.size());
+        for (final GroupedChange groupedChange : changes) {
+            final HistoryChange change = groupedChange.change();
+            final Optional<Integer> targetIndex = change.targetIndex();
+            final List<HistoryTarget> ownerTargets = groupedChange.owner().targets();
+            if (targetIndex.isEmpty() || targetIndex.orElseThrow() >= ownerTargets.size()) {
+                return Optional.empty();
+            }
+            final Optional<HistoryRelationChange> relation = change.relation();
+            if (relation.isEmpty()) {
+                return Optional.empty();
+            }
+            entries.add(new HistoryRelationLabelFormatter.RelationEntry(
+                    relation.orElseThrow(), ownerTargets.get(targetIndex.orElseThrow())));
+        }
+        return relationLabelFormatter
+                .formatGroup(entries)
+                .flatMap(label -> appendUnavailableSuffix(label, unavailable));
     }
 
     private Optional<UiInlineLabel> richRelationInlineLabel(
@@ -748,16 +831,22 @@ public final class HistoryPanelService {
         if (relation.isEmpty()) {
             return Optional.empty();
         }
-        final Optional<UiInlineLabel> relationLabel = relationLabelFormatter.format(
-                relation.orElseThrow(), detail.targets().get(targetIndex.orElseThrow()));
-        if (relationLabel.isEmpty()) {
+        return relationLabelFormatter
+                .format(relation.orElseThrow(), detail.targets().get(targetIndex.orElseThrow()))
+                .flatMap(label -> appendUnavailableSuffix(label, unavailable));
+    }
+
+    private static Optional<UiInlineLabel> appendUnavailableSuffix(
+            final UiInlineLabel label, final String unavailable) {
+        if (unavailable.isEmpty()) {
+            return Optional.of(label);
+        }
+        if (label.fallbackText().length() > UiInlineLabel.MAX_TOTAL_TEXT_LENGTH - unavailable.length()) {
             return Optional.empty();
         }
-
-        final List<UiInlineLabel.Run> runs = new ArrayList<>();
-        runs.addAll(relationLabel.orElseThrow().runs());
+        final List<UiInlineLabel.Run> runs = new ArrayList<>(label.runs());
         appendBoundedTextRuns(runs, unavailable);
-        return Optional.of(UiInlineLabel.of(runs));
+        return runs.size() <= UiInlineLabel.MAX_RUNS ? Optional.of(UiInlineLabel.of(runs)) : Optional.empty();
     }
 
     static void appendBoundedTextRuns(final List<UiInlineLabel.Run> runs, final String text) {
@@ -830,6 +919,11 @@ public final class HistoryPanelService {
                     "history.entry.action.set-after",
                     property,
                     localizeValue(change.after().orElseThrow()));
+        } else if (change.before().isPresent()) {
+            base = localization.format(
+                    "history.entry.action.set-before",
+                    property,
+                    localizeValue(change.before().orElseThrow()));
         } else {
             base = localization.format("history.entry.action.set", property);
         }
