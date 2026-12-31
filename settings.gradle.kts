@@ -59,6 +59,7 @@ include(
     "plugins:paste-in-place",
     "plugins:modeling-guide",
     "plugins:rotation-chain-ik-fk",
+    "plugins:skinning-weight-tools",
     "plugins:virtual-bone-deformer",
     "plugins:shared:declarative-mesh",
     "plugins:shared:digest-utils",
