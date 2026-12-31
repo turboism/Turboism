@@ -20,6 +20,7 @@ CHANGELOG_HEADING = re.compile(
 
 
 def framework_version(repo_root: Path) -> str:
+    """Handle framework version for repo_root."""
     path = repo_root / "gradle/common-java.gradle.kts"
     try:
         text = path.read_text(encoding="utf-8")
@@ -34,6 +35,7 @@ def framework_version(repo_root: Path) -> str:
 
 
 def changelog_entry(repo_root: Path, version: str) -> dict[str, str]:
+    """Handle changelog entry for repo_root, version."""
     if not STRICT_VERSION.fullmatch(version):
         raise ReleaseError(f"invalid release version: {version}")
     path = repo_root / "docs" / "en" / "CHANGELOG.md"
@@ -60,6 +62,7 @@ def changelog_entry(repo_root: Path, version: str) -> dict[str, str]:
 
 
 def git_source(repo_root: Path, *, require_tag: bool) -> dict[str, str | None]:
+    """Handle git source for repo_root."""
     revision = _run(["git", "rev-parse", "HEAD"], repo_root, "resolve HEAD").stdout.strip()
     if not SOURCE_SHA.fullmatch(revision):
         raise ReleaseError("git HEAD is not a 40-character lowercase commit SHA")
@@ -96,12 +99,14 @@ def git_source(repo_root: Path, *, require_tag: bool) -> dict[str, str | None]:
 
 
 def assert_version_binding(source: dict[str, str | None], version: str) -> None:
+    """Assert version binding."""
     tag = source.get("tag")
     if tag is not None and tag != f"v{version}":
         raise ReleaseError(f"release tag {tag} does not match framework version {version}")
 
 
 def compare_versions(left: str, right: str) -> int:
+    """Handle compare versions for left, right."""
     if not STRICT_VERSION.fullmatch(left) or not STRICT_VERSION.fullmatch(right):
         raise ReleaseError("version comparison requires strict MAJOR.MINOR.PATCH values")
     left_parts = tuple(int(part) for part in left.split("."))

@@ -37,7 +37,7 @@ import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, Any, cast
 
 _SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if (_SCRIPTS_DIR / "turboism_dev").is_dir() and str(_SCRIPTS_DIR) not in sys.path:
@@ -234,9 +234,9 @@ class ContainedProcess:
 
         if self.process.poll() is None:
             process_timed_out = True
-
         try:
-            process_returncode = self.process.wait(timeout=max(0.0, deadline - time.monotonic()))
+            rem = max(0.0, deadline - time.monotonic())
+            process_returncode: int | None = self.process.wait(timeout=rem)
         except subprocess.TimeoutExpired:
             process_timed_out = True
             process_returncode = self.process.poll()
@@ -248,9 +248,9 @@ class ContainedProcess:
         elif final_observation.get("kind") == "same" and final_observation.get("populated") == 0:
             cleanup_method = "cgroup.kill+populated=0" if kill_written else "populated=0"
         elif final_observation.get("kind") == "unknown":
-            error = final_observation.get("error")
-            if error and error not in errors:
-                errors.append(error)
+            obs_error = final_observation.get("error")
+            if obs_error and obs_error not in errors:
+                errors.append(obs_error)
 
         kernel_proof = {
             "originalCgroupBound": True,
@@ -382,6 +382,8 @@ class _WindowsJobBackend:
         self.wintypes = wintypes
 
         class BasicLimitInformation(ctypes.Structure):
+            """Basic limit information representation."""
+
             _fields_ = [
                 ("PerProcessUserTimeLimit", ctypes.c_int64),
                 ("PerJobUserTimeLimit", ctypes.c_int64),
@@ -395,6 +397,8 @@ class _WindowsJobBackend:
             ]
 
         class IoCounters(ctypes.Structure):
+            """Io counters representation."""
+
             _fields_ = [
                 ("ReadOperationCount", ctypes.c_uint64),
                 ("WriteOperationCount", ctypes.c_uint64),
@@ -405,6 +409,8 @@ class _WindowsJobBackend:
             ]
 
         class ExtendedLimitInformation(ctypes.Structure):
+            """Extended limit information representation."""
+
             _fields_ = [
                 ("BasicLimitInformation", BasicLimitInformation),
                 ("IoInfo", IoCounters),
@@ -415,6 +421,8 @@ class _WindowsJobBackend:
             ]
 
         class BasicAccountingInformation(ctypes.Structure):
+            """Basic accounting information representation."""
+
             _fields_ = [
                 ("TotalUserTime", ctypes.c_int64),
                 ("TotalKernelTime", ctypes.c_int64),
@@ -429,7 +437,7 @@ class _WindowsJobBackend:
         self.ExtendedLimitInformation = ExtendedLimitInformation
         self.BasicAccountingInformation = BasicAccountingInformation
 
-        kernel32 = ctypes.windll.kernel32
+        kernel32 = cast(Any, ctypes).windll.kernel32
         kernel32.CreateJobObjectW.restype = wintypes.HANDLE
         kernel32.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
         kernel32.SetInformationJobObject.restype = wintypes.BOOL
@@ -487,6 +495,7 @@ class _WindowsJobBackend:
             raise
 
     def assign(self, job: int, pid: int) -> None:
+        """Handle assign for job, pid."""
         ctypes = self.ctypes
         process = self.kernel32.OpenProcess(
             _PROCESS_SET_QUOTA | _PROCESS_TERMINATE | _PROCESS_QUERY_LIMITED_INFORMATION,
@@ -502,6 +511,7 @@ class _WindowsJobBackend:
             self.kernel32.CloseHandle(process)
 
     def active_processes(self, job: int) -> int:
+        """Handle active processes for job."""
         ctypes = self.ctypes
         info = self.BasicAccountingInformation()
         if not self.kernel32.QueryInformationJobObject(
@@ -515,10 +525,12 @@ class _WindowsJobBackend:
         return int(info.ActiveProcesses)
 
     def terminate(self, job: int, exit_code: int = 1) -> None:
+        """Handle terminate for job, exit_code."""
         if not self.kernel32.TerminateJobObject(job, exit_code):
-            raise self.ctypes.WinError()
+            raise cast(Any, self.ctypes).WinError()
 
     def close(self, job: int) -> None:
+        """Handle close for job."""
         self.kernel32.CloseHandle(job)
 
     def process_creation_ticks(self, pid: int) -> int | None:
@@ -578,7 +590,7 @@ class WindowsJobContainedProcess:
         self.process = process
         self.metadata = metadata
         self._containment_path = containment_path
-        self._job_handle = job_handle
+        self._job_handle: int | None = job_handle
         self._backend = backend
         self._finished = False
         self._closed = False
@@ -590,11 +602,12 @@ class WindowsJobContainedProcess:
         return dict(self.metadata["entryIdentity"])
 
     def finish(self, timeout_seconds: float = 30.0) -> dict[str, Any]:
+        """Handle finish for timeout_seconds."""
         if self._finish_result is not None:
             return dict(self._finish_result)
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
-        if self._closed:
+        if self._closed or self._job_handle is None:
             raise ContainmentError("containment handles are already closed")
 
         started_at = _utc_now()
@@ -618,7 +631,7 @@ class WindowsJobContainedProcess:
             errors.append(f"TerminateJobObject failed: {error}")
 
         try:
-            process_returncode = self.process.wait(timeout=5.0)
+            process_returncode: int | None = self.process.wait(timeout=5.0)
         except subprocess.TimeoutExpired:
             process_timed_out = True
             process_returncode = self.process.poll()
@@ -640,7 +653,6 @@ class WindowsJobContainedProcess:
             time.sleep(0.05)
         if isinstance(active, int) and active != 0:
             errors.append(f"job object still hosts {active} process(es)")
-
         empty = active == 0
         final_reading = (
             {"kind": "same", "populated": 0} if empty else {"kind": "unknown", "populated": None}
@@ -736,7 +748,6 @@ def _start_windows_job(
     containment_path = work_dir / "containment.json"
     if containment_path.exists():
         raise ContainmentStartError(f"containment record already exists: {containment_path}")
-
     backend = _windows_job_backend()
     token = secrets.token_hex(16)
     metadata: dict[str, Any] = {
@@ -764,7 +775,6 @@ def _start_windows_job(
         "createdAt": _utc_now(),
     }
     _atomic_write_json(containment_path, metadata)
-
     job_handle: int | None = None
     process: subprocess.Popen[bytes] | None = None
     try:
@@ -843,12 +853,10 @@ def start(
     output: IO[Any],
 ) -> ContainedProcess | WindowsJobContainedProcess:
     """Start ``command`` inside the strongest containment this host provides.
-
     On Linux the parent writes ``containment.json`` only after SO_PEERCRED and
     the child's actual cgroup have been checked.  The child waits for that ACK
     before ``execvpe``; the admission FD is passed through systemd-run and is
     checked in the child before the ACK is accepted.
-
     On native Windows the payload is placed in an anonymous kill-on-close Job
     Object before it can spawn, and the parent records ``backend:
     "windows-job"`` in the same ``containment.json`` schema.
@@ -859,7 +867,6 @@ def start(
     _validate_fd(admission_fd, "admission_fd")
     if not hasattr(output, "fileno"):
         raise TypeError("output must be a file object accepted by subprocess.Popen")
-
     if _windows_containment_supported():
         return _start_windows_job(
             command,
@@ -869,12 +876,10 @@ def start(
             identity=identity,
             output=output,
         )
-
     work_dir = _prepare_directory(Path(directory))
     containment_path = work_dir / "containment.json"
     if containment_path.exists():
         raise ContainmentStartError(f"containment record already exists: {containment_path}")
-
     systemd_run = shutil.which("systemd-run")
     if systemd_run is None:
         raise ContainmentUnsupported("systemd-run is unavailable; containment is unsupported")
@@ -883,7 +888,6 @@ def start(
             "unified cgroup v2 root is unavailable; containment is unsupported"
         )
     boot_id = _read_boot_id()
-
     token = secrets.token_hex(16)
     unit = f"{_SCOPE_PREFIX}{token}.scope"
     # The job directory is already unique/private. A UUID filename exceeds the
@@ -913,7 +917,6 @@ def start(
         "createdAt": _utc_now(),
     }
     _atomic_write_json(containment_path, metadata)
-
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
     connection: socket.socket | None = None
@@ -923,7 +926,6 @@ def start(
         listener.bind(str(socket_path))
         os.chmod(socket_path, 0o600)
         listener.listen(1)
-
         request = {
             "schemaVersion": SCHEMA_VERSION,
             "token": token,
@@ -974,7 +976,6 @@ def start(
             pass_fds=(admission_fd,),
             close_fds=True,
         )
-
         listener.settimeout(_HANDSHAKE_TIMEOUT_SECONDS)
         connection, _ = listener.accept()
         connection.settimeout(_HANDSHAKE_TIMEOUT_SECONDS)
@@ -989,7 +990,6 @@ def start(
                 metadata=metadata,
                 process=process,
             )
-
         cgroup_path = _read_process_cgroup(peer_pid)
         _validate_cgroup_path(cgroup_path, unit)
         cgroup_dir = _CGROUP_ROOT / cgroup_path.lstrip("/")

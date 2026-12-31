@@ -206,6 +206,7 @@ __all__ = [
 
 
 def main() -> int:
+    """CLI entry point for cubism_version_matrix.py."""
     if len(sys.argv) < 2 or sys.argv[1] not in {
         "matrix",
         "emit",

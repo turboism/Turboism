@@ -47,6 +47,7 @@ class SyncError(Exception):
 
 
 def load_json(path: Path) -> Any:
+    """Load json."""
     try:
         return read_json(path)
     except (OSError, Exception) as exc:
@@ -115,6 +116,7 @@ def _indented(document: str, indent: int) -> str:
 
 
 def expected_metadata(record_path: Path) -> dict[str, Any]:
+    """Handle expected metadata for record_path."""
     record = json.loads(record_path.read_bytes())
     selectors = record.get("selectors")
     capabilities = record.get("capabilityIds")
@@ -168,6 +170,7 @@ def inventory_ref_target(root: Path, pack_path: Path, metadata: dict[str, Any]) 
 
 
 def is_verification_record(root: Path, target: Path) -> bool:
+    """Return whether is verification record."""
     records_dir = (root / VERIFICATION_RECORDS).resolve()
     return target.is_relative_to(records_dir)
 
@@ -209,6 +212,7 @@ def metadata_violations(
 
 
 def iter_draft_packs(root: Path) -> list[Path]:
+    """Handle iter draft packs for root."""
     packs_dir = root / DRAFT_PACKS
     if not packs_dir.is_dir():
         raise SyncError("run materializeDraftContracts before checking DRAFT metadata")
@@ -216,6 +220,7 @@ def iter_draft_packs(root: Path) -> list[Path]:
 
 
 def run(root: Path, check: bool) -> int:
+    """Handle run for root, check."""
     violations: list[str] = []
     synced: list[str] = []
     skipped = 0
@@ -269,6 +274,7 @@ def run(root: Path, check: bool) -> int:
 
 
 def main() -> int:
+    """CLI entry point for sync_draft_pack_metadata.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", nargs="?", default=str(ROOT))
     parser.add_argument(

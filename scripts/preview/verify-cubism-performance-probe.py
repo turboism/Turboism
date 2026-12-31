@@ -186,10 +186,12 @@ class AdmissionError(Exception):
 
 
 def fail(reason):
+    """Handle fail for reason."""
     raise AdmissionError(reason)
 
 
 def load_json(path, label):
+    """Load json."""
     try:
         return _read_json(path)
     except (OSError, ValueError) as error:
@@ -197,16 +199,19 @@ def load_json(path, label):
 
 
 def require_schema_int_one(value, label):
+    """Require schema int one."""
     if not isinstance(value, int) or isinstance(value, bool) or value != 1:
         fail(f"{label} must be the integer 1, got {value!r}")
 
 
 def require_positive_int(value, label):
+    """Require positive int."""
     if not isinstance(value, int) or isinstance(value, bool) or value < 0:
         fail(f"{label} must be a non-negative integer, got {value!r}")
 
 
 def parse_properties(path):
+    """Parse properties."""
     result = {}
     with open(path, encoding="utf-8") as source:
         for line_number, raw in enumerate(source, start=1):
@@ -267,6 +272,7 @@ def validate_run_properties(path, run_id, variant, scenario):
 
 
 def validate_diagnostics(path):
+    """Validate diagnostics."""
     try:
         with open(path, encoding="utf-8") as source:
             text = source.read()
@@ -283,6 +289,7 @@ def validate_diagnostics(path):
 
 
 def validate_rollback_manifest(path, run_id, variant, scenario):
+    """Validate rollback manifest."""
     manifest = load_json(path, "rollback manifest")
     if manifest.get("format") != ROLLBACK_FORMAT:
         fail(f"rollback manifest format {manifest.get('format')!r} is not {ROLLBACK_FORMAT!r}")
@@ -343,6 +350,7 @@ def validate_rollback_manifest(path, run_id, variant, scenario):
 
 
 def validate_report(path, scenario, run_properties):
+    """Validate report."""
     report = load_json(path, "probe report")
     if report.get("format") != REPORT_FORMAT:
         fail(f"probe report format {report.get('format')!r} is not {REPORT_FORMAT!r}")
@@ -439,6 +447,7 @@ def validate_report(path, scenario, run_properties):
 
 
 def validate_startup_timeline(report):
+    """Validate startup timeline."""
     timeline = report.get("startupTimeline")
     if not isinstance(timeline, dict) or set(timeline.keys()) != set(STARTUP_TIMELINE_FIELDS):
         fail(f"probe report startupTimeline must have exactly fields {STARTUP_TIMELINE_FIELDS}")
@@ -464,6 +473,7 @@ def validate_startup_timeline(report):
 
 
 def validate_latency(metric, name):
+    """Validate latency."""
     latency = metric.get("latency")
     if not isinstance(latency, dict) or set(latency) != set(LATENCY_FIELDS):
         fail(f"metrics.{name}.latency must have exactly fields {LATENCY_FIELDS}")
@@ -484,6 +494,7 @@ def validate_latency(metric, name):
 
 
 def verify(arguments):
+    """Handle verify for arguments."""
     if arguments.variant not in ("on", "off"):
         fail("--variant must be on or off")
     if arguments.scenario not in ("camera", "edit", "images", "startup"):
@@ -518,86 +529,92 @@ def verify(arguments):
         fail("--report must be absent when --variant off")
 
 
+def _self_test_report(
+    scenario="camera",
+    failures=0,
+    dropped=0,
+    zero_p1=False,
+    metric_set=None,
+    duration_ms=35_000,
+    start_ms=1_700_000_000_000,
+):
+    metrics = {
+        name: {"calls": 100, "sampled": 100, "totalNanos": 0, "maxNanos": 0}
+        for name in METRIC_NAMES
+    }
+    if zero_p1:
+        for name in P1_METRICS:
+            metrics[name] = {"calls": 0, "sampled": 0, "totalNanos": 0, "maxNanos": 0}
+    if metric_set is not None:
+        metrics = metric_set
+    return {
+        "format": REPORT_FORMAT,
+        "schemaVersion": SCHEMA_VERSION,
+        "cubismVersion": CUBISM_VERSION,
+        "artifactSha256": ARTIFACT_SHA256,
+        "scenario": scenario,
+        "capture": {
+            "startEpochMs": start_ms,
+            "endEpochMs": start_ms + duration_ms,
+            "dropped": dropped,
+            "failures": failures,
+        },
+        "metrics": metrics,
+        "writtenAt": "2026-08-02T12:00:00Z",
+    }
+
+
+def _self_test_manifest():
+    return {
+        "format": ROLLBACK_FORMAT,
+        "schemaVersion": SCHEMA_VERSION,
+        "cubismVersion": CUBISM_VERSION,
+        "artifactSha256": ARTIFACT_SHA256,
+        "runId": "run-01",
+        "variant": "on",
+        "scenario": "camera",
+        "owners": OWNER_CLASSES,
+        "selectors": [
+            {
+                "owner": owner,
+                "method": method,
+                "descriptor": descriptor,
+                "metric": metric,
+                "matches": 1,
+            }
+            for owner, method, descriptor, metric in SELECTORS
+        ],
+    }
+
+
+def _self_test_run_properties_text(
+    variant="on",
+    scenario="camera",
+    run_id="run-01",
+    start_ms=1_699_999_000_000,
+    end_ms=1_700_000_040_000,
+    launch_ms=1_699_998_000_000,
+):
+    return (
+        "\n".join(
+            [
+                f"variant={variant}",
+                f"scenario={scenario}",
+                f"run_id={run_id}",
+                f"launch_epoch_ms={launch_ms}",
+                f"scenario_start_epoch_ms={start_ms}",
+                f"scenario_end_epoch_ms={end_ms}",
+            ]
+        )
+        + "\n"
+    )
+
+
 def self_test():
     """Minimal runnable self-check: a valid evidence set passes; each corruption fails."""
-
-    def report(
-        scenario="camera",
-        failures=0,
-        dropped=0,
-        zero_p1=False,
-        metric_set=None,
-        duration_ms=35_000,
-        start_ms=1_700_000_000_000,
-    ):
-        metrics = {
-            name: {"calls": 100, "sampled": 100, "totalNanos": 0, "maxNanos": 0}
-            for name in METRIC_NAMES
-        }
-        if zero_p1:
-            for name in P1_METRICS:
-                metrics[name] = {"calls": 0, "sampled": 0, "totalNanos": 0, "maxNanos": 0}
-        if metric_set is not None:
-            metrics = metric_set
-        return {
-            "format": REPORT_FORMAT,
-            "schemaVersion": SCHEMA_VERSION,
-            "cubismVersion": CUBISM_VERSION,
-            "artifactSha256": ARTIFACT_SHA256,
-            "scenario": scenario,
-            "capture": {
-                "startEpochMs": start_ms,
-                "endEpochMs": start_ms + duration_ms,
-                "dropped": dropped,
-                "failures": failures,
-            },
-            "metrics": metrics,
-            "writtenAt": "2026-08-02T12:00:00Z",
-        }
-
-    def manifest():
-        return {
-            "format": ROLLBACK_FORMAT,
-            "schemaVersion": SCHEMA_VERSION,
-            "cubismVersion": CUBISM_VERSION,
-            "artifactSha256": ARTIFACT_SHA256,
-            "runId": "run-01",
-            "variant": "on",
-            "scenario": "camera",
-            "owners": OWNER_CLASSES,
-            "selectors": [
-                {
-                    "owner": owner,
-                    "method": method,
-                    "descriptor": descriptor,
-                    "metric": metric,
-                    "matches": 1,
-                }
-                for owner, method, descriptor, metric in SELECTORS
-            ],
-        }
-
-    def run_properties_text(
-        variant="on",
-        scenario="camera",
-        run_id="run-01",
-        start_ms=1_699_999_000_000,
-        end_ms=1_700_000_040_000,
-        launch_ms=1_699_998_000_000,
-    ):
-        return (
-            "\n".join(
-                [
-                    f"variant={variant}",
-                    f"scenario={scenario}",
-                    f"run_id={run_id}",
-                    f"launch_epoch_ms={launch_ms}",
-                    f"scenario_start_epoch_ms={start_ms}",
-                    f"scenario_end_epoch_ms={end_ms}",
-                ]
-            )
-            + "\n"
-        )
+    report = _self_test_report
+    manifest = _self_test_manifest
+    run_properties_text = _self_test_run_properties_text
 
     import tempfile
 
@@ -616,6 +633,7 @@ def self_test():
             target.write(run_properties_text())
 
         def args(**overrides):
+            """Build an argparse.Namespace for self-test verification."""
             base = {
                 "variant": "on",
                 "scenario": "camera",
@@ -629,7 +647,6 @@ def self_test():
             return argparse.Namespace(**base)
 
         verify(args())
-
         off_manifest = manifest()
         off_manifest["variant"] = "off"
         off_args = args(
@@ -641,7 +658,6 @@ def self_test():
             rollback_manifest=_write(directory, "manifest-off.json", off_manifest),
         )
         verify(off_args)
-
         corrupt = []
         cases = [
             ("report failures=1", {"report": _write(directory, "r1", report(failures=1))}),
@@ -895,7 +911,6 @@ def self_test():
                 pass
         if corrupt:
             raise SystemExit(f"self-test FAILED: admission accepted: {corrupt}")
-
     print("verify-cubism-performance-probe.py self-test: PASS")
 
 
@@ -930,6 +945,7 @@ def _selector_matches_bool(manifest):
 
 
 def main():
+    """CLI entry point for verify-cubism-performance-probe.py."""
     if "--self-test" in sys.argv:
         self_test()
         return

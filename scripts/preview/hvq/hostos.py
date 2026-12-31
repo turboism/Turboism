@@ -18,17 +18,21 @@ from __future__ import annotations
 import os
 import shutil
 import signal as _signal
+from typing import Any
 
+_fcntl: Any
 try:  # POSIX advisory locks; absent on Windows.
     import fcntl as _fcntl
 except ImportError:  # pragma: no cover - platform dependent
     _fcntl = None
 
+_msvcrt: Any
 try:  # Windows byte-range locks; absent on POSIX.
     import msvcrt as _msvcrt
 except ImportError:  # pragma: no cover - platform dependent
     _msvcrt = None
 
+_pwd: Any
 try:  # POSIX account database; absent on Windows.
     import pwd as _pwd
 except ImportError:  # pragma: no cover - platform dependent
@@ -63,7 +67,7 @@ class HostOs:
         return int(getuid()) if getuid is not None else 0
 
     @classmethod
-    def home_directory(cls) -> os.PathLike[str] | None:
+    def home_directory(cls) -> str | None:
         """Account home from the POSIX account database, or ``None`` when it is unavailable."""
         if _pwd is None:
             return None

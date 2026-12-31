@@ -17,6 +17,7 @@ from .constants import REF_DIR, VERIFICATION_DIR
 
 
 def manifest_hashes(ref_dir: Path | None = None) -> dict[str, str]:
+    """Handle manifest hashes for ref_dir."""
     if ref_dir is None:
         ref_dir = REF_DIR
     expected = {}
@@ -32,6 +33,7 @@ def artifact_facts(
     jar_name: str = "Live2D_Cubism.jar",
     ref_dir: Path | None = None,
 ) -> dict:
+    """Handle artifact facts for version, jar_name, ref_dir."""
     if ref_dir is None:
         ref_dir = REF_DIR
     path = ref_dir / version / jar_name
@@ -63,6 +65,7 @@ def load_source_records(
 
 
 def family_of(record_name: str) -> str:
+    """Handle family of for record_name."""
     match = re.match(r"cubism-\d+\.\d+\.\d+-(.+)\.json", record_name)
     if match is None:
         raise ValueError(f"unexpected verification record filename: {record_name}")
@@ -70,4 +73,5 @@ def family_of(record_name: str) -> str:
 
 
 def source_version_of(source: dict) -> str:
+    """Handle source version of for source."""
     return source["cubismVersion"]

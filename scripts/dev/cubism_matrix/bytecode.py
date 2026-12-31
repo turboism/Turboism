@@ -81,6 +81,7 @@ def parse_class(data: bytes):
         i += 1
 
     def cname(idx):
+        """Handle cname for idx."""
         if idx <= 0 or idx >= cp_count:
             return None
         ni = cls[idx]
@@ -97,6 +98,7 @@ def parse_class(data: bytes):
         interfaces.append(cname(ci))
 
     def members():
+        """Handle members."""
         nonlocal pos
         (count,) = struct.unpack_from(">H", data, pos)
         pos += 2
@@ -298,12 +300,14 @@ def parse_class_contracts(data: bytes) -> dict:
         i += 1
 
     def cname(idx: int) -> str | None:
+        """Handle cname for idx."""
         if idx <= 0 or idx >= cp_count:
             return None
         ni = cls[idx]
         return utf8[ni] if ni else None
 
     def ref_info(idx: int) -> tuple[str | None, str | None, str | None]:
+        """Handle ref info for idx."""
         ref = refs[idx] if 0 < idx < cp_count else None
         if ref is None:
             return None, None, None
@@ -473,6 +477,7 @@ class JarIndex:
         self._contract_cache: dict[str, dict | None] = {}
 
     def metadata(self, owner: str):
+        """Handle metadata for owner."""
         if owner in self._cache:
             return self._cache[owner]
         entry = owner + ".class"
@@ -489,6 +494,7 @@ class JarIndex:
         return meta
 
     def contract_metadata(self, owner: str) -> dict | None:
+        """Handle contract metadata for owner."""
         if owner in self._contract_cache:
             return self._contract_cache[owner]
         entry = owner + ".class"
@@ -504,6 +510,7 @@ class JarIndex:
 
 
 def verify_selector(jar: JarIndex, sel: dict) -> str:
+    """Verify selector."""
     owner = sel["ownerInternalName"]
     kind = sel["kind"]
     meta = jar.metadata(owner)
@@ -541,4 +548,5 @@ def verify_selector(jar: JarIndex, sel: dict) -> str:
 
 
 def verified_aliases(jar: JarIndex, record: dict) -> set[str]:
+    """Handle verified aliases for jar, record."""
     return {s["alias"] for s in record["selectors"] if verify_selector(jar, s) == "VERIFIED_STATIC"}

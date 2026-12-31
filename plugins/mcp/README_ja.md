@@ -669,6 +669,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 
 ### 0.68.55
 
+- `turboism.export.moc.plan` / `execute` において、ネイティブ `NIZIMA` デュアル解像度 3 バンドル書き出し（`export.zip`・`preview.zip`・`original.zip`）に対応。`settings.nizimaModelName`・`settings.nizimaPreviewTextureScale`、保存済み `.cmo3` の検証、統合ピクセル予算チェック、`MOC_NIZIMA_PACKAGE` マニフェスト出力を追加（`SDK` モードは変更なし）。
 - `turboism.ow.model_settings` に `extend_texture_edge_color` アクション（Cubism 5.0.03–5.3.05、デフォルト 8 px）を追加し、アトミックな PNG 書き戻しと同期 GPU テクスチャ再読み込みに対応。また `update_texture_settings` での相対パス保存と同期 GPU テクスチャ再読み込みを修正。
 
 ### 0.68.54

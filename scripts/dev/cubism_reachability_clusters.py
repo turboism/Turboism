@@ -102,33 +102,41 @@ LDC_OPS = {0x12: 1, 0x13: 2, 0x14: 2}
 
 
 class BadClass(Exception):
+    """Bad class representation."""
+
     pass
 
 
 def u2(b, i):
+    """Handle u2 for b, i."""
     return struct.unpack_from(">H", b, i)[0]
 
 
 def u4(b, i):
+    """Handle u4 for b, i."""
     return struct.unpack_from(">I", b, i)[0]
 
 
 def cp_utf(cp, idx):
+    """Handle cp utf for cp, idx."""
     e = cp[idx] if 0 < idx < len(cp) else None
     return e[1].decode("utf-8", "replace") if e and e[0] == "utf8" else None
 
 
 def cp_cname(cp, idx):
+    """Handle cp cname for cp, idx."""
     e = cp[idx] if 0 < idx < len(cp) else None
     return cp_utf(cp, e[1]) if e and e[0] == "class" else None
 
 
 def cp_nat(cp, idx):
+    """Handle cp nat for cp, idx."""
     e = cp[idx] if 0 < idx < len(cp) else None
     return (cp_utf(cp, e[1]), cp_utf(cp, e[2])) if e and e[0] == "nat" else (None, None)
 
 
 def cp_member(cp, idx):
+    """Handle cp member for cp, idx."""
     e = cp[idx] if 0 < idx < len(cp) else None
     if e and e[0] == "member":
         n, d = cp_nat(cp, e[2])
@@ -137,6 +145,7 @@ def cp_member(cp, idx):
 
 
 def cp_mh_target(cp, idx):
+    """Handle cp mh target for cp, idx."""
     e = cp[idx] if 0 < idx < len(cp) else None
     return cp_member(cp, e[1]) if e and e[0] == "mh" else None
 
@@ -383,6 +392,7 @@ def family_roots():
 
 
 def hierarchy_members(graph, owner, name, desc):
+    """Handle hierarchy members for graph, owner, name."""
     cache = graph.setdefault("_hm", {})
     key = (owner, name, desc)
     hit = cache.get(key)
@@ -413,6 +423,7 @@ def hierarchy_members(graph, owner, name, desc):
 
 
 def closure(graph, roots):
+    """Handle closure for graph, roots."""
     classes = graph["classes"]
     m_done: set[tuple] = set()
     m_q: deque = deque()
@@ -420,6 +431,7 @@ def closure(graph, roots):
     c_seen: set[str] = set()
 
     def touch_class(c):
+        """Handle touch class for c."""
         if c in c_seen:
             return
         c_seen.add(c)
@@ -474,6 +486,7 @@ def closure(graph, roots):
 
 
 def fingerprint(graph, m_done, f_seen, c_seen):
+    """Handle fingerprint for graph, m_done, f_seen."""
     classes = graph["classes"]
     h = hashlib.sha256()
     for o, n, d in sorted(m_done):
@@ -500,6 +513,7 @@ def fingerprint(graph, m_done, f_seen, c_seen):
 
 
 def cubism_ref_dir() -> Path:
+    """Handle cubism ref dir."""
     configured = __import__("os").environ.get("TURBOISM_CUBISM_REF")
     if configured:
         return Path(configured).expanduser().resolve()
@@ -513,6 +527,7 @@ def cubism_ref_dir() -> Path:
 
 
 def load_graphs(ref: Path, cache: Path):
+    """Load graphs."""
     if cache.exists():
         return pickle.loads(cache.read_bytes())
     graphs = {}
@@ -585,6 +600,7 @@ def cluster_report(graphs, versions, fams):
             sizes[v] = len(m_done)
 
         def emit(clusters, _missing=missing):
+            """Handle emit for clusters, _missing."""
             out = []
             for members in sorted(clusters.values(), key=lambda x: x[0]):
                 out.append(
@@ -602,6 +618,7 @@ def cluster_report(graphs, versions, fams):
 
 
 def main() -> int:
+    """CLI entry point for cubism_reachability_clusters.py."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--family")
     ap.add_argument("--cache", default="/tmp/cubism-jar-graphs-m.pkl")

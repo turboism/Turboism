@@ -40,6 +40,7 @@ STABLE_RANK = 10**9
 
 
 def version_key(version: str) -> tuple[int, ...]:
+    """Handle version key for version."""
     return tuple(int(part) for part in version.split("."))
 
 
@@ -169,11 +170,13 @@ def base_surface_failures() -> list[str]:
 
 
 def java_binary() -> str:
+    """Handle java binary."""
     home = os.environ.get("JAVA_HOME")
     return str(Path(home) / "bin/java") if home else shutil.which("java") or "java"
 
 
 def run_helper(*args: str) -> list[str]:
+    """Run helper."""
     result = subprocess.run(
         [java_binary(), str(HELPER), *args], capture_output=True, text=True, check=False
     )
@@ -210,6 +213,7 @@ def compile_sdk(sources: Path, out: Path) -> None:
 
 
 def class_of(key: str) -> str:
+    """Handle class of for key."""
     return key.split("#", 1)[0]
 
 
@@ -234,6 +238,7 @@ def build_since(snapshots: list[tuple[str, list[str]]]) -> dict:
 
 
 def since_of(table: dict, key: str) -> str:
+    """Handle since of for table, key."""
     return table["members"].get(key) or table["classes"].get(class_of(key)) or table["baseline"]
 
 
@@ -532,6 +537,7 @@ def check_python_plugins(
 
 
 def write() -> int:
+    """Handle write."""
     tags = subprocess.run(
         ["git", "tag", "-l", "v*"], cwd=ROOT, capture_output=True, text=True, check=True
     ).stdout.split()
@@ -568,12 +574,14 @@ def write() -> int:
 
 
 def declared_lower(plugin: str) -> str:
+    """Handle declared lower for plugin."""
     descriptor = ROOT / "plugins" / plugin / "src/main/resources/META-INF/turboism/plugin.json"
     api = json.loads(descriptor.read_text(encoding="utf-8"))["turboismApi"]
     return api[1:-1].split(",")[0]
 
 
 def plugin_floors(table: dict, lines: list[str]) -> dict[str, tuple[str, list[str]]]:
+    """Handle plugin floors for table, lines."""
     floors: dict[str, tuple[str, list[str]]] = {}
     for line in lines:
         plugin, owner, candidates = line.split("\t")
@@ -601,6 +609,7 @@ def check(
     python_plugins: list[str] | None = None,
     python_since_path: str | None = None,
 ) -> int:
+    """Handle check for sdk_classes, plugins, python_plugins."""
     freeze = surface_freeze()
     failures = base_surface_failures()
     if sdk_classes or plugins:
@@ -641,6 +650,7 @@ def check(
 
 
 def main() -> int:
+    """CLI entry point for sdk_api_since.py."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

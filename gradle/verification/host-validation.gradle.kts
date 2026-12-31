@@ -20,6 +20,7 @@ tasks.register<Exec>("checkCubismHostValidationArguments") {
     inputs.files(
         "scripts/test/test_cubism_host_validation_arguments.sh",
         "scripts/preview/run-cubism-host-validation.sh",
+        fileTree("scripts/preview/lib") { include("*.sh") },
         "scripts/preview/host-validation-env.sh",
         "scripts/preview/host-validation-transport.sh",
         "packaging/windows-installer/config.template.json",
@@ -36,6 +37,7 @@ tasks.register<Exec>("checkCubismHostValidationJavaEvidence") {
     inputs.files(
         "scripts/test/test_cubism_host_validation_java_evidence.sh",
         "scripts/preview/run-cubism-host-validation.sh",
+        fileTree("scripts/preview/lib") { include("*.sh") },
         "scripts/preview/host-validation-env.sh",
         "scripts/preview/host-validation-transport.sh",
     )
@@ -52,6 +54,7 @@ tasks.register<Exec>("checkCubismHostValidationLocalTransport") {
         "scripts/preview/host-validation-transport.sh",
         "scripts/preview/host-validation-env.sh",
         "scripts/preview/run-cubism-host-validation.sh",
+        fileTree("scripts/preview/lib") { include("*.sh") },
     )
     VerificationStamps.apply(this)
     commandLine("bash", "scripts/test/test_cubism_host_validation_local_transport.sh")
@@ -68,6 +71,7 @@ tasks.register<Exec>("checkHistoryValidationProbePackaging") {
         "scripts/preview/run-history-native-ui-validation.sh",
         "scripts/preview/run-history-primary-validation.sh",
         "scripts/preview/run-cubism-host-validation.sh",
+        fileTree("scripts/preview/lib") { include("*.sh") },
         "scripts/preview/host-validation-env.sh",
         "scripts/preview/host-validation-transport.sh",
     )

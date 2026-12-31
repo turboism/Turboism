@@ -669,6 +669,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 
 ### 0.68.55
 
+- 在 `turboism.export.moc.plan` / `execute` 中补齐原生 `NIZIMA` 双分辨率三包导出链路（`export.zip`、`preview.zip`、`original.zip`），支持 `settings.nizimaModelName` 与 `settings.nizimaPreviewTextureScale`、已保存 `.cmo3` 可用性校验、统一双分辨率像素预算及 `MOC_NIZIMA_PACKAGE` 清单输出，并保持 `SDK` 模式完全兼容。
 - 为 `turboism.ow.model_settings` 新增 `extend_texture_edge_color` 动作（Cubism 5.0.03–5.3.05，默认 8 px），支持原子 PNG 回写与同步 GPU 贴图重载；修复 `update_texture_settings` 的相对路径写入与同步 GPU 贴图重载。
 
 ### 0.68.54

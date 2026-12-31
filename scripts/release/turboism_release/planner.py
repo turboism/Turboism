@@ -16,6 +16,7 @@ SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
 def read_json_source(source: str | None, label: str, *, required: bool) -> dict[str, Any] | None:
+    """Read json source."""
     if source is None:
         if required:
             raise ReleaseError(f"{label} observation is required")
@@ -62,6 +63,7 @@ def classify_framework(
     github: dict[str, Any] | None,
     updates: dict[str, Any] | None,
 ) -> dict[str, Any]:
+    """Handle classify framework for framework, github, updates."""
     eligible = framework.get("eligible") is True
     artifacts = framework.get("artifacts")
     if not eligible:
@@ -124,6 +126,7 @@ def classify_plugins(
     plugins: dict[str, Any],
     catalog: dict[str, Any] | None,
 ) -> dict[str, Any]:
+    """Handle classify plugins for plugins, catalog."""
     candidates = plugins.get("candidates")
     if not isinstance(candidates, list):
         raise ReleaseError("candidate plugins.candidates must be an array")
@@ -183,6 +186,7 @@ def make_plan(
     catalog: dict[str, Any] | None,
     channel: str,
 ) -> dict[str, Any]:
+    """Make plan."""
     validate_document(candidate, "candidate")
     if channel not in ("stable", "beta", "nightly"):
         raise ReleaseError(f"unsupported release channel: {channel}")
@@ -214,6 +218,7 @@ def make_plan(
 
 
 def initial_state(plan: dict[str, Any]) -> dict[str, Any]:
+    """Handle initial state for plan."""
     validate_document(plan, "plan")
     return {
         "format": "turboism.release-state",

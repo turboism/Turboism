@@ -30,6 +30,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 
 
 def require(condition, message):
+    """Handle require for condition, message."""
     if not condition:
         raise ReleaseError(message)
 
@@ -56,6 +57,7 @@ def warn_on_diverged_head(source_sha, head_sha=None):
 
 
 def validate_run(run, run_id, source_sha, attempt=None):
+    """Validate run."""
     require(re.fullmatch(r"[1-9][0-9]{0,19}", str(run_id)), "invalid candidate run id")
     require(SOURCE_SHA.fullmatch(source_sha), "invalid candidate source SHA")
     require(isinstance(run, dict), "candidate run response must be an object")
@@ -204,12 +206,14 @@ def prepare_candidate_tag(repo_root, expected_source_sha):
 
 
 def unique_file(root, name):
+    """Handle unique file for root, name."""
     files = list(root.rglob(name))
     require(len(files) == 1 and files[0].is_file(), f"candidate requires exactly one {name}")
     return files[0]
 
 
 def verify_bundle(source_root, bundle_root, run, source_sha):
+    """Verify bundle."""
     require(bundle_root.is_dir() and not bundle_root.is_symlink(), "candidate bundle missing")
     require(
         not any(path.is_symlink() for path in bundle_root.rglob("*")), "candidate contains symlinks"
@@ -299,6 +303,7 @@ def verify_bundle(source_root, bundle_root, run, source_sha):
 
 
 def tag_binding(github, tag, source_sha, binding=None):
+    """Handle tag binding for github, tag, source_sha."""
     ref = github.api(f"git/ref/tags/{tag}", optional=True)
     if ref is None:
         return False
@@ -325,6 +330,7 @@ def tag_binding(github, tag, source_sha, binding=None):
 
 
 def missing_assets(release, expected, tag):
+    """Handle missing assets for release, expected, tag."""
     require(
         isinstance(release, dict)
         and release.get("tag_name") == tag
@@ -355,6 +361,7 @@ def missing_assets(release, expected, tag):
 
 
 def ensure_tag(github, tag, source_sha, binding=None):
+    """Ensure tag."""
     if tag_binding(github, tag, source_sha, binding):
         return
     annotation = github.api(
@@ -427,6 +434,7 @@ def promote(
     framework_publish=None,
     framework_reactivate=False,
 ):
+    """Handle promote for github, source_root, bundle_root."""
     require(
         confirmation == f"publish-github-only:{source_sha}", "explicit source confirmation required"
     )
@@ -591,6 +599,7 @@ class GitHub:
     """Narrow gh transport: confirmed HTTP 404 only, never stderr-as-absence."""
 
     def api(self, path, *, method="GET", data=None, optional=False):
+        """Handle api for path."""
         max_attempts = 3 if method == "GET" and data is None else 1
         for attempt in range(1, max_attempts + 1):
             command = [
@@ -661,6 +670,7 @@ class GitHub:
     MAX_UPLOAD_WORKERS = 4
 
     def upload(self, tag, path):
+        """Handle upload for tag, path."""
         result = subprocess.run(
             ["gh", "release", "upload", tag, str(path.resolve()), "--repo", REPOSITORY],
             capture_output=True,
@@ -670,6 +680,7 @@ class GitHub:
         require(result.returncode == 0, f"GitHub asset upload failed: {path.name}")
 
     def upload_many(self, tag, paths):
+        """Handle upload many for tag, paths."""
         targets = list(paths)
         if not targets:
             return

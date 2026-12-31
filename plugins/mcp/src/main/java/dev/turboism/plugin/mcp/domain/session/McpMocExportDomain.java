@@ -19,6 +19,7 @@ import dev.turboism.plugin.mcp.transport.McpJobEvent;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.core.*;
 import dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings;
 import dev.turboism.sdk.cubism.export.RuntimeExportFidelityHandling;
@@ -269,6 +270,14 @@ public final class McpMocExportDomain implements AutoCloseable {
                     ((Number) raw.get("maxArchiveBytes")).intValue(),
                     ((Number) raw.get("maxTotalPixels")).longValue());
             var source = source(current, budget);
+            if (settings.exportType().orElse(CubismMocExportType.SDK) == CubismMocExportType.NIZIMA) {
+                var docFile = cubism.activeModelDocument().flatMap(DocumentSnapshot::filePath);
+                if (docFile.isEmpty()
+                        || !docFile.get().toString().toLowerCase(Locale.ROOT).endsWith(".cmo3")) {
+                    return error("SOURCE_CMO3_UNAVAILABLE");
+                }
+                validateNizimaPlanPixelBudget(source, settings, budget);
+            }
             var core = cubism.coreRuntime();
             if (!core.isAvailable() || !core.capabilities().mocInspection()) throw new UnsupportedOperationException();
             if (usePhysicsSimulator) {
@@ -600,6 +609,30 @@ public final class McpMocExportDomain implements AutoCloseable {
         }
     }
 
+    private static void validateNizimaPlanPixelBudget(
+            Map<String, Object> source, CubismMocExportSettings settings, McpMocPackage.Budgets budget) {
+        var rows = (List<?>) source.get("atlases");
+        int mainScale = settings.textureScale();
+        int previewScale = settings.nizimaPreviewTextureScale();
+        long combinedPixels = 0;
+        for (Object rowObj : rows) {
+            var row = (Map<?, ?>) rowObj;
+            int width = ((Number) row.get("width")).intValue();
+            int height = ((Number) row.get("height")).intValue();
+            int mainWidth = width / mainScale;
+            int mainHeight = height / mainScale;
+            int previewWidth = width / previewScale;
+            int previewHeight = height / previewScale;
+            if (mainWidth < 1 || mainHeight < 1 || previewWidth < 1 || previewHeight < 1) {
+                throw new IllegalArgumentException();
+            }
+            combinedPixels += (long) mainWidth * mainHeight + (long) previewWidth * previewHeight;
+            if (combinedPixels > budget.pixels() || combinedPixels > McpMocPackage.MAX_PIXELS) {
+                throw new McpDomainSupport.Budget();
+            }
+        }
+    }
+
     private static void validateTextures(
             CubismMocExport export, Map<String, Object> source, McpMocPackage.Budgets budget) {
         var rows = (List<?>) source.get("atlases");
@@ -619,7 +652,26 @@ public final class McpMocExportDomain implements AutoCloseable {
             }
             pixels += (long) texture.width() * texture.height();
         }
-        if (pixels > budget.pixels()) throw new McpDomainSupport.Budget();
+        if (export.settings().exportType().orElse(CubismMocExportType.SDK) == CubismMocExportType.NIZIMA) {
+            var nizimaBundle = export.nizimaBundle().orElseThrow(IllegalArgumentException::new);
+            var previewTextures = nizimaBundle.previewTextures();
+            if (previewTextures.size() != rows.size()) throw new IllegalArgumentException();
+            int previewScale = export.settings().nizimaPreviewTextureScale();
+            for (int i = 0; i < rows.size(); i++) {
+                var row = (Map<?, ?>) rows.get(i);
+                var texture = previewTextures.get(i);
+                int expectedWidth = ((Number) row.get("width")).intValue() / previewScale;
+                int expectedHeight = ((Number) row.get("height")).intValue() / previewScale;
+                if (expectedWidth < 1
+                        || expectedHeight < 1
+                        || texture.width() != expectedWidth
+                        || texture.height() != expectedHeight) {
+                    throw new IllegalArgumentException();
+                }
+                pixels += (long) texture.width() * texture.height();
+            }
+        }
+        if (pixels > budget.pixels() || pixels > McpMocPackage.MAX_PIXELS) throw new McpDomainSupport.Budget();
     }
 
     private Map<String, Object> source(McpStoredAuthoringDomain.Context current, McpMocPackage.Budgets budget) {

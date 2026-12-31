@@ -54,10 +54,13 @@ PREFERRED_PLUGIN_TASKS: dict[str, tuple[str, ...]] = {
 
 
 class WaveError(RuntimeError):
+    """Exception raised for wave error."""
+
     pass
 
 
 def compact_version(version: str) -> str:
+    """Handle compact version for version."""
     return re.sub(r"\D", "", str(version))
 
 
@@ -141,6 +144,7 @@ def load_manifest_raw_plugins(manifest_path: Path) -> dict[str, str | None]:
 
 
 def discover_first_party_plugins(root: Path) -> list[str]:
+    """Discover first party plugins."""
     plugins_dir = root / "plugins"
     if not plugins_dir.is_dir():
         return []
@@ -168,6 +172,7 @@ def find_unverified_plugins(
 
 
 def probe_kind_for(task: scheduler.Task) -> str:
+    """Handle probe kind for for task."""
     if task.command == PLUGIN_SMOKE_COMMAND:
         return "lifecycle-smoke"
     return "dedicated"
@@ -224,6 +229,7 @@ def plan_wave(
     items: list[dict[str, Any]] = []
 
     def add_candidate(task: scheduler.Task, version_code: str, reason: str) -> None:
+        """Handle add candidate for task, version_code, reason."""
         if version_code not in task.versions:
             return
         if not task.runnable:
@@ -668,6 +674,7 @@ def _print_plan_table(plan: dict[str, Any]) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build parser."""
     parser = argparse.ArgumentParser(
         description="Plan and execute assisted real-host validation waves and sync coverage docs"
     )
@@ -732,6 +739,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for campaign_wave_runner.py."""
     args = build_parser().parse_args(argv)
     root = args.root.resolve()
     manifest_path = args.manifest.resolve()

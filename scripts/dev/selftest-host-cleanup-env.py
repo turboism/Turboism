@@ -37,7 +37,10 @@ FIXTURE_KEY = "TURBOISM_HOST_VALIDATION_FIXTURE_SELFTEST"
 
 
 class CleanupEnvMergeTest(unittest.TestCase):
+    """Unit tests for cleanup env merge."""
+
     def setUp(self) -> None:
+        """Handle set up."""
         self._temp = tempfile.TemporaryDirectory(prefix="turboism-cleanup-env-selftest-")
         self.root = Path(self._temp.name)
         self.repo = self.root / "repo"
@@ -45,12 +48,15 @@ class CleanupEnvMergeTest(unittest.TestCase):
         self.env_file = self.repo / ".env"
 
     def tearDown(self) -> None:
+        """Handle tear down."""
         self._temp.cleanup()
 
     def write_env(self, lines: str) -> None:
+        """Write env."""
         self.env_file.write_text(lines, encoding="utf-8")
 
     def test_dotenv_only_value_is_used(self) -> None:
+        """Handle test dotenv only value is used."""
         golden = self.root / "dotenv-golden"
         golden.mkdir()
         self.write_env(f"{GOLDEN_KEY}={golden}\n")
@@ -60,6 +66,7 @@ class CleanupEnvMergeTest(unittest.TestCase):
         )
 
     def test_process_environment_only_value_is_used(self) -> None:
+        """Handle test process environment only value is used."""
         golden = self.root / "process-golden"
         golden.mkdir()
         self.write_env("")
@@ -69,6 +76,7 @@ class CleanupEnvMergeTest(unittest.TestCase):
         )
 
     def test_process_environment_wins_for_shared_keys(self) -> None:
+        """Handle test process environment wins for shared keys."""
         from_env = self.root / "from-dotenv"
         from_process = self.root / "from-process"
         from_env.mkdir()
@@ -82,6 +90,7 @@ class CleanupEnvMergeTest(unittest.TestCase):
         )
 
     def test_golden_prefix_from_process_environment_stays_protected(self) -> None:
+        """Handle test golden prefix from process environment stays protected."""
         golden = self.root / "protected-golden"
         (golden / "pfx").mkdir(parents=True)
         (golden / "pfx" / "system.reg").write_text("registry", encoding="utf-8")
@@ -136,6 +145,7 @@ class CleanupEnvMergeTest(unittest.TestCase):
                 context.assert_safe_to_delete(candidate)
 
     def test_blank_process_golden_prefix_does_not_remove_dotenv_protection(self) -> None:
+        """Handle test blank process golden prefix does not remove dotenv protection."""
         golden = self.root / "dotenv-golden-blank-export"
         (golden / "pfx").mkdir(parents=True)
         self.write_env(f"{GOLDEN_KEY}={golden}\n")
@@ -147,6 +157,7 @@ class CleanupEnvMergeTest(unittest.TestCase):
                 context.assert_safe_to_delete(golden / "pfx")
 
     def test_host_root_process_alias_outranks_dotenv_alias(self) -> None:
+        """Handle test host root process alias outranks dotenv alias."""
         from_env = self.root / "dotenv-host-root-alias"
         from_process = self.root / "process-remote-root-alias"
         self.write_env(f"{HOST_ROOT_KEY}={from_env}\n")
@@ -156,6 +167,7 @@ class CleanupEnvMergeTest(unittest.TestCase):
         self.assertEqual(from_process.resolve(), SafetyContext.create(self.repo, env).host_root)
 
     def test_fixture_from_process_environment_stays_protected(self) -> None:
+        """Handle test fixture from process environment stays protected."""
         fixture = self.root / "source-model.cmo3"
         fixture.write_text("model-source", encoding="utf-8")
         self.write_env("")
@@ -165,6 +177,7 @@ class CleanupEnvMergeTest(unittest.TestCase):
             context.assert_safe_to_delete(fixture)
 
     def test_fixture_in_both_sources_is_protected_in_both(self) -> None:
+        """Handle test fixture in both sources is protected in both."""
         from_env = self.root / "dotenv-model.cmo3"
         from_process = self.root / "process-model.cmo3"
         for fixture in (from_env, from_process):
@@ -177,6 +190,7 @@ class CleanupEnvMergeTest(unittest.TestCase):
                 context.assert_safe_to_delete(fixture)
 
     def test_run_cleanup_accepts_explicit_environ(self) -> None:
+        """Handle test run cleanup accepts explicit environ."""
         golden = self.root / "run-golden"
         golden.mkdir()
         self.write_env("")

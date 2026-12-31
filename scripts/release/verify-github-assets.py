@@ -13,6 +13,7 @@ SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
 def parser() -> argparse.ArgumentParser:
+    """Handle parser."""
     root = argparse.ArgumentParser(description=__doc__)
     root.add_argument("--expected-json", required=True)
     root.add_argument("--release-json", required=True)
@@ -23,6 +24,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
+    """CLI entry point for verify-github-assets.py."""
     args = parser().parse_args(argv)
     try:
         expected = json.loads(args.expected_json)

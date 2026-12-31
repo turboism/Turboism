@@ -21,6 +21,7 @@ from turboism_release.promotion import (
 
 
 def main(argv=None):
+    """CLI entry point for promote-github-release.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     local = commands.add_parser(

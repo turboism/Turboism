@@ -201,6 +201,7 @@ def _editor_variants() -> dict:
         impl = _ATLAS_IMPL_BY_VERSION[version]
 
         def add(alias, mapping, *, _version=version, **overrides):
+            """Handle add for alias, mapping."""
             out[(alias, _version)] = {"mappingId": mapping, **overrides}
 
         add(

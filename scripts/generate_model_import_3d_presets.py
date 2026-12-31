@@ -93,6 +93,7 @@ def draw_number(pixels, number, x0, y0, x1, y1):
 
 
 def png_bytes(pixels):
+    """Handle png bytes for pixels."""
     side = len(pixels)
     rows = bytearray()
     for line in pixels:
@@ -101,6 +102,7 @@ def png_bytes(pixels):
             rows.extend(rgb)
 
     def chunk(kind, payload):
+        """Handle chunk for kind, payload."""
         return (
             struct.pack(">I", len(payload))
             + kind
@@ -117,6 +119,8 @@ def png_bytes(pixels):
 
 
 class Mesh:
+    """Mesh representation."""
+
     def __init__(self):
         self.positions = []
         self.normals = []
@@ -124,6 +128,7 @@ class Mesh:
         self.indices = []
 
     def vertex(self, position, normal, uv):
+        """Handle vertex for position, normal, uv."""
         index = len(self.positions)
         self.positions.append(position)
         self.normals.append(normal)
@@ -131,6 +136,7 @@ class Mesh:
         return index
 
     def triangle(self, a, b, c):
+        """Handle triangle for a, b, c."""
         p, q, r = (self.positions[i] for i in (a, b, c))
         u, v = [q[i] - p[i] for i in range(3)], [r[i] - p[i] for i in range(3)]
         cross = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
@@ -142,6 +148,7 @@ class Mesh:
         self.indices.extend((a, b, c))
 
     def grid(self, columns, rows, point):
+        """Handle grid for columns, rows, point."""
         grid = []
         for j in range(rows + 1):
             line = []
@@ -157,10 +164,12 @@ class Mesh:
                 self.triangle(a, c, d)
 
     def write(self, name, double_sided=False, tiles=None):
+        """Handle write for name, double_sided, tiles."""
         binary = bytearray()
         views, accessors = [], []
 
         def append(payload, target=None):
+            """Handle append for payload, target."""
             while len(binary) % 4:
                 binary.append(0)
             view = {"buffer": 0, "byteOffset": len(binary), "byteLength": len(payload)}
@@ -233,12 +242,14 @@ class Mesh:
 
 
 def generate():
+    """Handle generate."""
     DESTINATION.mkdir(parents=True, exist_ok=True)
     cube = Mesh()
     for axis in range(3):
         for sign in (-1, 1):
 
             def face(u, v, axis=axis, sign=sign):
+                """Handle face for u, v, axis."""
                 p, n = [0.0] * 3, [0.0] * 3
                 p[axis], n[axis] = sign, sign
                 p[(axis + 1) % 3], p[(axis + 2) % 3] = 2 * u - 1, 2 * v - 1
@@ -326,6 +337,7 @@ def generate():
     sphere = Mesh()
 
     def globe(u, v):
+        """Handle globe for u, v."""
         latitude, longitude = math.pi * v, math.tau * u
         p = (
             math.sin(latitude) * math.cos(longitude),
@@ -375,6 +387,7 @@ def generate():
     torus = Mesh()
 
     def tube(u, v):
+        """Handle tube for u, v."""
         a, b = math.tau * u, math.tau * v
         radius = 1 + 0.3 * math.cos(b)
         return (

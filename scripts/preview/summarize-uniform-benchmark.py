@@ -8,11 +8,13 @@ import ast
 import json
 import math
 from pathlib import Path
+from typing import Any
 
 MIB = 1024**2
 
 
 def summarize(text: str) -> dict:
+    """Handle summarize for text."""
     data = {}
     for line in text.splitlines():
         if "=" not in line:
@@ -33,7 +35,7 @@ def summarize(text: str) -> dict:
         "locations",
         "native",
     ]
-    groups = {}
+    groups: dict[str, list[tuple[int, str, list[int], int]]] = {}
     for leg, variant in enumerate(expected):
         p = f"leg.{leg}."
         if data.get(p + "variant") != variant:
@@ -56,30 +58,35 @@ def summarize(text: str) -> dict:
         if count < len(values):
             raise ValueError("fewer completed displays than measured interactions")
         groups.setdefault(variant, []).append((leg, p, values, count))
-    report = {
+    group_rows: list[dict[str, Any]] = []
+    report: dict[str, Any] = {
         "schemaVersion": 1,
         "calibration": data.get("calibration") == "true",
         "latencyDefinition": data.get("latencyDefinition"),
         "fpsDefinition": "completed native display callbacks / measured wall time; not screen presentation",
         "memoryDefinition": "250ms sampled process working set and JVM heap; not GPU VRAM",
-        "groups": [],
+        "groups": group_rows,
     }
     for variant, legs in groups.items():
         flat = sorted(n for _, _, values, _ in legs for n in values)
         frames = sum(count for _, _, _, count in legs)
 
         def ints(suffix, _legs=legs):
+            """Handle ints for suffix, _legs."""
             return [int(data[p + suffix]) for _, p, _, _ in _legs]
 
         def total(suffix):
+            """Handle total for suffix."""
             ns = ints(suffix)
             return sum(ns) if all(n >= 0 for n in ns) else None
 
         def peak_mib(suffix):
+            """Handle peak mib for suffix."""
             ns = ints("resources." + suffix)
             return max(ns) / MIB if all(n >= 0 for n in ns) else None
 
         def sampled_mean_mib(suffix, counts):
+            """Handle sampled mean mib for suffix, counts."""
             ns = ints("resources." + suffix)
             weights = ints("resources." + counts)
             return (
@@ -124,15 +131,16 @@ def summarize(text: str) -> dict:
             "nativeLocationQueries": total("uniformCache.nativeQueries"),
             "nativeUniformWrites": total("uniformCache.nativeUniformWrites"),
         }
-        report["groups"].append(row)
-    baseline = report["groups"][0]
-    for row in report["groups"]:
+        group_rows.append(row)
+    baseline = group_rows[0]
+    for row in group_rows:
         row["latencySpeedupVsNative"] = baseline["meanMillis"] / row["meanMillis"]
         row["throughputSpeedupVsNative"] = row["renderFps"] / baseline["renderFps"]
     return report
 
 
 def main():
+    """CLI entry point for summarize-uniform-benchmark.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
     args = parser.parse_args()

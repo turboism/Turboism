@@ -42,6 +42,7 @@ EDITOR_SHA = _REVIEWED_HOST_ARTIFACTS["sha256"]("5.3.02")
 
 
 def require(ok, message):
+    """Handle require for ok, message."""
     if not ok:
         raise QueueError("official-core: " + message)
 
@@ -54,6 +55,7 @@ def xvfb_binary():
 
 
 def path(value):
+    """Handle path for value."""
     p = Path(value)
     require(
         p.is_absolute()
@@ -65,6 +67,7 @@ def path(value):
 
 
 def options(argv, runtime=False):
+    """Handle options for argv, runtime."""
     allowed = FLAGS | ({"--local-evidence-dir"} if runtime else set())
     result = {}
     require(argv[:2] == ["--name", "official-core"], "standalone dispatch must be first")
@@ -99,6 +102,7 @@ def options(argv, runtime=False):
 
 
 def bundle(root):
+    """Handle bundle for root."""
     root = path(root)
     m = json.loads((root / "bundle.json").read_text())
     require(
@@ -185,6 +189,7 @@ def bundle(root):
 
 
 def official_runtime(o, staged):
+    """Handle official runtime for o, staged."""
     app = path(o["--golden-prefix"]) / "pfx/drive_c/Program Files/Live2D Cubism 5.3/app"
     require(file_digest(app / "lib/Live2D_Cubism.jar") == EDITOR_SHA, "exact official installation")
     require(tree_inventory(app / "jre") == tree_inventory(staged / "jre"), "official JRE closure")
@@ -196,11 +201,13 @@ def official_runtime(o, staged):
 
 
 def task_path(o, run):
+    """Handle task path for o, run."""
     require(re.fullmatch(r"queue-[0-9a-f]{32}", run), "queue-owned run identity")
     return path(Path(o["--host-root"]) / "official-core" / ("5302-" + o["--run-label"]) / run)
 
 
 def windows(p):
+    """Handle windows for p."""
     value = str(path(p))
     require(not any(c in value for c in '\r\n;"%!^&|<>'), "Windows argument path")
     return "Z:" + value.replace("/", "\\")
@@ -209,6 +216,7 @@ def windows(p):
 def launch_argv(o, task):
     # Direct Unix-path java.exe is remapped by UMU to a drive rooted at bin/,
     # losing the JRE's parent layout. Enter via the clone's cmd.exe and use Z:.
+    """Handle launch argv for o, task."""
     return [
         o["--proton-wrapper"],
         "-p",
@@ -224,6 +232,7 @@ def launch_argv(o, task):
 
 
 def launch_script(task):
+    """Handle launch script for task."""
     windows(task)
     b = task / "bundle"
     manifest = bundle(b)
@@ -266,6 +275,7 @@ def launch_script(task):
 def launcher_timeout(manifest):
     # The original full XYZ MOC is 197 MB. Keep a finite, profile-specific
     # allowance for its loading and complete 14 million vertex samples.
+    """Handle launcher timeout for manifest."""
     return (
         600
         if manifest.get("captureProfile") in ("apple-xyz-140-v1", "apple-derived-xyz-140-v1")
@@ -362,6 +372,7 @@ def wait_for_task_exit(metadata, destination, identity, timeout=120, poll=0.5):
 
 
 def run(argv):
+    """Handle run for argv."""
     o = options(argv, True)
     admission = validate_admission()  # Before even creating the task directory.
     require(admission["cleanupOwner"] == "supervisor", "contained supervisor required")
@@ -499,6 +510,7 @@ def run(argv):
 def finalize(
     job, descriptor, prepared_root, directory, preliminary, proof, runner_exit, requested=None
 ):
+    """Handle finalize for job, descriptor, prepared_root."""
     identity = {
         k: job[v]
         for k, v in [
@@ -535,8 +547,7 @@ def finalize(
             "preliminary owner/path",
         )
         source = bundle(path(o["--bundle-root"]))
-        staged = bundle(task / "bundle")
-        require(source == staged, "post-containment bundle")
+        require(source == bundle(task / "bundle"), "post-containment bundle")
         official_runtime(o, task / "bundle")
         require(
             file_digest(
@@ -766,6 +777,7 @@ def finalize(
 
 
 def prepare(argv):
+    """Handle prepare for argv."""
     parser = argparse.ArgumentParser()
     parser.add_argument("version")
     parser.add_argument("label")

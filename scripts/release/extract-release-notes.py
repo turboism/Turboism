@@ -11,6 +11,7 @@ HEADING = re.compile(r"^## \[([^]]+)](?: - .+)?$")
 
 
 def extract(text: str, version: str) -> str:
+    """Handle extract for text, version."""
     lines = text.splitlines()
     start = None
     end = len(lines)
@@ -33,6 +34,7 @@ def extract(text: str, version: str) -> str:
 
 
 def main() -> None:
+    """CLI entry point for extract-release-notes.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("changelog", type=Path)
     parser.add_argument("version")

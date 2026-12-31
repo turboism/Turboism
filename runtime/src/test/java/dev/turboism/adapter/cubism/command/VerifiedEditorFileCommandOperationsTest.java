@@ -1452,6 +1452,9 @@ class VerifiedEditorFileCommandOperationsTest {
         assertEquals(List.of("scaled.1024/texture_00.png"), scaledRefs.get("Textures"));
 
         // 3. NIZIMA mode with arbitrary texture size and all 6 companion JSONs
+        Path nizimaSourceCmo3 = tempDir.resolve("live.cmo3");
+        Files.writeString(nizimaSourceCmo3, "fake-cmo3-payload");
+        host.modelingDoc.sourceFile = nizimaSourceCmo3.toFile();
         host.modelSource.exportImages = List.of(new FakeHost.FakeImage(1024, 1), new FakeHost.FakeImage(512, 1));
         Path nizimaDir = Files.createDirectory(tempDir.resolve("nizima-bundle"));
         Path nizimaMoc = nizimaDir.resolve("live.moc3");
@@ -5134,6 +5137,16 @@ class VerifiedEditorFileCommandOperationsTest {
                     EditorTestFixtures.type(FakeExportType.class),
                     9));
             out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.MODEL_SOURCE_DOCUMENT_ALIAS,
+                    FakeModelSource.class,
+                    "document",
+                    "()" + EditorTestFixtures.type(FakeModelingDoc.class)));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.MODELING_DOCUMENT_FILE_ALIAS,
+                    FakeModelingDoc.class,
+                    "file",
+                    "()Ljava/io/File;"));
+            out.add(EditorTestFixtures.method(
                     EditorMocExportSelectorContract.WRITABLE_IMAGE_CREATE_REDUCED_ALIAS,
                     FakeImage.class,
                     "createReduced",
@@ -5483,13 +5496,19 @@ class VerifiedEditorFileCommandOperationsTest {
 
         public static final class FakeModelingDoc {
             final FakeModelSource source;
+            File sourceFile;
 
             FakeModelingDoc(FakeModelSource source) {
                 this.source = source;
+                source.document = this;
             }
 
             public FakeModelSource modelSource() {
                 return source;
+            }
+
+            public File file() {
+                return sourceFile;
             }
         }
 
@@ -5503,12 +5522,17 @@ class VerifiedEditorFileCommandOperationsTest {
             final FakeMotionSyncSet motionSyncSet = new FakeMotionSyncSet();
             final FakeViewerSetting viewerSetting = new FakeViewerSetting();
             final FakeParameterSourceSet parameterSourceSet = new FakeParameterSourceSet();
+            FakeModelingDoc document;
             List<FakeImage> exportImages = List.of(new FakeImage());
             int paramUpdateCount;
 
             FakeModelSource(List<Object> objects, List<Object> params) {
                 this.objects = List.copyOf(objects);
                 this.params = List.copyOf(params);
+            }
+
+            public FakeModelingDoc document() {
+                return document;
             }
 
             public List<Object> allObjects() {

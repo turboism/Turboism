@@ -13315,6 +13315,18 @@
         "template": 63
       }
     ],
+    "cubism.editor-model.official-export.model-source-document": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.modeling-document-file": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 63
+      }
+    ],
     "cubism.editor-model.official-export.model-viewer-setting": [
       {
         "versions": "5.0.00-5.3.05",

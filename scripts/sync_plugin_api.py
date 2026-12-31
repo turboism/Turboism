@@ -34,11 +34,13 @@ def parse_range(value: str) -> tuple[tuple[int, ...], tuple[int, ...] | None]:
 def admits(
     current: tuple[int, ...], bounds: tuple[tuple[int, ...], tuple[int, ...] | None]
 ) -> bool:
+    """Handle admits for current, bounds."""
     lower, upper = bounds
     return lower <= current and (upper is None or current < upper)
 
 
 def main() -> int:
+    """CLI entry point for sync_plugin_api.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--write", action="store_true", help="synchronize README ranges to plugin metadata"

@@ -23,6 +23,7 @@ def discover_socket() -> None:
 
 
 def niri_json(niri: str, kind: str):
+    """Handle niri json for niri, kind."""
     result = subprocess.run(
         [niri, "msg", "-j", kind], check=True, capture_output=True, text=True, timeout=5
     )
@@ -30,6 +31,7 @@ def niri_json(niri: str, kind: str):
 
 
 def task_window(windows: list[dict], run_id: str) -> dict | None:
+    """Handle task window for windows, run_id."""
     matches = [window for window in windows if run_id + ".cmo3" in (window.get("title") or "")]
     if len(matches) > 1:
         raise ValueError("ambiguous task editor window")
@@ -37,6 +39,7 @@ def task_window(windows: list[dict], run_id: str) -> dict | None:
 
 
 def window_geometry(window: dict, workspaces: list[dict], outputs: dict) -> tuple[int, ...]:
+    """Handle window geometry for window, workspaces, outputs."""
     workspace = next(item for item in workspaces if item["id"] == window["workspace_id"])
     logical = outputs[workspace["output"]]["logical"]
     if logical["scale"] != 1 or logical["transform"] != "Normal":
@@ -52,6 +55,7 @@ def window_geometry(window: dict, workspaces: list[dict], outputs: dict) -> tupl
 
 
 def write_properties(path: Path, values: dict) -> None:
+    """Write properties."""
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(
         "".join(f"{key}={value}\n" for key, value in values.items()), encoding="ascii"
@@ -60,12 +64,14 @@ def write_properties(path: Path, values: dict) -> None:
 
 
 def read_properties(path: Path) -> dict[str, str]:
+    """Read properties."""
     return dict(
         line.split("=", 1) for line in path.read_text(encoding="ascii").splitlines() if "=" in line
     )
 
 
 def run(task_dir: Path, run_id: str, niri: str) -> None:
+    """Handle run for task_dir, run_id, niri."""
     if task_dir.name != run_id or not run_id.startswith("queue-"):
         raise ValueError("window helper requires its queue run directory")
     state = task_dir / "turboism-home/state/dev.turboism.validation.mesh-edit"
@@ -189,6 +195,7 @@ def run(task_dir: Path, run_id: str, niri: str) -> None:
 
 
 def main() -> None:
+    """CLI entry point for focus-cubism-validation-window.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task-dir", type=Path, required=True)
     parser.add_argument("--run-id", required=True)

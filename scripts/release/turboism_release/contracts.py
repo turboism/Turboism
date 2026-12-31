@@ -58,12 +58,14 @@ def canonical_bytes(value: Any) -> bytes:
 
 
 def plan_id(plan_without_id: dict[str, Any]) -> str:
+    """Handle plan id for plan_without_id."""
     if "planId" in plan_without_id:
         raise ReleaseError("planId must be omitted while deriving a plan id")
     return sha256_bytes(canonical_bytes(plan_without_id))
 
 
 def validate_public_value(value: Any, path: str = "document") -> None:
+    """Validate public value."""
     if value is None or isinstance(value, (bool, int, float)):
         if isinstance(value, float) and (value != value or value in (float("inf"), float("-inf"))):
             raise ReleaseError(f"{path}: non-finite numbers are not allowed")
@@ -90,6 +92,7 @@ def validate_public_value(value: Any, path: str = "document") -> None:
 
 
 def validate_document(document: Any, kind: str) -> dict[str, Any]:
+    """Validate document."""
     expected = FORMATS.get(kind)
     if expected is None:
         raise ReleaseError(f"unknown release document kind: {kind}")
@@ -118,6 +121,7 @@ def validate_document(document: Any, kind: str) -> dict[str, Any]:
 
 
 def read_document(path: Path, kind: str) -> dict[str, Any]:
+    """Read document."""
     try:
         raw = path.read_bytes()
     except OSError as failure:
@@ -142,6 +146,7 @@ def _reject_duplicate_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def write_document(path: Path, document: dict[str, Any], kind: str) -> None:
+    """Write document."""
     validate_document(document, kind)
     path = path.resolve()
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -40,11 +40,13 @@ FLAGS = {
 
 
 def require(ok, message):
+    """Handle require for ok, message."""
     if not ok:
         raise QueueError("official-viewer: " + message)
 
 
 def options(argv, runtime=False):
+    """Handle options for argv, runtime."""
     allowed = FLAGS | ({"--local-evidence-dir"} if runtime else set())
     o = {}
     require(
@@ -73,6 +75,7 @@ def options(argv, runtime=False):
 
 
 def bundle(root):
+    """Handle bundle for root."""
     root = path(root)
     m = json.loads((root / "bundle.json").read_text())
     require(
@@ -138,6 +141,7 @@ def bundle(root):
     bat = (root / "CubismViewer5.bat").read_text().splitlines()
 
     def field(key):
+        """Handle field for key."""
         values = [
             line[len("set " + key + "=") :] for line in bat if line.startswith("set " + key + "=")
         ]
@@ -165,6 +169,7 @@ def bundle(root):
 
 
 def official_runtime(o, root):
+    """Handle official runtime for o, root."""
     m = bundle(root)
     editor = path(o["--golden-prefix"]) / "pfx/drive_c/Program Files/Live2D Cubism 5.3"
     for name, row in m["files"].items():
@@ -176,15 +181,18 @@ def official_runtime(o, root):
 
 
 def task_path(o, run):
+    """Handle task path for o, run."""
     require(re.fullmatch(r"queue-[0-9a-f]{32}", run), "queue run identity")
     return path(Path(o["--host-root"]) / "official-viewer" / ("5302-" + o["--run-label"]) / run)
 
 
 def launch_script(task, m):
+    """Handle launch script for task, m."""
     b = task / "bundle"
     home = task / "home"
 
     def relative(n):
+        """Handle relative for n."""
         return n.replace("/", "\\")
 
     args = [
@@ -236,6 +244,7 @@ def launch_script(task, m):
 
 
 def launch_argv(o, task):
+    """Handle launch argv for o, task."""
     return [
         o["--proton-wrapper"],
         "-p",
@@ -251,6 +260,7 @@ def launch_argv(o, task):
 
 
 def run(argv):
+    """Handle run for argv."""
     o = options(argv, True)
     admission = validate_admission()
     require(admission["cleanupOwner"] == "supervisor", "contained supervisor required")
@@ -387,6 +397,7 @@ def run(argv):
 def finalize(
     job, descriptor, prepared_root, directory, preliminary, proof, runner_exit, requested=None
 ):
+    """Handle finalize for job, descriptor, prepared_root."""
     identity = {
         k: job[v]
         for k, v in [
@@ -478,6 +489,7 @@ def finalize(
         home = task / "home"
 
         def relative(n):
+            """Handle relative for n."""
             return n.replace("/", "\\")
 
         expected_vm = [
@@ -632,6 +644,7 @@ def finalize(
 
 
 def prepare(argv):
+    """Handle prepare for argv."""
     p = argparse.ArgumentParser()
     p.add_argument("version")
     p.add_argument("label")

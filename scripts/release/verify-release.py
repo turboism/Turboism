@@ -27,6 +27,7 @@ FORBIDDEN_CUBISM_JAR_LIST = (
 
 
 def load_forbidden_cubism_jars() -> frozenset[str]:
+    """Load forbidden cubism jars."""
     try:
         names = frozenset(
             line.strip().lower()
@@ -51,6 +52,7 @@ def verify_no_forbidden_cubism_jars(names: Iterable[str], context: str) -> None:
 
 
 def verify_sidecar(artifact: Path) -> None:
+    """Verify sidecar."""
     sidecar = artifact.with_name(artifact.name + ".sha256")
     if not sidecar.is_file():
         raise ValueError(f"missing checksum sidecar: {sidecar}")
@@ -60,6 +62,7 @@ def verify_sidecar(artifact: Path) -> None:
 
 
 def manifest_version(agent: bytes) -> str:
+    """Handle manifest version for agent."""
     with zipfile.ZipFile(__import__("io").BytesIO(agent)) as archive:
         text = archive.read("META-INF/MANIFEST.MF").decode("utf-8")
     values = {}
@@ -74,6 +77,7 @@ def manifest_version(agent: bytes) -> str:
 
 
 def release_plugin_modules(path: Path) -> set[str]:
+    """Parse and validate the canonical release plugin roster file."""
     lines = path.read_text(encoding="utf-8").splitlines()
     if not lines or any(not line or line.startswith("#") for line in lines):
         raise ValueError(f"release plugin roster contains blank/comment lines: {path}")
@@ -93,6 +97,7 @@ def release_plugin_modules(path: Path) -> set[str]:
 
 
 def verify_zip(path: Path, version: str, full: bool, plugins: set[str]) -> None:
+    """Verify zip."""
     with zipfile.ZipFile(path) as archive:
         names = set(archive.namelist())
         verify_no_forbidden_cubism_jars(names, f"release archive {path.name}")
@@ -123,6 +128,7 @@ def release_artifacts(
     *,
     include_installer: bool = True,
 ) -> list[Path]:
+    """Handle release artifacts for dist, version, channel."""
     import sys
 
     module_root = str(Path(__file__).resolve().parent)
@@ -214,6 +220,7 @@ def verify(
     *,
     include_installer: bool = True,
 ) -> None:
+    """Handle verify for dist, version, release_plugins."""
     expected = release_artifacts(dist, version, channel, include_installer=include_installer)
     expected_names = {path.name for path in expected}
     entries = list(dist.iterdir())
@@ -349,6 +356,7 @@ def artifact_manifest(
 
 
 def write_manifest(path: Path, document: dict) -> None:
+    """Write manifest."""
     path = path.resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
@@ -373,6 +381,7 @@ def write_manifest(path: Path, document: dict) -> None:
 
 
 def main() -> None:
+    """CLI entry point for verify-release.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True)
     parser.add_argument("--channel", choices=["stable", "beta", "nightly"], default="stable")

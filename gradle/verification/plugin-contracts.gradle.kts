@@ -324,6 +324,8 @@ val checkMarketReleaseMetadata by
         inputs.files(
             "scripts/plugin_event_metadata.py",
             "scripts/release/prepare-market-release.py",
+            "scripts/release/turboism_release/market_release_catalog.py",
+            "scripts/release/turboism_release/market_release_manifest.py",
             "scripts/test/test_prepare_market_release.py",
             "packaging/release-plugins.txt",
             "packaging/market-plugins.txt",

@@ -137,7 +137,13 @@ class LaunchTemplateTest(unittest.TestCase):
         self.run_template(0, focus=True)
 
     def test_cleanup_diagnostic_distinguishes_timeout_from_native_exit(self):
-        source = RUNNER.read_text()
+        source = "\n".join(
+            [RUNNER.read_text(encoding="utf-8")]
+            + [
+                p.read_text(encoding="utf-8")
+                for p in sorted((RUNNER.parent / "lib").glob("cubism-host-validation-*.sh"))
+            ]
+        )
         functions = re.findall(r"remote_record_wrapper_cleanup\(\) \{\n.*?\n\}", source, re.S)
         self.assertEqual(1, len(functions))
         with tempfile.TemporaryDirectory(prefix="turboism-cleanup-reason-") as temporary:

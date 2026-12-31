@@ -114,6 +114,7 @@ def _pairs_without_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def decode_json(text: str, source: str = "<memory>") -> Any:
+    """Decode json."""
     try:
         return json.loads(text, object_pairs_hook=_pairs_without_duplicates)
     except (json.JSONDecodeError, DuplicateKeyError) as exc:
@@ -121,6 +122,7 @@ def decode_json(text: str, source: str = "<memory>") -> Any:
 
 
 def load_json(path: Path) -> Any:
+    """Load json."""
     try:
         raw = path.read_bytes()
     except OSError as exc:
@@ -135,6 +137,7 @@ def load_json(path: Path) -> Any:
 
 
 def canonical_json(document: Any) -> str:
+    """Handle canonical json for document."""
     return (
         json.dumps(
             document,
@@ -175,6 +178,7 @@ def _consume_descriptor_type(
 
 
 def is_valid_descriptor(descriptor: str, *, callable_member: bool) -> bool:
+    """Return whether is valid descriptor."""
     try:
         if callable_member:
             if not descriptor.startswith("("):
@@ -200,6 +204,7 @@ def is_valid_descriptor(descriptor: str, *, callable_member: bool) -> bool:
 
 
 def member_sort_key(member: dict[str, Any]) -> tuple[Any, ...]:
+    """Handle member sort key for member."""
     return (
         MEMBER_KIND_ORDER[member["kind"]],
         member["name"],
@@ -292,6 +297,7 @@ def _validate_member(
 
 
 def validate_document(document: Any) -> dict[str, Any]:
+    """Validate document."""
     root = _require_object(document, "$")
     required = {
         "format",
@@ -431,6 +437,7 @@ def validate_document(document: Any) -> dict[str, Any]:
 
 
 def load_inventory(path: Path) -> dict[str, Any]:
+    """Load inventory."""
     return validate_document(load_json(path))
 
 
@@ -482,6 +489,7 @@ def parse_javap_class(
     class_name: str,
     output: str,
 ) -> dict[str, Any] | None:
+    """Parse javap class."""
     lines = output.splitlines()
     header_index: int | None = None
     declaration: str | None = None
@@ -564,6 +572,7 @@ def extract_inventory(
     *,
     javap: str = "javap",
 ) -> dict[str, Any]:
+    """Extract inventory."""
     if VERSION_RE.fullmatch(cubism_version) is None:
         raise InventoryError(f"cubism version must be dotted numeric: {cubism_version}")
     if not jar_path.is_file():
@@ -670,6 +679,7 @@ def _append_class_list(lines: list[str], names: Iterable[str]) -> None:
 
 
 def render_reference(documents: Sequence[dict[str, Any]]) -> str:
+    """Render reference."""
     if len(documents) < 2:
         raise InventoryError("reference rendering requires at least two versions")
     inventories = sorted(
@@ -885,6 +895,7 @@ def _command_render(arguments: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build parser."""
     parser = argparse.ArgumentParser(
         description=__doc__,
     )
@@ -919,6 +930,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entry point for cubism_core_api.py."""
     parser = build_parser()
     arguments = parser.parse_args(argv)
     try:

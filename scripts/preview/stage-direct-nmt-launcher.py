@@ -22,6 +22,7 @@ from direct_nmt_launcher_common import (
 
 
 def stage(task, evidence, prefix, expected_task):
+    """Handle stage for task, evidence, prefix."""
     task = Path(task).resolve(strict=True)
     evidence = Path(evidence).resolve(strict=True)
     prefix = Path(prefix).resolve(strict=True)

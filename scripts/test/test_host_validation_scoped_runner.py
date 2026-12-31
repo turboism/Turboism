@@ -129,6 +129,10 @@ class ScopedRunnerIntegrationTest(unittest.TestCase):
             hvq_dir.mkdir(parents=True, exist_ok=True)
             for py_file in sorted((tools / "hvq").glob("*.py")):
                 queue.copy_verified(py_file, hvq_dir / py_file.name)
+            lib_dir = preview / "lib"
+            lib_dir.mkdir(parents=True, exist_ok=True)
+            for sh_file in sorted((tools / "lib").glob("*.sh")):
+                queue.copy_verified(sh_file, lib_dir / sh_file.name)
             turboism_dev_dir = source / "scripts/turboism_dev"
             turboism_dev_dir.mkdir(parents=True, exist_ok=True)
             for py_file in sorted((tools.parent / "turboism_dev").glob("*.py")):
@@ -136,9 +140,9 @@ class ScopedRunnerIntegrationTest(unittest.TestCase):
             # This protocol test uses tiny synthetic prefixes, not host acceptance.
             # GitHub runner filesystems need not support CoW. Relax only the copied
             # SOURCE fixture; the production runner still requires reflink=always.
-            fixture_runner = preview / "run-cubism-host-validation.sh"
-            fixture_runner.write_text(
-                fixture_runner.read_text().replace(
+            fixture_staging = lib_dir / "cubism-host-validation-staging.sh"
+            fixture_staging.write_text(
+                fixture_staging.read_text().replace(
                     "cp -a --reflink=always --", "cp -a --reflink=auto --"
                 )
             )

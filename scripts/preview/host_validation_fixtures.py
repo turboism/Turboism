@@ -87,6 +87,7 @@ def fixture_sha256(key: str, source: Path | None = None) -> str:
 
 
 def main(argv: list[str]) -> int:
+    """CLI entry point for host_validation_fixtures.py."""
     if len(argv) == 3 and argv[1] == "sha256":
         try:
             print(fixture_sha256(argv[2]))

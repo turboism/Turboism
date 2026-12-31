@@ -175,6 +175,7 @@ def editor_requirements(constants: dict) -> dict[str, frozenset]:
     table: dict[str, set[str]] = {}
 
     def resolve(ref: str):
+        """Handle resolve for ref."""
         ref = ref.strip()
         if ref.startswith('"'):
             return ref.strip('"')
