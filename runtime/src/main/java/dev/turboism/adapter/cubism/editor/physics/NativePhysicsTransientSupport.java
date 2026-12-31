@@ -115,6 +115,10 @@ final class NativePhysicsTransientSupport {
             this.resolvedScratchKey = rawIdKey;
         }
 
+        Object output() {
+            return output;
+        }
+
         Object rawIdKey() {
             return rawIdKey;
         }
@@ -310,6 +314,7 @@ final class NativePhysicsTransientSupport {
             GAZE,
             BLINK,
             NOD,
+            STEP_HOLD,
             DEFAULT_SINE
         }
 
@@ -331,6 +336,7 @@ final class NativePhysicsTransientSupport {
                 case "gaze" -> new TransientWaveform(Kind.GAZE, 0.0);
                 case "blink" -> new TransientWaveform(Kind.BLINK, 0.0);
                 case "nod" -> new TransientWaveform(Kind.NOD, NOD_FREQUENCY_HZ);
+                case "step_hold" -> new TransientWaveform(Kind.STEP_HOLD, 0.0);
                 default -> new TransientWaveform(Kind.DEFAULT_SINE, 1.0);
             };
         }
@@ -359,6 +365,7 @@ final class NativePhysicsTransientSupport {
                     final double envelope = frame < excitationFrames - NOD_TAIL_FRAMES ? 1.0 : 0.0;
                     yield (float) (envelope * Math.sin(2.0 * Math.PI * frequencyHz * t));
                 }
+                case STEP_HOLD -> 1.0F;
                 case DEFAULT_SINE -> (float) Math.sin(2.0 * Math.PI * t);
             };
         }
@@ -542,8 +549,13 @@ final class NativePhysicsTransientSupport {
         final float lastSecondSpan = lastMin <= lastMax ? lastMax - lastMin : 0.0F;
         final boolean saturationPassed = saturationTimeRatio < request.maxSaturationTimeRatio();
         final boolean residualPassed = residualAfter2sStop < request.maxResidualAfter2sPercent();
+        final float unclampedPeakAbs = resolveUnclampedPeakAbs(meta.output(), peakAbs);
+        final float reach = unclampedPeakAbs / denominator;
         final List<Float> sampled =
                 request.includeTrace() ? downsample(trace, request.traceSampleInterval()) : List.of();
+        final List<Float> normalizedSampled = request.includeTrace()
+                ? downsampleNormalized(trace, restValue, denominator, request.traceSampleInterval())
+                : List.of();
         return new PhysicsSimulatorService.TransientChannelMetric(
                 scenario,
                 groupId,
@@ -561,7 +573,40 @@ final class NativePhysicsTransientSupport {
                 lastSecondSpan,
                 saturationPassed,
                 residualPassed,
-                sampled);
+                sampled,
+                reach,
+                normalizedSampled);
+    }
+
+    private static float resolveUnclampedPeakAbs(final Object output, final float tracePeakAbs) {
+        if (output == null) {
+            return tracePeakAbs;
+        }
+        float peak = tracePeakAbs;
+        final float belowMin = tryReadPeak(output, "getValueBelowMinimum");
+        final float aboveMax = tryReadPeak(output, "getValueExceededMaximum");
+        peak = Math.max(peak, Math.abs(belowMin));
+        peak = Math.max(peak, Math.abs(aboveMax));
+        return peak;
+    }
+
+    private static float tryReadPeak(final Object output, final String getter) {
+        try {
+            final float value = readFloat(invoke(output, getter), 0.0F);
+            return Float.isFinite(value) ? value : 0.0F;
+        } catch (RuntimeException | LinkageError ignored) {
+            return 0.0F;
+        }
+    }
+
+    private static List<Float> downsampleNormalized(
+            final float[] trace, final float restValue, final float denominator, final int stride) {
+        final List<Float> result = new ArrayList<>((trace.length + stride - 1) / stride);
+        for (int i = 0; i < trace.length; i += stride) {
+            final float normalized = (trace[i] - restValue) / denominator;
+            result.add(Float.valueOf(Float.isFinite(normalized) ? normalized : 0.0F));
+        }
+        return List.copyOf(result);
     }
 
     static PhysicsSimulatorService.ReleaseResponseMetric computeReleaseResponseMetric(
@@ -675,7 +720,7 @@ final class NativePhysicsTransientSupport {
         return lastUnsettled < 0 ? 0.0F : (float) (lastUnsettled + 1) / (float) TRANSIENT_FPS;
     }
 
-    private static List<Float> downsample(final float[] trace, final int stride) {
+    static List<Float> downsample(final float[] trace, final int stride) {
         final List<Float> result = new ArrayList<>((trace.length + stride - 1) / stride);
         for (int i = 0; i < trace.length; i += stride) {
             result.add(Float.valueOf(trace[i]));

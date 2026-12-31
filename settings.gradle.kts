@@ -38,6 +38,7 @@ include(
     "plugins:physics-editor-group-batch",
     "plugins:physics-gif-recorder",
     "plugins:physics-runtime-parameter-monitor",
+    "plugins:physics-step-response-diagnostics",
     "plugins:history-panel",
     "plugins:palette-flyout",
     "plugins:perf-stats",
