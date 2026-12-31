@@ -27,7 +27,11 @@
       "nestedPackages": {
         "domain": {
           "allowedRootFiles": [ "McpEventBusBridge.java", "McpServerLauncher.java" ],
-          "classifiedSubPackages": [ "animation", "common", "keyform", "mesh", "session", "validation", "visual" ]
+          "classifiedSubPackages": [ "animation", "common", "keyform", "launcher", "mesh", "session", "validation", "visual" ]
+        },
+        "domain/mesh": {
+          "allowedRootFiles": [ "McpArtMeshGeometryDomain.java", "McpArtMeshGeometryEditHandler.java", "McpArtMeshGeometryExtensionsHandler.java", "McpArtMeshGeometryInspectHandler.java", "McpArtMeshGeometrySchemas.java", "McpArtMeshTextureInspector.java", "McpArtPathArgParsers.java", "McpArtPathDomain.java", "McpArtPathGlueSupport.java", "McpArtPathSchemas.java", "McpAssetSourceDomain.java", "McpAssetSourceProjection.java", "McpAssetSourceSchemas.java", "McpAtlasDomain.java", "McpAtlasSchemas.java", "McpAutoFaceDomain.java", "McpAutoMeshAlgorithmDomain.java", "McpAutoYureDomain.java", "McpBindingInitializationDomain.java", "McpBindingInitializationSchemas.java", "McpDeformPathDomain.java", "McpDeformerInspector.java", "McpDeformerLifecycleDomain.java", "McpDrawableDomain.java", "McpDrawablePreviewSupport.java", "McpEvaluatedMeshDomain.java", "McpEvaluatedMeshSchemas.java", "McpEvaluatedWarpDomain.java", "McpEvaluatedWarpSchemas.java", "McpGlueDomain.java", "McpImageBindingDomain.java", "McpImageBindingSchemas.java", "McpImageRegistrationDomain.java", "McpImageRegistrationSchemas.java", "McpMaskDomain.java", "McpMaskSchemas.java", "McpMeshCreationDomain.java", "McpMeshCreationSchemas.java", "McpMeshEditDomain.java", "McpMeshEditSchemas.java", "McpMeshEditSupport.java", "McpMirrorDomain.java", "McpMirrorSchemas.java", "McpRotate3DDomain.java", "McpShapeCopyPasteTools.java", "McpSilhouetteRenderer.java", "McpSkinningDomain.java", "McpSkinningWeightTransferSupport.java", "McpSourcePropertiesDomain.java", "McpSourcePropertiesSchemas.java", "McpTextureDomain.java", "McpTextureSchemas.java", "McpTextureWriteExecutor.java" ],
+          "classifiedSubPackages": [ "deformbrush" ]
         }
       },
       "rules": [ {
@@ -69,6 +73,11 @@
         "forbiddenPrefixes": [ "domain/" ],
         "message": "mcp.domain.mesh may only reference domain.common and domain.keyform",
         "allowedTargetPrefixes": [ "domain/common/", "domain/keyform/" ]
+      }, {
+        "sourcePrefix": "domain/mesh/deformbrush/",
+        "forbiddenPrefixes": [ "domain/" ],
+        "message": "mcp.domain.mesh.deformbrush may only reference domain.common",
+        "allowedTargetPrefixes": [ "domain/common/" ]
       }, {
         "sourcePrefix": "domain/session/",
         "forbiddenPrefixes": [ "domain/" ],
@@ -574,6 +583,74 @@
         "sourcePrefix": "ui/",
         "forbiddenPrefixes": [ "service/", "PsdClipMaskImportPlugin" ],
         "message": "psdclipmaskimport.ui must not import service or plugin entrypoint"
+      } ]
+    },
+    ":plugins:canvas-breadcrumb-bar": {
+      "rootPackage": "dev.turboism.plugin.canvasbreadcrumbbar",
+      "allowedRootFiles": [ "CanvasBreadcrumbBarPlugin.java" ],
+      "classifiedSubPackages": [ "model", "service", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "model/",
+        "forbiddenPrefixes": [ "service/", "ui/", "CanvasBreadcrumbBarPlugin" ],
+        "message": "canvasbreadcrumbbar.model must stay a headless leaf package without importing service, ui, or plugin entrypoint"
+      }, {
+        "sourcePrefix": "service/",
+        "forbiddenPrefixes": [ "ui/", "CanvasBreadcrumbBarPlugin" ],
+        "message": "canvasbreadcrumbbar.service must not import ui or plugin entrypoint"
+      }, {
+        "sourcePrefix": "ui/",
+        "forbiddenPrefixes": [ "CanvasBreadcrumbBarPlugin" ],
+        "message": "canvasbreadcrumbbar.ui must not import plugin entrypoint"
+      } ]
+    },
+    ":plugins:parameter-lock": {
+      "rootPackage": "dev.turboism.plugin.parameterlock",
+      "allowedRootFiles": [ "ParameterLockPlugin.java" ],
+      "classifiedSubPackages": [ "model", "storage" ],
+      "rules": [ {
+        "sourcePrefix": "model/",
+        "forbiddenPrefixes": [ "storage/", "ParameterLockPlugin" ],
+        "message": "parameterlock.model must stay a leaf package without importing storage or plugin entrypoint"
+      }, {
+        "sourcePrefix": "storage/",
+        "forbiddenPrefixes": [ "ParameterLockPlugin" ],
+        "message": "parameterlock.storage must not import plugin entrypoint"
+      } ]
+    },
+    ":plugins:physics-gif-recorder": {
+      "rootPackage": "dev.turboism.plugin.physicsgifrecorder",
+      "allowedRootFiles": [ "PhysicsGifRecorderPlugin.java" ],
+      "classifiedSubPackages": [ "encoder", "service", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "encoder/",
+        "forbiddenPrefixes": [ "service/", "ui/", "PhysicsGifRecorderPlugin" ],
+        "message": "physicsgifrecorder.encoder must stay a headless leaf package without importing service, ui, or plugin entrypoint"
+      }, {
+        "sourcePrefix": "ui/",
+        "forbiddenPrefixes": [ "encoder/", "service/", "PhysicsGifRecorderPlugin" ],
+        "message": "physicsgifrecorder.ui must stay decoupled from encoder, service, and plugin entrypoint"
+      }, {
+        "sourcePrefix": "service/",
+        "forbiddenPrefixes": [ "PhysicsGifRecorderPlugin" ],
+        "message": "physicsgifrecorder.service must not import plugin entrypoint"
+      } ]
+    },
+    ":plugins:deformer-batch-rename": {
+      "rootPackage": "dev.turboism.plugin.deformerbatchrename",
+      "allowedRootFiles": [ "DeformerBatchRenamePlugin.java" ],
+      "classifiedSubPackages": [ "domain", "service", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "domain/",
+        "forbiddenPrefixes": [ "service/", "ui/", "DeformerBatchRenamePlugin" ],
+        "message": "deformerbatchrename.domain must stay a headless leaf package without importing service, ui, or plugin entrypoint"
+      }, {
+        "sourcePrefix": "service/",
+        "forbiddenPrefixes": [ "ui/", "DeformerBatchRenamePlugin" ],
+        "message": "deformerbatchrename.service must not import ui or plugin entrypoint"
+      }, {
+        "sourcePrefix": "ui/",
+        "forbiddenPrefixes": [ "service/", "DeformerBatchRenamePlugin" ],
+        "message": "deformerbatchrename.ui must not import service or plugin entrypoint"
       } ]
     }
   },

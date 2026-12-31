@@ -2,6 +2,7 @@ package dev.turboism.plugin.commandpalette.ui;
 
 import dev.turboism.plugin.commandpalette.domain.CommandCatalog;
 import dev.turboism.plugin.commandpalette.domain.CommandMatcher;
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -309,7 +310,7 @@ final class PaletteDialogWidgets {
             final IntConsumer onMoveSelection,
             final Runnable onTogglePin,
             final Runnable onConfigureShortcut) {
-        component.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "escape");
+        SwingDialogShortcuts.installEscapeKey(component, JComponent.WHEN_FOCUSED, "escape", onEscape);
         component.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "execute");
         component.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_TAB, 0), "complete");
         component.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, 0), "selectNext");
@@ -324,7 +325,6 @@ final class PaletteDialogWidgets {
                 .getInputMap(JComponent.WHEN_FOCUSED)
                 .put(KeyStroke.getKeyStroke(KeyEvent.VK_K, InputEvent.ALT_DOWN_MASK), "configureShortcut");
 
-        component.getActionMap().put("escape", action(onEscape));
         component.getActionMap().put("execute", action(onExecute));
         component.getActionMap().put("complete", action(onComplete));
         component.getActionMap().put("selectNext", action(() -> onMoveSelection.accept(1)));

@@ -8,6 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.ioutils.PluginRecursiveDeletes;
+import dev.turboism.plugin.physicsgifrecorder.encoder.PngSequenceExporterTest;
+import dev.turboism.plugin.physicsgifrecorder.service.FrameStagingDirectory;
+import dev.turboism.plugin.physicsgifrecorder.service.GifRecordingController;
+import dev.turboism.plugin.physicsgifrecorder.ui.GifExportSettingsDialog;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFrame;
