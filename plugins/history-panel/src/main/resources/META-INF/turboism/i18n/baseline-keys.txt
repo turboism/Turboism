@@ -471,6 +471,7 @@ history.value.auto-yure.param
 history.value.auto-yure.root
 history.value.auto-yure.sync
 history.value.auto-yure.targets
+history.value.basic-morph.summary
 history.value.boolean.false
 history.value.boolean.true
 history.value.canvas.background
@@ -565,6 +566,7 @@ history.value.domain.vertices
 history.value.domain.visible
 history.value.domain.width
 history.value.domain.z-offset
+history.value.draw-data.summary
 history.value.entry-count
 history.value.enum.alpha-comp.atop
 history.value.enum.alpha-comp.conjoint
@@ -663,6 +665,8 @@ history.value.movie-scene.fade
 history.value.movie-track.bounds
 history.value.movie.loop
 history.value.movie.work-space
+history.value.mv-attr.summary
+history.value.mv-track.summary
 history.value.named-point-weight
 history.value.opacity
 history.value.original-shape.auto-refresh
