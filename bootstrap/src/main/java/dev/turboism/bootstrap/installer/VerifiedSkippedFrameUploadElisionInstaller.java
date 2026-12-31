@@ -7,10 +7,8 @@ import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUpload
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTransformer;
 import dev.turboism.bootstrap.Admission;
 import dev.turboism.bootstrap.BridgeLayer;
-import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.JvmCheck;
-import dev.turboism.bootstrap.NativeOptimizationPolicy;
 import dev.turboism.bootstrap.PolicyCheck;
 import dev.turboism.bootstrap.ReviewedTargetContractSupport;
 import dev.turboism.bootstrap.VerifiedHookHandle;
@@ -26,7 +24,6 @@ import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -200,102 +197,60 @@ public final class VerifiedSkippedFrameUploadElisionInstaller implements AutoClo
                 context, CANDIDATES, SkippedFrameUploadElisionTarget::forReviewedVersion);
     }
 
-    /**
-     * Declares the buffer-base, wrapper and size-owner classes verified during installation so the
-     * phase pass can pre-capture their loaded bytes in a single batch.
-     * @param environment the environment
-     * @return the result
-     */
-    public static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
-        final InstallContext context = InstallContext.of(environment);
-        final boolean validation =
-                NativeOptimizationPolicy.validationMode(SkippedFrameUploadElisionTransformer.ENABLE_PROPERTY);
-        final Admission admission = validation ? VALIDATION_ADMISSION : ADMISSION;
-        if (!VerifiedInstall.admits(admission, context.policy(), true, context.jvmFeature(), () -> true)) {
-            return List.of();
-        }
-        final Optional<SkippedFrameUploadElisionTarget> resolved = resolve(context);
-        if (resolved.isEmpty()) {
-            return List.of();
-        }
-        final List<Class<?>> targets = new ArrayList<>(SkippedFrameUploadElisionTarget.OWNERS.size() + 2);
-        VerifiedHookInstallerSupport.addPrecaptureClass(
-                targets,
-                context.instrumentation(),
-                VerifiedHookInstallerSupport.loadClassForPrecapture(
-                        context.hostLoader(), SkippedFrameUploadElisionTarget.BASE_OWNER));
-        for (final String owner : SkippedFrameUploadElisionTarget.OWNERS) {
-            VerifiedHookInstallerSupport.addPrecaptureClass(
-                    targets,
-                    context.instrumentation(),
-                    VerifiedHookInstallerSupport.loadClassForPrecapture(context.hostLoader(), owner));
-        }
-        VerifiedHookInstallerSupport.addPrecaptureClass(
-                targets,
-                context.instrumentation(),
-                VerifiedHookInstallerSupport.loadClassForPrecapture(
-                        context.hostLoader(), resolved.get().sizeOwner()));
-        return targets;
-    }
-
     private static List<WeaveTarget> targets(final SkippedFrameUploadElisionTarget target, final WeaveSource source)
             throws Exception {
         final List<WeaveTarget> targets = new ArrayList<>(SkippedFrameUploadElisionTarget.OWNERS.size());
-        final List<Class<?>> wrapperTypes = new ArrayList<>(SkippedFrameUploadElisionTarget.OWNERS.size());
-        final Map<Class<?>, byte[]> referenceBytesByType = new HashMap<>();
+        final Map<String, byte[]> referenceBytesByOwner = new HashMap<>();
+        final Map<String, Class<?>> loadedByOwner = new HashMap<>();
+        final List<Class<?>> loadedCaptureTargets = new ArrayList<>();
         for (final String owner : SkippedFrameUploadElisionTarget.OWNERS) {
-            final Class<?> type = source.load(owner);
-            wrapperTypes.add(type);
-            final byte[] referenceBytes = source.referenceBytes(type);
-            referenceBytesByType.put(type, referenceBytes);
+            final byte[] referenceBytes = source.referenceBytes(owner);
+            referenceBytesByOwner.put(owner, referenceBytes);
             final SkippedFrameUploadElisionTransformer transformer =
                     new SkippedFrameUploadElisionTransformer(source.loader(), source.artifact(), referenceBytes, owner);
-            targets.add(WeaveTarget.single(
-                    type, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+            targets.add(
+                    source.target(owner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+            recordLoadedIfPresent(source, owner, loadedByOwner, loadedCaptureTargets);
         }
-        final Class<?> base = source.load(SkippedFrameUploadElisionTarget.BASE_OWNER);
-        final Class<?> sizeOwner = source.load(target.sizeOwner());
-        final List<Class<?>> captureTargets = new ArrayList<>(wrapperTypes.size() + 2);
-        captureTargets.add(base);
-        captureTargets.addAll(wrapperTypes);
-        captureTargets.add(sizeOwner);
-        final Map<Class<?>, byte[]> observed = VerifiedHookInstallerSupport.captureLoadedBytes(
-                source.instrumentation(),
-                captureTargets,
-                "upload elision class unmodifiable",
-                "upload elision dependency inspection absent",
-                null);
-        final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType = new HashMap<>();
+        recordLoadedIfPresent(source, SkippedFrameUploadElisionTarget.BASE_OWNER, loadedByOwner, loadedCaptureTargets);
+        recordLoadedIfPresent(source, target.sizeOwner(), loadedByOwner, loadedCaptureTargets);
+        final Map<Class<?>, byte[]> observed = loadedCaptureTargets.isEmpty()
+                ? Map.of()
+                : VerifiedHookInstallerSupport.captureLoadedBytes(
+                        source.instrumentation(),
+                        loadedCaptureTargets,
+                        "upload elision class unmodifiable",
+                        "upload elision dependency inspection absent",
+                        null);
+        final Map<String, ReviewedMethodShape.ClassShapes> referenceShapesByOwner = new HashMap<>();
         final Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType = new HashMap<>();
         verify(
                 source,
-                base,
-                observed.get(base),
-                referenceBytesByType,
-                referenceShapesByType,
+                loadedByOwner,
+                observed,
+                referenceBytesByOwner,
+                referenceShapesByOwner,
                 observedShapesByType,
                 SkippedFrameUploadElisionTarget.BASE_OWNER,
                 SkippedFrameUploadElisionTarget.BUFFER_NAME_METHOD,
                 "()Ljava/nio/IntBuffer;");
         verify(
                 source,
-                base,
-                observed.get(base),
-                referenceBytesByType,
-                referenceShapesByType,
+                loadedByOwner,
+                observed,
+                referenceBytesByOwner,
+                referenceShapesByOwner,
                 observedShapesByType,
                 SkippedFrameUploadElisionTarget.BASE_OWNER,
                 SkippedFrameUploadElisionTarget.DIRTY_METHOD,
                 "()Z");
-        for (int index = 0; index < SkippedFrameUploadElisionTarget.OWNERS.size(); index++) {
-            final String owner = SkippedFrameUploadElisionTarget.OWNERS.get(index);
-            final Class<?> type = wrapperTypes.get(index);
+        for (final String owner : SkippedFrameUploadElisionTarget.OWNERS) {
             verify(
                     source,
-                    type,
-                    observed.get(type),
-                    referenceBytesByType,
-                    referenceShapesByType,
+                    loadedByOwner,
+                    observed,
+                    referenceBytesByOwner,
+                    referenceShapesByOwner,
                     observedShapesByType,
                     owner,
                     SkippedFrameUploadElisionTarget.PAYLOAD_BUFFER_METHOD,
@@ -303,10 +258,10 @@ public final class VerifiedSkippedFrameUploadElisionInstaller implements AutoClo
         }
         verify(
                 source,
-                sizeOwner,
-                observed.get(sizeOwner),
-                referenceBytesByType,
-                referenceShapesByType,
+                loadedByOwner,
+                observed,
+                referenceBytesByOwner,
+                referenceShapesByOwner,
                 observedShapesByType,
                 target.sizeOwner(),
                 SkippedFrameUploadElisionTarget.PAYLOAD_SIZE_METHOD,
@@ -314,38 +269,60 @@ public final class VerifiedSkippedFrameUploadElisionInstaller implements AutoClo
         return targets;
     }
 
+    private static void recordLoadedIfPresent(
+            final WeaveSource source,
+            final String owner,
+            final Map<String, Class<?>> loadedByOwner,
+            final List<Class<?>> loadedCaptureTargets)
+            throws Exception {
+        if (!loadedByOwner.containsKey(owner)) {
+            final Class<?> loaded = source.loadedOrNull(owner);
+            loadedByOwner.put(owner, loaded);
+            if (loaded != null) {
+                loadedCaptureTargets.add(loaded);
+            }
+        }
+    }
+
     private static void verify(
             final WeaveSource source,
-            final Class<?> type,
-            final byte[] actual,
-            final Map<Class<?>, byte[]> referenceBytesByType,
-            final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType,
+            final Map<String, Class<?>> loadedByOwner,
+            final Map<Class<?>, byte[]> observed,
+            final Map<String, byte[]> referenceBytesByOwner,
+            final Map<String, ReviewedMethodShape.ClassShapes> referenceShapesByOwner,
             final Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType,
             final String owner,
             final String method,
             final String descriptor)
             throws Exception {
-        if (actual == null) {
-            throw new IllegalStateException("upload elision dependency inspection absent: " + type.getName());
-        }
-        ReviewedMethodShape.ClassShapes referenceShapes = referenceShapesByType.get(type);
+        ReviewedMethodShape.ClassShapes referenceShapes = referenceShapesByOwner.get(owner);
         if (referenceShapes == null) {
-            byte[] referenceBytes = referenceBytesByType.get(type);
+            byte[] referenceBytes = referenceBytesByOwner.get(owner);
             if (referenceBytes == null) {
-                referenceBytes = source.referenceBytes(type);
-                referenceBytesByType.put(type, referenceBytes);
+                referenceBytes = source.referenceBytes(owner);
+                referenceBytesByOwner.put(owner, referenceBytes);
             }
             referenceShapes = ReviewedMethodShape.inspectClass(referenceBytes, owner);
-            referenceShapesByType.put(type, referenceShapes);
-        }
-        ReviewedMethodShape.ClassShapes observedShapes = observedShapesByType.get(type);
-        if (observedShapes == null) {
-            observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
-            observedShapesByType.put(type, observedShapes);
+            referenceShapesByOwner.put(owner, referenceShapes);
         }
         final List<String> expected = referenceShapes.read(method, descriptor);
-        if (expected == null || !expected.equals(observedShapes.read(method, descriptor))) {
+        if (expected == null) {
             throw new IllegalStateException("upload elision dependency body mismatch: " + owner + "." + method);
+        }
+        final Class<?> loadedType = loadedByOwner.get(owner);
+        if (loadedType != null) {
+            final byte[] actual = observed.get(loadedType);
+            if (actual == null) {
+                throw new IllegalStateException("upload elision dependency inspection absent: " + loadedType.getName());
+            }
+            ReviewedMethodShape.ClassShapes observedShapes = observedShapesByType.get(loadedType);
+            if (observedShapes == null) {
+                observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
+                observedShapesByType.put(loadedType, observedShapes);
+            }
+            if (!expected.equals(observedShapes.read(method, descriptor))) {
+                throw new IllegalStateException("upload elision dependency body mismatch: " + owner + "." + method);
+            }
         }
     }
 
@@ -355,7 +332,7 @@ public final class VerifiedSkippedFrameUploadElisionInstaller implements AutoClo
             final int guarded = target.transformer(SkippedFrameUploadElisionTransformer.class)
                     .guarded();
             if (guarded != 2) {
-                return "guarded=" + guarded + " in " + target.type().getName();
+                return "guarded=" + guarded + " in " + target.displayName();
             }
         }
         return null;
