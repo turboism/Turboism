@@ -1,5 +1,6 @@
 package dev.turboism.plugin.textureatlasstats;
 
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.cubism.textureatlas.ArtMeshTexelDensity;
 import dev.turboism.sdk.cubism.textureatlas.TexelDensitySummary;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorItem;
@@ -15,7 +16,6 @@ import java.awt.Font;
 import java.awt.GridLayout;
 import java.awt.KeyboardFocusManager;
 import java.awt.Window;
-import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
@@ -39,7 +39,6 @@ import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
-import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.WindowConstants;
@@ -408,12 +407,7 @@ final class TextureAtlasStatisticsWindow {
                 }
             }
         });
-        dialog.getRootPane()
-                .registerKeyboardAction(
-                        ignored -> dialog.dispose(),
-                        ESCAPE_ACTION_KEY,
-                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                        JComponent.WHEN_IN_FOCUSED_WINDOW);
+        SwingDialogShortcuts.installEscapeToDispose(dialog, ESCAPE_ACTION_KEY, dialog::dispose);
 
         final JPanel northPanel = new JPanel(new BorderLayout(0, CARD_GRID_GAP));
         northPanel.setOpaque(false);

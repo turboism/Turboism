@@ -4,11 +4,11 @@ import dev.turboism.plugin.modelimport3d.generator.PreparedImport;
 import dev.turboism.plugin.modelimport3d.model.ModelPreset;
 import dev.turboism.plugin.modelimport3d.scene.ViewerScene;
 import dev.turboism.plugin.modelimport3d.viewer.ModelPreviewPanel;
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Window;
-import java.awt.event.KeyEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -20,13 +20,11 @@ import java.util.function.Function;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
-import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
-import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 
 /**
@@ -160,11 +158,7 @@ public final class PresetImportDialog implements AutoCloseable {
         content.add(decisions, BorderLayout.SOUTH);
         dialog.setContentPane(content);
         dialog.getRootPane().setDefaultButton(confirm);
-        dialog.getRootPane()
-                .registerKeyboardAction(
-                        event -> dialog.dispose(),
-                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                        JComponent.WHEN_IN_FOCUSED_WINDOW);
+        SwingDialogShortcuts.installEscapeToDispose(dialog);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
 
         confirm.setEnabled(false);

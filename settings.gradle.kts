@@ -65,6 +65,7 @@ include(
     "plugins:shared:io-utils",
     "plugins:shared:psd",
     "plugins:shared:settings-binding",
+    "plugins:shared:swing-utils",
     "testing:test-support",
     "testing:integration-tests",
 )
