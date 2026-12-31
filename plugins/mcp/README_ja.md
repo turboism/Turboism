@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.50
+version: 0.68.51
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.50` |
+| バージョン | `0.68.51` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 246 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -665,9 +665,12 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 
 ## 変更履歴
 
-### 0.68.50
+### 0.68.51
 
 - モデリングビューの一時スナップショット状態取得ツール（`turboism.temp_snapshot.get`）およびスロット制御ツール（`turboism.temp_snapshot.control`）を追加し、全 21 個の審査済み Cubism Editor バージョン（`5.0.00`–`5.3.05`）で 4 つのネイティブ一時スナップショットスロットの操作（`save`、`show`、`toggle`、`hide`）に対応しました。
+
+### 0.68.50
+
 - `turboism.motion_sync.apply`（`operation="bake"`）の入力スキーマに `options`（`makingCurve`、`adjustTrackLength`、`audioLevelLimit`、`audioLevelEffectRatio`）および `target`（`animationName`、`sceneGuid`、`trackGuid`）を明示し、ネイティブのカーブフィッティング・線形簡略化およびトラック／シーン／ワークエリア境界同期と整合させました。
 
 ### 0.68.49

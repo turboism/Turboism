@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.50
+version: 0.68.51
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.50` |
+| 版本 | `0.68.51` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 246 个工具 · 27 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -665,9 +665,12 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 
 ## 更新日志
 
-### 0.68.50
+### 0.68.51
 
 - 新增建模视图临时快照状态查询工具（`turboism.temp_snapshot.get`）与槽位控制工具（`turboism.temp_snapshot.control`），支持在全部 21 个审核版本 Cubism Editor（`5.0.00`–`5.3.05`）中对 4 个原生临时快照槽位执行保存、显示、切换和隐藏操作（`save`、`show`、`toggle`、`hide`）。
+
+### 0.68.50
+
 - 在 `turboism.motion_sync.apply`（`operation="bake"`）输入模式中显式定义 `options`（`makingCurve`、`adjustTrackLength`、`audioLevelLimit`、`audioLevelEffectRatio`）与 `target`（`animationName`、`sceneGuid`、`trackGuid`），与原生曲线拟合、线性简化及轨道／场景／工作区边界同步语义保持一致。
 
 ### 0.68.49
