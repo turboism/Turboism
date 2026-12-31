@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.modeling.ModelingSoloHookTransformer;
+import dev.turboism.adapter.cubism.modeling.NativeModelingSoloBridge;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.bootstrap.contributor.modeling.ModelingSoloHookContributor;
 import dev.turboism.config.RuntimeStartupConfig;
@@ -21,6 +22,7 @@ import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Proxy;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -103,6 +105,10 @@ final class VerifiedModelingSoloHookInstallerTest {
 
                 final StaticSelector updateSoloStateSelector =
                         resolver.verifiedSelector("cubism.modeling-solo.modeling-view.update-solo-state");
+                final StaticSelector setSoloSelector =
+                        resolver.verifiedSelector("cubism.modeling-solo.modeling-view.set-solo");
+                final StaticSelector setSoloMaskColorSelector =
+                        resolver.verifiedSelector("cubism.modeling-solo.modeling-view.set-solo-mask-color");
                 final StaticSelector setApplyOpacitySelector = is53Plus
                         ? resolver.verifiedSelector("cubism.modeling-solo.modeling-view.set-enable-apply-opacity")
                         : null;
@@ -111,7 +117,12 @@ final class VerifiedModelingSoloHookInstallerTest {
                         : null;
 
                 final ModelingSoloHookTransformer transformer = new ModelingSoloHookTransformer(
-                        loader, updateSoloStateSelector, setApplyOpacitySelector, setApplyColorSelector);
+                        loader,
+                        updateSoloStateSelector,
+                        setSoloSelector,
+                        setSoloMaskColorSelector,
+                        setApplyOpacitySelector,
+                        setApplyColorSelector);
                 assertEquals(modelingViewInternalName, updateSoloStateSelector.ownerInternalName());
 
                 final JarEntry entry = jarFile.getJarEntry(modelingViewInternalName + ".class");
@@ -126,6 +137,14 @@ final class VerifiedModelingSoloHookInstallerTest {
                 assertFalse(
                         Arrays.equals(originalBytes, wovenBytes),
                         "Woven bytecode must differ from original for " + modelingViewInternalName + " in " + version);
+
+                final String wovenText = new String(wovenBytes, StandardCharsets.ISO_8859_1);
+                assertTrue(
+                        wovenText.contains(NativeModelingSoloBridge.ON_SOLO_STATE_BEFORE_UPDATE_PROPERTY),
+                        "Woven bytecode must include entry baseline bridge slot in " + version);
+                assertTrue(
+                        wovenText.contains(NativeModelingSoloBridge.ON_SOLO_STATE_UPDATED_PROPERTY),
+                        "Woven bytecode must include exit update bridge slot in " + version);
             }
 
             if (is53Plus) {
