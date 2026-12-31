@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
+import dev.turboism.sdk.cubism.motionsync.MotionSyncService;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
@@ -42,6 +43,7 @@ final class PythonSdkGatewayOffEdtDispatchTest {
 
     private static final String OWNER_ID = "exec:off-edt-dispatch-test";
     private static final String MODEL_BINARY = CubismModel.class.getName();
+    private static final String MOTION_SYNC_BINARY = MotionSyncService.class.getName();
 
     private static final String BAKE_MOTION_SYNC_GRANT_KEY = MODEL_BINARY
             + "#bakeMotionSync:(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest;)"
@@ -57,6 +59,19 @@ final class PythonSdkGatewayOffEdtDispatchTest {
             + "Ljava/util/concurrent/CompletionStage;:M";
     private static final String PARAMETERS_KEY =
             MODEL_BINARY + "#parameters:()Ldev/turboism/sdk/cubism/model/Parameters;:M";
+    private static final String ANALYZE_AUDIO_HEADLESS_KEY = MOTION_SYNC_BINARY
+            + "#analyzeAudioHeadless:(Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$HeadlessAnalysisRequest;)"
+            + "Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$HeadlessAnalysisResult;:M";
+    private static final String ANALYZE_AUDIO_HEADLESS_ASYNC_KEY = MOTION_SYNC_BINARY
+            + "#analyzeAudioHeadlessAsync:(Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$HeadlessAnalysisRequest;)"
+            + "Ljava/util/concurrent/CompletionStage;:M";
+    private static final String HEADLESS_ENGINE_INFO_KEY = MOTION_SYNC_BINARY
+            + "#headlessEngineInfo:()Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$HeadlessEngineInfo;:M";
+    private static final String LIST_PRESETS_KEY = MOTION_SYNC_BINARY
+            + "#listPresets:()Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$PresetCatalog;:M";
+    private static final String CONTROL_OW_AUDIO_KEY = MOTION_SYNC_BINARY
+            + "#controlOwAudio:(Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$OwAudioControlRequest;)"
+            + "Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$OwAudioPreviewState;:M";
 
     @Test
     void generatedDispatcherMarksSyncBakeMethodsAsForbiddingUiThread() {
@@ -313,6 +328,302 @@ final class PythonSdkGatewayOffEdtDispatchTest {
         } finally {
             scope.close();
         }
+    }
+
+    @Test
+    void generatedDispatcherMarksMotionSyncHeadlessMethodsWithExpectedThreadAffinity() {
+        final GeneratedSdkDispatcher dispatcher = GeneratedSdkDispatcher.INSTANCE;
+
+        final int syncId = dispatcher.resolveMethodIdByKey(ANALYZE_AUDIO_HEADLESS_KEY);
+        final int asyncId = dispatcher.resolveMethodIdByKey(ANALYZE_AUDIO_HEADLESS_ASYNC_KEY);
+        final int infoId = dispatcher.resolveMethodIdByKey(HEADLESS_ENGINE_INFO_KEY);
+        assertTrue(syncId >= 0, "Expected analyzeAudioHeadless methodId");
+        assertTrue(asyncId >= 0, "Expected analyzeAudioHeadlessAsync methodId");
+        assertTrue(infoId >= 0, "Expected headlessEngineInfo methodId");
+
+        assertFalse(dispatcher.requiresUiThread(syncId), "analyzeAudioHeadless must not require UI thread");
+        assertTrue(dispatcher.forbidsUiThread(syncId), "analyzeAudioHeadless must forbid UI thread");
+        assertTrue(dispatcher.isReadOnly(syncId), "analyzeAudioHeadless must remain read-only");
+
+        for (final int exemptId : new int[] {asyncId, infoId}) {
+            assertFalse(dispatcher.requiresUiThread(exemptId), "Headless exempt method must not require UI thread");
+            assertFalse(dispatcher.forbidsUiThread(exemptId), "Headless exempt method must not forbid UI thread");
+            assertTrue(dispatcher.isReadOnly(exemptId), "Headless exempt method must remain read-only");
+        }
+
+        // OWViewer / host-state MotionSyncService methods retain requiresUiThread=true
+        for (final String key : List.of(LIST_PRESETS_KEY, CONTROL_OW_AUDIO_KEY)) {
+            final int id = dispatcher.resolveMethodIdByKey(key);
+            assertTrue(id >= 0, "Expected methodId for " + key);
+            assertTrue(dispatcher.requiresUiThread(id), "Expected requiresUiThread=true for " + key);
+            assertFalse(dispatcher.forbidsUiThread(id), "Expected forbidsUiThread=false for " + key);
+        }
+    }
+
+    @Test
+    void backgroundRpcInvokesMotionSyncHeadlessMethodsOffEdtAndEnforcesPermissions() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final AtomicInteger invocations = new AtomicInteger();
+            final AtomicReference<Thread> lastInvocationThread = new AtomicReference<>();
+            final MotionSyncService motionSync = stubMotionSyncService(invocations, lastInvocationThread);
+            final long serviceHandle = handles.register(OWNER_ID, motionSync, MOTION_SYNC_BINARY);
+
+            final UserFileHandle readGrant = stubReadGrant();
+            handles.register(OWNER_ID, readGrant, UserFileHandle.class.getName());
+
+            final PluginContext context = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(List.of(
+                            perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ), perm(PermissionIds.TURBOISM_FILE_READ)))
+                    .build();
+
+            final PythonSdkGatewaySession authorizedSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    context,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_FILE_READ),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final int syncId = GeneratedSdkDispatcher.INSTANCE.resolveMethodIdByKey(ANALYZE_AUDIO_HEADLESS_KEY);
+            final int asyncId = GeneratedSdkDispatcher.INSTANCE.resolveMethodIdByKey(ANALYZE_AUDIO_HEADLESS_ASYNC_KEY);
+            final int infoId = GeneratedSdkDispatcher.INSTANCE.resolveMethodIdByKey(HEADLESS_ENGINE_INFO_KEY);
+
+            final Object requestWireArg = authorizedSession.toWire(
+                    MotionSyncService.HeadlessAnalysisRequest.forUserFile(readGrant, "setting-headless", 30.0));
+
+            final CompletableFuture<Void> rpcFuture = CompletableFuture.runAsync(() -> {
+                final Thread workerThread = Thread.currentThread();
+                assertFalse(SwingUtilities.isEventDispatchThread());
+                try {
+                    final Object infoRaw = authorizedSession.handleInvoke(infoId, serviceHandle, List.of());
+                    assertSame(workerThread, lastInvocationThread.get());
+                    final Map<?, ?> infoMap = assertInstanceOf(Map.class, infoRaw);
+                    assertEquals(MotionSyncService.HeadlessEngineInfo.class.getName(), infoMap.get("$r"));
+
+                    final Object syncRaw =
+                            authorizedSession.handleInvoke(syncId, serviceHandle, List.of(requestWireArg));
+                    assertSame(workerThread, lastInvocationThread.get());
+                    final Map<?, ?> syncMap = assertInstanceOf(Map.class, syncRaw);
+                    assertEquals(MotionSyncService.HeadlessAnalysisResult.class.getName(), syncMap.get("$r"));
+                    final Map<?, ?> syncFields = assertInstanceOf(Map.class, syncMap.get("f"));
+                    assertEquals(Boolean.TRUE, syncFields.get("available"));
+                    assertEquals(1, ((Number) syncFields.get("total_frame_count")).intValue());
+
+                    final Object asyncRaw =
+                            authorizedSession.handleInvoke(asyncId, serviceHandle, List.of(requestWireArg));
+                    assertSame(workerThread, lastInvocationThread.get());
+                    assertInstanceOf(Map.class, asyncRaw);
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+            rpcFuture.get(5, TimeUnit.SECONDS);
+            assertEquals(3, invocations.get());
+
+            // Session without model.read permission must still be blocked by checkReceiverPermissions
+            final PythonSdkGatewaySession unprivilegedSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    context,
+                    Set.of(),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> unprivilegedSession.handleInvoke(infoId, serviceHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> unprivilegedSession.handleInvoke(syncId, serviceHandle, List.of(requestWireArg)));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> unprivilegedSession.handleInvoke(asyncId, serviceHandle, List.of(requestWireArg)));
+            assertEquals(3, invocations.get(), "Blocked unprivileged calls must never reach MotionSyncService");
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void analyzeAudioHeadlessFailsFastDuringActiveEdtCallbackWhileExemptHeadlessMethodsSucceed() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final AtomicInteger syncInvocations = new AtomicInteger();
+            final AtomicInteger exemptInvocations = new AtomicInteger();
+            final AtomicReference<Thread> lastInvocationThread = new AtomicReference<>();
+            final MotionSyncService motionSync =
+                    stubMotionSyncService(syncInvocations, exemptInvocations, lastInvocationThread);
+            final long serviceHandle = handles.register(OWNER_ID, motionSync, MOTION_SYNC_BINARY);
+
+            final UserFileHandle readGrant = stubReadGrant();
+            handles.register(OWNER_ID, readGrant, UserFileHandle.class.getName());
+
+            final PluginContext context = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(List.of(
+                            perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ), perm(PermissionIds.TURBOISM_FILE_READ)))
+                    .build();
+
+            final int syncId = GeneratedSdkDispatcher.INSTANCE.resolveMethodIdByKey(ANALYZE_AUDIO_HEADLESS_KEY);
+            final int asyncId = GeneratedSdkDispatcher.INSTANCE.resolveMethodIdByKey(ANALYZE_AUDIO_HEADLESS_ASYNC_KEY);
+            final int infoId = GeneratedSdkDispatcher.INSTANCE.resolveMethodIdByKey(HEADLESS_ENGINE_INFO_KEY);
+
+            final AtomicReference<PythonSdkGatewaySession> sessionRef = new AtomicReference<>();
+            final AtomicReference<Object> requestWireArgRef = new AtomicReference<>();
+
+            final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
+                @Override
+                public void sendAsyncCallback(
+                        final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+                @Override
+                public Object sendSyncCallback(
+                        final int callbackId,
+                        final long rootContextHandleId,
+                        final List<Object> wireArgs,
+                        final Duration timeout)
+                        throws Exception {
+                    final PythonSdkGatewaySession activeSession = sessionRef.get();
+                    CompletableFuture.runAsync(() -> {
+                                final IllegalStateException syncErr = assertThrows(
+                                        IllegalStateException.class,
+                                        () -> activeSession.handleInvoke(
+                                                syncId, serviceHandle, List.of(requestWireArgRef.get())));
+                                assertTrue(
+                                        syncErr.getMessage().contains("analyzeAudioHeadlessAsync"),
+                                        "Expected Java async hint in error: " + syncErr.getMessage());
+                                assertTrue(
+                                        syncErr.getMessage().contains("analyze_audio_headless_async"),
+                                        "Expected Python async hint in error: " + syncErr.getMessage());
+
+                                try {
+                                    final Object infoRaw = activeSession.handleInvoke(infoId, serviceHandle, List.of());
+                                    assertInstanceOf(Map.class, infoRaw);
+                                    final Object asyncRaw = activeSession.handleInvoke(
+                                            asyncId, serviceHandle, List.of(requestWireArgRef.get()));
+                                    assertInstanceOf(Map.class, asyncRaw);
+                                } catch (Exception ex) {
+                                    throw new RuntimeException(ex);
+                                }
+                            })
+                            .get(2, TimeUnit.SECONDS);
+                    return Boolean.TRUE;
+                }
+            };
+
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    context,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_FILE_READ),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    sender,
+                    Duration.ofSeconds(3),
+                    Duration.ofSeconds(2));
+            sessionRef.set(session);
+            requestWireArgRef.set(session.toWire(
+                    MotionSyncService.HeadlessAnalysisRequest.forUserFile(readGrant, "setting-headless", 30.0)));
+
+            @SuppressWarnings("unchecked")
+            final Predicate<String> edtCallback = session.fromWire(Map.of("$cb", 202), Predicate.class);
+            final AtomicReference<Boolean> callbackResult = new AtomicReference<>();
+            SwingUtilities.invokeAndWait(() -> callbackResult.set(edtCallback.test("trigger")));
+            assertEquals(Boolean.TRUE, callbackResult.get());
+            assertEquals(0, syncInvocations.get(), "Active EDT callback guard must prevent sync headless analysis");
+            assertEquals(2, exemptInvocations.get(), "UI-thread-exempt headless methods must succeed during callback");
+
+            // Direct invocation on Swing EDT: sync analyzeAudioHeadless fails fast; exempt methods succeed.
+            SwingUtilities.invokeAndWait(() -> {
+                final IllegalStateException syncErr = assertThrows(
+                        IllegalStateException.class,
+                        () -> session.handleInvoke(syncId, serviceHandle, List.of(requestWireArgRef.get())));
+                assertTrue(syncErr.getMessage().contains("analyzeAudioHeadlessAsync"));
+                assertTrue(syncErr.getMessage().contains("analyze_audio_headless_async"));
+
+                try {
+                    assertInstanceOf(Map.class, session.handleInvoke(infoId, serviceHandle, List.of()));
+                    assertInstanceOf(
+                            Map.class, session.handleInvoke(asyncId, serviceHandle, List.of(requestWireArgRef.get())));
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+            assertEquals(0, syncInvocations.get(), "Direct Swing EDT guard must prevent sync headless analysis");
+            assertEquals(4, exemptInvocations.get(), "UI-thread-exempt headless methods must succeed on Swing EDT");
+        } finally {
+            scope.close();
+        }
+    }
+
+    private static MotionSyncService stubMotionSyncService(
+            final AtomicInteger invocations, final AtomicReference<Thread> lastInvocationThread) {
+        return stubMotionSyncService(invocations, invocations, lastInvocationThread);
+    }
+
+    private static MotionSyncService stubMotionSyncService(
+            final AtomicInteger syncInvocations,
+            final AtomicInteger exemptInvocations,
+            final AtomicReference<Thread> lastInvocationThread) {
+        final MotionSyncService.HeadlessEngineInfo engineInfo =
+                new MotionSyncService.HeadlessEngineInfo(true, "cri", "CRI", Optional.empty(), true, "ready");
+        final MotionSyncService.HeadlessAnalysisResult analysisResult = new MotionSyncService.HeadlessAnalysisResult(
+                true,
+                Optional.empty(),
+                44100,
+                32,
+                30.0,
+                1,
+                0,
+                1,
+                List.of("ParamMouthOpenY"),
+                List.of(new MotionSyncService.AnalyzedFrame(0, Map.of("ParamMouthOpenY", 0.5f))),
+                "ok");
+        return (MotionSyncService) Proxy.newProxyInstance(
+                MotionSyncService.class.getClassLoader(),
+                new Class<?>[] {MotionSyncService.class},
+                (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return switch (method.getName()) {
+                            case "toString" -> "StubMotionSyncService";
+                            case "hashCode" -> System.identityHashCode(proxy);
+                            case "equals" -> proxy == args[0];
+                            default -> null;
+                        };
+                    }
+                    return switch (method.getName()) {
+                        case "headlessEngineInfo" -> {
+                            exemptInvocations.incrementAndGet();
+                            lastInvocationThread.set(Thread.currentThread());
+                            yield engineInfo;
+                        }
+                        case "analyzeAudioHeadless" -> {
+                            assertFalse(
+                                    SwingUtilities.isEventDispatchThread(),
+                                    "analyzeAudioHeadless must execute off the Swing EDT");
+                            syncInvocations.incrementAndGet();
+                            lastInvocationThread.set(Thread.currentThread());
+                            yield analysisResult;
+                        }
+                        case "analyzeAudioHeadlessAsync" -> {
+                            exemptInvocations.incrementAndGet();
+                            lastInvocationThread.set(Thread.currentThread());
+                            yield CompletableFuture.completedFuture(analysisResult);
+                        }
+                        default -> throw new UnsupportedOperationException("Unexpected call: " + method.getName());
+                    };
+                });
     }
 
     private static CubismModel stubModel(
