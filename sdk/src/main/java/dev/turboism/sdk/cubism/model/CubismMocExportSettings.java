@@ -31,6 +31,8 @@ import java.util.Optional;
  * @param includeArtMeshNamesInDisplayInfo whether {@code .cdi3.json} includes ArtMesh display names (defaults to {@code true})
  * @param includeTrackCursorJson whether {@code .ctc3.json} track-cursor configuration is exported
  * @param exportType optional target export layout type override (defaults to {@link CubismMocExportType#SDK} when empty)
+ * @param nizimaModelName optional nizima model base name (defaults to {@link #DEFAULT_NIZIMA_MODEL_NAME} when null or blank)
+ * @param nizimaPreviewTextureScale positive power-of-two preview texture downscale divisor for {@link CubismMocExportType#NIZIMA} ({@code 1} = 100%, {@code 2} = 50%, up to {@link #MAX_TEXTURE_SCALE})
  */
 @CubismEditor
 public record CubismMocExportSettings(
@@ -53,11 +55,17 @@ public record CubismMocExportSettings(
         boolean ignorePhysicsFps,
         boolean includeArtMeshNamesInDisplayInfo,
         boolean includeTrackCursorJson,
-        Optional<CubismMocExportType> exportType) {
+        Optional<CubismMocExportType> exportType,
+        String nizimaModelName,
+        int nizimaPreviewTextureScale) {
     /** Default texture downscale divisor (1 = 100% original resolution). */
     public static final int DEFAULT_TEXTURE_SCALE = 1;
     /** Maximum permitted power-of-two texture downscale divisor. */
     public static final int MAX_TEXTURE_SCALE = 64;
+    /** Default nizima model base name when blank or unspecified. */
+    public static final String DEFAULT_NIZIMA_MODEL_NAME = "model";
+    /** Default nizima preview texture downscale divisor (1 = 100% original resolution). */
+    public static final int DEFAULT_NIZIMA_PREVIEW_TEXTURE_SCALE = DEFAULT_TEXTURE_SCALE;
 
     /**
      * Creates export settings with the original MOC3 and texture output using the host's highest format.
@@ -315,8 +323,80 @@ public record CubismMocExportSettings(
     }
 
     /**
+     * Creates export settings with all standard options and default nizima model name and preview texture scale.
+     *
+     * @param originX canvas origin X in pixels
+     * @param originY canvas origin Y in pixels
+     * @param pixelsPerUnit pixels per Cubism unit
+     * @param includeInvisibleParts whether invisible parts are included
+     * @param includeSketchParts whether sketch parts are included
+     * @param includeInvisibleMeshes whether invisible ArtMeshes are included
+     * @param includeInvisibleAliases whether invisible aliases are included
+     * @param extendEdgeColors whether texture edge colors are extended
+     * @param includeArtMeshDisplayInfo whether {@code .cdi3.json} display info is exported
+     * @param targetFormat optional target MOC3 format override
+     * @param includeModelJson whether native {@code .model3.json} is exported
+     * @param includePhysicsJson whether native {@code .physics3.json} is exported
+     * @param includeMotionSyncJson whether native {@code .motionsync3.json} is exported
+     * @param includeUserDataJson whether native {@code .userdata3.json} is exported
+     * @param includeHitAreas whether {@code HitAreas} entries are populated in {@code .model3.json}
+     * @param textureScale positive power-of-two texture downscale divisor
+     * @param ignorePhysicsFps whether physics export ignores FPS
+     * @param includeArtMeshNamesInDisplayInfo whether display info includes ArtMesh names
+     * @param includeTrackCursorJson whether track-cursor JSON is exported
+     * @param exportType optional target export type
+     */
+    public CubismMocExportSettings(
+            final float originX,
+            final float originY,
+            final float pixelsPerUnit,
+            final boolean includeInvisibleParts,
+            final boolean includeSketchParts,
+            final boolean includeInvisibleMeshes,
+            final boolean includeInvisibleAliases,
+            final boolean extendEdgeColors,
+            final boolean includeArtMeshDisplayInfo,
+            final Optional<CubismMocFormat> targetFormat,
+            final boolean includeModelJson,
+            final boolean includePhysicsJson,
+            final boolean includeMotionSyncJson,
+            final boolean includeUserDataJson,
+            final boolean includeHitAreas,
+            final int textureScale,
+            final boolean ignorePhysicsFps,
+            final boolean includeArtMeshNamesInDisplayInfo,
+            final boolean includeTrackCursorJson,
+            final Optional<CubismMocExportType> exportType) {
+        this(
+                originX,
+                originY,
+                pixelsPerUnit,
+                includeInvisibleParts,
+                includeSketchParts,
+                includeInvisibleMeshes,
+                includeInvisibleAliases,
+                extendEdgeColors,
+                includeArtMeshDisplayInfo,
+                targetFormat,
+                includeModelJson,
+                includePhysicsJson,
+                includeMotionSyncJson,
+                includeUserDataJson,
+                includeHitAreas,
+                textureScale,
+                ignorePhysicsFps,
+                includeArtMeshNamesInDisplayInfo,
+                includeTrackCursorJson,
+                exportType,
+                DEFAULT_NIZIMA_MODEL_NAME,
+                DEFAULT_NIZIMA_PREVIEW_TEXTURE_SCALE);
+    }
+
+    /**
      * Validates that origin and scale are finite, {@code pixelsPerUnit} is positive, and
-     * {@code textureScale} is a power-of-two divisor within {@code [1, MAX_TEXTURE_SCALE]}.
+     * {@code textureScale} and {@code nizimaPreviewTextureScale} are power-of-two divisors within
+     * {@code [1, MAX_TEXTURE_SCALE]}. Blank or {@code null} {@code nizimaModelName} defaults to
+     * {@link #DEFAULT_NIZIMA_MODEL_NAME}.
      *
      * @param originX the origin x
      * @param originY the origin y
@@ -338,6 +418,8 @@ public record CubismMocExportSettings(
      * @param includeArtMeshNamesInDisplayInfo whether display info includes ArtMesh names
      * @param includeTrackCursorJson whether track-cursor JSON is exported
      * @param exportType optional target export type
+     * @param nizimaModelName optional nizima model base name
+     * @param nizimaPreviewTextureScale the nizima preview texture downscale divisor
      */
     public CubismMocExportSettings {
         Objects.requireNonNull(targetFormat, "targetFormat");
@@ -352,6 +434,15 @@ public record CubismMocExportSettings(
             throw new IllegalArgumentException(
                     "Export textureScale must be a power of two between 1 and " + MAX_TEXTURE_SCALE + ".");
         }
+        if (nizimaPreviewTextureScale < 1
+                || nizimaPreviewTextureScale > MAX_TEXTURE_SCALE
+                || Integer.bitCount(nizimaPreviewTextureScale) != 1) {
+            throw new IllegalArgumentException(
+                    "Export nizimaPreviewTextureScale must be a power of two between 1 and " + MAX_TEXTURE_SCALE + ".");
+        }
+        nizimaModelName = (nizimaModelName == null || nizimaModelName.isBlank())
+                ? DEFAULT_NIZIMA_MODEL_NAME
+                : nizimaModelName.trim();
     }
 
     /**
@@ -420,6 +511,26 @@ public record CubismMocExportSettings(
     }
 
     /**
+     * Returns a copy of these settings with the given nizima model base name.
+     *
+     * @param nizimaModelName nizima model base name (defaults to {@link #DEFAULT_NIZIMA_MODEL_NAME} when null or blank)
+     * @return updated export settings
+     */
+    public CubismMocExportSettings withNizimaModelName(final String nizimaModelName) {
+        return toBuilder().nizimaModelName(nizimaModelName).build();
+    }
+
+    /**
+     * Returns a copy of these settings with the given nizima preview texture downscale divisor.
+     *
+     * @param nizimaPreviewTextureScale power-of-two preview texture downscale divisor
+     * @return updated export settings
+     */
+    public CubismMocExportSettings withNizimaPreviewTextureScale(final int nizimaPreviewTextureScale) {
+        return toBuilder().nizimaPreviewTextureScale(nizimaPreviewTextureScale).build();
+    }
+
+    /**
      * Creates a mutable builder initialized from these settings.
      *
      * @return builder initialized with this record's values
@@ -463,6 +574,8 @@ public record CubismMocExportSettings(
         private boolean includeArtMeshNamesInDisplayInfo = true;
         private boolean includeTrackCursorJson;
         private Optional<CubismMocExportType> exportType = Optional.empty();
+        private String nizimaModelName = DEFAULT_NIZIMA_MODEL_NAME;
+        private int nizimaPreviewTextureScale = DEFAULT_NIZIMA_PREVIEW_TEXTURE_SCALE;
 
         private Builder(final float originX, final float originY, final float pixelsPerUnit) {
             this.originX = originX;
@@ -491,6 +604,8 @@ public record CubismMocExportSettings(
             this.includeArtMeshNamesInDisplayInfo = source.includeArtMeshNamesInDisplayInfo;
             this.includeTrackCursorJson = source.includeTrackCursorJson;
             this.exportType = source.exportType;
+            this.nizimaModelName = source.nizimaModelName;
+            this.nizimaPreviewTextureScale = source.nizimaPreviewTextureScale;
         }
 
         /**
@@ -736,6 +851,28 @@ public record CubismMocExportSettings(
         }
 
         /**
+         * Sets {@code nizimaModelName}.
+         *
+         * @param nizimaModelName value to assign (defaults to {@link #DEFAULT_NIZIMA_MODEL_NAME} when null or blank)
+         * @return this builder
+         */
+        public Builder nizimaModelName(final String nizimaModelName) {
+            this.nizimaModelName = nizimaModelName;
+            return this;
+        }
+
+        /**
+         * Sets {@code nizimaPreviewTextureScale}.
+         *
+         * @param nizimaPreviewTextureScale power-of-two preview texture downscale divisor
+         * @return this builder
+         */
+        public Builder nizimaPreviewTextureScale(final int nizimaPreviewTextureScale) {
+            this.nizimaPreviewTextureScale = nizimaPreviewTextureScale;
+            return this;
+        }
+
+        /**
          * Builds and validates the immutable {@link CubismMocExportSettings}.
          *
          * @return validated export settings
@@ -761,7 +898,9 @@ public record CubismMocExportSettings(
                     ignorePhysicsFps,
                     includeArtMeshNamesInDisplayInfo,
                     includeTrackCursorJson,
-                    exportType);
+                    exportType,
+                    nizimaModelName,
+                    nizimaPreviewTextureScale);
         }
     }
 }

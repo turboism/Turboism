@@ -3214,6 +3214,27 @@
         "ref": "EXPORT_TYPE_NIZIMA_ALIAS"
       } ]
     }, {
+      "name": "MODEL_SOURCE_DOCUMENT_ALIAS",
+      "type": "String",
+      "javadoc": "Selector alias for {@code CModelSource.getDocument()}.",
+      "value": "cubism.editor-model.official-export.model-source-document"
+    }, {
+      "name": "MODELING_DOCUMENT_FILE_ALIAS",
+      "type": "String",
+      "javadoc": "Selector alias for {@code CModelingDocument.getFile()}.",
+      "value": "cubism.editor-model.official-export.modeling-document-file"
+    }, {
+      "name": "NIZIMA_EXPORT_ALIASES",
+      "type": "Set<String>",
+      "javadoc": "Selector aliases required for native {@code NIZIMA} dual-resolution three-bundle export.",
+      "items": [ {
+        "ref": "EXPORT_TYPE_NIZIMA_ALIAS"
+      }, {
+        "ref": "MODEL_SOURCE_DOCUMENT_ALIAS"
+      }, {
+        "ref": "MODELING_DOCUMENT_FILE_ALIAS"
+      } ]
+    }, {
       "name": "MODEL_VIEWER_SETTING_ALIAS",
       "type": "String",
       "javadoc": "Selector alias for {@code CModelSource.getModelViewerSetting()}.",
@@ -3365,6 +3386,8 @@
         "ref": "TEXTURE_SCALE_ALIASES"
       }, {
         "ref": "EXPORT_TYPE_ALIASES"
+      }, {
+        "ref": "NIZIMA_EXPORT_ALIASES"
       }, {
         "ref": "TRACK_CURSOR_JSON_ALIASES"
       } ]

@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp.support;
 
+import dev.turboism.plugin.mcp.support.moc.McpMocNizimaPackage;
 import dev.turboism.sdk.cubism.core.MocVersion;
 import dev.turboism.sdk.cubism.export.RuntimeExportFidelityLoss;
 import dev.turboism.sdk.cubism.export.RuntimeExportFidelityReport;
@@ -84,6 +85,13 @@ public final class McpMocPackage {
     public static final String PATH_FIDELITY_REPORT = "export-fidelity-report.json";
 
     private static final String PATH_MANIFEST = "export-manifest.json";
+    /** Archive entry path for the main-resolution NIZIMA bundle. */
+    public static final String PATH_NIZIMA_EXPORT_ZIP = "export.zip";
+    /** Archive entry path for the preview-resolution NIZIMA bundle. */
+    public static final String PATH_NIZIMA_PREVIEW_ZIP = "preview.zip";
+    /** Archive entry path for the original {@code .cmo3} NIZIMA bundle. */
+    public static final String PATH_NIZIMA_ORIGINAL_ZIP = "original.zip";
+
     private static final String MIME_OCTET_STREAM = "application/octet-stream";
     private static final String MIME_PNG = "image/png";
     private static final String MIME_JSON = "application/json";
@@ -104,6 +112,8 @@ public final class McpMocPackage {
     private static final String KEY_INCLUDE_ART_MESH_NAMES_IN_DISPLAY_INFO = "includeArtMeshNamesInDisplayInfo";
     private static final String KEY_INCLUDE_TRACK_CURSOR_JSON = "includeTrackCursorJson";
     private static final String KEY_EXPORT_TYPE = "exportType";
+    private static final String KEY_NIZIMA_MODEL_NAME = "nizimaModelName";
+    private static final String KEY_NIZIMA_PREVIEW_TEXTURE_SCALE = "nizimaPreviewTextureScale";
     private static final Set<String> ALLOWED_SETTINGS_KEYS = Set.of(
             "originX",
             "originY",
@@ -121,6 +131,8 @@ public final class McpMocPackage {
             KEY_IGNORE_PHYSICS_FPS,
             KEY_TEXTURE_SCALE,
             KEY_EXPORT_TYPE,
+            KEY_NIZIMA_MODEL_NAME,
+            KEY_NIZIMA_PREVIEW_TEXTURE_SCALE,
             KEY_TARGET_FORMAT);
 
     /**
@@ -162,6 +174,8 @@ public final class McpMocPackage {
         boolean ignorePhysicsFps = row.containsKey(KEY_IGNORE_PHYSICS_FPS) && bool(row.get(KEY_IGNORE_PHYSICS_FPS));
         int textureScale = parseTextureScale(row.get(KEY_TEXTURE_SCALE));
         Optional<CubismMocExportType> exportType = parseExportType(row.get(KEY_EXPORT_TYPE));
+        String nizimaModelName = parseNizimaModelName(row.get(KEY_NIZIMA_MODEL_NAME));
+        int nizimaPreviewTextureScale = parsePreviewTextureScale(row.get(KEY_NIZIMA_PREVIEW_TEXTURE_SCALE));
         Optional<CubismMocFormat> targetFormat = parseTargetFormat(row.get(KEY_TARGET_FORMAT));
         return new CubismMocExportSettings(
                 number(row.get("originX")),
@@ -183,7 +197,33 @@ public final class McpMocPackage {
                 ignorePhysicsFps,
                 includeArtMeshNamesInDisplayInfo,
                 includeTrackCursorJson,
-                exportType);
+                exportType,
+                nizimaModelName,
+                nizimaPreviewTextureScale);
+    }
+
+    private static String parseNizimaModelName(Object raw) {
+        if (raw == null) {
+            return CubismMocExportSettings.DEFAULT_NIZIMA_MODEL_NAME;
+        }
+        if (!(raw instanceof String name) || name.isBlank() || name.length() > 128) {
+            throw new IllegalArgumentException();
+        }
+        return name.trim();
+    }
+
+    private static int parsePreviewTextureScale(Object raw) {
+        if (raw == null) {
+            return CubismMocExportSettings.DEFAULT_NIZIMA_PREVIEW_TEXTURE_SCALE;
+        }
+        if (!(raw instanceof Number n)) {
+            throw new IllegalArgumentException();
+        }
+        double value = n.doubleValue();
+        if (!Double.isFinite(value) || value != Math.rint(value)) {
+            throw new IllegalArgumentException();
+        }
+        return n.intValue();
     }
 
     private static Optional<CubismMocFormat> parseTargetFormat(Object raw) {
@@ -244,6 +284,12 @@ public final class McpMocPackage {
         result.put(KEY_IGNORE_PHYSICS_FPS, s.ignorePhysicsFps());
         result.put(KEY_TEXTURE_SCALE, s.textureScale());
         s.exportType().ifPresent(type -> result.put(KEY_EXPORT_TYPE, type.name()));
+        if (s.exportType().orElse(null) == CubismMocExportType.NIZIMA
+                || !CubismMocExportSettings.DEFAULT_NIZIMA_MODEL_NAME.equals(s.nizimaModelName())
+                || s.nizimaPreviewTextureScale() != CubismMocExportSettings.DEFAULT_NIZIMA_PREVIEW_TEXTURE_SCALE) {
+            result.put(KEY_NIZIMA_MODEL_NAME, s.nizimaModelName());
+            result.put(KEY_NIZIMA_PREVIEW_TEXTURE_SCALE, s.nizimaPreviewTextureScale());
+        }
         s.targetFormat().ifPresent(format -> result.put(KEY_TARGET_FORMAT, format.name()));
         return Collections.unmodifiableMap(result);
     }
@@ -364,6 +410,10 @@ public final class McpMocPackage {
         RuntimeExportFidelityReport effectiveFidelity = fidelityReport != null
                 ? fidelityReport
                 : RuntimeExportFidelityReport.lossless(mocFormatFromVersion(mocVersion));
+        if (export.settings().exportType().orElse(CubismMocExportType.SDK) == CubismMocExportType.NIZIMA) {
+            return buildNizimaArchive(
+                    export, budgets, state, sourceHash, mocVersion, effectiveAssets, effectiveFidelity);
+        }
         byte[] moc = export.moc3();
         if (moc.length > budgets.mocBytes()
                 || moc.length > MAX_MOC
@@ -476,6 +526,70 @@ public final class McpMocPackage {
             zip.finish();
             byte[] bytes = out.toByteArray();
             return new Archive(bytes, manifest, hash(bytes));
+        }
+    }
+
+    private static Archive buildNizimaArchive(
+            CubismMocExport export,
+            Budgets budgets,
+            Map<String, Object> state,
+            String sourceHash,
+            MocVersion mocVersion,
+            BundledAssets effectiveAssets,
+            RuntimeExportFidelityReport effectiveFidelity)
+            throws IOException {
+        CubismMocExport.NizimaBundle bundle = export.nizimaBundle()
+                .orElseThrow(() -> new IllegalArgumentException("NIZIMA export requires a present nizimaBundle."));
+        byte[] moc = export.moc3();
+        if (moc.length > budgets.mocBytes()
+                || moc.length > MAX_MOC
+                || export.textures().isEmpty()
+                || bundle.previewTextures().isEmpty()) {
+            throw new Budget();
+        }
+        long pixels = 0;
+        for (var texture : export.textures()) {
+            pixels += (long) texture.width() * texture.height();
+        }
+        for (var texture : bundle.previewTextures()) {
+            pixels += (long) texture.width() * texture.height();
+        }
+        if (pixels > budgets.pixels() || pixels > MAX_PIXELS) {
+            throw new Budget();
+        }
+        byte[][] mainEncodedTextures = encodeTextures(export.textures(), budgets.archiveBytes());
+        byte[][] previewEncodedTextures = encodeTextures(bundle.previewTextures(), budgets.archiveBytes());
+        byte[] fidelityBytes = json(buildFidelityReportJson(effectiveFidelity));
+        var request = new McpMocNizimaPackage.Request(
+                export,
+                bundle,
+                mainEncodedTextures,
+                previewEncodedTextures,
+                budgets.archiveBytes(),
+                MAX_ARCHIVE,
+                state,
+                sourceHash,
+                mocVersion,
+                project(export.settings()),
+                effectiveAssets.physicsJson(),
+                effectiveAssets.expressions(),
+                effectiveAssets.poseJson(),
+                PATH_FIDELITY_REPORT,
+                fidelityBytes,
+                buildManifestFidelitySummary(effectiveFidelity.summary()),
+                PATH_NIZIMA_EXPORT_ZIP,
+                PATH_NIZIMA_PREVIEW_ZIP,
+                PATH_NIZIMA_ORIGINAL_ZIP);
+        var callbacks = new McpMocNizimaPackage.SupportCallbacks(
+                McpMocPackage::buildModelJson,
+                McpMocPackage::json,
+                McpMocPackage::hash,
+                McpMocPackage::validateExpressionName);
+        try {
+            var built = McpMocNizimaPackage.build(request, callbacks);
+            return new Archive(built.bytes(), built.manifest(), built.sha256());
+        } catch (McpMocNizimaPackage.ArchiveBudgetExceededException exceeded) {
+            throw new Budget();
         }
     }
 
