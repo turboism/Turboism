@@ -52,7 +52,8 @@ class SemanticHistoryContractParityTest {
 
     private static final Set<String> EXPECTED_UNMAPPED_OPERATION_PAIRS = Set.of();
 
-    private static final Set<String> EXPLICIT_GENERIC_FALLBACK_PAIRS = Set.of("DOCUMENT.genericUndo");
+    private static final Set<String> EXPLICIT_GENERIC_FALLBACK_PAIRS =
+            Set.of("DOCUMENT.genericUndo", "EDITOR_OBJECT.labelColor");
 
     private static final Set<String> NON_DEGRADATION_HISTORY_STRINGS =
             Set.of("history.provider.unavailable", "history.detail.native-decoded", "history.relation.set-parent");
@@ -1881,6 +1882,9 @@ class SemanticHistoryContractParityTest {
                 Optional.empty());
         final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
         assertEquals(expected, resolution.operation(), targetType + "." + property);
-        assertEquals(Optional.of("id-1"), resolution.subjectId(), targetType + "." + property);
+        assertEquals(
+                expected == CubismOperation.EXECUTE_EDITOR_COMMAND ? Optional.empty() : Optional.of("id-1"),
+                resolution.subjectId(),
+                targetType + "." + property);
     }
 }

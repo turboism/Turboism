@@ -979,7 +979,7 @@
     "targetType": "EDITOR_OBJECT",
     "property": "labelColor",
     "valueKind": "COLOR",
-    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+    "operation": "EXECUTE_EDITOR_COMMAND"
   }, {
     "targetType": "PARAMETER_SET",
     "property": "parameterSet",

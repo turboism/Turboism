@@ -25,11 +25,6 @@ import java.util.function.Consumer;
  */
 public final class EditorAutoMeshUndoGroupProbe implements AutoMeshUndoGroupProbe, AutoCloseable {
 
-    private static final String APP_CONTROLLER = "cubism.editor-model.app-controller.instance";
-    private static final String CURRENT_DOCUMENT = "cubism.editor-model.app-controller.current-document";
-    private static final String MODELING_DOCUMENT_CLASS = "cubism.editor-model.modeling-document.class";
-    private static final String MODELING_EDIT_MODE = "cubism.editor-model.modeling-document.edit-mode";
-    private static final String CURRENT_UNDO = "cubism.editor-model.edit-mode.current-undo";
     private static final String UNAVAILABLE_DIAGNOSTIC =
             "auto mesh guard: the host Undo-group probe is unauthorized, so an open group is not detected";
 

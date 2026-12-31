@@ -607,6 +607,23 @@ final class SwingUndoLazyPostStateDecoderTest {
                 registry.decode(resolver, fillEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
         assertEquals(HistoryAction.DetailLevel.PARTIAL, fillSnap.detail().detailLevel());
         assertTrue(fillSnap.lazyPostStatePending());
+        assertEquals(
+                Optional.of("Paint_Red"), fillSnap.detail().changes().get(0).before());
+        assertTrue(fillSnap.detail().changes().get(0).after().isEmpty());
+
+        setField(fillEdit, fillBeforeSel.memberName(), null);
+        setField(fillEdit, fillAfterSel.memberName(), bluePaint);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fillAfterOnly =
+                registry.decode(resolver, fillEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, fillAfterOnly.detail().detailLevel());
+        assertTrue(fillAfterOnly.lazyPostStatePending());
+        assertTrue(fillAfterOnly.detail().changes().get(0).before().isEmpty());
+        assertEquals(
+                Optional.of("Paint_Blue"),
+                fillAfterOnly.detail().changes().get(0).after());
+        assertEquals(
+                Optional.of(SwingLegacyUiUndoDecoder.DIAGNOSTIC_OPAQUE_VALUE),
+                fillAfterOnly.detail().degradationCode());
 
         // 4) SwingLegacyUiUndoDecoder: jp/live2d/cubism/ui/u/c$d traverses controller -> manager -> pages[idx] -> image
         // -> bufferedImage
@@ -702,6 +719,21 @@ final class SwingUndoLazyPostStateDecoderTest {
                 registry.decode(resolver, texEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
         assertEquals(HistoryAction.DetailLevel.PARTIAL, texSnap.detail().detailLevel());
         assertTrue(texSnap.lazyPostStatePending());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("IMAGE_SIZE", "16", "16")),
+                texSnap.detail().changes().get(0).before());
+        assertTrue(texSnap.detail().changes().get(0).after().isEmpty());
+
+        setField(texEdit, texBeforeSel.memberName(), null);
+        setField(texEdit, texAfterSel.memberName(), new BufferedImage(32, 16, BufferedImage.TYPE_INT_ARGB));
+        final SwingUndoDecoderRegistry.SwingDecodeResult texAfterOnly =
+                registry.decode(resolver, texEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, texAfterOnly.detail().detailLevel());
+        assertTrue(texAfterOnly.lazyPostStatePending());
+        assertTrue(texAfterOnly.detail().changes().get(0).before().isEmpty());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("IMAGE_SIZE", "32", "16")),
+                texAfterOnly.detail().changes().get(0).after());
 
         // 5) SwingLegacyUiUndoDecoder: jp/live2d/cubism/ui/A/g$g resolves live after from field a (target) on
         // ADD_EDIT_TIP, sets lazyPostStatePending=true on SNAPSHOT_PROJECTION while c==null, and upgrades to FULL once
@@ -744,6 +776,10 @@ final class SwingUndoLazyPostStateDecoderTest {
                 registry.decode(resolver, uiAgEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
         assertEquals(HistoryAction.DetailLevel.PARTIAL, uiAgSnapPending.detail().detailLevel());
         assertTrue(uiAgSnapPending.lazyPostStatePending());
+        assertEquals(
+                Optional.of("[1.0,0.0,0.0;0.0,1.0,0.0]"),
+                uiAgSnapPending.detail().changes().get(0).before());
+        assertTrue(uiAgSnapPending.detail().changes().get(0).after().isEmpty());
 
         // Simulate host undo() lazily capturing field c (after)
         setField(uiAgEdit, uiAgAfterSel.memberName(), txUndoAfter);
@@ -757,6 +793,111 @@ final class SwingUndoLazyPostStateDecoderTest {
         assertEquals(
                 Optional.of("[1.0,0.0,30.0;0.0,1.0,40.0]"),
                 uiAgSnapResolved.detail().changes().get(0).after());
+
+        // 6) SwingLegacyUiUndoDecoder: jp/live2d/cubism/a/u$c preserves before-only polarity on SNAPSHOT_PROJECTION
+        // and when ADD_EDIT_TIP live target resolution fails, and marks after-only as lazyPending=true.
+        final StaticSelector colorClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.class");
+        final StaticSelector colorAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-0.after");
+        final StaticSelector colorBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-1.before");
+        final StaticSelector colorTargetSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-2.target");
+        final StaticSelector idValueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.id.value");
+        final StaticSelector redSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.red");
+        final StaticSelector greenSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.green");
+        final StaticSelector blueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.blue");
+        final StaticSelector alphaSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.alpha");
+
+        defineBeanWithFields(loader, idValueSel.ownerInternalName(), List.of(idValueSel));
+        final Class<?> paramIdClass = defineSubclassBean(
+                loader,
+                colorTargetSel
+                        .descriptor()
+                        .substring(1, colorTargetSel.descriptor().length() - 1),
+                idValueSel.ownerInternalName());
+        final Object paramId = paramIdClass.getDeclaredConstructor().newInstance();
+        final Field paramIdField = paramIdClass.getSuperclass().getField(idValueSel.memberName());
+        paramIdField.set(paramId, "ParamColor1");
+
+        final Class<?> colorType = defineBeanWithMethods(
+                loader,
+                redSel.ownerInternalName(),
+                Map.of(
+                        redSel.memberName(), redSel.descriptor(),
+                        greenSel.memberName(), greenSel.descriptor(),
+                        blueSel.memberName(), blueSel.descriptor(),
+                        alphaSel.memberName(), alphaSel.descriptor()));
+        final Object beforeColor = colorType.getDeclaredConstructor().newInstance();
+        setField(beforeColor, redSel.memberName() + "_val", 1.0f);
+        setField(beforeColor, greenSel.memberName() + "_val", 0.0f);
+        setField(beforeColor, blueSel.memberName() + "_val", 0.0f);
+        setField(beforeColor, alphaSel.memberName() + "_val", 1.0f);
+        final Object afterColor = colorType.getDeclaredConstructor().newInstance();
+        setField(afterColor, redSel.memberName() + "_val", 0.0f);
+        setField(afterColor, greenSel.memberName() + "_val", 1.0f);
+        setField(afterColor, blueSel.memberName() + "_val", 0.5f);
+        setField(afterColor, alphaSel.memberName() + "_val", 1.0f);
+
+        final Class<?> colorEditClass = defineUndoEditWithFields(
+                loader,
+                colorClassSel.ownerInternalName(),
+                "Color Param Edit",
+                List.of(colorAfterSel, colorBeforeSel, colorTargetSel));
+        final Object colorEdit = colorEditClass.getDeclaredConstructor().newInstance();
+        setField(colorEdit, colorTargetSel.memberName(), paramId);
+        setField(colorEdit, colorBeforeSel.memberName(), beforeColor);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult colorSnap =
+                registry.decode(resolver, colorEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, colorSnap.detail().detailLevel());
+        assertTrue(colorSnap.lazyPostStatePending());
+        assertEquals(
+                Optional.of("rgba(1.0,0.0,0.0,1.0)"),
+                colorSnap.detail().changes().get(0).before());
+        assertTrue(colorSnap.detail().changes().get(0).after().isEmpty());
+
+        // ADD_EDIT_TIP when live registry resolution fails must also preserve before-only polarity
+        final SwingUndoDecoderRegistry.SwingDecodeResult colorTipFailedLive =
+                registry.decode(resolver, colorEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, colorTipFailedLive.detail().detailLevel());
+        assertTrue(colorTipFailedLive.lazyPostStatePending());
+        assertEquals(
+                Optional.of("rgba(1.0,0.0,0.0,1.0)"),
+                colorTipFailedLive.detail().changes().get(0).before());
+        assertTrue(colorTipFailedLive.detail().changes().get(0).after().isEmpty());
+
+        // Post-undo after-only state preserves after-only polarity and sets lazyPostStatePending=true
+        setField(colorEdit, colorBeforeSel.memberName(), null);
+        setField(colorEdit, colorAfterSel.memberName(), afterColor);
+        final SwingUndoDecoderRegistry.SwingDecodeResult colorAfterOnly =
+                registry.decode(resolver, colorEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, colorAfterOnly.detail().detailLevel());
+        assertTrue(colorAfterOnly.lazyPostStatePending());
+        assertTrue(colorAfterOnly.detail().changes().get(0).before().isEmpty());
+        assertEquals(
+                Optional.of("rgba(0.0,1.0,0.5,1.0)"),
+                colorAfterOnly.detail().changes().get(0).after());
+        assertEquals(
+                Optional.of(SwingLegacyUiUndoDecoder.DIAGNOSTIC_BEFORE_UNAVAILABLE),
+                colorAfterOnly.detail().degradationCode());
+    }
+
+    private static Class<?> defineSubclassBean(
+            final DynamicClassLoader loader, final String internalName, final String superInternalName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, superInternalName, null);
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, superInternalName, "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
     }
 
     private static Class<?> defineAffineTransformSubclass(final DynamicClassLoader loader, final String internalName) {

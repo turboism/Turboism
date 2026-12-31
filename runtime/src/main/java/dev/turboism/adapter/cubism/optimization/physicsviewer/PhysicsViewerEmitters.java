@@ -66,9 +66,6 @@ final class PhysicsViewerEmitters {
     /** Sixth appended local: the change flag the trailing repaint consults. */
     private static final int LOCAL_CHANGED = 5;
 
-    /** Number of local slots the attribute-panel fast path appends to the reviewed method. */
-    static final int APPENDED_LOCALS = 6;
-
     /** Parameter slot of the applied value map. */
     private static final int PARAMETER_MAP_SLOT = 1;
 

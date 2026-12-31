@@ -33,7 +33,6 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.JTextPane;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.text.BadLocationException;
@@ -56,7 +55,6 @@ final class CoreLogWindow implements AutoCloseable {
     private static final int TOOLBAR_GAP = 6;
     private static final int KEYWORD_COLUMNS = 22;
     private static final int MONO_FONT_SIZE = 12;
-    private static final int COPY_FEEDBACK_DURATION_MS = 3_000;
     private static final int BOTTOM_SCROLL_TOLERANCE_PX = 8;
     private static final int LEVEL_COUNT = 6;
 
@@ -81,7 +79,6 @@ final class CoreLogWindow implements AutoCloseable {
     private final AtomicBoolean liveRefreshActive = new AtomicBoolean();
     private final AtomicBoolean refreshQueued = new AtomicBoolean();
     private volatile Registration logSubscription;
-    private volatile Timer copyFeedbackTimer;
 
     CoreLogWindow(final PluginLocalization i18n, final RuntimeLogReader logs) {
         this(
@@ -99,6 +96,7 @@ final class CoreLogWindow implements AutoCloseable {
     void show() {
         CoreDialogs.onEdt(() -> {
             if (dialog == null) dialog = createDialog();
+            clearCopyFeedback();
             refresh(true);
             startLiveRefresh();
             CoreDialogs.show(dialog);
@@ -109,6 +107,7 @@ final class CoreLogWindow implements AutoCloseable {
         final String normalizedFilter = keywordFilter == null ? "" : keywordFilter.strip();
         CoreDialogs.onEdt(() -> {
             if (dialog == null) dialog = createDialog();
+            clearCopyFeedback();
             keyword.setText(normalizedFilter);
             refresh(true);
             startLiveRefresh();
@@ -122,11 +121,9 @@ final class CoreLogWindow implements AutoCloseable {
         // queue is wedged, exiting, or absent, so unsubscribing synchronously guarantees no
         // further log updates are queued even if the disposal task never runs.
         stopLiveRefresh();
-        final Timer scheduledCopyFeedback = copyFeedbackTimer;
-        if (scheduledCopyFeedback != null) scheduledCopyFeedback.stop();
         CoreDialogs.onEdt(() -> {
             stopLiveRefresh();
-            if (copyFeedbackTimer != null) copyFeedbackTimer.stop();
+            clearCopyFeedback();
             if (dialog != null) dialog.dispose();
             dialog = null;
             output = null;
@@ -139,19 +136,12 @@ final class CoreLogWindow implements AutoCloseable {
             copyStatusLabel = null;
             lastRenderedText = null;
             lastTotalEntries = -1;
-            copyFeedbackTimer = null;
         });
     }
 
     /** Test seam: reports whether the event-driven live log refresh subscription is active. */
     boolean refreshTimerRunning() {
         return liveRefreshActive.get();
-    }
-
-    /** Test seam: reports whether the copy-feedback clear timer is still scheduled. */
-    boolean copyFeedbackTimerRunning() {
-        final Timer timer = copyFeedbackTimer;
-        return timer != null && timer.isRunning();
     }
 
     private JDialog createDialog() {
@@ -189,7 +179,10 @@ final class CoreLogWindow implements AutoCloseable {
         copy.setEnabled(false);
         copy.addActionListener(ignored -> copy());
         final JButton refresh = new JButton(i18n.text("common.refresh"));
-        refresh.addActionListener(ignored -> refresh(false));
+        refresh.addActionListener(ignored -> {
+            clearCopyFeedback();
+            refresh(false);
+        });
         final JButton close = new JButton(i18n.text("common.close"));
         close.addActionListener(ignored -> hide());
         final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, TOOLBAR_GAP, TOOLBAR_GAP));
@@ -207,29 +200,42 @@ final class CoreLogWindow implements AutoCloseable {
         keyword.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(final DocumentEvent event) {
+                clearCopyFeedback();
                 refresh(false);
             }
 
             @Override
             public void removeUpdate(final DocumentEvent event) {
+                clearCopyFeedback();
                 refresh(false);
             }
 
             @Override
             public void changedUpdate(final DocumentEvent event) {
+                clearCopyFeedback();
                 refresh(false);
             }
         });
-        minimumLevel.addActionListener(ignored -> refresh(false));
+        minimumLevel.addActionListener(ignored -> {
+            clearCopyFeedback();
+            refresh(false);
+        });
         value.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowDeactivated(final WindowEvent event) {
+                clearCopyFeedback();
+            }
+
             @Override
             public void windowClosing(final WindowEvent event) {
                 stopTimers();
+                clearCopyFeedback();
             }
 
             @Override
             public void windowClosed(final WindowEvent event) {
                 stopTimers();
+                clearCopyFeedback();
             }
         });
 
@@ -249,6 +255,7 @@ final class CoreLogWindow implements AutoCloseable {
         final Point savedPosition =
                 scrollPane != null ? scrollPane.getViewport().getViewPosition() : null;
         render(output, filtered);
+        clearCopyFeedback();
         lastRenderedText = filtered;
         lastTotalEntries = result.totalEntries();
         updateMatchCount(result);
@@ -315,8 +322,6 @@ final class CoreLogWindow implements AutoCloseable {
 
     private void stopTimers() {
         stopLiveRefresh();
-        final Timer copyFeedback = copyFeedbackTimer;
-        if (copyFeedback != null) copyFeedback.stop();
     }
 
     /** Reports whether the vertical scrollbar is already at the bottom edge. */
@@ -329,10 +334,12 @@ final class CoreLogWindow implements AutoCloseable {
 
     private void hide() {
         stopTimers();
+        clearCopyFeedback();
         dialog.setVisible(false);
     }
 
     private void openDirectory() {
+        clearCopyFeedback();
         CoreDialogs.openDirectory(
                 dialog,
                 i18n.text("common.turboism"),
@@ -358,17 +365,12 @@ final class CoreLogWindow implements AutoCloseable {
         copyStatusLabel.setForeground(
                 error ? ShellThemeTokens.errorForeground(dark) : ShellThemeTokens.successForeground(dark));
         copyStatusLabel.setText(message);
-        Timer timer = copyFeedbackTimer;
-        if (timer == null) {
-            timer = new Timer(COPY_FEEDBACK_DURATION_MS, ignored -> {
-                if (copyStatusLabel != null) {
-                    copyStatusLabel.setText(" ");
-                }
-            });
-            timer.setRepeats(false);
-            copyFeedbackTimer = timer;
+    }
+
+    private void clearCopyFeedback() {
+        if (copyStatusLabel != null) {
+            copyStatusLabel.setText(" ");
         }
-        timer.restart();
     }
 
     static void render(final JTextPane target, final String content) {

@@ -6309,6 +6309,10 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/preview/PreviewFrameSource",
+    "method": "captureRaw",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/preview/PreviewFrameSource",
     "method": "height",
     "readOnly": true
   }, {

@@ -79,6 +79,75 @@ final class FrameworkUpdateLockTest {
         }
     }
 
+    @Test
+    void blockingAcquireWaitsForInProcessReleaseWithoutPollingAndRejectsSameThreadReentry() throws Exception {
+        final Path work = temporary.resolve("blocking-in-process/work");
+        final var acquired = new java.util.concurrent.CountDownLatch(1);
+        final var releaseOwner = new java.util.concurrent.CountDownLatch(1);
+        final var ownerDone = new java.util.concurrent.CountDownLatch(1);
+        final var ownerFailure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        final Thread owner = new Thread(() -> {
+            try (var lock = FrameworkUpdateLock.acquire(work)) {
+                assertThrows(IOException.class, () -> FrameworkUpdateLock.acquireBlocking(work, 500));
+                acquired.countDown();
+                releaseOwner.await(5, TimeUnit.SECONDS);
+            } catch (Throwable failure) {
+                ownerFailure.set(failure);
+            } finally {
+                ownerDone.countDown();
+            }
+        });
+        owner.start();
+        assertTrue(acquired.await(5, TimeUnit.SECONDS));
+
+        // Release the owner shortly after the waiter starts blocking; waiter should wake immediately.
+        final Thread releaser = new Thread(() -> {
+            try {
+                Thread.sleep(60);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            } finally {
+                releaseOwner.countDown();
+            }
+        });
+        releaser.start();
+
+        try (var waiterLock = FrameworkUpdateLock.acquireBlocking(work, 5_000)) {
+            assertEquals("REFUSED", probe("transaction", work));
+        }
+        assertTrue(ownerDone.await(5, TimeUnit.SECONDS));
+        assertNull(ownerFailure.get());
+        assertEquals("ACQUIRED", probe("transaction", work));
+    }
+
+    @Test
+    void blockingAcquireTimesOutCleanlyWithoutLeakingOwnershipOrHandles() throws Exception {
+        final Path work = temporary.resolve("blocking-timeout/work");
+        final var acquired = new java.util.concurrent.CountDownLatch(1);
+        final var releaseOwner = new java.util.concurrent.CountDownLatch(1);
+        final var ownerDone = new java.util.concurrent.CountDownLatch(1);
+        final Thread owner = new Thread(() -> {
+            try (var lock = FrameworkUpdateLock.acquire(work)) {
+                acquired.countDown();
+                releaseOwner.await(5, TimeUnit.SECONDS);
+            } catch (Throwable ignored) {
+            } finally {
+                ownerDone.countDown();
+            }
+        });
+        owner.start();
+        assertTrue(acquired.await(5, TimeUnit.SECONDS));
+        try {
+            assertThrows(IOException.class, () -> FrameworkUpdateLock.acquireBlocking(work, 80));
+        } finally {
+            releaseOwner.countDown();
+        }
+        assertTrue(ownerDone.await(5, TimeUnit.SECONDS));
+        try (var afterTimeout = FrameworkUpdateLock.acquireBlocking(work, 1_000)) {
+            assertEquals("REFUSED", probe("transaction", work));
+        }
+    }
+
     private String probe(final String kind, final Path path) throws Exception {
         final Path output = temporary.resolve("probe.log");
         final Process process = new ProcessBuilder(
