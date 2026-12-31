@@ -666,6 +666,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 ### 0.68.50
 
 - 在 `turboism.motion_sync.apply`（`operation="bake"`）输入模式中显式定义 `options`（`makingCurve`、`adjustTrackLength`、`audioLevelLimit`、`audioLevelEffectRatio`）与 `target`（`animationName`、`sceneGuid`、`trackGuid`），与原生曲线拟合、线性简化及轨道／场景／工作区边界同步语义保持一致。
+- 为 `generate_mesh_in_modeling_mode` 与 `generate_mesh_in_mesh_editor_mode` 参数化编辑器命令补齐可选预设 `preset`（`light`、`standard`、`heavy`、`deformation`）及全部 5 项原生 `MeshGenerateSetting` 参数（`innerMargin`、`minMargin`、`densityScale`、`minBoundsPt`、`thresholdAlpha`），并将 `innerDensity` 下限放宽至 `0`。
 
 ### 0.68.49
 

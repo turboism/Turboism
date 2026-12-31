@@ -713,6 +713,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 ### 0.68.50
 
 - Document `options` (`makingCurve`, `adjustTrackLength`, `audioLevelLimit`, `audioLevelEffectRatio`) and `target` (`animationName`, `sceneGuid`, `trackGuid`) schemas on `turboism.motion_sync.apply` (`operation="bake"`) to match native curve fitting, linear simplification, and track/scene/work-area boundary synchronization semantics.
+- Extend `generate_mesh_in_modeling_mode` and `generate_mesh_in_mesh_editor_mode` parameterized editor commands with optional `preset` (`light`, `standard`, `heavy`, `deformation`) and all five remaining native `MeshGenerateSetting` fields (`innerMargin`, `minMargin`, `densityScale`, `minBoundsPt`, `thresholdAlpha`), relaxing `innerDensity` minimum to `0`.
 
 ### 0.68.49
 

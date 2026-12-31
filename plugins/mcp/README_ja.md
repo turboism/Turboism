@@ -666,6 +666,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 ### 0.68.50
 
 - `turboism.motion_sync.apply`（`operation="bake"`）の入力スキーマに `options`（`makingCurve`、`adjustTrackLength`、`audioLevelLimit`、`audioLevelEffectRatio`）および `target`（`animationName`、`sceneGuid`、`trackGuid`）を明示し、ネイティブのカーブフィッティング・線形簡略化およびトラック／シーン／ワークエリア境界同期と整合させました。
+- パラメータ化エディターコマンド `generate_mesh_in_modeling_mode` および `generate_mesh_in_mesh_editor_mode` にオプションの `preset`（`light`、`standard`、`heavy`、`deformation`）と残り 5 項目のネイティブ `MeshGenerateSetting` パラメータ（`innerMargin`、`minMargin`、`densityScale`、`minBoundsPt`、`thresholdAlpha`）を追加し、`innerDensity` の下限を `0` に緩和しました。
 
 ### 0.68.49
 

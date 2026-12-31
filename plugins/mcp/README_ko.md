@@ -629,6 +629,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 ### 0.68.50
 
 - `turboism.motion_sync.apply`(`operation="bake"`) 입력 스키마에 `options`(`makingCurve`, `adjustTrackLength`, `audioLevelLimit`, `audioLevelEffectRatio`)와 `target`(`animationName`, `sceneGuid`, `trackGuid`)을 명시하여 네이티브 커브 피팅, 선형 단순화 및 트랙/씬/작업 영역 경계 동기화 동작과 일치시켰습니다.
+- 매개변수화 에디터 명령 `generate_mesh_in_modeling_mode` 및 `generate_mesh_in_mesh_editor_mode`에 선택적 `preset`(`light`, `standard`, `heavy`, `deformation`)과 나머지 5개 네이티브 `MeshGenerateSetting` 매개변수(`innerMargin`, `minMargin`, `densityScale`, `minBoundsPt`, `thresholdAlpha`)를 추가하고 `innerDensity` 최솟값을 `0`으로 완화했습니다.
 
 ### 0.68.49
 

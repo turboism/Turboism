@@ -179,6 +179,16 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
                 "cubism.editor-command.modeling.mesh-generator.set-inner-density";
         static final String MODELING_MESH_GENERATOR_SET_MARGIN =
                 "cubism.editor-command.modeling.mesh-generator.set-margin";
+        static final String MODELING_MESH_GENERATOR_SET_INNER_MARGIN =
+                "cubism.editor-command.modeling.mesh-generator.set-inner-margin";
+        static final String MODELING_MESH_GENERATOR_SET_MIN_MARGIN =
+                "cubism.editor-command.modeling.mesh-generator.set-min-margin";
+        static final String MODELING_MESH_GENERATOR_SET_DENSITY_SCALE =
+                "cubism.editor-command.modeling.mesh-generator.set-density-scale";
+        static final String MODELING_MESH_GENERATOR_SET_MIN_BOUNDS_PT =
+                "cubism.editor-command.modeling.mesh-generator.set-min-bounds-pt";
+        static final String MODELING_MESH_GENERATOR_SET_THRESHOLD_ALPHA =
+                "cubism.editor-command.modeling.mesh-generator.set-threshold-alpha";
         static final String MODELING_MESH_GENERATOR_UPDATE_MESH =
                 "cubism.editor-command.modeling.mesh-generator.update-mesh";
         static final String MODELING_AUTO_BLEND_INSTANCE = "cubism.editor-command.modeling.auto-blend.instance";

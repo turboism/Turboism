@@ -15817,10 +15817,22 @@
             "slots": false
           },
           "fields": {
+            "density_scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
             "inner_density": {
               "annotation": "int",
               "has_default": true,
               "order": 1,
+              "value": null
+            },
+            "inner_margin": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
               "value": null
             },
             "margin": {
@@ -15829,10 +15841,28 @@
               "order": 2,
               "value": null
             },
+            "min_bounds_pt": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "min_margin": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
             "outer_density": {
               "annotation": "int",
               "has_default": true,
               "order": 0,
+              "value": null
+            },
+            "threshold_alpha": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7,
               "value": null
             }
           },
@@ -15852,6 +15882,36 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ],
+            "from_options": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.NativeAutoMeshOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  }
+                ],
+                "return_annotation": "EditorGenerateMeshInMeshEditorModeRequest"
+              }
+            ],
+            "from_preset": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "preset"
+                  }
+                ],
+                "return_annotation": "EditorGenerateMeshInMeshEditorModeRequest"
               }
             ]
           }
@@ -15870,10 +15930,22 @@
             "slots": false
           },
           "fields": {
+            "density_scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
             "inner_density": {
               "annotation": "int",
               "has_default": true,
               "order": 1,
+              "value": null
+            },
+            "inner_margin": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
               "value": null
             },
             "margin": {
@@ -15882,10 +15954,28 @@
               "order": 2,
               "value": null
             },
+            "min_bounds_pt": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "min_margin": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
             "outer_density": {
               "annotation": "int",
               "has_default": true,
               "order": 0,
+              "value": null
+            },
+            "threshold_alpha": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7,
               "value": null
             }
           },
@@ -15905,6 +15995,36 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ],
+            "from_options": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.NativeAutoMeshOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  }
+                ],
+                "return_annotation": "EditorGenerateMeshInModelingModeRequest"
+              }
+            ],
+            "from_preset": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "preset"
+                  }
+                ],
+                "return_annotation": "EditorGenerateMeshInModelingModeRequest"
               }
             ]
           }
