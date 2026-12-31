@@ -106,8 +106,11 @@ class ModelingBrushTest {
                 assertEquals(4, f.camera.projections, "drags must not re-project candidate points");
 
                 event(overlay, MouseEvent.MOUSE_RELEASED, 100, 150, 0);
-                assertEquals(2, f.mode.selector.selectedReads, "release must capture exactly once at commit entry");
-                assertEquals(8, f.camera.projections, "release must project candidates once for commit verification");
+                assertEquals(2, f.mode.selector.selectedReads, "release must verify targets once at commit entry");
+                assertEquals(
+                        7,
+                        f.camera.projections,
+                        "release must verify camera basis in O(1) instead of re-projecting every candidate");
                 assertEquals(1, f.mode.begins);
                 assertEquals(1, f.mode.commits);
                 assertEquals(Set.of(f.mesh.refs.get(0)), f.mesh.points.values.keySet());
@@ -838,6 +841,171 @@ class ModelingBrushTest {
         }
     }
 
+    @Test
+    void hoverReusesCachedNativeControlBoundsAndRefreshesAfterEventDrivenInvalidation() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Fixture f = new Fixture();
+            ControlButton button = new ControlButton(250, 8, 300, 38);
+            f.pack.entities = List.of(button);
+            final RuntimeModelingBrush brush = new RuntimeModelingBrush(
+                    f.sessions, f.identity(), () -> true, () -> {}, new Tool(), PermissionChecker.allowAll());
+            try {
+                f.pack.entityTraversals = 0;
+                brush.install();
+                final JComponent overlay = (JComponent) f.pack.component.getComponent(0);
+
+                // Repeated hover hit tests must traverse the native scene graph only once.
+                for (int i = 0; i < 15; i++) {
+                    assertTrue(overlay.contains(60 + i, 90), "canvas point outside button must be captured");
+                }
+                assertFalse(overlay.contains(275, 20), "enabled native button must pass input through");
+                assertEquals(
+                        1,
+                        f.pack.entityTraversals,
+                        "repeated hover hit tests must reuse the cached BoundsSnapshot");
+
+                // Live enabled check must remain active without re-traversing.
+                button.enabled = false;
+                assertTrue(overlay.contains(275, 20), "disabled button must not block brush input");
+                assertEquals(1, f.pack.entityTraversals);
+
+                // Moving button bounds is observed after event-driven invalidation (mouseEntered).
+                button.enabled = true;
+                button.bounds = new ControlBounds(10, 150, 60, 180);
+                event(overlay, MouseEvent.MOUSE_ENTERED, 20, 20, 0);
+                assertTrue(overlay.contains(275, 20), "old button bounds must return to brush after invalidation");
+                assertFalse(overlay.contains(35, 165), "moved button bounds must be recognized after invalidation");
+                assertEquals(2, f.pack.entityTraversals, "mouseEntered invalidation must refresh bounds once");
+
+                // Component resize invalidates cached bounds via onBoundsChanged.
+                f.pack.component.setSize(420, 420);
+                f.pack.component.dispatchEvent(new java.awt.event.ComponentEvent(
+                        f.pack.component, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+                assertFalse(overlay.contains(35, 165));
+                final int afterResize = f.pack.entityTraversals;
+                assertTrue(afterResize > 2, "bounds resize must invalidate cached native controls");
+                for (int i = 0; i < 10; i++) {
+                    assertTrue(overlay.contains(100 + i, 100));
+                }
+                assertEquals(
+                        afterResize,
+                        f.pack.entityTraversals,
+                        "subsequent hover hit tests after resize must reuse the refreshed snapshot");
+            } finally {
+                brush.close();
+            }
+        });
+    }
+
+    @Test
+    void largePointSetUsesAffineFastProjectionAndFallsBackForSingularOrNonLinearCamera() {
+        Fixture f = new Fixture();
+        f.mesh.refs.clear();
+        f.warp.refs.clear();
+        for (int i = 0; i < 30; i++) {
+            f.mesh.refs.add(new MeshPoint(f.mesh, i, 10 + i * 3.5f, 20 + i * 2.25f));
+            f.warp.refs.add(new WarpPoint(f.warp, i, 15 + i * 2.75f, 40 + i * 4.5f));
+        }
+
+        f.camera.projections = 0;
+        var affineSnapshot = f.capture();
+        assertEquals(60, affineSnapshot.candidates().size());
+        assertEquals(120, affineSnapshot.flatPositions().length);
+        assertEquals(
+                4,
+                f.camera.projections,
+                "large point set must use O(1) affine basis + midpoint check instead of 60 per-point projections");
+        for (int i = 0; i < affineSnapshot.candidates().size(); i++) {
+            var candidate = affineSnapshot.candidates().get(i);
+            Vector expected = f.camera.compute(candidate.canvas().x(), candidate.canvas().y());
+            assertEquals(expected.x(), candidate.component().x(), 1.0e-3f);
+            assertEquals(expected.y(), candidate.component().y(), 1.0e-3f);
+            assertEquals(expected.x(), affineSnapshot.flatPositions()[i * 2], 1.0e-3f);
+            assertEquals(expected.y(), affineSnapshot.flatPositions()[i * 2 + 1], 1.0e-3f);
+        }
+
+        // Singular camera must fall back to per-point PROJECT cleanly.
+        f.camera.mode = CameraMode.SINGULAR;
+        f.camera.projections = 0;
+        var singularSnapshot = f.capture();
+        assertEquals(4 + 60, f.camera.projections, "singular camera must fall back to per-point projection");
+        for (int i = 0; i < 60; i++) {
+            assertEquals(42.0f, singularSnapshot.flatPositions()[i * 2], 1.0e-4f);
+            assertEquals(84.0f, singularSnapshot.flatPositions()[i * 2 + 1], 1.0e-4f);
+        }
+
+        // Non-linear camera must be detected by the midpoint check and fall back to per-point PROJECT.
+        f.camera.mode = CameraMode.NON_LINEAR;
+        f.camera.projections = 0;
+        var nonLinearSnapshot = f.capture();
+        assertEquals(4 + 60, f.camera.projections, "non-linear camera must fall back to per-point projection");
+        for (int i = 0; i < nonLinearSnapshot.candidates().size(); i++) {
+            var candidate = nonLinearSnapshot.candidates().get(i);
+            Vector expected = f.camera.compute(candidate.canvas().x(), candidate.canvas().y());
+            assertEquals(expected.x(), candidate.component().x(), 1.0e-3f);
+            assertEquals(expected.y(), candidate.component().y(), 1.0e-3f);
+        }
+    }
+
+    @Test
+    void largeStrokeUsesFlatDragAndCommitAvoidsSecondFullProjectionWhileRejectingStaleSnapshots() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Fixture f = new Fixture();
+            f.mesh.refs.clear();
+            f.warp.refs.clear();
+            for (int i = 0; i < 30; i++) {
+                f.mesh.refs.add(new MeshPoint(f.mesh, i, 40 + i * 5, 60));
+                f.warp.refs.add(new WarpPoint(f.warp, i, 40 + i * 5, 120));
+            }
+            f.camera.projections = 0;
+            final RuntimeModelingBrush brush = new RuntimeModelingBrush(
+                    f.sessions, f.identity(), () -> true, () -> {}, new Tool(), PermissionChecker.allowAll());
+            try {
+                brush.install();
+                brush.setRadiusPixels(12);
+                final JComponent overlay = (JComponent) f.pack.component.getComponent(0);
+                // First mesh point at (40, 60) projects to (60, 90); second at (45, 60) projects to (70, 90).
+                event(overlay, MouseEvent.MOUSE_PRESSED, 60, 90, InputEvent.BUTTON1_DOWN_MASK);
+                assertEquals(4, f.camera.projections, "press must use O(1) affine projection");
+                event(overlay, MouseEvent.MOUSE_DRAGGED, 70, 90, InputEvent.BUTTON1_DOWN_MASK);
+                assertEquals(4, f.camera.projections, "drag must use cached flat positions with zero projections");
+                event(overlay, MouseEvent.MOUSE_RELEASED, 70, 90, 0);
+                assertEquals(
+                        7,
+                        f.camera.projections,
+                        "commit must verify camera basis in 3 calls instead of 60 per-point projections");
+                assertTrue(f.mesh.points.values.containsKey(f.mesh.refs.get(0)));
+                assertTrue(f.mesh.points.values.containsKey(f.mesh.refs.get(1)));
+                assertEquals(1, f.mode.commits);
+            } finally {
+                brush.close();
+            }
+
+            // Verify stale snapshot rejection on large point set for topology, count, canvas, and camera changes.
+            var snap = f.capture();
+            f.mesh.refs.get(15).uid++;
+            assertThrows(
+                    IllegalStateException.class, () -> f.selection().commit(snap, List.of(0), SelectionMode.REPLACE));
+            f.mesh.refs.get(15).uid--;
+
+            f.mesh.refs.get(15).position = new Vector(999, 999);
+            assertThrows(
+                    IllegalStateException.class, () -> f.selection().commit(snap, List.of(0), SelectionMode.REPLACE));
+            f.mesh.refs.get(15).position = new Vector(40 + 15 * 5, 60);
+
+            f.camera.zoom = 3.0f;
+            assertThrows(
+                    IllegalStateException.class, () -> f.selection().commit(snap, List.of(0), SelectionMode.REPLACE));
+            f.camera.zoom = 2.0f;
+
+            Point removed = f.mesh.refs.remove(29);
+            assertThrows(
+                    IllegalStateException.class, () -> f.selection().commit(snap, List.of(0), SelectionMode.REPLACE));
+            f.mesh.refs.add(removed);
+            assertEquals(1, f.mode.begins, "stale commits must never open a native edit transaction");
+        });
+    }
+
     private static void postEvent(AWTEvent event) throws Exception {
         SwingUtilities.invokeAndWait(() -> dispatchAwtEvent(event));
     }
@@ -1001,6 +1169,26 @@ class ModelingBrushTest {
         method(s, VIEW_SCENE_GRAPH, View.class, "pack", Pack.class);
         method(s, SCENE_COMPONENT_OBJECTS, Pack.class, "main", Pack.class);
         method(s, ENTITY_TRAVERSE_ALL, Pack.class, "entities", List.class);
+        method(s, ENTITY_ENABLED_IN_HIERARCHY, ControlButton.class, "enabled", boolean.class);
+        klass(s, GUI_BUTTON_CLASS, ControlButton.class);
+        klass(s, GUI_ICON_BUTTON_CLASS, ControlIconButton.class);
+        method(s, GUI_BUTTON_ON_COMPONENT, ControlButton.class, "onComponent", boolean.class);
+        method(s, GUI_BUTTON_COMPONENT_BOUNDS, ControlButton.class, "bounds", ControlBounds.class);
+        s.put(
+                GUI_BOUNDS_CONTAINS,
+                StaticSelector.staticMethod(
+                        GUI_BOUNDS_CONTAINS,
+                        name(ControlBounds.class),
+                        "containsWithDefault",
+                        MethodType.methodType(
+                                        boolean.class,
+                                        ControlBounds.class,
+                                        Vector.class,
+                                        float.class,
+                                        int.class,
+                                        Object.class)
+                                .toMethodDescriptorString(),
+                        StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
         s.put(VECTOR_CREATE, StaticSelector.constructor(VECTOR_CREATE, name(Vector.class), "(FF)V", 1));
         return TestVerifiedResolvers.create(
                 version,
@@ -1119,6 +1307,8 @@ class ModelingBrushTest {
     public static class Pack {
         JPanel component = new JPanel(null);
         int updates;
+        int entityTraversals;
+        List<Object> entities = List.of();
         Runnable onRefresh = () -> {};
 
         Pack() {
@@ -1134,12 +1324,51 @@ class ModelingBrushTest {
         }
 
         public List<Object> entities() {
-            return List.of();
+            entityTraversals++;
+            return entities;
         }
 
         public void refresh(Object source, boolean a, boolean b, boolean c) {
             updates++;
             onRefresh.run();
+        }
+    }
+
+    public static class ControlButton {
+        boolean enabled = true;
+        boolean onComponent = true;
+        ControlBounds bounds;
+
+        ControlButton(float left, float top, float right, float bottom) {
+            this.bounds = new ControlBounds(left, top, right, bottom);
+        }
+
+        public boolean enabled() {
+            return enabled;
+        }
+
+        public boolean onComponent() {
+            return onComponent;
+        }
+
+        public ControlBounds bounds() {
+            return bounds;
+        }
+    }
+
+    public static final class ControlIconButton extends ControlButton {
+        ControlIconButton(float left, float top, float right, float bottom) {
+            super(left, top, right, bottom);
+        }
+    }
+
+    public record ControlBounds(float left, float top, float right, float bottom) {
+        public static boolean containsWithDefault(
+                ControlBounds bounds, Vector point, float padding, int mask, Object marker) {
+            return point.x() >= bounds.left() - 3
+                    && point.x() < bounds.right() + 3
+                    && point.y() >= bounds.top() - 3
+                    && point.y() < bounds.bottom() + 3;
         }
     }
 
@@ -1376,13 +1605,28 @@ class ModelingBrushTest {
 
     public record Vector(float x, float y) {}
 
+    enum CameraMode {
+        AFFINE,
+        SINGULAR,
+        NON_LINEAR
+    }
+
     public static class Camera {
         float zoom = 2;
+        CameraMode mode = CameraMode.AFFINE;
         int projections;
+
+        Vector compute(float x, float y) {
+            return switch (mode) {
+                case AFFINE -> new Vector(x * zoom - 20, y * zoom - 30);
+                case SINGULAR -> new Vector(42.0f, 84.0f);
+                case NON_LINEAR -> new Vector(x * x * 0.01f + x * zoom - 20, y * y * 0.01f + y * zoom - 30);
+            };
+        }
 
         public Vector project(Vector p) {
             projections++;
-            return new Vector(p.x * zoom - 20, p.y * zoom - 30);
+            return compute(p.x, p.y);
         }
     }
 
