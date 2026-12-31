@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-gif-recorder
-version: 0.1.3
+version: 0.1.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.1.3` |
+| バージョン | `0.1.4` |
 | プラグイン ID | `dev.turboism.plugin.physics-gif-recorder` |
 | カテゴリ | `modeling` |
 | タグ | physics, simulation, recording |
@@ -111,6 +111,10 @@ interface: swing
 | ディスクや権限エラーで書き出しに失敗する | 書き込み可能な出力フォルダを選択してください。破棄またはプレビュー終了まで取得フレームは保持されます。 |
 
 ## 変更履歴
+
+### 0.1.4
+
+- 録画中にロスレス RGBA PNG フレームをディスク上限保護付きで直接ステージングするように変更し、連番 PNG シーケンス書き出し、256 色減色なしのトゥルーカラー RGBA APNG 書き出し、および透過・単色背景色の選択を追加しました。
 
 ### 0.1.3
 

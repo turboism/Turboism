@@ -1,11 +1,13 @@
 package dev.turboism.plugin.physicsgifrecorder;
 
+import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -23,7 +25,7 @@ import javax.imageio.stream.ImageOutputStream;
  * the bounded wait on the external optimizer are feature decisions, not framework ones. The class
  * reports failures as {@link IOException} so its caller owns the user-visible message.</p>
  */
-final class GifFrameEncoder implements GifRecordingController.FrameSink {
+final class GifFrameEncoder implements AutoCloseable {
 
     /** Optimization attempts before the encoder gives up on the requested size limit. */
     private static final int MAX_OPTIMIZATION_STEPS = 24;
@@ -53,8 +55,7 @@ final class GifFrameEncoder implements GifRecordingController.FrameSink {
         writer.prepareWriteSequence(null);
     }
 
-    @Override
-    public void append(final BufferedImage image) throws IOException {
+    void append(final BufferedImage image) throws IOException {
         // GIF stores centiseconds. Distribute rounding so 30 FPS remains 3 seconds per 90 frames.
         final int delayCentiseconds = (int) (Math.round((frames + 1) * 100.0 / fps) - Math.round(frames * 100.0 / fps));
         if (cachedMetadata == null || image.getType() != cachedImageType) {
@@ -104,6 +105,91 @@ final class GifFrameEncoder implements GifRecordingController.FrameSink {
         } finally {
             writer.dispose();
             stream.close();
+        }
+    }
+
+    /**
+     * Encodes staged lossless PNG frames into an animated GIF, flattening transparency onto
+     * {@code backgroundColor} and optionally running Gifsicle to meet {@code maxBytes}.
+     *
+     * <p>When {@code maxBytes == Long.MAX_VALUE}, frames are flattened, resized and encoded directly
+     * into {@code output} without invoking Gifsicle. Otherwise, Gifsicle availability is verified
+     * first so a missing binary fails immediately while the staged PNG frames remain intact for
+     * retrying or switching formats.</p>
+     *
+     * @param pngFrames ordered staged PNG frame files, never {@code null} or empty
+     * @param fps recording frame rate
+     * @param executable Gifsicle executable path when {@code maxBytes != Long.MAX_VALUE}
+     * @param output destination GIF file, never {@code null}
+     * @param maxBytes size ceiling in bytes, or {@link Long#MAX_VALUE} when optimization is off
+     * @param width requested output width in pixels
+     * @param height requested output height in pixels
+     * @param backgroundColor matte color used to flatten alpha
+     * @throws IOException when frames cannot be read/encoded or Gifsicle fails
+     * @throws InterruptedException when the calling thread is interrupted
+     */
+    static void exportFromPngFrames(
+            final List<Path> pngFrames,
+            final int fps,
+            final String executable,
+            final Path output,
+            final long maxBytes,
+            final int width,
+            final int height,
+            final Color backgroundColor)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(pngFrames, "pngFrames");
+        Objects.requireNonNull(output, "output");
+        if (pngFrames.isEmpty()) {
+            throw new IOException("recorded animation has no frames");
+        }
+        final Color matte = backgroundColor != null ? backgroundColor : Color.WHITE;
+        if (maxBytes == Long.MAX_VALUE) {
+            encodePngFramesToGif(pngFrames, fps, output, width, height, matte);
+            return;
+        }
+        if (Thread.currentThread().isInterrupted()) {
+            throw new InterruptedException();
+        }
+        verifyExecutable(executable);
+        Path intermediateGif = null;
+        try {
+            final Path parent = output.toAbsolutePath().getParent();
+            intermediateGif = parent != null
+                    ? Files.createTempFile(parent, ".turboism-physics-raw-", ".gif")
+                    : Files.createTempFile("turboism-physics-raw-", ".gif");
+            final BufferedImage first = FrameImageProcessor.readPng(pngFrames.get(0));
+            encodePngFramesToGif(pngFrames, fps, intermediateGif, first.getWidth(), first.getHeight(), matte);
+            optimize(executable, intermediateGif, output, maxBytes, width, height, pngFrames.size());
+        } finally {
+            if (intermediateGif != null) {
+                try {
+                    Files.deleteIfExists(intermediateGif);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup of intermediate GIF.
+                }
+            }
+        }
+    }
+
+    private static void encodePngFramesToGif(
+            final List<Path> pngFrames,
+            final int fps,
+            final Path destination,
+            final int targetWidth,
+            final int targetHeight,
+            final Color backgroundColor)
+            throws IOException, InterruptedException {
+        try (var encoder = new GifFrameEncoder(destination, fps)) {
+            for (Path framePath : pngFrames) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new InterruptedException();
+                }
+                final BufferedImage decoded = FrameImageProcessor.readPng(framePath);
+                final BufferedImage flattened =
+                        FrameImageProcessor.prepare(decoded, targetWidth, targetHeight, false, backgroundColor);
+                encoder.append(flattened);
+            }
         }
     }
 

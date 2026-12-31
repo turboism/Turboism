@@ -18991,19 +18991,31 @@
             "MAX_DIMENSION": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 6,
+              "order": 8,
               "value": 16384
             },
             "MIN_DIMENSION": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 5,
+              "order": 7,
               "value": 128
             },
             "atlas_name": {
               "annotation": "str",
               "has_default": true,
               "order": 2,
+              "value": null
+            },
+            "auto_insert_type": {
+              "annotation": "EditorTextureAtlasRequest.AutoInsertType",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "auto_layout": {
+              "annotation": "EditorTextureAtlasRequest.AutoLayoutConfig",
+              "has_default": true,
+              "order": 6,
               "value": null
             },
             "height": {
@@ -19113,6 +19125,178 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ],
+            "for_creation": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "atlas_name"
+                  },
+                  {
+                    "annotation": "EditorTextureAtlasRequest.AutoInsertType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "auto_insert_type"
+                  },
+                  {
+                    "annotation": "EditorTextureAtlasRequest.AutoLayoutConfig",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "auto_layout"
+                  }
+                ],
+                "return_annotation": "EditorTextureAtlasRequest"
+              }
+            ]
+          }
+        },
+        "EditorTextureAtlasRequest.AutoInsertType": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALL": {
+              "annotation": "EditorTextureAtlasRequest.AutoInsertType",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorTextureAtlasRequest$AutoInsertType",
+                "ALL"
+              ]
+            },
+            "NONE": {
+              "annotation": "EditorTextureAtlasRequest.AutoInsertType",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorTextureAtlasRequest$AutoInsertType",
+                "NONE"
+              ]
+            },
+            "VISIBLE": {
+              "annotation": "EditorTextureAtlasRequest.AutoInsertType",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorTextureAtlasRequest$AutoInsertType",
+                "VISIBLE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "EditorTextureAtlasRequest.AutoLayoutConfig": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "allow_rotation": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "margin": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "use_model_image_bounds": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorTextureAtlasRequest.AutoLayoutConfig"
+              }
+            ],
+            "disabled": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorTextureAtlasRequest.AutoLayoutConfig"
+              }
+            ],
+            "of": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "margin"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "allow_rotation"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "use_model_image_bounds"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scale"
+                  }
+                ],
+                "return_annotation": "EditorTextureAtlasRequest.AutoLayoutConfig"
               }
             ]
           }
@@ -19516,6 +19700,12 @@
         "Action": {
           "annotation": null
         },
+        "AutoInsertType": {
+          "annotation": null
+        },
+        "AutoLayoutConfig": {
+          "annotation": null
+        },
         "Availability": {
           "annotation": null
         },
@@ -19597,6 +19787,8 @@
       },
       "exports": [
         "Action",
+        "AutoInsertType",
+        "AutoLayoutConfig",
         "Availability",
         "Axis",
         "BaseType",
@@ -98936,6 +99128,12 @@
               "order": 13,
               "value": null
             },
+            "normalized_sampled_trace": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 18,
+              "value": null
+            },
             "parameter_id": {
               "annotation": "str",
               "has_default": true,
@@ -98958,6 +99156,12 @@
               "annotation": "float",
               "has_default": true,
               "order": 9,
+              "value": null
+            },
+            "reach": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 17,
               "value": null
             },
             "residual_after2s_stop": {
@@ -99046,62 +99250,86 @@
             "DEFAULT_DECAY_FRAMES": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 17,
+              "order": 21,
               "value": 180
             },
             "DEFAULT_EXCITATION_FRAMES": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 16,
+              "order": 20,
               "value": 240
             },
             "DEFAULT_MAX_RESIDUAL_AFTER_2S_PERCENT": {
               "annotation": "ClassVar[float]",
               "has_default": false,
-              "order": 19,
+              "order": 23,
               "value": 5.0
             },
             "DEFAULT_MAX_SATURATION_TIME_RATIO": {
               "annotation": "ClassVar[float]",
               "has_default": false,
-              "order": 18,
+              "order": 22,
               "value": 0.05000000074505806
             },
             "DEFAULT_MAX_TOTAL_FRAMES": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 21,
+              "order": 25,
               "value": 24000
             },
             "DEFAULT_TRACE_SAMPLE_INTERVAL": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 20,
+              "order": 24,
               "value": 6
             },
             "DEFAULT_WARMUP_FRAMES": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 15,
+              "order": 19,
               "value": 120
             },
             "HARD_MAX_TOTAL_FRAMES": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 22,
+              "order": 26,
               "value": 60000
             },
             "MODE_RELEASE_RESPONSE": {
               "annotation": "ClassVar[str]",
               "has_default": false,
-              "order": 14,
+              "order": 18,
               "value": "release_response"
             },
             "MODE_TRANSIENT": {
               "annotation": "ClassVar[str]",
               "has_default": false,
-              "order": 13,
+              "order": 17,
               "value": "transient"
+            },
+            "SCENARIO_STEP_HOLD": {
+              "annotation": "ClassVar[str]",
+              "has_default": false,
+              "order": 13,
+              "value": "step_hold"
+            },
+            "STEP_HOLD_DECAY_FRAMES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 16,
+              "value": 150
+            },
+            "STEP_HOLD_EXCITATION_FRAMES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 15,
+              "value": 60
+            },
+            "STEP_HOLD_WARMUP_FRAMES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 14,
+              "value": 60
             },
             "apply_to_live_outputs": {
               "annotation": "bool",
@@ -99183,7 +99411,29 @@
             }
           },
           "is_dataclass": true,
-          "methods": {}
+          "methods": {
+            "step_hold": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[str]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_ids"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "trace_sample_interval"
+                  }
+                ],
+                "return_annotation": "PhysicsSimulatorService.TransientSimulationRequest"
+              }
+            ]
+          }
         },
         "PhysicsSimulatorService.TransientSimulationResult": {
           "bases": [
@@ -99226,6 +99476,12 @@
               "annotation": "list[PhysicsSimulatorService.ReleaseResponseMetric]",
               "has_default": true,
               "order": 6,
+              "value": null
+            },
+            "sampled_input_trace": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 7,
               "value": null
             },
             "total_steps": {
@@ -100002,6 +100258,54 @@
     },
     "turboism.cubism.preview": {
       "classes": {
+        "PreviewCaptureOptions": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "include_alpha": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "PreviewCaptureOptions"
+              }
+            ],
+            "opaque": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "PreviewCaptureOptions"
+              }
+            ],
+            "with_alpha": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "PreviewCaptureOptions"
+              }
+            ]
+          }
+        },
         "PreviewFocusEvent": {
           "bases": [
             "SdkRecord",
@@ -100251,6 +100555,19 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "SdkFuture[PreviewFrame]"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PreviewCaptureOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  }
+                ],
+                "return_annotation": "SdkFuture[PreviewFrame]"
               }
             ],
             "capture_raw": [
@@ -100414,6 +100731,7 @@
         "ClosableSdkObject",
         "Kind",
         "PixelFormat",
+        "PreviewCaptureOptions",
         "PreviewFocusEvent",
         "PreviewFrame",
         "PreviewFrameService",
@@ -137200,6 +137518,63 @@
                 "return_annotation": "HostPanelItem.NativeParameterRow"
               }
             ],
+            "response_graph": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "revision_key"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "duration_seconds"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "release_seconds"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "threshold_magnitude"
+                  },
+                  {
+                    "annotation": "list[float]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "input_samples"
+                  },
+                  {
+                    "annotation": "list[HostPanelItem.ResponseSeries]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "output_series"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "preferred_height_px"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "tooltip"
+                  }
+                ],
+                "return_annotation": "HostPanelItem.ResponseGraph"
+              }
+            ],
             "text": [
               {
                 "is_async": false,
@@ -137241,6 +137616,125 @@
               "annotation": "str",
               "has_default": true,
               "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "HostPanelItem.ResponseGraph": {
+          "bases": [
+            "SdkRecord",
+            "HostPanelItem"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "duration_seconds": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "input_samples": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "output_series": {
+              "annotation": "list[HostPanelItem.ResponseSeries]",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "preferred_height_px": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "release_seconds": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "revision_key": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "threshold_magnitude": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "tooltip": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "HostPanelItem.ResponseSeries": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "clipping": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "normalized_samples": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "peak_percent": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "settle_text": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "summary_tooltip": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5,
               "value": null
             }
           },
@@ -137593,12 +138087,18 @@
             "EMPTY": {
               "annotation": "ClassVar[PhysicsSimulatorParameterState]",
               "has_default": false,
-              "order": 3
+              "order": 5
             },
             "all_output_parameter_ids": {
               "annotation": "list[str]",
               "has_default": true,
               "order": 2,
+              "value": null
+            },
+            "selected_group_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
               "value": null
             },
             "selected_group_input_parameter_ids": {
@@ -137611,6 +138111,12 @@
               "annotation": "str",
               "has_default": true,
               "order": 0,
+              "value": null
+            },
+            "settings_revision": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4,
               "value": null
             }
           },
@@ -137715,6 +138221,12 @@
         "NativeParameterRow": {
           "annotation": null
         },
+        "ResponseGraph": {
+          "annotation": null
+        },
+        "ResponseSeries": {
+          "annotation": null
+        },
         "Text": {
           "annotation": null
         }
@@ -137729,6 +138241,8 @@
         "Kind",
         "NativeParameterRow",
         "PhysicsSimulatorParameterState",
+        "ResponseGraph",
+        "ResponseSeries",
         "SdkEnum",
         "SdkException",
         "SdkObject",

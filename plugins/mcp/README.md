@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.53
+version: 0.68.54
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.53` |
+| Version | `0.68.54` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 246 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -712,9 +712,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.53
+### 0.68.54
 
 - Complete native `NIZIMA` dual-resolution three-bundle MOC export (`export.zip`, `preview.zip`, `original.zip`) in `turboism.export.moc.plan` / `execute` with `settings.nizimaModelName` and `settings.nizimaPreviewTextureScale`, saved `.cmo3` availability checks, unified dual-resolution pixel budgets, and `MOC_NIZIMA_PACKAGE` manifest output while preserving `SDK` mode unchanged.
+
+### 0.68.53
+
+- Extend the typed `texture_atlas` Editor command contract (`turboism.editor_commands.execute`) with optional `autoInsertType` (`VISIBLE`, `ALL`, `NONE`) and optional `autoLayout` (`enabled`, `margin`, `allowRotation`, `useModelImageBounds`, `scale`) parameters for native synchronous first-atlas auto-layout.
 
 ### 0.68.52
 
