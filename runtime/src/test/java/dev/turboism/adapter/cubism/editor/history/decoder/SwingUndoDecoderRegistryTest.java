@@ -1417,6 +1417,10 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(
                 Optional.of(SwingLegacyUiUndoDecoder.DIAGNOSTIC_FIELDS_UNAVAILABLE),
                 fmEmptyResult.detail().degradationCode());
+        assertEquals(
+                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
+                fmEmptyResult.detail().changes().get(0).before());
+        assertTrue(fmEmptyResult.detail().changes().get(0).after().isEmpty());
 
         final StaticSelector fmOpaqueSel = resolver.verifiedSelector(
                 "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-m.slot-0.opaque");

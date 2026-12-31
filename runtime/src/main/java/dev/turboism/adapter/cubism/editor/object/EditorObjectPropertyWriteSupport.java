@@ -96,8 +96,6 @@ abstract class EditorObjectPropertyWriteSupport {
 
     static final String BEZIER_EDIT = "Replace Warp Bezier divisions";
 
-    static final String EXTENSION_UNDO = "cubism.editor-model.simple-undo.create";
-
     static final java.util.regex.Pattern ID_FORBIDDEN_START = java.util.regex.Pattern.compile("^[0-9]");
 
     static final java.util.regex.Pattern ID_ALLOWED = java.util.regex.Pattern.compile("^[0-9a-zA-Z_@]+$");

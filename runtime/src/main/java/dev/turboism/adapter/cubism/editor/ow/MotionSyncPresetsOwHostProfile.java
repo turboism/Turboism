@@ -19,7 +19,6 @@ import java.util.Set;
 final class MotionSyncPresetsOwHostProfile {
 
     static final String TABLE = "motionsync-presets-ow";
-    static final String JSON_PARSE_MODE_LEGACY = "legacy";
     static final String JSON_PARSE_MODE_WITH_LOGGER = "withLogger";
 
     private static final CubismVersionAdapter<MotionSyncPresetsOwHostProfile> ADAPTER =

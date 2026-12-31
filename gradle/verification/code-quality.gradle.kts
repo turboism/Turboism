@@ -38,6 +38,7 @@ tasks.register<Exec>("checkThrowableContainment") {
     workingDir(rootDir)
     inputs.files(
         "scripts/test/check_throwable_containment.py",
+        "scripts/turboism_dev/java_source.py",
         "scripts/turboism_dev/plugin_sources.py",
     )
     inputs.files(
@@ -68,6 +69,7 @@ tasks.register<Exec>("checkSuppressWarnings") {
     workingDir(rootDir)
     inputs.files(
         "scripts/test/check_suppress_warnings.py",
+        "scripts/turboism_dev/java_source.py",
         "scripts/turboism_dev/plugin_sources.py",
     )
     inputs.files(

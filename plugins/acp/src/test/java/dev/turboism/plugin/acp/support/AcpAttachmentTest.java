@@ -44,4 +44,38 @@ final class AcpAttachmentTest {
         Files.write(huge, new byte[AcpAttachment.MAX_BYTES + 1]);
         assertThrows(java.io.IOException.class, () -> AcpAttachment.fromPath(huge));
     }
+
+    @Test
+    void fromPathWithinConfinesReadsToBaseDirectoryAndRejectsEscapes() throws Exception {
+        final Path allowed = Files.createDirectories(directory.resolve("allowed"));
+        final Path inBounds = allowed.resolve("in-bounds.txt");
+        final Path outside = directory.resolve("outside.txt");
+        Files.writeString(inBounds, "allowed");
+        Files.writeString(outside, "secret");
+
+        final AcpAttachment relativeLoaded = AcpAttachment.fromPathWithin(allowed, Path.of("in-bounds.txt"));
+        assertEquals("in-bounds.txt", relativeLoaded.name());
+        final AcpAttachment absoluteLoaded = AcpAttachment.fromPathWithin(allowed, inBounds);
+        assertEquals("in-bounds.txt", absoluteLoaded.name());
+
+        assertThrows(java.io.IOException.class, () -> AcpAttachment.fromPathWithin(null, inBounds));
+        assertThrows(java.io.IOException.class, () -> AcpAttachment.fromPathWithin(allowed, null));
+        assertThrows(
+                java.io.IOException.class, () -> AcpAttachment.fromPathWithin(directory.resolve("missing"), inBounds));
+        assertThrows(java.io.IOException.class, () -> AcpAttachment.fromPathWithin(allowed, Path.of("../outside.txt")));
+        assertThrows(java.io.IOException.class, () -> AcpAttachment.fromPathWithin(allowed, outside));
+        assertThrows(java.io.IOException.class, () -> AcpAttachment.fromPathWithin(allowed, allowed));
+
+        final Path symlink = allowed.resolve("escape.txt");
+        boolean symlinkCreated = false;
+        try {
+            Files.createSymbolicLink(symlink, outside);
+            symlinkCreated = true;
+        } catch (UnsupportedOperationException | java.io.IOException ignored) {
+            // Skip symlink assertion on environments without symlink privileges.
+        }
+        if (symlinkCreated) {
+            assertThrows(java.io.IOException.class, () -> AcpAttachment.fromPathWithin(allowed, symlink));
+        }
+    }
 }

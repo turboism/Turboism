@@ -200,9 +200,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
                 "cubism.editor-command.modeling.param-utils.add-for-rotation-deformer";
         static final String MODELING_PARAMETER_GUID = "cubism.editor-command.modeling.parameter.guid";
         static final String MODELING_PARAMETER_ID = "cubism.editor-command.modeling.parameter.id";
-        static final String MODELING_PARAMETER_IS_REPEAT = "cubism.editor-command.modeling.parameter.is-repeat";
-        static final String MODELING_ART_MESH_FORM_ALL_POINT_REF =
-                "cubism.editor-command.modeling.art-mesh-form.all-point-ref";
         static final String MODELING_MODEL_SOURCE_ALL_PARAMETERS =
                 "cubism.editor-command.modeling.model-source.all-parameters";
         static final String MODELING_ID_STRING = "cubism.editor-command.modeling.id.string";
@@ -354,7 +351,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         static final String ANIMATION_OPEN_CONTENT = "cubism.editor-command.animation.open-content";
         static final String ANIMATION_SCENE_DOC_EDIT_MODE = "cubism.editor-command.animation.scene-doc.edit-mode";
         static final String ANIMATION_SCENE_DOC_SCENE_SOURCE = "cubism.editor-command.animation.scene-doc.scene-source";
-        static final String ANIMATION_SCENE_DOC_MOVIE_INFO = "cubism.editor-command.animation.scene-doc.movie-info";
         static final String ANIMATION_SCENE_SOURCE_MOVIE_INFO =
                 "cubism.editor-command.animation.scene-source.movie-info";
         static final String ANIMATION_SCENE_SOURCE_ALL_TRACKS =
@@ -373,8 +369,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
                 "cubism.editor-command.animation.movie-info.set-fade-out";
         static final String ANIMATION_MODEL_TRACK_GET_LIPSYNC =
                 "cubism.editor-command.animation.model-track.get-lipsync";
-        static final String ANIMATION_MODEL_TRACK_SET_LIPSYNC =
-                "cubism.editor-command.animation.model-track.set-lipsync";
         static final String ANIMATION_LIPSYNC_SET_INVERT = "cubism.editor-command.animation.lipsync.set-invert";
         static final String ANIMATION_LIPSYNC_SET_RELATIVE = "cubism.editor-command.animation.lipsync.set-relative";
         static final String ANIMATION_SCENE_DOC_MARK_DIRTY = "cubism.editor-command.animation.scene-doc.mark-dirty";
@@ -432,7 +426,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         static final String FILE_OPEN_MODEL = "cubism.editor-command.file.open-model";
         static final String FILE_APP_INSTANCE = "cubism.editor-command.file.app-controller.instance";
 
-        static final String EXTENDED_BLEND_SHAPE = "cubism.editor-command.extended.blend-shape";
         static final String EXTENDED_CONVERT_ID_MODEL = "cubism.editor-command.extended.convert-id-model";
         static final String EXTENDED_CONVERT_ID_MODEL_INSTANCE =
                 "cubism.editor-command.extended.convert-id-model.instance";
@@ -710,12 +703,8 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
                 "cubism.editor-command.extended.drawable-form.set-opacity";
         static final String EXTENDED_DRAWABLE_FORM_GET_MULTIPLY_COLOR =
                 "cubism.editor-command.extended.drawable-form.get-multiply-color";
-        static final String EXTENDED_DRAWABLE_FORM_SET_MULTIPLY_COLOR =
-                "cubism.editor-command.extended.drawable-form.set-multiply-color";
         static final String EXTENDED_DRAWABLE_FORM_GET_SCREEN_COLOR =
                 "cubism.editor-command.extended.drawable-form.get-screen-color";
-        static final String EXTENDED_DRAWABLE_FORM_SET_SCREEN_COLOR =
-                "cubism.editor-command.extended.drawable-form.set-screen-color";
         static final String EXTENDED_DEFORMER_FORM_CLASS = "cubism.editor-command.extended.deformer-form.class";
         static final String EXTENDED_DEFORMER_FORM_GET_OPACITY =
                 "cubism.editor-command.extended.deformer-form.get-opacity";
@@ -723,12 +712,8 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
                 "cubism.editor-command.extended.deformer-form.set-opacity";
         static final String EXTENDED_DEFORMER_FORM_GET_MULTIPLY_COLOR =
                 "cubism.editor-command.extended.deformer-form.get-multiply-color";
-        static final String EXTENDED_DEFORMER_FORM_SET_MULTIPLY_COLOR =
-                "cubism.editor-command.extended.deformer-form.set-multiply-color";
         static final String EXTENDED_DEFORMER_FORM_GET_SCREEN_COLOR =
                 "cubism.editor-command.extended.deformer-form.get-screen-color";
-        static final String EXTENDED_DEFORMER_FORM_SET_SCREEN_COLOR =
-                "cubism.editor-command.extended.deformer-form.set-screen-color";
         static final String EXTENDED_GLUE_FORM_CLASS = "cubism.editor-command.extended.glue-form.class";
         static final String EXTENDED_GLUE_FORM_GET_INTENSITY = "cubism.editor-command.extended.glue-form.get-intensity";
         static final String EXTENDED_GLUE_FORM_SET_INTENSITY = "cubism.editor-command.extended.glue-form.set-intensity";
@@ -773,8 +758,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         static final String EXTENDED_CONTROLLABLE_INSTANCE_GET_INTERPOLATED_FORM =
                 "cubism.editor-command.extended.controllable-instance.get-interpolated-form";
         static final String EXTENDED_COPYABLE_COPY_DEFAULT = "cubism.editor-command.extended.copyable.copy-default";
-        static final String EXTENDED_FORM_PROPERTY_ENUM = "cubism.editor-command.extended.form.property-enum";
-        static final String EXTENDED_FORM_APPLY_BLENDING = "cubism.editor-command.extended.form.apply-blending";
 
         private Aliases() {}
     }
