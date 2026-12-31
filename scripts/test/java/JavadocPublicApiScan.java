@@ -360,10 +360,7 @@ public final class JavadocPublicApiScan {
         }
 
         private void checkDeprecatedSinceConsistency(
-                ClassTree ownerClass,
-                MethodTree method,
-                String methodName,
-                AnnotationTree deprecatedAnnotation) {
+                ClassTree ownerClass, MethodTree method, String methodName, AnnotationTree deprecatedAnnotation) {
             String targetKey = methodSignatureKey(method);
             String childSince = deprecatedSince(deprecatedAnnotation);
             Set<ClassTree> visited = new HashSet<>();
