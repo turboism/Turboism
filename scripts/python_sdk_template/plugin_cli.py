@@ -24,6 +24,8 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from ._plugin_cli_commands import main
 
+__all__ = ("main",)
+
 _SUBMODULES: tuple[str, ...] = (
     "_plugin_cli_contracts",
     "_plugin_cli_manifest_fields",

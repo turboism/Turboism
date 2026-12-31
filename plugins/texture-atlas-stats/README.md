@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-stats
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Shows total and current-texture model-image counts in Cubism's native texture-at
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.11` |
+| Version | `0.68.12` |
 | Plugin ID | `dev.turboism.plugin.texture-atlas-stats` |
 | Category | `analysis` |
 | Tags | texture-atlas, metrics, inspection |
@@ -30,8 +30,10 @@ Shows total and current-texture model-image counts in Cubism's native texture-at
 
 ## What it does
 
-- Attaches one localized statistics line to the active texture-atlas editor UI through the framework host-view panel capability.
-- Refreshes model-image and selected-texture image counts when the texture atlas changes.
+- Attaches one localized statistics line (including total estimated RGBA VRAM and budget status) to the active texture-atlas editor UI through the framework host-view panel capability.
+- Refreshes model-image counts, per-page occupancy, RGBA VRAM usage, and texel density statistics via texture-atlas lifecycle events without background polling.
+- Provides configurable VRAM, page-count, and occupancy budget thresholds persisted via `PluginConfigStore`, with semantic warning/error highlighting and one-click reset.
+- Supports interactive page switching, ArtMesh viewport focusing, and quick atlas item scaling (`0.5x`, `1.0x`, `2.0x`) directly from the statistics window.
 - Displays an unavailable state instead of propagating read failures to the host UI.
 
 ## Requirements and compatibility
@@ -68,11 +70,15 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 
 | Permission | Scope | Why it is requested |
 |---|---|---|
-| `turboism.cubism.model.read` | `application` | Read model-image counts from the active texture-atlas editor session. |
+| `turboism.cubism.model.read` | `application` | Read model-image counts, page occupancy, and texel density from the active texture-atlas editor session. |
+| `turboism.cubism.model.write` | `application` | Switch atlas pages, focus ArtMeshes in the viewport, and apply quick atlas item scaling from the statistics window. |
+| `turboism.cubism.mesh.read` | `application` | Resolve ArtMesh targets when focusing texel-density outliers in the model viewport. |
 | `turboism.ui.panel.contribute` | `application` | Attach the statistics line to the native texture-atlas editor window. |
 | `turboism.action.register` | `application` | Register the action that opens the standalone texture-atlas statistics window. |
-| `turboism.event.subscribe` | `application` | Subscribes to texture atlas changes. |
+| `turboism.event.subscribe` | `application` | Subscribes to texture atlas and plugin configuration change events. |
 | `turboism.cubism.model.observe` | `application` | Observes the texture atlas lifecycle events that update the counts. |
+| `turboism.config.plugin.read` | `application` | Read persisted VRAM, page-count, and occupancy budget thresholds. |
+| `turboism.config.plugin.write` | `application` | Persist user-configured VRAM, page-count, and occupancy budget thresholds. |
 
 ## Privacy and data
 
@@ -82,7 +88,7 @@ Makes no network connections.
 
 ### Local data
 
-Does not persist data. It reads only the active texture-atlas session summary and updates an in-memory UI label.
+Persists only the plugin's own VRAM, page-count, and occupancy budget thresholds in plugin-scoped configuration (`texture-atlas-budget.properties`). No model content is written to disk by this plugin.
 
 ### Telemetry
 
@@ -94,7 +100,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 - **Status:** Preview.
 - Requires reviewed texture-atlas session and editor UI services.
-- The plugin is read-only. When the editor or service is unavailable, the line is absent or displays the localized unavailable state.
+- When the editor or a required service is unavailable, interactive actions fail closed and the panel displays the localized unavailable state.
 
 ## Troubleshooting
 
@@ -106,6 +112,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ## Changelog
 
+
+### 0.68.12
+
+- Add RGBA VRAM estimation, configurable VRAM/page/occupancy budget alerts persisted via `PluginConfigStore`, and interactive page switching, ArtMesh viewport focusing, and quick atlas item scaling (`0.5x`, `1.0x`, `2.0x`).
 
 ### 0.68.11
 

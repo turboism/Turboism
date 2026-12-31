@@ -67,18 +67,62 @@ CUBISM_RANGE_RE = re.compile(
     r"`?(5\.\d+\.\d{2})`?",
     re.IGNORECASE,
 )
-HEADER_STATUS_BADGE_RE = re.compile(r"\bStatus:\s*([A-Za-z][A-Za-z-]*)", re.IGNORECASE)
+HEADER_STATUS_BADGE_RE = re.compile(
+    r"(?:\bStatus|状态|狀態|ステータス|상태)\s*[:：]\s*([^\n·|]+)",
+    re.IGNORECASE,
+)
+BODY_STATUS_LINE_RE = re.compile(
+    r"^\s*[-*]\s*(?:Status|状态|狀態|ステータス|상태)\s*[:：]\s*(.+)$",
+    re.IGNORECASE,
+)
+STATUS_VALUE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "development",
+        re.compile(r"^(?:development\b|开发中|開發中|開発中|개발\s*중)", re.IGNORECASE),
+    ),
+    (
+        "preview",
+        re.compile(
+            r"^(?:preview\b|预览(?:版|发布)?|預覽(?:版|發布)?|プレビュー|프리뷰)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "built-in",
+        re.compile(
+            r"^(?:built-in\b|内置|內置|内建|組み込み|ビルトイン|내장|빌트인)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "migration-shell",
+        re.compile(r"^migration-shell\b", re.IGNORECASE),
+    ),
+)
 NEGATION_RE = re.compile(
     r"\b(?:not|never|no|neither|nor|without|outside|unlisted|excluded)\b",
     re.IGNORECASE,
 )
+LOCALIZED_NEGATION_RE = re.compile(
+    r"(?:"
+    r"未随|未隨|并未|並未|并不|並不|不是|尚未|没有|沒有|不包含|不含|不随|不隨"
+    r"|未包含|未上架|未分发|未分發|未发布|未發布|未内置|未內置|未捆绑|未捆綁|暂未|暫未"
+    r"|(?:同梱|含まれ|配布|公開|提供)(?:されてい(?:ません|ない)|されておらず|されず|てい(?:ません|ない)|ておらず|ず)"
+    r"|(?:入手|利用)でき(?:ません|ない)"
+    r"|포함되어\s*있지\s*않|포함되지\s*않|배포되지\s*않|배포되어\s*있지\s*않"
+    r"|제공되지\s*않|게시되지\s*않|등록되지\s*않|사용할\s*수\s*없|이용할\s*수\s*없"
+    r")"
+)
+SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|(?<=[。！？；])\s*|\n+")
 DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "bundled release distribution",
         re.compile(
             r"\b(?:ships?|shipped|bundled|distributed|included)\b[^.\n;]*"
-            r"\b(?:standard\s+Turboism\s+release\s+packages?|release\s+packages?"
-            r"|bundled\s+release\s+plugin|official\s+Turboism\s+distribution)\b",
+            r"(?:\b(?:standard\s+Turboism\s+release\s+packages?|release\s+packages?"
+            r"|bundled\s+release\s+plugin|official\s+Turboism\s+distribution"
+            r"|Turboism\s+installer(?:\s+bundle)?|installer\s+bundle)\b"
+            r"|\bwith\s+Turboism\b)",
             re.IGNORECASE,
         ),
     ),
@@ -89,14 +133,43 @@ DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "official Plugin Marketplace distribution",
         re.compile(
-            r"(?:\b(?:available\s+(?:from|in)|ships?\s+(?:in|as)|listed\s+(?:in|on)|published\s+(?:in|on|to))\b[^.\n;]*"
-            r"\b(?:official\s+)?Plugin\s+Marketplace\b|\bofficial\s+Plugin\s+Marketplace\s+entry\b)",
+            r"(?:\b(?:available\s+(?:from|in|through|via|on)|ships?\s+(?:in|as)"
+            r"|listed\s+(?:in|on)|published\s+(?:in|on|to))\b[^.\n;]*"
+            r"\b(?:official\s+|Turboism\s+)?Plugin\s+(?:Marketplace|Market|Directory)\b"
+            r"|\b(?:official|Turboism)\s+Plugin\s+(?:Marketplace|Market|Directory)\s+entry\b)",
             re.IGNORECASE,
         ),
     ),
     (
         "preview release claim",
         re.compile(r"\bships?\s+in\s+preview\b", re.IGNORECASE),
+    ),
+)
+LOCALIZED_DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "bundled release distribution",
+        re.compile(
+            r"(?:(?:随|隨)\s*Turboism\s*(?:捆绑|捆綁|内置|內置|发布|發布|分发|分發|一起|一同)"
+            r"|(?:包含|内置|內置|捆绑|捆綁)(?:在|于|於)[^\n。！？；;]*"
+            r"(?:Turboism\s*(?:安装包|安裝包|发布包|發布包|发行包|發行包)|标准\s*Turboism\s*发布包|安装包|安裝包)"
+            r"|Turboism[^\n。！？；;]*"
+            r"(?:に同梱|と同梱|へ同梱|リリースパッケージに含まれ|インストーラー(?:パッケージ|バンドル)?に含まれ)"
+            r"|Turboism[^\n.!?。；;]*"
+            r"(?:에\s*포함|과\s*함께\s*(?:배포|번들|제공)|설치\s*패키지에\s*포함|릴리스\s*패키지에\s*포함))",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "official Plugin Marketplace distribution",
+        re.compile(
+            r"(?:(?:通过|通過|在|从|從|上架|发布到|發布到|收录于|收錄於)[^\n。！？；;]*"
+            r"(?:插件市场|插件市場|插件目录|插件目錄|Plugin\s+(?:Marketplace|Market|Directory))"
+            r"|(?:プラグインマーケット|プラグインディレクトリ|Plugin\s+(?:Marketplace|Market|Directory))"
+            r"[^\n。！？；;]*(?:から(?:も)?入手|で(?:も)?(?:入手|配布|公開|利用)|に(?:公開|掲載|収録))"
+            r"|(?:플러그인\s*(?:마켓|마켓플레이스|디렉터리|디렉토리)|Plugin\s+(?:Marketplace|Market|Directory))"
+            r"[^\n.!?。；;]*(?:을\s*통해|를\s*통해|에서(?:도)?\s*(?:사용|이용|설치|다운로드|배포|제공|입수)|에\s*(?:게시|등록|출시)))",
+            re.IGNORECASE,
+        ),
     ),
 )
 DEV_ONLY_CHECKED_SECTIONS = ("## Install and enable", "## Status and limitations")
@@ -425,7 +498,10 @@ def check_stale_cubism_ranges(text: str, latest_reviewed: str | None = None) -> 
 
 
 def validate_localized_readme(
-    module: Path, filename: str, descriptor: dict[str, object]
+    module: Path,
+    filename: str,
+    descriptor: dict[str, object],
+    expected_role: tuple[str, str, str] | None = None,
 ) -> list[str]:
     """Optional translation: readable, titled, non-empty, script-valid, and version-consistent.
 
@@ -462,6 +538,15 @@ def validate_localized_readme(
         expect(metadata["pluginId"], descriptor["id"], "pluginId", errors)
     if "interface" in metadata:
         expect(metadata["interface"], descriptor["environment"]["ui"], "interface", errors)
+    if expected_role is not None:
+        expected_kind, expected_status, expected_delivery = expected_role
+        if "kind" in metadata:
+            expect(metadata["kind"], expected_kind, "kind", errors)
+        if "status" in metadata:
+            expect(metadata["status"], expected_status, "status", errors)
+        if "delivery" in metadata:
+            expect(metadata["delivery"], expected_delivery, "delivery", errors)
+        errors.extend(check_body_role_consistency(text, metadata, expected_role, localized=True))
     errors.extend(check_table_version(text, descriptor["version"]))
     errors.extend(check_encoding_and_mojibake(text))
     errors.extend(check_localized_script(filename, text))
@@ -484,54 +569,112 @@ def _strip_markdown_emphasis(text: str) -> str:
     return re.sub(r"[*`_]", "", text)
 
 
+def _normalize_status_token(raw: str) -> str | None:
+    cleaned = raw.strip()
+    for canonical, pattern in STATUS_VALUE_PATTERNS:
+        if pattern.search(cleaned):
+            return canonical
+    return None
+
+
+def _has_negation(sentence: str, localized: bool) -> bool:
+    if NEGATION_RE.search(sentence):
+        return True
+    return localized and bool(LOCALIZED_NEGATION_RE.search(sentence))
+
+
 def check_body_role_consistency(
     text: str,
     metadata: dict[str, str],
     expected_role: tuple[str, str, str],
+    *,
+    localized: bool = False,
 ) -> list[str]:
-    """Ensure README header status badges and delivery prose agree with expected_role."""
+    """Ensure README header status badges, body status lines, and delivery prose agree with expected_role."""
     errors: list[str] = []
     body = strip_front_matter(text)
     first_h2 = re.search(r"(?m)^##\s+", body)
     header_area = body[: first_h2.start()] if first_h2 else body
     _expected_kind, expected_status, expected_delivery = expected_role
+    declared_status = (
+        expected_status
+        if expected_delivery == "development-only"
+        else metadata.get("status", expected_status).strip().lower()
+    )
 
     header_badges: list[str] = []
     for line in header_area.splitlines():
         if line.lstrip().startswith(">"):
-            header_badges.extend(HEADER_STATUS_BADGE_RE.findall(line))
+            cleaned_line = _strip_markdown_emphasis(line)
+            header_badges.extend(m.strip() for m in HEADER_STATUS_BADGE_RE.findall(cleaned_line))
 
-    if expected_delivery == "development-only":
-        for badge in header_badges:
-            normalized = badge.strip().lower()
+    for badge in header_badges:
+        normalized = _normalize_status_token(badge)
+        if expected_delivery == "development-only":
             if normalized in {"preview", "built-in"}:
                 errors.append(
                     f"header status badge declares 'Status: {badge}' for development-only plugin; "
                     "expected 'Status: Development'"
                 )
-        for heading in DEV_ONLY_CHECKED_SECTIONS:
-            section_prose = _strip_markdown_emphasis(_extract_h2_section(body, heading))
+        elif (
+            expected_delivery in {"store-candidate", "bundled"}
+            and normalized is not None
+            and normalized != declared_status
+        ):
+            errors.append(
+                f"header status badge 'Status: {badge}' conflicts with front matter "
+                f"status={metadata.get('status', expected_status)!r}"
+            )
+
+    active_body = FENCED_CODE_RE.sub("", CHANGELOG_SECTION_RE.sub("", strip_effective_body(text)))
+    status_scope = (
+        active_body if localized else _extract_h2_section(body, "## Status and limitations")
+    )
+    for line in status_scope.splitlines():
+        match = BODY_STATUS_LINE_RE.match(_strip_markdown_emphasis(line))
+        if not match:
+            continue
+        raw_status = match.group(1).strip()
+        normalized = _normalize_status_token(raw_status)
+        if normalized is not None and normalized != declared_status:
+            if expected_delivery == "development-only":
+                errors.append(
+                    f"body status line declares {raw_status!r} ({normalized}) for development-only "
+                    f"plugin; expected {declared_status!r}"
+                )
+            else:
+                errors.append(
+                    f"body status line {raw_status!r} ({normalized}) conflicts with front matter "
+                    f"status={metadata.get('status', expected_status)!r}"
+                )
+
+    if expected_delivery == "development-only":
+        patterns = (
+            DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS + LOCALIZED_DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS
+            if localized
+            else DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS
+        )
+        scopes: list[tuple[str, str]] = (
+            [("localized body", _strip_markdown_emphasis(active_body))]
+            if localized
+            else [
+                (heading, _strip_markdown_emphasis(_extract_h2_section(body, heading)))
+                for heading in DEV_ONLY_CHECKED_SECTIONS
+            ]
+        )
+        for scope_label, section_prose in scopes:
             if not section_prose:
                 continue
-            for sentence in re.split(r"(?<=[.!?])\s+|\n+", section_prose):
+            for sentence in SENTENCE_SPLIT_RE.split(section_prose):
                 sentence = sentence.strip()
-                if not sentence or NEGATION_RE.search(sentence):
+                if not sentence or _has_negation(sentence, localized):
                     continue
-                for label, pattern in DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS:
+                for label, pattern in patterns:
                     if pattern.search(sentence):
                         errors.append(
-                            f"{heading} claims {label} for a development-only plugin: {sentence!r}"
+                            f"{scope_label} claims {label} for a development-only plugin: {sentence!r}"
                         )
                         break
-    elif expected_delivery in {"store-candidate", "bundled"}:
-        declared_status = metadata.get("status", expected_status).strip().lower()
-        for badge in header_badges:
-            normalized = badge.strip().lower()
-            if normalized != declared_status:
-                errors.append(
-                    f"header status badge 'Status: {badge}' conflicts with front matter "
-                    f"status={metadata.get('status')!r}"
-                )
     return errors
 
 
@@ -661,7 +804,7 @@ def validate_module(module: Path) -> list[tuple[str, str]]:
     failures.extend(
         (filename, error)
         for filename in LOCALIZED_READMES
-        for error in validate_localized_readme(module, filename, descriptor)
+        for error in validate_localized_readme(module, filename, descriptor, expected_role)
     )
     return failures
 

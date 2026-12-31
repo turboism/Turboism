@@ -37,8 +37,11 @@ javac --release 17 -proc:none -implicit:none -Xlint:all -Werror \
   -d "$fixture_classes" "${fixture_sources[@]}"
 
 mapfile -t sources < <(find "$scene_dir/src" -name '*.java' | sort)
+sources+=("$root/validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java")
 javac --release 17 -proc:none -implicit:none -Xlint:all -Werror \
   -cp "$fixture_classes:$deps/asm-9.7.1.jar" -d "$classes" "${sources[@]}"
+mkdir -p "$classes/META-INF/turboism"
+cp "$root/validation/shared/probe-host-mappings.json" "$classes/META-INF/turboism/probe-host-mappings.json"
 
 # --- self-check (offline, fixture bytes only) ----------------------------------
 java -Xverify:all \

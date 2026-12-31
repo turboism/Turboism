@@ -42,6 +42,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -923,6 +924,96 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         assertEquals(1, host.committedNotifications.size());
     }
 
+    @Test
+    void setParameterKeyframesVerifiesBatchWithSingleKeyframeFramesReadPerAttribute() {
+        final FakeTimelineParamCtrlHost host = new FakeTimelineParamCtrlHost(VersionProfile.CUBISM_5_3);
+        final FakeModelTrack modelTrack1 = (FakeModelTrack) host.sceneA.rootTrack.children.get(0);
+        final FakeParameterEffect paramEffect = new FakeParameterEffect();
+        final FakeAttrF attrX = new FakeAttrF("live2dParam_ParamAngleX", 0f);
+        final FakeAttrF attrY = new FakeAttrF("live2dParam_ParamAngleY", 0f);
+        final FakeAttrF attrZ = new FakeAttrF("live2dParam_ParamAngleZ", 0f);
+        attrX.track = modelTrack1;
+        attrY.track = modelTrack1;
+        attrZ.track = modelTrack1;
+        paramEffect.attrs.add(attrX);
+        paramEffect.attrs.add(attrY);
+        paramEffect.attrs.add(attrZ);
+        modelTrack1.effects.add(paramEffect);
+
+        final AnimationScene sceneA = host.timelineAccess().scene(host.sceneA, host.fileContent);
+        final AnimationTrack track = sceneA.parameterControllerTracks().get(0);
+
+        final Map<Integer, Double> framesX = new LinkedHashMap<>();
+        final Map<Integer, Double> framesY = new LinkedHashMap<>();
+        for (int f = 1; f <= 30; f++) {
+            framesX.put(f, f * 0.02);
+            framesY.put(f, 1.0 - f * 0.02);
+        }
+        final Map<ParameterId, Map<Integer, Double>> batch = new LinkedHashMap<>();
+        batch.put(new ParameterId("ParamAngleX"), framesX);
+        batch.put(new ParameterId("ParamAngleY"), framesY);
+        batch.put(new ParameterId("ParamAngleZ"), Map.of());
+
+        final int callsBeforeX = attrX.keyFramesCalls;
+        final int callsBeforeY = attrY.keyFramesCalls;
+        final int callsBeforeZ = attrZ.keyFramesCalls;
+
+        final int written = track.setParameterKeyframes(batch, OptionalInt.empty());
+
+        assertEquals(60, written);
+        assertEquals(0.60, ((Number) attrX.getValueAt(30)).doubleValue(), 1e-4);
+        assertEquals(0.40, ((Number) attrY.getValueAt(30)).doubleValue(), 1e-4);
+        assertEquals(1, attrX.keyFramesCalls - callsBeforeX);
+        assertEquals(1, attrY.keyFramesCalls - callsBeforeY);
+        assertEquals(0, attrZ.keyFramesCalls - callsBeforeZ);
+    }
+
+    @Test
+    void setParameterKeyframesVerificationFailsOnMissingFrameOrValueMismatch() {
+        // Case 1: missing target frame
+        final FakeTimelineParamCtrlHost missingHost = new FakeTimelineParamCtrlHost(VersionProfile.CUBISM_5_3);
+        final FakeModelTrack missingTrack = (FakeModelTrack) missingHost.sceneA.rootTrack.children.get(0);
+        final FakeParameterEffect missingEffect = new FakeParameterEffect();
+        final FakeAttrF missingAttr = new FakeAttrF("live2dParam_ParamAngleX", 0f);
+        missingAttr.track = missingTrack;
+        missingAttr.dropFrameOnSet = 10;
+        missingEffect.attrs.add(missingAttr);
+        missingTrack.effects.add(missingEffect);
+
+        final AnimationTrack trackMissing = missingHost
+                .timelineAccess()
+                .scene(missingHost.sceneA, missingHost.fileContent)
+                .parameterControllerTracks()
+                .get(0);
+        final IllegalStateException missingEx = assertThrows(
+                IllegalStateException.class,
+                () -> trackMissing.setParameterKeyframes(
+                        Map.of(new ParameterId("ParamAngleX"), Map.of(5, 0.25, 10, 0.5)), OptionalInt.empty()));
+        assertTrue(missingEx.getMessage().contains("postcondition failed"));
+
+        // Case 2: value mismatch
+        final FakeTimelineParamCtrlHost mismatchHost = new FakeTimelineParamCtrlHost(VersionProfile.CUBISM_5_3);
+        final FakeModelTrack mismatchTrack = (FakeModelTrack) mismatchHost.sceneA.rootTrack.children.get(0);
+        final FakeParameterEffect mismatchEffect = new FakeParameterEffect();
+        final FakeAttrF mismatchAttr = new FakeAttrF("live2dParam_ParamAngleX", 0f);
+        mismatchAttr.track = mismatchTrack;
+        mismatchAttr.corruptFrameOnSet = 10;
+        mismatchAttr.corruptDelta = 0.25;
+        mismatchEffect.attrs.add(mismatchAttr);
+        mismatchTrack.effects.add(mismatchEffect);
+
+        final AnimationTrack trackMismatch = mismatchHost
+                .timelineAccess()
+                .scene(mismatchHost.sceneA, mismatchHost.fileContent)
+                .parameterControllerTracks()
+                .get(0);
+        final IllegalStateException mismatchEx = assertThrows(
+                IllegalStateException.class,
+                () -> trackMismatch.setParameterKeyframes(
+                        Map.of(new ParameterId("ParamAngleX"), Map.of(5, 0.25, 10, 0.5)), OptionalInt.empty()));
+        assertTrue(mismatchEx.getMessage().contains("postcondition failed"));
+    }
+
     private static final class StubCoordinatorHost implements EditorAuthoringTransactionCoordinator.Host {
         private final AtomicInteger counter = new AtomicInteger();
 
@@ -1076,6 +1167,10 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         final List<FakeKey> keys = new ArrayList<>();
         final FakeMutableSequence sequence = new FakeMutableSequence();
         FakeTrack track;
+        int keyFramesCalls;
+        Integer dropFrameOnSet;
+        Integer corruptFrameOnSet;
+        double corruptDelta;
 
         FakeAttrF(final String id, final float initialValue) {
             this.guid = new FakeGuid(id + "-guid");
@@ -1114,6 +1209,7 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         }
 
         public int[] getKeyFrames() {
+            keyFramesCalls++;
             final int[] frames = new int[keys.size()];
             for (int i = 0; i < keys.size(); i++) {
                 frames[i] = keys.get(i).frame;
@@ -1135,8 +1231,13 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         }
 
         public void setValueAuto(final int frame, final double value) {
+            if (dropFrameOnSet != null && dropFrameOnSet == frame) {
+                return;
+            }
+            final double targetValue =
+                    corruptFrameOnSet != null && corruptFrameOnSet == frame ? value + corruptDelta : value;
             keys.removeIf(k -> k.frame == frame);
-            keys.add(new FakeKey(frame, (float) value, sequence.getCurveType(frame)));
+            keys.add(new FakeKey(frame, (float) targetValue, sequence.getCurveType(frame)));
         }
 
         public float getMinValue() {
@@ -1487,14 +1588,16 @@ final class EditorSceneTrackParameterControllerProjectionTest {
 
     public static final class FakeMarkerType {}
 
-    public static final class FakeParamCtrlGroupsEffect {
-        public static final String PARAM_CTRL_GROUP_BLEND_ATTR_ID = "ParamCtrlGroup_Blend_";
-        final FakeId effectId = new FakeId("ParamCtrlGroups");
+    public static class FakeEffect {
+        final FakeId effectId;
         final boolean active = true;
-        final String name = "ParamCtrlGroups";
+        final String name;
         final List<FakeAttrF> attrs = new ArrayList<>();
-        final List<FakeMvParamCtrlGroup> mvGroups = new ArrayList<>();
-        final Map<String, FakeAttrF> blendAttrsByHead = new LinkedHashMap<>();
+
+        FakeEffect(final String id, final String name) {
+            this.effectId = new FakeId(id);
+            this.name = name;
+        }
 
         public FakeId getId() {
             return effectId;
@@ -1510,6 +1613,27 @@ final class EditorSceneTrackParameterControllerProjectionTest {
 
         public Object[] getAttrs() {
             return attrs.toArray();
+        }
+    }
+
+    public static final class FakeParameterEffect extends FakeEffect {
+        FakeParameterEffect() {
+            super("Parameter", "Parameter");
+        }
+    }
+
+    public static final class FakeParamCtrlGroupsEffect extends FakeEffect {
+        public static final String PARAM_CTRL_GROUP_BLEND_ATTR_ID = "ParamCtrlGroup_Blend_";
+        final List<FakeMvParamCtrlGroup> mvGroups = new ArrayList<>();
+        final Map<String, FakeAttrF> blendAttrsByHead = new LinkedHashMap<>();
+
+        FakeParamCtrlGroupsEffect() {
+            super("ParamCtrlGroups", "ParamCtrlGroups");
+        }
+
+        @Override
+        public String getName() {
+            return super.getName();
         }
 
         public List<FakeMvParamCtrlGroup> getParamCtrlGroupList() {
@@ -2323,24 +2447,22 @@ final class EditorSceneTrackParameterControllerProjectionTest {
 
             // Effect & Attribute selectors
             selectors.add(StaticSelector.classSelector(
-                    "cubism.editor-model.effect.class", EditorTestFixtures.internal(FakeParamCtrlGroupsEffect.class)));
+                    "cubism.editor-model.effect.class", EditorTestFixtures.internal(FakeEffect.class)));
             selectors.add(StaticSelector.classSelector(
-                    "cubism.editor-model.effect-parameter.class", EditorTestFixtures.internal(FakeMarkerType.class)));
+                    "cubism.editor-model.effect-parameter.class",
+                    EditorTestFixtures.internal(FakeParameterEffect.class)));
             selectors.add(StaticSelector.classSelector(
                     "cubism.editor-model.effect-parts-visible.class",
                     EditorTestFixtures.internal(FakeMarkerType.class)));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.effect.id",
-                    FakeParamCtrlGroupsEffect.class,
+                    FakeEffect.class,
                     "getId",
                     "()L" + EditorTestFixtures.internal(FakeId.class) + ";"));
             selectors.add(EditorTestFixtures.method(
-                    "cubism.editor-model.effect.active", FakeParamCtrlGroupsEffect.class, "isActive", "()Z"));
+                    "cubism.editor-model.effect.active", FakeEffect.class, "isActive", "()Z"));
             selectors.add(EditorTestFixtures.method(
-                    "cubism.editor-model.effect.attrs",
-                    FakeParamCtrlGroupsEffect.class,
-                    "getAttrs",
-                    "()[Ljava/lang/Object;"));
+                    "cubism.editor-model.effect.attrs", FakeEffect.class, "getAttrs", "()[Ljava/lang/Object;"));
             selectors.add(StaticSelector.classSelector(
                     "cubism.editor-model.attr.class", EditorTestFixtures.internal(FakeAttrF.class)));
             selectors.add(StaticSelector.classSelector(

@@ -1,5 +1,6 @@
 package dev.turboism.validation;
 
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -273,9 +274,15 @@ public final class NativeStartupAssistanceAgentTest {
             }
         }
 
+        final ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
+        final String announcementDialogClass = hostMappings.resolveClassOrThrow("editor.announcementDialog");
+        final String announcementDialogJava =
+                hostMappings.resolveClassInternalOrThrow("editor.announcementDialog") + ".java";
+        final String announcementStageField = hostMappings.resolveFieldOrThrow("editor.announcementDialog", "stage");
+
         // 2. Class present without field d: no-op.
         try (URLClassLoader noFieldLoader = compileSyntheticClasses(Map.of(
-                "com/live2d/cubism/appCtrlImpl/ui/dialog/a.java",
+                announcementDialogJava,
                 "package com.live2d.cubism.appCtrlImpl.ui.dialog;\n"
                         + "public final class a {\n"
                         + "    private static Object other;\n"
@@ -320,11 +327,11 @@ public final class NativeStartupAssistanceAgentTest {
                         + "        return WRITTEN.put(key, value);\n"
                         + "    }\n"
                         + "}\n",
-                "com/live2d/cubism/appCtrlImpl/ui/dialog/a.java",
+                announcementDialogJava,
                 "package com.live2d.cubism.appCtrlImpl.ui.dialog;\n"
                         + "import javafx.stage.Stage;\n"
                         + "public final class a {\n"
-                        + "    private static Stage d;\n"
+                        + "    private static Stage " + announcementStageField + ";\n"
                         + "}\n"))) {
             if (NativeFreeStartup.dismissAnnouncementStageIfPresent(List.of(stageLoader)) != null) {
                 throw new AssertionError("null announcement stage field d must be a no-op");
@@ -332,8 +339,8 @@ public final class NativeStartupAssistanceAgentTest {
 
             final Class<?> stageClass = Class.forName("javafx.stage.Stage", true, stageLoader);
             final Object stage = stageClass.getDeclaredConstructor().newInstance();
-            final Class<?> dialogClass = Class.forName("com.live2d.cubism.appCtrlImpl.ui.dialog.a", true, stageLoader);
-            final var stageField = dialogClass.getDeclaredField("d");
+            final Class<?> dialogClass = Class.forName(announcementDialogClass, true, stageLoader);
+            final var stageField = dialogClass.getDeclaredField(announcementStageField);
             stageField.setAccessible(true);
             stageField.set(null, stage);
 
