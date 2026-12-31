@@ -239,18 +239,26 @@ public final class PluginMetricsClient {
     }
 
     /**
-     * Records a desktop client plugin install/download event, ignoring transient network errors.
+     * Records a desktop client plugin install/download event for one release.
      *
      * @param pluginId the plugin id
+     * @param version the installed plugin version
+     * @param clientId the persistent desktop client id
      * @return the record download
      * @throws IOException if an error occurs
      */
-    public MetricCounts recordDownload(final String pluginId) throws IOException {
+    public MetricCounts recordDownload(final String pluginId, final String version, final String clientId)
+            throws IOException {
         Objects.requireNonNull(pluginId, "pluginId");
+        Objects.requireNonNull(version, "version");
+        Objects.requireNonNull(clientId, "clientId");
         final ObjectNode payload = JSON.createObjectNode();
         payload.put("pluginId", pluginId);
         payload.put("source", CLIENT_SOURCE_VALUE);
-        final HttpURLConnection conn = openConnection(downloadUri, "POST", null);
+        if (!version.isBlank()) {
+            payload.put("version", version.trim());
+        }
+        final HttpURLConnection conn = openConnection(downloadUri, "POST", clientId);
         try {
             writeJsonBody(conn, payload);
             final int status = conn.getResponseCode();

@@ -100,6 +100,7 @@ class HostValidationSchedulerTest(unittest.TestCase):
             "physics-editor-group-batch",
             "physics-gif-recorder",
             "physics-runtime-parameter-monitor",
+            "physics-step-response-diagnostics",
             "plugin-management-chooser",
             "project-inspector",
             "project-work-time",

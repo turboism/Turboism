@@ -1,12 +1,18 @@
+import com.sun.source.doctree.DeprecatedTree;
 import com.sun.source.doctree.DocCommentTree;
 import com.sun.source.doctree.DocTree;
 import com.sun.source.doctree.ParamTree;
 import com.sun.source.doctree.ReturnTree;
+import com.sun.source.tree.AnnotationTree;
+import com.sun.source.tree.AssignmentTree;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
+import com.sun.source.tree.ExpressionTree;
+import com.sun.source.tree.LiteralTree;
 import com.sun.source.tree.MethodTree;
 import com.sun.source.tree.NewClassTree;
 import com.sun.source.tree.PackageTree;
+import com.sun.source.tree.ParameterizedTypeTree;
 import com.sun.source.tree.PrimitiveTypeTree;
 import com.sun.source.tree.Tree;
 import com.sun.source.tree.VariableTree;
@@ -59,6 +65,7 @@ import javax.tools.ToolProvider;
 public final class JavadocPublicApiScan {
 
     private static final Set<String> OVERRIDE_ANNOTATIONS = Set.of("Override", "java.lang.Override");
+    private static final Set<String> DEPRECATED_ANNOTATIONS = Set.of("Deprecated", "java.lang.Deprecated");
 
     public static void main(String[] args) {
         if (args.length != 1) {
@@ -156,12 +163,98 @@ public final class JavadocPublicApiScan {
     }
 
     private static boolean hasNonBlankBody(DocCommentTree doc) {
-        for (DocTree node : doc.getFullBody()) {
+        return hasNonBlankNodes(doc.getFullBody());
+    }
+
+    private static boolean hasNonBlankNodes(List<? extends DocTree> nodes) {
+        for (DocTree node : nodes) {
             if (!node.toString().isBlank()) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean hasNonBlankDeprecatedTag(DocCommentTree doc) {
+        if (doc == null) {
+            return false;
+        }
+        for (DocTree tag : doc.getBlockTags()) {
+            if (tag instanceof DeprecatedTree deprecatedTree && hasNonBlankNodes(deprecatedTree.getBody())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static AnnotationTree findAnnotation(List<? extends AnnotationTree> annotations, Set<String> names) {
+        for (AnnotationTree annotation : annotations) {
+            if (names.contains(annotation.getAnnotationType().toString())) {
+                return annotation;
+            }
+        }
+        return null;
+    }
+
+    private static String deprecatedSince(AnnotationTree deprecatedAnnotation) {
+        if (deprecatedAnnotation == null) {
+            return "";
+        }
+        for (ExpressionTree arg : deprecatedAnnotation.getArguments()) {
+            if (arg instanceof AssignmentTree assignment
+                    && "since".equals(assignment.getVariable().toString())
+                    && assignment.getExpression() instanceof LiteralTree literal
+                    && literal.getValue() instanceof String value) {
+                return value;
+            }
+        }
+        return "";
+    }
+
+    private static String rawTypeName(Tree typeTree) {
+        Tree unwrapped = typeTree;
+        while (unwrapped instanceof ParameterizedTypeTree parameterized) {
+            unwrapped = parameterized.getType();
+        }
+        return unwrapped.toString().trim();
+    }
+
+    private static String simpleTypeName(String rawName) {
+        int dot = rawName.lastIndexOf('.');
+        return dot >= 0 ? rawName.substring(dot + 1) : rawName;
+    }
+
+    private static String methodSignatureKey(MethodTree method) {
+        StringBuilder key = new StringBuilder(method.getName().toString());
+        key.append('(');
+        List<? extends VariableTree> params = method.getParameters();
+        for (int i = 0; i < params.size(); i++) {
+            if (i > 0) {
+                key.append(',');
+            }
+            Tree typeTree = params.get(i).getType();
+            key.append(typeTree == null ? "" : simpleTypeName(rawTypeName(typeTree)));
+        }
+        key.append(')');
+        return key.toString();
+    }
+
+    private static Map<String, ClassTree> collectDeclaredTypes(CompilationUnitTree unit) {
+        Map<String, ClassTree> types = new HashMap<>();
+        new TreePathScanner<Void, String>() {
+            @Override
+            public Void visitClass(ClassTree node, String enclosingPrefix) {
+                String simple = node.getSimpleName().toString();
+                if (!simple.isEmpty()) {
+                    types.putIfAbsent(simple, node);
+                    String qualified = enclosingPrefix.isEmpty() ? simple : enclosingPrefix + "." + simple;
+                    types.put(qualified, node);
+                    return super.visitClass(node, qualified);
+                }
+                return super.visitClass(node, enclosingPrefix);
+            }
+        }.scan(unit, "");
+        return types;
     }
 
     private static boolean isInterfaceKind(ClassTree node) {
@@ -182,12 +275,14 @@ public final class JavadocPublicApiScan {
         private final CompilationUnitTree unit;
         private final DocTrees trees;
         private final String display;
+        private final Map<String, ClassTree> declaredTypes;
         private final List<String> findings = new ArrayList<>();
 
         PublicApiScanner(CompilationUnitTree unit, DocTrees trees, String display) {
             this.unit = unit;
             this.trees = trees;
             this.display = display;
+            this.declaredTypes = collectDeclaredTypes(unit);
         }
 
         List<String> findings() {
@@ -238,18 +333,81 @@ public final class JavadocPublicApiScan {
             boolean override = node.getModifiers().getAnnotations().stream()
                     .map(annotation -> annotation.getAnnotationType().toString())
                     .anyMatch(OVERRIDE_ANNOTATIONS::contains);
-            if (isVisible && !override) {
+            AnnotationTree deprecatedAnnotation =
+                    findAnnotation(node.getModifiers().getAnnotations(), DEPRECATED_ANNOTATIONS);
+            if (isVisible) {
                 String name = node.getName().toString();
                 DocCommentTree doc = trees.getDocCommentTree(getCurrentPath());
-                if (doc == null) {
-                    addFinding(node, "method", name);
-                } else {
-                    checkParamTags(node, name, doc);
-                    checkReturnTag(node, name, doc);
+                if (!override) {
+                    if (doc == null) {
+                        addFinding(node, "method", name);
+                    } else {
+                        checkParamTags(node, name, doc);
+                        checkReturnTag(node, name, doc);
+                    }
+                }
+                if (deprecatedAnnotation != null) {
+                    if (!hasNonBlankDeprecatedTag(doc)) {
+                        addFinding(node, "deprecated", name);
+                    }
+                    if (owner instanceof ClassTree ownerClass) {
+                        checkDeprecatedSinceConsistency(ownerClass, node, name, deprecatedAnnotation);
+                    }
                 }
             }
             // Method bodies never contain publicly or protectedly reachable declarations.
             return null;
+        }
+
+        private void checkDeprecatedSinceConsistency(
+                ClassTree ownerClass, MethodTree method, String methodName, AnnotationTree deprecatedAnnotation) {
+            String targetKey = methodSignatureKey(method);
+            String childSince = deprecatedSince(deprecatedAnnotation);
+            Set<ClassTree> visited = new HashSet<>();
+            List<ClassTree> queue = new ArrayList<>();
+            enqueueSupertypes(ownerClass, visited, queue);
+            for (int idx = 0; idx < queue.size(); idx++) {
+                ClassTree parentType = queue.get(idx);
+                for (Tree member : parentType.getMembers()) {
+                    if (!(member instanceof MethodTree parentMethod) || parentMethod.getReturnType() == null) {
+                        continue;
+                    }
+                    if (!targetKey.equals(methodSignatureKey(parentMethod))) {
+                        continue;
+                    }
+                    AnnotationTree parentDeprecated =
+                            findAnnotation(parentMethod.getModifiers().getAnnotations(), DEPRECATED_ANNOTATIONS);
+                    if (parentDeprecated == null) {
+                        continue;
+                    }
+                    String parentSince = deprecatedSince(parentDeprecated);
+                    if (!parentSince.isEmpty() && !parentSince.equals(childSince)) {
+                        String detail =
+                                methodName + " (expected since=\"" + parentSince + "\", found \"" + childSince + "\")";
+                        addFinding(method, "deprecated-since", detail);
+                        return;
+                    }
+                }
+                enqueueSupertypes(parentType, visited, queue);
+            }
+        }
+
+        private void enqueueSupertypes(ClassTree type, Set<ClassTree> visited, List<ClassTree> queue) {
+            List<Tree> supertypeTrees = new ArrayList<>();
+            if (type.getExtendsClause() != null) {
+                supertypeTrees.add(type.getExtendsClause());
+            }
+            supertypeTrees.addAll(type.getImplementsClause());
+            for (Tree supertypeTree : supertypeTrees) {
+                String rawName = rawTypeName(supertypeTree);
+                ClassTree resolved = declaredTypes.get(rawName);
+                if (resolved == null) {
+                    resolved = declaredTypes.get(simpleTypeName(rawName));
+                }
+                if (resolved != null && resolved != type && visited.add(resolved)) {
+                    queue.add(resolved);
+                }
+            }
         }
 
         @Override

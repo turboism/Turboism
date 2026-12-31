@@ -13,5 +13,12 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "record",
+    "className": "EditorCommandExportVerificationManifest",
+    "recordSlug": "editor-command-export",
+    "label": "editor-command-export",
+    "capabilityId": "cubism.editor-command.export"
   }
 }

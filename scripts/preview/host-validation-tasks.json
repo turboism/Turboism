@@ -1917,6 +1917,20 @@
         "assisted": [ "physics-runtime-parameter-monitor", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
+    "physics-step-response-diagnostics": {
+      "description": "Physics-step-response-diagnostics real-host probe: PhysicsSimulatorService and HostPanelSurfaceService availability.",
+      "plugin": "physics-step-response-diagnostics",
+      "command": "scripts/preview/run-physics-editor-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "physics-step-response-diagnostics", "{version}", "{runLabel}" ],
+        "assisted": [ "physics-step-response-diagnostics", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      }
+    },
     "parameter-sync": {
       "description": "Parameter-sync real-host probe: ParameterValueEvent.On observation and grouped multi-parameter writes inside AuthoringTransactionService.",
       "command": "scripts/preview/run-parameter-sync-host-validation.sh",

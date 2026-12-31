@@ -7,5 +7,56 @@
   "extraLiterals": [ "5.3.03", "5.3.04", "5.3.05", "5303", "5304", "5305" ],
   "runtimeScopeVersions": [ "5.3.03", "5.3.04", "5.3.05" ],
   "coverageSources": [ ],
-  "coverage": false
+  "coverage": false,
+  "manifests": [ {
+    "style": "runtime-scope",
+    "className": "ValidationLaneVerificationManifest"
+  }, {
+    "style": "validation-lane",
+    "className": "NativeControlAppearancePersistenceVerificationManifest",
+    "property": "turboism.validation.editorNativeControlAppearancePersistence",
+    "token": "EXACT_5303_NATIVE_CONTROL_APPEARANCE_PERSISTENCE_CANDIDATE",
+    "modeProperty": "turboism.nativeControlAppearancePersistenceValidation.mode",
+    "modes": [ {
+      "name": "WRITE_MODE",
+      "value": "native-control-appearance-persist-write-5303"
+    }, {
+      "name": "REOPEN_MODE",
+      "value": "native-control-appearance-persist-reopen-5303"
+    }, {
+      "name": "FINAL_MODE",
+      "value": "native-control-appearance-persist-final-5303"
+    } ]
+  }, {
+    "style": "texture-atlas-validation-lane",
+    "className": "TextureAtlasVerificationManifest",
+    "property": "turboism.validation.textureAtlas",
+    "modeProperty": "turboism.textureAtlasValidation.mode",
+    "lanes": [ {
+      "token": "EXACT_5303_TEXTURE_ATLAS_HOOK_CANDIDATE",
+      "modes": [ "texture-atlas-hook-5303" ]
+    }, {
+      "token": "EXACT_5303_TEXTURE_ATLAS_AUTO_LAYOUT_CALLBACK_CANDIDATE",
+      "modes": [ "texture-atlas-auto-layout-callback-5303" ]
+    }, {
+      "token": "EXACT_5303_TEXTURE_ATLAS_NATIVE_FALLBACK_COMPLETION_CANDIDATE",
+      "modes": [ "texture-atlas-native-fallback-completion-5303" ]
+    }, {
+      "token": "EXACT_5303_TEXTURE_ATLAS_THROWABLE_FALLBACK_CANDIDATE",
+      "modes": [ "texture-atlas-throwable-fallback-5303" ]
+    }, {
+      "token": "EXACT_5303_TEXTURE_ATLAS_HANDLED_TRUE_CANDIDATE",
+      "modes": [ "texture-atlas-handled-true-5303" ],
+      "methodName": "admits5303HandledValidationCandidate",
+      "javadoc": "Returns whether this JVM is the handled-true validation lane with restore-on-return."
+    }, {
+      "token": "EXACT_5303_TEXTURE_ATLAS_UI_LIFECYCLE_CANDIDATE",
+      "modes": [ "texture-atlas-ui-lifecycle-5303" ]
+    }, {
+      "token": "EXACT_5303_TEXTURE_ATLAS_PERSISTENCE_CANDIDATE",
+      "modes": [ "texture-atlas-persist-write-5303", "texture-atlas-persist-reopen-5303", "texture-atlas-persist-final-5303" ],
+      "methodName": "admits5303PersistenceValidationCandidate",
+      "javadoc": "Returns whether this JVM is one of the three exact persistence protocol phases."
+    } ]
+  } ]
 }

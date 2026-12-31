@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -142,6 +142,18 @@ class CompatPolicy:
     python_narrowing_exceptions: tuple[PythonNarrowingExceptionEntry, ...] = ()
     java_narrowing_exceptions: tuple[JavaNarrowingExceptionEntry, ...] = ()
     python_param_narrowing_exceptions: tuple[PythonParamNarrowingExceptionEntry, ...] = ()
+    _hit_tracker: set[tuple[str, str]] | None = field(
+        default=None, repr=False, compare=False, hash=False
+    )
+
+    def with_hit_tracking(self) -> tuple[CompatPolicy, set[tuple[str, str]]]:
+        """Return a copy of this policy wired to record matched exception ``(category, symbol)`` pairs."""
+        hits: set[tuple[str, str]] = set()
+        return replace(self, _hit_tracker=hits), hits
+
+    def _record_hit(self, category: str, symbol: str) -> None:
+        if self._hit_tracker is not None:
+            self._hit_tracker.add((category, symbol))
 
     def is_extensible_sealed_type(self, symbol: str) -> bool:
         """Return whether *symbol* is classified as an extensible sealed SDK type."""
@@ -157,38 +169,55 @@ class CompatPolicy:
         """Look up a ``@CubismEditor`` narrowing exception matching *symbol* and *kind*."""
         for entry in self.cubism_narrowing_exceptions:
             if entry.symbol == symbol and entry.kind == kind:
+                self._record_hit("cubism_narrowing_exceptions", entry.symbol)
                 return entry
         return None
 
     def is_python_stub_exception(self, symbol: str) -> bool:
         """Return whether *symbol* has an audited Python ``.py``/``.pyi`` stub exception."""
-        return any(entry.symbol == symbol for entry in self.python_stub_exceptions)
+        matched = any(entry.symbol == symbol for entry in self.python_stub_exceptions)
+        if matched:
+            self._record_hit("python_stub_exceptions", symbol)
+        return matched
 
     def find_python_constant_exception(self, symbol: str) -> PythonConstantExceptionEntry | None:
         """Look up an audited Python constant transition exception for *symbol*."""
         for entry in self.python_constant_exceptions:
             if entry.symbol == symbol:
+                self._record_hit("python_constant_exceptions", entry.symbol)
                 return entry
         return None
 
     def is_python_property_promotion_exception(self, symbol: str) -> bool:
         """Return whether *symbol* has an audited Python ``@property`` promotion exception."""
-        return any(entry.symbol == symbol for entry in self.python_property_promotion_exceptions)
+        matched = any(entry.symbol == symbol for entry in self.python_property_promotion_exceptions)
+        if matched:
+            self._record_hit("python_property_promotion_exceptions", symbol)
+        return matched
 
     def is_python_narrowing_exception(self, symbol: str) -> bool:
         """Return whether *symbol* has an audited Python SDK narrowing exception."""
-        return any(entry.symbol == symbol for entry in self.python_narrowing_exceptions)
+        matched = any(entry.symbol == symbol for entry in self.python_narrowing_exceptions)
+        if matched:
+            self._record_hit("python_narrowing_exceptions", symbol)
+        return matched
 
     def is_java_narrowing_exception(self, symbol: str, kind: str) -> bool:
         """Return whether *symbol* and *kind* have an audited Java SDK narrowing exception."""
-        return any(
+        matched = any(
             entry.symbol == symbol and entry.kind == kind
             for entry in self.java_narrowing_exceptions
         )
+        if matched:
+            self._record_hit("java_narrowing_exceptions", symbol)
+        return matched
 
     def is_python_param_narrowing_exception(self, symbol: str) -> bool:
         """Return whether *symbol* has an audited Python parameter narrowing exception."""
-        return any(entry.symbol == symbol for entry in self.python_param_narrowing_exceptions)
+        matched = any(entry.symbol == symbol for entry in self.python_param_narrowing_exceptions)
+        if matched:
+            self._record_hit("python_param_narrowing_exceptions", symbol)
+        return matched
 
 
 @dataclass(frozen=True)

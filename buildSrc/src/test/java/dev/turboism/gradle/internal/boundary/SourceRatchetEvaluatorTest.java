@@ -285,7 +285,8 @@ class SourceRatchetEvaluatorTest {
                 ":core-contract", "core/contract/src/main/java",
                 ":event-processor", "core/event-processor/src/main/java",
                 ":persistence-core", "core/persistence/src/main/java",
-                ":sdk", "sdk/src/main/java");
+                ":sdk", "sdk/src/main/java",
+                ":testing:test-support", "testing/test-support/src/main/java");
         assertEquals(
                 List.of(),
                 SourceRatchetEvaluator.verifyModuleRatchetCompleteness(moduleDirs.keySet(), ratchets.moduleRatchets()),
@@ -307,7 +308,8 @@ class SourceRatchetEvaluatorTest {
                 ":plugins:shared:digest-utils", "plugins/shared/digest-utils/src/main/java",
                 ":plugins:shared:io-utils", "plugins/shared/io-utils/src/main/java",
                 ":plugins:shared:psd", "plugins/shared/psd/src/main/java",
-                ":plugins:shared:settings-binding", "plugins/shared/settings-binding/src/main/java");
+                ":plugins:shared:settings-binding", "plugins/shared/settings-binding/src/main/java",
+                ":plugins:shared:swing-utils", "plugins/shared/swing-utils/src/main/java");
         assertEquals(
                 List.of(),
                 SourceRatchetEvaluator.verifySharedPluginLibraryRatchetCompleteness(
