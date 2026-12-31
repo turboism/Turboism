@@ -201,7 +201,7 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         if (modelingCommandResolver == null) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
-        final Set<String> requiredAliases;
+        Set<String> requiredAliases;
         final boolean v52ClipboardBranch;
         if (clipboardMode) {
             final boolean v52Authorized = extended.authorizesFeature(
@@ -226,6 +226,12 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         } else {
             v52ClipboardBranch = false;
             requiredAliases = hasPropertyFilter ? BLEND_SHAPE_FILTER_ALIASES : BLEND_SHAPE_BASE_ALIASES;
+        }
+        if (extended.cubismVersion().compareTo("5.3.00") >= 0) {
+            requiredAliases = union(requiredAliases, FormPropertySnapshot.SNAPSHOT_V53_ALIASES);
+            if (hasPropertyFilter) {
+                requiredAliases = union(requiredAliases, FormPropertySnapshot.RESTORE_V53_ALIASES);
+            }
         }
         if (!extended.authorizesFeature(
                 EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,

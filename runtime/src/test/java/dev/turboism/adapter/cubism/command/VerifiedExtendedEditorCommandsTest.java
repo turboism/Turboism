@@ -2283,6 +2283,277 @@ final class VerifiedExtendedEditorCommandsTest {
     }
 
     @Test
+    void blendShapePartFormLegacyDrawOrderOnlyModeAndRollback() {
+        final FakeHost host = new FakeHost();
+        final VerifiedWave2ModelingCommandExecutor execV52 = host.wave2ModelingExecutor("5.2.03");
+
+        final FakeParameterControllableSource partSrc = new FakeParameterControllableSource("Part0", "guid-part-v52");
+        final FakePartForm partKey =
+                new FakePartForm(100, 1.0f, new FakeFloatColor(1f, 1f, 1f, 1f), new FakeFloatColor(0f, 0f, 0f, 1f));
+        final FakePartForm partCalc = new FakePartForm(
+                300, 0.3f, new FakeFloatColor(0.2f, 0.4f, 0.6f, 1f), new FakeFloatColor(0.7f, 0.5f, 0.3f, 1f));
+        assertTrue(partKey.getAllPointRef().isEmpty(), "CPartForm must have empty point list");
+        host.registerBlendTarget("guid-part-v52", partKey, partCalc);
+        host.selected.clear();
+        host.selected.add(partSrc);
+
+        // On 5.0.00-5.2.03, excluding DRAW_ORDER (e.g. filtering to OPACITY) must treat CPartForm as no-op
+        // without triggering strictAccessor failures for absent 5.3.00+ offscreen selectors.
+        final int undoBeforeNoOp = host.undoPosition;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                execV52,
+                                EditorBlendShapeRequest.calculatedForm(
+                                        1.0f, Set.of(EditorBlendShapeRequest.Property.OPACITY)))
+                        .status());
+        assertEquals(undoBeforeNoOp, host.undoPosition, "filtered-out legacy CPartForm must skip Undo entry");
+        assertEquals(100, partKey.getDrawOrder());
+
+        // Blending DRAW_ORDER on 5.2.03 must update drawOrder and undo cleanly.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                execV52,
+                                EditorBlendShapeRequest.calculatedForm(
+                                        0.5f, Set.of(EditorBlendShapeRequest.Property.DRAW_ORDER)))
+                        .status());
+        assertEquals(200, partKey.getDrawOrder());
+        assertEquals(undoBeforeNoOp + 1, host.undoPosition);
+        host.undo();
+        assertEquals(100, partKey.getDrawOrder());
+
+        // Calculated-form rollback readback on legacy CPartForm must fail closed with RollbackFailed.
+        host.failOnUpdateModelInstancesCall = host.modelInstancesUpdateAttempts + 1;
+        host.suppressUndo = true;
+        assertThrows(
+                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                () -> execV52.execute(EditorBlendShapeRequest.calculatedForm(1.0f), null),
+                "legacy CPartForm calculated-form rollback readback must throw RollbackFailed");
+        host.suppressUndo = false;
+        host.failOnUpdateModelInstancesCall = -1;
+        partKey.setDrawOrder(100);
+
+        // Clipboard blend with excluded DRAW_ORDER must restore drawOrder, and unverified rollback throws
+        // RollbackFailed.
+        final FakePartForm partClip = new FakePartForm(
+                400, 0.2f, new FakeFloatColor(0.5f, 0.5f, 0.5f, 1f), new FakeFloatColor(0.5f, 0.5f, 0.5f, 1f));
+        host.setBlendShapeClipboard(List.of(new FakeShapeCopyData(new FakeParameterGuid("guid-part-v52"), partClip)));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                execV52,
+                                EditorBlendShapeRequest.clipboard(
+                                        1.0f, Set.of(EditorBlendShapeRequest.Property.POSITION)))
+                        .status());
+        assertEquals(100, partKey.getDrawOrder(), "excluded DRAW_ORDER must be restored on legacy CPartForm");
+
+        host.failOnUpdateModelInstancesCall = host.modelInstancesUpdateAttempts + 1;
+        host.suppressUndo = true;
+        assertThrows(
+                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                () -> execV52.execute(EditorBlendShapeRequest.clipboard(1.0f), null),
+                "legacy CPartForm clipboard rollback readback must throw RollbackFailed");
+        host.suppressUndo = false;
+        host.failOnUpdateModelInstancesCall = -1;
+    }
+
+    @Test
+    void blendShapePartFormV53OffscreenAndAliasFormPropertiesFilterNoOpAndRollback() {
+        final FakeHost host = new FakeHost();
+        final VerifiedWave2ModelingCommandExecutor execV53 = host.wave2ModelingExecutor("5.3.05");
+
+        // 1. CPartForm on 5.3.05: all 4 properties (drawOrder, opacity, multiplyColor, screenColor).
+        final FakeParameterControllableSource partSrc = new FakeParameterControllableSource("Part0", "guid-part-v53");
+        final FakePartForm partKey =
+                new FakePartForm(500, 1.0f, new FakeFloatColor(1f, 1f, 1f, 1f), new FakeFloatColor(0f, 0f, 0f, 1f));
+        final FakePartForm partCalc = new FakePartForm(
+                700, 0.2f, new FakeFloatColor(0.2f, 0.4f, 0.6f, 1f), new FakeFloatColor(0.8f, 0.6f, 0.4f, 1f));
+        host.registerBlendTarget("guid-part-v53", partKey, partCalc);
+        host.selected.clear();
+        host.selected.add(partSrc);
+
+        // Filtered blend (DRAW_ORDER + MULTIPLY_COLOR) restores excluded OPACITY and SCREEN_COLOR.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                execV53,
+                                EditorBlendShapeRequest.calculatedForm(
+                                        1.0f,
+                                        Set.of(
+                                                EditorBlendShapeRequest.Property.DRAW_ORDER,
+                                                EditorBlendShapeRequest.Property.MULTIPLY_COLOR)))
+                        .status());
+        assertEquals(700, partKey.getDrawOrder());
+        assertEquals(0.2f, partKey.getMultiplyColor().getR(), 1e-4f);
+        assertEquals(1.0f, partKey.getOpacity(), "excluded CPartForm OPACITY must be restored");
+        assertEquals(0.0f, partKey.getScreenColor().getR(), "excluded CPartForm SCREEN_COLOR must be restored");
+        host.undo();
+        assertEquals(500, partKey.getDrawOrder());
+        assertEquals(1.0f, partKey.getMultiplyColor().getR());
+
+        // No-op when filtered property (POSITION) does not apply to CPartForm.
+        final int undoBeforePartNoOp = host.undoPosition;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                execV53,
+                                EditorBlendShapeRequest.calculatedForm(
+                                        1.0f, Set.of(EditorBlendShapeRequest.Property.POSITION)))
+                        .status());
+        assertEquals(undoBeforePartNoOp, host.undoPosition, "no-op CPartForm blend must skip Undo entry");
+
+        // Calculated-form rollback readback failure throws RollbackFailed.
+        host.failOnUpdateModelInstancesCall = host.modelInstancesUpdateAttempts + 1;
+        host.suppressUndo = true;
+        assertThrows(
+                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                () -> execV53.execute(EditorBlendShapeRequest.calculatedForm(1.0f), null));
+        host.suppressUndo = false;
+        host.failOnUpdateModelInstancesCall = -1;
+        partKey.restoreFrom(
+                new FakePartForm(500, 1.0f, new FakeFloatColor(1f, 1f, 1f, 1f), new FakeFloatColor(0f, 0f, 0f, 1f)));
+
+        // Clipboard blend on CPartForm restores excluded properties and verifies rollback readback.
+        host.setBlendShapeClipboard(
+                List.of(new FakeShapeCopyData(new FakeParameterGuid("guid-part-v53"), partCalc.deepCopy())));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                execV53,
+                                EditorBlendShapeRequest.clipboard(
+                                        1.0f, Set.of(EditorBlendShapeRequest.Property.OPACITY)))
+                        .status());
+        assertEquals(0.2f, partKey.getOpacity(), 1e-4f);
+        assertEquals(500, partKey.getDrawOrder(), "excluded CPartForm DRAW_ORDER must be restored on clipboard blend");
+        assertEquals(1.0f, partKey.getMultiplyColor().getR(), 1e-4f);
+        assertEquals(0.0f, partKey.getScreenColor().getR(), 1e-4f);
+        host.undo();
+
+        host.failOnUpdateModelInstancesCall = host.modelInstancesUpdateAttempts + 1;
+        host.suppressUndo = true;
+        assertThrows(
+                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                () -> execV53.execute(EditorBlendShapeRequest.clipboard(1.0f), null));
+        host.suppressUndo = false;
+        host.failOnUpdateModelInstancesCall = -1;
+
+        // Null-safe color handling on CPartForm when getMultiplyColor()/getScreenColor() return null.
+        final FakeParameterControllableSource nullColorPartSrc =
+                new FakeParameterControllableSource("PartNullColor", "guid-part-null");
+        final FakePartForm nullColorKey = new FakePartForm(10, 1.0f, null, null);
+        final FakePartForm nullColorCalc = new FakePartForm(20, 0.5f, null, null);
+        host.registerBlendTarget("guid-part-null", nullColorKey, nullColorCalc);
+        host.selected.clear();
+        host.selected.add(nullColorPartSrc);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                execV53,
+                                EditorBlendShapeRequest.calculatedForm(
+                                        1.0f, Set.of(EditorBlendShapeRequest.Property.DRAW_ORDER)))
+                        .status());
+        assertEquals(20, nullColorKey.getDrawOrder());
+        assertEquals(1.0f, nullColorKey.getOpacity(), "excluded OPACITY must be restored even with null colors");
+
+        // 2. CAliasForm on 5.3.05: empty point list, all 4 properties.
+        final FakeParameterControllableSource aliasSrc =
+                new FakeParameterControllableSource("Alias0", "guid-alias-v53");
+        final FakeAliasForm aliasKey =
+                new FakeAliasForm(100, 1.0f, new FakeFloatColor(1f, 1f, 1f, 1f), new FakeFloatColor(0f, 0f, 0f, 1f));
+        final FakeAliasForm aliasCalc = new FakeAliasForm(
+                250, 0.4f, new FakeFloatColor(0.3f, 0.5f, 0.7f, 1f), new FakeFloatColor(0.9f, 0.7f, 0.5f, 1f));
+        assertTrue(aliasKey.getAllPointRef().isEmpty(), "CAliasForm must have empty point list");
+        host.registerBlendTarget("guid-alias-v53", aliasKey, aliasCalc);
+        host.selected.clear();
+        host.selected.add(aliasSrc);
+
+        // No-op when filtered property does not apply to CAliasForm.
+        final int undoBeforeAliasNoOp = host.undoPosition;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                execV53,
+                                EditorBlendShapeRequest.calculatedForm(
+                                        1.0f, Set.of(EditorBlendShapeRequest.Property.GLUE_INTENSITY)))
+                        .status());
+        assertEquals(undoBeforeAliasNoOp, host.undoPosition, "no-op CAliasForm blend must skip Undo entry");
+
+        // Filtered blend (OPACITY + SCREEN_COLOR) updates allowed and restores excluded DRAW_ORDER + MULTIPLY_COLOR.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                execV53,
+                                EditorBlendShapeRequest.calculatedForm(
+                                        1.0f,
+                                        Set.of(
+                                                EditorBlendShapeRequest.Property.OPACITY,
+                                                EditorBlendShapeRequest.Property.SCREEN_COLOR)))
+                        .status());
+        assertEquals(0.4f, aliasKey.getOpacity(), 1e-4f);
+        assertEquals(0.9f, aliasKey.getScreenColor().getR(), 1e-4f);
+        assertEquals(100, aliasKey.getDrawOrder(), "excluded CAliasForm DRAW_ORDER must be restored");
+        assertEquals(1.0f, aliasKey.getMultiplyColor().getR(), "excluded CAliasForm MULTIPLY_COLOR must be restored");
+        host.undo();
+        assertEquals(1.0f, aliasKey.getOpacity());
+        assertEquals(0.0f, aliasKey.getScreenColor().getR());
+
+        // Calculated-form rollback readback on CAliasForm throws RollbackFailed.
+        host.failOnUpdateModelInstancesCall = host.modelInstancesUpdateAttempts + 1;
+        host.suppressUndo = true;
+        assertThrows(
+                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                () -> execV53.execute(EditorBlendShapeRequest.calculatedForm(1.0f), null),
+                "CAliasForm calculated-form rollback readback must throw RollbackFailed");
+        host.suppressUndo = false;
+        host.failOnUpdateModelInstancesCall = -1;
+        aliasKey.restoreFrom(
+                new FakeAliasForm(100, 1.0f, new FakeFloatColor(1f, 1f, 1f, 1f), new FakeFloatColor(0f, 0f, 0f, 1f)));
+
+        // Clipboard blend on CAliasForm restores excluded properties and verifies rollback readback.
+        host.setBlendShapeClipboard(
+                List.of(new FakeShapeCopyData(new FakeParameterGuid("guid-alias-v53"), aliasCalc.deepCopy())));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                execV53,
+                                EditorBlendShapeRequest.clipboard(
+                                        1.0f, Set.of(EditorBlendShapeRequest.Property.DRAW_ORDER)))
+                        .status());
+        assertEquals(250, aliasKey.getDrawOrder());
+        assertEquals(1.0f, aliasKey.getOpacity(), "excluded CAliasForm OPACITY must be restored on clipboard blend");
+        assertEquals(1.0f, aliasKey.getMultiplyColor().getR(), 1e-4f);
+        assertEquals(0.0f, aliasKey.getScreenColor().getR(), 1e-4f);
+        host.undo();
+
+        host.failOnUpdateModelInstancesCall = host.modelInstancesUpdateAttempts + 1;
+        host.suppressUndo = true;
+        assertThrows(
+                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                () -> execV53.execute(EditorBlendShapeRequest.clipboard(1.0f), null),
+                "CAliasForm clipboard rollback readback must throw RollbackFailed");
+        host.suppressUndo = false;
+        host.failOnUpdateModelInstancesCall = -1;
+
+        // 3. Fail-closed UNAVAILABLE on 5.3.05 when any 5.3.00+ snapshot or restore alias is missing.
+        final VerifiedWave2ModelingCommandExecutor missingAliasExec =
+                host.wave2ModelingExecutorWithoutAliases(Set.of(Aliases.EXTENDED_ALIAS_FORM_CLASS));
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                execute(missingAliasExec, EditorBlendShapeRequest.calculatedForm(1.0f))
+                        .status());
+        final VerifiedWave2ModelingCommandExecutor missingPartOpacitySetExec =
+                host.wave2ModelingExecutorWithoutAliases(Set.of(Aliases.EXTENDED_PART_FORM_SET_OPACITY));
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                execute(
+                                missingPartOpacitySetExec,
+                                EditorBlendShapeRequest.calculatedForm(
+                                        1.0f, Set.of(EditorBlendShapeRequest.Property.DRAW_ORDER)))
+                        .status());
+    }
+
+    @Test
     void executorsContainZeroTimersPollingOrHardcodedObfuscatedHostNames() throws Exception {
         final List<Path> sources = List.of(
                 Path.of(
@@ -3495,6 +3766,8 @@ final class VerifiedExtendedEditorCommandsTest {
             final String drawableForm = internal(FakeDrawableForm.class);
             final String deformerForm = internal(FakeDeformerForm.class);
             final String glueForm = internal(FakeGlueForm.class);
+            final String partForm = internal(FakePartForm.class);
+            final String aliasForm = internal(FakeAliasForm.class);
             final String floatColor = internal(FakeFloatColor.class);
             final String pointRef = internal(FakePointRef.class);
             final String vector2 = internal(FakeVector2.class);
@@ -4155,6 +4428,11 @@ final class VerifiedExtendedEditorCommandsTest {
                             Aliases.EXTENDED_GLUE_FORM_GET_INTENSITY, glueForm, "getIntensity", "()F", PUBLIC),
                     StaticSelector.method(
                             Aliases.EXTENDED_GLUE_FORM_SET_INTENSITY, glueForm, "setIntensity", "(F)V", PUBLIC),
+                    StaticSelector.classSelector(Aliases.EXTENDED_PART_FORM_CLASS, partForm),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PART_FORM_GET_DRAW_ORDER, partForm, "getDrawOrder", "()I", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PART_FORM_SET_DRAW_ORDER, partForm, "setDrawOrder", "(I)V", PUBLIC),
                     StaticSelector.method(Aliases.EXTENDED_FLOAT_COLOR_GET_R, floatColor, "getR", "()F", PUBLIC),
                     StaticSelector.method(Aliases.EXTENDED_FLOAT_COLOR_GET_G, floatColor, "getG", "()F", PUBLIC),
                     StaticSelector.method(Aliases.EXTENDED_FLOAT_COLOR_GET_B, floatColor, "getB", "()F", PUBLIC),
@@ -4256,6 +4534,46 @@ final class VerifiedExtendedEditorCommandsTest {
                                 copyPasteUtil,
                                 "applyBlendShapeV52",
                                 "(Ljava/util/Map;FLjava/util/List;Z)V",
+                                PUBLIC)));
+            }
+            if (version.compareTo("5.3.00") >= 0) {
+                selectors.addAll(List.of(
+                        StaticSelector.method(
+                                Aliases.EXTENDED_PART_FORM_GET_OPACITY, partForm, "getOpacity", "()F", PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_PART_FORM_SET_OPACITY, partForm, "setOpacity", "(F)V", PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_PART_FORM_GET_MULTIPLY_COLOR,
+                                partForm,
+                                "getMultiplyColor",
+                                "()L" + floatColor + ";",
+                                PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_PART_FORM_GET_SCREEN_COLOR,
+                                partForm,
+                                "getScreenColor",
+                                "()L" + floatColor + ";",
+                                PUBLIC),
+                        StaticSelector.classSelector(Aliases.EXTENDED_ALIAS_FORM_CLASS, aliasForm),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_ALIAS_FORM_GET_DRAW_ORDER, aliasForm, "getDrawOrder", "()I", PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_ALIAS_FORM_SET_DRAW_ORDER, aliasForm, "setDrawOrder", "(I)V", PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_ALIAS_FORM_GET_OPACITY, aliasForm, "getOpacity", "()F", PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_ALIAS_FORM_SET_OPACITY, aliasForm, "setOpacity", "(F)V", PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_ALIAS_FORM_GET_MULTIPLY_COLOR,
+                                aliasForm,
+                                "getMultiplyColor",
+                                "()L" + floatColor + ";",
+                                PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_ALIAS_FORM_GET_SCREEN_COLOR,
+                                aliasForm,
+                                "getScreenColor",
+                                "()L" + floatColor + ";",
                                 PUBLIC)));
             }
             if (version.compareTo("5.1.00") >= 0) {
@@ -5152,6 +5470,170 @@ final class VerifiedExtendedEditorCommandsTest {
         void restoreFrom(final FakeForm snapshot) {
             if (snapshot instanceof FakeGlueForm s) {
                 this.intensity = s.intensity;
+            }
+        }
+    }
+
+    /** Fake CPartForm with an empty vertex list, drawOrder (all versions), and offscreen opacity/color (5.3.00+). */
+    static final class FakePartForm extends FakeForm {
+        private int drawOrder;
+        private float opacity;
+        private final FakeFloatColor multiplyColor;
+        private final FakeFloatColor screenColor;
+
+        FakePartForm(
+                final int drawOrder,
+                final float opacity,
+                final FakeFloatColor multiplyColor,
+                final FakeFloatColor screenColor) {
+            super(new float[0]);
+            this.drawOrder = drawOrder;
+            this.opacity = opacity;
+            this.multiplyColor = multiplyColor == null ? null : multiplyColor.copy();
+            this.screenColor = screenColor == null ? null : screenColor.copy();
+        }
+
+        public int getDrawOrder() {
+            return drawOrder;
+        }
+
+        public void setDrawOrder(final int drawOrder) {
+            this.drawOrder = drawOrder;
+        }
+
+        public float getOpacity() {
+            return opacity;
+        }
+
+        public void setOpacity(final float opacity) {
+            this.opacity = opacity;
+        }
+
+        public FakeFloatColor getMultiplyColor() {
+            return multiplyColor;
+        }
+
+        public FakeFloatColor getScreenColor() {
+            return screenColor;
+        }
+
+        @Override
+        void interpolateFrom(final FakeForm base, final FakeForm target, final float weight) {
+            if (base instanceof FakePartForm b && target instanceof FakePartForm t) {
+                this.drawOrder = Math.round(b.drawOrder + (t.drawOrder - b.drawOrder) * weight);
+                this.opacity = b.opacity + (t.opacity - b.opacity) * weight;
+                if (this.multiplyColor != null && b.multiplyColor != null && t.multiplyColor != null) {
+                    this.multiplyColor.interpolateFrom(b.multiplyColor, t.multiplyColor, weight);
+                }
+                if (this.screenColor != null && b.screenColor != null && t.screenColor != null) {
+                    this.screenColor.interpolateFrom(b.screenColor, t.screenColor, weight);
+                }
+            }
+        }
+
+        @Override
+        FakePartForm deepCopy() {
+            return new FakePartForm(drawOrder, opacity, multiplyColor, screenColor);
+        }
+
+        @Override
+        void restoreFrom(final FakeForm snapshot) {
+            if (snapshot instanceof FakePartForm s) {
+                this.drawOrder = s.drawOrder;
+                this.opacity = s.opacity;
+                if (this.multiplyColor != null && s.multiplyColor != null) {
+                    this.multiplyColor.setRgba(
+                            s.multiplyColor.getR(),
+                            s.multiplyColor.getG(),
+                            s.multiplyColor.getB(),
+                            s.multiplyColor.getA());
+                }
+                if (this.screenColor != null && s.screenColor != null) {
+                    this.screenColor.setRgba(
+                            s.screenColor.getR(), s.screenColor.getG(), s.screenColor.getB(), s.screenColor.getA());
+                }
+            }
+        }
+    }
+
+    /** Fake CAliasForm (Cubism 5.3.00+) with an empty vertex list and drawOrder/opacity/multiplyColor/screenColor. */
+    static final class FakeAliasForm extends FakeForm {
+        private int drawOrder;
+        private float opacity;
+        private final FakeFloatColor multiplyColor;
+        private final FakeFloatColor screenColor;
+
+        FakeAliasForm(
+                final int drawOrder,
+                final float opacity,
+                final FakeFloatColor multiplyColor,
+                final FakeFloatColor screenColor) {
+            super(new float[0]);
+            this.drawOrder = drawOrder;
+            this.opacity = opacity;
+            this.multiplyColor = multiplyColor == null ? null : multiplyColor.copy();
+            this.screenColor = screenColor == null ? null : screenColor.copy();
+        }
+
+        public int getDrawOrder() {
+            return drawOrder;
+        }
+
+        public void setDrawOrder(final int drawOrder) {
+            this.drawOrder = drawOrder;
+        }
+
+        public float getOpacity() {
+            return opacity;
+        }
+
+        public void setOpacity(final float opacity) {
+            this.opacity = opacity;
+        }
+
+        public FakeFloatColor getMultiplyColor() {
+            return multiplyColor;
+        }
+
+        public FakeFloatColor getScreenColor() {
+            return screenColor;
+        }
+
+        @Override
+        void interpolateFrom(final FakeForm base, final FakeForm target, final float weight) {
+            if (base instanceof FakeAliasForm b && target instanceof FakeAliasForm t) {
+                this.drawOrder = Math.round(b.drawOrder + (t.drawOrder - b.drawOrder) * weight);
+                this.opacity = b.opacity + (t.opacity - b.opacity) * weight;
+                if (this.multiplyColor != null && b.multiplyColor != null && t.multiplyColor != null) {
+                    this.multiplyColor.interpolateFrom(b.multiplyColor, t.multiplyColor, weight);
+                }
+                if (this.screenColor != null && b.screenColor != null && t.screenColor != null) {
+                    this.screenColor.interpolateFrom(b.screenColor, t.screenColor, weight);
+                }
+            }
+        }
+
+        @Override
+        FakeAliasForm deepCopy() {
+            return new FakeAliasForm(drawOrder, opacity, multiplyColor, screenColor);
+        }
+
+        @Override
+        void restoreFrom(final FakeForm snapshot) {
+            if (snapshot instanceof FakeAliasForm s) {
+                this.drawOrder = s.drawOrder;
+                this.opacity = s.opacity;
+                if (this.multiplyColor != null && s.multiplyColor != null) {
+                    this.multiplyColor.setRgba(
+                            s.multiplyColor.getR(),
+                            s.multiplyColor.getG(),
+                            s.multiplyColor.getB(),
+                            s.multiplyColor.getA());
+                }
+                if (this.screenColor != null && s.screenColor != null) {
+                    this.screenColor.setRgba(
+                            s.screenColor.getR(), s.screenColor.getG(), s.screenColor.getB(), s.screenColor.getA());
+                }
             }
         }
     }

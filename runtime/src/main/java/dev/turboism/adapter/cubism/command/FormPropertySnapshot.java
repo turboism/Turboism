@@ -10,21 +10,23 @@ import java.util.Set;
 /**
  * Full-fidelity immutable snapshot of a Cubism {@code ACForm} across vertex coordinates and all
  * non-vertex properties ({@code CRotationDeformerForm}, {@code ACDrawableForm},
- * {@code ACDeformerForm}, and {@code CGlueForm}).
+ * {@code ACDeformerForm}, {@code CGlueForm}, {@code CPartForm}, and {@code CAliasForm}).
  *
  * <p>All floating-point fields are stored as exact IEEE-754 bit patterns via
  * {@link Float#floatToIntBits(float)} so no-op detection and post-rollback readback verification
  * are exact and never silently skip non-vertex mutations or empty-point forms such as
- * {@code CGlueForm}.</p>
+ * {@code CGlueForm}, {@code CPartForm}, and {@code CAliasForm}.</p>
  */
 record FormPropertySnapshot(
         List<FormPoint> points,
         RotationProperties rotation,
         DrawableProperties drawable,
         DeformerProperties deformer,
-        GlueProperties glue) {
+        GlueProperties glue,
+        PartProperties part,
+        AliasProperties alias) {
 
-    /** Selectors required to capture a complete {@link FormPropertySnapshot}. */
+    /** Baseline selectors required across all versions to capture a {@link FormPropertySnapshot}. */
     static final Set<String> SNAPSHOT_ALIASES = Set.of(
             Aliases.EXTENDED_FORM_GET_ALL_POINT_REF,
             Aliases.EXTENDED_POINT_REF_GET_POS,
@@ -48,12 +50,25 @@ record FormPropertySnapshot(
             Aliases.EXTENDED_DEFORMER_FORM_GET_SCREEN_COLOR,
             Aliases.EXTENDED_GLUE_FORM_CLASS,
             Aliases.EXTENDED_GLUE_FORM_GET_INTENSITY,
+            Aliases.EXTENDED_PART_FORM_CLASS,
+            Aliases.EXTENDED_PART_FORM_GET_DRAW_ORDER,
             Aliases.EXTENDED_FLOAT_COLOR_GET_R,
             Aliases.EXTENDED_FLOAT_COLOR_GET_G,
             Aliases.EXTENDED_FLOAT_COLOR_GET_B,
             Aliases.EXTENDED_FLOAT_COLOR_GET_A);
 
-    /** Additional selectors required to restore excluded properties when property filtering is active. */
+    /** Version-gated (Cubism 5.3.00+) selectors required to capture CPartForm offscreen and CAliasForm properties. */
+    static final Set<String> SNAPSHOT_V53_ALIASES = Set.of(
+            Aliases.EXTENDED_PART_FORM_GET_OPACITY,
+            Aliases.EXTENDED_PART_FORM_GET_MULTIPLY_COLOR,
+            Aliases.EXTENDED_PART_FORM_GET_SCREEN_COLOR,
+            Aliases.EXTENDED_ALIAS_FORM_CLASS,
+            Aliases.EXTENDED_ALIAS_FORM_GET_DRAW_ORDER,
+            Aliases.EXTENDED_ALIAS_FORM_GET_OPACITY,
+            Aliases.EXTENDED_ALIAS_FORM_GET_MULTIPLY_COLOR,
+            Aliases.EXTENDED_ALIAS_FORM_GET_SCREEN_COLOR);
+
+    /** Additional baseline selectors required to restore excluded properties when property filtering is active. */
     static final Set<String> RESTORE_ALIASES = Set.of(
             Aliases.EXTENDED_POINT_REF_MOVE_TO_ON_LOCAL,
             Aliases.EXTENDED_VECTOR2_CTOR,
@@ -67,7 +82,14 @@ record FormPropertySnapshot(
             Aliases.EXTENDED_DRAWABLE_FORM_SET_OPACITY,
             Aliases.EXTENDED_DEFORMER_FORM_SET_OPACITY,
             Aliases.EXTENDED_GLUE_FORM_SET_INTENSITY,
+            Aliases.EXTENDED_PART_FORM_SET_DRAW_ORDER,
             Aliases.EXTENDED_FLOAT_COLOR_SET_RGBA);
+
+    /** Version-gated (Cubism 5.3.00+) selectors required to restore excluded CPartForm offscreen and CAliasForm properties. */
+    static final Set<String> RESTORE_V53_ALIASES = Set.of(
+            Aliases.EXTENDED_PART_FORM_SET_OPACITY,
+            Aliases.EXTENDED_ALIAS_FORM_SET_DRAW_ORDER,
+            Aliases.EXTENDED_ALIAS_FORM_SET_OPACITY);
 
     record FormPoint(int xBits, int yBits) {}
 
@@ -81,6 +103,10 @@ record FormPropertySnapshot(
     record DeformerProperties(int opacityBits, ColorSnapshot multiplyColor, ColorSnapshot screenColor) {}
 
     record GlueProperties(int intensityBits) {}
+
+    record PartProperties(int drawOrder, Integer opacityBits, ColorSnapshot multiplyColor, ColorSnapshot screenColor) {}
+
+    record AliasProperties(int drawOrder, int opacityBits, ColorSnapshot multiplyColor, ColorSnapshot screenColor) {}
 
     /**
      * Captures the complete property state of {@code form} using verified selectors.
@@ -136,12 +162,51 @@ record FormPropertySnapshot(
                 ? new GlueProperties(Float.floatToIntBits(
                         (Float) extended.extendedGlueFormGetIntensity().invoke(form)))
                 : null;
-        return new FormPropertySnapshot(points, rotation, drawable, deformer, glue);
+        final PartProperties part = extended.extendedPartFormClass().isInstance(form)
+                ? new PartProperties(
+                        (Integer) extended.extendedPartFormGetDrawOrder().invoke(form),
+                        extended.hasExtendedPartFormGetOpacity()
+                                ? Float.floatToIntBits((Float)
+                                        extended.extendedPartFormGetOpacity().invoke(form))
+                                : null,
+                        extended.hasExtendedPartFormGetMultiplyColor()
+                                ? captureColor(
+                                        extended,
+                                        extended.extendedPartFormGetMultiplyColor()
+                                                .invoke(form))
+                                : null,
+                        extended.hasExtendedPartFormGetScreenColor()
+                                ? captureColor(
+                                        extended,
+                                        extended.extendedPartFormGetScreenColor()
+                                                .invoke(form))
+                                : null)
+                : null;
+        final AliasProperties alias = extended.hasExtendedAliasFormClass()
+                        && extended.extendedAliasFormClass().isInstance(form)
+                ? new AliasProperties(
+                        (Integer) extended.extendedAliasFormGetDrawOrder().invoke(form),
+                        Float.floatToIntBits(
+                                (Float) extended.extendedAliasFormGetOpacity().invoke(form)),
+                        captureColor(
+                                extended,
+                                extended.extendedAliasFormGetMultiplyColor().invoke(form)),
+                        captureColor(
+                                extended,
+                                extended.extendedAliasFormGetScreenColor().invoke(form)))
+                : null;
+        return new FormPropertySnapshot(points, rotation, drawable, deformer, glue, part, alias);
     }
 
     /** Returns {@code true} if at least one point or typed form property was captured. */
     boolean hasAnyCapturedState() {
-        return !points.isEmpty() || rotation != null || drawable != null || deformer != null || glue != null;
+        return !points.isEmpty()
+                || rotation != null
+                || drawable != null
+                || deformer != null
+                || glue != null
+                || part != null
+                || alias != null;
     }
 
     /**
@@ -232,6 +297,43 @@ record FormPropertySnapshot(
                 return false;
             }
         }
+        if (part != null || other.part != null) {
+            if (part == null || other.part == null) {
+                return false;
+            }
+            if (allowed.contains(Property.DRAW_ORDER) && part.drawOrder != other.part.drawOrder) {
+                return false;
+            }
+            if (allowed.contains(Property.OPACITY) && !Objects.equals(part.opacityBits, other.part.opacityBits)) {
+                return false;
+            }
+            if (allowed.contains(Property.MULTIPLY_COLOR)
+                    && !Objects.equals(part.multiplyColor, other.part.multiplyColor)) {
+                return false;
+            }
+            if (allowed.contains(Property.SCREEN_COLOR) && !Objects.equals(part.screenColor, other.part.screenColor)) {
+                return false;
+            }
+        }
+        if (alias != null || other.alias != null) {
+            if (alias == null || other.alias == null) {
+                return false;
+            }
+            if (allowed.contains(Property.DRAW_ORDER) && alias.drawOrder != other.alias.drawOrder) {
+                return false;
+            }
+            if (allowed.contains(Property.OPACITY) && alias.opacityBits != other.alias.opacityBits) {
+                return false;
+            }
+            if (allowed.contains(Property.MULTIPLY_COLOR)
+                    && !Objects.equals(alias.multiplyColor, other.alias.multiplyColor)) {
+                return false;
+            }
+            if (allowed.contains(Property.SCREEN_COLOR)
+                    && !Objects.equals(alias.screenColor, other.alias.screenColor)) {
+                return false;
+            }
+        }
         return true;
     }
 
@@ -307,6 +409,43 @@ record FormPropertySnapshot(
         }
         if (glue != null && !allowed.contains(Property.GLUE_INTENSITY)) {
             extended.extendedGlueFormSetIntensity().invoke(form, Float.intBitsToFloat(glue.intensityBits));
+        }
+        if (part != null) {
+            if (!allowed.contains(Property.DRAW_ORDER)) {
+                extended.extendedPartFormSetDrawOrder().invoke(form, part.drawOrder);
+            }
+            if (!allowed.contains(Property.OPACITY)
+                    && part.opacityBits != null
+                    && extended.hasExtendedPartFormSetOpacity()) {
+                extended.extendedPartFormSetOpacity().invoke(form, Float.intBitsToFloat(part.opacityBits));
+            }
+            if (!allowed.contains(Property.MULTIPLY_COLOR)
+                    && part.multiplyColor != null
+                    && extended.hasExtendedPartFormGetMultiplyColor()) {
+                restoreColor(
+                        extended, extended.extendedPartFormGetMultiplyColor().invoke(form), part.multiplyColor);
+            }
+            if (!allowed.contains(Property.SCREEN_COLOR)
+                    && part.screenColor != null
+                    && extended.hasExtendedPartFormGetScreenColor()) {
+                restoreColor(extended, extended.extendedPartFormGetScreenColor().invoke(form), part.screenColor);
+            }
+        }
+        if (alias != null) {
+            if (!allowed.contains(Property.DRAW_ORDER)) {
+                extended.extendedAliasFormSetDrawOrder().invoke(form, alias.drawOrder);
+            }
+            if (!allowed.contains(Property.OPACITY)) {
+                extended.extendedAliasFormSetOpacity().invoke(form, Float.intBitsToFloat(alias.opacityBits));
+            }
+            if (!allowed.contains(Property.MULTIPLY_COLOR)) {
+                restoreColor(
+                        extended, extended.extendedAliasFormGetMultiplyColor().invoke(form), alias.multiplyColor);
+            }
+            if (!allowed.contains(Property.SCREEN_COLOR)) {
+                restoreColor(
+                        extended, extended.extendedAliasFormGetScreenColor().invoke(form), alias.screenColor);
+            }
         }
     }
 
