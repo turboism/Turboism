@@ -1592,6 +1592,522 @@ final class McpVisualInspectDomainTest {
         assertEquals(true, outOfRangeRes.get("isError"));
     }
 
+    @Test
+    void pickPrefiltersMultiAtlasTargetsAndPreservesReferencedMasks() {
+        final Fixture fixture = new Fixture();
+        final TexturePixels opaqueTex = new TexturePixels(16, 16, new int[16 * 16]);
+        Arrays.fill(opaqueTex.argb(), 0xFF44AA88);
+
+        // Separate atlases for target, masks, unrelated mesh, and unrelated mesh's mask.
+        fixture.atlasByMesh.put("mesh_target", "atlas-target");
+        fixture.atlasByMesh.put("mask_visible", "atlas-mask-vis");
+        fixture.atlasByMesh.put("mask_hidden", "atlas-mask-hid");
+        fixture.atlasByMesh.put("mask_part", "atlas-mask-part");
+        fixture.atlasByMesh.put("mesh_unrelated", "atlas-unrelated");
+        fixture.atlasByMesh.put("mask_unrelated", "atlas-mask-unrelated");
+        for (String id : List.of(
+                "mesh_target", "mask_visible", "mask_hidden", "mask_part", "mesh_unrelated", "mask_unrelated")) {
+            fixture.rasterByMesh.put(id, opaqueTex);
+        }
+
+        // Part with inherited clipping mask covering x in [-0.4, 0.8], y in [-0.4, 0.8].
+        fixture.partMasksByPart.put("part_masked", List.of("mask_part"));
+        fixture.parts.put("part_masked", fixture.part("part_masked", "Masked Part", "part_body"));
+
+        final float[] uvs = new float[] {0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F};
+        final int[] quad = new int[] {0, 1, 2, 0, 2, 3};
+
+        // Target covers [-1..1, -1..1] and is masked by mask_visible ([0..1, 0..1]),
+        // mask_hidden ([-1..0, -1..0], hidden), and part_masked's mask_part ([-0.4..0.8, -0.4..0.8]).
+        fixture.masksByMesh.put("mesh_target", List.of("mask_visible", "mask_hidden"));
+        fixture.drawables.put(
+                "mesh_target",
+                fixture.drawable(
+                        "mesh_target",
+                        "Target Mesh",
+                        "arm_root",
+                        "part_masked",
+                        400,
+                        1.0F,
+                        true,
+                        new float[] {-1.0F, -1.0F, 1.0F, -1.0F, 1.0F, 1.0F, -1.0F, 1.0F},
+                        uvs,
+                        quad));
+        fixture.drawables.put(
+                "mask_visible",
+                fixture.drawable(
+                        "mask_visible",
+                        "Visible Mask",
+                        null,
+                        "part_body",
+                        350,
+                        1.0F,
+                        true,
+                        new float[] {0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F},
+                        uvs,
+                        quad));
+        fixture.drawables.put(
+                "mask_hidden",
+                fixture.drawable(
+                        "mask_hidden",
+                        "Hidden Mask",
+                        null,
+                        "part_body",
+                        340,
+                        1.0F,
+                        false,
+                        new float[] {-1.0F, -1.0F, 0.0F, -1.0F, 0.0F, 0.0F, -1.0F, 0.0F},
+                        uvs,
+                        quad));
+        fixture.drawables.put(
+                "mask_part",
+                fixture.drawable(
+                        "mask_part",
+                        "Part Mask",
+                        null,
+                        "part_body",
+                        330,
+                        1.0F,
+                        true,
+                        new float[] {-0.4F, -0.4F, 0.8F, -0.4F, 0.8F, 0.8F, -0.4F, 0.8F},
+                        uvs,
+                        quad));
+        // Unrelated overlapping mesh on its own atlas referencing its own mask on another atlas.
+        fixture.masksByMesh.put("mesh_unrelated", List.of("mask_unrelated"));
+        fixture.drawables.put(
+                "mesh_unrelated",
+                fixture.drawable(
+                        "mesh_unrelated",
+                        "Unrelated Mesh",
+                        "arm_root",
+                        "part_body",
+                        500,
+                        1.0F,
+                        true,
+                        new float[] {-1.0F, -1.0F, 1.0F, -1.0F, 1.0F, 1.0F, -1.0F, 1.0F},
+                        uvs,
+                        quad));
+        fixture.drawables.put(
+                "mask_unrelated",
+                fixture.drawable(
+                        "mask_unrelated",
+                        "Unrelated Mask",
+                        null,
+                        "part_body",
+                        510,
+                        1.0F,
+                        true,
+                        new float[] {-1.0F, -1.0F, 1.0F, -1.0F, 1.0F, 1.0F, -1.0F, 1.0F},
+                        uvs,
+                        quad));
+
+        // Points:
+        // (0.5, 0.5)   -> inside mask_visible (and mask_part) => hits mesh_target
+        // (-0.5, -0.5) -> inside mask_hidden => hits mesh_target
+        // (0.9, -0.9)  -> outside all masks of mesh_target => clipped (0 hits)
+        final List<Map<String, Object>> points =
+                List.of(Map.of("x", 0.5, "y", 0.5), Map.of("x", -0.5, "y", -0.5), Map.of("x", 0.9, "y", -0.9));
+
+        fixture.resetTextureReads();
+        final Map<String, Object> unfiltered =
+                fixture.tools.call(McpVisualInspectDomain.PICK, Map.of("points", points, "coordinateSpace", "model"));
+        assertEquals(false, unfiltered.get("isError"), unfiltered.toString());
+        final Map<?, ?> unfilteredBody = (Map<?, ?>) unfiltered.get("structuredContent");
+
+        fixture.resetTextureReads();
+        final Map<String, Object> filtered = fixture.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of("points", points, "coordinateSpace", "model", "targetIds", List.of("mesh_target")));
+        assertEquals(false, filtered.get("isError"), filtered.toString());
+        final Map<?, ?> filteredBody = (Map<?, ?>) filtered.get("structuredContent");
+
+        // Non-target atlases (including unrelated mesh's mask and baseline atlas-0) must have 0 reads.
+        assertEquals(0, fixture.textureReadsFor("mesh_unrelated"), "unrelated mesh atlas must not be read");
+        assertEquals(0, fixture.textureReadsFor("mask_unrelated"), "unrelated mask atlas must not be read");
+        assertEquals(
+                0,
+                fixture.textureReadsFor("mesh_upper") + fixture.textureReadsFor("mesh_hand"),
+                "baseline non-target atlas-0 must not be read");
+        assertEquals(1, fixture.textureReadsFor("mesh_target"), "target mesh atlas must be read once");
+        assertEquals(1, fixture.textureReadsFor("mask_visible"), "visible referenced mask must be read");
+        assertEquals(1, fixture.textureReadsFor("mask_hidden"), "hidden referenced mask must be read");
+        assertEquals(1, fixture.textureReadsFor("mask_part"), "part-inherited referenced mask must be read");
+
+        // evaluatedMeshCount must match unfiltered path.
+        assertEquals(
+                unfilteredBody.get("evaluatedMeshCount"),
+                filteredBody.get("evaluatedMeshCount"),
+                "evaluatedMeshCount must match unfiltered path");
+
+        // Verify clipping mask hits: (0.5, 0.5) and (-0.5, -0.5) hit mesh_target; (0.9, -0.9) is clipped out.
+        final List<?> filteredResults = (List<?>) filteredBody.get("results");
+        final List<?> hitsAtVisibleMask = (List<?>) ((Map<?, ?>) filteredResults.get(0)).get("hits");
+        final List<?> hitsAtHiddenMask = (List<?>) ((Map<?, ?>) filteredResults.get(1)).get("hits");
+        final List<?> hitsOutsideMasks = (List<?>) ((Map<?, ?>) filteredResults.get(2)).get("hits");
+        assertEquals(1, hitsAtVisibleMask.size());
+        assertEquals("mesh_target", ((Map<?, ?>) hitsAtVisibleMask.get(0)).get("artMeshId"));
+        assertEquals(1, hitsAtHiddenMask.size());
+        assertEquals("mesh_target", ((Map<?, ?>) hitsAtHiddenMask.get(0)).get("artMeshId"));
+        assertEquals(0, hitsOutsideMasks.size(), "point outside all masks must be clipped");
+
+        // Filtered hits must match unfiltered hits filtered to mesh_target.
+        final List<?> unfilteredResults = (List<?>) unfilteredBody.get("results");
+        for (int i = 0; i < points.size(); i++) {
+            final List<?> expectedHits = ((List<?>) ((Map<?, ?>) unfilteredResults.get(i)).get("hits"))
+                    .stream()
+                            .filter(h -> "mesh_target".equals(((Map<?, ?>) h).get("artMeshId")))
+                            .toList();
+            final List<?> actualHits = (List<?>) ((Map<?, ?>) filteredResults.get(i)).get("hits");
+            assertEquals(expectedHits, actualHits, "point " + i + " hits must match unfiltered");
+        }
+    }
+
+    @Test
+    void pickPrefiltersExpandedDeformerPartAndAliasTargets() {
+        final Fixture fixture = new Fixture();
+        final TexturePixels otherTex = new TexturePixels(16, 16, new int[16 * 16]);
+        Arrays.fill(otherTex.argb(), 0xFF2288CC);
+        fixture.atlasByMesh.put("mesh_other", "atlas-other");
+        fixture.rasterByMesh.put("mesh_other", otherTex);
+        fixture.drawables.put(
+                "mesh_other",
+                fixture.drawable(
+                        "mesh_other",
+                        "Other Mesh",
+                        null,
+                        "part_body",
+                        500,
+                        1.0F,
+                        true,
+                        new float[] {-1.0F, -1.0F, 1.0F, -1.0F, 1.0F, 1.0F, -1.0F, 1.0F},
+                        new float[] {0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F},
+                        new int[] {0, 1, 2, 0, 2, 3}));
+        // Empty part (no child drawables) to verify empty target expansion preserves unfiltered semantics.
+        fixture.parts.put("part_empty", fixture.part("part_empty", "Empty Part", "part_body"));
+        // Alias resolving to mesh_hand.
+        fixture.aliases.add(Fixture.proxy(Alias.class, (m, a) -> switch (m) {
+            case "id" -> new AliasId("alias_hand");
+            case "name" -> "Hand Alias";
+            case "referenceObject" -> Optional.of(new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh_hand"));
+            default -> throw new UnsupportedOperationException(m);
+        }));
+
+        final List<Map<String, Object>> points = List.of(Map.of("x", 0.0, "y", 0.0));
+        final Map<String, Object> unfiltered =
+                fixture.tools.call(McpVisualInspectDomain.PICK, Map.of("points", points, "coordinateSpace", "model"));
+        assertEquals(false, unfiltered.get("isError"));
+        final Map<?, ?> unfilteredBody = (Map<?, ?>) unfiltered.get("structuredContent");
+        final List<?> expectedHandHits = ((List<?>)
+                        ((Map<?, ?>) ((List<?>) unfilteredBody.get("results")).get(0)).get("hits"))
+                .stream()
+                        .filter(h -> "mesh_hand".equals(((Map<?, ?>) h).get("artMeshId")))
+                        .toList();
+
+        // Deformer (hand_rot), Part (part_arm), and Alias (alias_hand) all expand to mesh_hand.
+        for (String targetId : List.of("hand_rot", "part_arm", "alias_hand")) {
+            fixture.resetTextureReads();
+            final Map<String, Object> res = fixture.tools.call(
+                    McpVisualInspectDomain.PICK,
+                    Map.of("points", points, "coordinateSpace", "model", "targetIds", List.of(targetId)));
+            assertEquals(false, res.get("isError"), "targetId=" + targetId + " failed: " + res);
+            assertEquals(
+                    0,
+                    fixture.textureReadsFor("mesh_other"),
+                    "unrelated atlas-other must not be read for targetId=" + targetId);
+            final Map<?, ?> body = (Map<?, ?>) res.get("structuredContent");
+            assertEquals(unfilteredBody.get("evaluatedMeshCount"), body.get("evaluatedMeshCount"));
+            final List<?> actualHits = (List<?>) ((Map<?, ?>) ((List<?>) body.get("results")).get(0)).get("hits");
+            assertEquals(expectedHandHits, actualHits, "hits must match unfiltered for targetId=" + targetId);
+        }
+
+        // Empty Part expansion must preserve unfiltered semantics (returns all overlapping hits).
+        final Map<String, Object> emptyPartRes = fixture.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of("points", points, "coordinateSpace", "model", "targetIds", List.of("part_empty")));
+        assertEquals(false, emptyPartRes.get("isError"));
+        final Map<?, ?> emptyPartBody = (Map<?, ?>) emptyPartRes.get("structuredContent");
+        assertEquals(unfilteredBody.get("results"), emptyPartBody.get("results"));
+    }
+
+    @Test
+    void pickDetachedPosePrefiltersTargetsWithoutReadingUnrelatedAtlases() {
+        final Parameter paramX = Fixture.proxy(Parameter.class, (m, a) -> switch (m) {
+            case "id" -> new dev.turboism.sdk.cubism.id.ParameterId("ParamX");
+            case "guid" -> "guid-param-x";
+            case "name" -> "ParamX";
+            case "value", "getValue" -> 0.0F;
+            case "defaultValue", "getDefaultValue" -> 0.0F;
+            case "minimum", "getMinimumValue" -> 0.0F;
+            case "maximum", "getMaximumValue" -> 1.0F;
+            case "repeat" -> Optional.of(false);
+            case "keyValues" -> Fixture.floatSeq(new float[] {0.0F, 1.0F});
+            case "bindings", "getParameterBindings" -> List.of();
+            default -> throw new AssertionError("Unexpected Parameter call: " + m);
+        });
+
+        final int[] texPixels = new int[16];
+        Arrays.fill(texPixels, 0xFFFF4040);
+        final TexturePixels opaqueTex = new TexturePixels(4, 4, texPixels);
+        final AtomicInteger targetTexReads = new AtomicInteger();
+        final AtomicInteger maskTexReads = new AtomicInteger();
+        final AtomicInteger unrelatedTexReads = new AtomicInteger();
+
+        final dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Axis axisX =
+                new dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Axis(
+                        "guid-param-x",
+                        new dev.turboism.sdk.cubism.id.ParameterId("ParamX"),
+                        0.0F,
+                        0.0F,
+                        1.0F,
+                        List.of(0.0F, 1.0F));
+        final dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Form form0 =
+                new dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Form(
+                        "f-0",
+                        List.of(
+                                new Point2(-1.0F, -1.0F),
+                                new Point2(1.0F, -1.0F),
+                                new Point2(1.0F, 1.0F),
+                                new Point2(-1.0F, 1.0F)),
+                        300,
+                        Optional.of(1.0F));
+        final dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Form form1 =
+                new dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Form(
+                        "f-1",
+                        List.of(
+                                new Point2(9.0F, -1.0F),
+                                new Point2(11.0F, -1.0F),
+                                new Point2(11.0F, 1.0F),
+                                new Point2(9.0F, 1.0F)),
+                        300,
+                        Optional.of(1.0F));
+        final dev.turboism.sdk.cubism.model.ArtMeshGeometry sourceGeom =
+                new dev.turboism.sdk.cubism.model.ArtMeshGeometry(
+                        List.of(
+                                new Point2(-1.0F, -1.0F),
+                                new Point2(1.0F, -1.0F),
+                                new Point2(1.0F, 1.0F),
+                                new Point2(-1.0F, 1.0F)),
+                        List.of(
+                                new Point2(0.0F, 0.0F),
+                                new Point2(1.0F, 0.0F),
+                                new Point2(1.0F, 1.0F),
+                                new Point2(0.0F, 1.0F)),
+                        List.of(0, 1, 2, 0, 2, 3));
+        final dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot targetAuthoring =
+                new dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot(
+                        new ArtMeshId("mesh_target"),
+                        "src-target",
+                        sourceGeom,
+                        List.of(axisX),
+                        List.of(
+                                new dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Cell(
+                                        "f-0",
+                                        List.of(new dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Coordinate(
+                                                "guid-param-x", 0.0F))),
+                                new dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Cell(
+                                        "f-1",
+                                        List.of(new dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Coordinate(
+                                                "guid-param-x", 1.0F)))),
+                        List.of(form0, form1),
+                        List.of());
+
+        final Drawable targetMesh = Fixture.proxy(Drawable.class, (m, a) -> switch (m) {
+            case "id" -> new ArtMeshId("mesh_target");
+            case "guid" -> "guid-mesh-target";
+            case "name" -> "Target Mesh";
+            case "parentDeformerId" -> Optional.empty();
+            case "parentPartId" -> Optional.empty();
+            case "drawOrder", "getDrawOrder" -> 300;
+            case "getOpacity" -> 1.0F;
+            case "visible", "visibleInHierarchy", "isVisible" -> true;
+            case "blendMode" -> BlendMode.NORMAL;
+            case "multiplyColor", "screenColor" -> null;
+            case "maskIds" -> List.of(new ArtMeshId("mask_hidden"));
+            case "invertedMask" -> false;
+            case "texturePixels" -> {
+                targetTexReads.incrementAndGet();
+                yield Optional.of(opaqueTex);
+            }
+            case "vertexUvs" -> Fixture.floatSeq(new float[] {0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F});
+            case "indices", "getTriangleIndices" -> Fixture.intSeq(new int[] {0, 1, 2, 0, 2, 3});
+            case "vertexPositions", "getVertexPositions" ->
+                Fixture.floatSeq(new float[] {-1.0F, -1.0F, 1.0F, -1.0F, 1.0F, 1.0F, -1.0F, 1.0F});
+            case "authoringSnapshot" -> targetAuthoring;
+            default -> throw new UnsupportedOperationException(m);
+        });
+
+        // Hidden cross-atlas clipping mask covering x in [9.5..10.5], y in [-0.5..0.5].
+        final Drawable hiddenMask = Fixture.proxy(Drawable.class, (m, a) -> switch (m) {
+            case "id" -> new ArtMeshId("mask_hidden");
+            case "guid" -> "guid-mask-hidden";
+            case "name" -> "Hidden Mask";
+            case "parentDeformerId" -> Optional.empty();
+            case "parentPartId" -> Optional.empty();
+            case "drawOrder", "getDrawOrder" -> 250;
+            case "getOpacity" -> 1.0F;
+            case "visible", "visibleInHierarchy", "isVisible" -> false;
+            case "blendMode" -> BlendMode.NORMAL;
+            case "multiplyColor", "screenColor" -> null;
+            case "maskIds" -> List.of();
+            case "invertedMask" -> false;
+            case "texturePixels" -> {
+                maskTexReads.incrementAndGet();
+                yield Optional.of(opaqueTex);
+            }
+            case "vertexUvs" -> Fixture.floatSeq(new float[] {0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F});
+            case "indices", "getTriangleIndices" -> Fixture.intSeq(new int[] {0, 1, 2, 0, 2, 3});
+            case "vertexPositions", "getVertexPositions" ->
+                Fixture.floatSeq(new float[] {9.5F, -0.5F, 10.5F, -0.5F, 10.5F, 0.5F, 9.5F, 0.5F});
+            case "authoringSnapshot" -> null;
+            default -> throw new UnsupportedOperationException(m);
+        });
+
+        // Unrelated visible mesh on a third atlas overlapping x=10.
+        final Drawable unrelatedMesh = Fixture.proxy(Drawable.class, (m, a) -> switch (m) {
+            case "id" -> new ArtMeshId("mesh_unrelated");
+            case "guid" -> "guid-mesh-unrelated";
+            case "name" -> "Unrelated Mesh";
+            case "parentDeformerId" -> Optional.empty();
+            case "parentPartId" -> Optional.empty();
+            case "drawOrder", "getDrawOrder" -> 400;
+            case "getOpacity" -> 1.0F;
+            case "visible", "visibleInHierarchy", "isVisible" -> true;
+            case "blendMode" -> BlendMode.NORMAL;
+            case "multiplyColor", "screenColor" -> null;
+            case "maskIds" -> List.of();
+            case "invertedMask" -> false;
+            case "texturePixels" -> {
+                unrelatedTexReads.incrementAndGet();
+                yield Optional.of(opaqueTex);
+            }
+            case "vertexUvs" -> Fixture.floatSeq(new float[] {0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F});
+            case "indices", "getTriangleIndices" -> Fixture.intSeq(new int[] {0, 1, 2, 0, 2, 3});
+            case "vertexPositions", "getVertexPositions" ->
+                Fixture.floatSeq(new float[] {9.0F, -1.0F, 11.0F, -1.0F, 11.0F, 1.0F, 9.0F, 1.0F});
+            case "authoringSnapshot" -> null;
+            default -> throw new UnsupportedOperationException(m);
+        });
+
+        final ModelTextures textures = Fixture.proxy(ModelTextures.class, (m, a) -> switch (m) {
+            case "textureAtlases" -> List.of();
+            case "textureInput" -> {
+                final ArtMeshId id = (ArtMeshId) a[0];
+                final String atlasId = "atlas-" + id.value();
+                yield Optional.of(new ArtMeshTextureInput(
+                        id,
+                        new ModelId("model-pose-filter"),
+                        1L,
+                        ArtMeshTextureInput.Kind.TEXTURE_ATLAS_REGION,
+                        Optional.empty(),
+                        Optional.of(new TextureAtlasId(atlasId))));
+            }
+            default -> throw new UnsupportedOperationException(m);
+        });
+
+        final CubismModel model = Fixture.proxy(CubismModel.class, (m, a) -> switch (m) {
+            case "id" -> new ModelId("model-pose-filter");
+            case "parameters" -> Fixture.proxy(Parameters.class, (pm, pa) -> List.of(paramX));
+            case "drawables" ->
+                Fixture.proxy(Drawables.class, (dm, da) -> List.of(targetMesh, hiddenMask, unrelatedMesh));
+            case "deformers" -> Fixture.proxy(Deformers.class, (dm, da) -> List.of());
+            case "parts" -> Fixture.proxy(Parts.class, (pm, pa) -> List.of());
+            case "aliases" -> Fixture.proxy(Aliases.class, (am, aa) -> List.of());
+            case "artPaths" -> Fixture.proxy(ArtPaths.class, (am, aa) -> List.of());
+            case "glues" -> Fixture.proxy(Glues.class, (gm, ga) -> List.of());
+            case "textures" -> textures;
+            default -> throw new UnsupportedOperationException(m);
+        });
+        final ModelSnapshot modelSnap =
+                new ModelSnapshot("model-pose-filter", "Model", List.of(), List.of(), List.of(), List.of());
+        final DocumentSnapshot docSnap = new DocumentSnapshot(
+                "doc-pose-filter", "Model", "Model.cmo3", Optional.empty(), Optional.of(modelSnap));
+        final HistorySnapshot historySnap = new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE, 1, 1, 0, List.of(), false, false, "doc-pose-filter", "mgr");
+        final CubismFacade cubism = Fixture.proxy(CubismFacade.class, (m, a) -> switch (m) {
+            case "activeDocument", "activeModelDocument" -> Optional.of(docSnap);
+            case "activeModel" -> Optional.of(modelSnap);
+            case "model" -> Fixture.proxy(CubismModelAccess.class, (mm, ma) -> model);
+            case "history" ->
+                Fixture.proxy(dev.turboism.sdk.cubism.history.CubismHistory.class, (hm, ha) -> historySnap);
+            default -> throw new UnsupportedOperationException(m);
+        });
+        final McpExecutionBridge execution =
+                new McpExecutionBridge(FakeDirectUiScheduler.immediateWithAssertionLater());
+        final McpRenderDomain renderDomain = new McpRenderDomain(cubism, execution);
+        final McpToolCatalog tools = new McpVisualInspectDomain(cubism, execution, renderDomain).tools();
+
+        // Point (10.0, 0.0) is inside mask_hidden; (9.2, 0.0) is outside mask_hidden.
+        final List<Map<String, Object>> points = List.of(Map.of("x", 10.0, "y", 0.0), Map.of("x", 9.2, "y", 0.0));
+        final List<Map<String, Object>> rects = List.of(Map.of("minX", 9.6, "minY", -0.4, "maxX", 10.4, "maxY", 0.4));
+
+        // Baseline unfiltered detached pose pick.
+        final Map<String, Object> unfiltered = tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of("points", points, "rects", rects, "parameters", Map.of("ParamX", 1.0)));
+        assertEquals(false, unfiltered.get("isError"), unfiltered.toString());
+        final Map<?, ?> unfilteredBody = (Map<?, ?>) unfiltered.get("structuredContent");
+        assertEquals(1, unrelatedTexReads.get(), "unfiltered detached pick reads unrelated atlas");
+
+        // Filtered detached pose pick with targetIds=["mesh_target"].
+        targetTexReads.set(0);
+        maskTexReads.set(0);
+        unrelatedTexReads.set(0);
+        final Map<String, Object> filtered = tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of(
+                        "points",
+                        points,
+                        "rects",
+                        rects,
+                        "parameters",
+                        Map.of("ParamX", 1.0),
+                        "targetIds",
+                        List.of("mesh_target")));
+        assertEquals(false, filtered.get("isError"), filtered.toString());
+        final Map<?, ?> filteredBody = (Map<?, ?>) filtered.get("structuredContent");
+
+        assertEquals(0, unrelatedTexReads.get(), "filtered detached pick must not read unrelated atlas");
+        assertEquals(1, targetTexReads.get(), "target atlas must be read once");
+        assertEquals(1, maskTexReads.get(), "referenced hidden mask atlas must be read once");
+        assertEquals(unfilteredBody.get("state"), filteredBody.get("state"));
+        assertEquals(
+                unfilteredBody.get("evaluatedMeshCount"),
+                filteredBody.get("evaluatedMeshCount"),
+                "evaluatedMeshCount must match unfiltered detached pose pick");
+
+        // Hits must match unfiltered detached pose pick filtered to mesh_target.
+        final List<?> unfilteredResults = (List<?>) unfilteredBody.get("results");
+        final List<?> filteredResults = (List<?>) filteredBody.get("results");
+        for (int i = 0; i < points.size(); i++) {
+            final List<?> expectedHits = ((List<?>) ((Map<?, ?>) unfilteredResults.get(i)).get("hits"))
+                    .stream()
+                            .filter(h -> "mesh_target".equals(((Map<?, ?>) h).get("artMeshId")))
+                            .toList();
+            final List<?> actualHits = (List<?>) ((Map<?, ?>) filteredResults.get(i)).get("hits");
+            assertEquals(expectedHits, actualHits, "detached point " + i + " hits must match unfiltered");
+        }
+        final List<?> expectedRectHits = ((List<?>)
+                        ((Map<?, ?>) ((List<?>) unfilteredBody.get("rectResults")).get(0)).get("hits"))
+                .stream()
+                        .filter(h -> "mesh_target".equals(((Map<?, ?>) h).get("artMeshId")))
+                        .toList();
+        final List<?> actualRectHits =
+                (List<?>) ((Map<?, ?>) ((List<?>) filteredBody.get("rectResults")).get(0)).get("hits");
+        assertEquals(expectedRectHits, actualRectHits, "detached rect hits must match unfiltered");
+
+        // Unknown target ID must still fail cleanly in detached pose mode.
+        final Map<String, Object> unknownTargetRes = tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of(
+                        "points",
+                        List.of(Map.of("x", 10.0, "y", 0.0)),
+                        "parameters",
+                        Map.of("ParamX", 1.0),
+                        "targetIds",
+                        List.of("no_such_mesh")));
+        assertEquals(true, unknownTargetRes.get("isError"));
+    }
+
     private static final class Fixture {
         final TexturePixels atlasRaster;
         final Map<String, Drawable> drawables = new LinkedHashMap<>();
@@ -1600,6 +2116,9 @@ final class McpVisualInspectDomainTest {
         final Map<String, AtomicInteger> textureReadCounts = new LinkedHashMap<>();
         final Map<String, String> atlasByMesh = new LinkedHashMap<>();
         final Map<String, TexturePixels> rasterByMesh = new LinkedHashMap<>();
+        final Map<String, List<String>> masksByMesh = new LinkedHashMap<>();
+        final Map<String, List<String>> partMasksByPart = new LinkedHashMap<>();
+        final List<Alias> aliases = new ArrayList<>();
         final List<Glue> glues = new ArrayList<>();
         Optional<String> glueProviderVersion = null;
         boolean throwUnsupportedOnProviderVersion = false;
@@ -1735,7 +2254,7 @@ final class McpVisualInspectDomainTest {
                         }
                         default -> throw new AssertionError(dm);
                     });
-                case "aliases" -> proxy(dev.turboism.sdk.cubism.model.Aliases.class, (am, aa) -> List.of());
+                case "aliases" -> proxy(dev.turboism.sdk.cubism.model.Aliases.class, (am, aa) -> List.copyOf(aliases));
                 case "artPaths" -> proxy(dev.turboism.sdk.cubism.model.ArtPaths.class, (am, aa) -> List.of());
                 case "glues" -> {
                     if (glueProviderVersion == null) {
@@ -1803,7 +2322,10 @@ final class McpVisualInspectDomainTest {
                 case "visible", "visibleInHierarchy" -> true;
                 case "getOpacity" -> 1.0F;
                 case "multiplyColor", "screenColor" -> null;
-                case "maskIds" -> List.of();
+                case "maskIds" ->
+                    partMasksByPart.getOrDefault(id, List.of()).stream()
+                            .map(ArtMeshId::new)
+                            .toList();
                 case "invertClippingMask" -> false;
                 default -> throw new AssertionError("Unexpected Part call: " + m);
             });
@@ -1927,7 +2449,10 @@ final class McpVisualInspectDomainTest {
                 case "blendMode" -> BlendMode.NORMAL;
                 case "multiplyColor" -> new Color(1, 1, 1, 1);
                 case "screenColor" -> new Color(0, 0, 0, 1);
-                case "maskIds" -> List.of();
+                case "maskIds" ->
+                    masksByMesh.getOrDefault(id, List.of()).stream()
+                            .map(ArtMeshId::new)
+                            .toList();
                 case "invertedMask" -> false;
                 case "textureIndex" -> 0;
                 case "texturePixels" -> {

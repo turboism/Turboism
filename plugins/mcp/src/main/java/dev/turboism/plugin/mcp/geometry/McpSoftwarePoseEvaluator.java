@@ -347,6 +347,19 @@ public final class McpSoftwarePoseEvaluator {
         }
 
         /**
+         * Returns the IDs of all drawables captured in this snapshot.
+         *
+         * @return unmodifiable set of captured drawable IDs
+         */
+        public Set<String> drawableIds() {
+            final Set<String> ids = new HashSet<>(Math.max(16, (int) (drawables.size() / 0.75F) + 1));
+            for (DrawableNode node : drawables) {
+                ids.add(node.id());
+            }
+            return Collections.unmodifiableSet(ids);
+        }
+
+        /**
          * Resolves requested ArtMesh, Deformer, and Part target IDs against this snapshot,
          * validating that each referenced ID exists and expanding child deformers/parts when
          * requested.
@@ -620,7 +633,33 @@ public final class McpSoftwarePoseEvaluator {
             final Set<String> bindingParameterIds,
             final boolean includeHidden) {
         return McpPoseSnapshotCapture.captureSnapshot(
-                cubism, render, expectedState, bindingParameterIds, includeHidden);
+                cubism, render, expectedState, bindingParameterIds, includeHidden, null);
+    }
+
+    /**
+     * Captures an immutable model snapshot on the UI thread, optionally pruned to the minimal
+     * dependency subgraph required for {@code targetArtMeshIds} (target ArtMeshes, their
+     * referenced clipping masks, undirected Glue transitive closure, and ancestor Deformers and
+     * Parts, omitting ArtPaths and Aliases).
+     *
+     * @param cubism the cubism facade
+     * @param render the render context source
+     * @param expectedState optional expected state binding
+     * @param bindingParameterIds optional parameter IDs whose bindings should be read
+     * @param includeHidden whether hidden drawables should retain geometry and textures
+     * @param targetArtMeshIds optional non-empty set of target ArtMesh IDs to prune capture to, or
+     *     {@code null}/empty for a full snapshot
+     * @return immutable model pose snapshot
+     */
+    public static ModelPoseSnapshot captureSnapshot(
+            final CubismFacade cubism,
+            final McpRenderGeometry.RenderContextSource render,
+            final Object expectedState,
+            final Set<String> bindingParameterIds,
+            final boolean includeHidden,
+            final Set<String> targetArtMeshIds) {
+        return McpPoseSnapshotCapture.captureSnapshot(
+                cubism, render, expectedState, bindingParameterIds, includeHidden, targetArtMeshIds);
     }
 
     /**
@@ -631,6 +670,21 @@ public final class McpSoftwarePoseEvaluator {
      */
     public static CompiledPoseSnapshot compile(final ModelPoseSnapshot snapshot) {
         return McpPoseSnapshotCompiler.compile(snapshot);
+    }
+
+    /**
+     * Precompiles a pose evaluation index optionally pruned to the minimal dependency subgraph
+     * required for {@code targetArtMeshIds} (target ArtMeshes, their referenced clipping masks,
+     * undirected Glue transitive closure, and ancestor Deformers and Parts, omitting ArtPaths and
+     * Aliases).
+     *
+     * @param snapshot immutable model pose snapshot
+     * @param targetArtMeshIds optional non-empty set of target ArtMesh IDs to prune compilation to,
+     *     or {@code null}/empty for a full compilation
+     * @return precompiled pose evaluation index
+     */
+    public static CompiledPoseSnapshot compile(final ModelPoseSnapshot snapshot, final Set<String> targetArtMeshIds) {
+        return McpPoseSnapshotCompiler.compile(snapshot, targetArtMeshIds);
     }
 
     /**
