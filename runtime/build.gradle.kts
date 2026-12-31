@@ -214,6 +214,9 @@ val generatePythonSdkBindings by
             rootProject.file(
                 "sdk/src/main/resources/dev/turboism/sdk/permission/permission-ids.txt"
             ),
+            rootProject.file("compatibility/cubism/reviewed-releases.json"),
+            rootProject.file("scripts/python_sdk_template/publish-contract.json"),
+            rootProject.file("scripts/python_sdk_template/python-ast-rules.json"),
             sdkClasses,
         )
         inputs.property("sdkVersion", sdkVersion)
