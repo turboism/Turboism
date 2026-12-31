@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.camera.CameraMatrixCacheBridge;
 import dev.turboism.adapter.cubism.optimization.camera.CameraMatrixCacheTarget;
@@ -115,15 +114,15 @@ public final class VerifiedCameraMatrixCacheInstaller implements VerifiedHookIns
 
     private static List<WeaveTarget> targets(final CameraMatrixCacheTarget target, final WeaveSource source)
             throws Exception {
-        final Class<?> cameraOwner = source.load(CameraMatrixCacheTarget.CAMERA_OWNER);
-        source.load(CameraMatrixCacheTarget.MATRIX_OWNER);
+        final String cameraOwner = CameraMatrixCacheTarget.CAMERA_OWNER;
+        source.verifyClass(CameraMatrixCacheTarget.MATRIX_OWNER);
         for (final CameraMatrixCacheTarget.Dep dep : target.dependencies()) {
-            HostMemberVerifier.requireMethod(source.load(dep.owner()), dep.name(), dep.descriptor());
+            source.verifyMethod(dep.owner(), dep.name(), dep.descriptor());
         }
         final CameraMatrixCacheTransformer transformer = new CameraMatrixCacheTransformer(
                 source.loader(), source.artifact(), source.referenceBytes(cameraOwner));
-        return List.of(WeaveTarget.single(
-                cameraOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+        return List.of(
+                source.target(cameraOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
     }
 
     private static String sitesProven(final List<WeaveTarget> targets) {

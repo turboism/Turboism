@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.warpdraw.WarpNormalPointElisionTarget;
 import dev.turboism.adapter.cubism.optimization.warpdraw.WarpNormalPointElisionTransformer;
@@ -109,17 +108,16 @@ public final class VerifiedWarpNormalPointElisionInstaller implements VerifiedHo
 
     private static List<WeaveTarget> targets(final WarpNormalPointElisionTarget target, final WeaveSource source)
             throws Exception {
-        final Class<?> owner = source.load(WarpNormalPointElisionTarget.OWNER);
+        final String owner = WarpNormalPointElisionTarget.OWNER;
         for (final WarpNormalPointElisionTarget.MethodDep dep : target.methodDependencies()) {
-            HostMemberVerifier.requireMethod(source.load(dep.owner()), dep.name(), dep.descriptor());
+            source.verifyMethod(dep.owner(), dep.name(), dep.descriptor());
         }
         for (final WarpNormalPointElisionTarget.FieldDep dep : target.fieldDependencies()) {
-            HostMemberVerifier.requireField(source.load(dep.owner()), dep.name(), dep.descriptor());
+            source.verifyField(dep.owner(), dep.name(), dep.descriptor());
         }
         final WarpNormalPointElisionTransformer transformer = new WarpNormalPointElisionTransformer(
                 source.loader(), source.artifact(), source.referenceBytes(owner), target);
-        return List.of(
-                WeaveTarget.single(owner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+        return List.of(source.target(owner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
     }
 
     private static String sitesProven(final List<WeaveTarget> targets) {
