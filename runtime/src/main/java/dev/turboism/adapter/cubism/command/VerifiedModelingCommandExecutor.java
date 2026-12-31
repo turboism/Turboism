@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.RollbackFailed;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.command.EditorResizeModelRequest;
 import dev.turboism.sdk.cubism.command.EditorTextureAtlasRequest;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -335,9 +336,11 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
                     ext.extendedAtlasAutoLayoutPageStateGetContainer().invoke(pageState);
             final Object layoutTarget = ext.extendedAtlasAutoLayoutTargetCtor().construct(pageState);
             final Object rawItems = ext.extendedAtlasAutoLayoutTargetGetItems().invoke(layoutTarget);
-            if (container == null || !(rawItems instanceof List<?> itemsList)) {
+            if (container == null || !(rawItems instanceof List<?>)) {
                 throw new IllegalStateException("Native texture atlas auto-layout target initialization failed");
             }
+            final Collection<Object> itemsList = HostHandles.asMutableCollection(
+                    rawItems, "Native texture atlas auto-layout target initialization failed");
             final List<Object> layerRefs = new ArrayList<>(entries.size());
             for (Object entry : entries) {
                 final Object modelImage =
@@ -355,7 +358,7 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
                 }
                 layerRefs.add(layerRef);
                 final Object layoutItem = ext.extendedAtlasAutoLayoutItemCtor().construct(layer);
-                appendRawListEntry(itemsList, layoutItem);
+                itemsList.add(layoutItem);
             }
             final Object engine =
                     ext.extendedAtlasAutoLayoutEngineCtor().construct(autoLayout, layoutTarget, Boolean.FALSE);
@@ -373,19 +376,6 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
                 }
                 final Object cAffine = ext.extendedCAffineCtorAwt().construct(rawTransform);
                 ext.extendedModelImageEntrySetupTransform().invoke(entries.get(i), cAffine);
-            }
-        }
-
-        private static void appendRawListEntry(final List<?> list, final Object element) {
-            try {
-                HostHandleBinder.invokeMethod(
-                        HostHandleBinder.publicMethod(List.class, "add", Object.class), list, element);
-            } catch (ReflectiveOperationException failure) {
-                final Throwable cause = failure.getCause();
-                if (cause instanceof RuntimeException runtime) {
-                    throw runtime;
-                }
-                throw new IllegalStateException("Failed to append native texture atlas auto-layout item", failure);
             }
         }
     }
