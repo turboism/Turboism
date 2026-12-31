@@ -68,41 +68,14 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
     private static final String HOST_PAGE_STATE_PRIMARY_ACCESSOR = hostSymbol("pageStatePrimaryAccessor");
     private static final String HOST_PAGE_STATE_SECONDARY_ACCESSOR = hostSymbol("pageStateSecondaryAccessor");
     private static final String CMD_TEXTURE_ATLAS = "CMD_TEXTURE_ATLAS";
-    private static final String EDIT_LAYER_IMAGE = "cubism.texture-atlas.scale-lock.edit-layer-image";
-    private static final String IMAGE_GUID = "cubism.texture-atlas.image.guid";
-    private static final String GUID_VALUE = "cubism.editor-model.guid.value";
-    private static final String IMAGE_WIDTH = "cubism.texture-atlas.image.width";
-    private static final String IMAGE_HEIGHT = "cubism.texture-atlas.image.height";
-    private static final String ATLAS_NAME = "cubism.texture-atlas.atlas.name";
     private static final String ATLAS_WIDTH = "cubism.texture-atlas.atlas.width";
     private static final String ATLAS_HEIGHT = "cubism.texture-atlas.atlas.height";
-    private static final String ATLAS_ENTRIES = "cubism.texture-atlas.atlas.entries";
     private static final String ATLAS_CREATE = "cubism.texture-atlas.atlas.create";
     private static final String DATA_MODEL_MODEL_SOURCE = "cubism.texture-atlas.data-model.model-source";
-    private static final String ENTRY_IMAGE = "cubism.texture-atlas.entry.image";
-    private static final String ENTRY_TRANSFORM = "cubism.texture-atlas.entry.transform";
     private static final String PAGE_EDIT_DATA_MODEL_PAGES = "cubism.texture-atlas.page-edit.data-model.pages";
-    private static final String PAGE_EDIT_DATA_MODEL_UNDO_MANAGER =
-            "cubism.texture-atlas.page-edit.data-model.undo-manager";
-    private static final String PAGE_EDIT_UNDO_MANAGER_ADD_EDIT =
-            "cubism.texture-atlas.page-edit.undo-manager.add-edit";
-    private static final String PAGE_EDIT_PAGE_STATE_CREATE = "cubism.texture-atlas.page-edit.page-state.create";
     private static final String PAGE_EDIT_PAGE_STATE_WIDTH = "cubism.texture-atlas.page-edit.page-state.width";
     private static final String PAGE_EDIT_PAGE_STATE_HEIGHT = "cubism.texture-atlas.page-edit.page-state.height";
-    private static final String PAGE_EDIT_CONTAINER_CHILD_COUNT =
-            "cubism.texture-atlas.page-edit.container.child-count";
-    private static final String PAGE_EDIT_CONTAINER_SET_DIRTY = "cubism.texture-atlas.page-edit.container.set-dirty";
-    private static final String PAGE_EDIT_COMMAND_ADD_CREATE = "cubism.texture-atlas.page-edit.command.add.create";
-    private static final String PAGE_EDIT_COMMAND_ADD_REDO = "cubism.texture-atlas.page-edit.command.add.redo";
-    private static final String PAGE_EDIT_COMMAND_DELETE_CREATE =
-            "cubism.texture-atlas.page-edit.command.delete.create";
-    private static final String PAGE_EDIT_COMMAND_DELETE_REDO = "cubism.texture-atlas.page-edit.command.delete.redo";
-    private static final String PAGE_EDIT_COMMAND_RESIZE_CREATE =
-            "cubism.texture-atlas.page-edit.command.resize.create";
-    private static final String PAGE_EDIT_COMMAND_RESIZE_REDO = "cubism.texture-atlas.page-edit.command.resize.redo";
-    private static final String PAGE_EDIT_COMMAND_SET_CAN_REDO = "cubism.texture-atlas.page-edit.command.set-can-redo";
     private static final String PAGE_EDIT_COMMAND_ADD_LISTENER = "cubism.texture-atlas.page-edit.command.add-listener";
-    private static final String PAGE_EDIT_VIEW_REBUILD_TABS = "cubism.texture-atlas.page-edit.view.rebuild-tabs";
     private static final Set<String> REQUIRED_PAGE_EDIT_ALIASES = buildRequiredPageEditAliases();
     private static final long OPEN_WAIT_TIMEOUT_MS = 8_000L;
     private static final long CLOSE_WAIT_TIMEOUT_MS = 30_000L;

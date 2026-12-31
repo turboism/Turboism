@@ -9,12 +9,17 @@ import dev.turboism.adapter.RuntimeHostAdapters;
 import dev.turboism.adapter.cubism.HostSnapshotSource;
 import dev.turboism.adapter.cubism.archive.NativeDocumentArchiveBridge;
 import dev.turboism.adapter.cubism.archive.RuntimeDocumentArchiveService;
+import dev.turboism.adapter.cubism.guide.RuntimeModelingGuideState;
+import dev.turboism.adapter.cubism.service.log.CubismLogServiceHost;
+import dev.turboism.adapter.host.HostSession;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettings;
 import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
+import dev.turboism.sdk.cubism.guide.GuideOrientation;
+import dev.turboism.sdk.cubism.guide.ModelingGuideService;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
 import dev.turboism.sdk.cubism.mesh.MeshEditService;
 import dev.turboism.sdk.cubism.mesh.MeshMirrorControl;
@@ -24,12 +29,15 @@ import dev.turboism.sdk.mcp.McpConnectionService;
 import dev.turboism.sdk.mcp.McpHttpConnection;
 import dev.turboism.sdk.performance.PerformanceProbeService;
 import dev.turboism.sdk.performance.PerformanceSnapshot;
+import dev.turboism.sdk.permission.CubismPermissionException;
+import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.PluginPaths;
 import dev.turboism.sdk.plugin.PluginService;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.runtime.CubismLogService;
 import dev.turboism.sdk.script.ScriptDescriptor;
 import dev.turboism.sdk.script.ScriptId;
 import dev.turboism.sdk.script.ScriptRunHandle;
@@ -60,9 +68,11 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
@@ -642,6 +652,297 @@ class CorePluginContextAvailableServicesTest {
             archiveService.attachEventBroker(previousBroker);
             scheduler.shutdown();
         }
+    }
+
+    @Test
+    void cubismLogServiceGatesPermissionsRedactsAsyncLogsAndRestoresFilterOnScopeClose() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
+        final List<RuntimeEventBroker.SubscriberFailure> failures = new CopyOnWriteArrayList<>();
+        final CountDownLatch failureRecorded = new CountDownLatch(1);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(
+                scheduler,
+                64,
+                ignored -> {},
+                failure -> {
+                    failures.add(failure);
+                    failureRecorded.countDown();
+                },
+                Duration.ofSeconds(5));
+        final HostSession hostSession = new HostSession(Optional::empty);
+        final CubismLogServiceHost logHost = (CubismLogServiceHost) hostSession.cubismLog();
+        final DisposableScope deniedScope = new DisposableScope();
+        final DisposableScope allowedScope = new DisposableScope();
+        try {
+            logHost.attachEventBroker(broker, scheduler);
+            final CubismLogService.LogFilter hostFilter = new CubismLogService.LogFilter(true, true, true, "host");
+            logHost.setFilter(hostFilter);
+
+            final PluginContextEnvironment env =
+                    PluginContextEnvironment.builder(hostSession).build();
+
+            // Unprivileged plugin: subscribe, filter, and setFilter must all be rejected; isAvailable remains open.
+            final CorePluginContext deniedContext = new CorePluginContext(
+                    CorePluginContext.Dependencies.builder(
+                                    descriptor(List.of()),
+                                    logger(),
+                                    paths(TEMP),
+                                    uiScheduler(),
+                                    scheduler,
+                                    diagnostics(),
+                                    deniedScope)
+                            .eventBroker(broker)
+                            .hostSnapshotSource(noopHostSnapshotSource())
+                            .cubismAuditSink(ignored -> {})
+                            .clock(CLOCK)
+                            .build(),
+                    env);
+            final CubismLogService deniedLog =
+                    deniedContext.services().find(CubismLogService.class).orElseThrow();
+            assertTrue(deniedLog.isAvailable());
+            assertThrows(CubismPermissionException.class, () -> deniedLog.subscribe(ignored -> {}));
+            assertThrows(CubismPermissionException.class, deniedLog::filter);
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> deniedLog.setFilter(new CubismLogService.LogFilter(false, false, true, "denied")));
+            assertEquals(hostFilter, logHost.filter(), "denied setFilter must not mutate host filter");
+
+            // Privileged plugin: receives redacted async logs, can set filter, and scope close cleans up both.
+            final PluginDescriptor.PermissionRef logObserve =
+                    permissionRef(PermissionIds.TURBOISM_CUBISM_LOG_OBSERVE, "observe logs");
+            final CorePluginContext allowedContext = new CorePluginContext(
+                    CorePluginContext.Dependencies.builder(
+                                    descriptor(List.of(logObserve)),
+                                    logger(),
+                                    paths(TEMP),
+                                    uiScheduler(),
+                                    scheduler,
+                                    diagnostics(),
+                                    allowedScope)
+                            .eventBroker(broker)
+                            .hostSnapshotSource(noopHostSnapshotSource())
+                            .cubismAuditSink(ignored -> {})
+                            .clock(CLOCK)
+                            .build(),
+                    env);
+            final CubismLogService allowedLog =
+                    allowedContext.services().find(CubismLogService.class).orElseThrow();
+            assertEquals(hostFilter, allowedLog.filter());
+
+            final CubismLogService.LogFilter pluginFilter = new CubismLogService.LogFilter(false, true, true, "plugin");
+            allowedLog.setFilter(pluginFilter);
+            assertEquals(pluginFilter, logHost.filter());
+
+            final Thread publisherThread = Thread.currentThread();
+            final AtomicReference<Thread> callbackThread = new AtomicReference<>();
+            final List<CubismLogService.LogEntry> entries = new CopyOnWriteArrayList<>();
+            final CountDownLatch received = new CountDownLatch(1);
+            allowedLog.subscribe(entry -> {
+                throw new IllegalStateException("plugin log callback boom");
+            });
+            allowedLog.subscribe(entry -> {
+                callbackThread.set(Thread.currentThread());
+                entries.add(entry);
+                received.countDown();
+            });
+
+            logHost.publish(
+                    CubismLogService.LogLevel.ERROR, "path=/Users/alice/project.cmo3 password=supersecret", 1234L);
+
+            assertTrue(received.await(3, TimeUnit.SECONDS), "permitted plugin must receive async redacted log");
+            assertTrue(failureRecorded.await(3, TimeUnit.SECONDS), "failing log callback must be attributed");
+            assertFalse(publisherThread == callbackThread.get(), "log callback must run off publisher thread");
+            assertTrue(entries.get(0).message().contains("<redacted-path>"));
+            assertTrue(entries.get(0).message().contains("<redacted-secret>"));
+            assertTrue(
+                    failures.stream()
+                            .anyMatch(f -> "dev.turboism.test.AvailableServicesTest"
+                                            .equals(f.owner().pluginId())
+                                    && "cubism.log.observe".equals(f.operationId())),
+                    "failure must be attributed under cubism.log.observe: " + failures);
+
+            allowedScope.close();
+            assertEquals(hostFilter, logHost.filter(), "closing DisposableScope must restore host filter");
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> allowedLog.setFilter(pluginFilter),
+                    "closed scope must fence setFilter writes");
+            logHost.publish(CubismLogService.LogLevel.INFO, "after-scope-close", 2000L);
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+            assertEquals(1, entries.size(), "closing DisposableScope must unsubscribe plugin log listener");
+        } finally {
+            deniedScope.close();
+            allowedScope.close();
+            hostSession.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void modelingGuideServiceObserveRunsOffEdtWithOwnerIsolationQuarantineAndScopeCleanup() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 2, 8);
+        final List<RuntimeEventBroker.SubscriberFailure> failures = new CopyOnWriteArrayList<>();
+        final CountDownLatch failureRecorded = new CountDownLatch(1);
+        final CountDownLatch quarantined = new CountDownLatch(1);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(
+                scheduler,
+                64,
+                diagnostic -> {
+                    if (diagnostic.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_QUARANTINED
+                            && "dev.turboism.test.guide.slow"
+                                    .equals(diagnostic.owner().pluginId())) {
+                        quarantined.countDown();
+                    }
+                },
+                failure -> {
+                    failures.add(failure);
+                    failureRecorded.countDown();
+                },
+                Duration.ofMillis(10));
+        final RuntimeModelingGuideState state = RuntimeModelingGuideState.shared();
+        state.resetSession();
+        final Registration brokerReg = state.attachEventBroker(broker);
+        final DisposableScope scopeA = new DisposableScope();
+        final DisposableScope scopeB = new DisposableScope();
+        try {
+            final PluginDescriptor.PermissionRef readModel =
+                    permissionRef(PermissionIds.TURBOISM_CUBISM_MODEL_READ, "read guides");
+            final CorePluginContext contextA = new CorePluginContext(
+                    CorePluginContext.Dependencies.builder(
+                                    Stubs.descriptorBuilder("dev.turboism.test.guide.slow")
+                                            .name("Slow Guide Plugin")
+                                            .version("0.1.0")
+                                            .entrypoints("dev.turboism.test.SlowGuidePlugin")
+                                            .license("Project License")
+                                            .website("https://turboism.dev")
+                                            .permissions(List.of(readModel))
+                                            .i18n("META-INF/turboism/i18n/messages")
+                                            .build(),
+                                    logger(),
+                                    paths(TEMP),
+                                    uiScheduler(),
+                                    scheduler,
+                                    diagnostics(),
+                                    scopeA)
+                            .eventBroker(broker)
+                            .hostSnapshotSource(noopHostSnapshotSource())
+                            .cubismAuditSink(ignored -> {})
+                            .clock(CLOCK)
+                            .build(),
+                    PluginContextEnvironment.safeMode().build());
+            final CorePluginContext contextB = new CorePluginContext(
+                    CorePluginContext.Dependencies.builder(
+                                    Stubs.descriptorBuilder("dev.turboism.test.guide.healthy")
+                                            .name("Healthy Guide Plugin")
+                                            .version("0.1.0")
+                                            .entrypoints("dev.turboism.test.HealthyGuidePlugin")
+                                            .license("Project License")
+                                            .website("https://turboism.dev")
+                                            .permissions(List.of(readModel))
+                                            .i18n("META-INF/turboism/i18n/messages")
+                                            .build(),
+                                    logger(),
+                                    paths(TEMP),
+                                    uiScheduler(),
+                                    scheduler,
+                                    diagnostics(),
+                                    scopeB)
+                            .eventBroker(broker)
+                            .hostSnapshotSource(noopHostSnapshotSource())
+                            .cubismAuditSink(ignored -> {})
+                            .clock(CLOCK)
+                            .build(),
+                    PluginContextEnvironment.safeMode().build());
+
+            final ModelingGuideService serviceA =
+                    contextA.services().find(ModelingGuideService.class).orElseThrow();
+            final ModelingGuideService serviceB =
+                    contextB.services().find(ModelingGuideService.class).orElseThrow();
+
+            final AtomicBoolean ranOnEdt = new AtomicBoolean(false);
+            final AtomicInteger slowCalls = new AtomicInteger();
+            final AtomicInteger healthyCalls = new AtomicInteger();
+            final CountDownLatch allHealthyReceived = new CountDownLatch(5);
+
+            serviceA.observe(guides -> {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    ranOnEdt.set(true);
+                }
+                throw new IllegalStateException("guide listener boom");
+            });
+            serviceA.observe(guides -> {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    ranOnEdt.set(true);
+                }
+                slowCalls.incrementAndGet();
+                try {
+                    Thread.sleep(25L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            serviceB.observe(guides -> {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    ranOnEdt.set(true);
+                }
+                healthyCalls.incrementAndGet();
+                allHealthyReceived.countDown();
+            });
+            assertTrue(state.hasListeners(), "plugin broker subscriptions must be reflected by hasListeners()");
+
+            for (int i = 0; i < 5; i++) {
+                final float pos = 10.0f + i;
+                SwingUtilities.invokeAndWait(() -> state.updateGuides(
+                        "model-edt",
+                        List.of(new RuntimeModelingGuideState.GuideMetadata("g1", GuideOrientation.HORIZONTAL, pos))));
+            }
+
+            assertTrue(allHealthyReceived.await(5, TimeUnit.SECONDS), "healthy plugin must receive all guide updates");
+            assertTrue(failureRecorded.await(3, TimeUnit.SECONDS), "failing guide callback must be attributed");
+            assertTrue(quarantined.await(5, TimeUnit.SECONDS), "slow guide callback must be quarantined");
+            broker.awaitPendingDeliveries(Duration.ofSeconds(3));
+
+            assertFalse(ranOnEdt.get(), "ModelingGuideService.observe callbacks must never run on Swing EDT");
+            assertEquals(5, healthyCalls.get());
+            assertTrue(slowCalls.get() < 5, "quarantined slow guide route must stop receiving updates");
+            assertTrue(
+                    failures.stream()
+                            .anyMatch(f -> "dev.turboism.test.guide.slow"
+                                            .equals(f.owner().pluginId())
+                                    && "cubism.modeling.guide.observe".equals(f.operationId())),
+                    "failure must be attributed under cubism.modeling.guide.observe: " + failures);
+
+            scopeA.close();
+            scopeB.close();
+            assertFalse(state.hasListeners(), "closing all plugin scopes must leave no active guide listeners");
+            SwingUtilities.invokeAndWait(() -> state.updateGuides("model-edt", List.of()));
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+            assertEquals(5, healthyCalls.get(), "closed scope must stop receiving guide updates");
+        } finally {
+            scopeA.close();
+            scopeB.close();
+            brokerReg.close();
+            state.resetSession();
+            scheduler.shutdown();
+        }
+    }
+
+    private static PluginDescriptor.PermissionRef permissionRef(final String id, final String reason) {
+        return new PluginDescriptor.PermissionRef() {
+            @Override
+            public String id() {
+                return id;
+            }
+
+            @Override
+            public String scope() {
+                return "application";
+            }
+
+            @Override
+            public Optional<String> reason() {
+                return Optional.of(reason);
+            }
+        };
     }
 
     @TempDir

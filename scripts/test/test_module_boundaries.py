@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the two end-to-end Gradle fixtures for module-boundary enforcement.
+"""Run end-to-end Gradle fixtures for module boundaries and plugin permissions.
 
 The boundary rules themselves are unit-tested in ``buildSrc`` (``dev.turboism.gradle.internal
 .boundary``): each source-shaped and bytecode-shaped predicate used to cost a full Gradle build
@@ -208,8 +208,74 @@ def run_gradle(
             print(f"PASS {name}")
 
 
+AUDIT_TASK = "checkPluginPermissionAudit"
+VOCABULARY = Path("sdk/src/main/resources/dev/turboism/sdk/permission/permission-ids.txt")
+WRITE_PERMISSION = "turboism.file.write"
+AUDIT_PLUGIN = Path("plugins/fixture")
+AUDIT_DESCRIPTOR = Path("src/main/resources/META-INF/turboism/plugin.json")
+AUDIT_SHARED_SOURCE = Path("src/shared/java/Shared.java")
+AUDIT_PACKAGING = """
+val shared = sourceSets.create("shared")
+tasks.jar { from(shared.output) }
+"""
+SHARED_DIGEST = """
+class Shared {
+    byte[] digest(java.security.MessageDigest digest) { return digest.digest(); }
+}
+"""
+SHARED_WRITER = """
+class Shared {
+    void write(java.nio.file.Path path) throws java.io.IOException {
+        java.nio.file.Files.writeString(path, "fixture");
+    }
+}
+"""
+
+
+def check_audit_result(root: Path, expected_error: str = "") -> None:
+    """Require the audit to report the specific violation that the fixture introduces."""
+    result = subprocess.run(
+        [str(GRADLEW), "-p", str(root), "--offline", "--console=plain", AUDIT_TASK],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    output = result.stdout + result.stderr
+    if bool(result.returncode) != bool(expected_error) or expected_error not in output:
+        raise AssertionError(f"Unexpected permission audit result for {expected_error!r}\n{output}")
+
+
+def check_packaged_permissions() -> None:
+    """Shared classes and the SDK vocabulary must invalidate a successful plugin audit."""
+    with tempfile.TemporaryDirectory(prefix="turboism-permissions-") as directory:
+        root = Path(directory)
+        write_fixture_build(root, "class Fixture {}", "")
+        plugin = root / AUDIT_PLUGIN
+        with (plugin / "build.gradle.kts").open("a", encoding="utf-8") as script:
+            script.write(AUDIT_PACKAGING)
+        descriptor = plugin / AUDIT_DESCRIPTOR
+        descriptor.parent.mkdir(parents=True)
+        descriptor.write_text('{"permissions": []}', encoding="utf-8")
+        vocabulary = root / VOCABULARY
+        vocabulary.parent.mkdir(parents=True)
+        original = (ROOT / VOCABULARY).read_text(encoding="utf-8")
+        vocabulary.write_text(original, encoding="utf-8")
+        shared = plugin / AUDIT_SHARED_SOURCE
+        shared.parent.mkdir(parents=True)
+        shared.write_text(SHARED_DIGEST, encoding="utf-8")
+        check_audit_result(root)
+        vocabulary.write_text(original.replace(WRITE_PERMISSION, ""), encoding="utf-8")
+        check_audit_result(root, "ids the SDK vocabulary does not export")
+        vocabulary.write_text(original, encoding="utf-8")
+        check_audit_result(root)
+        shared.write_text(SHARED_WRITER, encoding="utf-8")
+        check_audit_result(root, f"requires declared permission {WRITE_PERMISSION}")
+
+
 def main() -> None:
     tasks = [
+        check_packaged_permissions,
         lambda: run_gradle(
             "runtime-host-package-literal",
             "class Fixture {}\n",

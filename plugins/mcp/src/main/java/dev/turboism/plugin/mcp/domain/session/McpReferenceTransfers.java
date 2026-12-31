@@ -9,6 +9,7 @@ import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.McpWriteAdmission;
+import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
@@ -148,7 +149,9 @@ public final class McpReferenceTransfers {
                 Map.of("readOnlyHint", false, "destructiveHint", true, "idempotentHint", false));
         final String capabilityId =
                 RIGGING.equals(name) ? "cubism.editor-model.template.write" : "cubism.editor-model.write";
-        final List<String> versions = McpVersionMatrix.capability(capabilityId);
+        final List<String> versions = RIGGING.equals(name)
+                ? ReviewedVersions.since("5.1.00").stream().sorted().toList()
+                : McpVersionMatrix.capability(capabilityId);
         final String operation = name.substring(name.lastIndexOf('.') + 1);
         return McpRegisteredTool.typed(
                 definition,

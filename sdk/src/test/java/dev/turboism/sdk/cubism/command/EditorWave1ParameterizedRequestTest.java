@@ -3,6 +3,7 @@ package dev.turboism.sdk.cubism.command;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileHandleState;
 import dev.turboism.sdk.ui.UserFileLifetime;
@@ -43,6 +44,40 @@ class EditorWave1ParameterizedRequestTest {
                 1024);
         assertEquals(EditorParameterizedCommand.EXPORT_MODEL_AS_PNG, request.command());
         assertEquals("export.model.as.png", request.commandId());
+        assertEquals(Optional.empty(), request.backgroundColor());
+        var colored = new EditorExportModelAsPngRequest(
+                handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, false),
+                EditorOverwritePolicy.REJECT_EXISTING,
+                1024,
+                1024,
+                Optional.of(new Color(0.25f, 0.5f, 0.75f, 1.0f)));
+        assertEquals(Optional.of(new Color(0.25f, 0.5f, 0.75f, 1.0f)), colored.backgroundColor());
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorExportModelAsPngRequest(
+                        handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, false),
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        1024,
+                        1024,
+                        null));
+        for (Color invalid : List.of(
+                new Color(-0.01f, 0.0f, 0.0f, 1.0f),
+                new Color(1.01f, 0.0f, 0.0f, 1.0f),
+                new Color(0.0f, -0.5f, 0.0f, 1.0f),
+                new Color(0.0f, 0.0f, 1.5f, 1.0f),
+                new Color(0.0f, 0.0f, 0.0f, -0.1f),
+                new Color(0.0f, 0.0f, 0.0f, 1.1f))) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new EditorExportModelAsPngRequest(
+                            handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, false),
+                            EditorOverwritePolicy.REJECT_EXISTING,
+                            1024,
+                            1024,
+                            Optional.of(invalid)));
+        }
+        assertThrows(IllegalArgumentException.class, () -> new Color(Float.NaN, 0.0f, 0.0f, 1.0f));
+        assertThrows(IllegalArgumentException.class, () -> new Color(0.0f, Float.POSITIVE_INFINITY, 0.0f, 1.0f));
         assertThrows(
                 NullPointerException.class,
                 () -> new EditorExportModelAsPngRequest(null, EditorOverwritePolicy.REJECT_EXISTING, 1024, 1024));
@@ -96,6 +131,38 @@ class EditorWave1ParameterizedRequestTest {
                 2048);
         assertEquals(EditorParameterizedCommand.EXPORT_MODEL_AS_PSD, request.command());
         assertEquals("export.model.as.psd", request.commandId());
+        assertEquals(Optional.empty(), request.backgroundColor());
+        var colored = new EditorExportModelAsPsdRequest(
+                handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, false),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                2048,
+                2048,
+                Optional.of(new Color(1.0f, 0.5f, 0.0f, 0.8f)));
+        assertEquals(Optional.of(new Color(1.0f, 0.5f, 0.0f, 0.8f)), colored.backgroundColor());
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorExportModelAsPsdRequest(
+                        handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, false),
+                        EditorOverwritePolicy.REPLACE_EXISTING,
+                        2048,
+                        2048,
+                        null));
+        for (Color invalid : List.of(
+                new Color(-0.01f, 0.0f, 0.0f, 1.0f),
+                new Color(1.01f, 0.0f, 0.0f, 1.0f),
+                new Color(0.0f, -0.5f, 0.0f, 1.0f),
+                new Color(0.0f, 0.0f, 1.5f, 1.0f),
+                new Color(0.0f, 0.0f, 0.0f, -0.1f),
+                new Color(0.0f, 0.0f, 0.0f, 1.1f))) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new EditorExportModelAsPsdRequest(
+                            handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, false),
+                            EditorOverwritePolicy.REPLACE_EXISTING,
+                            2048,
+                            2048,
+                            Optional.of(invalid)));
+        }
         assertThrows(
                 NullPointerException.class,
                 () -> new EditorExportModelAsPsdRequest(null, EditorOverwritePolicy.REPLACE_EXISTING, 2048, 2048));

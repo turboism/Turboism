@@ -29,6 +29,13 @@ final class McpDocumentFileOptionParser {
                 var raw = (Map<String, Object>) args.get("settings");
                 yield Optional.of(new EditorEmbeddedModelExportOptions(parseMocExportSettings(raw)));
             }
+            case EXPORT_PHYSICS_SETTINGS -> {
+                if (!args.containsKey("ignorePhysicsFps") || args.get("ignorePhysicsFps") == null) {
+                    yield Optional.empty();
+                }
+                yield Optional.of(new EditorFileCommandOptions.PhysicsSettingsExportOptions(
+                        booleanArg(args, "ignorePhysicsFps", false)));
+            }
             case EXPORT_MOTION -> {
                 boolean hasAny = args.containsKey("targetTrack")
                         || args.containsKey("outputWorkArea")

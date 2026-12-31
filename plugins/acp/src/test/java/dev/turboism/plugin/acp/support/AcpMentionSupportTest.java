@@ -113,4 +113,39 @@ final class AcpMentionSupportTest {
         assertTrue(truncated.length() <= 80);
         assertTrue(truncated.endsWith("..."));
     }
+
+    @Test
+    void preloweredMatchRankMatchesOriginalMatchRankAcrossAllTiersAndEdgeCases() {
+        final String[][] candidates = {
+            {"Hair Front", "ArtMesh_HairFront_01", "PartHead"},
+            {"Angle X", "ParamAngleX", "Head"},
+            {"Left Eye", "ArtMesh_Eye_L", "Face"},
+            {"", "D_NeckRot", ""},
+            {null, null, "BodyGroup"},
+            {"头部网格", "ArtMesh_Head_JP", "PartRoot"}
+        };
+        final String[] queries = {
+            "", null, "hair", "HAIR", "front", "artmesh", "head", "hrfr", "px", "aex", "头部", "zzznomatch"
+        };
+        for (final String query : queries) {
+            final String lowerQuery = AcpSlashCommandSupport.normalizeQuery(query);
+            for (final String[] fields : candidates) {
+                final int expected = AcpSlashCommandSupport.matchRank(query, fields[0], fields[1], fields[2]);
+                final String f0 = AcpSlashCommandSupport.normalizeQuery(fields[0]);
+                final String f1 = AcpSlashCommandSupport.normalizeQuery(fields[1]);
+                final String f2 = AcpSlashCommandSupport.normalizeQuery(fields[2]);
+                assertEquals(
+                        expected,
+                        AcpSlashCommandSupport.matchRankPrelowered(lowerQuery, f0, f1, f2),
+                        () -> "3-arg prelowered mismatch for query=" + query + " fields=" + List.of(f0, f1, f2));
+                assertEquals(
+                        expected,
+                        AcpSlashCommandSupport.matchRankPrelowered(lowerQuery, new String[] {f0, f1, f2}),
+                        () -> "varargs prelowered mismatch for query=" + query + " fields=" + List.of(f0, f1, f2));
+            }
+        }
+        assertEquals(-1, AcpSlashCommandSupport.matchRankPrelowered("hair"));
+        assertEquals(-1, AcpSlashCommandSupport.matchRankPrelowered("hair", (String[]) null));
+        assertEquals(0, AcpSlashCommandSupport.matchRankPrelowered("", (String[]) null));
+    }
 }

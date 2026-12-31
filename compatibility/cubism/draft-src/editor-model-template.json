@@ -1,6 +1,13 @@
 {
   "family": "editor-model-template",
   "releases": [
+    "5.0.00",
+    "5.0.01",
+    "5.0.02",
+    "5.0.03",
+    "5.0.04",
+    "5.0.05",
+    "5.0.06",
     "5.1.00",
     "5.1.01",
     "5.1.02",
@@ -43,6 +50,18 @@
     }
   ],
   "entries": {
+    "cubism.editor-model.template.apply-engine.apply": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.apply-engine.singleton": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-model.template.chooser-loader.class": [
       {
         "versions": "5.1.00-5.3.05",
@@ -103,6 +122,90 @@
         "template": 1
       }
     ],
+    "cubism.editor-model.template.legacy-model.class": [
+      {
+        "versions": "5.0.00-5.0.06",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.template.legacy-model.companion": [
+      {
+        "versions": "5.0.00-5.0.06",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.legacy-model.init": [
+      {
+        "versions": "5.0.00-5.0.06",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.legacy-model.load": [
+      {
+        "versions": "5.0.00-5.0.06",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.legacy-model.source": [
+      {
+        "versions": "5.0.00-5.0.06",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.legacy-session.init": [
+      {
+        "versions": "5.0.00-5.0.06",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.legacy-session.init-pairing": [
+      {
+        "versions": "5.0.00-5.0.06",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.legacy-session.pair-add": [
+      {
+        "versions": "5.0.00-5.0.06",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.legacy-session.pair-clear": [
+      {
+        "versions": "5.0.00-5.0.06",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.legacy-session.pair-map": [
+      {
+        "versions": "5.0.00-5.0.06",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.legacy-session.set-dst": [
+      {
+        "versions": "5.0.00-5.0.06",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.legacy-session.set-file": [
+      {
+        "versions": "5.0.00-5.0.06",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.legacy-session.set-src": [
+      {
+        "versions": "5.0.00-5.0.06",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.legacy-session.undo-group": [
+      {
+        "versions": "5.0.00-5.0.06",
+        "template": 1
+      }
+    ],
     "cubism.editor-model.template.merge-config.companion": [
       {
         "versions": "5.1.00-5.3.05",
@@ -120,11 +223,17 @@
         "versions": "5.1.00-5.3.05",
         "template": 1
       }
+    ],
+    "cubism.editor-model.template.session.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
     ]
   },
   "envelopes": [
     {
-      "versions": "5.1.00-5.3.05",
+      "versions": "5.0.00-5.3.05",
       "value": {
         "cubismVersion": "${version}",
         "format": "turboism.mapping.pack",

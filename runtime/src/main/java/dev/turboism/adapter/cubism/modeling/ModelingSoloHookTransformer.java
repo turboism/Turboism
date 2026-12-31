@@ -16,14 +16,21 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /**
- * Fail-closed ASM transformer weaving loader-neutral exit probes into
- * {@code CEViewContext_ModelingView#updateSoloState()} (all 21 reviewed Cubism 5.0.00–5.3.05
- * versions) and, when present on Cubism 5.3.00+, {@code setEnableApplyOpacityForSolo(Z)V} and
- * {@code setEnableApplyColorForSolo(Z)V}.
+ * Fail-closed ASM transformer weaving loader-neutral entry baseline probes and exit update probes
+ * into {@code CEViewContext_ModelingView}:
+ * <ul>
+ *   <li>{@code updateSoloState()V} (all 21 reviewed Cubism 5.0.00–5.3.05 versions): exit probe</li>
+ *   <li>{@code setSolo(Z)V} (all 21 reviewed versions): entry baseline probe</li>
+ *   <li>{@code setSoloMaskColor(CColor)V} (all 21 reviewed versions): entry baseline + exit probe</li>
+ *   <li>{@code setEnableApplyOpacityForSolo(Z)V} and {@code setEnableApplyColorForSolo(Z)V}
+ *       (Cubism 5.3.00+): entry baseline + exit probe</li>
+ * </ul>
  *
  * <p>Woven bytecode invokes only {@link java.util.function.Consumer#accept(Object)} resolved
- * through {@link SlotBridgeEmitter} using {@link NativeModelingSoloBridge#ON_SOLO_STATE_UPDATED_PROPERTY},
- * keeping host bytecode strictly loader-neutral and fail-open on callback errors.</p>
+ * through {@link SlotBridgeEmitter} using
+ * {@link NativeModelingSoloBridge#ON_SOLO_STATE_BEFORE_UPDATE_PROPERTY} and
+ * {@link NativeModelingSoloBridge#ON_SOLO_STATE_UPDATED_PROPERTY}, keeping host bytecode strictly
+ * loader-neutral and fail-open on callback errors.</p>
  */
 public final class ModelingSoloHookTransformer implements ClassFileTransformer {
 
@@ -36,6 +43,8 @@ public final class ModelingSoloHookTransformer implements ClassFileTransformer {
 
     private final ClassLoader expectedLoader;
     private final StaticSelector updateSoloStateSelector;
+    private final StaticSelector setSoloSelector;
+    private final StaticSelector setSoloMaskColorSelector;
     private final StaticSelector setApplyOpacitySelector;
     private final StaticSelector setApplyColorSelector;
 
@@ -45,6 +54,10 @@ public final class ModelingSoloHookTransformer implements ClassFileTransformer {
      * @param expectedLoader verified host classloader
      * @param updateSoloStateSelector verified {@code CEViewContext_ModelingView#updateSoloState}
      *     selector (required on all 21 reviewed releases)
+     * @param setSoloSelector verified {@code CEViewContext_ModelingView#setSolo} selector
+     *     (required on all 21 reviewed releases)
+     * @param setSoloMaskColorSelector verified {@code CEViewContext_ModelingView#setSoloMaskColor}
+     *     selector (required on all 21 reviewed releases)
      * @param setApplyOpacitySelector optional verified {@code setEnableApplyOpacityForSolo} selector
      *     (non-null on Cubism 5.3.00+, null on 5.0.00–5.2.03)
      * @param setApplyColorSelector optional verified {@code setEnableApplyColorForSolo} selector
@@ -53,16 +66,34 @@ public final class ModelingSoloHookTransformer implements ClassFileTransformer {
     public ModelingSoloHookTransformer(
             final ClassLoader expectedLoader,
             final StaticSelector updateSoloStateSelector,
+            final StaticSelector setSoloSelector,
+            final StaticSelector setSoloMaskColorSelector,
             final StaticSelector setApplyOpacitySelector,
             final StaticSelector setApplyColorSelector) {
         this.expectedLoader = Objects.requireNonNull(expectedLoader, "expectedLoader");
         this.updateSoloStateSelector = Objects.requireNonNull(updateSoloStateSelector, "updateSoloStateSelector");
+        this.setSoloSelector = Objects.requireNonNull(setSoloSelector, "setSoloSelector");
+        this.setSoloMaskColorSelector = Objects.requireNonNull(setSoloMaskColorSelector, "setSoloMaskColorSelector");
         if ((setApplyOpacitySelector == null) != (setApplyColorSelector == null)) {
             throw new IllegalArgumentException(
                     "setApplyOpacitySelector and setApplyColorSelector must either both be present or both be null");
         }
+        final String owner = updateSoloStateSelector.ownerInternalName();
+        requireSameOwner(owner, setSoloSelector, "setSoloSelector");
+        requireSameOwner(owner, setSoloMaskColorSelector, "setSoloMaskColorSelector");
+        if (setApplyOpacitySelector != null) {
+            requireSameOwner(owner, setApplyOpacitySelector, "setApplyOpacitySelector");
+            requireSameOwner(owner, setApplyColorSelector, "setApplyColorSelector");
+        }
         this.setApplyOpacitySelector = setApplyOpacitySelector;
         this.setApplyColorSelector = setApplyColorSelector;
+    }
+
+    private static void requireSameOwner(final String expectedOwner, final StaticSelector selector, final String name) {
+        if (!expectedOwner.equals(selector.ownerInternalName())) {
+            throw new IllegalArgumentException(
+                    name + " owner mismatch: expected " + expectedOwner + ", got " + selector.ownerInternalName());
+        }
     }
 
     /**
@@ -115,6 +146,12 @@ public final class ModelingSoloHookTransformer implements ClassFileTransformer {
         final boolean[] updateMatched = {false};
         final boolean[] updateAccessOk = {false};
         final int[] updateReturns = {0};
+        final boolean[] setSoloMatched = {false};
+        final boolean[] setSoloAccessOk = {false};
+        final int[] setSoloReturns = {0};
+        final boolean[] maskColorMatched = {false};
+        final boolean[] maskColorAccessOk = {false};
+        final int[] maskColorReturns = {0};
         final boolean[] opacityMatched = {false};
         final boolean[] opacityAccessOk = {false};
         final int[] opacityReturns = {0};
@@ -136,6 +173,16 @@ public final class ModelingSoloHookTransformer implements ClassFileTransformer {
                             updateAccessOk[0] = matchesAccess(access, updateSoloStateSelector);
                             return countReturns(updateReturns);
                         }
+                        if (matches(setSoloSelector, name, descriptor)) {
+                            setSoloMatched[0] = true;
+                            setSoloAccessOk[0] = matchesAccess(access, setSoloSelector);
+                            return countReturns(setSoloReturns);
+                        }
+                        if (matches(setSoloMaskColorSelector, name, descriptor)) {
+                            maskColorMatched[0] = true;
+                            maskColorAccessOk[0] = matchesAccess(access, setSoloMaskColorSelector);
+                            return countReturns(maskColorReturns);
+                        }
                         if (expectDisplayControls && matches(setApplyOpacitySelector, name, descriptor)) {
                             opacityMatched[0] = true;
                             opacityAccessOk[0] = matchesAccess(access, setApplyOpacitySelector);
@@ -151,7 +198,15 @@ public final class ModelingSoloHookTransformer implements ClassFileTransformer {
                 },
                 0);
 
-        if (!updateMatched[0] || !updateAccessOk[0] || updateReturns[0] == 0) {
+        if (!updateMatched[0]
+                || !updateAccessOk[0]
+                || updateReturns[0] == 0
+                || !setSoloMatched[0]
+                || !setSoloAccessOk[0]
+                || setSoloReturns[0] == 0
+                || !maskColorMatched[0]
+                || !maskColorAccessOk[0]
+                || maskColorReturns[0] == 0) {
             return null;
         }
         if (expectDisplayControls
@@ -191,18 +246,36 @@ public final class ModelingSoloHookTransformer implements ClassFileTransformer {
                             final String[] exceptions) {
                         final MethodVisitor delegate =
                                 super.visitMethod(access, name, descriptor, signature, exceptions);
-                        final boolean shouldHook = matches(updateSoloStateSelector, name, descriptor)
-                                || (expectDisplayControls
-                                        && (matches(setApplyOpacitySelector, name, descriptor)
-                                                || matches(setApplyColorSelector, name, descriptor)));
-                        if (!shouldHook) {
+                        final boolean isDisplayControl = expectDisplayControls
+                                && (matches(setApplyOpacitySelector, name, descriptor)
+                                        || matches(setApplyColorSelector, name, descriptor));
+                        final boolean isMaskColor = matches(setSoloMaskColorSelector, name, descriptor);
+                        final boolean weaveEntry =
+                                matches(setSoloSelector, name, descriptor) || isMaskColor || isDisplayControl;
+                        final boolean weaveExit =
+                                matches(updateSoloStateSelector, name, descriptor) || isMaskColor || isDisplayControl;
+                        if (!weaveEntry && !weaveExit) {
                             return delegate;
                         }
                         return new MethodVisitor(Opcodes.ASM9, delegate) {
                             @Override
+                            public void visitCode() {
+                                super.visitCode();
+                                if (weaveEntry) {
+                                    emitHook(
+                                            delegate,
+                                            classVersion,
+                                            NativeModelingSoloBridge.ON_SOLO_STATE_BEFORE_UPDATE_PROPERTY);
+                                }
+                            }
+
+                            @Override
                             public void visitInsn(final int opcode) {
-                                if (opcode == Opcodes.RETURN) {
-                                    emitExitHook(delegate, classVersion);
+                                if (weaveExit && opcode == Opcodes.RETURN) {
+                                    emitHook(
+                                            delegate,
+                                            classVersion,
+                                            NativeModelingSoloBridge.ON_SOLO_STATE_UPDATED_PROPERTY);
                                 }
                                 super.visitInsn(opcode);
                             }
@@ -215,7 +288,7 @@ public final class ModelingSoloHookTransformer implements ClassFileTransformer {
         return verifyReadable(candidate, updateSoloStateSelector.ownerInternalName()) ? candidate : null;
     }
 
-    private static void emitExitHook(final MethodVisitor mv, final int classVersion) {
+    private static void emitHook(final MethodVisitor mv, final int classVersion, final String propertyKey) {
         final Label tryStart = new Label();
         final Label tryEnd = new Label();
         final Label catchStart = new Label();
@@ -224,8 +297,7 @@ public final class ModelingSoloHookTransformer implements ClassFileTransformer {
 
         mv.visitTryCatchBlock(tryStart, tryEnd, catchStart, THROWABLE);
         mv.visitLabel(tryStart);
-        SlotBridgeEmitter.emitTypedConsult(
-                mv, classVersion, NativeModelingSoloBridge.ON_SOLO_STATE_UPDATED_PROPERTY, CONSUMER, skip);
+        SlotBridgeEmitter.emitTypedConsult(mv, classVersion, propertyKey, CONSUMER, skip);
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, CONSUMER, "accept", CONSUMER_ACCEPT_DESCRIPTOR, true);
         mv.visitJumpInsn(Opcodes.GOTO, tryEnd);
