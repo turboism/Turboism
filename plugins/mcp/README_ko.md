@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.52
+version: 0.68.53
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.52` |
+| 버전 | `0.68.53` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 248 도구 · 27 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -630,9 +630,13 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ## 변경 이력
 
-### 0.68.52
+### 0.68.53
 
 - `turboism.documents.export_physics_settings`에 선택적 `ignorePhysicsFps` 매개변수를 추가하고, 선택적 `backgroundColor`(`#RRGGBB`/`#RRGGBBAA` 16진 문자열 또는 정규화 RGBA 객체)를 지원하는 `turboism.documents.export_model_as_png` 및 `turboism.documents.export_model_as_psd` 도구를 추가했습니다.
+
+### 0.68.52
+
+- 파라미터화된 `lipsync` 명령 계약에 선택적 `fitCurve`(기본값 `true`) 및 베이크 옵션을 공개하여 네이티브 베지에 곡선 피팅과 프레임 단위 원본 베이크 모드를 지원합니다.
 
 ### 0.68.51
 

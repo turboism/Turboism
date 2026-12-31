@@ -10,6 +10,7 @@ from typing import Any
 
 from ._plugin_cli_ast_audit import _audit_python_sources
 from ._plugin_cli_contracts import (
+    DISALLOWED_ARCHIVE_EXTENSIONS,
     EXCLUDED_DIR_NAMES,
     EXCLUDED_TOP_LEVEL,
     MANIFEST_FILE,
@@ -19,8 +20,6 @@ from ._plugin_cli_contracts import (
     MAX_UNCOMPRESSED_BYTES,
     MAX_ZIP_BYTES,
     ValidationIssue,
-    _is_safe_archive_path,
-    _match_disallowed_archive_extension,
     _match_native_extension_suffix,
     _normalize_relative_path,
     _split_entry,
@@ -30,6 +29,25 @@ from ._plugin_cli_manifest import (
     _validate_manifest_dict,
     _validate_optional_cubism_sidecar,
 )
+
+
+def _match_disallowed_archive_extension(entry_name: str) -> str | None:
+    lower = entry_name.lower()
+    for ext in sorted(DISALLOWED_ARCHIVE_EXTENSIONS):
+        if lower.endswith(ext):
+            return ext
+    return None
+
+
+def _is_safe_archive_path(raw_name: str, is_dir: bool) -> bool:
+    name = raw_name[:-1] if is_dir and raw_name.endswith("/") else raw_name
+    if not name:
+        return False
+    if "\\" in name or ":" in name or name.startswith("/") or name.endswith("/"):
+        return False
+    if "\x00" in name or any(ord(ch) < 32 for ch in name):
+        return False
+    return all(segment not in ("", ".", "..") for segment in name.split("/"))
 
 
 def _entry_relative_path(manifest: Any) -> set[str]:
