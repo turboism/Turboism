@@ -599,6 +599,16 @@
     "property": "originalShape",
     "operation": "UPDATE_DEFORMER_PROPERTIES"
   }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "ADD",
+    "property": "originalShape",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "REMOVE",
+    "property": "originalShape",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
     "targetType": "ROTATION_DEFORMER",
     "changeOperation": "SET",
     "property": "opacity",
@@ -679,8 +689,28 @@
     "property": "originalShape",
     "operation": "UPDATE_DEFORMER_PROPERTIES"
   }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "ADD",
+    "property": "originalShape",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "REMOVE",
+    "property": "originalShape",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
     "targetType": "DEFORMER",
     "changeOperation": "SET",
+    "property": "originalShape",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "DEFORMER",
+    "changeOperation": "ADD",
+    "property": "originalShape",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "DEFORMER",
+    "changeOperation": "REMOVE",
     "property": "originalShape",
     "operation": "UPDATE_DEFORMER_PROPERTIES"
   }, {

@@ -560,6 +560,14 @@ public final class NativeHistoryOperations {
                     return Optional.of(CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM);
                 }
             }
+            if (change.property().isPresent()) {
+                final Optional<CubismOperation> propertyOp = NativeHistoryOperationCatalog.instance()
+                        .operationForProperty(
+                                targetType, changeOp, change.property().orElseThrow(), contextKind);
+                if (propertyOp.isPresent()) {
+                    return propertyOp;
+                }
+            }
             return NativeHistoryOperationCatalog.instance().operationForTarget(targetType, changeOp, contextKind);
         }
         if (changeOp != HistoryChange.Operation.SET || change.property().isEmpty()) {
