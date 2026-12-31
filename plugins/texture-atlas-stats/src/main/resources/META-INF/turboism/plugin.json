@@ -3,8 +3,8 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.texture-atlas-stats",
   "name": "Texture Atlas Statistics",
-  "version": "0.68.11",
-  "description": "Shows model-image counts, page occupancy, and per-ArtMesh texel density diagnostics in the native texture-atlas editor window.",
+  "version": "0.68.12",
+  "description": "Shows model-image counts, page occupancy, RGBA VRAM budget alerts, and per-ArtMesh texel density diagnostics with page switching and quick scale controls in the native texture-atlas editor window.",
   "entrypoints": [ "dev.turboism.plugin.textureatlasstats.TextureAtlasStatisticsPlugin" ],
   "turboismApi": "[0.70.20,)",
   "authors": [ {
@@ -23,6 +23,22 @@
     "scope": "application",
     "reason": "Read model-image counts from the active texture-atlas editor session."
   }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Switch active texture-atlas pages and apply quick scale updates to selected model images."
+  }, {
+    "id": "turboism.cubism.mesh.read",
+    "scope": "application",
+    "reason": "Select and focus ArtMesh targets in the modeling viewport through ModelSelectionService."
+  }, {
+    "id": "turboism.config.plugin.read",
+    "scope": "application",
+    "reason": "Load user-configured VRAM, page count, and occupancy budget thresholds."
+  }, {
+    "id": "turboism.config.plugin.write",
+    "scope": "application",
+    "reason": "Persist user-configured VRAM, page count, and occupancy budget thresholds."
+  }, {
     "id": "turboism.ui.panel.contribute",
     "scope": "application",
     "reason": "Attach the statistics bar to the native texture-atlas editor window."
@@ -33,7 +49,7 @@
   }, {
     "id": "turboism.event.subscribe",
     "scope": "application",
-    "reason": "Subscribes to texture-atlas lifecycle events so the counter refreshes on change instead of polling."
+    "reason": "Subscribes to texture-atlas lifecycle and plugin configuration events so metrics refresh on change instead of polling."
   }, {
     "id": "turboism.cubism.model.observe",
     "scope": "application",

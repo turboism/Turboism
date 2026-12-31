@@ -13,6 +13,7 @@ trap 'rm -rf "$out"' EXIT
 classes="$out/classes"
 mkdir -p "$classes"
 sources=(
+  "validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java"
   "$base/src/dev/turboism/validation/protectedexport/ProtectedExportHostProbeAgent.java"
   "$base/src/dev/turboism/validation/protectedexport/ProtectedExportProbeSelfCheck.java"
 )
@@ -20,6 +21,9 @@ for source in "${sources[@]}"; do
   [ -f "$source" ] || { echo "error: missing source $source" >&2; exit 1; }
 done
 javac -Xlint:all -Werror --release 17 -d "$classes" "${sources[@]}"
+mkdir -p "$classes/dev/turboism/validation/shared"
+cp "validation/shared/probe-host-mappings.json" \
+  "$classes/dev/turboism/validation/shared/probe-host-mappings.json"
 java -cp "$classes" dev.turboism.validation.protectedexport.ProtectedExportProbeSelfCheck
 mkdir -p build
 jar_path="build/protected-export-host-probe-agent.jar"

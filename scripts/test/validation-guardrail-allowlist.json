@@ -162,24 +162,6 @@
     "com.live2d.util.a.a": {
       "versions": [ "5.0.00..5.3.05" ]
     },
-    "com.live2d.util.aM": {
-      "versions": [ "5.3.00..5.3.05" ]
-    },
-    "com.live2d.util.d.g": {
-      "versions": [ "5.0.00..5.0.02" ]
-    },
-    "com.live2d.util.e.g": {
-      "versions": [ "5.0.03..5.2.03" ]
-    },
-    "com.live2d.util.f.g": {
-      "versions": [ "5.0.00..5.0.02", "5.3.00..5.3.05" ]
-    },
-    "com.live2d.util.f.h": {
-      "versions": [ "5.0.00..5.0.02", "5.3.00..5.3.05" ]
-    },
-    "com.live2d.util.j.a": {
-      "versions": [ "5.3.00..5.3.05" ]
-    },
     "com.live2d.util.log.a": {
       "versions": [ "5.0.00..5.3.05" ]
     },
@@ -203,14 +185,6 @@
     }
   },
   "hostMapping": {
-    "validation/atlas-image-probe/selfcheck/dev/turboism/validation/atlasimage/AtlasImageLoadProbeSelfCheck.java": {
-      "maxOccurrences": 7,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/atlas-image-probe/selfcheck/dev/turboism/validation/atlasimage/AtlasImageProbeConfigurationSelfCheck.java": {
-      "maxOccurrences": 3,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
     "validation/atlas-image-probe/src/dev/turboism/validation/atlasimage/AtlasImageLoadProbeAgent.java": {
       "maxOccurrences": 1,
       "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
@@ -219,68 +193,16 @@
       "maxOccurrences": 1,
       "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
     },
-    "validation/atlas-image-shadow-scene/src/dev/turboism/validation/atlasimage/shadow/ShadowSceneContract.java": {
-      "maxOccurrences": 4,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/atlas-image-tile-patch/src/dev/turboism/validation/tilepatch/TilePatchHarness.java": {
-      "maxOccurrences": 7,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/atlas-image-tile-patch/src/dev/turboism/validation/tilepatch/TilePatchSelfCheck.java": {
-      "maxOccurrences": 4,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/atlas-image-tile-patch/src/dev/turboism/validation/tilepatch/TilePatchTransformer.java": {
-      "maxOccurrences": 12,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/external-psd-edit-host-probe/src/dev/turboism/validation/externalpsd/ExactHostRowTarget.java": {
-      "maxOccurrences": 9,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
     "validation/external-psd-edit-host-probe/src/dev/turboism/validation/externalpsd/ExternalPsdEditHostProbe.java": {
       "maxOccurrences": 1,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/external-psd-edit-host-probe/src/dev/turboism/validation/externalpsd/OfficialPsdFixturePreparation.java": {
-      "maxOccurrences": 11,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/external-psd-edit-host-probe/src/dev/turboism/validation/externalpsd/OfficialPsdReplacementBaseline.java": {
-      "maxOccurrences": 11,
       "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
     },
     "validation/external-psd-edit-host-probe/src/dev/turboism/validation/externalpsd/OfficialSecondDocumentOpen.java": {
       "maxOccurrences": 1,
       "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
     },
-    "validation/external-psd-edit-host-probe/src/dev/turboism/validation/externalpsd/PersistSaveChecks.java": {
-      "maxOccurrences": 3,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/external-psd-edit-host-probe/test/dev/turboism/validation/externalpsd/ExactHostRowTargetTest.java": {
-      "maxOccurrences": 5,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/external-psd-edit-host-probe/test/dev/turboism/validation/externalpsd/OfficialPsdFixturePreparationTest.java": {
-      "maxOccurrences": 10,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/incremental-update-host-probe/native-src/dev/turboism/validation/incrementalupdate/IncrementalUndoHostAgent.java": {
-      "maxOccurrences": 5,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
     "validation/mesh-triangulation-hash/edge-index/src/dev/turboism/validation/edgeindex/EdgeOps.java": {
       "maxOccurrences": 1,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/mesh-triangulation-hash/src/dev/turboism/validation/meshhash/MeshHashAgent.java": {
-      "maxOccurrences": 2,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/mesh-triangulation-hash/src/dev/turboism/validation/meshhash/MeshHashAgentJvmHarness.java": {
-      "maxOccurrences": 2,
       "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
     },
     "validation/mesh-triangulation-hash/src/dev/turboism/validation/meshhash/OfficialClassProbe.java": {
@@ -315,24 +237,8 @@
       "maxOccurrences": 1,
       "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
     },
-    "validation/protected-export-host-probe/src/dev/turboism/validation/protectedexport/ProtectedExportHostProbeAgent.java": {
-      "maxOccurrences": 11,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
     "validation/protected-export-host-probe/src/dev/turboism/validation/protectedexport/ProtectedExportProbeSelfCheck.java": {
       "maxOccurrences": 1,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/shared/src/dev/turboism/validation/NativeFreeStartup.java": {
-      "maxOccurrences": 4,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/shared/test/dev/turboism/validation/NativeStartupAssistanceAgentTest.java": {
-      "maxOccurrences": 4,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/startup-suppression-host-probe/src/dev/turboism/validation/startup/StartupSuppressionHostValidationPlugin.java": {
-      "maxOccurrences": 3,
       "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
     },
     "validation/texture-atlas-current-page/AtlasQueueProbe.java": {
@@ -361,10 +267,6 @@
     },
     "validation/triangulation-tlindex/diagnostic/AngleGuardPremainSelfCheck.java": {
       "maxOccurrences": 1,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/triangulation-tlindex/diagnostic/AngleRejectionSelfCheck.java": {
-      "maxOccurrences": 6,
       "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
     },
     "validation/triangulation-tlindex/diagnostic/BorrowedEdgeMembershipSelfCheck.java": {
@@ -471,22 +373,6 @@
       "maxOccurrences": 1,
       "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
     },
-    "validation/triangulation-tlindex/single-agent/SingleAgentPremainSelfCheck.java": {
-      "maxOccurrences": 4,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/triangulation-tlindex/single-agent/SingleAgentShadowPremainSelfCheck.java": {
-      "maxOccurrences": 6,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/triangulation-tlindex/single-agent/TriangulationSingleAgentShadowPreHook.java": {
-      "maxOccurrences": 1,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
-    "validation/triangulation-tlindex/single-agent/TriangulationSingleAgentValidationHook.java": {
-      "maxOccurrences": 2,
-      "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
-    },
     "validation/triangulation-tlindex/src/dev/turboism/validation/tlindex/TliWeave.java": {
       "maxOccurrences": 2,
       "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
@@ -496,7 +382,7 @@
       "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
     },
     "validation/warp-deformer-alt-symmetry-host-probe/src/dev/turboism/validation/warpaltsymmetry/WarpDeformerAltSymmetryHostValidationPlugin.java": {
-      "maxOccurrences": 20,
+      "maxOccurrences": 15,
       "rationale": "Legacy validation probe pending migration to validation/shared/probe-host-mappings.json"
     }
   },
@@ -1031,10 +917,6 @@
       "maxOccurrences": 1,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
     },
-    "validation/acp-host-probe/src/dev/turboism/validation/acp/AcpHostValidationPlugin.java": {
-      "maxOccurrences": 12,
-      "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
-    },
     "validation/animation-timeline-host-probe/src/dev/turboism/validation/animationtimeline/AnimationTimelineHostValidationPlugin.java": {
       "maxOccurrences": 2,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
@@ -1067,20 +949,8 @@
       "maxOccurrences": 2,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
     },
-    "validation/atlas-polygon-host-probe/src/dev/turboism/validation/atlaspolygon/AtlasPolygonHostValidationPlugin.java": {
-      "maxOccurrences": 10,
-      "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
-    },
-    "validation/backup-host-probe/src/dev/turboism/validation/backup/BackupHostValidationPlugin.java": {
-      "maxOccurrences": 6,
-      "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
-    },
     "validation/bounding-box-overlay-host-probe/selfcheck/dev/turboism/validation/boundingbox/SelectionPreconditionSelfCheck.java": {
       "maxOccurrences": 1,
-      "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
-    },
-    "validation/bounding-box-overlay-host-probe/src/dev/turboism/validation/boundingbox/BoundingBoxOverlayHostValidationPlugin.java": {
-      "maxOccurrences": 11,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
     },
     "validation/boundingbox-warp-mirror-host-probe/src/dev/turboism/validation/boundingboxwarpmirror/BoundingBoxWarpMirrorHostValidationPlugin.java": {
@@ -1105,10 +975,6 @@
     },
     "validation/external-psd-edit-host-probe/src/dev/turboism/validation/externalpsd/ExportProfileRecorder.java": {
       "maxOccurrences": 2,
-      "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
-    },
-    "validation/external-psd-edit-host-probe/src/dev/turboism/validation/externalpsd/ExternalPsdEditHostProbe.java": {
-      "maxOccurrences": 18,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
     },
     "validation/external-psd-edit-host-probe/src/dev/turboism/validation/externalpsd/ExternalPsdPerformanceSampler.java": {
@@ -1141,10 +1007,6 @@
     },
     "validation/external-psd-edit-host-probe/src/dev/turboism/validation/externalpsd/SessionFileReadiness.java": {
       "maxOccurrences": 2,
-      "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
-    },
-    "validation/external-psd-edit-host-probe/test/dev/turboism/validation/externalpsd/ExternalPsdEditHostProbeTest.java": {
-      "maxOccurrences": 19,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
     },
     "validation/external-psd-edit-host-probe/test/dev/turboism/validation/externalpsd/ExternalPsdPerformanceSamplerTest.java": {
@@ -1219,24 +1081,12 @@
       "maxOccurrences": 1,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
     },
-    "validation/model-import-3d-user-entry/src/dev/turboism/validation/modelimport3d/host/UserEntryProbe.java": {
-      "maxOccurrences": 15,
-      "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
-    },
     "validation/model-update-skip-host-probe/src/dev/turboism/validation/modelupdate/BenchmarkResources.java": {
       "maxOccurrences": 1,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
     },
-    "validation/model-update-skip-host-probe/src/dev/turboism/validation/modelupdate/CanvasWheelWorkload.java": {
-      "maxOccurrences": 12,
-      "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
-    },
     "validation/model-update-skip-host-probe/src/dev/turboism/validation/modelupdate/HumanTrace.java": {
       "maxOccurrences": 2,
-      "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
-    },
-    "validation/model-update-skip-host-probe/src/dev/turboism/validation/modelupdate/ModelUpdateSkipHostProbePlugin.java": {
-      "maxOccurrences": 7,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
     },
     "validation/model-update-skip-host-probe/src/dev/turboism/validation/modelupdate/NativeDeformerWorkload.java": {
@@ -1245,10 +1095,6 @@
     },
     "validation/model-update-skip-host-probe/src/dev/turboism/validation/modelupdate/NativeInteractionWorkload.java": {
       "maxOccurrences": 3,
-      "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
-    },
-    "validation/model-update-skip-host-probe/src/dev/turboism/validation/modelupdate/PaletteReorderWorkload.java": {
-      "maxOccurrences": 10,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
     },
     "validation/model-update-skip-host-probe/src/dev/turboism/validation/modelupdate/PreparationWatchdog.java": {
@@ -1269,14 +1115,6 @@
     },
     "validation/native-character-host-probe/src/dev/turboism/validation/nativecharacter/ImportStackSampler.java": {
       "maxOccurrences": 1,
-      "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
-    },
-    "validation/native-character-host-probe/src/dev/turboism/validation/nativecharacter/NativeCharacterHostProbe.java": {
-      "maxOccurrences": 11,
-      "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
-    },
-    "validation/parameter-batch-transfer-host-probe/src/dev/turboism/validation/parameterbatchtransfer/ParameterBatchTransferHostValidationPlugin.java": {
-      "maxOccurrences": 9,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
     },
     "validation/parameter-batch-transfer-host-probe/src/diag/dev/turboism/validation/parameterbatchtransfer/BindingCrossCheckDiagnosticPlugin.java": {
@@ -1311,10 +1149,6 @@
       "maxOccurrences": 1,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
     },
-    "validation/selection-lag-probe/src/dev/turboism/validation/selectionlag/SelectionLagProbePlugin.java": {
-      "maxOccurrences": 12,
-      "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
-    },
     "validation/separate-save-path-host-probe/src/dev/turboism/validation/separatesavepath/SeparateSavePathHostValidationPlugin.java": {
       "maxOccurrences": 1,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
@@ -1327,19 +1161,11 @@
       "maxOccurrences": 2,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
     },
-    "validation/settings-page-probe/src/dev/turboism/validation/settingspage/SettingsPageProbePlugin.java": {
-      "maxOccurrences": 13,
-      "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
-    },
     "validation/shared/src/dev/turboism/validation/NativeFreeStartup.java": {
       "maxOccurrences": 2,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
     },
     "validation/shared/src/dev/turboism/validation/NativeStartupAssistanceAgent.java": {
-      "maxOccurrences": 2,
-      "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
-    },
-    "validation/shared/src/dev/turboism/validation/SessionGate.java": {
       "maxOccurrences": 2,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
     },
@@ -1349,10 +1175,6 @@
     },
     "validation/status-bar-host-probe/src/dev/turboism/validation/statusbar/StatusBarHostValidationPlugin.java": {
       "maxOccurrences": 3,
-      "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
-    },
-    "validation/texture-atlas-current-page/AtlasQueueProbe.java": {
-      "maxOccurrences": 11,
       "rationale": "Legacy validation probe timer/sleep polling pending event-driven migration"
     },
     "validation/texture-atlas-current-page/HeavyKernelBench.java": {

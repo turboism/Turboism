@@ -2587,6 +2587,54 @@ def self_test_affected_selector() -> None:
     assert "checkPreviewBundleLayout" in select(["gradle/distribution-preview.gradle.kts"])
     assert select(["gradle/distribution-preview.gradle.kts"]) == all_fallback_tasks
 
+    # Host-validation packaging and transport integration gate selection.
+    for psd_validation_path in (
+        "plugins/psd-clip-mask-import/src/main/java/dev/turboism/plugin/psdclipmaskimport/model/PsdClipMaskPlanner.java",
+        "scripts/preview/package-windows-psd-clip-mask-validation.sh",
+        "scripts/preview/check-psd-clip-mask-validation-bundle.sh",
+        "scripts/preview/windows-psd-clip-mask-validation-plugin.json",
+        "scripts/preview/windows-psd-clip-mask-validation-messages.properties",
+        "testing/integration-tests/src/test/java/dev/turboism/tests/plugin/WindowsPsdClipMaskValidationProbe.java",
+    ):
+        assert select_affected_tests.select_integration_gate_tasks([psd_validation_path]) == [
+            "checkPsdClipMaskHostValidationBundle"
+        ]
+        assert "checkPsdClipMaskHostValidationBundle" in select([psd_validation_path])
+        assert "checkPsdClipMaskHostValidationBundle" in select_affected_tests.select_pr_tasks(
+            [psd_validation_path], dir_to_project, root=ROOT
+        )
+    assert select_affected_tests.select_integration_gate_tasks(
+        ["scripts/preview/package-windows-history-panel-validation.sh"]
+    ) == ["checkHistoryValidationProbePackaging"]
+    assert "checkHistoryValidationProbePackaging" in select(
+        ["scripts/test/test_history_validation_probe_packaging.sh"]
+    )
+    assert select_affected_tests.select_integration_gate_tasks(
+        ["scripts/test/test_cubism_host_validation_local_transport.sh"]
+    ) == ["checkCubismHostValidationLocalTransport"]
+    assert select_affected_tests.select_integration_gate_tasks(
+        ["scripts/preview/host-validation-transport.sh"]
+    ) == [
+        "checkCubismHostValidationLocalTransport",
+        "checkHistoryValidationProbePackaging",
+    ]
+    assert "checkCubismHostValidationLocalTransport" in select(
+        ["scripts/preview/host-validation-transport.sh"]
+    )
+    assert "checkHistoryValidationProbePackaging" in select(
+        ["scripts/preview/host-validation-transport.sh"]
+    )
+    for host_gate in (
+        "checkCubismHostValidationLocalTransport",
+        "checkHistoryValidationProbePackaging",
+        "checkPsdClipMaskHostValidationBundle",
+    ):
+        assert host_gate in all_integration_gates
+        assert host_gate in all_fallback_tasks
+        assert host_gate in select_affected_tests.select_pr_tasks(
+            ["sdk/build.gradle.kts"], dir_to_project, root=ROOT
+        )
+
     # Non-code docs outside module directories remain fast (no module tests or root gates).
     assert select(["docs/README.md"]) == []
 
@@ -2717,9 +2765,9 @@ def self_test_affected_selector() -> None:
         "packaging/windows-installer/example.py",
         "plugins/demo/artwork/example.py",
         "testing/host-validation/example.py",
+        "validation/probe/run.py",
     ):
         assert check_formatting_coverage.classify_python_path(active_py) == "active", active_py
-    assert check_formatting_coverage.classify_python_path("validation/probe/run.py") == "exempt"
     for uncovered_py in ("tools/new_script.py", "stray.py"):
         assert check_formatting_coverage.classify_python_path(uncovered_py) == "uncovered", (
             uncovered_py
@@ -2791,7 +2839,7 @@ def self_test_affected_selector() -> None:
         check_formatting_coverage.classify_gradle_kts_path(
             "validation/probe/build.gradle.kts", sample_subprojects
         )
-        == "exempt"
+        == "uncovered"
     )
     assert (
         check_formatting_coverage.classify_gradle_kts_path(
@@ -2812,6 +2860,9 @@ def self_test_affected_selector() -> None:
         "scripts/shellcheck-warning-baseline.json",
         "validation/shared/probe-host-mappings.json",
         "validation/probe/src/META-INF/turboism/plugin.json",
+        "validation/texture-atlas-current-page/host-ab-summary.json",
+        "validation/cubism-version-matrix/inventory.json",
+        "validation/atlas-nesting-host-probe/compatibility-evidence.json",
     ):
         assert (
             check_formatting_coverage.classify_json_path(
@@ -2819,11 +2870,7 @@ def self_test_affected_selector() -> None:
             )
             == "active"
         ), active_json
-    for exempt_json in (
-        "testing/fixtures/sample.json",
-        "validation/texture-atlas-current-page/host-ab-summary.json",
-        "validation/cubism-version-matrix/inventory.json",
-    ):
+    for exempt_json in ("testing/fixtures/sample.json",):
         assert (
             check_formatting_coverage.classify_json_path(
                 exempt_json, sample_subprojects, root_json_excludes

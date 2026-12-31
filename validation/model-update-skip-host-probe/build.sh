@@ -6,6 +6,7 @@ set -euo pipefail
 # is never part of the production preview bundle or product build.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../shared/probe-build.sh"
 
+# shellcheck disable=SC2034 # Read by probe_build_plugin_jar in sourced probe-build.sh.
 PROBE_JAVAC_FLAGS=(-encoding UTF-8)
 base=validation/model-update-skip-host-probe/src/dev/turboism/validation/modelupdate
 probe_build_plugin_jar validation/model-update-skip-host-probe \

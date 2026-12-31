@@ -88624,7 +88624,7 @@
     "op": "export_physics_settings",
     "familyTool": "turboism.family.documents",
     "title": "Export physics3.json from active model",
-    "description": "Invokes typed EXPORT_PHYSICS_SETTINGS on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[json]. Validates expectedState before grant consumption and dispatch. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.",
+    "description": "Invokes typed EXPORT_PHYSICS_SETTINGS on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[json]. Optional ignorePhysicsFps (boolean, default false) omits model physics FPS settings from the exported .physics3.json when true. Validates expectedState before grant consumption and dispatch. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.",
     "effect": "EXTERNAL_SIDE_EFFECT",
     "readOnly": false,
     "scopes": [ "all", "modeling", "animation", "authoring" ],
@@ -88667,6 +88667,11 @@
       "name": "grantId",
       "type": "string",
       "required": true,
+      "description": ""
+    }, {
+      "name": "ignorePhysicsFps",
+      "type": "boolean",
+      "required": false,
       "description": ""
     }, {
       "name": "operationId",
@@ -88722,6 +88727,9 @@
           "maxLength": 128,
           "minLength": 1,
           "type": "string"
+        },
+        "ignorePhysicsFps": {
+          "type": "boolean"
         },
         "operationId": {
           "maxLength": 128,
