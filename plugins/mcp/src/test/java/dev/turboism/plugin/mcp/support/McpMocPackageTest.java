@@ -467,10 +467,11 @@ public class McpMocPackageTest {
         badType.put("exportType", "INVALID");
         assertThrows(IllegalArgumentException.class, () -> McpMocPackage.settings(badType));
 
+        var sdkTrackSettings = parsed.withExportType(CubismMocExportType.SDK);
         var trackExport = new CubismMocExport(
                 moc(),
                 List.of(new CubismExportTexture(2, 1, new int[] {0xff123456, 0x80765432})),
-                parsed,
+                sdkTrackSettings,
                 Optional.empty(),
                 Optional.of(NATIVE_MODEL_JSON),
                 Optional.empty(),
@@ -486,6 +487,141 @@ public class McpMocPackageTest {
         var refs = (Map<?, ?>) model.get("FileReferences");
         assertEquals("model.ctc3.json", refs.get("TrackCursorInfo"));
         assertNull(McpJsonSchema.explain(archive.manifest(), McpMocExportSchemas.manifest()));
+    }
+
+    @Test
+    void buildsDeterministicNizimaThreeBundleArchiveWithSchemaComplianceAndFailClosedGuards() throws Exception {
+        // SDK projection omits NIZIMA-only fields.
+        var sdkProjected = McpMocPackage.project(SETTINGS);
+        assertFalse(sdkProjected.containsKey("nizimaModelName"));
+        assertFalse(sdkProjected.containsKey("nizimaPreviewTextureScale"));
+
+        // NIZIMA settings round-trip.
+        var raw = new LinkedHashMap<>(McpMocPackage.project(SETTINGS));
+        raw.put("exportType", "NIZIMA");
+        raw.put("nizimaModelName", "hero_avatar");
+        raw.put("nizimaPreviewTextureScale", 2);
+        var nizimaSettings = McpMocPackage.settings(raw);
+        assertEquals(Optional.of(CubismMocExportType.NIZIMA), nizimaSettings.exportType());
+        assertEquals("hero_avatar", nizimaSettings.nizimaModelName());
+        assertEquals(2, nizimaSettings.nizimaPreviewTextureScale());
+        var projected = McpMocPackage.project(nizimaSettings);
+        assertEquals("NIZIMA", projected.get("exportType"));
+        assertEquals("hero_avatar", projected.get("nizimaModelName"));
+        assertEquals(2, projected.get("nizimaPreviewTextureScale"));
+
+        // Invalid preview texture scale fails closed.
+        for (Object badScale : List.of(0, 3, 1.5, "4", 128)) {
+            var invalid = new LinkedHashMap<>(raw);
+            invalid.put("nizimaPreviewTextureScale", badScale);
+            assertThrows(IllegalArgumentException.class, () -> McpMocPackage.settings(invalid));
+        }
+
+        // NIZIMA export without nizimaBundle fails closed.
+        var missingBundleExport = new CubismMocExport(
+                moc(),
+                List.of(patternedTexture(4, 4, 1)),
+                nizimaSettings,
+                Optional.empty(),
+                Optional.of(NATIVE_MODEL_JSON),
+                Optional.empty());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> McpMocPackage.build(
+                        missingBundleExport,
+                        new McpMocPackage.Budgets(1024, 65536, 64),
+                        Map.of(),
+                        "source",
+                        MocVersion.V5_3,
+                        null));
+
+        // Full deterministic NIZIMA three-bundle archive.
+        byte[] cmo3Bytes = "CMO3-SOURCE-PAYLOAD".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var mainTextures = List.of(patternedTexture(4, 4, 1), patternedTexture(4, 2, 2));
+        var previewTextures = List.of(patternedTexture(2, 2, 3), patternedTexture(2, 1, 4));
+        var previewModelJson = """
+                {
+                  "Version": 3,
+                  "FileReferences": {
+                    "Moc": "hero_avatar.moc3",
+                    "Textures": ["textures/texture_00.png", "textures/texture_01.png"]
+                  },
+                  "Groups": []
+                }
+                """;
+        var bundle = new dev.turboism.sdk.cubism.model.CubismNizimaExportBundle(
+                "hero_avatar", previewTextures, Optional.of(previewModelJson), "hero_source.cmo3", cmo3Bytes);
+        var nizimaExport = new CubismMocExport(
+                moc(),
+                mainTextures,
+                nizimaSettings,
+                Optional.empty(),
+                Optional.of(NATIVE_MODEL_JSON),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(bundle));
+        var budgets = new McpMocPackage.Budgets(1024, 65536, 64);
+        var state = new McpImageBindingDomainTest.Fixture().binding();
+        var first = McpMocPackage.build(nizimaExport, budgets, state, "source", MocVersion.V5_3, null);
+        var second = McpMocPackage.build(nizimaExport, budgets, state, "source", MocVersion.V5_3, null);
+        assertArrayEquals(first.bytes(), second.bytes());
+        assertEquals(first.sha256(), second.sha256());
+
+        // Validate manifest schema & format.
+        assertEquals("MOC_NIZIMA_PACKAGE", first.manifest().get("format"));
+        var manifestSettings = (Map<?, ?>) first.manifest().get("settings");
+        assertEquals("hero_avatar", manifestSettings.get("nizimaModelName"));
+        assertEquals(2, manifestSettings.get("nizimaPreviewTextureScale"));
+        assertNull(McpJsonSchema.explain(first.manifest(), McpMocExportSchemas.manifest()));
+
+        // Validate outer ZIP entries.
+        var outer = unzip(first.bytes());
+        assertEquals(
+                List.of(
+                        "export.zip",
+                        "preview.zip",
+                        "original.zip",
+                        "export-fidelity-report.json",
+                        "export-manifest.json"),
+                new ArrayList<>(outer.keySet()));
+
+        // Validate export.zip inner entries.
+        var exportZip = unzip(outer.get("export.zip"));
+        assertTrue(exportZip.containsKey("hero_avatar.moc3"));
+        assertTrue(exportZip.containsKey("textures/texture_00.png"));
+        assertTrue(exportZip.containsKey("textures/texture_01.png"));
+        assertTrue(exportZip.containsKey("hero_avatar.model3.json"));
+        var decodedMain0 = ImageIO.read(new ByteArrayInputStream(exportZip.get("textures/texture_00.png")));
+        assertEquals(4, decodedMain0.getWidth());
+        assertEquals(4, decodedMain0.getHeight());
+
+        // Validate preview.zip inner entries.
+        var previewZip = unzip(outer.get("preview.zip"));
+        assertTrue(previewZip.containsKey("hero_avatar.moc3"));
+        assertTrue(previewZip.containsKey("textures/texture_00.png"));
+        assertTrue(previewZip.containsKey("textures/texture_01.png"));
+        assertTrue(previewZip.containsKey("hero_avatar.model3.json"));
+        var decodedPreview0 = ImageIO.read(new ByteArrayInputStream(previewZip.get("textures/texture_00.png")));
+        assertEquals(2, decodedPreview0.getWidth());
+        assertEquals(2, decodedPreview0.getHeight());
+
+        // Validate original.zip inner entries.
+        var originalZip = unzip(outer.get("original.zip"));
+        assertEquals(List.of("hero_source.cmo3"), new ArrayList<>(originalZip.keySet()));
+        assertArrayEquals(cmo3Bytes, originalZip.get("hero_source.cmo3"));
+
+        // Budget overflow fails closed.
+        assertThrows(
+                McpMocPackage.Budget.class,
+                () -> McpMocPackage.build(
+                        nizimaExport,
+                        new McpMocPackage.Budgets(1024, 128, 64),
+                        state,
+                        "source",
+                        MocVersion.V5_3,
+                        null));
     }
 
     @Test

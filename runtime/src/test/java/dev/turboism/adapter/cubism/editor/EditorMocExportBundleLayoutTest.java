@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocExportType;
+import dev.turboism.sdk.cubism.model.CubismNizimaExportBundle;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,86 @@ class EditorMocExportBundleLayoutTest {
                 "hero", nizimaSettings, List.of(page0, page1), true, false, false, false, false, false);
         assertEquals("textures", layout.textureDirectoryName());
         assertEquals(List.of("textures/texture_00.png", "textures/texture_01.png"), layout.texturePaths());
+    }
+
+    @Test
+    void computesNizimaThreeBundleLayoutAndSanitizesModelName() {
+        assertEquals("export.zip", EditorMocExportBundleLayout.NIZIMA_EXPORT_ZIP);
+        assertEquals("preview.zip", EditorMocExportBundleLayout.NIZIMA_PREVIEW_ZIP);
+        assertEquals("original.zip", EditorMocExportBundleLayout.NIZIMA_ORIGINAL_ZIP);
+
+        assertEquals(
+                "model",
+                EditorMocExportBundleLayout.resolveNizimaModelName(
+                        settings(Optional.of(CubismMocExportType.NIZIMA)).withNizimaModelName(null)));
+        assertEquals(
+                "model",
+                EditorMocExportBundleLayout.resolveNizimaModelName(
+                        settings(Optional.of(CubismMocExportType.NIZIMA)).withNizimaModelName("   ")));
+        assertEquals(
+                "hero_avatar",
+                EditorMocExportBundleLayout.resolveNizimaModelName(
+                        settings(Optional.of(CubismMocExportType.NIZIMA)).withNizimaModelName("hero avatar")));
+
+        final byte[] moc = new byte[64];
+        moc[0] = 'M';
+        moc[1] = 'O';
+        moc[2] = 'C';
+        moc[3] = '3';
+        final CubismMocExportSettings nizimaSettings = settings(Optional.of(CubismMocExportType.NIZIMA)).toBuilder()
+                .nizimaModelName("hero avatar")
+                .nizimaPreviewTextureScale(2)
+                .includePhysicsJson(true)
+                .build();
+        final CubismNizimaExportBundle bundle = new CubismNizimaExportBundle(
+                "hero_avatar",
+                List.of(new CubismExportTexture(512, 1, new int[512])),
+                Optional.of("{\"model\":\"preview\"}"),
+                "hero_src.cmo3",
+                new byte[] {1, 2, 3});
+        final CubismMocExport export = new CubismMocExport(
+                moc,
+                List.of(new CubismExportTexture(1024, 1, new int[1024])),
+                nizimaSettings,
+                Optional.empty(),
+                Optional.of("{\"model\":\"main\"}"),
+                Optional.of("{\"physics\":1}"),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(bundle));
+
+        final EditorMocExportBundleLayout.NizimaThreeBundleLayout three = EditorMocExportBundleLayout.forNizima(export);
+        assertEquals("hero_avatar", three.modelName());
+        assertEquals("hero_avatar.moc3", three.mainLayout().mocFileName());
+        assertEquals("hero_avatar.moc3", three.previewLayout().mocFileName());
+        assertEquals(List.of("textures/texture_00.png"), three.mainLayout().texturePaths());
+        assertEquals(List.of("textures/texture_00.png"), three.previewLayout().texturePaths());
+        assertEquals("hero_src.cmo3", three.originalCmo3EntryName());
+        assertEquals(
+                Map.of(
+                        "hero_avatar.model3.json",
+                        "{\"model\":\"main\"}",
+                        "hero_avatar.physics3.json",
+                        "{\"physics\":1}"),
+                three.mainLayout().companionJsonFiles(export));
+        assertEquals(
+                Map.of(
+                        "hero_avatar.model3.json",
+                        "{\"model\":\"preview\"}",
+                        "hero_avatar.physics3.json",
+                        "{\"physics\":1}"),
+                three.companionJsonFilesForPreview(export));
+
+        // Reject non-NIZIMA export.
+        final CubismMocExport sdkExport = new CubismMocExport(
+                moc,
+                List.of(new CubismExportTexture(1024, 1, new int[1024])),
+                settings(Optional.of(CubismMocExportType.SDK)),
+                Optional.empty(),
+                Optional.of("{\"model\":\"main\"}"),
+                Optional.empty());
+        assertThrows(IllegalArgumentException.class, () -> EditorMocExportBundleLayout.forNizima(sdkExport));
     }
 
     @Test

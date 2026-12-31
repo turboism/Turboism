@@ -527,10 +527,14 @@ class McpMocExportDomainTest {
         };
         dev.turboism.sdk.cubism.physics.PhysicsSimulatorService physicsSimulator =
                 dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.unavailable();
+        Optional<java.nio.file.Path> documentFilePath = Optional.empty();
         final CubismFacade facade = proxy(CubismFacade.class, (name, args) -> {
             check();
             if (name.equals("coreRuntime")) return core;
             if (name.equals("physicsSimulator")) return physicsSimulator;
+            if (name.equals("activeModelDocument"))
+                return Optional.of(new dev.turboism.sdk.cubism.DocumentSnapshot(
+                        "doc", "doc", "doc", documentFilePath, Optional.empty()));
             throw new AssertionError(name);
         });
         final UserFileAccessService files = proxy(UserFileAccessService.class, (name, args) -> {
@@ -938,6 +942,75 @@ class McpMocExportDomainTest {
         var v53Summary = map(map(v53Result.get("manifest")).get("fidelitySummary"));
         assertEquals(true, v53Summary.get("lossless"));
         assertEquals(0, ((Number) v53Summary.get("totalLossCount")).intValue());
+    }
+
+    @Test
+    void nizimaExportPlansExecutesThreeBundleArchiveAndFailsClosedWithoutSavedCmo3OrBudget() throws Exception {
+        // 1. Unsaved document (no filePath) fails closed at plan time.
+        var unsaved = new Fixture();
+        var unsavedArgs = unsaved.args("nizima-unsaved", unsaved.grant("WRITE", List.of("zip")));
+        var unsavedSettings = new LinkedHashMap<>(map(unsavedArgs.get("settings")));
+        unsavedSettings.put("exportType", "NIZIMA");
+        unsavedSettings.put("nizimaModelName", "hero");
+        unsavedSettings.put("nizimaPreviewTextureScale", 1);
+        unsavedArgs.put("settings", unsavedSettings);
+        unsavedArgs.put("budgets", Map.of("maxMocBytes", 1024, "maxArchiveBytes", 65536, "maxTotalPixels", 16));
+        var unsavedPlan = unsaved.call(McpMocExportDomain.PLAN, unsavedArgs);
+        assertEquals(false, unsavedPlan.get("ok"), unsavedPlan.toString());
+        assertEquals("SOURCE_CMO3_UNAVAILABLE", unsavedPlan.get("error"), unsavedPlan.toString());
+        assertEquals(0, unsaved.exports);
+
+        // 2. Saved .cmo3 but tight pixel budget (main 4 + preview 4 = 8 > 4) fails closed at plan time.
+        java.nio.file.Path cmo3RelativePath = java.nio.file.Path.of("hero.cmo3");
+        byte[] cmo3Bytes = "CMO3-DOMAIN-TEST".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+        var tightBudget = new Fixture();
+        tightBudget.documentFilePath = Optional.of(cmo3RelativePath);
+        var tightArgs = tightBudget.args("nizima-tight", tightBudget.grant("WRITE", List.of("zip")));
+        tightArgs.put("settings", unsavedSettings);
+        tightArgs.put("budgets", Map.of("maxMocBytes", 1024, "maxArchiveBytes", 65536, "maxTotalPixels", 4));
+        var tightPlan = tightBudget.call(McpMocExportDomain.PLAN, tightArgs);
+        assertEquals(false, tightPlan.get("ok"), tightPlan.toString());
+        assertEquals("BUDGET_EXCEEDED", tightPlan.get("error"), tightPlan.toString());
+
+        // 3. Full NIZIMA plan -> execute -> result succeeds and writes three-bundle ZIP.
+        var f = new Fixture();
+        f.documentFilePath = Optional.of(cmo3RelativePath);
+        var nizimaSettings = McpMocPackage.settings(unsavedSettings);
+        var previewTextures = List.of(
+                new CubismExportTexture(2, 1, new int[] {0xff112233, 0xff223344}),
+                new CubismExportTexture(1, 2, new int[] {0xff445566, 0xff556677}));
+        var nizimaBundle = new CubismNizimaExportBundle(
+                "hero", previewTextures, Optional.of(McpMocPackageTest.NATIVE_MODEL_JSON), "hero.cmo3", cmo3Bytes);
+        f.export = new CubismMocExport(
+                McpMocPackageTest.moc(),
+                McpMocPackageTest.export().textures(),
+                nizimaSettings,
+                Optional.empty(),
+                Optional.of(McpMocPackageTest.NATIVE_MODEL_JSON),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(nizimaBundle));
+        var planArgs = f.args("nizima-ok", f.grant("WRITE", List.of("zip")));
+        planArgs.put("settings", unsavedSettings);
+        planArgs.put("budgets", Map.of("maxMocBytes", 1024, "maxArchiveBytes", 65536, "maxTotalPixels", 16));
+        var planned = f.call(McpMocExportDomain.PLAN, planArgs);
+        assertEquals(true, planned.get("ok"), planned.toString());
+        f.start(new LinkedHashMap<>(map(planned.get("executeRequest"))));
+        f.worker.runNext();
+        f.complete(true);
+        var result = f.result("nizima-ok");
+        assertEquals("WRITTEN", result.get("outcome"), result.toString());
+        var manifest = map(result.get("manifest"));
+        assertEquals("MOC_NIZIMA_PACKAGE", manifest.get("format"));
+        var outerZip = McpMocPackageTest.unzip(f.written);
+        assertTrue(outerZip.containsKey("export.zip"));
+        assertTrue(outerZip.containsKey("preview.zip"));
+        assertTrue(outerZip.containsKey("original.zip"));
+        var originalZip = McpMocPackageTest.unzip(outerZip.get("original.zip"));
+        assertArrayEquals(cmo3Bytes, originalZip.get("hero.cmo3"));
     }
 
     private static void addAdvancedFeatures(Fixture fixture) {

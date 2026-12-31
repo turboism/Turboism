@@ -102079,6 +102079,246 @@
           "id": "cubism.mapping.v5_3_05.editor_model.method.mutable_sequence_remove_double_value_auto"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.official-export.dialog-data-get-export-type",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData",
+        "memberName": "getExportType",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/exporter/CMocExportType;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.official_export.dialog_data_get_export_type"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.official-export.dialog-data-set-export-type",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData",
+        "memberName": "setExportType",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/exporter/CMocExportType;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.official_export.dialog_data_set_export_type"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.official-export.dialog-data-get-nizima-model-name",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData",
+        "memberName": "getExportNizimaModelName",
+        "descriptor": "()Ljava/lang/String;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.official_export.dialog_data_get_nizima_model_name"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.official-export.dialog-data-set-nizima-model-name",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData",
+        "memberName": "setExportNizimaModelName",
+        "descriptor": "(Ljava/lang/String;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.official_export.dialog_data_set_nizima_model_name"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.official-export.dialog-data-get-nizima-preview-texture-scale",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData",
+        "memberName": "getExportNizimaPreviewTextureScale",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.official_export.dialog_data_get_nizima_preview_texture_scale"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.official-export.dialog-data-set-nizima-preview-texture-scale",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData",
+        "memberName": "setExportNizimaPreviewTextureScale",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.official_export.dialog_data_set_nizima_preview_texture_scale"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.official-export.model-source-document",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource",
+        "memberName": "getDocument",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/CModelingDocument;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.official_export.model_source_document"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.official-export.modeling-document-file",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingDocument",
+        "memberName": "getFile",
+        "descriptor": "()Ljava/io/File;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.official_export.modeling_document_file"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -104291,7 +104531,15 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770,
+        2771,
+        2772,
+        2773,
+        2774,
+        2775,
+        2776
       ]
     },
     {
@@ -106505,7 +106753,15 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770,
+        2771,
+        2772,
+        2773,
+        2774,
+        2775,
+        2776
       ]
     },
     {
@@ -108720,7 +108976,15 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770,
+        2771,
+        2772,
+        2773,
+        2774,
+        2775,
+        2776
       ]
     },
     {
@@ -110936,7 +111200,15 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770,
+        2771,
+        2772,
+        2773,
+        2774,
+        2775,
+        2776
       ]
     },
     {
@@ -113248,7 +113520,15 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770,
+        2771,
+        2772,
+        2773,
+        2774,
+        2775,
+        2776
       ]
     },
     {
@@ -115565,7 +115845,15 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770,
+        2771,
+        2772,
+        2773,
+        2774,
+        2775,
+        2776
       ]
     },
     {
@@ -117882,7 +118170,15 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770,
+        2771,
+        2772,
+        2773,
+        2774,
+        2775,
+        2776
       ]
     },
     {
@@ -120341,7 +120637,15 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770,
+        2771,
+        2772,
+        2773,
+        2774,
+        2775,
+        2776
       ]
     },
     {
@@ -122800,7 +123104,15 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770,
+        2771,
+        2772,
+        2773,
+        2774,
+        2775,
+        2776
       ]
     },
     {
@@ -125344,7 +125656,15 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770,
+        2771,
+        2772,
+        2773,
+        2774,
+        2775,
+        2776
       ]
     },
     {
@@ -127896,7 +128216,15 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770,
+        2771,
+        2772,
+        2773,
+        2774,
+        2775,
+        2776
       ]
     },
     {
@@ -130448,7 +130776,15 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770,
+        2771,
+        2772,
+        2773,
+        2774,
+        2775,
+        2776
       ]
     },
     {
@@ -133000,7 +133336,15 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770,
+        2771,
+        2772,
+        2773,
+        2774,
+        2775,
+        2776
       ]
     },
     {
@@ -135552,7 +135896,15 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770,
+        2771,
+        2772,
+        2773,
+        2774,
+        2775,
+        2776
       ]
     }
   ],

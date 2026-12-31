@@ -13,13 +13,19 @@ import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocExportType;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;
+import dev.turboism.sdk.cubism.model.CubismNizimaExportBundle;
 import dev.turboism.sdk.json.Json;
 import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -164,7 +170,9 @@ public final class EditorMocExportAccess implements AutoCloseable {
                                 + resolver.cubismVersion() + ".");
             }
         }
-        if (settings.textureScale() > 1 && !hasAllAliases(EditorMocExportSelectorContract.TEXTURE_SCALE_ALIASES)) {
+        final boolean isNizima = settings.exportType().orElse(CubismMocExportType.SDK) == CubismMocExportType.NIZIMA;
+        if ((settings.textureScale() > 1 || (isNizima && settings.nizimaPreviewTextureScale() > 1))
+                && !hasAllAliases(EditorMocExportSelectorContract.TEXTURE_SCALE_ALIASES)) {
             throw new UnsupportedOperationException(
                     "Official textureScale export option is unavailable on Cubism " + resolver.cubismVersion() + ".");
         }
@@ -172,6 +180,10 @@ public final class EditorMocExportAccess implements AutoCloseable {
                 && !resolver.hasAlias(exportTypeAlias(settings.exportType().get()))) {
             throw new UnsupportedOperationException("Official exportType "
                     + settings.exportType().get() + " is unavailable on Cubism " + resolver.cubismVersion() + ".");
+        }
+        if (isNizima && !hasAllAliases(EditorMocExportSelectorContract.NIZIMA_EXPORT_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Official NIZIMA export is unavailable on Cubism " + resolver.cubismVersion() + ".");
         }
         if (settings.includeModelJson() && !hasAllAliases(EditorMocExportSelectorContract.MODEL_JSON_ALIASES)) {
             throw new UnsupportedOperationException(
@@ -558,6 +570,8 @@ public final class EditorMocExportAccess implements AutoCloseable {
         if (atlases.isEmpty() || atlases.size() > CubismMocExport.MAX_TEXTURES) {
             throw new IllegalStateException("Official MOC export requires a bounded, populated texture atlas library.");
         }
+        final boolean isNizima = settings.exportType().orElse(CubismMocExportType.SDK) == CubismMocExportType.NIZIMA;
+        final NizimaSourceDocument nizimaSourceDocument = isNizima ? readNizimaSourceCmo3(source) : null;
         Throwable primary = null;
         try {
             final Object nativeSettings =
@@ -592,7 +606,7 @@ public final class EditorMocExportAccess implements AutoCloseable {
             // exporter clones the source before preparing MOC data and texture resources.
             final Object result = callSites.officialExportExport().invoke(exporter, source, null);
             if (result == null) throw new IllegalStateException("Official exporter returned no result.");
-            return copy(identity, mocFileName, source, result, settings);
+            return copy(identity, mocFileName, source, result, settings, nizimaSourceDocument);
         } catch (RuntimeException | Error failure) {
             primary = failure;
             throw failure;
@@ -626,7 +640,8 @@ public final class EditorMocExportAccess implements AutoCloseable {
             final String mocFileName,
             final Object source,
             final Object result,
-            final CubismMocExportSettings settings) {
+            final CubismMocExportSettings settings,
+            final NizimaSourceDocument nizimaSourceDocument) {
         final Object rawBytes = callSites.officialExportMocBytes().invoke(result);
         if (!(rawBytes instanceof List<?> bytes)) {
             throw new IllegalStateException("Official exporter returned a non-list MOC byte container: "
@@ -642,9 +657,95 @@ public final class EditorMocExportAccess implements AutoCloseable {
         if (!(rawTextures instanceof List<?> images) || images.size() > CubismMocExport.MAX_TEXTURES) {
             throw new IllegalStateException("Official exporter returned invalid or oversized texture data.");
         }
+        final ExtractedTextures mainExtracted = extractTextures(images, settings.textureScale(), 0L);
+        final List<CubismExportTexture> textures = mainExtracted.textures();
+        final boolean isNizima = nizimaSourceDocument != null;
+        final List<CubismExportTexture> previewTextures;
+        if (isNizima) {
+            final int previewScale = settings.nizimaPreviewTextureScale();
+            if (previewScale == settings.textureScale()) {
+                long combinedPixels = mainExtracted.totalPixels();
+                for (CubismExportTexture texture : textures) {
+                    combinedPixels += (long) texture.width() * texture.height();
+                    if (combinedPixels > CubismMocExport.MAX_TOTAL_TEXTURE_PIXELS) {
+                        throw new IllegalStateException("Official texture pixel budget exceeded.");
+                    }
+                }
+                previewTextures = textures;
+            } else {
+                previewTextures = extractTextures(images, previewScale, mainExtracted.totalPixels())
+                        .textures();
+            }
+        } else {
+            previewTextures = List.of();
+        }
+        final Optional<String> displayInfoJson = displayInfo(result, settings);
+        final Optional<String> physicsJson = physicsJson(source, settings);
+        final Optional<String> motionSyncJson = motionSyncJson(source, settings);
+        final Optional<String> userDataJson = userDataJson(source, settings);
+        final Optional<String> trackCursorJson = trackCursorJson(source, settings);
+        final List<Map<String, String>> hitAreas = hitAreas(source, settings);
+        final String effectiveIdentity =
+                isNizima ? EditorMocExportBundleLayout.resolveNizimaModelName(settings) : identity;
+        final String effectiveMocFileName = isNizima ? null : mocFileName;
+        final Optional<String> modelJson = modelJson(
+                effectiveIdentity,
+                effectiveMocFileName,
+                source,
+                textures,
+                settings,
+                displayInfoJson,
+                physicsJson,
+                motionSyncJson,
+                userDataJson,
+                trackCursorJson,
+                hitAreas);
+        if (isNizima) {
+            final Optional<String> previewModelJson = modelJson(
+                    effectiveIdentity,
+                    null,
+                    source,
+                    previewTextures,
+                    settings,
+                    displayInfoJson,
+                    physicsJson,
+                    motionSyncJson,
+                    userDataJson,
+                    trackCursorJson,
+                    hitAreas);
+            final CubismNizimaExportBundle nizimaBundle = new CubismNizimaExportBundle(
+                    effectiveIdentity,
+                    previewTextures,
+                    previewModelJson,
+                    nizimaSourceDocument.fileName(),
+                    nizimaSourceDocument.bytes());
+            return new CubismMocExport(
+                    moc,
+                    textures,
+                    settings,
+                    displayInfoJson,
+                    modelJson,
+                    physicsJson,
+                    motionSyncJson,
+                    userDataJson,
+                    trackCursorJson,
+                    Optional.of(nizimaBundle));
+        }
+        return new CubismMocExport(
+                moc,
+                textures,
+                settings,
+                displayInfoJson,
+                modelJson,
+                physicsJson,
+                motionSyncJson,
+                userDataJson,
+                trackCursorJson);
+    }
+
+    private ExtractedTextures extractTextures(final List<?> images, final int textureScale, final long initialPixels) {
         final List<CubismExportTexture> textures = new ArrayList<>();
-        final int textureScale = settings.textureScale();
-        long pixels = 0;
+        long pixels = initialPixels;
         for (Object image : images) {
             if (textures.size() >= CubismMocExport.MAX_TEXTURES) {
                 throw new IllegalStateException("Official texture count changed beyond budget.");
@@ -701,35 +802,56 @@ public final class EditorMocExportAccess implements AutoCloseable {
                 }
             }
         }
-        final Optional<String> displayInfoJson = displayInfo(result, settings);
-        final Optional<String> physicsJson = physicsJson(source, settings);
-        final Optional<String> motionSyncJson = motionSyncJson(source, settings);
-        final Optional<String> userDataJson = userDataJson(source, settings);
-        final Optional<String> trackCursorJson = trackCursorJson(source, settings);
-        final List<Map<String, String>> hitAreas = hitAreas(source, settings);
-        final Optional<String> modelJson = modelJson(
-                identity,
-                mocFileName,
-                source,
-                textures,
-                settings,
-                displayInfoJson,
-                physicsJson,
-                motionSyncJson,
-                userDataJson,
-                trackCursorJson,
-                hitAreas);
-        return new CubismMocExport(
-                moc,
-                textures,
-                settings,
-                displayInfoJson,
-                modelJson,
-                physicsJson,
-                motionSyncJson,
-                userDataJson,
-                trackCursorJson);
+        return new ExtractedTextures(List.copyOf(textures), pixels);
     }
+
+    private NizimaSourceDocument readNizimaSourceCmo3(final Object source) {
+        final Object document = callSites.officialExportModelSourceDocument().invoke(source);
+        if (document == null) {
+            throw new IllegalStateException(
+                    "Official NIZIMA export requires an active modeling document with a saved .cmo3 file.");
+        }
+        final Object rawFile = callSites.officialExportModelingDocumentFile().invoke(document);
+        if (!(rawFile instanceof File file)) {
+            throw new IllegalStateException("Official NIZIMA export requires a saved .cmo3 document on disk.");
+        }
+        final Path cmo3Path = file.toPath();
+        final Path fileNamePath = cmo3Path.getFileName();
+        if (fileNamePath == null) {
+            throw new IllegalStateException("Official NIZIMA export requires a saved .cmo3 document filename.");
+        }
+        final String fileName = fileNamePath.toString();
+        if (fileName.isBlank()
+                || fileName.contains("/")
+                || fileName.contains("\\")
+                || fileName.indexOf('\0') >= 0
+                || ".".equals(fileName)
+                || "..".equals(fileName)
+                || !fileName.toLowerCase(Locale.ROOT).endsWith(".cmo3")) {
+            throw new IllegalStateException("Official NIZIMA export requires a .cmo3 document file on disk.");
+        }
+        if (!Files.isRegularFile(cmo3Path)) {
+            throw new IllegalStateException("Official NIZIMA export requires a saved .cmo3 document on disk.");
+        }
+        try {
+            final long fileSize = Files.size(cmo3Path);
+            if (fileSize < 1L || fileSize > CubismNizimaExportBundle.MAX_SOURCE_CMO3_BYTES) {
+                throw new IllegalStateException("Official NIZIMA source .cmo3 file is empty or exceeds size budget: "
+                        + fileSize + " bytes (max " + CubismNizimaExportBundle.MAX_SOURCE_CMO3_BYTES + ").");
+            }
+            final byte[] bytes = Files.readAllBytes(cmo3Path);
+            if (bytes.length < 1 || bytes.length > CubismNizimaExportBundle.MAX_SOURCE_CMO3_BYTES) {
+                throw new IllegalStateException("Official NIZIMA source .cmo3 file is empty or exceeds size budget.");
+            }
+            return new NizimaSourceDocument(fileName, bytes);
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to read saved .cmo3 document for official NIZIMA export.", e);
+        }
+    }
+
+    private record ExtractedTextures(List<CubismExportTexture> textures, long totalPixels) {}
+
+    private record NizimaSourceDocument(String fileName, byte[] bytes) {}
 
     private static byte[] copyMocBytes(final List<?> bytes, final int byteCount) {
         final byte[] copied = MocBinaryWriterSupport.tryCopyByteArray(bytes);

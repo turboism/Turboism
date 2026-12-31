@@ -4,6 +4,7 @@ import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocExportType;
+import dev.turboism.sdk.cubism.model.CubismNizimaExportBundle;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,6 +28,15 @@ public final class EditorMocExportBundleLayout {
 
     /** Fallback texture directory width segment when no texture pages are present. */
     public static final int DEFAULT_TEXTURE_DIR_SIZE = 2048;
+
+    /** Canonical archive filename for the main-resolution NIZIMA bundle. */
+    public static final String NIZIMA_EXPORT_ZIP = "export.zip";
+
+    /** Canonical archive filename for the preview-resolution NIZIMA bundle. */
+    public static final String NIZIMA_PREVIEW_ZIP = "preview.zip";
+
+    /** Canonical archive filename for the original {@code .cmo3} NIZIMA bundle. */
+    public static final String NIZIMA_ORIGINAL_ZIP = "original.zip";
 
     private static final String MOC_SUFFIX = ".moc3";
     private static final String MODEL_JSON_SUFFIX = ".model3.json";
@@ -206,6 +216,150 @@ public final class EditorMocExportBundleLayout {
                 hasUserDataJson ? Optional.of(baseName + USER_DATA_JSON_SUFFIX) : Optional.empty(),
                 hasMotionSyncJson ? Optional.of(baseName + MOTION_SYNC_JSON_SUFFIX) : Optional.empty(),
                 hasTrackCursorJson ? Optional.of(baseName + TRACK_CURSOR_JSON_SUFFIX) : Optional.empty());
+    }
+
+    /**
+     * Resolves the sanitized NIZIMA logical model name from {@code settings}.
+     *
+     * @param settings export settings containing {@link CubismMocExportSettings#nizimaModelName()}
+     * @return sanitized model name, defaulting to {@link #DEFAULT_BASE_NAME}
+     */
+    public static String resolveNizimaModelName(final CubismMocExportSettings settings) {
+        Objects.requireNonNull(settings, "settings");
+        return sanitizeBaseName(settings.nizimaModelName());
+    }
+
+    /**
+     * Computes the canonical three-bundle layout ({@code export.zip}, {@code preview.zip}, {@code original.zip})
+     * for a {@link CubismMocExportType#NIZIMA} export result.
+     *
+     * @param export owned NIZIMA MOC export result with a present {@link CubismMocExport#nizimaBundle()}
+     * @return canonical three-bundle NIZIMA layout
+     * @throws IllegalArgumentException if {@code export} does not carry a {@link CubismNizimaExportBundle}
+     */
+    public static NizimaThreeBundleLayout forNizima(final CubismMocExport export) {
+        Objects.requireNonNull(export, "export");
+        final CubismNizimaExportBundle bundle = export.nizimaBundle()
+                .orElseThrow(() ->
+                        new IllegalArgumentException("NIZIMA three-bundle layout requires a present nizimaBundle."));
+        final String modelName = sanitizeBaseName(bundle.modelName());
+        final EditorMocExportBundleLayout mainLayout = of(
+                modelName,
+                null,
+                export.settings(),
+                export.textures(),
+                export.modelJson().isPresent(),
+                export.physicsJson().isPresent(),
+                export.displayInfoJson().isPresent(),
+                export.userDataJson().isPresent(),
+                export.motionSyncJson().isPresent(),
+                export.trackCursorJson().isPresent());
+        final EditorMocExportBundleLayout previewLayout = of(
+                modelName,
+                null,
+                export.settings(),
+                bundle.previewTextures(),
+                bundle.previewModelJson().isPresent(),
+                export.physicsJson().isPresent(),
+                export.displayInfoJson().isPresent(),
+                export.userDataJson().isPresent(),
+                export.motionSyncJson().isPresent(),
+                export.trackCursorJson().isPresent());
+        return new NizimaThreeBundleLayout(
+                modelName, mainLayout, previewLayout, resolveOriginalCmo3EntryName(bundle.sourceFileName()));
+    }
+
+    private static String resolveOriginalCmo3EntryName(final String rawFileName) {
+        Objects.requireNonNull(rawFileName, "sourceFileName");
+        if (rawFileName.isBlank()
+                || rawFileName.contains(PATH_SEPARATOR)
+                || rawFileName.contains(BACKSLASH)
+                || rawFileName.indexOf(NUL_CHAR) >= 0
+                || CURRENT_DIR_SEGMENT.equals(rawFileName)
+                || PARENT_DIR_SEGMENT.equals(rawFileName)
+                || !rawFileName.toLowerCase(Locale.ROOT).endsWith(".cmo3")) {
+            throw new IllegalArgumentException("Invalid NIZIMA source .cmo3 leaf filename: " + rawFileName);
+        }
+        return rawFileName;
+    }
+
+    /**
+     * Canonical three-bundle archive layout for native {@link CubismMocExportType#NIZIMA} exports.
+     *
+     * @param modelName sanitized NIZIMA logical model name used inside {@code export.zip} and {@code preview.zip}
+     * @param mainLayout canonical internal layout for {@code export.zip}
+     * @param previewLayout canonical internal layout for {@code preview.zip}
+     * @param originalCmo3EntryName validated leaf {@code .cmo3} entry filename inside {@code original.zip}
+     */
+    public record NizimaThreeBundleLayout(
+            String modelName,
+            EditorMocExportBundleLayout mainLayout,
+            EditorMocExportBundleLayout previewLayout,
+            String originalCmo3EntryName) {
+
+        /**
+         * Creates a validated three-bundle NIZIMA layout.
+         *
+         * @param modelName sanitized NIZIMA logical model name
+         * @param mainLayout canonical internal layout for {@code export.zip}
+         * @param previewLayout canonical internal layout for {@code preview.zip}
+         * @param originalCmo3EntryName validated leaf {@code .cmo3} entry filename inside {@code original.zip}
+         */
+        public NizimaThreeBundleLayout {
+            Objects.requireNonNull(modelName, "modelName");
+            Objects.requireNonNull(mainLayout, "mainLayout");
+            Objects.requireNonNull(previewLayout, "previewLayout");
+            originalCmo3EntryName = resolveOriginalCmo3EntryName(originalCmo3EntryName);
+        }
+
+        /**
+         * Returns the canonical main archive filename ({@code export.zip}).
+         *
+         * @return {@code "export.zip"}
+         */
+        public String exportZipName() {
+            return NIZIMA_EXPORT_ZIP;
+        }
+
+        /**
+         * Returns the canonical preview archive filename ({@code preview.zip}).
+         *
+         * @return {@code "preview.zip"}
+         */
+        public String previewZipName() {
+            return NIZIMA_PREVIEW_ZIP;
+        }
+
+        /**
+         * Returns the canonical original-source archive filename ({@code original.zip}).
+         *
+         * @return {@code "original.zip"}
+         */
+        public String originalZipName() {
+            return NIZIMA_ORIGINAL_ZIP;
+        }
+
+        /**
+         * Maps every present optional companion JSON payload for {@code preview.zip} to its canonical relative path,
+         * substituting {@link CubismNizimaExportBundle#previewModelJson()} for {@code .model3.json}.
+         *
+         * @param export owned NIZIMA MOC export result
+         * @return unmodifiable insertion-ordered map of canonical relative filename to JSON text
+         */
+        public Map<String, String> companionJsonFilesForPreview(final CubismMocExport export) {
+            Objects.requireNonNull(export, "export");
+            final CubismNizimaExportBundle bundle = export.nizimaBundle()
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Preview companion JSON mapping requires a present nizimaBundle."));
+            final Map<String, String> files = new LinkedHashMap<>();
+            putIfPresent(files, previewLayout.modelJsonPath(), bundle.previewModelJson());
+            putIfPresent(files, previewLayout.physicsJsonPath(), export.physicsJson());
+            putIfPresent(files, previewLayout.displayInfoJsonPath(), export.displayInfoJson());
+            putIfPresent(files, previewLayout.userDataJsonPath(), export.userDataJson());
+            putIfPresent(files, previewLayout.motionSyncJsonPath(), export.motionSyncJson());
+            putIfPresent(files, previewLayout.trackCursorJsonPath(), export.trackCursorJson());
+            return Collections.unmodifiableMap(files);
+        }
     }
 
     /**

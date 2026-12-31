@@ -23,6 +23,7 @@ import java.util.Optional;
  * @param motionSyncJson optional {@code .motionsync3.json} payload
  * @param userDataJson optional {@code .userdata3.json} payload
  * @param trackCursorJson optional {@code .ctc3.json} payload
+ * @param nizimaBundle optional {@link CubismMocExportType#NIZIMA} dual-resolution three-bundle companion payload
  */
 @CubismEditor
 public record CubismMocExport(
@@ -34,7 +35,8 @@ public record CubismMocExport(
         Optional<String> physicsJson,
         Optional<String> motionSyncJson,
         Optional<String> userDataJson,
-        Optional<String> trackCursorJson) {
+        Optional<String> trackCursorJson,
+        Optional<CubismNizimaExportBundle> nizimaBundle) {
     /** Maximum permitted MOC3 binary payload length in bytes. */
     public static final int MAX_MOC_BYTES = 256 * 1024 * 1024;
     /** Maximum permitted number of exported texture atlas pages. */
@@ -201,6 +203,42 @@ public record CubismMocExport(
     }
 
     /**
+     * Creates a result for standard SDK export settings without a NIZIMA companion bundle.
+     *
+     * @param moc3 owned MOC3 binary payload
+     * @param textures owned exported texture pages
+     * @param settings export settings used to produce this result
+     * @param displayInfoJson optional {@code .cdi3.json} payload
+     * @param modelJson optional {@code .model3.json} payload
+     * @param physicsJson optional {@code .physics3.json} payload
+     * @param motionSyncJson optional {@code .motionsync3.json} payload
+     * @param userDataJson optional {@code .userdata3.json} payload
+     * @param trackCursorJson optional {@code .ctc3.json} payload
+     */
+    public CubismMocExport(
+            final byte[] moc3,
+            final List<CubismExportTexture> textures,
+            final CubismMocExportSettings settings,
+            final Optional<String> displayInfoJson,
+            final Optional<String> modelJson,
+            final Optional<String> physicsJson,
+            final Optional<String> motionSyncJson,
+            final Optional<String> userDataJson,
+            final Optional<String> trackCursorJson) {
+        this(
+                moc3,
+                textures,
+                settings,
+                displayInfoJson,
+                modelJson,
+                physicsJson,
+                motionSyncJson,
+                userDataJson,
+                trackCursorJson,
+                Optional.empty());
+    }
+
+    /**
      * Validates payload bounds, MOC3 header, texture budgets, and settings consistency.
      *
      * @param moc3 the MOC 3
@@ -212,6 +250,7 @@ public record CubismMocExport(
      * @param motionSyncJson the motion sync JSON
      * @param userDataJson the user data JSON
      * @param trackCursorJson the track cursor JSON
+     * @param nizimaBundle optional NIZIMA dual-resolution companion bundle
      */
     public CubismMocExport {
         Objects.requireNonNull(moc3, "moc3");
@@ -222,6 +261,7 @@ public record CubismMocExport(
         Objects.requireNonNull(motionSyncJson, "motionSyncJson");
         Objects.requireNonNull(userDataJson, "userDataJson");
         Objects.requireNonNull(trackCursorJson, "trackCursorJson");
+        Objects.requireNonNull(nizimaBundle, "nizimaBundle");
         if (displayInfoJson.isPresent() != settings.includeArtMeshDisplayInfo()) {
             throw new IllegalArgumentException("Display information must match the export settings.");
         }
@@ -249,6 +289,10 @@ public record CubismMocExport(
                     "TrackCursor JSON must not be present unless requested by export settings.");
         }
         validateJsonPayload(trackCursorJson, MAX_TRACK_CURSOR_JSON_CHARS, "track cursor JSON");
+        if (nizimaBundle.isPresent()
+                && settings.exportType().orElse(CubismMocExportType.SDK) != CubismMocExportType.NIZIMA) {
+            throw new IllegalArgumentException("NIZIMA export bundle must not be present unless exportType is NIZIMA.");
+        }
         if (moc3.length < MIN_MOC_HEADER_BYTES
                 || moc3.length > MAX_MOC_BYTES
                 || moc3[0] != MOC_MAGIC_0
@@ -266,6 +310,18 @@ public record CubismMocExport(
         long pixels = 0;
         for (CubismExportTexture texture : textures) {
             pixels += (long) texture.width() * texture.height();
+        }
+        if (nizimaBundle.isPresent()) {
+            final CubismNizimaExportBundle bundle = nizimaBundle.orElseThrow();
+            if (bundle.previewModelJson().isPresent() != settings.includeModelJson()) {
+                throw new IllegalArgumentException("NIZIMA preview model JSON must match the export settings.");
+            }
+            if (bundle.previewTextures().size() != textures.size()) {
+                throw new IllegalArgumentException("NIZIMA preview texture count must match the main texture count.");
+            }
+            for (CubismExportTexture previewTexture : bundle.previewTextures()) {
+                pixels += (long) previewTexture.width() * previewTexture.height();
+            }
         }
         if (pixels > MAX_TOTAL_TEXTURE_PIXELS) {
             throw new IllegalArgumentException("Export total texture pixel budget exceeded.");
@@ -302,7 +358,8 @@ public record CubismMocExport(
                 && physicsJson.equals(export.physicsJson)
                 && motionSyncJson.equals(export.motionSyncJson)
                 && userDataJson.equals(export.userDataJson)
-                && trackCursorJson.equals(export.trackCursorJson);
+                && trackCursorJson.equals(export.trackCursorJson)
+                && nizimaBundle.equals(export.nizimaBundle);
     }
 
     @Override
@@ -316,11 +373,13 @@ public record CubismMocExport(
                 physicsJson,
                 motionSyncJson,
                 userDataJson,
-                trackCursorJson);
+                trackCursorJson,
+                nizimaBundle);
     }
 
     @Override
     public String toString() {
-        return "CubismMocExport[bytes=" + moc3.length + ", textures=" + textures.size() + "]";
+        return "CubismMocExport[bytes=" + moc3.length + ", textures=" + textures.size()
+                + (nizimaBundle.isPresent() ? ", nizima=true" : "") + "]";
     }
 }

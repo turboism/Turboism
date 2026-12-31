@@ -365,6 +365,145 @@ class CubismMocExportTest {
     }
 
     @Test
+    void validatesNizimaSettingsBundleDefensiveCopiesAndUnifiedPixelBudget() {
+        // Default values and backward-compatible 20-arg constructor.
+        assertEquals("model", SETTINGS.nizimaModelName());
+        assertEquals(1, SETTINGS.nizimaPreviewTextureScale());
+        var legacy20 = new CubismMocExportSettings(
+                512,
+                256,
+                100,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                Optional.empty(),
+                false,
+                false,
+                false,
+                false,
+                false,
+                1,
+                false,
+                true,
+                false,
+                Optional.of(CubismMocExportType.NIZIMA));
+        assertEquals("model", legacy20.nizimaModelName());
+        assertEquals(1, legacy20.nizimaPreviewTextureScale());
+
+        // Normalization & scale validation.
+        assertEquals("model", SETTINGS.withNizimaModelName(null).nizimaModelName());
+        assertEquals("model", SETTINGS.withNizimaModelName("   ").nizimaModelName());
+        assertEquals("hero_live", SETTINGS.withNizimaModelName("  hero_live  ").nizimaModelName());
+        for (int validScale : new int[] {1, 2, 4, 8, 16, 32, 64}) {
+            assertEquals(
+                    validScale,
+                    SETTINGS.withNizimaPreviewTextureScale(validScale).nizimaPreviewTextureScale());
+        }
+        for (int invalidScale : new int[] {-1, 0, 3, 5, 128}) {
+            assertThrows(IllegalArgumentException.class, () -> SETTINGS.withNizimaPreviewTextureScale(invalidScale));
+        }
+        var nizimaSettings = SETTINGS.toBuilder()
+                .exportType(Optional.of(CubismMocExportType.NIZIMA))
+                .nizimaModelName("hero")
+                .nizimaPreviewTextureScale(2)
+                .build();
+        assertEquals(
+                nizimaSettings,
+                SETTINGS.withExportType(CubismMocExportType.NIZIMA)
+                        .withNizimaModelName("hero")
+                        .withNizimaPreviewTextureScale(2));
+
+        // CubismNizimaExportBundle defensive copy, validation, and value semantics.
+        byte[] cmo3 = new byte[] {0x43, 0x4D, 0x4F, 0x33, 1, 2, 3};
+        var previewTex = List.of(new CubismExportTexture(2, 2, new int[] {1, 2, 3, 4}));
+        var bundle =
+                new CubismNizimaExportBundle("hero", previewTex, Optional.of("{\"Version\":3}"), "hero.cmo3", cmo3);
+        cmo3[0] = 0;
+        assertEquals(0x43, bundle.sourceCmo3Bytes()[0]);
+        bundle.sourceCmo3Bytes()[0] = 0;
+        assertEquals(0x43, bundle.sourceCmo3Bytes()[0]);
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> bundle.previewTextures().clear());
+        var equalBundle = new CubismNizimaExportBundle(
+                "hero",
+                List.of(new CubismExportTexture(2, 2, new int[] {1, 2, 3, 4})),
+                Optional.of("{\"Version\":3}"),
+                "hero.cmo3",
+                new byte[] {0x43, 0x4D, 0x4F, 0x33, 1, 2, 3});
+        assertEquals(equalBundle, bundle);
+        assertEquals(equalBundle.hashCode(), bundle.hashCode());
+        assertTrue(bundle.toString().contains("hero.cmo3"));
+
+        for (String badFile : List.of("", "   ", "sub/hero.cmo3", "sub\\hero.cmo3", "hero.txt", ".cmo3", "..")) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new CubismNizimaExportBundle("hero", previewTex, Optional.empty(), badFile, new byte[] {1}),
+                    "must reject sourceCmo3FileName: " + badFile);
+        }
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new CubismNizimaExportBundle("hero", previewTex, Optional.empty(), "hero.cmo3", new byte[0]));
+
+        // Reject nizimaBundle when exportType != NIZIMA.
+        var mainTex = List.of(new CubismExportTexture(4, 4, new int[16]));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new CubismMocExport(
+                        moc(),
+                        mainTex,
+                        SETTINGS.withExportType(CubismMocExportType.SDK),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(bundle)));
+
+        // Accept valid NIZIMA export with nizimaBundle (includeModelJson=true matches previewModelJson).
+        var nizimaWithModelJson =
+                nizimaSettings.toBuilder().includeModelJson(true).build();
+        var nizimaExport = new CubismMocExport(
+                moc(),
+                mainTex,
+                nizimaWithModelJson,
+                Optional.empty(),
+                Optional.of("{\"Version\":3}"),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(bundle));
+        assertEquals(Optional.of(bundle), nizimaExport.nizimaBundle());
+
+        // Enforce unified main + preview pixel budget (16 * 1024 * 2048 = 33_554_432 = MAX_TOTAL_PIXELS; +1 overflows).
+        var page = new CubismExportTexture(1024, 2048, new int[1024 * 2048]);
+        var onePixelBundle = new CubismNizimaExportBundle(
+                "hero",
+                List.of(new CubismExportTexture(1, 1, new int[] {1})),
+                Optional.empty(),
+                "hero.cmo3",
+                new byte[] {1});
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new CubismMocExport(
+                        moc(),
+                        java.util.Collections.nCopies(16, page),
+                        nizimaSettings,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(onePixelBundle)));
+    }
+
+    @Test
     void encodesReadOnlyPngWithBitExactPixelsAndSafeSpiFallbackWithoutRuntime() throws Exception {
         int[][] sizes = {{1, 1}, {7, 13}, {65, 33}};
         for (int[] size : sizes) {
