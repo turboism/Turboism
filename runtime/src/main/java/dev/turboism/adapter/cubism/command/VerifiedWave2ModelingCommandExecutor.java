@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
+import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorBlendShapeRequest;
@@ -86,6 +87,7 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             Aliases.EXTENDED_COPY_PASTE_V52_BLEND_SHAPE_ENTRY,
             Aliases.EXTENDED_COPY_PASTE_V52_APPLY_MAP,
             Aliases.EXTENDED_COPY_PASTE_V52_CACHE_ENTRY_CTOR);
+    private static final Set<String> FORM_SNAPSHOT_V53_VERSIONS = ReviewedVersions.since("5.3.00");
     private static final Set<String> CREATE_YURE_ALIASES = Set.of(
             Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS,
             Aliases.EXTENDED_PARAMETER_GET_ID,
@@ -234,7 +236,7 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             v52ClipboardBranch = false;
             requiredAliases = hasPropertyFilter ? BLEND_SHAPE_FILTER_ALIASES : BLEND_SHAPE_BASE_ALIASES;
         }
-        if (extended.cubismVersion().compareTo("5.3.00") >= 0) {
+        if (FORM_SNAPSHOT_V53_VERSIONS.contains(extended.cubismVersion())) {
             requiredAliases = union(requiredAliases, FormPropertySnapshot.SNAPSHOT_V53_ALIASES);
             if (hasPropertyFilter) {
                 requiredAliases = union(requiredAliases, FormPropertySnapshot.RESTORE_V53_ALIASES);

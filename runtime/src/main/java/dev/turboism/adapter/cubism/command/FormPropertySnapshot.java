@@ -26,6 +26,25 @@ record FormPropertySnapshot(
         PartProperties part,
         AliasProperties alias) {
 
+    static final String EXTENDED_PART_FORM_CLASS = "cubism.editor-command.extended.part-form.class";
+    static final String EXTENDED_PART_FORM_GET_DRAW_ORDER = "cubism.editor-command.extended.part-form.get-draw-order";
+    static final String EXTENDED_PART_FORM_SET_DRAW_ORDER = "cubism.editor-command.extended.part-form.set-draw-order";
+    static final String EXTENDED_PART_FORM_GET_OPACITY = "cubism.editor-command.extended.part-form.get-opacity";
+    static final String EXTENDED_PART_FORM_SET_OPACITY = "cubism.editor-command.extended.part-form.set-opacity";
+    static final String EXTENDED_PART_FORM_GET_MULTIPLY_COLOR =
+            "cubism.editor-command.extended.part-form.get-multiply-color";
+    static final String EXTENDED_PART_FORM_GET_SCREEN_COLOR =
+            "cubism.editor-command.extended.part-form.get-screen-color";
+    static final String EXTENDED_ALIAS_FORM_CLASS = "cubism.editor-command.extended.alias-form.class";
+    static final String EXTENDED_ALIAS_FORM_GET_DRAW_ORDER = "cubism.editor-command.extended.alias-form.get-draw-order";
+    static final String EXTENDED_ALIAS_FORM_SET_DRAW_ORDER = "cubism.editor-command.extended.alias-form.set-draw-order";
+    static final String EXTENDED_ALIAS_FORM_GET_OPACITY = "cubism.editor-command.extended.alias-form.get-opacity";
+    static final String EXTENDED_ALIAS_FORM_SET_OPACITY = "cubism.editor-command.extended.alias-form.set-opacity";
+    static final String EXTENDED_ALIAS_FORM_GET_MULTIPLY_COLOR =
+            "cubism.editor-command.extended.alias-form.get-multiply-color";
+    static final String EXTENDED_ALIAS_FORM_GET_SCREEN_COLOR =
+            "cubism.editor-command.extended.alias-form.get-screen-color";
+
     /** Baseline selectors required across all versions to capture a {@link FormPropertySnapshot}. */
     static final Set<String> SNAPSHOT_ALIASES = Set.of(
             Aliases.EXTENDED_FORM_GET_ALL_POINT_REF,
@@ -50,8 +69,8 @@ record FormPropertySnapshot(
             Aliases.EXTENDED_DEFORMER_FORM_GET_SCREEN_COLOR,
             Aliases.EXTENDED_GLUE_FORM_CLASS,
             Aliases.EXTENDED_GLUE_FORM_GET_INTENSITY,
-            Aliases.EXTENDED_PART_FORM_CLASS,
-            Aliases.EXTENDED_PART_FORM_GET_DRAW_ORDER,
+            EXTENDED_PART_FORM_CLASS,
+            EXTENDED_PART_FORM_GET_DRAW_ORDER,
             Aliases.EXTENDED_FLOAT_COLOR_GET_R,
             Aliases.EXTENDED_FLOAT_COLOR_GET_G,
             Aliases.EXTENDED_FLOAT_COLOR_GET_B,
@@ -59,14 +78,14 @@ record FormPropertySnapshot(
 
     /** Version-gated (Cubism 5.3.00+) selectors required to capture CPartForm offscreen and CAliasForm properties. */
     static final Set<String> SNAPSHOT_V53_ALIASES = Set.of(
-            Aliases.EXTENDED_PART_FORM_GET_OPACITY,
-            Aliases.EXTENDED_PART_FORM_GET_MULTIPLY_COLOR,
-            Aliases.EXTENDED_PART_FORM_GET_SCREEN_COLOR,
-            Aliases.EXTENDED_ALIAS_FORM_CLASS,
-            Aliases.EXTENDED_ALIAS_FORM_GET_DRAW_ORDER,
-            Aliases.EXTENDED_ALIAS_FORM_GET_OPACITY,
-            Aliases.EXTENDED_ALIAS_FORM_GET_MULTIPLY_COLOR,
-            Aliases.EXTENDED_ALIAS_FORM_GET_SCREEN_COLOR);
+            EXTENDED_PART_FORM_GET_OPACITY,
+            EXTENDED_PART_FORM_GET_MULTIPLY_COLOR,
+            EXTENDED_PART_FORM_GET_SCREEN_COLOR,
+            EXTENDED_ALIAS_FORM_CLASS,
+            EXTENDED_ALIAS_FORM_GET_DRAW_ORDER,
+            EXTENDED_ALIAS_FORM_GET_OPACITY,
+            EXTENDED_ALIAS_FORM_GET_MULTIPLY_COLOR,
+            EXTENDED_ALIAS_FORM_GET_SCREEN_COLOR);
 
     /** Additional baseline selectors required to restore excluded properties when property filtering is active. */
     static final Set<String> RESTORE_ALIASES = Set.of(
@@ -82,14 +101,12 @@ record FormPropertySnapshot(
             Aliases.EXTENDED_DRAWABLE_FORM_SET_OPACITY,
             Aliases.EXTENDED_DEFORMER_FORM_SET_OPACITY,
             Aliases.EXTENDED_GLUE_FORM_SET_INTENSITY,
-            Aliases.EXTENDED_PART_FORM_SET_DRAW_ORDER,
+            EXTENDED_PART_FORM_SET_DRAW_ORDER,
             Aliases.EXTENDED_FLOAT_COLOR_SET_RGBA);
 
     /** Version-gated (Cubism 5.3.00+) selectors required to restore excluded CPartForm offscreen and CAliasForm properties. */
-    static final Set<String> RESTORE_V53_ALIASES = Set.of(
-            Aliases.EXTENDED_PART_FORM_SET_OPACITY,
-            Aliases.EXTENDED_ALIAS_FORM_SET_DRAW_ORDER,
-            Aliases.EXTENDED_ALIAS_FORM_SET_OPACITY);
+    static final Set<String> RESTORE_V53_ALIASES =
+            Set.of(EXTENDED_PART_FORM_SET_OPACITY, EXTENDED_ALIAS_FORM_SET_DRAW_ORDER, EXTENDED_ALIAS_FORM_SET_OPACITY);
 
     record FormPoint(int xBits, int yBits) {}
 

@@ -2539,13 +2539,13 @@ final class VerifiedExtendedEditorCommandsTest {
 
         // 3. Fail-closed UNAVAILABLE on 5.3.05 when any 5.3.00+ snapshot or restore alias is missing.
         final VerifiedWave2ModelingCommandExecutor missingAliasExec =
-                host.wave2ModelingExecutorWithoutAliases(Set.of(Aliases.EXTENDED_ALIAS_FORM_CLASS));
+                host.wave2ModelingExecutorWithoutAliases(Set.of(FormPropertySnapshot.EXTENDED_ALIAS_FORM_CLASS));
         assertEquals(
                 EditorCommandResult.Status.UNAVAILABLE,
                 execute(missingAliasExec, EditorBlendShapeRequest.calculatedForm(1.0f))
                         .status());
         final VerifiedWave2ModelingCommandExecutor missingPartOpacitySetExec =
-                host.wave2ModelingExecutorWithoutAliases(Set.of(Aliases.EXTENDED_PART_FORM_SET_OPACITY));
+                host.wave2ModelingExecutorWithoutAliases(Set.of(FormPropertySnapshot.EXTENDED_PART_FORM_SET_OPACITY));
         assertEquals(
                 EditorCommandResult.Status.UNAVAILABLE,
                 execute(
@@ -4654,11 +4654,19 @@ final class VerifiedExtendedEditorCommandsTest {
                             Aliases.EXTENDED_GLUE_FORM_GET_INTENSITY, glueForm, "getIntensity", "()F", PUBLIC),
                     StaticSelector.method(
                             Aliases.EXTENDED_GLUE_FORM_SET_INTENSITY, glueForm, "setIntensity", "(F)V", PUBLIC),
-                    StaticSelector.classSelector(Aliases.EXTENDED_PART_FORM_CLASS, partForm),
+                    StaticSelector.classSelector(FormPropertySnapshot.EXTENDED_PART_FORM_CLASS, partForm),
                     StaticSelector.method(
-                            Aliases.EXTENDED_PART_FORM_GET_DRAW_ORDER, partForm, "getDrawOrder", "()I", PUBLIC),
+                            FormPropertySnapshot.EXTENDED_PART_FORM_GET_DRAW_ORDER,
+                            partForm,
+                            "getDrawOrder",
+                            "()I",
+                            PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_PART_FORM_SET_DRAW_ORDER, partForm, "setDrawOrder", "(I)V", PUBLIC),
+                            FormPropertySnapshot.EXTENDED_PART_FORM_SET_DRAW_ORDER,
+                            partForm,
+                            "setDrawOrder",
+                            "(I)V",
+                            PUBLIC),
                     StaticSelector.method(Aliases.EXTENDED_FLOAT_COLOR_GET_R, floatColor, "getR", "()F", PUBLIC),
                     StaticSelector.method(Aliases.EXTENDED_FLOAT_COLOR_GET_G, floatColor, "getG", "()F", PUBLIC),
                     StaticSelector.method(Aliases.EXTENDED_FLOAT_COLOR_GET_B, floatColor, "getB", "()F", PUBLIC),
@@ -4765,38 +4773,62 @@ final class VerifiedExtendedEditorCommandsTest {
             if (version.compareTo("5.3.00") >= 0) {
                 selectors.addAll(List.of(
                         StaticSelector.method(
-                                Aliases.EXTENDED_PART_FORM_GET_OPACITY, partForm, "getOpacity", "()F", PUBLIC),
+                                FormPropertySnapshot.EXTENDED_PART_FORM_GET_OPACITY,
+                                partForm,
+                                "getOpacity",
+                                "()F",
+                                PUBLIC),
                         StaticSelector.method(
-                                Aliases.EXTENDED_PART_FORM_SET_OPACITY, partForm, "setOpacity", "(F)V", PUBLIC),
+                                FormPropertySnapshot.EXTENDED_PART_FORM_SET_OPACITY,
+                                partForm,
+                                "setOpacity",
+                                "(F)V",
+                                PUBLIC),
                         StaticSelector.method(
-                                Aliases.EXTENDED_PART_FORM_GET_MULTIPLY_COLOR,
+                                FormPropertySnapshot.EXTENDED_PART_FORM_GET_MULTIPLY_COLOR,
                                 partForm,
                                 "getMultiplyColor",
                                 "()L" + floatColor + ";",
                                 PUBLIC),
                         StaticSelector.method(
-                                Aliases.EXTENDED_PART_FORM_GET_SCREEN_COLOR,
+                                FormPropertySnapshot.EXTENDED_PART_FORM_GET_SCREEN_COLOR,
                                 partForm,
                                 "getScreenColor",
                                 "()L" + floatColor + ";",
                                 PUBLIC),
-                        StaticSelector.classSelector(Aliases.EXTENDED_ALIAS_FORM_CLASS, aliasForm),
+                        StaticSelector.classSelector(FormPropertySnapshot.EXTENDED_ALIAS_FORM_CLASS, aliasForm),
                         StaticSelector.method(
-                                Aliases.EXTENDED_ALIAS_FORM_GET_DRAW_ORDER, aliasForm, "getDrawOrder", "()I", PUBLIC),
+                                FormPropertySnapshot.EXTENDED_ALIAS_FORM_GET_DRAW_ORDER,
+                                aliasForm,
+                                "getDrawOrder",
+                                "()I",
+                                PUBLIC),
                         StaticSelector.method(
-                                Aliases.EXTENDED_ALIAS_FORM_SET_DRAW_ORDER, aliasForm, "setDrawOrder", "(I)V", PUBLIC),
+                                FormPropertySnapshot.EXTENDED_ALIAS_FORM_SET_DRAW_ORDER,
+                                aliasForm,
+                                "setDrawOrder",
+                                "(I)V",
+                                PUBLIC),
                         StaticSelector.method(
-                                Aliases.EXTENDED_ALIAS_FORM_GET_OPACITY, aliasForm, "getOpacity", "()F", PUBLIC),
+                                FormPropertySnapshot.EXTENDED_ALIAS_FORM_GET_OPACITY,
+                                aliasForm,
+                                "getOpacity",
+                                "()F",
+                                PUBLIC),
                         StaticSelector.method(
-                                Aliases.EXTENDED_ALIAS_FORM_SET_OPACITY, aliasForm, "setOpacity", "(F)V", PUBLIC),
+                                FormPropertySnapshot.EXTENDED_ALIAS_FORM_SET_OPACITY,
+                                aliasForm,
+                                "setOpacity",
+                                "(F)V",
+                                PUBLIC),
                         StaticSelector.method(
-                                Aliases.EXTENDED_ALIAS_FORM_GET_MULTIPLY_COLOR,
+                                FormPropertySnapshot.EXTENDED_ALIAS_FORM_GET_MULTIPLY_COLOR,
                                 aliasForm,
                                 "getMultiplyColor",
                                 "()L" + floatColor + ";",
                                 PUBLIC),
                         StaticSelector.method(
-                                Aliases.EXTENDED_ALIAS_FORM_GET_SCREEN_COLOR,
+                                FormPropertySnapshot.EXTENDED_ALIAS_FORM_GET_SCREEN_COLOR,
                                 aliasForm,
                                 "getScreenColor",
                                 "()L" + floatColor + ";",

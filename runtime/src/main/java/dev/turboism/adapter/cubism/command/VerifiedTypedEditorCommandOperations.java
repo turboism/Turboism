@@ -732,28 +732,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         static final String EXTENDED_GLUE_FORM_CLASS = "cubism.editor-command.extended.glue-form.class";
         static final String EXTENDED_GLUE_FORM_GET_INTENSITY = "cubism.editor-command.extended.glue-form.get-intensity";
         static final String EXTENDED_GLUE_FORM_SET_INTENSITY = "cubism.editor-command.extended.glue-form.set-intensity";
-        static final String EXTENDED_PART_FORM_CLASS = "cubism.editor-command.extended.part-form.class";
-        static final String EXTENDED_PART_FORM_GET_DRAW_ORDER =
-                "cubism.editor-command.extended.part-form.get-draw-order";
-        static final String EXTENDED_PART_FORM_SET_DRAW_ORDER =
-                "cubism.editor-command.extended.part-form.set-draw-order";
-        static final String EXTENDED_PART_FORM_GET_OPACITY = "cubism.editor-command.extended.part-form.get-opacity";
-        static final String EXTENDED_PART_FORM_SET_OPACITY = "cubism.editor-command.extended.part-form.set-opacity";
-        static final String EXTENDED_PART_FORM_GET_MULTIPLY_COLOR =
-                "cubism.editor-command.extended.part-form.get-multiply-color";
-        static final String EXTENDED_PART_FORM_GET_SCREEN_COLOR =
-                "cubism.editor-command.extended.part-form.get-screen-color";
-        static final String EXTENDED_ALIAS_FORM_CLASS = "cubism.editor-command.extended.alias-form.class";
-        static final String EXTENDED_ALIAS_FORM_GET_DRAW_ORDER =
-                "cubism.editor-command.extended.alias-form.get-draw-order";
-        static final String EXTENDED_ALIAS_FORM_SET_DRAW_ORDER =
-                "cubism.editor-command.extended.alias-form.set-draw-order";
-        static final String EXTENDED_ALIAS_FORM_GET_OPACITY = "cubism.editor-command.extended.alias-form.get-opacity";
-        static final String EXTENDED_ALIAS_FORM_SET_OPACITY = "cubism.editor-command.extended.alias-form.set-opacity";
-        static final String EXTENDED_ALIAS_FORM_GET_MULTIPLY_COLOR =
-                "cubism.editor-command.extended.alias-form.get-multiply-color";
-        static final String EXTENDED_ALIAS_FORM_GET_SCREEN_COLOR =
-                "cubism.editor-command.extended.alias-form.get-screen-color";
         static final String EXTENDED_FLOAT_COLOR_GET_R = "cubism.editor-command.extended.float-color.get-r";
         static final String EXTENDED_FLOAT_COLOR_GET_G = "cubism.editor-command.extended.float-color.get-g";
         static final String EXTENDED_FLOAT_COLOR_GET_B = "cubism.editor-command.extended.float-color.get-b";
