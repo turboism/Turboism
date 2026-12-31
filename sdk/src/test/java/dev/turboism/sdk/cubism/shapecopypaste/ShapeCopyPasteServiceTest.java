@@ -47,5 +47,49 @@ final class ShapeCopyPasteServiceTest {
         assertThrows(IllegalArgumentException.class, () -> new ShapeMappedPastePair("", "M2"));
         assertThrows(IllegalArgumentException.class, () -> new ShapeConstraintPasteRequest("M1", List.of(), true));
         assertThrows(IllegalArgumentException.class, () -> new PasteBlendSettingsSnapshot(true, 1.5f, true, "5.3.05"));
+
+        // Mirror config validation
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ShapeMirrorPasteConfig(true, MirrorAxis.NONE, 0.0f, false, false));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ShapeMirrorPasteConfig(true, MirrorAxis.HORIZONTAL, Float.NaN, false, false));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ShapeMirrorPasteConfig(true, MirrorAxis.VERTICAL, Float.POSITIVE_INFINITY, false, false));
+        assertThrows(NullPointerException.class, () -> new ShapeMirrorPasteConfig(false, null, 0.0f, false, false));
+
+        // Defaults on 4-arg overloads
+        final ShapeBlendPasteRequest defaultBlend = new ShapeBlendPasteRequest("sess", List.of("M1"), 0.5f, false);
+        assertEquals(ShapePasteAttributeFilter.all(), defaultBlend.attributeFilter());
+        assertEquals(ShapeMirrorPasteConfig.disabled(), defaultBlend.mirrorConfig());
+        assertFalse(defaultBlend.usesPasteOptions());
+
+        final ShapeMappedPasteRequest defaultMapped =
+                new ShapeMappedPasteRequest("sess", List.of(new ShapeMappedPastePair("M1", "M2")), 0.5f, true);
+        assertEquals(ShapePasteAttributeFilter.all(), defaultMapped.attributeFilter());
+        assertEquals(ShapeMirrorPasteConfig.disabled(), defaultMapped.mirrorConfig());
+        assertFalse(defaultMapped.usesPasteOptions());
+
+        // Non-default filter or active mirror sets usesPasteOptions() = true
+        final ShapePasteAttributeFilter positionsOnly = new ShapePasteAttributeFilter(
+                true, false, false, false, false, false, false, false, false, false, false);
+        assertFalse(positionsOnly.isAllEnabled());
+        final ShapeBlendPasteRequest filteredBlend = new ShapeBlendPasteRequest(
+                "sess", List.of("M1"), 0.5f, false, positionsOnly, ShapeMirrorPasteConfig.disabled());
+        assertTrue(filteredBlend.usesPasteOptions());
+
+        final ShapeMirrorPasteConfig mirrorH =
+                new ShapeMirrorPasteConfig(true, MirrorAxis.HORIZONTAL, 12.5f, true, true);
+        assertTrue(mirrorH.isActive());
+        final ShapeMappedPasteRequest mirroredMapped = new ShapeMappedPasteRequest(
+                "sess",
+                List.of(new ShapeMappedPastePair("M1", "M2")),
+                1.0f,
+                true,
+                ShapePasteAttributeFilter.all(),
+                mirrorH);
+        assertTrue(mirroredMapped.usesPasteOptions());
     }
 }
