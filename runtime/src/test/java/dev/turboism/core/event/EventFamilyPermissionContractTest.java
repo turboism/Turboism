@@ -179,6 +179,15 @@ class EventFamilyPermissionContractTest {
                 Set.of(PermissionIds.OW_VIEWER_INTERCEPT),
                 requiredPermissions(dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class));
         assertEquals(
+                Set.of(PermissionIds.DEFORM_BRUSH_INTERCEPT),
+                requiredPermissions(dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.MODELING_GUIDE_INTERCEPT),
+                requiredPermissions(dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.ART_MESH_MIRROR_INTERCEPT),
+                requiredPermissions(dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.BeforeVeto.class));
+        assertEquals(
                 Set.of(PermissionIds.WORKSPACE_INTERCEPT),
                 requiredPermissions(WorkspaceLifecycleEvent.BeforeVeto.class));
 
@@ -235,7 +244,19 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.class,
                 dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.On.class,
-                dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.After.class)) {
+                dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent.class,
+                dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent.class,
+                dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.class,
+                dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.After.class)) {
             assertEquals(
                     Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(observeEvent), observeEvent.getName());
         }
@@ -293,6 +314,9 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.BeforeVeto.class,
                 WorkspaceLifecycleEvent.BeforeVeto.class)) {
             assertTrue(
                     RuntimeEventContractCatalog.runtimeOwnedFamilies().stream()
@@ -379,6 +403,20 @@ class EventFamilyPermissionContractTest {
                     new dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.On(
                             dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT,
                             Optional.of("model.model3.json")),
+                    new dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent.On(
+                            dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent.Operation.UPDATE_SETTINGS,
+                            dev.turboism.sdk.cubism.deformbrush.DeformBrushKind.DEFORM,
+                            Optional.empty()),
+                    new dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent.On(
+                            dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent.Operation.SET_ANGLE,
+                            Optional.of(dev.turboism.sdk.cubism.guide.GuideId.of("guide-1")),
+                            Optional.of(15.0f),
+                            Optional.empty(),
+                            Optional.empty()),
+                    new dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.On(
+                            dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.Operation.SET_ENABLED,
+                            Optional.of(true),
+                            Optional.empty()),
                     new TextureAtlasLifecycleEvent.On(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT),
                     new ProjectDocumentLifecycleEvent.On(
                             ProjectDocumentLifecycleEvent.Operation.OPEN, Optional.empty(), Optional.empty()),
@@ -788,6 +826,12 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PARAMETER_STRUCTURE_INTERCEPT;
         private static final String OW_VIEWER_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_OW_VIEWER_INTERCEPT;
+        private static final String DEFORM_BRUSH_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_DEFORM_BRUSH_INTERCEPT;
+        private static final String MODELING_GUIDE_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODELING_GUIDE_INTERCEPT;
+        private static final String ART_MESH_MIRROR_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_ART_MESH_MIRROR_INTERCEPT;
         private static final String BACKUP_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_BACKUP_INTERCEPT;
         private static final String ACTION_INTERCEPT =

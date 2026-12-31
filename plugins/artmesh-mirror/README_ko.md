@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.artmesh-mirror
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.9` |
+| 버전 | `0.68.10` |
 | 플러그인 ID | `dev.turboism.plugin.artmesh-mirror` |
 | 카테고리 | `modeling` |
 | 태그 | mesh, artmesh, editing, symmetry |
@@ -77,6 +77,10 @@ Turboism API: `[0.70.0,)`. Cubism Editor 호환 버전은 아래 자동 생성�
 축이 표시되지 않으면 플러그인과 캔버스 버튼이 활성화되어 있는지, 일반 모델링 모드에서 ArtMesh를 선택했는지, 런타임 훅 가용성을 확인하십시오. 반대편 정점이 움직이지 않으면 반사 위치 근처에 대응 정점이 존재하는지 확인하십시오.
 
 ## 변경 이력
+
+### 0.68.10
+
+- 미러 편집 비활성화 시 플러그인 종료 처리가 라이프사이클 거부 예외로 중단되지 않도록 보호했습니다.
 
 ### 0.68.9
 

@@ -153,6 +153,18 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   `UPDATE_RELATION`, `SELECT_TARGETS`); the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.mirror-relation.intercept`.
+- `sdk.cubism.modeling.DeformBrushLifecycleEvent` — deform brush writes
+  (`UPDATE_SETTINGS`, `SET_SHAPE`, `SET_ROTATION`); the observation phases
+  require `turboism.cubism.model.observe` and the synchronous `BeforeVeto`
+  state requires `turboism.cubism.deform-brush.intercept`.
+- `sdk.cubism.modeling.ModelingGuideLifecycleEvent` — modeling guide writes
+  (`SET_ANGLE`, `RESET_ANGLES`, `SET_DIRECTION_CONSTRAINT`); the observation
+  phases require `turboism.cubism.model.observe` and the synchronous
+  `BeforeVeto` state requires `turboism.cubism.modeling-guide.intercept`.
+- `sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent` — ArtMesh symmetry mirror
+  writes (`SET_ENABLED`, `RESET_AXIS`); the observation phases require
+  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.art-mesh-mirror.intercept`.
 - `sdk.cubism.event.TextureAtlasLifecycleEvent` — texture-atlas editor open,
   automatic layout, layout apply, data-model capture, texture input mode and
   preview reduction ratio writes (`SET_TEXTURE_INPUT_MODE`,
@@ -274,7 +286,10 @@ synchronous subtypes.
   `AnimationParameterBookmarkLifecycleEvent.BeforeVeto`,
   `AnimationParameterGroupLifecycleEvent.BeforeVeto`,
   `OwViewerLifecycleEvent.BeforeVeto`,
-  `MirrorRelationLifecycleEvent.BeforeVeto`, and
+  `MirrorRelationLifecycleEvent.BeforeVeto`,
+  `DeformBrushLifecycleEvent.BeforeVeto`,
+  `ModelingGuideLifecycleEvent.BeforeVeto`,
+  `ArtMeshMirrorLifecycleEvent.BeforeVeto`, and
   `WorkspaceLifecycleEvent.BeforeVeto`) implement `CancellableEvent`. Each
   subscriber receives a callback-scoped event synchronously on the calling
   thread (blocking for both Java and Python plugins). Receiving the thirteen
@@ -290,8 +305,10 @@ synchronous subtypes.
   Immutable observational `Before` records — `ActionInvocationEvent.Before`,
   `AnimationParameterBookmarkLifecycleEvent.Before`,
   `AnimationResourceLifecycleEvent.Before`,
-  `AppearanceChangedEvent.Before`, `AuthoringTransactionLifecycleEvent.Before`,
+  `AppearanceChangedEvent.Before`, `ArtMeshMirrorLifecycleEvent.Before`,
+  `AuthoringTransactionLifecycleEvent.Before`,
   `BackupLifecycleEvent.Before`, `CubismOperationLifecycleEvent.Before`,
+  `DeformBrushLifecycleEvent.Before`,
   `DocumentArchiveLifecycleEvent.Before`,
   `EditSessionLifecycleEvent.Before`, `EditorClipboardLifecycleEvent.Before`,
   `EditorStartupEvent.Before`, `ExportLifecycleEvent.Before`,
@@ -299,6 +316,7 @@ synchronous subtypes.
   `MeshEditLifecycleEvent.Before`, `MirrorRelationLifecycleEvent.Before`,
   `ModelObjectLifecycleEvent.Before`,
   `ModelTemplateLifecycleEvent.Before`, `ModelUpdateEvent.Before`,
+  `ModelingGuideLifecycleEvent.Before`,
   `OwViewerLifecycleEvent.Before`, `ParameterStructureLifecycleEvent.Before`,
   `PhysicsBakeLifecycleEvent.Before`, `PhysicsSettingsLifecycleEvent.Before`,
   `PluginLifecycleEvent.Before`, `ProjectDocumentLifecycleEvent.Before`,
@@ -374,7 +392,13 @@ synchronous subtypes.
   persistence/dirty state (excluding view-only `OwPreviewService`
   camera/background/FPS controls); and
   `MirrorRelationLifecycleEvent.BeforeVeto` covers `DUPLICATE_MIRRORED`,
-  `SYNC_NOW`, `ACTIVATE_RELATION`, `UPDATE_RELATION`, and `SELECT_TARGETS`; and
+  `SYNC_NOW`, `ACTIVATE_RELATION`, `UPDATE_RELATION`, and `SELECT_TARGETS`;
+  `DeformBrushLifecycleEvent.BeforeVeto` covers `UPDATE_SETTINGS`, `SET_SHAPE`,
+  and `SET_ROTATION`;
+  `ModelingGuideLifecycleEvent.BeforeVeto` covers `SET_ANGLE`, `RESET_ANGLES`,
+  and `SET_DIRECTION_CONSTRAINT`;
+  `ArtMeshMirrorLifecycleEvent.BeforeVeto` covers `SET_ENABLED` and
+  `RESET_AXIS`; and
   `WorkspaceLifecycleEvent.BeforeVeto` covers `SWITCH`, `UPDATE_DEFAULT`, and
   `RESET_DEFAULT` via `WorkspaceService`.
   Each requires its own interception permission
@@ -395,6 +419,9 @@ synchronous subtypes.
   `turboism.cubism.animation-parameter-bookmark.intercept`,
   `turboism.cubism.ow-viewer.intercept`,
   `turboism.cubism.mirror-relation.intercept`,
+  `turboism.cubism.deform-brush.intercept`,
+  `turboism.cubism.modeling-guide.intercept`,
+  `turboism.cubism.art-mesh-mirror.intercept`,
   `turboism.ui.workspace.intercept`) and is never delivered to a
   subscriber that only holds the matching observe permission. The retained reason is the first one
   supplied; later calls are ignored and remaining subscribers are

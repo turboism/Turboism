@@ -79,17 +79,29 @@ record MeshCapabilityBundle(
                 dependencies.cubismAuditSink(),
                 dependencies.clock()));
         final DisposableScope scope = dependencies.disposableScope();
+        final SemanticOperationLifecycleCoordinator semanticLifecycle =
+                hostAccess == null ? null : hostAccess.editorObjectLifecycle().semantic();
         final RuntimeMeshEditService runtimeMeshEditService = hostAccess == null
                 ? new RuntimeMeshEditService()
                 : new RuntimeMeshEditService(hostAccess.meshEditLifecycleEvents());
         final MeshEditService meshEditService =
                 gate(MeshEditService.class, runtimeMeshEditService, meshPermissionChecker, scope, boundaryProxy);
+        final dev.turboism.adapter.cubism.warpalt.RuntimeArtMeshMirrorService runtimeArtMeshMirrorService = hostAccess
+                        == null
+                ? NativeArtMeshSymmetryBridge.service()
+                : dev.turboism.adapter.cubism.warpalt.RuntimeArtMeshMirrorService.forSession(
+                        NativeArtMeshSymmetryBridge.service(),
+                        hostAccess.artMeshMirrorLifecycleEvents(),
+                        semanticLifecycle == null
+                                ? null
+                                : (operation, origin, subjectId, admittedOutcome) -> semanticLifecycle.runWithOutcome(
+                                        operation,
+                                        origin,
+                                        subjectId,
+                                        admittedOutcome::getAsBoolean,
+                                        Boolean::booleanValue));
         final ArtMeshMirrorService artMeshMirrorService = gate(
-                ArtMeshMirrorService.class,
-                NativeArtMeshSymmetryBridge.service(),
-                meshPermissionChecker,
-                scope,
-                boundaryProxy);
+                ArtMeshMirrorService.class, runtimeArtMeshMirrorService, meshPermissionChecker, scope, boundaryProxy);
         final WarpAltMirrorParticipation warpAltMirrorParticipationService = gate(
                 WarpAltMirrorParticipation.class,
                 NativeWarpAltMirrorBridge.moveParticipation(),
@@ -123,8 +135,6 @@ record MeshCapabilityBundle(
         if (hostAccess == null) {
             objectMirrorRelationService = ObjectMirrorRelationService.unavailable();
         } else {
-            final SemanticOperationLifecycleCoordinator semanticLifecycle =
-                    hostAccess.editorObjectLifecycle().semantic();
             final RuntimeObjectMirrorRelationService.SemanticLifecycleRunner semanticRunner = semanticLifecycle == null
                     ? null
                     : (operation, origin, subjectId, admittedOutcome) -> semanticLifecycle.runWithOutcome(
@@ -139,12 +149,22 @@ record MeshCapabilityBundle(
                     semanticRunner,
                     hostAccess.mirrorRelationLifecycleEvents());
         }
+        final RuntimeModelingGuideService runtimeModelingGuideService = hostAccess == null
+                ? new RuntimeModelingGuideService(dependencies.eventBroker(), pluginEventOwner)
+                : new RuntimeModelingGuideService(
+                        dependencies.eventBroker(),
+                        pluginEventOwner,
+                        hostAccess.modelingGuideLifecycleEvents(),
+                        semanticLifecycle == null
+                                ? null
+                                : (operation, origin, subjectId, admittedOutcome) -> semanticLifecycle.runWithOutcome(
+                                        operation,
+                                        origin,
+                                        subjectId,
+                                        admittedOutcome::getAsBoolean,
+                                        Boolean::booleanValue));
         final ModelingGuideService modelingGuideService = gate(
-                ModelingGuideService.class,
-                new RuntimeModelingGuideService(dependencies.eventBroker(), pluginEventOwner),
-                meshPermissionChecker,
-                scope,
-                boundaryProxy);
+                ModelingGuideService.class, runtimeModelingGuideService, meshPermissionChecker, scope, boundaryProxy);
         final DocumentArchiveExtensionService documentArchiveExtensionService = gate(
                 DocumentArchiveExtensionService.class,
                 new PluginScopedDocumentArchiveExtensionService(

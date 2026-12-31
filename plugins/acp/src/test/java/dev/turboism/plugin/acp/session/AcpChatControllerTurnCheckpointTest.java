@@ -80,6 +80,8 @@ final class AcpChatControllerTurnCheckpointTest {
             controller.invokeTurnCheckpoint(captured.id());
             awaitCondition(() -> history.position() == 1
                     && view.latestState(captured.id()).status() == TurnCheckpointState.Status.ROLLED_BACK);
+            awaitSerial(controller);
+            flushUi();
             assertTrue(history.moveCalls.size() >= 2, "5-step rollback should be batched: " + history.moveCalls);
             assertTrue(uiMoves.get() >= 2, "moveTo batches must execute through UiScheduler");
             assertTrue(view.feedback.contains("checkpoint.status.rolled-back:false"), view.feedback.toString());
@@ -88,6 +90,8 @@ final class AcpChatControllerTurnCheckpointTest {
             controller.invokeTurnCheckpoint(captured.id());
             awaitCondition(() -> history.position() == 6
                     && view.latestState(captured.id()).status() == TurnCheckpointState.Status.READY);
+            awaitSerial(controller);
+            flushUi();
             assertTrue(view.feedback.contains("checkpoint.status.redone:false"), view.feedback.toString());
 
             // Turn 2: pure Q&A (zero model writes) -> no extra checkpoint

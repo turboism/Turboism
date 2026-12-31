@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.56
+version: 0.68.57
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.56` |
+| 버전 | `0.68.57` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 248 도구 · 27 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -630,8 +630,9 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ## 변경 이력
 
-### 0.68.56
+### 0.68.57
 
+- `DeformBrushLifecycleEvent`, `ModelingGuideLifecycleEvent`, `ArtMeshMirrorLifecycleEvent` 수명 주기 이벤트 패밀리와 인터셉트 권한(정규 `PermissionIds` 88개)에 맞춰 번들 플러그인 개발 가이드, MCP 도움말 카탈로그 및 SDK 커버리지 대장을 업데이트했습니다.
 - 매개변수화 에디터 명령 `generate_mesh_in_modeling_mode` 및 `generate_mesh_in_mesh_editor_mode`에 선택적 `preset`(`light`, `standard`, `heavy`, `deformation`)과 나머지 5개 네이티브 `MeshGenerateSetting` 매개변수(`innerMargin`, `minMargin`, `densityScale`, `minBoundsPt`, `thresholdAlpha`)를 추가하고 `innerDensity` 최솟값을 `0`으로 완화했습니다.
 
 ### 0.68.55
