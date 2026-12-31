@@ -70920,7 +70920,7 @@
               "value": null
             },
             "nizima_bundle": {
-              "annotation": "CubismNizimaExportBundle | None",
+              "annotation": "CubismMocExport.NizimaBundle | None",
               "has_default": true,
               "order": 9,
               "value": null
@@ -70953,6 +70953,59 @@
               "annotation": "str | None",
               "has_default": true,
               "order": 7,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "CubismMocExport.NizimaBundle": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "MAX_SOURCE_CMO3_BYTES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 5,
+              "value": 268435456
+            },
+            "model_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "preview_model_json": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "preview_textures": {
+              "annotation": "list[CubismExportTexture]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "source_cmo3_bytes": {
+              "annotation": "bytes | bytearray | memoryview",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "source_file_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
               "value": null
             }
           },
@@ -72628,59 +72681,6 @@
               }
             ]
           }
-        },
-        "CubismNizimaExportBundle": {
-          "bases": [
-            "SdkRecord"
-          ],
-          "dataclass_options": {
-            "eq": true,
-            "frozen": true,
-            "init": true,
-            "kw_only": false,
-            "order": false,
-            "slots": false
-          },
-          "fields": {
-            "MAX_SOURCE_CMO3_BYTES": {
-              "annotation": "ClassVar[int]",
-              "has_default": false,
-              "order": 5,
-              "value": 268435456
-            },
-            "model_name": {
-              "annotation": "str",
-              "has_default": true,
-              "order": 0,
-              "value": null
-            },
-            "preview_model_json": {
-              "annotation": "str | None",
-              "has_default": true,
-              "order": 2,
-              "value": null
-            },
-            "preview_textures": {
-              "annotation": "list[CubismExportTexture]",
-              "has_default": true,
-              "order": 1,
-              "value": null
-            },
-            "source_cmo3_bytes": {
-              "annotation": "bytes | bytearray | memoryview",
-              "has_default": true,
-              "order": 4,
-              "value": null
-            },
-            "source_file_name": {
-              "annotation": "str",
-              "has_default": true,
-              "order": 3,
-              "value": null
-            }
-          },
-          "is_dataclass": true,
-          "methods": {}
         },
         "CubismRenderedPixels": {
           "bases": [
@@ -90670,6 +90670,9 @@
         "MorphKey": {
           "annotation": null
         },
+        "NizimaBundle": {
+          "annotation": null
+        },
         "Operation": {
           "annotation": null
         },
@@ -90996,7 +90999,6 @@
         "CubismMocFormat",
         "CubismModel",
         "CubismModelAccess",
-        "CubismNizimaExportBundle",
         "CubismParameter",
         "CubismRenderedPixels",
         "CurveMode",
@@ -91085,6 +91087,7 @@
         "MorphTargets",
         "MotionSyncSettings",
         "NativeAutoMeshOptions",
+        "NizimaBundle",
         "Operation",
         "OrdinaryKeyformWriteSupport",
         "OriginalShape",

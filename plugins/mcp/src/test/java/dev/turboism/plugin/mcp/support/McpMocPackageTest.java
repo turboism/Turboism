@@ -549,7 +549,7 @@ public class McpMocPackageTest {
                   "Groups": []
                 }
                 """;
-        var bundle = new dev.turboism.sdk.cubism.model.CubismNizimaExportBundle(
+        var bundle = new CubismMocExport.NizimaBundle(
                 "hero_avatar", previewTextures, Optional.of(previewModelJson), "hero_source.cmo3", cmo3Bytes);
         var nizimaExport = new CubismMocExport(
                 moc(),

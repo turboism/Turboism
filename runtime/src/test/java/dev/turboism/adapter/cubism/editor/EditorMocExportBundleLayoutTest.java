@@ -8,7 +8,6 @@ import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocExportType;
-import dev.turboism.sdk.cubism.model.CubismNizimaExportBundle;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -77,7 +76,7 @@ class EditorMocExportBundleLayoutTest {
                 .nizimaPreviewTextureScale(2)
                 .includePhysicsJson(true)
                 .build();
-        final CubismNizimaExportBundle bundle = new CubismNizimaExportBundle(
+        final CubismMocExport.NizimaBundle bundle = new CubismMocExport.NizimaBundle(
                 "hero_avatar",
                 List.of(new CubismExportTexture(512, 1, new int[512])),
                 Optional.of("{\"model\":\"preview\"}"),

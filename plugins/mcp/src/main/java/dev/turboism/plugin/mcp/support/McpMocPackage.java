@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp.support;
 
+import dev.turboism.plugin.mcp.support.moc.McpMocNizimaPackage;
 import dev.turboism.sdk.cubism.core.MocVersion;
 import dev.turboism.sdk.cubism.export.RuntimeExportFidelityLoss;
 import dev.turboism.sdk.cubism.export.RuntimeExportFidelityReport;
@@ -94,7 +95,6 @@ public final class McpMocPackage {
     private static final String MIME_OCTET_STREAM = "application/octet-stream";
     private static final String MIME_PNG = "image/png";
     private static final String MIME_JSON = "application/json";
-    private static final String MIME_ZIP = "application/zip";
     private static final Set<String> REQUIRED_SETTINGS_KEYS = Set.of(
             "originX",
             "originY",
@@ -411,7 +411,8 @@ public final class McpMocPackage {
                 ? fidelityReport
                 : RuntimeExportFidelityReport.lossless(mocFormatFromVersion(mocVersion));
         if (export.settings().exportType().orElse(CubismMocExportType.SDK) == CubismMocExportType.NIZIMA) {
-            return buildNizima(export, budgets, state, sourceHash, mocVersion, effectiveAssets, effectiveFidelity);
+            return buildNizimaArchive(
+                    export, budgets, state, sourceHash, mocVersion, effectiveAssets, effectiveFidelity);
         }
         byte[] moc = export.moc3();
         if (moc.length > budgets.mocBytes()
@@ -528,7 +529,7 @@ public final class McpMocPackage {
         }
     }
 
-    private static Archive buildNizima(
+    private static Archive buildNizimaArchive(
             CubismMocExport export,
             Budgets budgets,
             Map<String, Object> state,
@@ -537,7 +538,7 @@ public final class McpMocPackage {
             BundledAssets effectiveAssets,
             RuntimeExportFidelityReport effectiveFidelity)
             throws IOException {
-        CubismNizimaExportBundle bundle = export.nizimaBundle()
+        CubismMocExport.NizimaBundle bundle = export.nizimaBundle()
                 .orElseThrow(() -> new IllegalArgumentException("NIZIMA export requires a present nizimaBundle."));
         byte[] moc = export.moc3();
         if (moc.length > budgets.mocBytes()
@@ -556,193 +557,40 @@ public final class McpMocPackage {
         if (pixels > budgets.pixels() || pixels > MAX_PIXELS) {
             throw new Budget();
         }
-        String modelName = sanitizeNizimaModelName(bundle.modelName());
-        String sourceFileName = validateNizimaSourceFileName(bundle.sourceFileName());
         byte[][] mainEncodedTextures = encodeTextures(export.textures(), budgets.archiveBytes());
         byte[][] previewEncodedTextures = encodeTextures(bundle.previewTextures(), budgets.archiveBytes());
-
-        var omitted = new ArrayList<>(
-                List.of("physics", "motions", "expressions", "pose", "displayInfo", "eyeBlink/lipSyncGroups"));
-        if (export.displayInfoJson().isPresent()
-                && !export.displayInfoJson().get().isBlank()) {
-            omitted.remove("displayInfo");
-        }
-        String effectivePhysicsJson = effectiveAssets.physicsJson() != null
-                        && !effectiveAssets.physicsJson().isBlank()
-                ? effectiveAssets.physicsJson()
-                : export.physicsJson().orElse(null);
-        if (effectivePhysicsJson != null && !effectivePhysicsJson.isBlank()) {
-            omitted.remove("physics");
-        }
-        if (effectiveAssets.poseJson() != null && !effectiveAssets.poseJson().isBlank()) {
-            omitted.remove("pose");
-        }
-        if (!effectiveAssets.expressions().isEmpty()) {
-            omitted.remove("expressions");
-        }
-
-        byte[] exportZipBytes = buildNizimaInnerBundleZip(
-                modelName,
-                moc,
+        byte[] fidelityBytes = json(buildFidelityReportJson(effectiveFidelity));
+        var request = new McpMocNizimaPackage.Request(
+                export,
+                bundle,
                 mainEncodedTextures,
-                export,
-                export.modelJson(),
-                effectivePhysicsJson,
-                effectiveAssets,
-                budgets.archiveBytes());
-        byte[] previewZipBytes = buildNizimaInnerBundleZip(
-                modelName,
-                moc,
                 previewEncodedTextures,
-                export,
-                bundle.previewModelJson(),
-                effectivePhysicsJson,
-                effectiveAssets,
-                budgets.archiveBytes());
-        byte[] originalZipBytes =
-                buildNizimaOriginalZip(sourceFileName, bundle.sourceCmo3Bytes(), budgets.archiveBytes());
-
-        var out = new Bounded(budgets.archiveBytes());
-        var entries = new ArrayList<Map<String, Object>>();
-        try (var zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
-            entry(zip, PATH_NIZIMA_EXPORT_ZIP, exportZipBytes);
-            entries.add(metadata(PATH_NIZIMA_EXPORT_ZIP, MIME_ZIP, exportZipBytes, null, null, null));
-            entry(zip, PATH_NIZIMA_PREVIEW_ZIP, previewZipBytes);
-            entries.add(metadata(PATH_NIZIMA_PREVIEW_ZIP, MIME_ZIP, previewZipBytes, null, null, null));
-            entry(zip, PATH_NIZIMA_ORIGINAL_ZIP, originalZipBytes);
-            entries.add(metadata(PATH_NIZIMA_ORIGINAL_ZIP, MIME_ZIP, originalZipBytes, null, null, null));
-            byte[] fidelityBytes = json(buildFidelityReportJson(effectiveFidelity));
-            entry(zip, PATH_FIDELITY_REPORT, fidelityBytes);
-            entries.add(metadata(PATH_FIDELITY_REPORT, MIME_JSON, fidelityBytes, null, null, null));
-            var manifestMap = new LinkedHashMap<String, Object>();
-            manifestMap.put("schemaVersion", 1);
-            manifestMap.put("format", "MOC_NIZIMA_PACKAGE");
-            manifestMap.put("sourceState", state);
-            manifestMap.put("sourceHash", sourceHash);
-            manifestMap.put("settings", project(export.settings()));
-            manifestMap.put("artifacts", List.copyOf(entries));
-            manifestMap.put("mocValidation", Map.of("version", mocVersion.name(), "consistency", "CONSISTENT"));
-            manifestMap.put("fidelitySummary", buildManifestFidelitySummary(effectiveFidelity.summary()));
-            manifestMap.put("fullCharacterDelivery", false);
-            manifestMap.put("omittedAssets", List.copyOf(omitted));
-            var manifest = Collections.unmodifiableMap(manifestMap);
-            entry(zip, PATH_MANIFEST, json(manifest));
-            zip.finish();
-            byte[] bytes = out.toByteArray();
-            return new Archive(bytes, manifest, hash(bytes));
+                budgets.archiveBytes(),
+                MAX_ARCHIVE,
+                state,
+                sourceHash,
+                mocVersion,
+                project(export.settings()),
+                effectiveAssets.physicsJson(),
+                effectiveAssets.expressions(),
+                effectiveAssets.poseJson(),
+                PATH_FIDELITY_REPORT,
+                fidelityBytes,
+                buildManifestFidelitySummary(effectiveFidelity.summary()),
+                PATH_NIZIMA_EXPORT_ZIP,
+                PATH_NIZIMA_PREVIEW_ZIP,
+                PATH_NIZIMA_ORIGINAL_ZIP);
+        var callbacks = new McpMocNizimaPackage.SupportCallbacks(
+                McpMocPackage::buildModelJson,
+                McpMocPackage::json,
+                McpMocPackage::hash,
+                McpMocPackage::validateExpressionName);
+        try {
+            var built = McpMocNizimaPackage.build(request, callbacks);
+            return new Archive(built.bytes(), built.manifest(), built.sha256());
+        } catch (McpMocNizimaPackage.ArchiveBudgetExceededException exceeded) {
+            throw new Budget();
         }
-    }
-
-    private static byte[] buildNizimaInnerBundleZip(
-            String modelName,
-            byte[] moc,
-            byte[][] encodedTextures,
-            CubismMocExport export,
-            Optional<String> nativeModelJson,
-            String effectivePhysicsJson,
-            BundledAssets effectiveAssets,
-            int archiveByteLimit)
-            throws IOException {
-        String mocPath = modelName + ".moc3";
-        String modelJsonPath = modelName + ".model3.json";
-        String displayInfoPath = modelName + ".cdi3.json";
-        String physicsPath = modelName + ".physics3.json";
-        String userDataPath = modelName + ".userdata3.json";
-        String trackCursorPath = modelName + ".ctc3.json";
-        String posePath = modelName + ".pose3.json";
-        var out = new Bounded(archiveByteLimit);
-        var references = new ArrayList<String>(encodedTextures.length);
-        var fileRefs = new LinkedHashMap<String, Object>();
-        try (var zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
-            entry(zip, mocPath, moc);
-            for (int i = 0; i < encodedTextures.length; i++) {
-                String path = String.format(Locale.ROOT, "textures/texture_%02d.png", i);
-                entry(zip, path, encodedTextures[i]);
-                references.add(path);
-            }
-            fileRefs.put("Moc", mocPath);
-            fileRefs.put("Textures", List.copyOf(references));
-            if (export.displayInfoJson().isPresent()
-                    && !export.displayInfoJson().get().isBlank()) {
-                entry(zip, displayInfoPath, export.displayInfoJson().get().getBytes(StandardCharsets.UTF_8));
-                fileRefs.put("DisplayInfo", displayInfoPath);
-            }
-            if (effectivePhysicsJson != null && !effectivePhysicsJson.isBlank()) {
-                entry(zip, physicsPath, effectivePhysicsJson.getBytes(StandardCharsets.UTF_8));
-                fileRefs.put("Physics", physicsPath);
-            }
-            if (export.userDataJson().isPresent()
-                    && !export.userDataJson().get().isBlank()) {
-                entry(zip, userDataPath, export.userDataJson().get().getBytes(StandardCharsets.UTF_8));
-                fileRefs.put("UserData", userDataPath);
-            }
-            if (export.trackCursorJson().isPresent()
-                    && !export.trackCursorJson().get().isBlank()) {
-                entry(zip, trackCursorPath, export.trackCursorJson().get().getBytes(StandardCharsets.UTF_8));
-                fileRefs.put("TrackCursorInfo", trackCursorPath);
-            }
-            if (effectiveAssets.poseJson() != null
-                    && !effectiveAssets.poseJson().isBlank()) {
-                entry(zip, posePath, effectiveAssets.poseJson().getBytes(StandardCharsets.UTF_8));
-                fileRefs.put("Pose", posePath);
-            }
-            if (!effectiveAssets.expressions().isEmpty()) {
-                var sortedExpressions = new TreeMap<>(effectiveAssets.expressions());
-                var expressionRefs = new ArrayList<Map<String, Object>>();
-                for (var exp : sortedExpressions.entrySet()) {
-                    String name = validateExpressionName(exp.getKey());
-                    String expJson = exp.getValue();
-                    if (expJson == null || expJson.isBlank()) {
-                        throw new IllegalArgumentException("Expression JSON must not be blank");
-                    }
-                    String path = PATH_EXPRESSIONS_PREFIX + name + PATH_EXPRESSION_SUFFIX;
-                    entry(zip, path, expJson.getBytes(StandardCharsets.UTF_8));
-                    expressionRefs.add(Map.of("Name", name, "File", path));
-                }
-                if (!expressionRefs.isEmpty()) {
-                    fileRefs.put("Expressions", List.copyOf(expressionRefs));
-                }
-            }
-            var model = buildModelJson(nativeModelJson, fileRefs);
-            entry(zip, modelJsonPath, json(model));
-            zip.finish();
-            return out.toByteArray();
-        }
-    }
-
-    private static byte[] buildNizimaOriginalZip(String sourceFileName, byte[] cmo3Bytes, int archiveByteLimit)
-            throws IOException {
-        var out = new Bounded(archiveByteLimit);
-        try (var zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
-            entry(zip, sourceFileName, cmo3Bytes);
-            zip.finish();
-            return out.toByteArray();
-        }
-    }
-
-    private static String sanitizeNizimaModelName(String rawName) {
-        if (rawName == null || rawName.isBlank()) {
-            return CubismMocExportSettings.DEFAULT_NIZIMA_MODEL_NAME;
-        }
-        String cleaned = rawName.replaceAll("[^A-Za-z0-9._-]", "_");
-        if (cleaned.isBlank() || ".".equals(cleaned) || "..".equals(cleaned)) {
-            return CubismMocExportSettings.DEFAULT_NIZIMA_MODEL_NAME;
-        }
-        return cleaned;
-    }
-
-    private static String validateNizimaSourceFileName(String rawFileName) {
-        if (rawFileName == null
-                || rawFileName.isBlank()
-                || rawFileName.contains("/")
-                || rawFileName.contains("\\")
-                || rawFileName.indexOf('\0') >= 0
-                || ".".equals(rawFileName)
-                || "..".equals(rawFileName)
-                || !rawFileName.toLowerCase(Locale.ROOT).endsWith(".cmo3")) {
-            throw new IllegalArgumentException("Invalid NIZIMA source .cmo3 leaf filename.");
-        }
-        return rawFileName;
     }
 
     private static Map<String, Object> buildFidelityReportJson(RuntimeExportFidelityReport report) {

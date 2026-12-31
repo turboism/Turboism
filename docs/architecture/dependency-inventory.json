@@ -903,6 +903,7 @@
         "dev.turboism.plugin.mcp.domain.visual",
         "dev.turboism.plugin.mcp.geometry",
         "dev.turboism.plugin.mcp.support",
+        "dev.turboism.plugin.mcp.support.moc",
         "dev.turboism.plugin.mcp.transport",
         "dev.turboism.plugin.mcp.ui",
         "dev.turboism.plugin.mcp.vts"

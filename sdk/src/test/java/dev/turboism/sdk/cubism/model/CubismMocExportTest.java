@@ -416,11 +416,11 @@ class CubismMocExportTest {
                         .withNizimaModelName("hero")
                         .withNizimaPreviewTextureScale(2));
 
-        // CubismNizimaExportBundle defensive copy, validation, and value semantics.
+        // CubismMocExport.NizimaBundle defensive copy, validation, and value semantics.
         byte[] cmo3 = new byte[] {0x43, 0x4D, 0x4F, 0x33, 1, 2, 3};
         var previewTex = List.of(new CubismExportTexture(2, 2, new int[] {1, 2, 3, 4}));
         var bundle =
-                new CubismNizimaExportBundle("hero", previewTex, Optional.of("{\"Version\":3}"), "hero.cmo3", cmo3);
+                new CubismMocExport.NizimaBundle("hero", previewTex, Optional.of("{\"Version\":3}"), "hero.cmo3", cmo3);
         cmo3[0] = 0;
         assertEquals(0x43, bundle.sourceCmo3Bytes()[0]);
         bundle.sourceCmo3Bytes()[0] = 0;
@@ -428,7 +428,7 @@ class CubismMocExportTest {
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> bundle.previewTextures().clear());
-        var equalBundle = new CubismNizimaExportBundle(
+        var equalBundle = new CubismMocExport.NizimaBundle(
                 "hero",
                 List.of(new CubismExportTexture(2, 2, new int[] {1, 2, 3, 4})),
                 Optional.of("{\"Version\":3}"),
@@ -441,12 +441,13 @@ class CubismMocExportTest {
         for (String badFile : List.of("", "   ", "sub/hero.cmo3", "sub\\hero.cmo3", "hero.txt", ".cmo3", "..")) {
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> new CubismNizimaExportBundle("hero", previewTex, Optional.empty(), badFile, new byte[] {1}),
+                    () -> new CubismMocExport.NizimaBundle(
+                            "hero", previewTex, Optional.empty(), badFile, new byte[] {1}),
                     "must reject sourceCmo3FileName: " + badFile);
         }
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new CubismNizimaExportBundle("hero", previewTex, Optional.empty(), "hero.cmo3", new byte[0]));
+                () -> new CubismMocExport.NizimaBundle("hero", previewTex, Optional.empty(), "hero.cmo3", new byte[0]));
 
         // Reject nizimaBundle when exportType != NIZIMA.
         var mainTex = List.of(new CubismExportTexture(4, 4, new int[16]));
@@ -482,7 +483,7 @@ class CubismMocExportTest {
 
         // Enforce unified main + preview pixel budget (16 * 1024 * 2048 = 33_554_432 = MAX_TOTAL_PIXELS; +1 overflows).
         var page = new CubismExportTexture(1024, 2048, new int[1024 * 2048]);
-        var onePixelBundle = new CubismNizimaExportBundle(
+        var onePixelBundle = new CubismMocExport.NizimaBundle(
                 "hero",
                 List.of(new CubismExportTexture(1, 1, new int[] {1})),
                 Optional.empty(),

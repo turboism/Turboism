@@ -13,7 +13,6 @@ import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocExportType;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;
-import dev.turboism.sdk.cubism.model.CubismNizimaExportBundle;
 import dev.turboism.sdk.json.Json;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -713,7 +712,7 @@ public final class EditorMocExportAccess implements AutoCloseable {
                     userDataJson,
                     trackCursorJson,
                     hitAreas);
-            final CubismNizimaExportBundle nizimaBundle = new CubismNizimaExportBundle(
+            final CubismMocExport.NizimaBundle nizimaBundle = new CubismMocExport.NizimaBundle(
                     effectiveIdentity,
                     previewTextures,
                     previewModelJson,
@@ -835,12 +834,12 @@ public final class EditorMocExportAccess implements AutoCloseable {
         }
         try {
             final long fileSize = Files.size(cmo3Path);
-            if (fileSize < 1L || fileSize > CubismNizimaExportBundle.MAX_SOURCE_CMO3_BYTES) {
+            if (fileSize < 1L || fileSize > CubismMocExport.NizimaBundle.MAX_SOURCE_CMO3_BYTES) {
                 throw new IllegalStateException("Official NIZIMA source .cmo3 file is empty or exceeds size budget: "
-                        + fileSize + " bytes (max " + CubismNizimaExportBundle.MAX_SOURCE_CMO3_BYTES + ").");
+                        + fileSize + " bytes (max " + CubismMocExport.NizimaBundle.MAX_SOURCE_CMO3_BYTES + ").");
             }
             final byte[] bytes = Files.readAllBytes(cmo3Path);
-            if (bytes.length < 1 || bytes.length > CubismNizimaExportBundle.MAX_SOURCE_CMO3_BYTES) {
+            if (bytes.length < 1 || bytes.length > CubismMocExport.NizimaBundle.MAX_SOURCE_CMO3_BYTES) {
                 throw new IllegalStateException("Official NIZIMA source .cmo3 file is empty or exceeds size budget.");
             }
             return new NizimaSourceDocument(fileName, bytes);

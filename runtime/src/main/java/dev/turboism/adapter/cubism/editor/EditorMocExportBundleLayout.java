@@ -4,7 +4,6 @@ import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocExportType;
-import dev.turboism.sdk.cubism.model.CubismNizimaExportBundle;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -235,11 +234,11 @@ public final class EditorMocExportBundleLayout {
      *
      * @param export owned NIZIMA MOC export result with a present {@link CubismMocExport#nizimaBundle()}
      * @return canonical three-bundle NIZIMA layout
-     * @throws IllegalArgumentException if {@code export} does not carry a {@link CubismNizimaExportBundle}
+     * @throws IllegalArgumentException if {@code export} does not carry a {@link CubismMocExport.NizimaBundle}
      */
     public static NizimaThreeBundleLayout forNizima(final CubismMocExport export) {
         Objects.requireNonNull(export, "export");
-        final CubismNizimaExportBundle bundle = export.nizimaBundle()
+        final CubismMocExport.NizimaBundle bundle = export.nizimaBundle()
                 .orElseThrow(() ->
                         new IllegalArgumentException("NIZIMA three-bundle layout requires a present nizimaBundle."));
         final String modelName = sanitizeBaseName(bundle.modelName());
@@ -341,14 +340,14 @@ public final class EditorMocExportBundleLayout {
 
         /**
          * Maps every present optional companion JSON payload for {@code preview.zip} to its canonical relative path,
-         * substituting {@link CubismNizimaExportBundle#previewModelJson()} for {@code .model3.json}.
+         * substituting {@link CubismMocExport.NizimaBundle#previewModelJson()} for {@code .model3.json}.
          *
          * @param export owned NIZIMA MOC export result
          * @return unmodifiable insertion-ordered map of canonical relative filename to JSON text
          */
         public Map<String, String> companionJsonFilesForPreview(final CubismMocExport export) {
             Objects.requireNonNull(export, "export");
-            final CubismNizimaExportBundle bundle = export.nizimaBundle()
+            final CubismMocExport.NizimaBundle bundle = export.nizimaBundle()
                     .orElseThrow(() -> new IllegalArgumentException(
                             "Preview companion JSON mapping requires a present nizimaBundle."));
             final Map<String, String> files = new LinkedHashMap<>();

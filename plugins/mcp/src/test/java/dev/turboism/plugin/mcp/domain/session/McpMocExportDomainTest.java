@@ -980,7 +980,7 @@ class McpMocExportDomainTest {
         var previewTextures = List.of(
                 new CubismExportTexture(2, 1, new int[] {0xff112233, 0xff223344}),
                 new CubismExportTexture(1, 2, new int[] {0xff445566, 0xff556677}));
-        var nizimaBundle = new CubismNizimaExportBundle(
+        var nizimaBundle = new CubismMocExport.NizimaBundle(
                 "hero", previewTextures, Optional.of(McpMocPackageTest.NATIVE_MODEL_JSON), "hero.cmo3", cmo3Bytes);
         f.export = new CubismMocExport(
                 McpMocPackageTest.moc(),
