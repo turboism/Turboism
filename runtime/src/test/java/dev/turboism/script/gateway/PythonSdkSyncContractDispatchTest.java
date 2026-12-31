@@ -761,6 +761,50 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 27. DeformBrushLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("deform-brush-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent.Operation.UPDATE_SETTINGS,
+                    dev.turboism.sdk.cubism.deformbrush.DeformBrushKind.DEFORM,
+                    Optional.of("radius"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("deform-brush-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 28. ModelingGuideLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("modeling-guide-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent.Operation.SET_ANGLE,
+                    Optional.of(dev.turboism.sdk.cubism.guide.GuideId.of("guide-1")),
+                    Optional.of(45.0f),
+                    Optional.empty(),
+                    Optional.of("angle"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("modeling-guide-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 29. ArtMeshMirrorLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("art-mesh-mirror-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent.Operation.SET_ENABLED,
+                    Optional.of(Boolean.TRUE),
+                    Optional.of("enable"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("art-mesh-mirror-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             for (final Class<? extends EventBus.TurboismEvent> vetoType : testedVetoTypes) {
                 assertTrue(
                         RuntimeEventContractCatalog.isSynchronousEventType(vetoType),
@@ -1243,7 +1287,21 @@ final class PythonSdkSyncContractDispatchTest {
                                         dev.turboism.sdk.ui.workspace.WorkspaceStatus.Availability.UNAVAILABLE,
                                         Optional.empty(),
                                         List.of(),
-                                        Optional.empty()))));
+                                        Optional.empty()))),
+                new dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent.Operation.UPDATE_SETTINGS,
+                        dev.turboism.sdk.cubism.deformbrush.DeformBrushKind.DEFORM,
+                        Optional.of("radius")),
+                new dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent.Operation.SET_ANGLE,
+                        Optional.of(dev.turboism.sdk.cubism.guide.GuideId.of("guide-1")),
+                        Optional.of(45.0f),
+                        Optional.empty(),
+                        Optional.of("angle")),
+                new dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent.Operation.SET_ENABLED,
+                        Optional.of(Boolean.TRUE),
+                        Optional.of("enable")));
     }
 
     @SuppressWarnings("unchecked")
