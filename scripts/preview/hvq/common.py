@@ -90,10 +90,12 @@ class NoHostSideEffects(QueueError):
 
 
 def canonical_json(value: Any) -> str:
+    """Handle canonical json for value."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def digest_json(value: Any) -> str:
+    """Handle digest json for value."""
     return sha256_bytes(canonical_json(value).encode("utf-8"))
 
 
@@ -115,12 +117,14 @@ def _current_uid() -> int:
 def account_root() -> Path:
     # HOME/XDG/cwd must not split one user's host into independent lock domains, so the account
     # home wins where the account database exists; Windows uses the profile directory instead.
+    """Handle account root."""
     home = HostOs.home_directory()
     base = Path(home) if home is not None else Path.home()
     return base / ".local/state/turboism/host-validation"
 
 
 def private_directory(path: Path) -> Path:
+    """Handle private directory for path."""
     path = path.absolute()
     for part in reversed((path, *path.parents)):
         if part.is_symlink():
@@ -147,10 +151,12 @@ def atomic_write_json(
     sort_keys: bool = True,
     mode: int = 0o600,
 ) -> None:
+    """Handle atomic write json for path, value."""
     _shared_atomic_write_json(path, value, indent=indent, sort_keys=sort_keys, mode=mode)
 
 
 def atomic_json(path: Path, value: Any) -> None:
+    """Handle atomic json for path, value."""
     atomic_write_json(path, value, indent=None)
 
 
@@ -176,9 +182,24 @@ def stage_support_packages(
                     copy_verified(path, dst_dir / path.name)
     if not (hvq_tool / "__init__.py").is_file():
         raise QueueError("missing canonical runner/helper: hvq")
+    lib_src = source_root / "scripts/preview/lib"
+    if lib_src.is_dir():
+        lib_dst = tool_dir / "lib"
+        lib_dst.mkdir(mode=0o700, parents=True)
+        for path in sorted(lib_src.iterdir()):
+            if path.suffix == ".sh" and path.is_file():
+                copy_verified(path, lib_dst / path.name)
+    mcp_src = source_root / "scripts/preview/mcp_host_validation"
+    if (mcp_src / "__init__.py").is_file():
+        mcp_dst = tool_dir / "mcp_host_validation"
+        mcp_dst.mkdir(mode=0o700, parents=True)
+        for path in sorted(mcp_src.iterdir()):
+            if path.suffix == ".py" and path.is_file():
+                copy_verified(path, mcp_dst / path.name)
 
 
 def process_identity(pid: int) -> dict[str, Any] | None:
+    """Handle process identity for pid."""
     if os.name == "nt" and not Path("/proc").is_dir():
         return _windows_process_identity(pid)
     try:
@@ -211,7 +232,10 @@ def _kernel32() -> Any:
     import ctypes
     import ctypes.wintypes as wintypes
 
-    kernel32 = ctypes.windll.kernel32
+    windll = getattr(ctypes, "windll", None)
+    if windll is None:
+        raise RuntimeError("Windows ctypes.windll is unavailable on this platform")
+    kernel32 = windll.kernel32
     kernel32.OpenProcess.restype = wintypes.HANDLE
     kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     kernel32.CloseHandle.restype = wintypes.BOOL
@@ -269,15 +293,19 @@ def _windows_process_identity(pid: int) -> dict[str, Any] | None:
 
 
 def identity_alive(identity: dict[str, Any]) -> bool:
+    """Handle identity alive for identity."""
     return process_identity(identity["pid"]) == identity
 
 
 class FileLock:
+    """File lock representation."""
+
     def __init__(self, path: Path):
         self.path = path
         self.fd: int | None = None
 
     def acquire(self) -> FileLock:
+        """Handle acquire."""
         fd = os.open(self.path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != _current_uid():
@@ -292,6 +320,7 @@ class FileLock:
         return self
 
     def close(self) -> None:
+        """Handle close."""
         if self.fd is not None:
             # Do not LOCK_UN: the supervisor may still hold an inherited copy.
             os.close(self.fd)

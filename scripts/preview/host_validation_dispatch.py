@@ -195,6 +195,7 @@ def resolve_dispatch_argv(
     preview_dir: Path,
     env: dict[str, str],
 ) -> list[str]:
+    """Resolve dispatch argv."""
     tasks = manifest.get("tasks") or {}
     task = tasks.get(task_id)
     if not isinstance(task, dict):
@@ -284,7 +285,7 @@ def resolve_dispatch_argv(
     for ctx_key, spec in (dispatch.get("envDefaults") or {}).items():
         env_name = str(spec["env"])
         default_val = str(spec.get("default", ""))
-        ctx[ctx_key] = env.get(env_name) if env.get(env_name) else default_val
+        ctx[ctx_key] = env.get(env_name) or default_val
 
     for ctx_key, spec in (dispatch.get("versionVars") or {}).items():
         by_ver = spec.get("byVersion") or {}
@@ -528,12 +529,12 @@ def resolve_dispatch_argv(
 
     for extra in dispatch.get("extraArgs") or []:
         argv.append(_render_template(str(extra), ctx))
-
     argv.extend(args)
     return argv
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for host_validation_dispatch.py."""
     parser = argparse.ArgumentParser(description="Resolve declarative host validation runner argv.")
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--repo-root", required=True, type=Path)

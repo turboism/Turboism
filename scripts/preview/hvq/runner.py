@@ -34,9 +34,11 @@ class RunnerBackend:
     """Production backend: only a verified prepared Runner on the fixed host."""
 
     def busy(self, owned_markers: set[str] | frozenset[str] = frozenset()) -> list[int]:
+        """Handle busy for owned_markers."""
         return external_sessions(owned_markers)
 
     def run(self, store: Store, job: dict[str, Any], admission_fd: int) -> dict[str, Any]:
+        """Handle run for store, job, admission_fd."""
         if store.root != common.account_root():
             raise QueueError("production backend cannot run in a test queue")
         directory = private_directory(store.root / "jobs" / job["job_id"])
@@ -53,6 +55,7 @@ class RunnerBackend:
             injected_display = job["display"]
 
             def record_display() -> None:
+                """Record display."""
                 with store.transaction() as db:
                     Store.event(db, job["job_id"], "display-injected", display=injected_display)
 
@@ -258,6 +261,7 @@ def supervised_attempt(
 
 
 def verify_containment_membership(store: Store, job: dict[str, Any]) -> dict[str, Any]:
+    """Verify containment membership."""
     metadata = json.loads((store.root / "jobs" / job["job_id"] / "containment.json").read_text())
     expected = {
         "jobId": job["job_id"],

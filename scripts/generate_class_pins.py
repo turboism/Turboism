@@ -198,6 +198,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
+    """CLI entry point for generate_class_pins.py."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

@@ -111,6 +111,7 @@ def is_obfuscated_class(internal: str) -> bool:
 
 
 def is_obfuscated_member(name: str) -> bool:
+    """Return whether is obfuscated member."""
     return bool(_OBF_MEMBER.match(name))
 
 
@@ -121,6 +122,8 @@ def is_obfuscated_member(name: str) -> bool:
 
 @dataclass
 class MethodInfo:
+    """Method info representation."""
+
     name: str
     desc: str
     access: int
@@ -133,6 +136,8 @@ class MethodInfo:
 
 @dataclass
 class FieldInfo:
+    """Field info representation."""
+
     name: str
     desc: str
     access: int
@@ -141,6 +146,8 @@ class FieldInfo:
 
 @dataclass
 class ClassInfo:
+    """Class info representation."""
+
     name: str
     access: int
     super_name: str | None
@@ -160,6 +167,8 @@ class ClassInfo:
 
 @dataclass
 class JarModel:
+    """Jar model representation."""
+
     version: str
     classes: dict = field(default_factory=dict)  # name -> ClassInfo
     string_df: Counter = field(default_factory=Counter)
@@ -268,13 +277,11 @@ def parse_class(data: bytes, fallback_name: str) -> ClassInfo:
         else:
             raise rc.BadClass()
         idx += 1
-
     strings = frozenset(
         s
         for e in (cp[k] for k in str_idx)
         if e and (s := rc.cp_utf(cp, e[1])) is not None and len(s) >= 3
     )
-
     access = rc.u2(data, i)
     this_name = rc.cp_cname(cp, rc.u2(data, i + 2)) or fallback_name
     sup = rc.cp_cname(cp, rc.u2(data, i + 4))
@@ -310,7 +317,6 @@ def parse_class(data: bytes, fallback_name: str) -> ClassInfo:
             i += ln
         if fn is not None:
             fields[(fn, fd)] = FieldInfo(fn, fd or "", faccess, const)
-
     methods: dict = {}
     mc = rc.u2(data, i)
     i += 2
@@ -338,7 +344,6 @@ def parse_class(data: bytes, fallback_name: str) -> ClassInfo:
                 opsig, inv, fld, cls = b"", (), (), ()
                 code_sha = None
             methods[(mn, md)] = MethodInfo(mn, md or "", maccess, code_sha, opsig, inv, fld, cls)
-
     outer = None
     ac = rc.u2(data, i)
     i += 2
@@ -355,7 +360,6 @@ def parse_class(data: bytes, fallback_name: str) -> ClassInfo:
                 if inner == this_name:
                     outer = rc.cp_cname(cp, rc.u2(data, base + 2))
         i += ln
-
     return ClassInfo(this_name, access, sup, ifs, outer, methods, fields, strings)
 
 
@@ -443,6 +447,7 @@ def _index_model(model: JarModel) -> None:
 
 
 def cubism_ref_dir() -> Path:
+    """Handle cubism ref dir."""
     return rc.cubism_ref_dir()
 
 
@@ -458,6 +463,7 @@ _MODELS: dict[str, JarModel] = {}
 
 
 def load_model(version: str, ref: Path | None = None) -> JarModel:
+    """Load model."""
     if version in _MODELS:
         return _MODELS[version]
     ref = ref or cubism_ref_dir()
@@ -492,6 +498,7 @@ def rewrite_desc_source(desc: str, class_map: dict) -> str:
     """Rewrite source-side descriptor tokens: mapped -> target name, else '?'."""
 
     def sub(m):
+        """Handle sub for m."""
         t = m.group(1)
         if t.startswith(LIVE2D_PREFIX):
             return "L" + class_map.get(t, "?") + ";"
@@ -505,6 +512,7 @@ def rewrite_desc_target(desc: str, mapped_targets: set) -> str:
     other Live2D tokens degrade to '?' (source may map there later)."""
 
     def sub(m):
+        """Handle sub for m."""
         t = m.group(1)
         if t.startswith(LIVE2D_PREFIX) and t not in mapped_targets:
             return "L?;"
@@ -532,6 +540,8 @@ def _jaccard(a, b) -> float:
 
 @dataclass
 class PairMap:
+    """Pair map representation."""
+
     from_version: str
     to_version: str
     classes: dict = field(default_factory=dict)  # src -> dst
@@ -584,17 +594,13 @@ def _score_pair(a: ClassInfo, b: ClassInfo, modelA, modelB, class_map, mapped_ta
         name = 0.5
     if member < 0.05 and name == 0.0 and not (a.strings & b.strings):
         return 0.0, False
-
     string, shared_unique = _string_score(a, b, modelA, modelB)
     member = max(member, 0.85 * member + 0.15 * _tok_overlap(a, b, class_map, mapped_targets))
-
     a_anc = {class_map.get(x, x) for x in a.anc}
     hier = _jaccard(a_anc, b.anc) if (a_anc or b.anc) else 0.0
-
     a_nei = Counter(class_map[o] for o, c in a.nei if o in class_map for _ in range(c))
     b_nei = Counter(o for o, c in b.nei if o in mapped_targets for _ in range(c))
     call = _jaccard(a_nei, b_nei) if (a_nei or b_nei) else 0.0
-
     score = (
         W_NAME * name
         + W_STRING * string
@@ -607,10 +613,12 @@ def _score_pair(a: ClassInfo, b: ClassInfo, modelA, modelB, class_map, mapped_ta
 
 
 def build_pair_map(modelA: JarModel, modelB: JarModel) -> PairMap:
+    """Build pair map."""
     pm = PairMap(modelA.version, modelB.version)
     class_map: dict[str, str] = {}
 
     def commit(src, dst, conf):
+        """Handle commit for src, dst, conf."""
         class_map[src] = dst
         pm.class_conf[src] = conf
 
@@ -624,7 +632,6 @@ def build_pair_map(modelA: JarModel, modelB: JarModel) -> PairMap:
         member = _jaccard(a.shapes, b.shapes)
         if member >= 0.20:
             commit(name, name, min(1.0, 0.80 + member * 0.2))
-
     # Seed 2: pairwise-unique string anchors.
     by_stringA = defaultdict(list)
     by_stringB = defaultdict(list)
@@ -656,7 +663,6 @@ def build_pair_map(modelA: JarModel, modelB: JarModel) -> PairMap:
         )
         if cnt >= 2 or score >= RESOLVE_MIN:
             commit(a_name, b_name, min(1.0, score + 0.1 * cnt))
-
     # Seed 3: classes whose full member signature is identical AND the bucket
     # is unique on both sides — a pure rename with untouched members.
     for sha, a_names in modelA.shape_buckets.items():
@@ -686,7 +692,6 @@ def build_pair_map(modelA: JarModel, modelB: JarModel) -> PairMap:
         # Trivial signatures still need corroborating signals.
         if score >= RESOLVE_MIN:
             commit(a_name, b_name, score)
-
     # Iterative rounds: candidate generation + mutual-best acceptance.
     for _round in range(MAX_ROUNDS):
         unresolved_A = [n for n in modelA.classes if n not in class_map]
@@ -695,7 +700,6 @@ def build_pair_map(modelA: JarModel, modelB: JarModel) -> PairMap:
         mapped_targets = set(class_map.values())
         unresolved_B = [n for n in modelB.classes if n not in mapped_targets]
         unresolved_B_set = set(unresolved_B)
-
         # Reverse index over B: rare strings, exact shape buckets, names.
         str_indexB = defaultdict(list)
         for n in unresolved_B:
@@ -709,7 +713,6 @@ def build_pair_map(modelA: JarModel, modelB: JarModel) -> PairMap:
         for n in unresolved_B:
             name_indexB[n].append(n)
             name_indexB[_simple_name(n)].append(n)
-
         best_for_a: dict[str, tuple] = {}
         for a_name in unresolved_A:
             a = modelA.classes[a_name]
@@ -766,7 +769,6 @@ def build_pair_map(modelA: JarModel, modelB: JarModel) -> PairMap:
                 prev = best_for_a.get(a_name)
                 if prev is None or top[0] > prev[0]:
                     best_for_a[a_name] = top
-
         # Mutual-best acceptance keeps merges one-to-one.
         best_for_b: dict[str, tuple] = {}
         for a_name, (score, b_name) in best_for_a.items():
@@ -780,7 +782,6 @@ def build_pair_map(modelA: JarModel, modelB: JarModel) -> PairMap:
                 gained += 1
         if not gained:
             break
-
     pm.classes = dict(class_map)
     pm.unresolved = set(modelA.classes) - set(class_map)
     _match_members(pm, modelA, modelB)
@@ -807,6 +808,7 @@ def _match_members(pm: PairMap, modelA: JarModel, modelB: JarModel) -> None:
             return out
 
         def resolve_pool(pool_a, pool_b, kind, *, _a_name=a_name, _b_name=b_name):
+            """Resolve pool."""
             for (n, d), mi in pool_a.items():
                 src_rd = rewrite_desc_source(d, pm.classes)
                 a_refs = ref_names(mi) if kind == "m" else frozenset()
@@ -865,6 +867,7 @@ _PAIRMAPS: dict[tuple[str, str], PairMap] = {}
 
 
 def pair_map(from_version: str, to_version: str) -> PairMap:
+    """Handle pair map for from_version, to_version."""
     key = (from_version, to_version)
     if key in _PAIRMAPS:
         return _PAIRMAPS[key]
@@ -935,7 +938,6 @@ def _resolve_direct(selector: dict, from_version: str, to_version: str) -> dict 
 
 def resolve(selector: dict, from_version: str, to_version: str) -> dict | None:
     """Map a verification-record selector into ``to_version`` symbols.
-
     Adjacent versions use the direct pair map. For non-adjacent pairs the
     adjacent-version maps are composed hop by hop first — each hop is the
     cheapest inference and tolerates gradual drift — and a direct pairwise
@@ -984,6 +986,7 @@ def _selector_from_args(args) -> dict:
 
 
 def main() -> int:
+    """CLI entry point for cubism_symbol_map.py."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--from", dest="from_v", required=True)
     ap.add_argument("--to", dest="to_v", required=True)
@@ -993,7 +996,6 @@ def main() -> int:
     ap.add_argument("--emit", metavar="PATH", help="write the full pair map as JSON")
     ap.add_argument("--stats", action="store_true", help="print map coverage")
     args = ap.parse_args()
-
     if args.emit:
         pm = pair_map(args.from_v, args.to_v)
         out = {
@@ -1019,7 +1021,6 @@ def main() -> int:
             f"{len(pm.unresolved)} unresolved"
         )
         return 0
-
     if args.stats:
         pm = pair_map(args.from_v, args.to_v)
         total = len(pm.classes) + len(pm.unresolved)
@@ -1028,7 +1029,6 @@ def main() -> int:
             f"resolved, {len(pm.members)} members"
         )
         return 0
-
     if not args.klass:
         ap.error("one of --class/--emit/--stats is required")
     result = resolve(_selector_from_args(args), args.from_v, args.to_v)

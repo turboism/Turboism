@@ -17,6 +17,7 @@ VERSION = re.compile(
 
 
 def identity(version, source, run_id, attempt):
+    """Handle identity for version, source, run_id."""
     match = VERSION.fullmatch(version)
     if not match or any(re.fullmatch(r"0\d+", x) for x in (match[4] or "").split(".")):
         raise ValueError("Invalid canonical build version")
@@ -41,6 +42,7 @@ def identity(version, source, run_id, attempt):
 
 
 def reserve(counter, existing, wanted):
+    """Handle reserve for counter, existing, wanted."""
     number = counter.get("nextBuildNumber")
     if (
         counter.get("schemaVersion") != 1
@@ -60,6 +62,7 @@ def reserve(counter, existing, wanted):
 
 
 def decode_file(value):
+    """Decode file."""
     if not isinstance(value, dict) or value.get("encoding") != "base64":
         raise ValueError("Invalid ledger document")
     data = base64.b64decode(value["content"])
@@ -139,6 +142,7 @@ def allocate(github, wanted, *, nightly=False):
 
 
 def read_optional_receipt(path):
+    """Read optional receipt."""
     path = Path(path)
     if not path.exists():
         return None
@@ -148,6 +152,7 @@ def read_optional_receipt(path):
 
 
 def verify_receipt(github, source_root, bundle_root, version, source, run_id, attempt):
+    """Verify receipt."""
     files = list(Path(bundle_root).rglob("build-identity.json"))
     required = (Path(source_root) / "scripts/release/turboism_release/build_identity.py").is_file()
     if not files and not required:
@@ -174,6 +179,7 @@ def verify_receipt(github, source_root, bundle_root, version, source, run_id, at
     from .artifact_layout import portable_archives
 
     def check_jar(data):
+        """Check jar."""
         with zipfile.ZipFile(data) as jar:
             if "META-INF/MANIFEST.MF" not in jar.namelist():
                 return False

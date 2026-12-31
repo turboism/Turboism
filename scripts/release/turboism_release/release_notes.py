@@ -22,11 +22,13 @@ MAX_COMMITS = 60
 
 
 def require(value, message):
+    """Handle require for value, message."""
     if not value:
         raise ValueError(message)
 
 
 def git(root, *args):
+    """Handle git for root."""
     return subprocess.run(
         ["git", "-C", str(root), *args],
         check=True,
@@ -37,6 +39,7 @@ def git(root, *args):
 
 
 def ancestor(root, base, head):
+    """Handle ancestor for root, base, head."""
     require(SHA.fullmatch(base) and SHA.fullmatch(head), "Invalid history revision")
     result = subprocess.run(
         ["git", "-C", str(root), "merge-base", "--is-ancestor", base, head], capture_output=True
@@ -46,6 +49,7 @@ def ancestor(root, base, head):
 
 
 def history_context(root, source, base=None, tag=None):
+    """Handle history context for root, source, base."""
     require(isinstance(source, str) and SHA.fullmatch(source), "Invalid notes source")
     require(
         (base is None and tag is None)
@@ -85,6 +89,7 @@ def history_context(root, source, base=None, tag=None):
 
 
 def validate_context(root, receipt, context):
+    """Validate context."""
     require(isinstance(context, dict), "Missing frozen notes context")
     expected = history_context(
         root, receipt["sourceRevision"], context.get("baseRevision"), context.get("baseTag")
@@ -94,6 +99,7 @@ def validate_context(root, receipt, context):
 
 
 def resolve_tag(github, tag):
+    """Resolve tag."""
     require(TAG.fullmatch(tag), "Invalid published baseline tag")
     obj = github.api("git/ref/tags/" + tag)["object"]
     for _ in range(4):
@@ -106,6 +112,7 @@ def resolve_tag(github, tag):
 
 
 def timestamp(text):
+    """Handle timestamp for text."""
     parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
     require(parsed.tzinfo is not None, "Publication time must have a timezone")
     return parsed
@@ -113,6 +120,7 @@ def timestamp(text):
 
 def select_context(github, root, receipt, cutoff=None):
     # Only invoked while preparing a candidate, never while verifying/publishing it.
+    """Handle select context for github, root, receipt."""
     from . import nightly
 
     cutoff_time = timestamp(cutoff) if cutoff else datetime.now(UTC)
@@ -157,10 +165,12 @@ def select_context(github, root, receipt, cutoff=None):
 
 
 def escape(text):
+    """Handle escape for text."""
     return re.sub(r"([\\`*_{}\[\]<>])", r"\\\1", text)
 
 
 def render_nightly(receipt, context):
+    """Render nightly."""
     require(
         context["sourceRevision"] == receipt["sourceRevision"], "Notes source differs from build"
     )
@@ -279,6 +289,7 @@ def _cubism_version_key(version):
 
 
 def compatibility_versions(root):
+    """Handle compatibility versions for root."""
     root = Path(root)
     # Generated build product: when the build ran the generator it must agree
     # with the reviewed release table; without it the table stays authoritative.
@@ -326,6 +337,7 @@ def compatibility_versions(root):
 
 
 def collapse_ranges(versions, reviewed=None):
+    """Handle collapse ranges for versions, reviewed."""
     require(
         isinstance(versions, (list, tuple)) and 0 < len(versions) <= 64,
         "Invalid Cubism version list",
@@ -378,6 +390,7 @@ def collapse_ranges(versions, reviewed=None):
 
 
 def compatibility_marker(root):
+    """Handle compatibility marker for root."""
     versions = compatibility_versions(root)
     ranges = collapse_ranges(versions)
     payload = {
@@ -396,6 +409,7 @@ def compatibility_marker(root):
 
 
 def metadata_marker(version, source, locales, context=None):
+    """Handle metadata marker for version, source, locales."""
     require(
         all(
             lang in LOCALES and isinstance(text, str) and 0 < len(text) <= 20000
@@ -428,6 +442,7 @@ def render_synthetic_beta_qa(receipt, base_version):
 
 
 def resolve_beta_locales(root, receipt, *, allow_synthetic_qa_fallback=False):
+    """Resolve beta locales."""
     from .candidate import _load_script
     from .channels import resolve_version
     from .versions import framework_version
@@ -462,6 +477,7 @@ def resolve_beta_locales(root, receipt, *, allow_synthetic_qa_fallback=False):
 
 
 def candidate_notes(root, receipt, context, *, allow_synthetic_qa_fallback=False):
+    """Handle candidate notes for root, receipt, context."""
     if receipt["channel"] == "nightly":
         validate_context(root, receipt, context)
         locales = render_nightly(receipt, context)
@@ -486,6 +502,7 @@ def candidate_notes(root, receipt, context, *, allow_synthetic_qa_fallback=False
 
 def stable_metadata(root, version, source, english):
     # Candidates from before this feature must reproduce the original tag/body binding.
+    """Handle stable metadata for root, version, source."""
     if not (Path(root) / "scripts/release/turboism_release/release_notes.py").is_file():
         return ""
     return metadata_marker(

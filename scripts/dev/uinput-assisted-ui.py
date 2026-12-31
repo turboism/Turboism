@@ -58,10 +58,12 @@ time.sleep(0.5)  # let niri/Xwayland adopt the virtual device
 
 
 def log(msg):
+    """Handle log for msg."""
     print(f"[udrive {time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
 def find_log():
+    """Find log."""
     files = glob.glob(os.path.join(QUEUE, "turboism-home/logs/runtime/*/turboism-*.log"))
     return max(files, key=os.path.getmtime) if files else None
 
@@ -81,6 +83,7 @@ def _abs(x, y):
 
 
 def pointer_pos():
+    """Handle pointer pos."""
     try:
         out = subprocess.run(
             ["xdotool", "getmouselocation", "--shell"],
@@ -117,6 +120,7 @@ def move(x, y):
 
 
 def click(x, y, ctrl=False):
+    """Handle click for x, y, ctrl."""
     move(x, y)
     time.sleep(0.06)
     if ctrl:
@@ -155,6 +159,7 @@ def window_at(x, y):
 
 
 def cubism_window():
+    """Handle cubism window."""
     try:
         out = (
             subprocess.run(
@@ -173,6 +178,7 @@ def cubism_window():
 
 
 def activate(wid):
+    """Handle activate for wid."""
     if wid:
         subprocess.run(
             ["xdotool", "windowactivate", "--sync", str(wid)],

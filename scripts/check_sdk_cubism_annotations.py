@@ -290,6 +290,7 @@ class SdkTypeIndex:
         self.supers: dict[str, list[str]] = {}
 
     def load(self, root: Path, *, scope: str | None = SCOPE) -> None:
+        """Handle load for root."""
         base = root / SDK_MAIN
         if not base.is_dir():
             raise AnnotationCheckError(f"{SDK_MAIN}: directory missing")
@@ -333,6 +334,7 @@ class SdkTypeIndex:
         return None
 
     def effectively_annotated(self, fqn: str, seen: set[str] | None = None) -> bool:
+        """Handle effectively annotated for fqn, seen."""
         seen = seen or set()
         if fqn in seen:
             return False
@@ -395,6 +397,7 @@ class SdkTypeIndex:
         return versions
 
     def unannotated_public_types(self) -> list[str]:
+        """Handle unannotated public types."""
         return sorted(
             fqn
             for fqn, info in self.types.items()
@@ -403,6 +406,7 @@ class SdkTypeIndex:
 
 
 def load_baseline(root: Path) -> list[str]:
+    """Load baseline."""
     path = root / BASELINE
     if not path.is_file():
         raise AnnotationCheckError(f"{BASELINE}: baseline missing; create it with --update")
@@ -418,6 +422,7 @@ def load_baseline(root: Path) -> list[str]:
 
 
 def write_baseline(root: Path, unannotated: list[str]) -> None:
+    """Write baseline."""
     document = {
         "format": BASELINE_FORMAT,
         "comment": (
@@ -704,6 +709,7 @@ def check_overpromising_annotations(
 
 
 def run(root: Path, update: bool) -> int:
+    """Handle run for root, update."""
     index = SdkTypeIndex()
     index.load(root)
     observed = index.unannotated_public_types()
@@ -747,6 +753,7 @@ def run(root: Path, update: bool) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for check_sdk_cubism_annotations.py."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("root", nargs="?", default=str(ROOT))
     parser.add_argument("--update", action="store_true")

@@ -13,6 +13,7 @@ from turboism_release.versions import framework_version
 
 
 def main():
+    """CLI entry point for build-identity.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["allocate", "receipt"])
     parser.add_argument("--source", required=True)

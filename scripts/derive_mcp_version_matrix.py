@@ -106,6 +106,7 @@ def _versions_where(
 
 
 def derive_matrix(root: Path) -> dict[str, Any]:
+    """Derive matrix."""
     releases = load_releases(root / RELEASES_RELATIVE)
     ordered_versions = sorted((r["version"] for r in releases), key=cubism_version_key)
     reviewed_set = set(ordered_versions)
@@ -355,10 +356,12 @@ def derive_matrix(root: Path) -> dict[str, Any]:
 
 
 def render_matrix(matrix: dict[str, object]) -> str:
+    """Render matrix."""
     return json.dumps(matrix, indent=2, ensure_ascii=False) + "\n"
 
 
 def check_mcp_version_matrix(root: Path) -> list[str]:
+    """Check mcp version matrix."""
     output_path = root / OUTPUT_RELATIVE
     if not output_path.is_file():
         return [
@@ -384,6 +387,7 @@ def check_mcp_version_matrix(root: Path) -> list[str]:
 
 
 def main() -> int:
+    """CLI entry point for derive_mcp_version_matrix.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", nargs="?", default=".")
     parser.add_argument(

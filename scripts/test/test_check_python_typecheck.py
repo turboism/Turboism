@@ -72,84 +72,74 @@ class CheckPythonTypecheckTests(unittest.TestCase):
                 "unexempted mypy error(s) in scripts/release/sample_release.py", res.stderr
             )
 
-    def test_ratchet_directory_exact_overflow_and_stale(self) -> None:
-        """Ratcheted directory passes at exact count, fails on overflow, and fails when stale."""
+    def test_preview_directory_is_enforced_at_zero_errors(self) -> None:
+        """scripts/preview/ is strictly enforced at zero errors with no legacy exemption."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write(
                 root,
-                "scripts/compat_matrix/clean.py",
-                '"""Clean."""\n\ndef ok(x: int) -> int:\n    return x + 1\n',
+                "scripts/preview/sample_preview.py",
+                '"""Preview."""\n\ndef broken(x: int) -> int:\n    return "not-an-int"\n',
             )
-            _write(
-                root,
-                "scripts/preview/legacy_tool.py",
-                '"""Legacy."""\n\ndef broken(x: int) -> int:\n    return "not-an-int"\n',
-            )
-            _write_baseline(root, {"scripts/preview/legacy_tool.py": {"maxErrors": 1}})
-
-            exact = _run_checker(root)
-            self.assertEqual(
-                exact.returncode,
-                0,
-                f"expected pass at exact ceiling:\n{exact.stdout}\n{exact.stderr}",
-            )
-
-            # Overflow: introduce a second error -> must fail closed.
-            _write(
-                root,
-                "scripts/preview/legacy_tool.py",
-                '"""Legacy."""\n\n'
-                'def broken(x: int) -> int:\n    return "not-an-int"\n\n'
-                "def broken2(y: str) -> int:\n    return y\n",
-            )
-            overflow = _run_checker(root)
-            self.assertEqual(
-                overflow.returncode,
-                1,
-                f"expected failure on overflow:\n{overflow.stdout}\n{overflow.stderr}",
-            )
+            _write_baseline(root, {})
+            res = _run_checker(root)
+            self.assertEqual(res.returncode, 1, f"expected failure:\n{res.stdout}\n{res.stderr}")
             self.assertIn(
-                "mypy error count regressed in scripts/preview/legacy_tool.py: 2 > allowed 1",
-                overflow.stderr,
+                "unexempted mypy error(s) in scripts/preview/sample_preview.py", res.stderr
             )
 
-            # Stale ceiling: fix the error without lowering baseline -> must fail closed.
-            _write(
-                root,
-                "scripts/preview/legacy_tool.py",
-                '"""Legacy."""\n\ndef broken(x: int) -> int:\n    return x\n',
-            )
-            stale = _run_checker(root)
+            # Attempting to add scripts/preview/ back into the baseline must fail closed.
+            _write_baseline(root, {"scripts/preview/sample_preview.py": {"maxErrors": 1}})
+            forbidden = _run_checker(root)
             self.assertEqual(
-                stale.returncode,
+                forbidden.returncode,
                 1,
-                f"expected failure on stale ceiling:\n{stale.stdout}\n{stale.stderr}",
+                f"expected forbidden prefix rejection:\n{forbidden.stdout}\n{forbidden.stderr}",
             )
-            self.assertIn("stale ratchet ceiling for scripts/preview/legacy_tool.py", stale.stderr)
+            self.assertIn("outside allowed legacy directories", forbidden.stderr)
 
-            # --tighten-ratchet removes zeroed entry and subsequent run passes.
-            tightened = _run_checker(root, "--tighten-ratchet")
-            self.assertEqual(
-                tightened.returncode,
-                0,
-                f"expected tighten-ratchet success:\n{tightened.stdout}\n{tightened.stderr}",
+    def test_evaluate_ratchet_exact_overflow_and_stale(self) -> None:
+        """evaluate_ratchet enforces exact ceilings, fails on overflow, and flags stale entries."""
+        regressions, stale, tightened = typecheck.evaluate_ratchet(
+            {"scripts/preview/legacy_tool.py": ["scripts/preview/legacy_tool.py:3: error: bad"]},
+            {"scripts/preview/legacy_tool.py": 1},
+        )
+        self.assertEqual(regressions, [])
+        self.assertEqual(stale, [])
+        self.assertEqual(tightened, {"scripts/preview/legacy_tool.py": 1})
+
+        regressions, stale, _ = typecheck.evaluate_ratchet(
+            {
+                "scripts/preview/legacy_tool.py": [
+                    "scripts/preview/legacy_tool.py:3: error: bad1",
+                    "scripts/preview/legacy_tool.py:5: error: bad2",
+                ]
+            },
+            {"scripts/preview/legacy_tool.py": 1},
+        )
+        self.assertTrue(
+            any(
+                "mypy error count regressed in scripts/preview/legacy_tool.py: 2 > allowed 1"
+                in line
+                for line in regressions
             )
-            updated = json.loads(
-                (root / "scripts/test/python-typecheck-ratchet-allowlist.json").read_text(
-                    encoding="utf-8"
-                )
+        )
+        self.assertEqual(stale, [])
+
+        regressions, stale, tightened = typecheck.evaluate_ratchet(
+            {},
+            {"scripts/preview/legacy_tool.py": 1},
+        )
+        self.assertEqual(regressions, [])
+        self.assertTrue(
+            any(
+                "stale ratchet ceiling for scripts/preview/legacy_tool.py" in line for line in stale
             )
-            self.assertEqual(updated["entries"], {})
-            after = _run_checker(root)
-            self.assertEqual(
-                after.returncode,
-                0,
-                f"expected pass after tightening:\n{after.stdout}\n{after.stderr}",
-            )
+        )
+        self.assertEqual(tightened, {})
 
     def test_tighten_ratchet_refuses_to_raise_ceiling(self) -> None:
-        """--tighten-ratchet fails closed without modifying baseline when errors increase."""
+        """--tighten-ratchet fails closed without modifying baseline when errors occur."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write(
@@ -159,9 +149,7 @@ class CheckPythonTypecheckTests(unittest.TestCase):
                 'def a() -> int:\n    return "a"\n\n'
                 'def b() -> int:\n    return "b"\n',
             )
-            baseline = _write_baseline(
-                root, {"scripts/preview/legacy_preview.py": {"maxErrors": 1}}
-            )
+            baseline = _write_baseline(root, {})
             before_text = baseline.read_text(encoding="utf-8")
             res = _run_checker(root, "--tighten-ratchet")
             self.assertEqual(
@@ -172,10 +160,11 @@ class CheckPythonTypecheckTests(unittest.TestCase):
             self.assertEqual(baseline.read_text(encoding="utf-8"), before_text)
 
     def test_forbidden_directory_and_corrupt_baseline_fail_closed(self) -> None:
-        """Baseline entries outside scripts/preview/ or invalid JSON fail closed."""
+        """Any baseline entry (including scripts/preview/) or invalid JSON fails closed."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for rel_path in (
+                "scripts/preview/clean.py",
                 "scripts/release/clean.py",
                 "scripts/dev/clean.py",
                 "packaging/clean.py",

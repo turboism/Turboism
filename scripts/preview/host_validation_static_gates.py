@@ -338,7 +338,7 @@ def _parse_bundle_class(data: bytes) -> _BundleClass:
     pos += 2
     utf8: list[str | None] = [None] * cp_count
     cls = [0] * cp_count
-    nat = [None] * cp_count
+    nat: list[tuple[int, int] | None] = [None] * cp_count
     ref_entries: list[tuple[int, int, int]] = []
     i = 1
     while i < cp_count:
@@ -363,7 +363,8 @@ def _parse_bundle_class(data: bytes) -> _BundleClass:
             ref_entries.append((tag, *struct.unpack_from(">HH", data, pos)))
             pos += 4
         elif tag == 12:
-            nat[i] = struct.unpack_from(">HH", data, pos)
+            name_i, desc_i = struct.unpack_from(">HH", data, pos)
+            nat[i] = (name_i, desc_i)
             pos += 4
         elif tag in (17, 18):
             pos += 4
@@ -374,6 +375,7 @@ def _parse_bundle_class(data: bytes) -> _BundleClass:
         i += 1
 
     def cname(idx: int) -> str | None:
+        """Handle cname for idx."""
         if idx <= 0 or idx >= cp_count:
             return None
         ni = cls[idx]
@@ -402,7 +404,7 @@ def _parse_bundle_class(data: bytes) -> _BundleClass:
                 pos += 2
                 (ln,) = struct.unpack_from(">I", data, pos)
                 pos += 4 + ln
-    refs = []
+    refs: list[tuple[str, str, str | None, str | None]] = []
     for tag, ci, ni in ref_entries:
         owner = cname(ci)
         entry = nat[ni]
@@ -478,7 +480,7 @@ class _BundleIndex:
             node = _parse_bundle_class(archive.read(entry))
             members |= set(node.members)
             super_name = super_name or node.super_name
-            interfaces += node.interfaces
+            interfaces.extend(iface for iface in node.interfaces if iface is not None)
         self._cache[name] = (members, super_name, tuple(interfaces))
         return self._cache[name]
 
@@ -567,12 +569,12 @@ def _freshness_notes(jars: list[tuple[str, Path]]) -> list[str]:
     """Warn (never refuse) when bundle jars' build times diverge by >24h —
     the classic mixed-generation bundle signature."""
     stamps = [(label, _jar_built_at(path)) for label, path in jars]
-    stamps = [(label, value) for label, value in stamps if value is not None]
-    notes = []
-    if len(stamps) < 2:
+    valid_stamps = [(label, value) for label, value in stamps if value is not None]
+    notes: list[str] = []
+    if len(valid_stamps) < 2:
         return notes
-    oldest = min(stamps, key=lambda item: item[1])
-    newest = max(stamps, key=lambda item: item[1])
+    oldest = min(valid_stamps, key=lambda item: item[1])
+    newest = max(valid_stamps, key=lambda item: item[1])
     if newest[1] - oldest[1] > BUNDLE_SKEW_SECONDS:
         hours = (newest[1] - oldest[1]) / 3600
         notes.append(
@@ -752,8 +754,8 @@ def plan_bundle_notes(
     if agent is None or not agent.is_file() or not declared:
         return tuple(notes) + tuple(_freshness_notes(declared))
     try:
-        index = _BundleIndex([("turboism-agent.jar", agent)] + declared)
-        findings = _link_findings(declared, index)
+        bundle_index = _BundleIndex([("turboism-agent.jar", agent)] + declared)
+        findings = _link_findings(declared, bundle_index)
     except (OSError, ValueError, zipfile.BadZipFile):
         findings = []
     for finding in findings[:3]:
@@ -793,6 +795,7 @@ TASK_CLUSTER_FAMILY: dict[str, str] = {
 
 
 def load_cluster_table(path: Path = CLUSTERS_PATH) -> dict[str, Any]:
+    """Load cluster table."""
     try:
         table = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -850,6 +853,8 @@ def covered_by_equivalent(
 
 @dataclass(frozen=True)
 class GateOutcome:
+    """Gate outcome representation."""
+
     spec: str
     routed: bool  # variant was rerouted to an assisted variant
     notes: tuple[str, ...]

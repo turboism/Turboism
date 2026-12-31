@@ -36,11 +36,13 @@ HISTORICAL_FORMAT_EXEMPT_DIRS: tuple[str, ...] = ()
 
 
 def fail(message: str) -> NoReturn:
+    """Handle fail for message."""
     print(f"checkPythonLint: {message}", file=sys.stderr)
     raise SystemExit(1)
 
 
 def ruff_command() -> list[str]:
+    """Handle ruff command."""
     binary = shutil.which("ruff")
     if binary:
         return [binary]
@@ -59,6 +61,7 @@ def ruff_command() -> list[str]:
 
 
 def verify_pinned_ruff(command: list[str]) -> None:
+    """Verify pinned ruff."""
     version = subprocess.run(command + ["--version"], capture_output=True, text=True)
     observed = version.stdout.strip().removeprefix("ruff ")
     if observed != PINNED_RUFF:
@@ -69,6 +72,7 @@ def verify_pinned_ruff(command: list[str]) -> None:
 
 
 def tracked_python_files() -> list[str]:
+    """Handle tracked python files."""
     ls = subprocess.run(
         ["git", "ls-files", "-z", "*.py"],
         cwd=ROOT,
@@ -84,6 +88,7 @@ def tracked_python_files() -> list[str]:
 
 
 def iter_batches(paths: list[str], max_chars: int = 16_000) -> list[list[str]]:
+    """Handle iter batches for paths, max_chars."""
     batches: list[list[str]] = []
     current: list[str] = []
     size = 0
@@ -101,6 +106,7 @@ def iter_batches(paths: list[str], max_chars: int = 16_000) -> list[list[str]]:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse args."""
     parser = argparse.ArgumentParser(
         description="Run pinned ruff lint (all tracked files) and format check/apply (active dirs)."
     )
@@ -113,6 +119,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for check_python_lint.py."""
     args = parse_args(argv)
     command = ruff_command()
     verify_pinned_ruff(command)

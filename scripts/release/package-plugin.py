@@ -23,18 +23,21 @@ PLUGIN_JAR = "plugin/plugin.jar"
 
 
 def canonical(value: object) -> bytes:
+    """Handle canonical for value."""
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(
         "utf-8"
     )
 
 
 def timestamp() -> str:
+    """Handle timestamp."""
     epoch = os.environ.get("SOURCE_DATE_EPOCH")
     moment = datetime.fromtimestamp(int(epoch), UTC) if epoch else datetime.now(UTC)
     return moment.isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def entry(name: str) -> zipfile.ZipInfo:
+    """Handle entry for name."""
     info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
     info.compress_type = zipfile.ZIP_DEFLATED
     info.create_system = 3
@@ -43,6 +46,7 @@ def entry(name: str) -> zipfile.ZipInfo:
 
 
 def package(plugin_jar: Path, output: Path) -> None:
+    """Handle package for plugin_jar, output."""
     jar = plugin_jar.read_bytes()
     with zipfile.ZipFile(plugin_jar) as archive:
         descriptor_bytes = archive.read(DESCRIPTOR)
@@ -68,6 +72,7 @@ def package(plugin_jar: Path, output: Path) -> None:
 
 
 def main() -> None:
+    """CLI entry point for package-plugin.py."""
     parser = argparse.ArgumentParser()
     parser.add_argument("plugin_jar", type=Path)
     parser.add_argument("output", type=Path)

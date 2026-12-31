@@ -114,6 +114,8 @@ def first_nonblank(env: dict[str, str], *keys: str) -> str | None:
 
 @dataclasses.dataclass(frozen=True)
 class SafetyContext:
+    """Safety context representation."""
+
     golden_prefixes: tuple[Path, ...]
     source_fixtures: tuple[Path, ...]
     source_fixture_inodes: tuple[tuple[int, int], ...]
@@ -123,6 +125,7 @@ class SafetyContext:
 
     @classmethod
     def create(cls, repo_root: Path, env: dict[str, str]) -> SafetyContext:
+        """Handle create for repo_root, env."""
         user_home = Path.home().resolve()
 
         # Red lines are the union over every source, not the merge winner.
@@ -242,6 +245,8 @@ class SafetyContext:
 
 @dataclasses.dataclass
 class ArtifactItem:
+    """Artifact item representation."""
+
     kind: str  # 'prefix', 'fixture-copy', 'logs', 'build-bundle', 'tmp-file', 'task-dir'
     path: Path
     apparent_bytes: int
@@ -274,6 +279,7 @@ def compute_path_size(path: Path) -> int:
 
 
 def is_pid_alive(pid: int) -> bool:
+    """Return whether is pid alive."""
     if pid <= 0:
         return False
     try:
@@ -314,6 +320,7 @@ def find_task_directories(host_root: Path) -> list[Path]:
         return task_dirs
 
     def scan(current_dir: Path, depth: int) -> None:
+        """Handle scan for current_dir, depth."""
         if depth > 3:
             return
         try:
@@ -580,6 +587,7 @@ def safe_delete_path(path: Path, context: SafetyContext) -> None:
     elif stat.S_ISDIR(st.st_mode):
         # Remove tree without following symlinks into outside directories
         def on_rm_error(func, p, exc_info):
+            """Handle on rm error for func, p, exc_info."""
             try:
                 os.chmod(p, 0o700)
                 func(p)
@@ -590,6 +598,7 @@ def safe_delete_path(path: Path, context: SafetyContext) -> None:
 
 
 def format_bytes(num_bytes: int) -> str:
+    """Format bytes."""
     size = float(num_bytes)
     for unit in ("B", "KB", "MB", "GB"):
         if abs(size) < 1024.0:
@@ -624,6 +633,7 @@ def run_cleanup(
     seen_paths: set[Path] = set()
 
     def add_items(new_items: Iterable[ArtifactItem]):
+        """Handle add items for new_items."""
         for it in new_items:
             try:
                 resolved = it.path.resolve()
@@ -695,6 +705,7 @@ def run_cleanup(
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for cleanup_host_artifacts.py."""
     parser = argparse.ArgumentParser(
         description="Clean disposable Proton host validation artifacts, logs, copied fixtures, and build test bundles."
     )

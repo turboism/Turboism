@@ -196,12 +196,14 @@ def rewrite_jar_version(jar_bytes: bytes, new_descriptor_bytes: bytes) -> bytes:
 
 
 def canonical_json(value: dict) -> bytes:
+    """Handle canonical json for value."""
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(
         "utf-8"
     )
 
 
 def build_sidecar(revision: str, prepared: list) -> dict:
+    """Build sidecar."""
     artifacts = []
     for item in prepared:
         entry = item["entry"]

@@ -351,10 +351,12 @@ class ParameterizedCatalogError(Exception):
 
 
 def version_prefix(version: str) -> str:
+    """Handle version prefix for version."""
     return "v" + version.replace(".", "_")
 
 
 def load_reviewed_versions(root: Path) -> list[str]:
+    """Load reviewed versions."""
     try:
         releases = load_releases(root / SOURCE_RELATIVE)
     except (OSError, ValueError) as failure:
@@ -366,6 +368,7 @@ def load_reviewed_versions(root: Path) -> list[str]:
 
 
 def load_absent_versions(root: Path, versions: list[str]) -> dict[str, set[str]]:
+    """Load absent versions."""
     path = root / BOUNDARIES
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
@@ -389,6 +392,7 @@ def load_absent_versions(root: Path, versions: list[str]) -> dict[str, set[str]]
 
 
 def parse_parameterized_enum(root: Path) -> tuple[list[str], set[str]]:
+    """Parse parameterized enum."""
     path = root / ENUM_PATH
     try:
         text = path.read_text(encoding="utf-8")
@@ -411,6 +415,7 @@ def parse_parameterized_enum(root: Path) -> tuple[list[str], set[str]]:
 def compute_production_status(
     name: str, verified: set[str], versions: list[str], absent: dict[str, set[str]]
 ) -> str:
+    """Compute production status."""
     if name not in verified:
         return "UNAVAILABLE"
     supported = [v for v in versions if v not in absent.get(name, set())]
@@ -420,6 +425,7 @@ def compute_production_status(
 
 
 def read_existing_contract_rows(root: Path) -> dict[str, dict[str, str]]:
+    """Read existing contract rows."""
     path = root / CONTRACT_TSV
     try:
         content = path.read_text(encoding="utf-8")
@@ -443,6 +449,7 @@ def resolve_version_cells(
     row: dict[str, str],
     absent: set[str],
 ) -> list[str]:
+    """Resolve version cells."""
     prefix = version_prefix(version)
     handler_col = f"{prefix}_handler"
     if handler_col in row:
@@ -462,6 +469,7 @@ def resolve_version_cells(
 
 
 def format_tsv(header: list[str], rows: list[list[str]]) -> str:
+    """Format tsv."""
     lines = ["\t".join(header)]
     for row in rows:
         lines.append("\t".join(row))
@@ -469,6 +477,7 @@ def format_tsv(header: list[str], rows: list[list[str]]) -> str:
 
 
 def render(root: Path) -> dict[str, str]:
+    """Handle render for root."""
     versions = load_reviewed_versions(root)
     absent = load_absent_versions(root, versions)
     constants, verified = parse_parameterized_enum(root)
@@ -562,6 +571,7 @@ def render(root: Path) -> dict[str, str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for generate_parameterized_catalog.py."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument(

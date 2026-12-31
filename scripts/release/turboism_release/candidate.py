@@ -34,6 +34,7 @@ def framework_artifacts(
     *,
     include_installer: bool = True,
 ) -> list[dict[str, Any]]:
+    """Handle framework artifacts for repo_root, dist, version."""
     verifier = _load_script(
         "verify_release_candidate", Path(__file__).parents[1] / "verify-release.py"
     )
@@ -71,6 +72,7 @@ def framework_artifacts(
 
 
 def developer_artifacts(dist: Path, version: str) -> list[dict[str, Any]]:
+    """Handle developer artifacts for dist, version."""
     names: list[str] = []
     for pattern in DEVELOPER_PRIMARY:
         name = format_artifact_name(pattern, version)
@@ -92,6 +94,7 @@ def developer_artifacts(dist: Path, version: str) -> list[dict[str, Any]]:
 
 
 def bundled_plugins(dist: Path, version: str) -> list[dict[str, str]]:
+    """Handle bundled plugins for dist, version."""
     full = portable_archives(dist, version)[0]
     result = []
     try:
@@ -116,6 +119,7 @@ def bundled_plugins(dist: Path, version: str) -> list[dict[str, str]]:
 
 
 def plugin_candidates(repo_root: Path, market_dir: Path | None) -> dict[str, Any]:
+    """Handle plugin candidates for repo_root, market_dir."""
     manifest = repo_root / "packaging/market-plugins.json"
     policy_hash = file_sha256(manifest)
     if market_dir is None:
@@ -179,6 +183,7 @@ def build_candidate(
     require_tag: bool,
     include_installer: bool = True,
 ) -> dict[str, Any]:
+    """Build candidate."""
     repo_root = repo_root.resolve()
     version = framework_version(repo_root)
     source = git_source(repo_root, require_tag=require_tag)

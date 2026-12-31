@@ -38,30 +38,15 @@ if TYPE_CHECKING:
     from .store import Store
 
 INPUT_FLAGS = frozenset(
-    {
-        "--bundle-root",
-        "--agent",
-        "--home-config",
-        "--fixture-local",
-        "--fixture-host",
-        "--fixture-remote",
-        "--remote-pre-launch",
-        "--remote-post-launch",
-        "--remote-pre-cleanup",
-    }
+    "--bundle-root --agent --home-config --fixture-local --fixture-host --fixture-remote "
+    "--remote-pre-launch --remote-post-launch --remote-pre-cleanup".split()
 )
 COMPOSITE_FLAGS = frozenset(
     {"--plugin", "--aux-agent", "--home-file", "--home-dir", "--client-script"}
 )
 BOOLEAN_FLAGS = frozenset(
-    {
-        "--require-fixture-unchanged",
-        "--keep-prefix",
-        "--require-assertions",
-        "--remote-pre-launch-background",
-        "--remote-pre-launch-args-only",
-        "--focus-editor-window",
-    }
+    "--require-fixture-unchanged --keep-prefix --require-assertions "
+    "--remote-pre-launch-background --remote-pre-launch-args-only --focus-editor-window".split()
 )
 VALUE_FLAGS = frozenset(
     {
@@ -169,6 +154,7 @@ EXTERNAL_PSD_RSS_HOOK = Path("validation/external-psd-edit-host-probe/rss.py")
 
 
 def require_external_psd_rss_protocol(argv: list[str]) -> None:
+    """Require external psd rss protocol."""
     options: dict[str, str] = {}
     jvm: dict[str, str] = {}
     index = 0
@@ -238,6 +224,7 @@ def runtime_digest(root: Path) -> str:
     observed = []
 
     def scan_error(failure: OSError) -> None:
+        """Scan error."""
         raise QueueError("cannot inspect complete host runtime directory") from failure
 
     for directory, dirs, files in os.walk(root, followlinks=False, onerror=scan_error):
@@ -284,6 +271,7 @@ def runtime_digest(root: Path) -> str:
 
 
 def tree_inventory(root: Path) -> dict[str, str]:
+    """Handle tree inventory for root."""
     if root.is_symlink():
         raise QueueError("snapshot source may not be a symlink")
     if root.is_file():
@@ -304,6 +292,7 @@ def tree_inventory(root: Path) -> dict[str, str]:
 
 
 def copy_verified(source: Path, destination: Path) -> None:
+    """Copy verified."""
     source = source.absolute()
     if any(part.is_symlink() for part in (source, *source.parents)):
         raise QueueError("snapshot path must not traverse symlinks")
@@ -831,6 +820,8 @@ def task_resources(task_spec: str) -> list[str] | None:
 
 
 class PreparedStore:
+    """Prepared store representation."""
+
     def __init__(self, store: Store):
         self.store = store
 
@@ -842,6 +833,7 @@ class PreparedStore:
         *,
         resources: list[str] | None = None,
     ) -> dict[str, Any]:
+        """Handle capture for request, source_root, task_spec."""
         from host_validation_retention import check_space
 
         if self.store.production:
@@ -1087,7 +1079,7 @@ class PreparedStore:
                             if source.name == "stage-direct-nmt-launcher.py" or final_nmt_hook:
                                 # This synchronous writer accepts only the runner's
                                 # standard context, never caller-supplied arguments.
-                                options: dict[str, list[str]] = {}
+                                options = {}
                                 option_index = 0
                                 while option_index < len(argv):
                                     option = argv[option_index]
@@ -1233,6 +1225,7 @@ class PreparedStore:
             return self.load(digest)
 
     def load(self, prepared_id: str) -> dict[str, Any]:
+        """Handle load for prepared_id."""
         if not re.fullmatch(r"[0-9a-f]{64}", prepared_id):
             raise QueueError("invalid prepared id")
         root = self.store.root / "prepared" / prepared_id
@@ -1250,6 +1243,7 @@ class PreparedStore:
         return descriptor
 
     def command(self, prepared_id: str, evidence_dir: Path) -> list[str]:
+        """Handle command for prepared_id, evidence_dir."""
         descriptor = self.load(prepared_id)
         for dependency in descriptor["hostDependencies"]:
             if runtime_digest(Path(dependency["path"])) != dependency["sha256"]:

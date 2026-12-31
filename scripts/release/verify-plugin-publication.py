@@ -31,6 +31,7 @@ SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
 def parser() -> argparse.ArgumentParser:
+    """Handle parser."""
     root = argparse.ArgumentParser(description=__doc__)
     root.add_argument("--plan", required=True, type=Path)
     root.add_argument("--verifier-repo", required=True, type=Path)
@@ -53,6 +54,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 def load_expected_candidates(path: Path) -> list[dict[str, Any]]:
+    """Load expected candidates."""
     raw = parse_object(path.read_bytes(), "plan or sidecar")
     if raw.get("format") == "turboism.market-release" and raw.get("schemaVersion") == 1:
         artifacts = raw.get("artifacts")
@@ -85,6 +87,7 @@ def verify_once(
     catalog_url: str,
     signature_url: str,
 ) -> dict[str, Any]:
+    """Verify once."""
     catalog_bytes = fetch(catalog_url, "application/json")
     signature_bytes = fetch(signature_url, "application/json")
     verify_signature(verifier_repo, catalog_bytes, signature_bytes)
@@ -117,6 +120,7 @@ def poll_until_verified(
     clock=time.monotonic,
     sleeper=time.sleep,
 ) -> dict[str, Any]:
+    """Handle poll until verified for expected, verifier_repo, catalog_url."""
     if timeout < 0 or initial_interval <= 0:
         raise ReleaseError("poll timeout must be >= 0 and poll interval must be > 0")
     deadline = clock() + timeout
@@ -139,6 +143,7 @@ def poll_until_verified(
 
 
 def main(argv=None) -> int:
+    """CLI entry point for verify-plugin-publication.py."""
     args = parser().parse_args(argv)
     try:
         expected = load_expected_candidates(args.plan)
@@ -169,6 +174,7 @@ def main(argv=None) -> int:
 
 
 def fetch(url: str, accept: str) -> bytes:
+    """Handle fetch for url, accept."""
     parsed = urllib.parse.urlsplit(url)
     if (
         parsed.scheme != "https"
@@ -195,6 +201,7 @@ def fetch(url: str, accept: str) -> bytes:
 
 
 def verify_signature(repo: Path, catalog: bytes, signature: bytes) -> None:
+    """Verify signature."""
     verifier = repo / "scripts/catalog-v2/verify.mjs"
     keys = repo / "lib/catalog-v2/trusted-keys.json"
     if not verifier.is_file() or not keys.is_file():
@@ -228,6 +235,7 @@ def verify_signature(repo: Path, catalog: bytes, signature: bytes) -> None:
 
 
 def parse_object(data: bytes, label: str) -> dict[str, Any]:
+    """Parse object."""
     try:
         value = json.loads(
             data.decode("utf-8", errors="strict"), object_pairs_hook=reject_duplicates
@@ -240,6 +248,7 @@ def parse_object(data: bytes, label: str) -> dict[str, Any]:
 
 
 def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Handle reject duplicates for pairs."""
     value = {}
     for key, item in pairs:
         if key in value:
@@ -249,6 +258,7 @@ def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def generation(catalog: dict[str, Any]) -> int:
+    """Handle generation for catalog."""
     value = catalog.get("generation")
     if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
         return value
@@ -261,6 +271,7 @@ def generation(catalog: dict[str, Any]) -> int:
 
 
 def verify_expected(catalog: dict[str, Any], expected: list[Any]) -> list[dict[str, Any]]:
+    """Verify expected."""
     plugins = catalog.get("plugins")
     if (
         catalog.get("format") != "turboism.plugin.catalog"
@@ -379,6 +390,7 @@ def verify_expected(catalog: dict[str, Any], expected: list[Any]) -> list[dict[s
 
 
 def download_artifact(url: str, size: int) -> bytes:
+    """Handle download artifact for url, size."""
     request = urllib.request.Request(
         url,
         headers={

@@ -26,6 +26,7 @@ VERSION = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 
 
 def parser() -> argparse.ArgumentParser:
+    """Handle parser."""
     root = argparse.ArgumentParser(description=__doc__)
     root.add_argument("--candidate", type=Path)
     root.add_argument("--plan", type=Path)
@@ -38,6 +39,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
+    """CLI entry point for build-updates-manifests.py."""
     args = parser().parse_args(argv)
     try:
         timestamp(args.published_at)
@@ -58,6 +60,7 @@ def main(argv=None) -> int:
 
 
 def framework_manifest(args) -> dict:
+    """Handle framework manifest for args."""
     if args.plan is not None or args.catalog_state is not None:
         raise ReleaseError("framework manifest does not accept --plan or --catalog-state")
     if not isinstance(args.source_run_id, str) or not re.fullmatch(
@@ -136,6 +139,7 @@ def framework_manifest(args) -> dict:
 
 
 def plugin_pointer(args) -> dict:
+    """Handle plugin pointer for args."""
     if (
         args.candidate is not None
         or args.source_run_id is not None
@@ -194,6 +198,7 @@ def plugin_pointer(args) -> dict:
 
 
 def timestamp(value: str) -> None:
+    """Handle timestamp for value."""
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z", value):
         raise ReleaseError("--published-at must be a canonical UTC timestamp")
     try:
@@ -205,6 +210,7 @@ def timestamp(value: str) -> None:
 
 
 def canonical(value: dict) -> bytes:
+    """Handle canonical for value."""
     return (
         json.dumps(
             value, ensure_ascii=False, allow_nan=False, separators=(",", ":"), sort_keys=True

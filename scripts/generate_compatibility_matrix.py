@@ -248,6 +248,7 @@ __all__ = [
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for generate_compatibility_matrix.py."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=REPO_ROOT)
     parser.add_argument(
