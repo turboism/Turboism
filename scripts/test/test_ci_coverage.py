@@ -36,6 +36,7 @@ from ci_coverage_tests.selftest_core import (
     check_affected_selector_integration_gate_coverage,
     check_affected_selector_root_gate_coverage,
     check_code_quality_rule_sync,
+    check_python_sdk_bindings_inputs,
     self_test,
 )
 from ci_coverage_tests.workflow_checks import (
@@ -81,6 +82,10 @@ def contract(root: Path) -> None:
     check_code_quality_rule_sync(
         (root / "gradle/verification/code-quality.gradle.kts").read_text(encoding="utf-8"),
         check_code_quality.ALL_RULES,
+    )
+    check_python_sdk_bindings_inputs(
+        (root / "runtime/build.gradle.kts").read_text(encoding="utf-8"),
+        (root / "scripts/python_sdk_gen/packaging.py").read_text(encoding="utf-8"),
     )
     check_affected_selector_root_gate_coverage(
         manifest,

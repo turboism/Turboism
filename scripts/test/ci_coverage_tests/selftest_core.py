@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import re
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from ci_coverage_tests.manifest_and_parser import (
     ROOT,
     Manifest,
     aggregate_graph,
+    balanced,
     dependency_graph,
     gate_commands,
     parse_manifest,
@@ -520,3 +522,71 @@ def check_code_quality_rule_sync(
         assert f'"{allowlist_path}"' in body_tokens, (
             f"checkCodeQuality inputs.files must declare {allowlist_path}"
         )
+
+
+def _extract_root_relative_paths(python_source: str) -> set[str]:
+    """Return all static ``ROOT / "..."`` (including chained ``/``) relative paths in ``python_source``."""
+    tree = ast.parse(python_source)
+    paths: set[str] = set()
+
+    def _root_chain_parts(node: ast.AST) -> list[str] | None:
+        if isinstance(node, ast.Name) and node.id == "ROOT":
+            return []
+        if (
+            isinstance(node, ast.BinOp)
+            and isinstance(node.op, ast.Div)
+            and isinstance(node.right, ast.Constant)
+            and isinstance(node.right.value, str)
+        ):
+            prefix = _root_chain_parts(node.left)
+            if prefix is not None:
+                return [*prefix, node.right.value]
+        return None
+
+    class _Visitor(ast.NodeVisitor):
+        def visit_BinOp(self, node: ast.BinOp) -> None:
+            parts = _root_chain_parts(node)
+            if parts:
+                paths.add("/".join(part.strip("/") for part in parts))
+                return
+            self.generic_visit(node)
+
+    _Visitor().visit(tree)
+    return paths
+
+
+def check_python_sdk_bindings_inputs(
+    runtime_gradle_source: str,
+    packaging_source: str,
+) -> None:
+    """Assert generatePythonSdkBindings declares all ROOT-relative data files read by packaging.py."""
+    required_paths = _extract_root_relative_paths(packaging_source)
+    expected_core_paths = {
+        "compatibility/cubism/reviewed-releases.json",
+        "scripts/python_sdk_template/publish-contract.json",
+        "scripts/python_sdk_template/python-ast-rules.json",
+        "sdk/src/main/resources/dev/turboism/sdk/permission/permission-ids.txt",
+    }
+    missing_from_packaging = sorted(expected_core_paths - required_paths)
+    assert not missing_from_packaging, (
+        "scripts/python_sdk_gen/packaging.py ROOT / extraction missed expected data files: "
+        f"{missing_from_packaging}"
+    )
+
+    runtime_bodies = task_bodies(runtime_gradle_source)
+    assert "generatePythonSdkBindings" in runtime_bodies, (
+        "runtime/build.gradle.kts must register generatePythonSdkBindings"
+    )
+    tokens = runtime_bodies["generatePythonSdkBindings"]
+    input_tokens: set[str] = set()
+    for index, token in enumerate(tokens[:-1]):
+        if token in {"inputs.files", "inputs.file"} and tokens[index + 1] == "(":
+            end = balanced(tokens, index + 1, "(", ")")
+            input_tokens.update(tokens[index + 2 : end])
+    assert input_tokens, "generatePythonSdkBindings must declare inputs.files(...)"
+
+    missing_inputs = sorted(path for path in required_paths if f'"{path}"' not in input_tokens)
+    assert not missing_inputs, (
+        "generatePythonSdkBindings inputs.files is missing external files read via ROOT / in "
+        f"scripts/python_sdk_gen/packaging.py: {missing_inputs}"
+    )

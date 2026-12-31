@@ -283,11 +283,9 @@ FILE_COMMAND_ALIASES = {
         "cubism.editor-command.file.physics.export-json",
     ),
     "MODELING_TEMPLATE": (
-        "cubism.editor-model.template.chooser-loader.class",
-        "cubism.editor-model.template.chooser-loader.init",
-        "cubism.editor-model.template.merge-config.companion",
-        "cubism.editor-model.template.merge-config.default",
-        "cubism.editor-model.template.merge-config.init",
+        "cubism.editor-model.template.session.class",
+        "cubism.editor-model.template.apply-engine.singleton",
+        "cubism.editor-model.template.apply-engine.apply",
     ),
     "REPLACE_MODEL": (
         "cubism.editor-command.canvas.current-view-context",

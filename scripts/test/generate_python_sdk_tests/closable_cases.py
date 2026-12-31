@@ -777,6 +777,7 @@ class ClosableSdkObjectTest(unittest.TestCase):
                 ("filesystemModules", "lzma", ("_lzma",)),
                 ("filesystemModules", "dbm", ("_dbm", "_gdbm")),
                 ("filesystemModules", "sqlite3", ("_sqlite3",)),
+                ("filesystemModules", "xml.etree.ElementTree.parse", ("_elementtree.parse",)),
                 ("dynamicModules", "pickle", ("_pickle",)),
                 (
                     "dynamicModules",
@@ -784,6 +785,7 @@ class ClosableSdkObjectTest(unittest.TestCase):
                     ("_imp", "_frozen_importlib", "_frozen_importlib_external", "zipimport"),
                 ),
                 ("dynamicModules", "operator.attrgetter", ("_operator.attrgetter",)),
+                ("dynamicModules", "operator.methodcaller", ("_operator.methodcaller",)),
                 ("sensitiveWildcardExtraModules", "operator", ("_operator",)),
                 ("partialSensitiveModules", "operator", ("_operator",)),
             )

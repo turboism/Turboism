@@ -594,6 +594,7 @@ class PluginCliAndWheelPart2Test(_PluginCliAndWheelBase):
                     "asyncioNetworkAttrs",
                     "sysDynamicAttrs",
                     "operatorDynamicAttrs",
+                    "sensitiveFrameAttrs",
                 ):
                     missing_key_doc = json.loads(ast_rules_path.read_text(encoding="utf-8"))
                     del missing_key_doc["rules"][required_rule_key]

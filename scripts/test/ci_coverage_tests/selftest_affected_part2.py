@@ -28,6 +28,7 @@ def self_test_affected_selector_part2(select_affected_tests) -> None:
         check_affected_selector_integration_gate_coverage,
         check_affected_selector_root_gate_coverage,
         check_code_quality_rule_sync,
+        check_python_sdk_bindings_inputs,
     )
 
     wf_spec = importlib.util.spec_from_file_location(
@@ -390,7 +391,8 @@ def self_test_affected_selector_part2(select_affected_tests) -> None:
     ), narrowed_restored_violations
 
     # Lock the targeted :runtime:pythonRuntimeTests task filters and fail-closed guard.
-    runtime_bodies = task_bodies((ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8"))
+    runtime_gradle_source = (ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8")
+    runtime_bodies = task_bodies(runtime_gradle_source)
     assert "pythonRuntimeTests" in runtime_bodies, (
         "runtime/build.gradle.kts must register pythonRuntimeTests"
     )
@@ -404,6 +406,31 @@ def self_test_affected_selector_part2(select_affected_tests) -> None:
         assert required_token in python_runtime_body, (
             f":runtime:pythonRuntimeTests lost required filter/guard token: {required_token}"
         )
+
+    # Negative contract check: dropping any external data file read by packaging.py from
+    # generatePythonSdkBindings inputs.files must fail loudly.
+    packaging_source = (ROOT / "scripts/python_sdk_gen/packaging.py").read_text(encoding="utf-8")
+    check_python_sdk_bindings_inputs(runtime_gradle_source, packaging_source)
+    for required_json in (
+        "compatibility/cubism/reviewed-releases.json",
+        "scripts/python_sdk_template/publish-contract.json",
+        "scripts/python_sdk_template/python-ast-rules.json",
+    ):
+        mutated_runtime_gradle = runtime_gradle_source.replace(
+            f'rootProject.file("{required_json}"),\n',
+            "",
+        )
+        assert mutated_runtime_gradle != runtime_gradle_source, (
+            f"expected runtime/build.gradle.kts to declare {required_json}"
+        )
+        try:
+            check_python_sdk_bindings_inputs(mutated_runtime_gradle, packaging_source)
+        except AssertionError as err:
+            assert required_json in str(err), str(err)
+        else:
+            raise AssertionError(
+                f"dropping {required_json} from generatePythonSdkBindings inputs was silently accepted"
+            )
 
     # Negative contract check: an unmapped checkCompletedCommit root gate must fail loudly with its task name.
     manifest_text = (ROOT / GATES_MANIFEST).read_text(encoding="utf-8")

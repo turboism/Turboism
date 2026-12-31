@@ -801,6 +801,302 @@ final class NativeMotionSyncBridgeTest {
     }
 
     @Test
+    void writeToAnimationTargetFallbackMovesStartFrameEarlierWhenAdjustTrackLengthEnabled() {
+        final AtomicInteger startFrame = new AtomicInteger(20);
+        final AtomicReference<OptionalInt> capturedDuration = new AtomicReference<>();
+        final AnimationAttribute attr = new AnimationAttribute() {
+            @Override
+            public String id() {
+                return "live2dParam_ParamMouthOpenY";
+            }
+
+            @Override
+            public String name() {
+                return "Mouth";
+            }
+
+            @Override
+            public String guid() {
+                return "attr-1";
+            }
+
+            @Override
+            public String effectId() {
+                return "effect-1";
+            }
+
+            @Override
+            public Optional<ParameterId> parameterId() {
+                return Optional.of(new ParameterId("ParamMouthOpenY"));
+            }
+
+            @Override
+            public AnimationAttributeKind kind() {
+                return AnimationAttributeKind.FLOAT;
+            }
+
+            @Override
+            public boolean active() {
+                return true;
+            }
+
+            @Override
+            public boolean editable() {
+                return true;
+            }
+
+            @Override
+            public List<AnimationKeyframe> keyframes() {
+                return List.of();
+            }
+        };
+        final AnimationTrack track = new AnimationTrack() {
+            @Override
+            public String guid() {
+                return "track-1";
+            }
+
+            @Override
+            public String name() {
+                return "Model";
+            }
+
+            @Override
+            public AnimationTrackKind kind() {
+                return AnimationTrackKind.LIVE2D_MODEL;
+            }
+
+            @Override
+            public int startFrame() {
+                return startFrame.get();
+            }
+
+            @Override
+            public int durationFrames() {
+                return 30;
+            }
+
+            @Override
+            public List<Integer> keyframeFrames() {
+                return List.of();
+            }
+
+            @Override
+            public boolean visible() {
+                return true;
+            }
+
+            @Override
+            public boolean editable() {
+                return true;
+            }
+
+            @Override
+            public boolean muted() {
+                return false;
+            }
+
+            @Override
+            public boolean repeat() {
+                return false;
+            }
+
+            @Override
+            public List<AnimationTrack> children() {
+                return List.of();
+            }
+
+            @Override
+            public List<AnimationAttribute> attributes() {
+                return List.of(attr);
+            }
+
+            @Override
+            public Optional<String> linkedModelGuid() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> linkedSceneGuid() {
+                return Optional.empty();
+            }
+
+            @Override
+            public void setStartFrame(final int newStartFrame) {
+                startFrame.set(newStartFrame);
+            }
+
+            @Override
+            public int setParameterKeyframes(
+                    final Map<ParameterId, Map<Integer, Double>> parameterKeyframes, final OptionalInt durationFrames) {
+                capturedDuration.set(durationFrames);
+                return parameterKeyframes.values().stream().mapToInt(Map::size).sum();
+            }
+        };
+
+        final int written = NativeMotionSyncBridge.writeToAnimationTarget(
+                track,
+                Map.of(
+                        new ParameterId("ParamMouthOpenY"),
+                        List.of(
+                                new MotionSyncSettings.BakedKeyframe(5, 0.2f),
+                                new MotionSyncSettings.BakedKeyframe(15, 0.8f))),
+                5,
+                60,
+                new MotionSyncSettings.BakeOptions(true, true, 0.0f, 1.0f));
+
+        assertEquals(2, written);
+        assertEquals(5, startFrame.get());
+        // Required end = 5 + 60 = 65; existing end = 20 + 30 = 50 -> duration = 65 - 5 = 60
+        assertEquals(OptionalInt.of(60), capturedDuration.get());
+    }
+
+    @Test
+    void bakeMakingCurveTrueRunsNativeCurveOptimizationAndReportsReducedKeyframes() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("curve-fit.wav"), new byte[] {1, 2, 3, 4});
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 30.0f, 40, 40);
+        final VerifiedMemberResolver resolver = host.resolver(true, false, true);
+
+        final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                "Default",
+                wav,
+                30.0,
+                0,
+                new MotionSyncSettings.BakeOptions(true, false, 0.0f, 1.0f),
+                Optional.of(new MotionSyncSettings.BakeTarget("AnimA", "scene-1", "track-1")));
+
+        final MotionSyncSettings.BakeResult result = NativeMotionSyncBridge.bake(
+                resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, host.sdkModel(resolver), request);
+
+        assertEquals(40, result.frameCount());
+        assertEquals(SIX_PARAMS.size(), FakeMotionSyncHost.optimizeCurveCallCount.get());
+        assertEquals(0, FakeMotionSyncHost.simplifyCurveCallCount.get());
+        assertEquals(0, FakeMotionSyncHost.setValueDataCallCount.get());
+        assertEquals(SIX_PARAMS.size(), FakeMotionSyncHost.forceUpdateCallCount.get());
+        // Dense output has 36 frames per parameter (40 - offset 4), curve fitting reduces monotonic ramp to endpoints
+        final int denseTotal = SIX_PARAMS.size() * 36;
+        assertTrue(
+                result.keyframesWritten() < denseTotal,
+                "Curve fitting should reduce persisted keyframes below dense count " + denseTotal + ", got "
+                        + result.keyframesWritten());
+        assertEquals(SIX_PARAMS.size() * 2, result.keyframesWritten());
+        for (final FakeAttr attr : host.attributes) {
+            assertEquals(2, attr.values.size());
+            assertTrue(attr.values.containsKey(0));
+            assertTrue(attr.values.containsKey(35));
+        }
+    }
+
+    @Test
+    void bakeMakingCurveFalseRunsNativeLinearSimplificationAndAppliesSimplifiedSequence() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("linear-simplify.wav"), new byte[] {1, 2, 3, 4});
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 30.0f, 40, 40);
+        final VerifiedMemberResolver resolver = host.resolver(true, false, true);
+
+        final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                "Default",
+                wav,
+                30.0,
+                0,
+                new MotionSyncSettings.BakeOptions(false, false, 0.0f, 1.0f),
+                Optional.of(new MotionSyncSettings.BakeTarget("AnimA", "scene-1", "track-1")));
+
+        final MotionSyncSettings.BakeResult result = NativeMotionSyncBridge.bake(
+                resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, host.sdkModel(resolver), request);
+
+        assertEquals(40, result.frameCount());
+        assertEquals(0, FakeMotionSyncHost.optimizeCurveCallCount.get());
+        assertEquals(SIX_PARAMS.size(), FakeMotionSyncHost.simplifyCurveCallCount.get());
+        assertEquals(SIX_PARAMS.size(), FakeMotionSyncHost.setValueDataCallCount.get());
+        assertEquals(SIX_PARAMS.size(), FakeMotionSyncHost.forceUpdateCallCount.get());
+        // Linear simplification keeps frame 0, frame 1 (slope change from 0.0 to ramp), and final frame 35 -> 3 keys
+        assertEquals(SIX_PARAMS.size() * 3, result.keyframesWritten());
+        for (final FakeAttr attr : host.attributes) {
+            assertEquals(3, attr.values.size());
+            assertTrue(attr.values.containsKey(0));
+            assertTrue(attr.values.containsKey(1));
+            assertTrue(attr.values.containsKey(35));
+        }
+    }
+
+    @Test
+    void bakeAdjustTrackLengthTrueSynchronizesTrackSceneAndWorkAreaBoundsAndUndoesAtomically() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("bounds-sync.wav"), new byte[] {5, 6, 7, 8});
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 30.0f, 80, 80);
+        host.trackSource.start = 20;
+        host.trackSource.duration = 40; // existing track span: [20, 60)
+        host.sceneSource.movieInfo.duration = 70;
+        host.sceneSource.movieInfo.workspaceStart = 15;
+        host.sceneSource.movieInfo.workspaceEnd = 65;
+        final VerifiedMemberResolver resolver = host.resolver(true, false, true);
+
+        // Bake starting at frame 5 for 80 frames -> required span [5, 85)
+        final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                "Default",
+                wav,
+                30.0,
+                5,
+                new MotionSyncSettings.BakeOptions(true, true, 0.0f, 1.0f),
+                Optional.of(new MotionSyncSettings.BakeTarget("AnimA", "scene-1", "track-1")));
+
+        final MotionSyncSettings.BakeResult result = NativeMotionSyncBridge.bake(
+                resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, host.sdkModel(resolver), request);
+
+        assertEquals(80, result.frameCount());
+        assertEquals(5, host.trackSource.start);
+        assertEquals(80, host.trackSource.duration); // [5, 85) => duration 80
+        assertEquals(85, host.sceneSource.movieInfo.duration);
+        assertEquals(5, host.sceneSource.movieInfo.workspaceStart);
+        assertEquals(85, host.sceneSource.movieInfo.workspaceEnd);
+        assertEquals(1, host.editMode.beginCount);
+        assertEquals(1, host.editMode.endCount);
+        // 6 attributes + trackSource + movieInfo = 8 SimpleUndos in one transaction
+        assertEquals(SIX_PARAMS.size() + 2, FakeMotionSyncHost.simpleUndoCount.get());
+
+        // Single Undo restores track start/duration, scene duration, workspace start/end, and all attributes
+        host.editMode.lastGroup.undo();
+        assertEquals(20, host.trackSource.start);
+        assertEquals(40, host.trackSource.duration);
+        assertEquals(70, host.sceneSource.movieInfo.duration);
+        assertEquals(15, host.sceneSource.movieInfo.workspaceStart);
+        assertEquals(65, host.sceneSource.movieInfo.workspaceEnd);
+        for (final FakeAttr attr : host.attributes) {
+            assertTrue(attr.values.isEmpty());
+        }
+    }
+
+    @Test
+    void bakeAdjustTrackLengthFalseLeavesTrackSceneAndWorkAreaBoundsUnchanged() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("bounds-unchanged.wav"), new byte[] {5, 6, 7, 8});
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 30.0f, 80, 80);
+        host.trackSource.start = 20;
+        host.trackSource.duration = 40;
+        host.sceneSource.movieInfo.duration = 70;
+        host.sceneSource.movieInfo.workspaceStart = 15;
+        host.sceneSource.movieInfo.workspaceEnd = 65;
+        final VerifiedMemberResolver resolver = host.resolver(true, false, true);
+
+        final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                "Default",
+                wav,
+                30.0,
+                5,
+                new MotionSyncSettings.BakeOptions(true, false, 0.0f, 1.0f),
+                Optional.of(new MotionSyncSettings.BakeTarget("AnimA", "scene-1", "track-1")));
+
+        NativeMotionSyncBridge.bake(
+                resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, host.sdkModel(resolver), request);
+
+        assertEquals(20, host.trackSource.start);
+        assertEquals(40, host.trackSource.duration);
+        assertEquals(70, host.sceneSource.movieInfo.duration);
+        assertEquals(15, host.sceneSource.movieInfo.workspaceStart);
+        assertEquals(65, host.sceneSource.movieInfo.workspaceEnd);
+        // Only the 6 attributes should have SimpleUndo snapshots
+        assertEquals(SIX_PARAMS.size(), FakeMotionSyncHost.simpleUndoCount.get());
+    }
+
+    @Test
     void projectedAttributeSetKeyframesWritesMultipleKeysInOneTransaction() {
         final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 30.0f, 10, 10);
         final VerifiedMemberResolver resolver = host.resolver(true);
@@ -1135,6 +1431,10 @@ final class NativeMotionSyncBridgeTest {
         static final AtomicInteger resampleOnEdtCount = new AtomicInteger();
         static final AtomicInteger stepOnEdtCount = new AtomicInteger();
         static final AtomicInteger simpleUndoCount = new AtomicInteger();
+        static final AtomicInteger optimizeCurveCallCount = new AtomicInteger();
+        static final AtomicInteger simplifyCurveCallCount = new AtomicInteger();
+        static final AtomicInteger setValueDataCallCount = new AtomicInteger();
+        static final AtomicInteger forceUpdateCallCount = new AtomicInteger();
         static final AtomicBoolean bakingActiveDuringStage2 = new AtomicBoolean();
         static final AtomicReference<Object> analyzerSettingArg = new AtomicReference<>();
         static volatile Runnable onAnalyzeHook;
@@ -1190,6 +1490,10 @@ final class NativeMotionSyncBridgeTest {
             resampleOnEdtCount.set(0);
             stepOnEdtCount.set(0);
             simpleUndoCount.set(0);
+            optimizeCurveCallCount.set(0);
+            simplifyCurveCallCount.set(0);
+            setValueDataCallCount.set(0);
+            forceUpdateCallCount.set(0);
             bakingActiveDuringStage2.set(false);
             analyzerSettingArg.set(null);
             onAnalyzeHook = null;
@@ -1227,7 +1531,7 @@ final class NativeMotionSyncBridgeTest {
                     "track-1",
                     "Model Track",
                     AnimationTrackKind.LIVE2D_MODEL,
-                    0,
+                    trackSource.start,
                     trackSource.duration,
                     List.of(),
                     true,
@@ -1384,10 +1688,17 @@ final class NativeMotionSyncBridgeTest {
         }
 
         VerifiedMemberResolver resolver(final boolean includeReadWrite) {
-            return resolver(includeReadWrite, false);
+            return resolver(includeReadWrite, false, false);
         }
 
         VerifiedMemberResolver resolver(final boolean includeReadWrite, final boolean analyzerOwnedResampler) {
+            return resolver(includeReadWrite, analyzerOwnedResampler, false);
+        }
+
+        VerifiedMemberResolver resolver(
+                final boolean includeReadWrite,
+                final boolean analyzerOwnedResampler,
+                final boolean includeCurveAndBounds) {
             final List<StaticSelector> selectors = new ArrayList<>();
             // MotionSync selectors
             selectors.add(StaticSelector.classSelector(
@@ -1708,6 +2019,72 @@ final class NativeMotionSyncBridgeTest {
                     FakeAttr.class,
                     "setValueAuto",
                     "(ILjava/lang/Object;)V"));
+
+            if (includeCurveAndBounds) {
+                selectors.add(method("cubism.editor-model.track-source.start", FakeTrackSource.class, "start", "()I"));
+                selectors.add(method(
+                        "cubism.editor-model.track-source.set-start", FakeTrackSource.class, "setStart", "(I)V"));
+                selectors.add(method(
+                        "cubism.editor-model.scene-source.movie-info",
+                        FakeSceneSource.class,
+                        "movieInfo",
+                        "()L" + internal(FakeMovieInfo.class) + ";"));
+                selectors.add(
+                        method("cubism.editor-model.movie-info.duration", FakeMovieInfo.class, "duration", "()I"));
+                selectors.add(method(
+                        "cubism.editor-model.movie-info.set-duration", FakeMovieInfo.class, "setDuration", "(I)V"));
+                selectors.add(method(
+                        "cubism.editor-model.movie-info.workspace-start",
+                        FakeMovieInfo.class,
+                        "workspaceStart",
+                        "()I"));
+                selectors.add(method(
+                        "cubism.editor-model.movie-info.set-workspace-start",
+                        FakeMovieInfo.class,
+                        "setWorkspaceStart",
+                        "(I)V"));
+                selectors.add(method(
+                        "cubism.editor-model.movie-info.workspace-end", FakeMovieInfo.class, "workspaceEnd", "()I"));
+                selectors.add(method(
+                        "cubism.editor-model.movie-info.set-workspace-end",
+                        FakeMovieInfo.class,
+                        "setWorkspaceEnd",
+                        "(I)V"));
+                selectors.add(method(
+                        "cubism.editor-model.attr-f.value-data",
+                        FakeAttr.class,
+                        "valueData",
+                        "()L" + internal(FakeMutableSequence.class) + ";"));
+                selectors.add(method(
+                        "cubism.editor-model.attr-f.set-value-data",
+                        FakeAttr.class,
+                        "setValueData",
+                        "(L" + internal(FakeMutableSequence.class) + ";)V"));
+                selectors.add(StaticSelector.classSelector(
+                        "cubism.editor-model.mutable-sequence.class", internal(FakeMutableSequence.class)));
+                selectors.add(StaticSelector.field(
+                        "cubism.editor-model.mutable-sequence.companion",
+                        internal(FakeMutableSequence.class),
+                        "COMPANION",
+                        "L" + internal(FakeMutableSequenceCompanion.class) + ";",
+                        StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+                selectors.add(method(
+                        "cubism.editor-model.mutable-sequence.optimize-curve",
+                        FakeMutableSequenceCompanion.class,
+                        "optimizeCurve",
+                        "(L" + internal(FakeMutableSequence.class) + ";Ljava/lang/Object;)V"));
+                selectors.add(method(
+                        "cubism.editor-model.mutable-sequence.simplify-curve",
+                        FakeMutableSequenceCompanion.class,
+                        "simplifyCurve",
+                        "(L" + internal(FakeMutableSequence.class) + ";)L" + internal(FakeMutableSequence.class)
+                                + ";"));
+                selectors.add(method(
+                        "cubism.editor-model.mutable-sequence.force-update",
+                        FakeMutableSequence.class,
+                        "forceUpdate",
+                        "()V"));
+            }
 
             final Set<String> capabilities = includeReadWrite
                     ? Set.of(
@@ -2074,7 +2451,43 @@ final class NativeMotionSyncBridgeTest {
         }
     }
 
-    public static final class FakeSceneSource {}
+    public static final class FakeSceneSource {
+        final FakeMovieInfo movieInfo = new FakeMovieInfo();
+
+        public FakeMovieInfo movieInfo() {
+            return movieInfo;
+        }
+    }
+
+    public static final class FakeMovieInfo {
+        int duration = 600;
+        int workspaceStart = 0;
+        int workspaceEnd = 600;
+
+        public int duration() {
+            return duration;
+        }
+
+        public void setDuration(final int duration) {
+            this.duration = duration;
+        }
+
+        public int workspaceStart() {
+            return workspaceStart;
+        }
+
+        public void setWorkspaceStart(final int workspaceStart) {
+            this.workspaceStart = workspaceStart;
+        }
+
+        public int workspaceEnd() {
+            return workspaceEnd;
+        }
+
+        public void setWorkspaceEnd(final int workspaceEnd) {
+            this.workspaceEnd = workspaceEnd;
+        }
+    }
 
     public static final class FakeSceneDocument {
         final FakeSceneSource sceneSource;
@@ -2165,7 +2578,9 @@ final class NativeMotionSyncBridgeTest {
             if (target instanceof FakeAttr attr) {
                 this.snapshot = new TreeMap<>(attr.values);
             } else if (target instanceof FakeTrackSource track) {
-                this.snapshot = Integer.valueOf(track.duration);
+                this.snapshot = new int[] {track.start, track.duration};
+            } else if (target instanceof FakeMovieInfo info) {
+                this.snapshot = new int[] {info.duration, info.workspaceStart, info.workspaceEnd};
             } else {
                 this.snapshot = null;
             }
@@ -2177,8 +2592,16 @@ final class NativeMotionSyncBridgeTest {
             if (target instanceof FakeAttr attr) {
                 attr.values.clear();
                 attr.values.putAll((Map<Integer, Double>) snapshot);
+                attr.sequence = new FakeMutableSequence(attr.values);
             } else if (target instanceof FakeTrackSource track) {
-                track.duration = (Integer) snapshot;
+                final int[] saved = (int[]) snapshot;
+                track.start = saved[0];
+                track.duration = saved[1];
+            } else if (target instanceof FakeMovieInfo info) {
+                final int[] saved = (int[]) snapshot;
+                info.duration = saved[0];
+                info.workspaceStart = saved[1];
+                info.workspaceEnd = saved[2];
             }
             super.undo();
         }
@@ -2210,7 +2633,16 @@ final class NativeMotionSyncBridgeTest {
     }
 
     public static final class FakeTrackSource {
+        int start = 0;
         int duration = 120;
+
+        public int start() {
+            return start;
+        }
+
+        public void setStart(final int start) {
+            this.start = start;
+        }
 
         public int duration() {
             return duration;
@@ -2221,10 +2653,79 @@ final class NativeMotionSyncBridgeTest {
         }
     }
 
+    public static final class FakeMutableSequenceCompanion {
+        public void optimizeCurve(final FakeMutableSequence sequence, final Object unusedProgress) {
+            FakeMotionSyncHost.optimizeCurveCallCount.incrementAndGet();
+            if (sequence.values.size() <= 2) {
+                return;
+            }
+            final List<Map.Entry<Integer, Double>> entries = new ArrayList<>(sequence.values.entrySet());
+            final Map<Integer, Double> fitted = new TreeMap<>();
+            fitted.put(entries.get(0).getKey(), entries.get(0).getValue());
+            for (int i = 1; i < entries.size() - 1; i++) {
+                final double prev = entries.get(i - 1).getValue();
+                final double curr = entries.get(i).getValue();
+                final double next = entries.get(i + 1).getValue();
+                final double d1 = curr - prev;
+                final double d2 = next - curr;
+                if ((d1 > 1e-6 && d2 < -1e-6) || (d1 < -1e-6 && d2 > 1e-6)) {
+                    fitted.put(entries.get(i).getKey(), curr);
+                }
+            }
+            fitted.put(
+                    entries.get(entries.size() - 1).getKey(),
+                    entries.get(entries.size() - 1).getValue());
+            sequence.values.clear();
+            sequence.values.putAll(fitted);
+        }
+
+        public FakeMutableSequence simplifyCurve(final FakeMutableSequence sequence) {
+            FakeMotionSyncHost.simplifyCurveCallCount.incrementAndGet();
+            final Map<Integer, Double> simplified = new TreeMap<>();
+            if (sequence.values.size() <= 2) {
+                simplified.putAll(sequence.values);
+                return new FakeMutableSequence(simplified);
+            }
+            final List<Map.Entry<Integer, Double>> entries = new ArrayList<>(sequence.values.entrySet());
+            simplified.put(entries.get(0).getKey(), entries.get(0).getValue());
+            for (int i = 1; i < entries.size() - 1; i++) {
+                final double f0 = entries.get(i - 1).getKey();
+                final double v0 = entries.get(i - 1).getValue();
+                final double f1 = entries.get(i).getKey();
+                final double v1 = entries.get(i).getValue();
+                final double f2 = entries.get(i + 1).getKey();
+                final double v2 = entries.get(i + 1).getValue();
+                final double slope1 = (v1 - v0) / Math.max(1.0, f1 - f0);
+                final double slope2 = (v2 - v1) / Math.max(1.0, f2 - f1);
+                if (Math.abs(slope2 - slope1) > 1e-4) {
+                    simplified.put(entries.get(i).getKey(), v1);
+                }
+            }
+            simplified.put(
+                    entries.get(entries.size() - 1).getKey(),
+                    entries.get(entries.size() - 1).getValue());
+            return new FakeMutableSequence(simplified);
+        }
+    }
+
+    public static final class FakeMutableSequence {
+        public static final FakeMutableSequenceCompanion COMPANION = new FakeMutableSequenceCompanion();
+        final Map<Integer, Double> values;
+
+        FakeMutableSequence(final Map<Integer, Double> values) {
+            this.values = values;
+        }
+
+        public void forceUpdate() {
+            FakeMotionSyncHost.forceUpdateCallCount.incrementAndGet();
+        }
+    }
+
     public static final class FakeAttr {
         final String paramId;
         final FakeTrackSource track;
         final Map<Integer, Double> values = new TreeMap<>();
+        FakeMutableSequence sequence = new FakeMutableSequence(values);
 
         FakeAttr(final String paramId, final FakeTrackSource track) {
             this.paramId = paramId;
@@ -2253,6 +2754,17 @@ final class NativeMotionSyncBridgeTest {
 
         public void setValueAuto(final int frame, final Object value) {
             values.put(frame, ((Number) value).doubleValue());
+        }
+
+        public FakeMutableSequence valueData() {
+            return sequence;
+        }
+
+        public void setValueData(final FakeMutableSequence newSequence) {
+            FakeMotionSyncHost.setValueDataCallCount.incrementAndGet();
+            this.values.clear();
+            this.values.putAll(newSequence.values);
+            this.sequence = new FakeMutableSequence(this.values);
         }
     }
 }
