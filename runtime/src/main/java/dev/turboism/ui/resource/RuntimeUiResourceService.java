@@ -180,7 +180,14 @@ public final class RuntimeUiResourceService implements AutoCloseable {
         return activeResolver.resolve(selection(reference, disabled));
     }
 
-    /** Keeps toolbar icons legible when Swing and the last host theme sample disagree. */
+    /**
+     * Keeps toolbar icons legible when Swing and the last host theme sample disagree.
+     *
+     * @param reference the SDK icon reference to resolve
+     * @param disabled whether the disabled presentation applies
+     * @param dark whether the dark surface variant applies
+     * @return the resolved icon, or empty when the service is closed or unavailable
+     */
     public synchronized Optional<Icon> resolveForSurface(
             final UiIconRef reference, final boolean disabled, final boolean dark) {
         if (closed || resolver == null) return Optional.empty();

@@ -201,7 +201,9 @@ class RuntimeUiResourceServiceTest {
         assertEquals(2, themeReads.get());
         assertEquals(2, scaleReads.get());
         assertEquals(0xff111111, paintedColor(service.resolve(ART_MESH, false).orElseThrow()));
-        assertEquals(0xff333333, paintedColor(service.resolveForSurface(ART_MESH, false, true).orElseThrow()));
+        assertEquals(
+                0xff333333,
+                paintedColor(service.resolveForSurface(ART_MESH, false, true).orElseThrow()));
         final Icon oldHandle = service.resolve(ART_MESH, false).orElseThrow();
         assertEquals(0xff111111, paintedColor(oldHandle));
 

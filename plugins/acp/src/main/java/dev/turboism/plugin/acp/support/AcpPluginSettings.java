@@ -581,12 +581,21 @@ public final class AcpPluginSettings implements AutoCloseable {
         return true;
     }
 
-    /** Keeps the card layout for users without an explicit preference. */
+    /**
+     * Keeps the card layout for users without an explicit preference.
+     *
+     * @return whether tool calls render as cards
+     */
     public synchronized boolean toolCards() {
         return toolCardsSnapshot;
     }
 
-    /** Saves the display preference independently of pending agent edits. */
+    /**
+     * Saves the display preference independently of pending agent edits.
+     *
+     * @param enabled whether tool calls render as cards
+     * @return true when persistence succeeds; false otherwise
+     */
     public synchronized boolean writeToolCards(final boolean enabled) {
         try {
             write(TOOL_CARDS, Boolean.toString(enabled));
