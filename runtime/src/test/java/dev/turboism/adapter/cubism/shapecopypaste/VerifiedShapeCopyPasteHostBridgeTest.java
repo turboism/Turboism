@@ -13,6 +13,7 @@ import dev.turboism.mapping.verification.ShapeCopyPasteVerificationManifest;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.MirrorAxis;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.PasteBlendSettingsSnapshot;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeBlendPasteRequest;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeConstraintPasteRequest;
@@ -20,6 +21,8 @@ import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeCopyPas
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeCopySnapshot;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeMappedPastePair;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeMappedPasteRequest;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeMirrorPasteConfig;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapePasteAttributeFilter;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.Status;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -169,6 +172,159 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
         assertEquals(2, host.lastCommittedUndoGroup.undoables.size());
         assertTrue(dstA.keyformOverwritten);
         assertTrue(dstB.keyformOverwritten);
+    }
+
+    @Test
+    void v50SelectiveAndMirroredPasteFailsClosedWithUnsupportedVersionAndZeroUndo() {
+        final FakeHost host = new FakeHost();
+        host.objects.put("src", new FakeArtMesh("guid-src", List.of("v1", "v2"), new float[] {1f}));
+        host.objects.put("dst", new FakeArtMesh("guid-dst", List.of("v1", "v2"), new float[] {1f}));
+        final VerifiedShapeCopyPasteService service = host.serviceV50("5.1.03");
+        final ShapeCopySnapshot snapshot = service.copyShapes(List.of("src"));
+
+        final ShapePasteAttributeFilter positionsOnly = new ShapePasteAttributeFilter(
+                true, false, false, false, false, false, false, false, false, false, false);
+        final ShapeCopyPasteResult filtered = service.blendPaste(new ShapeBlendPasteRequest(
+                snapshot.sessionId(), List.of("dst"), 0.5f, false, positionsOnly, ShapeMirrorPasteConfig.disabled()));
+        assertEquals(Status.UNSUPPORTED_VERSION, filtered.status());
+        assertEquals(0, host.undoGroupCount);
+        assertEquals(0, FakeCopyUtil.instance.v50Calls);
+
+        final ShapeMirrorPasteConfig mirrorH =
+                new ShapeMirrorPasteConfig(true, MirrorAxis.HORIZONTAL, 0.0f, false, false);
+        final ShapeCopyPasteResult mirrored = service.blendPaste(new ShapeBlendPasteRequest(
+                snapshot.sessionId(), List.of("dst"), 0.5f, false, ShapePasteAttributeFilter.all(), mirrorH));
+        assertEquals(Status.UNSUPPORTED_VERSION, mirrored.status());
+        assertEquals(0, host.undoGroupCount);
+        assertEquals(0, FakeCopyUtil.instance.v50Calls);
+    }
+
+    @Test
+    void v52SelectiveFilterConstructsTwoArgItemsWithoutMirrorAndSupportsOverwriteAndUndo() {
+        final FakeHost host = new FakeHost();
+        final FakeArtMesh src = new FakeArtMesh("guid-src", List.of("v1", "v2"), new float[] {1f, 0.5f});
+        final FakeArtMesh dst = new FakeArtMesh("guid-dst", List.of("d1", "d2"), new float[] {0.2f});
+        host.objects.put("src", src);
+        host.objects.put("dst", dst);
+        final VerifiedShapeCopyPasteService service = host.serviceV52("5.2.03");
+        final ShapeCopySnapshot snapshot = service.copyShapes(List.of("src"));
+
+        final ShapePasteAttributeFilter filter =
+                new ShapePasteAttributeFilter(true, false, true, false, false, true, true, true, true, true, true);
+        final ShapeCopyPasteResult result = service.blendPaste(new ShapeBlendPasteRequest(
+                snapshot.sessionId(), List.of("dst"), 0.6f, true, filter, ShapeMirrorPasteConfig.disabled()));
+
+        assertEquals(Status.EXECUTED, result.status());
+        assertEquals(1, host.undoGroupCount);
+        assertEquals(0, FakeCopyUtil.instance.v52Calls, "selective paste bypasses applyMap default path");
+        assertEquals(1, dst.currentKeyform.interpolateCalls);
+        assertEquals(1, dst.currentKeyform.applyBlendingCalls);
+        assertEquals(0.6f, dst.currentKeyform.lastBlendWeight, 1e-5f);
+        assertEquals(1, FakeCopyData.lastCreated.getFormCalls);
+        assertEquals(0, FakeCopyData.lastCreated.getMirroredFormCalls);
+        assertEquals(1, FakeCopyData.lastCreated.getWeightsForOptionCalls);
+        assertNotNull(dst.currentKeyform.lastOption);
+        assertEquals(5, dst.currentKeyform.lastOption.items.size());
+        assertFalse(dst.currentKeyform.lastOption.hasMirror());
+        assertFalse(dst.currentKeyform.lastOption.item("OPACITY").enabled);
+        assertTrue(dst.currentKeyform.lastOption.item("DRAW_ORDER").enabled);
+        assertTrue(dst.currentKeyform.lastOption.item("POSITIONS").enabled);
+        assertFalse(dst.currentKeyform.lastOption.item("POSITIONS").hasPointPropertyFlag);
+        assertEquals(FakeMirrorAxis.NONE, dst.currentKeyform.lastOption.item("POSITIONS").axis);
+    }
+
+    @Test
+    void v53MirroredPasteConstructsThreeArgItemsCallsMirroredFormAndUpdatesDeformerInstances() {
+        final FakeHost host = new FakeHost();
+        final FakeWarpDeformer srcWarp = new FakeWarpDeformer("guid-sw", List.of("w1", "w2"), new float[] {1f});
+        final FakeWarpDeformer dstWarp = new FakeWarpDeformer("guid-dw", List.of("w1", "w2"), new float[] {1f});
+        final FakeRotationDeformer srcRot = new FakeRotationDeformer("guid-sr", List.of(), new float[] {1f});
+        final FakeRotationDeformer dstRot = new FakeRotationDeformer("guid-dr", List.of(), new float[] {1f});
+        final FakeArtPath srcPath = new FakeArtPath("guid-sp", List.of("p1", "p2"), new float[] {1f});
+        final FakeArtPath dstPath = new FakeArtPath("guid-dp", List.of("p1", "p2"), new float[] {1f});
+        host.objects.put("srcWarp", srcWarp);
+        host.objects.put("dstWarp", dstWarp);
+        host.objects.put("srcRot", srcRot);
+        host.objects.put("dstRot", dstRot);
+        host.objects.put("srcPath", srcPath);
+        host.objects.put("dstPath", dstPath);
+        final VerifiedShapeCopyPasteService service = host.service("5.3.05");
+        final ShapeCopySnapshot snapshot = service.copyShapes(List.of("srcWarp", "srcRot", "srcPath"));
+
+        final ShapePasteAttributeFilter filter =
+                new ShapePasteAttributeFilter(true, false, true, true, false, true, false, true, false, true, false);
+        final ShapeMirrorPasteConfig mirror =
+                new ShapeMirrorPasteConfig(true, MirrorAxis.HORIZONTAL, 15.0f, true, true);
+        final ShapeCopyPasteResult result = service.mappedPaste(new ShapeMappedPasteRequest(
+                snapshot.sessionId(),
+                List.of(
+                        new ShapeMappedPastePair("srcPath", "dstPath"),
+                        new ShapeMappedPastePair("srcWarp", "dstWarp"),
+                        new ShapeMappedPastePair("srcRot", "dstRot")),
+                0.85f,
+                false,
+                filter,
+                mirror));
+
+        assertEquals(Status.EXECUTED, result.status());
+        assertEquals(1, host.undoGroupCount);
+        assertEquals(3, host.lastCommittedUndoGroup.undoables.size());
+        // Deformers update model instances; ArtPath does not
+        assertEquals(1, dstWarp.source.modelSource.updateCount);
+        assertEquals(1, dstRot.source.modelSource.updateCount);
+        assertEquals(0, dstPath.source.modelSource.updateCount);
+
+        // WarpDeformer option descriptor
+        final FakePasteOption warpOpt = dstWarp.currentKeyform.lastOption;
+        assertNotNull(warpOpt);
+        assertTrue(warpOpt.hasMirror());
+        final FakePasteItem warpPos = warpOpt.item("POSITIONS");
+        assertTrue(warpPos.hasPointPropertyFlag);
+        assertTrue(warpPos.isPointProperty);
+        assertEquals(FakeMirrorAxis.HORIZONTAL, warpPos.axis);
+        assertEquals(15.0f, warpPos.axisPosition, 1e-5f);
+        assertTrue(warpPos.adjustOrder);
+
+        // RotationDeformer option descriptor
+        final FakePasteOption rotOpt = dstRot.currentKeyform.lastOption;
+        assertNotNull(rotOpt);
+        assertTrue(rotOpt.item("ANGLE").reflectAngle);
+        assertFalse(rotOpt.item("SCALE").enabled);
+        assertEquals(FakeMirrorAxis.HORIZONTAL, rotOpt.item("ORIGIN").axis);
+
+        // ArtPath option descriptor
+        final FakePasteOption pathOpt = dstPath.currentKeyform.lastOption;
+        assertNotNull(pathOpt);
+        assertEquals(9, pathOpt.items.size());
+        assertTrue(pathOpt.item("POINT_WIDTH").enabled);
+        assertFalse(pathOpt.item("POINT_COLOR").enabled);
+        assertTrue(pathOpt.item("POINT_OPACITY").enabled);
+        assertFalse(pathOpt.item("POINT_IS_CORNER").enabled);
+    }
+
+    @Test
+    void morphTargetCopyDataDisablesNonMorphAttributesOnPasteOption() {
+        final FakeHost host = new FakeHost();
+        final FakeArtMesh src = new FakeArtMesh("guid-src", List.of("v1"), new float[] {1f});
+        final FakeArtMesh dst = new FakeArtMesh("guid-dst", List.of("v1"), new float[] {1f});
+        host.objects.put("src", src);
+        host.objects.put("dst", dst);
+        final VerifiedShapeCopyPasteService service = host.service("5.3.05");
+        FakeCopyUtil.nextIsMorphTarget = true;
+        try {
+            final ShapeCopySnapshot snapshot = service.copyShapes(List.of("src"));
+            final ShapeCopyPasteResult res = service.blendPaste(new ShapeBlendPasteRequest(
+                    snapshot.sessionId(),
+                    List.of("dst"),
+                    1.0f,
+                    false,
+                    new ShapePasteAttributeFilter(true, true, false, true, true, true, true, true, true, true, true),
+                    ShapeMirrorPasteConfig.disabled()));
+            assertEquals(Status.EXECUTED, res.status());
+            assertTrue(dst.currentKeyform.lastOption.nonMorphDisabled);
+        } finally {
+            FakeCopyUtil.nextIsMorphTarget = false;
+        }
     }
 
     @Test
@@ -511,6 +667,15 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
             final String cset = internal(FakeConstraintSet.class);
             final String constraint = internal(FakeConstraint.class);
             final String undoable = internal(FakeUndoable.class);
+            final String modelSource = internal(FakeModelSource.class);
+            final String pasteOption = internal(FakePasteOption.class);
+            final String pasteItemV52Plain = internal(FakePlainItemV52.class);
+            final String pasteItemV52Angle = internal(FakeAngleItemV52.class);
+            final String pasteItemV52Pos = internal(FakePositionItemV52.class);
+            final String pasteItemV53Plain = internal(FakePlainItemV53.class);
+            final String pasteItemV53Angle = internal(FakeAngleItemV53.class);
+            final String pasteItemV53Pos = internal(FakePositionItemV53.class);
+            final String mirrorAxis = internal(FakeMirrorAxis.class);
             final List<StaticSelector> selectors = new ArrayList<>(List.of(
                     StaticSelector.field(
                             VerifiedShapeCopyPasteHostBridge.ALIAS_UTIL_INSTANCE,
@@ -609,9 +774,126 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
                         cacheEntry,
                         "(Ljava/lang/String;L" + form + ";L" + form + ";L" + form + ";)V",
                         PUBLIC));
+                selectors.addAll(List.of(
+                        StaticSelector.constructor(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V52_PASTE_OPTION_CTOR,
+                                pasteOption,
+                                "(Ljava/util/List;)V",
+                                PUBLIC),
+                        StaticSelector.method(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V52_PASTE_OPTION_HAS_MIRROR,
+                                pasteOption,
+                                "hasMirror",
+                                "()Z",
+                                PUBLIC),
+                        StaticSelector.method(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V52_PASTE_OPTION_DISABLE_NON_MORPH,
+                                pasteOption,
+                                "disableNonMorph",
+                                "()V",
+                                PUBLIC),
+                        StaticSelector.field(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V52_MIRROR_AXIS_NONE,
+                                mirrorAxis,
+                                "NONE",
+                                "L" + mirrorAxis + ";",
+                                PUBLIC_STATIC),
+                        StaticSelector.field(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V52_MIRROR_AXIS_VERTICAL,
+                                mirrorAxis,
+                                "VERTICAL",
+                                "L" + mirrorAxis + ";",
+                                PUBLIC_STATIC),
+                        StaticSelector.field(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V52_MIRROR_AXIS_HORIZONTAL,
+                                mirrorAxis,
+                                "HORIZONTAL",
+                                "L" + mirrorAxis + ";",
+                                PUBLIC_STATIC),
+                        StaticSelector.method(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V52_COPY_DATA_GET_FORM,
+                                copyData,
+                                "getForm",
+                                "()L" + form + ";",
+                                PUBLIC),
+                        StaticSelector.method(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V52_COPY_DATA_IS_MORPH_TARGET,
+                                copyData,
+                                "isMorphTarget",
+                                "()Z",
+                                PUBLIC),
+                        StaticSelector.method(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V52_COPY_DATA_GET_MIRRORED_FORM,
+                                copyData,
+                                "getMirroredForm",
+                                "(L" + pasteOption + ";L" + controllable + ";)L" + form + ";",
+                                PUBLIC),
+                        StaticSelector.method(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V52_COPY_DATA_GET_WEIGHTS_FOR_OPTION,
+                                copyData,
+                                "getWeightsForOption",
+                                "(L" + pasteOption + ";)[F",
+                                PUBLIC),
+                        StaticSelector.method(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V52_FORM_APPLY_BLENDING,
+                                form,
+                                "applyBlending",
+                                "(L" + form + ";F[FL" + pasteOption + ";L" + form + ";)V",
+                                PUBLIC),
+                        StaticSelector.method(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V52_FORM_INTERPOLATE,
+                                form,
+                                "interpolate",
+                                "(Ljava/lang/Object;F)V",
+                                PUBLIC),
+                        StaticSelector.method(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V52_CONTROLLABLE_SOURCE_GET_MODEL_SOURCE,
+                                controllableSource,
+                                "getModelSource",
+                                "()L" + modelSource + ";",
+                                PUBLIC),
+                        StaticSelector.method(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V52_MODEL_SOURCE_UPDATE_INSTANCES,
+                                modelSource,
+                                "updateModelInstances",
+                                "()V",
+                                PUBLIC)));
+                if (!includeV53) {
+                    selectors.addAll(List.of(
+                            StaticSelector.constructor(
+                                    VerifiedShapeCopyPasteHostBridge.ALIAS_V52_PASTE_OPTION_ITEM_PLAIN_CTOR,
+                                    pasteItemV52Plain,
+                                    "(Ljava/lang/String;Z)V",
+                                    PUBLIC),
+                            StaticSelector.constructor(
+                                    VerifiedShapeCopyPasteHostBridge.ALIAS_V52_PASTE_OPTION_ITEM_ANGLE_CTOR,
+                                    pasteItemV52Angle,
+                                    "(Ljava/lang/String;ZZ)V",
+                                    PUBLIC),
+                            StaticSelector.constructor(
+                                    VerifiedShapeCopyPasteHostBridge.ALIAS_V52_PASTE_OPTION_ITEM_POSITION_CTOR,
+                                    pasteItemV52Pos,
+                                    "(Ljava/lang/String;ZL" + mirrorAxis + ";FZ)V",
+                                    PUBLIC)));
+                }
             }
             if (includeV53) {
                 selectors.addAll(List.of(
+                        StaticSelector.constructor(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V53_PASTE_OPTION_ITEM_PLAIN_CTOR,
+                                pasteItemV53Plain,
+                                "(Ljava/lang/String;ZZ)V",
+                                PUBLIC),
+                        StaticSelector.constructor(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V53_PASTE_OPTION_ITEM_ANGLE_CTOR,
+                                pasteItemV53Angle,
+                                "(Ljava/lang/String;ZZZ)V",
+                                PUBLIC),
+                        StaticSelector.constructor(
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V53_PASTE_OPTION_ITEM_POSITION_CTOR,
+                                pasteItemV53Pos,
+                                "(Ljava/lang/String;ZZL" + mirrorAxis + ";FZ)V",
+                                PUBLIC),
                         StaticSelector.classSelector(VerifiedShapeCopyPasteHostBridge.ALIAS_V53_TYPE_PART, part),
                         StaticSelector.classSelector(VerifiedShapeCopyPasteHostBridge.ALIAS_V53_TYPE_ALIAS, alias),
                         StaticSelector.method(
@@ -763,8 +1045,17 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
         }
     }
 
+    public static final class FakeModelSource {
+        int updateCount;
+
+        public void updateModelInstances() {
+            updateCount++;
+        }
+    }
+
     public static final class FakeControllableSource {
         private final FakeControllableHandler handler;
+        final FakeModelSource modelSource = new FakeModelSource();
 
         FakeControllableSource(final FakeControllableHandler handler) {
             this.handler = handler;
@@ -772,6 +1063,10 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
 
         public FakeControllableHandler getHandler() {
             return handler;
+        }
+
+        public FakeModelSource getModelSource() {
+            return modelSource;
         }
     }
 
@@ -855,6 +1150,10 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
 
     public static final class FakeForm {
         final List<String> points;
+        int interpolateCalls;
+        int applyBlendingCalls;
+        float lastBlendWeight;
+        FakePasteOption lastOption;
 
         FakeForm(final List<String> points) {
             this.points = List.copyOf(points);
@@ -863,22 +1162,180 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
         public List<String> getAllPointRef() {
             return points;
         }
+
+        public void interpolate(final Object other, final float weight) {
+            interpolateCalls++;
+        }
+
+        public void applyBlending(
+                final FakeForm sourceForm,
+                final float weight,
+                final float[] weights,
+                final FakePasteOption option,
+                final FakeForm baseForm) {
+            applyBlendingCalls++;
+            lastBlendWeight = weight;
+            lastOption = option;
+        }
+    }
+
+    public enum FakeMirrorAxis {
+        NONE,
+        VERTICAL,
+        HORIZONTAL
+    }
+
+    public static class FakePasteItem {
+        final String name;
+        final boolean enabled;
+        final boolean hasPointPropertyFlag;
+        final boolean isPointProperty;
+        final FakeMirrorAxis axis;
+        final float axisPosition;
+        final boolean adjustOrder;
+        final boolean reflectAngle;
+
+        FakePasteItem(
+                final String name,
+                final boolean enabled,
+                final boolean hasPointPropertyFlag,
+                final boolean isPointProperty,
+                final FakeMirrorAxis axis,
+                final float axisPosition,
+                final boolean adjustOrder,
+                final boolean reflectAngle) {
+            this.name = name;
+            this.enabled = enabled;
+            this.hasPointPropertyFlag = hasPointPropertyFlag;
+            this.isPointProperty = isPointProperty;
+            this.axis = axis;
+            this.axisPosition = axisPosition;
+            this.adjustOrder = adjustOrder;
+            this.reflectAngle = reflectAngle;
+        }
+    }
+
+    public static final class FakePlainItemV52 extends FakePasteItem {
+        public FakePlainItemV52(final String name, final boolean enabled) {
+            super(name, enabled, false, false, FakeMirrorAxis.NONE, 0.0f, false, false);
+        }
+    }
+
+    public static final class FakeAngleItemV52 extends FakePasteItem {
+        public FakeAngleItemV52(final String name, final boolean enabled, final boolean reflectAngle) {
+            super(name, enabled, false, false, FakeMirrorAxis.NONE, 0.0f, false, reflectAngle);
+        }
+    }
+
+    public static final class FakePositionItemV52 extends FakePasteItem {
+        public FakePositionItemV52(
+                final String name,
+                final boolean enabled,
+                final FakeMirrorAxis axis,
+                final float axisPosition,
+                final boolean adjustOrder) {
+            super(name, enabled, false, false, axis, axisPosition, adjustOrder, false);
+        }
+    }
+
+    public static final class FakePlainItemV53 extends FakePasteItem {
+        public FakePlainItemV53(final String name, final boolean enabled, final boolean isPointProperty) {
+            super(name, enabled, true, isPointProperty, FakeMirrorAxis.NONE, 0.0f, false, false);
+        }
+    }
+
+    public static final class FakeAngleItemV53 extends FakePasteItem {
+        public FakeAngleItemV53(
+                final String name, final boolean enabled, final boolean isPointProperty, final boolean reflectAngle) {
+            super(name, enabled, true, isPointProperty, FakeMirrorAxis.NONE, 0.0f, false, reflectAngle);
+        }
+    }
+
+    public static final class FakePositionItemV53 extends FakePasteItem {
+        public FakePositionItemV53(
+                final String name,
+                final boolean enabled,
+                final boolean isPointProperty,
+                final FakeMirrorAxis axis,
+                final float axisPosition,
+                final boolean adjustOrder) {
+            super(name, enabled, true, isPointProperty, axis, axisPosition, adjustOrder, false);
+        }
+    }
+
+    public static final class FakePasteOption {
+        final List<FakePasteItem> items;
+        boolean nonMorphDisabled;
+
+        @SuppressWarnings("unchecked")
+        public FakePasteOption(final List<?> items) {
+            this.items = List.copyOf((List<FakePasteItem>) items);
+        }
+
+        public boolean hasMirror() {
+            for (final FakePasteItem item : items) {
+                if (item.enabled && item.axis != FakeMirrorAxis.NONE) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public void disableNonMorph() {
+            nonMorphDisabled = true;
+        }
+
+        FakePasteItem item(final String name) {
+            return items.stream()
+                    .filter(i -> i.name.equals(name))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("Missing paste item: " + name));
+        }
     }
 
     public static final class FakeCopyData {
+        static FakeCopyData lastCreated;
+        private final FakeForm form;
         private final float[] weights;
+        private final boolean morphTarget;
+        int getFormCalls;
+        int getMirroredFormCalls;
+        int getWeightsForOptionCalls;
 
-        FakeCopyData(final float[] weights) {
+        FakeCopyData(final FakeForm form, final float[] weights, final boolean morphTarget) {
+            this.form = form;
             this.weights = weights;
+            this.morphTarget = morphTarget;
+            lastCreated = this;
         }
 
         public float[] weightList() {
+            return weights;
+        }
+
+        public FakeForm getForm() {
+            getFormCalls++;
+            return form;
+        }
+
+        public boolean isMorphTarget() {
+            return morphTarget;
+        }
+
+        public FakeForm getMirroredForm(final FakePasteOption option, final FakeControllable target) {
+            getMirroredFormCalls++;
+            return new FakeForm(form.points);
+        }
+
+        public float[] getWeightsForOption(final FakePasteOption option) {
+            getWeightsForOptionCalls++;
             return weights;
         }
     }
 
     public static final class FakeCopyUtil {
         public static FakeCopyUtil instance;
+        static boolean nextIsMorphTarget;
         int v50Calls;
         int v52Calls;
         List<FakeForm> lastV50BaseForms = List.of();
@@ -887,7 +1344,7 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
         boolean lastV52Overwrite;
 
         public FakeCopyData copyOne(final FakeControllable target) {
-            return new FakeCopyData(target.weights);
+            return new FakeCopyData(target.form, target.weights, nextIsMorphTarget);
         }
 
         public void blendPaste(
