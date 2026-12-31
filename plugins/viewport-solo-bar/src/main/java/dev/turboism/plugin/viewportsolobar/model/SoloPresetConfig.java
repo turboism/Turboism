@@ -103,12 +103,12 @@ public final class SoloPresetConfig {
         final SoloPresetMode defaultMode = SoloPresetMode.fromId(defaultModeId)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown defaultMode: " + defaultModeId));
         final float hideAlphaThreshold = requireUnitFloat(root, "hideAlphaThreshold");
-        final Map<String, ?> presetsObj = requireObject(root, "presets");
+        final Map<?, ?> presetsObj = requireObject(root, "presets");
 
         final EnumMap<SoloPresetMode, SoloPresetSpec> parsedPresets = new EnumMap<>(SoloPresetMode.class);
         for (final SoloPresetMode mode : SoloPresetMode.values()) {
-            final Map<String, ?> presetObj = requireObject(presetsObj, mode.id());
-            final Map<String, ?> colorObj = requireObject(presetObj, "maskColorRgba");
+            final Map<?, ?> presetObj = requireObject(presetsObj, mode.id());
+            final Map<?, ?> colorObj = requireObject(presetObj, "maskColorRgba");
             final Color color = new Color(
                     requireUnitFloat(colorObj, "red"),
                     requireUnitFloat(colorObj, "green"),
@@ -161,7 +161,7 @@ public final class SoloPresetConfig {
         return state.maskColorRgba().alpha() <= hideAlphaThreshold ? SoloPresetMode.HIDE : SoloPresetMode.DIM;
     }
 
-    private static String requireString(final Map<String, ?> map, final String key) {
+    private static String requireString(final Map<?, ?> map, final String key) {
         final Object value = map.get(key);
         if (!(value instanceof String text) || text.isBlank()) {
             throw new IllegalArgumentException("Expected non-blank string for key: " + key);
@@ -169,7 +169,7 @@ public final class SoloPresetConfig {
         return text;
     }
 
-    private static boolean requireBoolean(final Map<String, ?> map, final String key) {
+    private static boolean requireBoolean(final Map<?, ?> map, final String key) {
         final Object value = map.get(key);
         if (!(value instanceof Boolean flag)) {
             throw new IllegalArgumentException("Expected boolean for key: " + key);
@@ -177,7 +177,7 @@ public final class SoloPresetConfig {
         return flag;
     }
 
-    private static float requireUnitFloat(final Map<String, ?> map, final String key) {
+    private static float requireUnitFloat(final Map<?, ?> map, final String key) {
         final Object value = map.get(key);
         if (!(value instanceof Number number)) {
             throw new IllegalArgumentException("Expected number for key: " + key);
@@ -189,12 +189,11 @@ public final class SoloPresetConfig {
         return result;
     }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, ?> requireObject(final Map<String, ?> map, final String key) {
+    private static Map<?, ?> requireObject(final Map<?, ?> map, final String key) {
         final Object value = map.get(key);
         if (!(value instanceof Map<?, ?> nested)) {
             throw new IllegalArgumentException("Expected object for key: " + key);
         }
-        return (Map<String, ?>) nested;
+        return nested;
     }
 }

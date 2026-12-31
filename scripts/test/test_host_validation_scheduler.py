@@ -146,10 +146,7 @@ class HostValidationSchedulerTest(unittest.TestCase):
         self.assertEqual(expected, set(self.manifest.tasks))
         for name, task in self.manifest.tasks.items():
             with self.subTest(task=name):
-                self.assertEqual(
-                    version_derivation.derive_task_versions(name),
-                    task.versions,
-                )
+                self.assertEqual(version_derivation.derive_task_versions(name), task.versions)
         self.assertEqual(1, self.manifest.resources["host-slot"].capacity)
         self.assertEqual(
             {"host-slot": 1, "display-input": 1, "performance-host": 1},
