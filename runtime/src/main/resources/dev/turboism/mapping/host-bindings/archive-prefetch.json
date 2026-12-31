@@ -1,0 +1,67 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "classes": {
+    "archiveReader": "@serialize.archiver.ArchiveReader",
+    "randomAccessFile": "@serialize.archiver.RandomAccess.c",
+    "archiveEntry": "@serialize.archiver.ArchiveFormat.b",
+    "archiveHeader": "@serialize.archiver.ArchiveFormat.c",
+    "compressOption": "@serialize.CompressOption"
+  },
+  "bindings": {
+    "archiveReader.input": {
+      "owner": "@class:archiveReader",
+      "member": "input",
+      "descriptor": "Lcom/live2d/serialize/archiver/RandomAccess$e;",
+      "kind": "getter"
+    },
+    "archiveReader.header": {
+      "owner": "@class:archiveReader",
+      "member": "header",
+      "descriptor": "Lcom/live2d/serialize/archiver/ArchiveFormat$c;",
+      "kind": "getter"
+    },
+    "archiveReader.pathToFileInfoMap": {
+      "owner": "@class:archiveReader",
+      "member": "pathToFileInfoMap",
+      "descriptor": "Ljava/util/HashMap;",
+      "kind": "getter"
+    },
+    "randomAccessFile.file": {
+      "owner": "@class:randomAccessFile",
+      "member": "a",
+      "descriptor": "Ljava/io/File;",
+      "kind": "getter"
+    },
+    "compressOption.raw": {
+      "owner": "@class:compressOption",
+      "member": "RAW",
+      "descriptor": "Lcom/live2d/serialize/CompressOption;",
+      "kind": "getter"
+    },
+    "archiveEntry.offset": {
+      "owner": "@class:archiveEntry",
+      "member": "c",
+      "descriptor": "()J",
+      "kind": "virtual"
+    },
+    "archiveEntry.size": {
+      "owner": "@class:archiveEntry",
+      "member": "d",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "archiveEntry.compressOption": {
+      "owner": "@class:archiveEntry",
+      "member": "f",
+      "descriptor": "()Lcom/live2d/serialize/CompressOption;",
+      "kind": "virtual"
+    },
+    "archiveHeader.xorKey": {
+      "owner": "@class:archiveHeader",
+      "member": "e",
+      "descriptor": "()I",
+      "kind": "virtual"
+    }
+  }
+}

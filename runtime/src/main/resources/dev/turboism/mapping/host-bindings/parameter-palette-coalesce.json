@@ -1,0 +1,22 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "classes": {
+    "updateManager": "@cubism.CEUpdateManager",
+    "controller": "@cubism.view.palette.parameter.rowRepaintOwner"
+  },
+  "bindings": {
+    "updateManager.updateParameter": {
+      "owner": "@class:updateManager",
+      "member": "updateParameter",
+      "descriptor": "(Z)V",
+      "kind": "virtual"
+    },
+    "controller.update": {
+      "owner": "@class:controller",
+      "member": "a",
+      "descriptor": "(Z)V",
+      "kind": "virtual"
+    }
+  }
+}

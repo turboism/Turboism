@@ -1,0 +1,193 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "classes": {
+    "glProfile": {
+      "default": "com/jogamp/opengl/GLProfile",
+      "external": true
+    },
+    "gl": {
+      "default": "com/jogamp/opengl/GL",
+      "external": true
+    },
+    "gl3": {
+      "default": "com/jogamp/opengl/GL3",
+      "external": true
+    },
+    "textureData": {
+      "default": "com/jogamp/opengl/util/texture/TextureData",
+      "external": true
+    },
+    "textureFlusher": {
+      "default": "com/jogamp/opengl/util/texture/TextureData$Flusher",
+      "external": true
+    },
+    "textureIo": {
+      "default": "com/jogamp/opengl/util/texture/TextureIO",
+      "external": true
+    },
+    "texture": {
+      "default": "com/jogamp/opengl/util/texture/Texture",
+      "external": true
+    },
+    "shaderErrorOwner": "@graphics3d.shader.errorOwner"
+  },
+  "bindings": {
+    "gl.getGLProfile": {
+      "owner": "@class:gl",
+      "member": "getGLProfile",
+      "descriptor": "()Lcom/jogamp/opengl/GLProfile;",
+      "kind": "virtual"
+    },
+    "textureData.init": {
+      "owner": "@class:textureData",
+      "member": "<init>",
+      "descriptor": "(Lcom/jogamp/opengl/GLProfile;IIIIIIZZZLjava/nio/Buffer;Lcom/jogamp/opengl/util/texture/TextureData$Flusher;)V",
+      "kind": "construct"
+    },
+    "textureIo.newTexture": {
+      "owner": "@class:textureIo",
+      "member": "newTexture",
+      "descriptor": "(Lcom/jogamp/opengl/GL;Lcom/jogamp/opengl/util/texture/TextureData;)Lcom/jogamp/opengl/util/texture/Texture;",
+      "kind": "staticCall"
+    },
+    "texture.isUsingAutoMipmapGeneration": {
+      "owner": "@class:texture",
+      "member": "isUsingAutoMipmapGeneration",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "gl.isGL3": {
+      "owner": "@class:gl",
+      "member": "isGL3",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "texture.getTextureObjectNoArg": {
+      "owner": "@class:texture",
+      "member": "getTextureObject",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "gl.glBindTexture": {
+      "owner": "@class:gl",
+      "member": "glBindTexture",
+      "descriptor": "(II)V",
+      "kind": "virtual"
+    },
+    "gl.glGenerateMipmap": {
+      "owner": "@class:gl",
+      "member": "glGenerateMipmap",
+      "descriptor": "(I)V",
+      "kind": "virtual"
+    },
+    "texture.enable": {
+      "owner": "@class:texture",
+      "member": "enable",
+      "descriptor": "(Lcom/jogamp/opengl/GL;)V",
+      "kind": "virtual"
+    },
+    "texture.bind": {
+      "owner": "@class:texture",
+      "member": "bind",
+      "descriptor": "(Lcom/jogamp/opengl/GL;)V",
+      "kind": "virtual"
+    },
+    "texture.getTextureObject": {
+      "owner": "@class:texture",
+      "member": "getTextureObject",
+      "descriptor": "(Lcom/jogamp/opengl/GL;)I",
+      "kind": "virtual"
+    },
+    "shader.checkGlError": {
+      "owner": "@class:shaderErrorOwner",
+      "member": "a",
+      "descriptor": "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I",
+      "kind": "virtual"
+    },
+    "gl.isGL2GL3": {
+      "owner": "@class:gl",
+      "member": "isGL2GL3",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "gl.isGLcore": {
+      "owner": "@class:gl",
+      "member": "isGLcore",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "gl.isGL2": {
+      "owner": "@class:gl",
+      "member": "isGL2",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "gl.isExtensionAvailable": {
+      "owner": "@class:gl",
+      "member": "isExtensionAvailable",
+      "descriptor": "(Ljava/lang/String;)Z",
+      "kind": "virtual"
+    },
+    "gl.glGenTextures": {
+      "owner": "@class:gl",
+      "member": "glGenTextures",
+      "descriptor": "(I[II)V",
+      "kind": "virtual"
+    },
+    "gl.glDeleteTextures": {
+      "owner": "@class:gl",
+      "member": "glDeleteTextures",
+      "descriptor": "(I[II)V",
+      "kind": "virtual"
+    },
+    "gl.glEnable": {
+      "owner": "@class:gl",
+      "member": "glEnable",
+      "descriptor": "(I)V",
+      "kind": "virtual"
+    },
+    "gl.glGetIntegerv": {
+      "owner": "@class:gl",
+      "member": "glGetIntegerv",
+      "descriptor": "(I[II)V",
+      "kind": "virtual"
+    },
+    "gl.glPixelStorei": {
+      "owner": "@class:gl",
+      "member": "glPixelStorei",
+      "descriptor": "(II)V",
+      "kind": "virtual"
+    },
+    "gl.glTexParameteri": {
+      "owner": "@class:gl",
+      "member": "glTexParameteri",
+      "descriptor": "(III)V",
+      "kind": "virtual"
+    },
+    "gl3.glTexImage2D": {
+      "owner": "@class:gl3",
+      "member": "glTexImage2D",
+      "descriptor": "(IIIIIIIILjava/nio/Buffer;)V",
+      "kind": "virtual"
+    },
+    "gl.glTexImage2D": {
+      "owner": "@class:gl",
+      "member": "glTexImage2D",
+      "descriptor": "(IIIIIIIILjava/nio/Buffer;)V",
+      "kind": "virtual"
+    },
+    "gl3.glTexSubImage2D": {
+      "owner": "@class:gl3",
+      "member": "glTexSubImage2D",
+      "descriptor": "(IIIIIIIILjava/nio/Buffer;)V",
+      "kind": "virtual"
+    },
+    "gl.glTexSubImage2D": {
+      "owner": "@class:gl",
+      "member": "glTexSubImage2D",
+      "descriptor": "(IIIIIIIILjava/nio/Buffer;)V",
+      "kind": "virtual"
+    }
+  }
+}

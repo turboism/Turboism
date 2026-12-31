@@ -1,15 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -38,21 +34,8 @@ public final class ExtendedInterpolationParallelBridge {
     private static final int WORKER_CANCELLED = 2;
     private static final int IDENTITY_MAP_CAPACITY_FACTOR = 2;
     private static final long DEFAULT_EXTENSION_WEIGHT = 1L;
+    private static final String TABLE = "extended-interpolation-setup";
     private static final String WORKER_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-ext-interp-setup";
-    private static final String FIELD_SETUP_FLAG = "setupFlag";
-    private static final String FIELD_DRAWABLE_SET = "drawableSourceSet";
-    private static final String FIELD_DEFORMER_SET = "deformerSourceSet";
-    private static final String METHOD_GET_EXTENSIONS = hostSymbol("controllableSource.getExtensions");
-    private static final String METHOD_GET_KEYFORMS = "getKeyforms";
-    private static final String METHOD_GET_POSITIONS = "getPositions";
-    private static final String METHOD_SETUP_FORM_STRUCTURE =
-            hostSymbol("extendedKeyFormMorphTargetSet.setupFormStructure");
-    private static final String EXT_INTERP_CLASS =
-            "com.live2d.cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension";
-    private static final String CONTROLLABLE_CLASS = "com.live2d.cubism.doc.model.ACParameterControllableSource";
-    private static final String ART_MESH_FORM_CLASS = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm";
-    private static final String WARP_DEFORMER_FORM_CLASS =
-            "com.live2d.cubism.doc.model.deformer.warp.CWarpDeformerForm";
     private static final Comparator<WeightedExtension> HEAVIEST_FIRST =
             (left, right) -> Long.compare(right.weight(), left.weight());
 
@@ -125,12 +108,12 @@ public final class ExtendedInterpolationParallelBridge {
         PRECOMPUTED_EXTENSIONS.remove();
         try {
             final Handles h = resolveHandles(modelSource.getClass());
-            if (h.setupFlag.getBoolean(modelSource)) {
+            if ((boolean) h.setupFlag.invokeExact(modelSource)) {
                 return;
             }
             final List<WeightedExtension> extensions = new ArrayList<>();
-            collectExtensions(h.drawableSourceSet.get(modelSource), h, extensions);
-            collectExtensions(h.deformerSourceSet.get(modelSource), h, extensions);
+            collectExtensions(h.drawableSourceSet.invokeExact(modelSource), h, extensions);
+            collectExtensions(h.deformerSourceSet.invokeExact(modelSource), h, extensions);
             if (extensions.size() < MIN_PARALLEL_EXTENSIONS) {
                 return;
             }
@@ -357,7 +340,7 @@ public final class ExtendedInterpolationParallelBridge {
                         WORKER_PREFIX, RuntimeThreads.contextClassLoader(ExtendedInterpolationParallelBridge.class)));
     }
 
-    private static Handles resolveHandles(final Class<?> modelSourceClass) throws Exception {
+    private static Handles resolveHandles(final Class<?> modelSourceClass) throws HostHandles.HostMemberRefused {
         Handles cached = cachedHandles;
         if (cached != null && cached.modelSourceClass == modelSourceClass) {
             return cached;
@@ -373,34 +356,6 @@ public final class ExtendedInterpolationParallelBridge {
         }
     }
 
-    private static Field openField(final Class<?> owner, final String name) throws NoSuchFieldException {
-        final Field field = HostHandleBinder.declaredField(owner, name);
-        HostHandleBinder.open(field);
-        return field;
-    }
-
-    private static MethodHandle tryOptionalMethod(
-            final Class<?> owner, final String name, final MethodType erasedType) {
-        if (owner == null) {
-            return null;
-        }
-        try {
-            return MethodHandles.publicLookup()
-                    .unreflect(HostHandleBinder.publicMethod(owner, name))
-                    .asType(erasedType);
-        } catch (final ReflectiveOperationException unavailable) {
-            return null;
-        }
-    }
-
-    private static Class<?> tryOptionalClass(final String name, final ClassLoader loader) {
-        try {
-            return HostClassCache.load(loader, name, false);
-        } catch (final ClassNotFoundException unavailable) {
-            return null;
-        }
-    }
-
     record WeightedExtension(Object extension, long weight) {}
 
     private record WorkerHandle(Future<?> future, AtomicInteger state) {}
@@ -412,9 +367,9 @@ public final class ExtendedInterpolationParallelBridge {
 
     private static final class Handles {
         private final Class<?> modelSourceClass;
-        private final Field setupFlag;
-        private final Field drawableSourceSet;
-        private final Field deformerSourceSet;
+        private final MethodHandle setupFlag;
+        private final MethodHandle drawableSourceSet;
+        private final MethodHandle deformerSourceSet;
         private final Class<?> controllableClass;
         private final MethodHandle getExtensions;
         private final MethodHandle getKeyforms;
@@ -425,30 +380,46 @@ public final class ExtendedInterpolationParallelBridge {
         private final Class<?> extInterpClass;
         private final MethodHandle setupFormStructure;
 
-        Handles(final Class<?> modelSourceClass)
-                throws NoSuchFieldException, NoSuchMethodException, IllegalAccessException, ClassNotFoundException {
+        Handles(final Class<?> modelSourceClass) throws HostHandles.HostMemberRefused {
             this.modelSourceClass = modelSourceClass;
-            final ClassLoader loader = modelSourceClass.getClassLoader();
-            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-            this.setupFlag = openField(modelSourceClass, FIELD_SETUP_FLAG);
-            this.drawableSourceSet = openField(modelSourceClass, FIELD_DRAWABLE_SET);
-            this.deformerSourceSet = openField(modelSourceClass, FIELD_DEFORMER_SET);
-            this.controllableClass = HostClassCache.load(loader, CONTROLLABLE_CLASS, false);
-            this.getExtensions = lookup.unreflect(
-                            HostHandleBinder.publicMethod(this.controllableClass, METHOD_GET_EXTENSIONS))
-                    .asType(MethodType.methodType(Object.class, Object.class));
-            this.getKeyforms = tryOptionalMethod(
-                    this.controllableClass, METHOD_GET_KEYFORMS, MethodType.methodType(Object.class, Object.class));
-            this.meshFormClass = tryOptionalClass(ART_MESH_FORM_CLASS, loader);
-            this.meshGetPositions = tryOptionalMethod(
-                    this.meshFormClass, METHOD_GET_POSITIONS, MethodType.methodType(float[].class, Object.class));
-            this.warpFormClass = tryOptionalClass(WARP_DEFORMER_FORM_CLASS, loader);
-            this.warpGetPositions = tryOptionalMethod(
-                    this.warpFormClass, METHOD_GET_POSITIONS, MethodType.methodType(float[].class, Object.class));
-            this.extInterpClass = HostClassCache.load(loader, EXT_INTERP_CLASS, false);
-            this.setupFormStructure = lookup.unreflect(HostHandleBinder.publicMethod(
-                            this.extInterpClass, METHOD_SETUP_FORM_STRUCTURE, boolean.class, boolean.class))
-                    .asType(MethodType.methodType(void.class, Object.class, boolean.class, boolean.class));
+            final HostTableHandleBinder binder =
+                    HostTableHandleBinder.forLoader(TABLE, modelSourceClass.getClassLoader());
+            this.setupFlag = binder.getter(
+                    modelSourceClass, "modelSource.setupFlag", MethodType.methodType(boolean.class, Object.class));
+            this.drawableSourceSet = binder.getter(
+                    modelSourceClass,
+                    "modelSource.drawableSourceSet",
+                    MethodType.methodType(Object.class, Object.class));
+            this.deformerSourceSet = binder.getter(
+                    modelSourceClass,
+                    "modelSource.deformerSourceSet",
+                    MethodType.methodType(Object.class, Object.class));
+            this.controllableClass = binder.loadClass("controllableSource");
+            this.getExtensions = binder.virtual(
+                    this.controllableClass,
+                    "controllable.getExtensions",
+                    MethodType.methodType(Object.class, Object.class));
+            this.getKeyforms = binder.optionalVirtual(
+                    this.controllableClass, "getKeyforms", MethodType.methodType(Object.class, Object.class));
+            this.meshFormClass = binder.optionalClass("artMeshForm");
+            this.meshGetPositions = this.meshFormClass == null
+                    ? null
+                    : binder.optionalVirtual(
+                            this.meshFormClass,
+                            "artMeshForm.getPositions",
+                            MethodType.methodType(float[].class, Object.class));
+            this.warpFormClass = binder.optionalClass("warpForm");
+            this.warpGetPositions = this.warpFormClass == null
+                    ? null
+                    : binder.optionalVirtual(
+                            this.warpFormClass,
+                            "warpForm.getPositions",
+                            MethodType.methodType(float[].class, Object.class));
+            this.extInterpClass = binder.loadClass("extension");
+            this.setupFormStructure = binder.virtual(
+                    this.extInterpClass,
+                    "extension.setupFormStructure",
+                    MethodType.methodType(void.class, Object.class, boolean.class, boolean.class));
         }
     }
 }

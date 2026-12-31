@@ -339,6 +339,50 @@ public final class HostHandles {
     }
 
     /**
+     * Returns whether {@code owner} declares a method directly with {@code name} and exact
+     * {@code parameterTypes}.
+     *
+     * @param owner host class to inspect
+     * @param name exact method name
+     * @param parameterTypes exact parameter types
+     * @return {@code true} when a matching method is declared directly on {@code owner}
+     */
+    public static boolean hasDeclaredMethod(
+            final Class<?> owner, final String name, final Class<?>... parameterTypes) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(name, "name");
+        final int arity = parameterTypes == null ? 0 : parameterTypes.length;
+        for (final Method candidate : MethodHandleCache.declaredOverloads(owner, name, arity)) {
+            if (java.util.Arrays.equals(candidate.getParameterTypes(), parameterTypes)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns whether {@code owner} declares a public constructor with exact JVM {@code descriptor},
+     * without requiring enclosing classes to be public.
+     *
+     * @param owner host class to inspect
+     * @param descriptor exact JVM constructor descriptor (e.g. {@code "()V"})
+     * @return {@code true} when a matching public constructor is declared directly on {@code owner}
+     */
+    public static boolean hasPublicDeclaredConstructor(final Class<?> owner, final String descriptor) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(descriptor, "descriptor");
+        for (final Constructor<?> ctor : owner.getDeclaredConstructors()) {
+            if (Modifier.isPublic(ctor.getModifiers())
+                    && MethodType.methodType(void.class, ctor.getParameterTypes())
+                            .descriptorString()
+                            .equals(descriptor)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Returns whether {@code owner} is accessible-public and declares a public constructor with
      * exact JVM {@code descriptor}.
      *

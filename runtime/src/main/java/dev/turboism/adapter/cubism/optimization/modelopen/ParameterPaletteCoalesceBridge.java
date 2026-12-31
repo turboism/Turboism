@@ -1,12 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.InvocationTargetException;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -20,6 +18,8 @@ import javax.swing.SwingUtilities;
  */
 public final class ParameterPaletteCoalesceBridge {
 
+    private static final String TABLE = "parameter-palette-coalesce";
+    private static final MethodType UPDATE_METHOD_TYPE = MethodType.methodType(void.class, Object.class, boolean.class);
     private static final int MAX_TRACKED_CONTROLLERS = 32;
 
     private static final ThreadLocal<Boolean> DIRECT_FLUSH_ACTIVE = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -225,31 +225,22 @@ public final class ParameterPaletteCoalesceBridge {
                 continue;
             }
             try {
-                if (pending.kind == TargetKind.UPDATE_MANAGER) {
-                    final var method = HostHandleBinder.publicMethod(
-                            target.getClass(), hostSymbol("updateManager.updateParameter"), boolean.class);
-                    invokeDirectWithFlags(
-                            () -> {
-                                try {
-                                    HostHandleBinder.invokeMethod(method, target, force);
-                                } catch (final IllegalAccessException | InvocationTargetException failure) {
-                                    throw new IllegalStateException(failure);
-                                }
-                            },
-                            force);
-                } else {
-                    final var method = HostHandleBinder.publicMethod(
-                            target.getClass(), OptimizationModelHostNames.TARGET_METHOD_A, boolean.class);
-                    invokeDirectWithFlags(
-                            () -> {
-                                try {
-                                    HostHandleBinder.invokeMethod(method, target, force);
-                                } catch (final IllegalAccessException | InvocationTargetException failure) {
-                                    throw new IllegalStateException(failure);
-                                }
-                            },
-                            force);
-                }
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader(TABLE, target.getClass().getClassLoader());
+                final String bindingId = pending.kind == TargetKind.UPDATE_MANAGER
+                        ? "updateManager.updateParameter"
+                        : "controller.update";
+                final MethodHandle handle = binder.virtual(target.getClass(), bindingId, UPDATE_METHOD_TYPE);
+                invokeDirectWithFlags(
+                        () -> {
+                            try {
+                                handle.invokeExact(target, force);
+                            } catch (final Throwable failure) {
+                                FatalErrors.rethrowIfFatal(failure);
+                                throw new IllegalStateException(failure);
+                            }
+                        },
+                        force);
             } catch (final Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
             }
