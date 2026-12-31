@@ -773,6 +773,35 @@ def _check_python_class_methods(
         )
 
 
+def _is_plugin_cli_internal_narrowing(
+    mod_name: str,
+    old_mod: dict[str, Any],
+    new_mod: dict[str, Any],
+) -> bool:
+    """Allow one-time narrowing of ``turboism.plugin_cli`` from legacy leaked internals to ``main``.
+
+    Pre-narrowing ``main`` snapshots leaked internal ``_plugin_cli_*.py`` helpers/constants
+    (including ``ValidationIssue`` and ``MANIFEST_FILE``) because ``plugin_cli.py`` lacked
+    ``__all__``. Published release ``v0.70.19-beta.1`` did not include ``turboism.plugin_cli``.
+    When ``new_mod`` explicitly narrows its public surface strictly to ``main``, waive removal
+    violations for the leaked internal symbols while continuing to check ``main`` itself.
+    """
+    if mod_name != "turboism.plugin_cli":
+        return False
+    new_exports = set(new_mod.get("exports", []))
+    new_funcs = new_mod.get("functions", {})
+    if (
+        new_exports != {"main"}
+        or list(new_funcs.keys()) != ["main"]
+        or bool(new_mod.get("classes"))
+        or bool(new_mod.get("constants"))
+    ):
+        return False
+    old_classes = old_mod.get("classes", {})
+    old_consts = old_mod.get("constants", {})
+    return "ValidationIssue" in old_classes and "MANIFEST_FILE" in old_consts
+
+
 def check_python_compatibility(
     baseline: dict[str, Any],
     current: dict[str, Any],
@@ -801,10 +830,14 @@ def check_python_compatibility(
             )
             continue
 
+        is_plugin_cli_narrowing = _is_plugin_cli_internal_narrowing(mod_name, old_mod, new_mod)
+
         # 1. Module exports
         new_exports = set(new_mod.get("exports", []))
         for export_name in sorted(old_mod.get("exports", [])):
             if export_name not in new_exports:
+                if is_plugin_cli_narrowing and export_name != "main":
+                    continue
                 if (
                     export_name in old_mod.get("classes", {})
                     or export_name in old_mod.get("functions", {})
@@ -827,15 +860,16 @@ def check_python_compatibility(
                 )
 
         # 2. Module constants
-        _check_python_module_constants(
-            mod_name,
-            old_mod.get("constants", {}),
-            new_mod.get("constants", {}),
-            new_exports,
-            baseline_tracks_v3,
-            compat_policy,
-            violations,
-        )
+        if not is_plugin_cli_narrowing:
+            _check_python_module_constants(
+                mod_name,
+                old_mod.get("constants", {}),
+                new_mod.get("constants", {}),
+                new_exports,
+                baseline_tracks_v3,
+                compat_policy,
+                violations,
+            )
 
         # 3. Module functions
         old_type_vars = old_mod.get("type_vars") or {}
@@ -843,6 +877,8 @@ def check_python_compatibility(
         old_funcs = old_mod.get("functions", {})
         new_funcs = new_mod.get("functions", {})
         for fname in sorted(old_funcs):
+            if is_plugin_cli_narrowing and fname != "main":
+                continue
             func_symbol = f"{mod_name}.{fname}"
             _check_callable_overloads(
                 symbol=func_symbol,
@@ -860,6 +896,8 @@ def check_python_compatibility(
             )
 
         # 4. Classes
+        if is_plugin_cli_narrowing:
+            continue
         old_classes = old_mod.get("classes", {})
         new_classes = new_mod.get("classes", {})
         for cls_name in sorted(old_classes):
