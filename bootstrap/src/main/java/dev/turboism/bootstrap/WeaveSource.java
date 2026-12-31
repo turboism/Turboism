@@ -98,15 +98,51 @@ public final class WeaveSource {
      * @throws Exception when the loaded class does not belong to the admitted artifact/loader
      */
     public Class<?> loadedOrNull(final String internalName) throws Exception {
+        return loadedOrNull(internalName, context.artifact());
+    }
+
+    /**
+     * Looks up an already-loaded host class in the phase {@link LoadedClassIndex} without
+     * triggering class loading when the class is absent. If already loaded under the host loader,
+     * its loader and code source are attested fail-closed against {@code expectedArtifact}.
+     *
+     * @param internalName the class's JVM internal name, such as {@code jogamp/opengl/...}
+     * @param expectedArtifact the exact JAR artifact expected to own the class
+     * @return the attested loaded class, or {@code null} when not yet loaded
+     * @throws Exception when the loaded class does not belong to {@code expectedArtifact}
+     */
+    public Class<?> loadedOrNull(final String internalName, final Path expectedArtifact) throws Exception {
         final String binaryName = VerifiedHookInstallerSupport.toBinaryName(internalName);
         final Class<?> existing = findLoadedUnderHostLoader(binaryName);
         if (existing == null) {
             return null;
         }
         VerifiedHookInstallerSupport.attestClassSource(
-                existing, context.hostLoader(), context.artifact(), feature + " host loader or artifact mismatch");
+                existing, context.hostLoader(), expectedArtifact, feature + " host loader or artifact mismatch");
         loaded.add(existing);
         return existing;
+    }
+
+    /**
+     * Looks up an already-loaded JDK class (bootstrap or platform loader) in the phase
+     * {@link LoadedClassIndex} without triggering class loading when absent. If already loaded,
+     * its JDK code source is attested fail-closed.
+     *
+     * @param internalName the class's JVM internal name, such as {@code java/awt/Container}
+     * @return the attested loaded JDK class, or {@code null} when not yet loaded
+     */
+    public Class<?> jdkLoadedOrNull(final String internalName) {
+        final String binaryName = VerifiedHookInstallerSupport.toBinaryName(internalName);
+        for (final Class<?> candidate : loadedIndex().named(binaryName)) {
+            final ClassLoader candidateLoader = candidate.getClassLoader();
+            if (candidateLoader == null || candidateLoader == ClassLoader.getPlatformClassLoader()) {
+                VerifiedHookInstallerSupport.attestJdkClass(
+                        candidate, feature + " JDK target loader mismatch: " + binaryName);
+                loaded.add(candidate);
+                return candidate;
+            }
+        }
+        return null;
     }
 
     /**
@@ -191,6 +227,25 @@ public final class WeaveSource {
     }
 
     /**
+     * Verifies that {@code internalName} exists and carries the {@code final} modifier, using
+     * reflection when already loaded or static bytecode inspection when unloaded.
+     *
+     * @param internalName JVM internal name of the class
+     * @param errorPrefix prefix for the exception message when the invariant fails
+     * @throws Exception when attestation fails or the class is missing or not final
+     */
+    public void verifyFinal(final String internalName, final String errorPrefix) throws Exception {
+        final Class<?> loadedType = findLoadedForVerification(internalName);
+        if (loadedType != null) {
+            if (!java.lang.reflect.Modifier.isFinal(loadedType.getModifiers())) {
+                throw new IllegalStateException(errorPrefix + loadedType.getName());
+            }
+            return;
+        }
+        inspector().requireFinal(internalName, errorPrefix);
+    }
+
+    /**
      * Builds a {@link WeaveTarget} for {@code internalName}: returns an eager retransform target
      * when the class is already present in {@link LoadedClassSnapshot}, or verifies the JAR entry
      * and returns a load-time lazy target ({@link WeaveTarget#onLoad}) when unloaded.
@@ -215,6 +270,66 @@ public final class WeaveSource {
             return WeaveTarget.single(alreadyLoaded, transformer, expectedMatches, matches, failure);
         }
         referenceBytes(internalName);
+        return WeaveTarget.onLoad(internalName, transformer, expectedMatches, matches, failure);
+    }
+
+    /**
+     * Builds a {@link WeaveTarget} for {@code internalName} belonging to a bundled external JAR
+     * artifact (such as JOGL or FlatLaf): returns an eager retransform target if already loaded
+     * under the host loader, or verifies the JAR entry in {@code expectedArtifact} and returns a
+     * load-time lazy target ({@link WeaveTarget#onLoad}) when unloaded.
+     *
+     * @param internalName exact JVM internal name of the target class
+     * @param expectedArtifact the exact JAR artifact expected to own the class
+     * @param transformer the transformer
+     * @param expectedMatches expected matched-site count, or {@code -1}
+     * @param matches matched-site count accessor
+     * @param failure refusal detail accessor
+     * @return eager target if already loaded, else load-time lazy target
+     * @throws Exception when attestation fails or the JAR entry is missing
+     */
+    public WeaveTarget target(
+            final String internalName,
+            final Path expectedArtifact,
+            final ClassFileTransformer transformer,
+            final int expectedMatches,
+            final IntSupplier matches,
+            final Supplier<String> failure)
+            throws Exception {
+        final Class<?> alreadyLoaded = loadedOrNull(internalName, expectedArtifact);
+        if (alreadyLoaded != null) {
+            return WeaveTarget.single(alreadyLoaded, transformer, expectedMatches, matches, failure);
+        }
+        referenceBytes(internalName, expectedArtifact);
+        return WeaveTarget.onLoad(internalName, transformer, expectedMatches, matches, failure);
+    }
+
+    /**
+     * Builds a {@link WeaveTarget} for a JDK class ({@code internalName} defined by the bootstrap
+     * or platform loader): returns an eager retransform target if already loaded, or verifies the
+     * JRT class resource exists and returns a load-time lazy target ({@link WeaveTarget#onLoad})
+     * when unloaded.
+     *
+     * @param internalName exact JVM internal name of the JDK target class
+     * @param transformer the transformer
+     * @param expectedMatches expected matched-site count, or {@code -1}
+     * @param matches matched-site count accessor
+     * @param failure refusal detail accessor
+     * @return eager target if already loaded, else load-time lazy target
+     * @throws Exception when attestation fails or the JDK class resource is missing
+     */
+    public WeaveTarget jdkTarget(
+            final String internalName,
+            final ClassFileTransformer transformer,
+            final int expectedMatches,
+            final IntSupplier matches,
+            final Supplier<String> failure)
+            throws Exception {
+        final Class<?> alreadyLoaded = jdkLoadedOrNull(internalName);
+        if (alreadyLoaded != null) {
+            return WeaveTarget.single(alreadyLoaded, transformer, expectedMatches, matches, failure);
+        }
+        jdkReferenceBytes(internalName);
         return WeaveTarget.onLoad(internalName, transformer, expectedMatches, matches, failure);
     }
 
@@ -250,6 +365,53 @@ public final class WeaveSource {
                 throw new NullPointerException("missing jar entry: " + entryName);
             }
             return bytes;
+        } finally {
+            HookInstallCostProbe.recordReferenceRead(System.nanoTime() - startedAt);
+        }
+    }
+
+    /**
+     * Reads the official class bytes for {@code internalName} directly from an external bundled
+     * JAR artifact without loading the class into the JVM.
+     *
+     * @param internalName exact JVM internal class name
+     * @param externalArtifact the external JAR artifact path
+     * @return the official class bytes from {@code externalArtifact}
+     * @throws Exception when the artifact cannot be read or does not contain the class entry
+     */
+    public byte[] referenceBytes(final String internalName, final Path externalArtifact) throws Exception {
+        Objects.requireNonNull(internalName, "internalName");
+        Objects.requireNonNull(externalArtifact, "externalArtifact");
+        final String entryName = internalName + ".class";
+        final long startedAt = System.nanoTime();
+        try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(externalArtifact)) {
+            final byte[] bytes = ArtifactJarSession.readClassBytes(handle.jar(), entryName);
+            if (bytes == null) {
+                throw new NullPointerException("missing jar entry: " + entryName);
+            }
+            return bytes;
+        } finally {
+            HookInstallCostProbe.recordReferenceRead(System.nanoTime() - startedAt);
+        }
+    }
+
+    /**
+     * Reads the class bytes for a JDK class ({@code internalName}) from the runtime image without
+     * loading the class into the JVM.
+     *
+     * @param internalName exact JVM internal class name, e.g. {@code java/awt/Container}
+     * @return the JDK class bytes
+     * @throws Exception when the JDK class resource cannot be read
+     */
+    public byte[] jdkReferenceBytes(final String internalName) throws Exception {
+        Objects.requireNonNull(internalName, "internalName");
+        final String resourcePath = internalName + ".class";
+        final long startedAt = System.nanoTime();
+        try (var stream = ClassLoader.getPlatformClassLoader().getResourceAsStream(resourcePath)) {
+            if (stream == null) {
+                throw new NullPointerException("missing JDK class resource: /" + resourcePath);
+            }
+            return stream.readAllBytes();
         } finally {
             HookInstallCostProbe.recordReferenceRead(System.nanoTime() - startedAt);
         }

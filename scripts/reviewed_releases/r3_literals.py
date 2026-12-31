@@ -38,10 +38,12 @@ r3_LiteralExceptionError = ReleaseCheckError
 
 
 def r3_sort_versions(versions: set[str]) -> list[str]:
+    """Sort Cubism version strings in ascending semantic order."""
     return sorted(versions, key=cubism_version_key)
 
 
 def wrapper_versions(root: Path, admitted: set[str]):
+    """Yield ``(relative_path, versions)`` for preview shell wrappers naming admitted versions."""
     for wrapper in sorted((root / r3_PREVIEW_WRAPPERS_DIR).glob("run-*.sh")):
         if wrapper.name == r3_GENERIC_RUNNER_NAME:
             continue
@@ -111,6 +113,7 @@ def r3_collect_sites(root: Path) -> dict[tuple[str, str, str], int]:
 
 
 def r3_load_literal_exceptions(root: Path) -> tuple[list[dict], list[str]]:
+    """Load and validate the R3 literal version exception registry."""
     path = root / r3_LITERAL_EXCEPTIONS
     if not path.is_file():
         return [], []
@@ -170,6 +173,7 @@ def r3_bare_version_sets(root: Path) -> set[tuple[str, str]]:
 
 
 def r3_check(root: Path) -> list[str]:
+    """Verify all literal version sets in Java sources and wrappers have valid R3 exceptions."""
     observed = r3_collect_sites(root)
     entries, problems = r3_load_literal_exceptions(root)
     if problems:

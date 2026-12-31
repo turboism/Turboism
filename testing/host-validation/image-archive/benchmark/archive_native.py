@@ -10,6 +10,7 @@ from run_native import digest, save
 
 
 def archive(root: Path, receipt_dir: Path) -> dict:
+    """Bundle allowlisted native benchmark evidence into a verified ZIP archive."""
     root = root.resolve()
     files = {}
     for run in root.iterdir():

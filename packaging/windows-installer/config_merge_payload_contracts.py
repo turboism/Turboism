@@ -482,6 +482,7 @@ def check_eula_contract():
     ko = eula_files["ko"].read_text(encoding="utf-8")
 
     def clean_md_eula(content: str) -> str:
+        """Strip Markdown header links, headings, and emphasis to match plain-text EULA copy."""
         body = re.sub(r"^\[.*?\]\(.*?\).*?\n\n", "", content)
         body = re.sub(r"^#{1,6}\s+", "", body, flags=re.MULTILINE)
         return body.replace("**", "").replace("  \n", "\n")

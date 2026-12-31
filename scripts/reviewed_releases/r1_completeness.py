@@ -74,6 +74,7 @@ r1_CompletenessError = ReleaseCheckError
 
 
 def r1_reviewed_host_artifacts(root: Path) -> tuple[set[str], list[str]]:
+    """Load canonical reviewed versions and verify generated release artifacts match."""
     try:
         versions = admitted_versions(root)
         return versions, generated.check(root)
@@ -82,6 +83,7 @@ def r1_reviewed_host_artifacts(root: Path) -> tuple[set[str], list[str]]:
 
 
 def r1_compatibility_catalog(root: Path) -> set[str]:
+    """Extract the Cubism version set listed in the compatibility catalog family."""
     try:
         document = json.loads(read_source(root, r1_COMPATIBILITY_CATALOG))
     except json.JSONDecodeError as exc:
@@ -120,6 +122,7 @@ def r1_derived_consumers(root: Path) -> list[str]:
 
 
 def r1_materialized_record_versions(root: Path) -> set[str]:
+    """Return Cubism versions present in materialized verification record filenames."""
     return {
         v
         for path in (root / "build/generated/verification").glob("*.json")
@@ -128,6 +131,7 @@ def r1_materialized_record_versions(root: Path) -> set[str]:
 
 
 def r1_host_validation_tasks(root: Path) -> tuple[set[str], list[str]]:
+    """Collect dotted versions declared across host-validation task entries and any format errors."""
     try:
         document = json.loads(read_source(root, r1_HOST_VALIDATION_TASKS))
     except json.JSONDecodeError as exc:
@@ -146,6 +150,7 @@ def r1_host_validation_tasks(root: Path) -> tuple[set[str], list[str]]:
 
 
 def r1_index_md(root: Path) -> set[str]:
+    """Extract Cubism version strings referenced in ``compatibility/cubism/index.md``."""
     return set(r1_INDEX_VERSION.findall(read_source(root, r1_INDEX_MD)))
 
 
@@ -218,6 +223,7 @@ def r1_shared_close_route_versions(root: Path) -> set[str]:
 
 
 def r1_collect(root: Path) -> tuple[dict[str, set[str]], list[str]]:
+    """Collect version rosters from all R1 completeness sites alongside structural problems."""
     canonical, problems = r1_reviewed_host_artifacts(root)
     tasks, task_problems = r1_host_validation_tasks(root)
     pins, pin_problems = r1_target_class_tables(root)
@@ -267,6 +273,7 @@ def r1_family_range_coverage(root: Path) -> list[str]:
 
 
 def r1_check(root: Path) -> list[str]:
+    """Run R1 completeness checks comparing all version rosters against the canonical release table."""
     sites, problems = r1_collect(root)
     canonical = sites[r1_CANONICAL]
     violations = list(problems)

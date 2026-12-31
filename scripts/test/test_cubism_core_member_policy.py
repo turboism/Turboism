@@ -17,7 +17,7 @@ from turboism_dev.paths import repo_root
 ROOT = repo_root()
 
 from cubism_core_api import InventoryError, load_inventory
-from cubism_core_policy import (  # noqa: E402
+from cubism_core_policy import (
     bootstrap,
     compact_json,
     load_policy,

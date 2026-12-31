@@ -805,6 +805,33 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 30. ModelingTempSnapshotLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("temp-snapshot-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.Operation.SAVE,
+                    0,
+                    Optional.of("slot=0"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("temp-snapshot-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 31. ModelingSoloLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("modeling-solo-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.Operation.SET_ACTIVE,
+                    Optional.of("active=true"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("modeling-solo-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             for (final Class<? extends EventBus.TurboismEvent> vetoType : testedVetoTypes) {
                 assertTrue(
                         RuntimeEventContractCatalog.isSynchronousEventType(vetoType),
@@ -1301,7 +1328,14 @@ final class PythonSdkSyncContractDispatchTest {
                 new dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.Before(
                         dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.Operation.SET_ENABLED,
                         Optional.of(Boolean.TRUE),
-                        Optional.of("enable")));
+                        Optional.of("enable")),
+                new dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.Operation.SAVE,
+                        0,
+                        Optional.of("slot=0")),
+                new dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.Operation.SET_ACTIVE,
+                        Optional.of("active=true")));
     }
 
     @SuppressWarnings("unchecked")

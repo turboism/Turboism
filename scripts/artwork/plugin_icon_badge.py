@@ -33,6 +33,7 @@ def render_plugin_badge(size, *, disabled=False):
     draw = ImageDraw.Draw(badge)
 
     def box(bounds, color):
+        """Draw a normalized rectangle onto the oversampled badge canvas."""
         draw.rectangle(tuple(round(v * size * scale) for v in bounds), fill=color)
 
     palette = PALETTES["disabled" if disabled else "normal"]
@@ -42,6 +43,7 @@ def render_plugin_badge(size, *, disabled=False):
 
 
 def with_plugin_badge(image, *, disabled=False):
+    """Composite the first-party Turboism corner badge onto a source icon image."""
     image = image.convert("RGBA")
     # Wide source images (e.g. the symmetry controls) are scaled by the host.
     size = max(7, round(image.width * 0.28))

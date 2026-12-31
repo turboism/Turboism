@@ -6,7 +6,6 @@ import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElision
 import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElisionTransformer;
 import dev.turboism.bootstrap.Admission;
 import dev.turboism.bootstrap.BridgeLayer;
-import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.JvmCheck;
 import dev.turboism.bootstrap.PolicyCheck;
@@ -18,15 +17,12 @@ import dev.turboism.bootstrap.WeavePlan;
 import dev.turboism.bootstrap.WeaveSource;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.Instrumentation;
 import java.net.URI;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -87,30 +83,6 @@ public final class VerifiedCanvasCompositeElisionInstaller implements AutoClosea
         return context.hostProfile(CanvasCompositeElisionTarget::of, CanvasCompositeElisionTarget::forReviewedVersion);
     }
 
-    /**
-     * Declares the JDK fallback caller class verified during installation so the phase pass can
-     * pre-capture its loaded bytes alongside sibling hooks.
-     * @param environment the environment
-     * @return the result
-     */
-    public static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
-        final InstallContext context = InstallContext.of(environment);
-        try {
-            if (resolve(context).isEmpty()) {
-                return List.of();
-            }
-        } catch (Exception unavailable) {
-            return List.of();
-        }
-        final List<Class<?>> targets = new ArrayList<>(1);
-        VerifiedHookInstallerSupport.addPrecaptureClass(
-                targets,
-                context.instrumentation(),
-                VerifiedHookInstallerSupport.loadClassForPrecapture(
-                        null, CanvasCompositeElisionTarget.PAINT_CALLER_OWNER));
-        return targets;
-    }
-
     static final WeavePlan<CanvasCompositeElisionTarget> PLAN = WeavePlan.parallelPrepare(
             VerifiedCanvasCompositeElisionInstaller::targets, VerifiedCanvasCompositeElisionInstaller::sitesProven);
 
@@ -131,30 +103,24 @@ public final class VerifiedCanvasCompositeElisionInstaller implements AutoClosea
             throws Exception {
         final Path flatlaf = flatlafArtifact(source.artifact());
         final byte[] paintReference = jrt(PAINT_JRT);
-        final byte[] fillReference;
-        try (var jar = new java.util.jar.JarFile(flatlaf.toFile())) {
-            fillReference = jar.getInputStream(jar.getJarEntry("com/formdev/flatlaf/ui/FlatPanelUI.class"))
-                    .readAllBytes();
-        }
-        final Class<?> paintClass = HostClassCache.load(
-                null, VerifiedHookInstallerSupport.toBinaryName(CanvasCompositeElisionTarget.PAINT_OWNER), false);
-        VerifiedHookInstallerSupport.attestJdkClass(
-                paintClass, "canvas composite elision JDK target attestation failed: " + paintClass.getName());
-        final Class<?> fillClass = HostClassCache.load(
-                source.loader(),
-                VerifiedHookInstallerSupport.toBinaryName(CanvasCompositeElisionTarget.FILL_OWNER),
-                false);
-        VerifiedHookInstallerSupport.attestClassSource(
-                fillClass,
-                source.loader(),
-                flatlaf,
-                "canvas composite elision dependency loader/source mismatch: " + fillClass.getName());
+        final byte[] fillReference = source.referenceBytes(CanvasCompositeElisionTarget.FILL_OWNER, flatlaf);
         final CanvasCompositeElisionTransformer transformer =
                 new CanvasCompositeElisionTransformer(source.loader(), flatlaf, paintReference, fillReference);
         verifyCaller(source);
         return List.of(
-                new WeaveTarget(paintClass, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
-                new WeaveTarget(fillClass, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+                source.jdkTarget(
+                        CanvasCompositeElisionTarget.PAINT_OWNER,
+                        transformer,
+                        EXPECTED_MATCHES,
+                        transformer::matches,
+                        transformer::failure),
+                source.target(
+                        CanvasCompositeElisionTarget.FILL_OWNER,
+                        flatlaf,
+                        transformer,
+                        EXPECTED_MATCHES,
+                        transformer::matches,
+                        transformer::failure));
     }
 
     /**
@@ -167,25 +133,25 @@ public final class VerifiedCanvasCompositeElisionInstaller implements AutoClosea
                 ReviewedMethodShape.inspectClass(caller, CanvasCompositeElisionTarget.PAINT_CALLER_OWNER);
         final List<String> expected = expectedShapes.read(
                 CanvasCompositeElisionTarget.PAINT_CALLER_METHOD, CanvasCompositeElisionTarget.PAINT_CALLER_DESCRIPTOR);
-        final Class<?> callerClass = HostClassCache.load(
-                null,
-                VerifiedHookInstallerSupport.toBinaryName(CanvasCompositeElisionTarget.PAINT_CALLER_OWNER),
-                false);
-        VerifiedHookInstallerSupport.attestJdkClass(
-                callerClass, "canvas composite elision JDK target attestation failed: " + callerClass.getName());
-        final byte[] actual = VerifiedHookInstallerSupport.captureLoadedBytes(
-                source.instrumentation(),
-                callerClass,
-                "canvas composite elision class unmodifiable: " + callerClass.getName(),
-                "canvas composite elision inspection absent: " + callerClass.getName());
-        final ReviewedMethodShape.ClassShapes observedShapes =
-                ReviewedMethodShape.inspectClass(actual, CanvasCompositeElisionTarget.PAINT_CALLER_OWNER);
-        if (expected == null
-                || !expected.equals(observedShapes.read(
-                        CanvasCompositeElisionTarget.PAINT_CALLER_METHOD,
-                        CanvasCompositeElisionTarget.PAINT_CALLER_DESCRIPTOR))) {
+        if (expected == null) {
             throw new IllegalStateException("canvas composite elision fallback caller mismatch: "
                     + CanvasCompositeElisionTarget.PAINT_CALLER_OWNER);
+        }
+        final Class<?> callerClass = source.jdkLoadedOrNull(CanvasCompositeElisionTarget.PAINT_CALLER_OWNER);
+        if (callerClass != null) {
+            final byte[] actual = VerifiedHookInstallerSupport.captureLoadedBytes(
+                    source.instrumentation(),
+                    callerClass,
+                    "canvas composite elision class unmodifiable: " + callerClass.getName(),
+                    "canvas composite elision inspection absent: " + callerClass.getName());
+            final ReviewedMethodShape.ClassShapes observedShapes =
+                    ReviewedMethodShape.inspectClass(actual, CanvasCompositeElisionTarget.PAINT_CALLER_OWNER);
+            if (!expected.equals(observedShapes.read(
+                    CanvasCompositeElisionTarget.PAINT_CALLER_METHOD,
+                    CanvasCompositeElisionTarget.PAINT_CALLER_DESCRIPTOR))) {
+                throw new IllegalStateException("canvas composite elision fallback caller mismatch: "
+                        + CanvasCompositeElisionTarget.PAINT_CALLER_OWNER);
+            }
         }
     }
 

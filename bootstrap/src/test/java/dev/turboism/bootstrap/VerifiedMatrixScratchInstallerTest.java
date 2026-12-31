@@ -201,9 +201,10 @@ class VerifiedMatrixScratchInstallerTest {
         System.getProperties().remove(GATE);
         System.getProperties().remove(CALLBACK);
         System.getProperties().remove(STATS);
-        try (Fixture f = fixture()) {
+        try (Fixture f = fixture();
+                var installer = new VerifiedMatrixScratchInstaller(f.context())) {
             f.changeMatrixBody = true;
-            assertThrows(IllegalStateException.class, () -> new VerifiedMatrixScratchInstaller(f.context()));
+            assertThrows(IllegalStateException.class, installer::install);
             assertTrue(f.active.isEmpty());
             assertFalse(System.getProperties().containsKey(GATE));
             assertFalse(System.getProperties().containsKey(CALLBACK));
@@ -345,10 +346,11 @@ class VerifiedMatrixScratchInstallerTest {
                     "expected GMatrix4x4 to declare multiple methods to verify grouped reference reading");
             HookInstallCostProbe.begin();
             try (var installer = new VerifiedMatrixScratchInstaller(f.context())) {
+                installer.install();
                 final long referenceReads = HookInstallCostProbe.referenceReads();
                 // Each distinct dependency class incurs one logical readReferenceBytes call, plus GMeshRenderer
                 // and GLineRenderer (GTransform is reused from the per-type map).
-                final int expectedReads = installer.dependencyTypes().size() + 2;
+                final int expectedReads = installer.dependencyOwners().size() + 2;
                 assertEquals(
                         expectedReads,
                         referenceReads,
@@ -373,26 +375,26 @@ class VerifiedMatrixScratchInstallerTest {
             try (var installer = new VerifiedMatrixScratchInstaller(f.context())) {
                 final long constructFingerprints =
                         SyntheticReferenceShapeTestSupport.fingerprintCountForTests() - beforeConstruct;
-                final int dependencyCount = installer.dependencyTypes().size();
-                // requireAll() inspects reference + actual once per dependency class (2 * dependencyCount),
-                // plus the 3 transformer constructors (GTransform, GMeshRenderer, GLineRenderer).
-                // Removing the redundant 3rd inspectClass in requireAll() keeps this strictly below
-                // 3 * dependencyCount + 3.
-                assertTrue(
-                        constructFingerprints <= 2L * dependencyCount + 3L,
-                        "expected at most 2 * dependencyCount + 3 fingerprints during construction, got "
-                                + constructFingerprints + " for dependencyCount=" + dependencyCount);
+                assertEquals(
+                        0L,
+                        constructFingerprints,
+                        "lazy installer construction must not eagerly fingerprint host classes");
 
                 final long beforeInstall = SyntheticReferenceShapeTestSupport.fingerprintCountForTests();
                 installer.install();
                 final long installFingerprints =
                         SyntheticReferenceShapeTestSupport.fingerprintCountForTests() - beforeInstall;
-                // Unchanged live bytes in publish() skip verifyBodies(), so install() only fingerprints
-                // the 3 rewritten target classes during retransformation (never all dependencyCount classes).
+                final int dependencyCount = installer.dependencyOwners().size();
+                final int loadedCount = installer.dependencyTypes().size();
+                // requireAll() inspects reference once per dependency plus actual once per loaded dependency,
+                // transformer constructors inspect the 3 target references, and retransformation inspects the
+                // woven targets + dependencyGuard, while unchanged publish() skips re-fingerprinting loaded
+                // dependencies (which would add another loadedCount fingerprints).
                 assertTrue(
-                        installFingerprints < dependencyCount,
-                        "unchanged publish() must not re-fingerprint all dependencies; got " + installFingerprints
-                                + " for dependencyCount=" + dependencyCount);
+                        installFingerprints <= dependencyCount + loadedCount + 9L,
+                        "expected unchanged publish() to skip re-fingerprinting dependencies; got "
+                                + installFingerprints + " for dependencyCount=" + dependencyCount + ", loadedCount="
+                                + loadedCount);
             }
         }
     }
@@ -408,6 +410,7 @@ class VerifiedMatrixScratchInstallerTest {
         final URLClassLoader loader;
         final Instrumentation instrumentation;
         final List<ClassFileTransformer> active = new ArrayList<>();
+        final Set<Class<?>> loadedClasses = new java.util.LinkedHashSet<>();
         boolean failTransform, failRemoval, changeMatrixBody;
         boolean installObservedDisarmed, restoreObservedDisarmed, observedInstallation;
         byte[] originalTransformBytes, transformedTransformBytes, lastRetransformedTransformBytes;
@@ -420,12 +423,29 @@ class VerifiedMatrixScratchInstallerTest {
                         paths.filter(p -> p.toString().endsWith(".jar")).toList())
                     urls.add(path.toUri().toURL());
             }
-            loader = new URLClassLoader(urls.toArray(URL[]::new), getClass().getClassLoader());
+            loader = new URLClassLoader(urls.toArray(URL[]::new), getClass().getClassLoader()) {
+                @Override
+                protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                    final Class<?> defined = super.findClass(name);
+                    loadedClasses.add(defined);
+                    return defined;
+                }
+            };
+            // Preload target and matrix dependency classes so eager retransform and rollback paths are exercised.
+            loader.loadClass(MatrixScratchTransformer.OWNER.replace('/', '.'));
+            loader.loadClass(
+                    dev.turboism.adapter.cubism.optimization.geometry.RenderMatrixTransformer.MESH_RENDERER_OWNER
+                            .replace('/', '.'));
+            loader.loadClass(
+                    dev.turboism.adapter.cubism.optimization.geometry.RenderMatrixTransformer.LINE_RENDERER_OWNER
+                            .replace('/', '.'));
+            loader.loadClass(MatrixScratchTransformer.MATRIX.replace('/', '.'));
             instrumentation = (Instrumentation) Proxy.newProxyInstance(
                     getClass().getClassLoader(),
                     new Class<?>[] {Instrumentation.class},
                     (proxy, method, args) -> switch (method.getName()) {
                         case "isRetransformClassesSupported", "isModifiableClass" -> true;
+                        case "getAllLoadedClasses" -> loadedClasses.toArray(Class<?>[]::new);
                         case "addTransformer" -> {
                             active.add((ClassFileTransformer) args[0]);
                             yield null;

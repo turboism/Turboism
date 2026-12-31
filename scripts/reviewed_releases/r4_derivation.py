@@ -311,6 +311,7 @@ def r4_derive_task_versions(task_name: str, root: Path = r4_ROOT) -> tuple[str, 
 
 
 def r4_check(root: Path = r4_ROOT) -> list[str]:
+    """Verify host-validation task versions and wrappers match R4 derived admitted versions."""
     failures: list[str] = []
     derived, problems = r4_derive_all_task_versions(root)
     failures.extend(problems)
@@ -359,6 +360,7 @@ def r4_check(root: Path = r4_ROOT) -> list[str]:
 
 
 def r4_update(root: Path = r4_ROOT) -> int:
+    """Rewrite ``host-validation-tasks.json`` with R4 derived task versions."""
     derived, problems = r4_derive_all_task_versions(root)
     if problems:
         for problem in problems:

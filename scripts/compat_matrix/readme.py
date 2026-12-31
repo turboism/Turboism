@@ -17,6 +17,7 @@ from .strings import STRINGS
 
 
 def readme_block(plugin: dict, locale: str, reviewed: list[str]) -> str:
+    """Render the delimited compatibility summary block for a plugin README."""
     s = STRINGS[locale]
     versions = plugin["supportedVersions"]
     version_text = (

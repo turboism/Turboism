@@ -40,10 +40,13 @@ ROOT = repo_root()
 PINNED_MYPY = "2.4.1"
 TARGET_PYTHON_VERSION = "3.11"
 DEFAULT_BASELINE_REL = "scripts/test/python-typecheck-ratchet-allowlist.json"
+DEFAULT_TEST_BASELINE_REL = "scripts/test/python-test-typecheck-ratchet-allowlist.json"
 ACTIVE_TYPECHECK_DIRS: tuple[str, ...] = tuple(
     rel_dir for rel_dir in ACTIVE_FORMAT_DIRS if rel_dir != "validation/"
 )
 ALLOWED_RATCHET_PREFIXES: tuple[str, ...] = ()
+ALLOWED_TEST_RATCHET_PREFIXES: tuple[str, ...] = ("scripts/test/",)
+VALID_SCOPES: tuple[str, ...] = ("production", "test")
 MYPY_ERROR_LINE_RE = re.compile(r"^([^:\n]+):(?:\d+:)?(?:\d+:)?\s*error:")
 
 
@@ -53,12 +56,27 @@ def fail(message: str) -> NoReturn:
     raise SystemExit(1)
 
 
-def discover_typecheck_targets(root: Path = ROOT) -> list[str]:
-    """Discover all active Python scripts across ``ACTIVE_TYPECHECK_DIRS`` as sorted POSIX paths."""
+def discover_typecheck_targets(root: Path = ROOT, *, scope: str = "production") -> list[str]:
+    """Discover active Python scripts for ``scope`` (``production`` or ``test``) as sorted POSIX paths."""
+    if scope not in VALID_SCOPES:
+        fail(f"unsupported typecheck scope {scope!r}; expected one of {VALID_SCOPES}")
     scripts_dir = root / "scripts"
     if not scripts_dir.is_dir():
         fail(f"scripts directory not found: {scripts_dir}")
     targets: list[str] = []
+    if scope == "test":
+        test_dir = scripts_dir / "test"
+        if not test_dir.is_dir():
+            fail(f"test directory not found: {test_dir}")
+        for path in sorted(test_dir.rglob("*.py")):
+            if not path.is_file() or "__pycache__" in path.parts:
+                continue
+            targets.append(path.relative_to(root).as_posix())
+        targets.sort()
+        if not targets:
+            fail(f"no Python test scripts discovered under {test_dir}")
+        return targets
+
     for rel_dir in ACTIVE_TYPECHECK_DIRS:
         dir_name = rel_dir.rstrip("/")
         base_dir = root / dir_name
@@ -78,14 +96,21 @@ def discover_typecheck_targets(root: Path = ROOT) -> list[str]:
     return targets
 
 
-def _mypy_module_name(rel_path: str, root: Path) -> str:
+def _mypy_module_name(rel_path: str, root: Path, *, scope: str = "production") -> str:
     """Compute the effective module name mypy assigns under ``--explicit-package-bases``."""
     path = root / rel_path
-    bases = {
-        (root / "scripts").resolve(),
-        (root / "scripts" / "sdk-api").resolve(),
-        root.resolve(),
-    }
+    bases = (
+        {
+            (root / "scripts" / "sdk-api").resolve(),
+            root.resolve(),
+        }
+        if scope == "test"
+        else {
+            (root / "scripts").resolve(),
+            (root / "scripts" / "sdk-api").resolve(),
+            root.resolve(),
+        }
+    )
     rel_parts = Path(rel_path).with_suffix("").parts
     stem = rel_parts[-1]
 
@@ -115,12 +140,17 @@ def _mypy_module_name(rel_path: str, root: Path) -> str:
     return ".".join(pkg_parts) if pkg_parts else stem
 
 
-def partition_mypy_batches(targets: list[str], root: Path = ROOT) -> list[list[str]]:
+def partition_mypy_batches(
+    targets: list[str],
+    root: Path = ROOT,
+    *,
+    scope: str = "production",
+) -> list[list[str]]:
     """Partition targets so no single mypy invocation contains duplicate module names."""
     batches: list[list[str]] = []
     batch_modules: list[set[str]] = []
     for target in targets:
-        module_name = _mypy_module_name(target, root)
+        module_name = _mypy_module_name(target, root, scope=scope)
         placed = False
         for batch, seen in zip(batches, batch_modules, strict=True):
             if module_name not in seen:
@@ -134,8 +164,14 @@ def partition_mypy_batches(targets: list[str], root: Path = ROOT) -> list[list[s
     return batches
 
 
-def load_ratchet_baseline(baseline_path: Path, root: Path = ROOT) -> dict[str, int]:
+def load_ratchet_baseline(
+    baseline_path: Path,
+    root: Path = ROOT,
+    *,
+    allowed_prefixes: tuple[str, ...] | None = None,
+) -> dict[str, int]:
     """Load and validate the per-file mypy ratchet baseline JSON (fail-closed)."""
+    prefixes = ALLOWED_RATCHET_PREFIXES if allowed_prefixes is None else allowed_prefixes
     if not baseline_path.is_file():
         fail(f"ratchet baseline not found: {baseline_path}")
     try:
@@ -158,10 +194,9 @@ def load_ratchet_baseline(baseline_path: Path, root: Path = ROOT) -> dict[str, i
                 f"ratchet baseline entry must be an exact .py file path (no directory or glob "
                 f"exemptions): {rel_path!r}"
             )
-        if not rel_path.startswith(ALLOWED_RATCHET_PREFIXES):
+        if not rel_path.startswith(prefixes):
             fail(
-                f"ratchet baseline entry outside allowed legacy directories "
-                f"{ALLOWED_RATCHET_PREFIXES}: {rel_path}"
+                f"ratchet baseline entry outside allowed legacy directories {prefixes}: {rel_path}"
             )
         if not (root / rel_path).is_file():
             fail(f"ratchet baseline entry does not exist on disk: {rel_path}")
@@ -227,10 +262,14 @@ def verify_pinned_mypy(command: list[str]) -> None:
         )
 
 
-def build_mypy_env(root: Path = ROOT) -> dict[str, str]:
-    """Build subprocess environment with ``MYPYPATH`` covering ``scripts`` and ``scripts/sdk-api``."""
+def build_mypy_env(root: Path = ROOT, *, scope: str = "production") -> dict[str, str]:
+    """Build subprocess environment with ``MYPYPATH`` for the requested ``scope``."""
     env = dict(os.environ)
-    extra_paths = [str(root / "scripts"), str(root / "scripts" / "sdk-api")]
+    extra_paths = (
+        [str(root / "scripts" / "sdk-api")]
+        if scope == "test"
+        else [str(root / "scripts"), str(root / "scripts" / "sdk-api")]
+    )
     existing = env.get("MYPYPATH", "").strip()
     if existing:
         extra_paths.append(existing)
@@ -304,12 +343,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Repository root directory (default: detected repository root).",
     )
     parser.add_argument(
+        "--scope",
+        choices=VALID_SCOPES,
+        default="production",
+        help=(
+            "Typecheck scope: 'production' checks active production directories "
+            "(default); 'test' checks scripts/test/** against its independent ratchet."
+        ),
+    )
+    parser.add_argument(
         "--baseline",
         type=Path,
         default=None,
         help=(
             "Path to the per-file mypy ratchet baseline JSON "
-            f"(default: <root>/{DEFAULT_BASELINE_REL})."
+            f"(default: <root>/{DEFAULT_BASELINE_REL} for production, "
+            f"<root>/{DEFAULT_TEST_BASELINE_REL} for test)."
         ),
     )
     parser.add_argument(
@@ -324,21 +373,26 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run pinned ``mypy`` over all active Python scripts across ``ACTIVE_TYPECHECK_DIRS``."""
+    """Run pinned ``mypy`` over active production or test Python scripts."""
     args = parse_args(argv)
+    scope = args.scope
     root = args.root.resolve()
+    default_baseline_rel = DEFAULT_TEST_BASELINE_REL if scope == "test" else DEFAULT_BASELINE_REL
+    allowed_prefixes = (
+        ALLOWED_TEST_RATCHET_PREFIXES if scope == "test" else ALLOWED_RATCHET_PREFIXES
+    )
     baseline_path = (
-        args.baseline.resolve() if args.baseline is not None else (root / DEFAULT_BASELINE_REL)
+        args.baseline.resolve() if args.baseline is not None else (root / default_baseline_rel)
     )
 
     command = mypy_command()
     verify_pinned_mypy(command)
-    targets = discover_typecheck_targets(root)
-    ceilings = load_ratchet_baseline(baseline_path, root)
+    targets = discover_typecheck_targets(root, scope=scope)
+    ceilings = load_ratchet_baseline(baseline_path, root, allowed_prefixes=allowed_prefixes)
 
     errors_by_file: dict[str, list[str]] = defaultdict(list)
-    mypy_env = build_mypy_env(root)
-    for batch in partition_mypy_batches(targets, root):
+    mypy_env = build_mypy_env(root, scope=scope)
+    for batch in partition_mypy_batches(targets, root, scope=scope):
         result = subprocess.run(
             command
             + [

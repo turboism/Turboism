@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PREVIEW = ROOT / "scripts/preview"
 sys.path.insert(0, str(PREVIEW))
 
-import host_validation_dispatch as dispatch  # noqa: E402
+import host_validation_dispatch as dispatch
 
 
 class TestHostValidationDispatch(unittest.TestCase):
