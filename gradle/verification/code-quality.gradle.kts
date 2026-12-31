@@ -606,7 +606,7 @@ tasks.register<Exec>("checkPythonTypecheck") {
 }
 
 /*
- * Static typecheck ratchet gate for scripts/test/** using pinned mypy==2.4.1 and an independent
+ * Static typecheck ratchet gate for scripts/test/ using pinned mypy==2.4.1 and an independent
  * externalized per-file baseline (scripts/test/python-test-typecheck-ratchet-allowlist.json).
  */
 tasks.register<Exec>("checkPythonTestTypecheck") {

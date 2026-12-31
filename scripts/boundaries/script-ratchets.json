@@ -5,12 +5,12 @@
   "managedRoots": [ "scripts/", "packaging/" ],
   "includedExtensions": [ ".py", ".sh" ],
   "excludedPathPrefixes": [ "scripts/test/" ],
-  "legacyFileLimits": {},
-  "legacyFunctionLimits": {},
+  "legacyFileLimits": { },
+  "legacyFunctionLimits": { },
   "testFileRatchet": {
     "defaultMaxFileLines": 1000,
     "managedRoots": [ "scripts/test/" ],
     "includedExtensions": [ ".py" ],
-    "legacyFileLimits": {}
+    "legacyFileLimits": { }
   }
 }
