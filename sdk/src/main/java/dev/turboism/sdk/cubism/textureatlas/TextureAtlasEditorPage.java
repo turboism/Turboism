@@ -39,6 +39,9 @@ public record TextureAtlasEditorPage(
         items = List.copyOf(Objects.requireNonNull(items, "items"));
     }
 
+    private static final long RGBA_BYTES_PER_PIXEL = 4L;
+    private static final double BYTES_PER_MEGABYTE = 1024.0 * 1024.0;
+
     /**
      * Returns the texture page area in square pixels.
      *
@@ -46,6 +49,28 @@ public record TextureAtlasEditorPage(
      */
     public long area() {
         return (long) width * (long) height;
+    }
+
+    /**
+     * Returns the estimated uncompressed RGBA8888 texture memory footprint in bytes
+     * ({@code area() * 4L}).
+     *
+     * @return estimated RGBA VRAM footprint in bytes
+     */
+    @CubismEditor(from = "5.0.00")
+    public long estimatedRgbaVramBytes() {
+        return area() * RGBA_BYTES_PER_PIXEL;
+    }
+
+    /**
+     * Returns the estimated uncompressed RGBA8888 texture memory footprint in mebibytes
+     * ({@code estimatedRgbaVramBytes() / (1024.0 * 1024.0)}).
+     *
+     * @return estimated RGBA VRAM footprint in MB
+     */
+    @CubismEditor(from = "5.0.00")
+    public double estimatedRgbaVramMegabytes() {
+        return estimatedRgbaVramBytes() / BYTES_PER_MEGABYTE;
     }
 
     /**

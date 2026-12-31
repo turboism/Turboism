@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-stats
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.11` |
+| 版本 | `0.68.12` |
 | 插件 ID | `dev.turboism.plugin.texture-atlas-stats` |
 | 类别 | `analysis` |
 | 标签 | texture-atlas, metrics, inspection |
@@ -68,11 +68,15 @@ interface: swing
 
 | 权限 | 范围 | 请求原因 |
 |---|---|---|
-| `turboism.cubism.model.read` | `application` | 从活动纹理图集编辑器会话读取模型图像数量。 |
+| `turboism.cubism.model.read` | `application` | 从活动纹理图集编辑器会话读取模型图像数量和密度统计。 |
+| `turboism.cubism.model.write` | `application` | 从统计窗口切换图集页面、聚焦 ArtMesh 以及执行快捷缩放。 |
+| `turboism.cubism.mesh.read` | `application` | 在视口中聚焦异常 ArtMesh 时解析网格目标。 |
 | `turboism.ui.panel.contribute` | `application` | 将统计行附加到原生纹理图集编辑器窗口。 |
 | `turboism.action.register` | `application` | 注册用于打开独立纹理图集统计窗口的动作。 |
-| `turboism.event.subscribe` | `application` | 订阅纹理图集变更事件。 |
+| `turboism.event.subscribe` | `application` | 订阅纹理图集和插件配置变更事件。 |
 | `turboism.cubism.model.observe` | `application` | 观察用于更新统计数量的纹理图集生命周期事件。 |
+| `turboism.config.plugin.read` | `application` | 读取已持久化的 VRAM、页数与占用率预算阈值。 |
+| `turboism.config.plugin.write` | `application` | 持久化用户配置的 VRAM、页数与占用率预算阈值。 |
 
 ## 隐私与数据
 
@@ -82,7 +86,7 @@ interface: swing
 
 ### 本地数据
 
-不持久化数据。它仅读取活动纹理图集会话摘要，并更新内存中的 UI 标签。
+仅在插件范围配置（`texture-atlas-budget.properties`）中持久化 VRAM、页数与占用率预算阈值。
 
 ### 遥测
 
@@ -106,6 +110,10 @@ interface: swing
 
 ## 更新日志
 
+
+### 0.68.12
+
+- 新增 RGBA VRAM 估算、可配置的预算告警、页面切换、ArtMesh 视口聚焦以及快捷缩放（0.5x / 1.0x / 2.0x）。
 
 ### 0.68.11
 
