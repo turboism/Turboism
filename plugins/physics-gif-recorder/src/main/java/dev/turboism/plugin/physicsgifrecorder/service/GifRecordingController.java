@@ -5,24 +5,25 @@ import dev.turboism.plugin.physicsgifrecorder.encoder.ApngEncoder;
 import dev.turboism.plugin.physicsgifrecorder.encoder.GifFrameEncoder;
 import dev.turboism.plugin.physicsgifrecorder.ui.GifExportSettingsDialog;
 import dev.turboism.sdk.action.UiActionEvent;
-import dev.turboism.sdk.cubism.preview.PreviewFrame;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
+import dev.turboism.sdk.cubism.preview.PreviewRawFrame;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.UiScheduler;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
+import java.awt.image.DataBufferInt;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import javax.imageio.ImageIO;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Preview GIF recording: the state machine, the frame loop, the export policy and the control strip.
@@ -87,10 +88,22 @@ public final class GifRecordingController implements AutoCloseable {
     /** Bound on one capability capture; a wedged host readback must not stall the recording. */
     private static final long CAPTURE_TIMEOUT_SECONDS = 30L;
 
+    /** Maximum raw frames buffered between capture and background GIF encoding. */
+    static final int DEFAULT_MAX_QUEUED_FRAMES = 8;
+
+    /** Maximum total raw pixel bytes buffered between capture and background GIF encoding (32 MiB). */
+    static final long DEFAULT_MAX_QUEUED_BYTES = 32L * 1024L * 1024L;
+
+    /** Bounded wait for the background encoder thread to unwind on abort/cancel. */
+    private static final long ENCODER_ABORT_JOIN_MILLIS = 5_000L;
+
     private final PluginLocalization i18n;
     private final PluginLogger logger;
     private final UiScheduler uiScheduler;
     private final OutcomeSink outcomes;
+    private final FrameSinkFactory sinkFactory;
+    private final int maxQueuedFrames;
+    private final long maxQueuedBytes;
     private final java.util.Map<String, byte[]> icons = new java.util.concurrent.ConcurrentHashMap<>();
     private final Object gate = new Object();
     private final Object stripUpdateLock = new Object();
@@ -130,10 +143,48 @@ public final class GifRecordingController implements AutoCloseable {
             final PluginLogger logger,
             final UiScheduler uiScheduler,
             final OutcomeSink outcomes) {
+        this(
+                i18n,
+                logger,
+                uiScheduler,
+                outcomes,
+                GifRecordingController::openGifSink,
+                DEFAULT_MAX_QUEUED_FRAMES,
+                DEFAULT_MAX_QUEUED_BYTES);
+    }
+
+    /**
+     * Creates a recording controller with a custom frame sink factory and queue limits.
+     *
+     * @param i18n localization bundle
+     * @param logger plugin logger
+     * @param uiScheduler UI thread scheduler
+     * @param outcomes terminal export outcome sink
+     * @param sinkFactory factory opening the disk-backed frame sink
+     * @param maxQueuedFrames maximum buffered frames between capture and encoding
+     * @param maxQueuedBytes maximum buffered pixel bytes between capture and encoding
+     */
+    public GifRecordingController(
+            final PluginLocalization i18n,
+            final PluginLogger logger,
+            final UiScheduler uiScheduler,
+            final OutcomeSink outcomes,
+            final FrameSinkFactory sinkFactory,
+            final int maxQueuedFrames,
+            final long maxQueuedBytes) {
         this.i18n = i18n;
         this.logger = logger;
         this.uiScheduler = uiScheduler;
         this.outcomes = outcomes;
+        this.sinkFactory = Objects.requireNonNull(sinkFactory, "sinkFactory");
+        if (maxQueuedFrames < 1) {
+            throw new IllegalArgumentException("maxQueuedFrames must be positive");
+        }
+        if (maxQueuedBytes < 1L) {
+            throw new IllegalArgumentException("maxQueuedBytes must be positive");
+        }
+        this.maxQueuedFrames = maxQueuedFrames;
+        this.maxQueuedBytes = maxQueuedBytes;
     }
 
     /** The recording states the strip and the commands drive. */
@@ -357,24 +408,47 @@ public final class GifRecordingController implements AutoCloseable {
             raw = Files.createTempFile("turboism-physics-", ".gif");
             int width = 0;
             int height = 0;
-            try (var encoder = new GifFrameEncoder(raw, rate)) {
-                long next = System.nanoTime();
-                while (awaitFrame(next)) {
-                    final long started = System.nanoTime();
-                    final BufferedImage image = decode(awaitCapture(target));
-                    if (recordedFrames == 0) {
-                        width = image.getWidth();
-                        height = image.getHeight();
-                    } else if (width != image.getWidth() || height != image.getHeight()) {
-                        throw new IllegalStateException(i18n.text("gif.resized"));
+            try (FrameSink encoder = sinkFactory.open(raw, rate)) {
+                final BoundedFrameQueue queue = new BoundedFrameQueue(maxQueuedFrames, maxQueuedBytes);
+                final AtomicReference<Throwable> encoderFailure = new AtomicReference<>();
+                final Thread encoderThread =
+                        new Thread(() -> runEncoder(queue, encoder, encoderFailure), "turboism-physics-gif-encoder");
+                encoderThread.setDaemon(true);
+                encoderThread.start();
+                boolean normalDrain = false;
+                try {
+                    long next = System.nanoTime();
+                    while (awaitFrame(next)) {
+                        final long started = System.nanoTime();
+                        final PreviewRawFrame frame = awaitRawCapture(target);
+                        if (recordedFrames == 0) {
+                            width = frame.width();
+                            height = frame.height();
+                        } else if (width != frame.width() || height != frame.height()) {
+                            throw new IllegalStateException(i18n.text("gif.resized"));
+                        }
+                        rethrowIfFailed(encoderFailure.get());
+                        if (!queue.put(frame)) {
+                            rethrowIfFailed(encoderFailure.get());
+                            break;
+                        }
+                        synchronized (gate) {
+                            recordedFrames++;
+                        }
+                        publishFrameCount();
+                        // Never burst to catch up after slow rendering/encoding.
+                        next = Math.max(started + TimeUnit.SECONDS.toNanos(1) / rate, System.nanoTime());
                     }
-                    encoder.append(image);
-                    synchronized (gate) {
-                        recordedFrames++;
+                    queue.finish();
+                    encoderThread.join();
+                    normalDrain = true;
+                    rethrowIfFailed(encoderFailure.get());
+                } finally {
+                    if (!normalDrain) {
+                        queue.abort();
+                        encoderThread.interrupt();
+                        joinQuietly(encoderThread);
                     }
-                    publishFrameCount();
-                    // Never burst to catch up after slow rendering/encoding.
-                    next = Math.max(started + TimeUnit.SECONDS.toNanos(1) / rate, System.nanoTime());
                 }
             }
             checkCancelled();
@@ -405,15 +479,74 @@ public final class GifRecordingController implements AutoCloseable {
         }
     }
 
-    private PreviewFrame awaitCapture(final PreviewFrameSource target)
-            throws InterruptedException, ExecutionException, TimeoutException {
-        return target.capture().toCompletableFuture().get(CAPTURE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    private static void runEncoder(
+            final BoundedFrameQueue queue, final FrameSink encoder, final AtomicReference<Throwable> encoderFailure) {
+        BufferedImage reusable = null;
+        try {
+            while (true) {
+                final PreviewRawFrame frame = queue.take();
+                if (frame == null) {
+                    return;
+                }
+                if (reusable == null
+                        || reusable.getWidth() != frame.width()
+                        || reusable.getHeight() != frame.height()) {
+                    reusable = new BufferedImage(frame.width(), frame.height(), BufferedImage.TYPE_INT_RGB);
+                }
+                copyRawPixels(frame, reusable);
+                encoder.append(reusable);
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            queue.abort();
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            encoderFailure.compareAndSet(null, fatal);
+            queue.abort();
+            throw fatal;
+        } catch (Throwable failure) {
+            encoderFailure.compareAndSet(null, failure);
+            queue.abort();
+        }
     }
 
-    private static BufferedImage decode(final PreviewFrame frame) throws IOException {
-        final BufferedImage image = ImageIO.read(new ByteArrayInputStream(frame.png()));
-        if (image == null) throw new IOException("preview frame is not a readable PNG");
-        return image;
+    private static void copyRawPixels(final PreviewRawFrame frame, final BufferedImage target) {
+        final int[] dst = ((DataBufferInt) target.getRaster().getDataBuffer()).getData();
+        final byte[] src = frame.pixels();
+        final int step = frame.format().bytesPerPixel();
+        for (int i = 0, s = 0; i < dst.length; i++, s += step) {
+            dst[i] = ((src[s] & 0xFF) << 16) | ((src[s + 1] & 0xFF) << 8) | (src[s + 2] & 0xFF);
+        }
+    }
+
+    private static void rethrowIfFailed(final Throwable failure) throws Exception {
+        if (failure == null) {
+            return;
+        }
+        if (failure instanceof Error error) {
+            throw error;
+        }
+        if (failure instanceof Exception exception) {
+            throw exception;
+        }
+        throw new IllegalStateException("GIF encoder failed", failure);
+    }
+
+    private static void joinQuietly(final Thread thread) {
+        final boolean wasInterrupted = Thread.interrupted();
+        try {
+            thread.join(ENCODER_ABORT_JOIN_MILLIS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        } finally {
+            if (wasInterrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private PreviewRawFrame awaitRawCapture(final PreviewFrameSource target)
+            throws InterruptedException, ExecutionException, TimeoutException {
+        return target.captureRaw().toCompletableFuture().get(CAPTURE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
     }
 
     private Outcome exportRecording(final Path raw, final int width, final int height, final int count)
@@ -701,6 +834,49 @@ public final class GifRecordingController implements AutoCloseable {
         } catch (RuntimeException alreadyGone) {
             // A source closed by its generation fence is already gone; nothing to release.
         }
+    }
+
+    private static FrameSink openGifSink(final Path destination, final int rate) throws IOException {
+        final GifFrameEncoder delegate = new GifFrameEncoder(destination, rate);
+        return new FrameSink() {
+            @Override
+            public void append(final BufferedImage image) throws IOException {
+                delegate.append(image);
+            }
+
+            @Override
+            public void close() throws IOException {
+                delegate.close();
+            }
+        };
+    }
+
+    /** Disk-backed frame sink consumed by the background encoder thread. */
+    public interface FrameSink extends AutoCloseable {
+        /**
+         * Appends one rendered frame to the recording.
+         *
+         * @param image frame image to write
+         * @throws IOException when writing the frame fails
+         */
+        void append(BufferedImage image) throws IOException;
+
+        @Override
+        void close() throws IOException;
+    }
+
+    /** Factory opening a {@link FrameSink} for one recording session. */
+    @FunctionalInterface
+    public interface FrameSinkFactory {
+        /**
+         * Opens a frame sink targeting {@code destination} at the given frame rate.
+         *
+         * @param destination output recording path
+         * @param fps target frames per second
+         * @return opened frame sink
+         * @throws IOException when initializing the sink fails
+         */
+        FrameSink open(Path destination, int fps) throws IOException;
     }
 
     /**

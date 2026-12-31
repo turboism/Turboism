@@ -99976,6 +99976,14 @@
                 "return_annotation": "SdkFuture[PreviewFrame]"
               }
             ],
+            "capture_raw": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "SdkFuture[PreviewRawFrame]"
+              }
+            ],
             "close": [
               {
                 "is_async": false,
@@ -100032,21 +100040,109 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {}
+        },
+        "PreviewRawFrame": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "MAX_PIXEL_BYTES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4,
+              "value": 67108864
+            },
+            "format": {
+              "annotation": "PreviewRawFrame.PixelFormat",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "height": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "pixels": {
+              "annotation": "bytes | bytearray | memoryview",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "width": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PreviewRawFrame.PixelFormat": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "RGB": {
+              "annotation": "PreviewRawFrame.PixelFormat",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.preview.PreviewRawFrame$PixelFormat",
+                "RGB"
+              ]
+            },
+            "RGBA": {
+              "annotation": "PreviewRawFrame.PixelFormat",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.preview.PreviewRawFrame$PixelFormat",
+                "RGBA"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "bytes_per_pixel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
         }
       },
       "constants": {
         "Kind": {
+          "annotation": null
+        },
+        "PixelFormat": {
           "annotation": null
         }
       },
       "exports": [
         "ClosableSdkObject",
         "Kind",
+        "PixelFormat",
         "PreviewFocusEvent",
         "PreviewFrame",
         "PreviewFrameService",
         "PreviewFrameSource",
         "PreviewFrameSourceClosedException",
+        "PreviewRawFrame",
         "SdkEnum",
         "SdkException",
         "SdkObject",
