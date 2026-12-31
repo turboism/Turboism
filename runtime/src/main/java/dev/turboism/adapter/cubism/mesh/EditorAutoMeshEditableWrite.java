@@ -57,12 +57,7 @@ public final class EditorAutoMeshEditableWrite implements AutoMeshEditableWrite<
     private static final String MESSAGE_WRITE_FAILED = "The Editor refused the auto-mesh result: ";
     private static final String MESSAGE_SUFFIX = ".";
 
-    private static final String EDIT_MODE_CLASS = "cubism.editor-model.mesh-editor.class";
     private static final String MODE_FOR_MESH_EDITOR = "getEditMode_meshEdit";
-
-    private static final String CURRENT_EDIT_MODE = "cubism.editor-model.modeling-document.current-edit-mode";
-
-    private static final String SET_SOURCE_UVS = "cubism.editor-model.art-mesh-source.set-uvs";
 
     private final VerifiedMemberResolver resolver;
     private final GeneratedEditorMeshCallSites handles;

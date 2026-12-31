@@ -721,6 +721,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 ### 0.68.49
 
 - Add modeling-view solo mode tools (`turboism.modeling.solo.read`, `turboism.modeling.solo.write`) and read-only resource `turboism://active/modeling/solo`, including Cubism 5.3.00+ solo opacity/color display controls.
+- Add atomic read-only batch tool (`turboism.transaction.read_batch`) running up to 32 eligible read-only tools in one UI-thread snapshot with backward `$ref` resolution, and extend `turboism.render.pick` to support rectangular region hit-testing and optional detached pose overrides.
 
 ### 0.68.48
 
