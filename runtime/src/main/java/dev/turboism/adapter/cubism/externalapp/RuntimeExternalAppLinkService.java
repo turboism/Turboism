@@ -751,12 +751,24 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
     }
 
     private ExternalAppLinkStatus statusOf(final Object instance) {
-        final boolean connected = (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
-        final int port = (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
-        final boolean allowRemote = (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
+        final boolean connected = isServerConnected(instance);
+        final int port = readServerPort(instance);
+        final boolean allowRemote = readAllowRemote();
         final int sessionCount = readSessionsInternal(instance).size();
         return new ExternalAppLinkStatus(
                 true, connected, port, allowRemote, sessionCount, externalResolver.admittedCubismVersion());
+    }
+
+    private boolean isServerConnected(final Object instance) {
+        return (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
+    }
+
+    private int readServerPort(final Object instance) {
+        return (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
+    }
+
+    private boolean readAllowRemote() {
+        return (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
     }
 
     private List<ExternalAppSessionSummary> readSessionsInternal(final Object instance) {
@@ -877,14 +889,11 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
         final boolean configRestored;
         final boolean runningRestored;
         try {
-            portRestored =
-                    (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance) == oldPort;
-            remoteRestored =
-                    (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE) == oldRemote;
-            configRestored =
-                    configState == null || Objects.equals(readRemoteConfigValue(configState), configState.oldValue());
-            runningRestored = !restoreRunning
-                    || (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
+            portRestored = readServerPort(instance) == oldPort;
+            remoteRestored = readAllowRemote() == oldRemote;
+            configRestored = configState == null
+                    || Objects.equals(readRemoteConfigValue(configState.config()), configState.oldValue());
+            runningRestored = !restoreRunning || isServerConnected(instance);
         } catch (RuntimeException readbackFailure) {
             final Throwable recorded = failure == null ? readbackFailure : failure;
             return new RollbackOutcome(recorded, false, "readback failed: " + safeMessage(readbackFailure));
@@ -900,8 +909,8 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
         return RollbackOutcome.VERIFIED;
     }
 
-    private Object readRemoteConfigValue(final ConfigState state) {
-        return configResolver.invoke(CONFIG_READ_ALIAS, state.config(), REMOTE_CONFIG_KEY, false);
+    private Object readRemoteConfigValue(final Object config) {
+        return configResolver.invoke(CONFIG_READ_ALIAS, config, REMOTE_CONFIG_KEY, false);
     }
 
     private ConfigState readRemoteConfigIfSupported() {
@@ -913,7 +922,7 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
         }
         try {
             final Object config = configResolver.readStaticField(CONFIG_INSTANCE_ALIAS);
-            final Object oldValue = configResolver.invoke(CONFIG_READ_ALIAS, config, REMOTE_CONFIG_KEY, false);
+            final Object oldValue = readRemoteConfigValue(config);
             return new ConfigState(config, oldValue);
         } catch (RuntimeException ignored) {
             return null;
