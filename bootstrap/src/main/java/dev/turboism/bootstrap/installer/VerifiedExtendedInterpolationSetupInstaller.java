@@ -88,11 +88,10 @@ public final class VerifiedExtendedInterpolationSetupInstaller implements AutoCl
     }
 
     private static List<WeaveTarget> targets(final String cubismVersion, final WeaveSource source) throws Exception {
-        final Class<?> target = source.load(ExtendedInterpolationSetupTarget.MODEL_SOURCE);
+        final String target = ExtendedInterpolationSetupTarget.MODEL_SOURCE;
         final ExtendedInterpolationSetupTransformer transformer = new ExtendedInterpolationSetupTransformer(
                 source.loader(), source.artifact(), source.referenceBytes(target));
-        return List.of(
-                WeaveTarget.single(target, transformer, EXPECTED_MATCHES, transformer::sites, transformer::failure));
+        return List.of(source.target(target, transformer, EXPECTED_MATCHES, transformer::sites, transformer::failure));
     }
 
     /**

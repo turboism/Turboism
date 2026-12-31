@@ -1,0 +1,79 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.tempsnapshot",
+  "className": "GeneratedTempSnapshotCallSites",
+  "description": "Prebound verified call-site handle table for RuntimeModelingTempSnapshotService.",
+  "entries": {
+    "appControllerInstance": {
+      "alias": "cubism.temp-snapshot.app-controller.instance",
+      "kind": "staticMethod",
+      "optional": false
+    },
+    "appControllerCurrentViewContext": {
+      "alias": "cubism.temp-snapshot.app-controller.current-view-context",
+      "kind": "method",
+      "optional": false
+    },
+    "modelingViewClass": {
+      "alias": "cubism.temp-snapshot.modeling-view.class",
+      "kind": "class",
+      "optional": false
+    },
+    "viewContextGetData": {
+      "alias": "cubism.temp-snapshot.view-context.get-data",
+      "kind": "method",
+      "optional": false
+    },
+    "controllerInstance": {
+      "alias": "cubism.temp-snapshot.controller.instance",
+      "kind": "staticField",
+      "optional": false
+    },
+    "controllerSave": {
+      "alias": "cubism.temp-snapshot.controller.save",
+      "kind": "method",
+      "optional": false
+    },
+    "controllerToggleShow": {
+      "alias": "cubism.temp-snapshot.controller.toggle-show",
+      "kind": "method",
+      "optional": false
+    },
+    "dataGetSlots": {
+      "alias": "cubism.temp-snapshot.data.get-slots",
+      "kind": "method",
+      "optional": false
+    },
+    "dataIsSaveRequested": {
+      "alias": "cubism.temp-snapshot.data.is-save-requested",
+      "kind": "method",
+      "optional": false
+    },
+    "dataGetRequestedSlot": {
+      "alias": "cubism.temp-snapshot.data.get-requested-slot",
+      "kind": "method",
+      "optional": false
+    },
+    "slotEntryGetImageEntity": {
+      "alias": "cubism.temp-snapshot.slot-entry.get-image-entity",
+      "kind": "method",
+      "optional": false
+    },
+    "slotEntryGetTexture": {
+      "alias": "cubism.temp-snapshot.slot-entry.get-texture",
+      "kind": "method",
+      "optional": false
+    },
+    "entityGetEnabled": {
+      "alias": "cubism.temp-snapshot.entity.get-enabled",
+      "kind": "method",
+      "optional": false
+    },
+    "entitySetEnabled": {
+      "alias": "cubism.temp-snapshot.entity.set-enabled",
+      "kind": "method",
+      "optional": false
+    }
+  }
+}

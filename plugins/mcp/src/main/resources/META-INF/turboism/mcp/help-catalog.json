@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "operationCount": 244,
+  "operationCount": 246,
   "guideCount": 7,
   "domains": [ {
     "domain": "model_objects",
@@ -112,6 +112,12 @@
     "scopes": [ "all", "read_only", "modeling", "authoring" ]
   }, {
     "domain": "deform_brush",
+    "toolCount": 2,
+    "readCount": 1,
+    "writeCount": 1,
+    "scopes": [ "all", "read_only", "modeling", "authoring" ]
+  }, {
+    "domain": "temp_snapshot",
     "toolCount": 2,
     "readCount": 1,
     "writeCount": 1,
@@ -39399,6 +39405,373 @@
         "required": [ "error", "ok" ],
         "type": "object"
       } ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.temp_snapshot.get",
+    "portableName": "turboism_temp_snapshot_get",
+    "domain": "temp_snapshot",
+    "op": "get",
+    "familyTool": "turboism.family.temp_snapshot",
+    "title": "Read modeling-view temporary snapshot state",
+    "description": "Reads the current state of the 4 native Cubism Editor modeling-view temporary snapshot slots (0..3), including which slots are saved, which slot is currently visible, and whether a save capture is pending. Fails closed outside modeling views.",
+    "effect": "READ",
+    "readOnly": true,
+    "scopes": [ "all", "read_only", "modeling", "authoring" ],
+    "inputFields": [ ],
+    "outputFields": [ {
+      "name": "available",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "modelingViewActive",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "pendingSaveSlotIndex",
+      "type": "integer",
+      "required": true,
+      "description": "Slot index with a pending save capture (0..3), or -1 if none."
+    }, {
+      "name": "serviceAvailable",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "slotCount",
+      "type": "integer",
+      "required": true,
+      "description": "Number of native temporary snapshot slots (4)."
+    }, {
+      "name": "slots",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "slots.savePending",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "slots.saved",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "slots.slotIndex",
+      "type": "integer",
+      "required": true,
+      "description": "Zero-based temporary snapshot slot index (0..3)."
+    }, {
+      "name": "slots.visible",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "visibleSlotIndex",
+      "type": "integer",
+      "required": true,
+      "description": "Currently visible slot index (0..3), or -1 if none."
+    } ],
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": { },
+      "required": [ ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "modelingViewActive": {
+          "type": "boolean"
+        },
+        "pendingSaveSlotIndex": {
+          "description": "Slot index with a pending save capture (0..3), or -1 if none.",
+          "maximum": 3,
+          "minimum": -1,
+          "type": "integer"
+        },
+        "serviceAvailable": {
+          "type": "boolean"
+        },
+        "slotCount": {
+          "description": "Number of native temporary snapshot slots (4).",
+          "maximum": 4,
+          "minimum": 4,
+          "type": "integer"
+        },
+        "slots": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "savePending": {
+                "type": "boolean"
+              },
+              "saved": {
+                "type": "boolean"
+              },
+              "slotIndex": {
+                "description": "Zero-based temporary snapshot slot index (0..3).",
+                "maximum": 3,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "visible": {
+                "type": "boolean"
+              }
+            },
+            "required": [ "savePending", "saved", "slotIndex", "visible" ],
+            "type": "object"
+          },
+          "maxItems": 4,
+          "minItems": 0,
+          "type": "array"
+        },
+        "visibleSlotIndex": {
+          "description": "Currently visible slot index (0..3), or -1 if none.",
+          "maximum": 3,
+          "minimum": -1,
+          "type": "integer"
+        }
+      },
+      "required": [ "available", "modelingViewActive", "pendingSaveSlotIndex", "serviceAvailable", "slotCount", "slots", "visibleSlotIndex" ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.temp_snapshot.control",
+    "portableName": "turboism_temp_snapshot_control",
+    "domain": "temp_snapshot",
+    "op": "control",
+    "familyTool": "turboism.family.temp_snapshot",
+    "title": "Control modeling-view temporary snapshots",
+    "description": "Saves, shows, toggles, or hides native Cubism Editor modeling-view temporary snapshots across slots 0..3. Requires slotIndex (0..3) for SAVE, SHOW, and TOGGLE actions; ignores slotIndex for HIDE. Fails closed outside modeling views.",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "readOnly": false,
+    "scopes": [ "all", "modeling", "authoring" ],
+    "inputFields": [ {
+      "name": "action",
+      "type": "string",
+      "required": true,
+      "description": "Temporary snapshot action to perform: SAVE, SHOW, TOGGLE, or HIDE."
+    }, {
+      "name": "slotIndex",
+      "type": "integer",
+      "required": false,
+      "description": "Zero-based slot index (0..3). Required for SAVE, SHOW, and TOGGLE."
+    } ],
+    "outputFields": [ {
+      "name": "action",
+      "type": "string",
+      "required": true,
+      "description": "Action requested."
+    }, {
+      "name": "detail",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "message",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "ok",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "slotIndex",
+      "type": "integer",
+      "required": true,
+      "description": "Target slot index (0..3), or -1 if not slot-specific."
+    }, {
+      "name": "state",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.available",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.modelingViewActive",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.pendingSaveSlotIndex",
+      "type": "integer",
+      "required": true,
+      "description": "Slot index with a pending save capture (0..3), or -1 if none."
+    }, {
+      "name": "state.serviceAvailable",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.slotCount",
+      "type": "integer",
+      "required": true,
+      "description": "Number of native temporary snapshot slots (4)."
+    }, {
+      "name": "state.slots",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.slots.savePending",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.slots.saved",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.slots.slotIndex",
+      "type": "integer",
+      "required": true,
+      "description": "Zero-based temporary snapshot slot index (0..3)."
+    }, {
+      "name": "state.slots.visible",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.visibleSlotIndex",
+      "type": "integer",
+      "required": true,
+      "description": "Currently visible slot index (0..3), or -1 if none."
+    }, {
+      "name": "status",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "succeeded",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    } ],
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "description": "Temporary snapshot action to perform: SAVE, SHOW, TOGGLE, or HIDE.",
+          "enum": [ "SAVE", "SHOW", "TOGGLE", "HIDE" ],
+          "type": "string"
+        },
+        "slotIndex": {
+          "description": "Zero-based slot index (0..3). Required for SAVE, SHOW, and TOGGLE.",
+          "maximum": 3,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [ "action" ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "description": "Action requested.",
+          "enum": [ "SAVE", "SHOW", "TOGGLE", "HIDE" ],
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "slotIndex": {
+          "description": "Target slot index (0..3), or -1 if not slot-specific.",
+          "maximum": 3,
+          "minimum": -1,
+          "type": "integer"
+        },
+        "state": {
+          "additionalProperties": false,
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "modelingViewActive": {
+              "type": "boolean"
+            },
+            "pendingSaveSlotIndex": {
+              "description": "Slot index with a pending save capture (0..3), or -1 if none.",
+              "maximum": 3,
+              "minimum": -1,
+              "type": "integer"
+            },
+            "serviceAvailable": {
+              "type": "boolean"
+            },
+            "slotCount": {
+              "description": "Number of native temporary snapshot slots (4).",
+              "maximum": 4,
+              "minimum": 4,
+              "type": "integer"
+            },
+            "slots": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "savePending": {
+                    "type": "boolean"
+                  },
+                  "saved": {
+                    "type": "boolean"
+                  },
+                  "slotIndex": {
+                    "description": "Zero-based temporary snapshot slot index (0..3).",
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "visible": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [ "savePending", "saved", "slotIndex", "visible" ],
+                "type": "object"
+              },
+              "maxItems": 4,
+              "minItems": 0,
+              "type": "array"
+            },
+            "visibleSlotIndex": {
+              "description": "Currently visible slot index (0..3), or -1 if none.",
+              "maximum": 3,
+              "minimum": -1,
+              "type": "integer"
+            }
+          },
+          "required": [ "available", "modelingViewActive", "pendingSaveSlotIndex", "serviceAvailable", "slotCount", "slots", "visibleSlotIndex" ],
+          "type": "object"
+        },
+        "status": {
+          "type": "string"
+        },
+        "succeeded": {
+          "type": "boolean"
+        }
+      },
+      "required": [ "action", "detail", "message", "ok", "slotIndex", "state", "status", "succeeded" ],
       "type": "object"
     },
     "relatedGuides": [ ]

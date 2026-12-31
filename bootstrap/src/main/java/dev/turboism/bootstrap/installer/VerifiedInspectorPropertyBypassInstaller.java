@@ -138,19 +138,16 @@ public final class VerifiedInspectorPropertyBypassInstaller implements AutoClose
     }
 
     private static List<WeaveTarget> targets(final String cubismVersion, final WeaveSource source) throws Exception {
-        final Map<String, Class<?>> seams = new LinkedHashMap<>();
         final Map<String, byte[]> references = new LinkedHashMap<>();
         for (final InspectorPropertyBypassTarget.Seam seam : InspectorPropertyBypassTarget.SEAMS) {
-            final Class<?> type = source.load(seam.owner());
-            references.put(seam.owner(), source.referenceBytes(type));
-            seams.put(seam.owner(), type);
+            references.put(seam.owner(), source.referenceBytes(seam.owner()));
         }
         final InspectorPropertyBypassTransformer transformer =
                 new InspectorPropertyBypassTransformer(source.loader(), source.artifact(), references);
-        final List<WeaveTarget> targets = new ArrayList<>(seams.size());
-        for (final Class<?> type : seams.values()) {
-            targets.add(
-                    new WeaveTarget(type, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+        final List<WeaveTarget> targets = new ArrayList<>(InspectorPropertyBypassTarget.SEAMS.size());
+        for (final InspectorPropertyBypassTarget.Seam seam : InspectorPropertyBypassTarget.SEAMS) {
+            targets.add(source.target(
+                    seam.owner(), transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
         }
         return targets;
     }

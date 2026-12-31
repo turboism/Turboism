@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.scenehandler.SceneHandlerCacheBridge;
 import dev.turboism.adapter.cubism.optimization.scenehandler.SceneHandlerCacheTarget;
@@ -125,12 +124,12 @@ public final class VerifiedSceneHandlerCacheInstaller implements VerifiedHookIns
 
     private static List<WeaveTarget> targets(final SceneHandlerCacheTarget target, final WeaveSource source)
             throws Exception {
-        final Class<?> viewOwner = source.load(SceneHandlerCacheTarget.VIEW_CONTEXT_OWNER);
-        final Class<?> entitiesOwner = source.load(SceneHandlerCacheTarget.ENTITIES_OWNER);
-        final Class<?> componentsOwner = source.load(SceneHandlerCacheTarget.COMPONENTS_OWNER);
-        source.load(SceneHandlerCacheTarget.MOUSE_HANDLER_OWNER);
+        final String viewOwner = SceneHandlerCacheTarget.VIEW_CONTEXT_OWNER;
+        final String entitiesOwner = SceneHandlerCacheTarget.ENTITIES_OWNER;
+        final String componentsOwner = SceneHandlerCacheTarget.COMPONENTS_OWNER;
+        source.verifyClass(SceneHandlerCacheTarget.MOUSE_HANDLER_OWNER);
         for (final SceneHandlerCacheTarget.Dep dep : target.dependencies()) {
-            HostMemberVerifier.requireMethod(source.load(dep.owner()), dep.name(), dep.descriptor());
+            source.verifyMethod(dep.owner(), dep.name(), dep.descriptor());
         }
         final SceneHandlerCacheTransformer transformer = new SceneHandlerCacheTransformer(
                 source.loader(),
@@ -140,10 +139,9 @@ public final class VerifiedSceneHandlerCacheInstaller implements VerifiedHookIns
                 source.referenceBytes(entitiesOwner),
                 source.referenceBytes(componentsOwner));
         return List.of(
-                new WeaveTarget(viewOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
-                new WeaveTarget(
-                        entitiesOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
-                new WeaveTarget(
+                source.target(viewOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
+                source.target(entitiesOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
+                source.target(
                         componentsOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
     }
 
