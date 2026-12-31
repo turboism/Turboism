@@ -65,6 +65,7 @@ from ._plugin_cli_contracts import (
     _RISK_HIGH,
     _RISK_LOW,
     _RISK_MEDIUM,
+    _SENSITIVE_FRAME_ATTRS,
     _SHUTIL_WRITE_ATTRS,
     _SYS_DYNAMIC_ATTRS,
     _TEMPFILE_WRITE_ATTRS,
@@ -223,7 +224,10 @@ def _is_suspicious_reflection_call(
     if not isinstance(attr_str, str):
         return True
     return (
-        attr_str.startswith("__") or attr_str in _DYNAMIC_BUILTINS or attr_str in _OS_PROCESS_ATTRS
+        attr_str.startswith("__")
+        or attr_str in _SENSITIVE_FRAME_ATTRS
+        or attr_str in _DYNAMIC_BUILTINS
+        or attr_str in _OS_PROCESS_ATTRS
     )
 
 

@@ -20,6 +20,7 @@ import dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -269,9 +270,11 @@ final class ProjectedSceneRetimeSupport {
             if (actualFrames.size() != attrPlan.resultingKeyframes().size()) {
                 return false;
             }
+            final Set<Integer> actualFrameSet = new HashSet<>(actualFrames);
             final Object sequence = mutableSequences.get(pa.guid());
             for (final AnimationKeyframe kf : attrPlan.resultingKeyframes()) {
-                if (!pa.matchesScalarKeyframe(kf.frame(), kf.value().orElseThrow())) {
+                if (!pa.matchesScalarKeyframe(
+                        actualFrameSet, kf.frame(), kf.value().orElseThrow())) {
                     return false;
                 }
                 if (pa.kind() == AnimationAttributeKind.FLOAT && sequence != null) {
@@ -561,15 +564,17 @@ final class ProjectedSceneRetimeSupport {
             if (actualFrames.size() != attrPlan.resultingKeyframes().size()) {
                 return false;
             }
+            final Set<Integer> actualFrameSet = new HashSet<>(actualFrames);
             final Object sequence = mutableSequences.get(pa.guid());
             for (final AnimationKeyframe kf : attrPlan.resultingKeyframes()) {
                 if (pa.kind() == AnimationAttributeKind.POINT) {
                     final Point2 pt = kf.pointValue().orElseThrow();
-                    if (!pa.matchesPointKeyframe(kf.frame(), pt.x(), pt.y())) {
+                    if (!pa.matchesPointKeyframe(actualFrameSet, kf.frame(), pt.x(), pt.y())) {
                         return false;
                     }
                 } else {
-                    if (!pa.matchesScalarKeyframe(kf.frame(), kf.value().orElseThrow())) {
+                    if (!pa.matchesScalarKeyframe(
+                            actualFrameSet, kf.frame(), kf.value().orElseThrow())) {
                         return false;
                     }
                     if (pa.kind() == AnimationAttributeKind.FLOAT && sequence != null) {

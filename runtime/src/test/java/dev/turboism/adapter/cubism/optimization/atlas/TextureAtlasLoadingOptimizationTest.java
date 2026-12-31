@@ -738,6 +738,98 @@ class TextureAtlasLoadingOptimizationTest {
     }
 
     @Test
+    void filteredImagePreloaderWarmsUncachedTransformOnEdtAndFallsBackOnWarmupFailure(@TempDir final Path tempDir)
+            throws Exception {
+        try (URLClassLoader loader = compileSyntheticWarmupFilteredImageHost(tempDir)) {
+            final Class<?> modelSourceClass = loader.loadClass("com.live2d.cubism.doc.model.CModelSource");
+            final Class<?> modelImageClass =
+                    loader.loadClass("com.live2d.cubism.doc.model.texture.modelImage.CModelImage");
+            final Class<?> imgResClass = loader.loadClass("com.live2d.graphics.CImageResource");
+
+            final Object warmable = modelImageClass.getConstructor(int.class).newInstance(0);
+            final Object nullWarmup = modelImageClass.getConstructor(int.class).newInstance(1);
+            final Object throwingWarmup =
+                    modelImageClass.getConstructor(int.class).newInstance(2);
+            final Object modelSource = modelSourceClass
+                    .getConstructor(List.class)
+                    .newInstance(List.of(warmable, nullWarmup, throwingWarmup));
+
+            final var runWarmupSession = MethodHandles.lookup()
+                    .findStatic(
+                            TextureAtlasLoadingOptimizationTest.class,
+                            "runSyntheticWarmupFilteredImageSession",
+                            MethodType.methodType(void.class, Object.class));
+
+            final WarmupFilterSessionState state =
+                    new WarmupFilterSessionState(modelSource, warmable, nullWarmup, throwingWarmup, modelImageClass);
+            EventQueue.invokeAndWait(() -> {
+                try {
+                    TextureAtlasLoading.run(state, runWarmupSession);
+                } catch (Throwable failure) {
+                    throw new RuntimeException(failure);
+                }
+            });
+
+            // 1. Uncached transform warmed on EDT enables off-EDT filter evaluation without fallback.
+            assertNotNull(state.warmableResult, "Warmed CModelImage must resolve a CImageResource");
+            assertTrue(imgResClass.isInstance(state.warmableResult));
+            assertEquals(1, modelImageClass.getMethod("getWarmupCallCount").invoke(warmable));
+            assertTrue(
+                    (boolean) modelImageClass.getMethod("wasWarmupCalledOnEdt").invoke(warmable),
+                    "getModelImageLocalToCanvasTransform must be invoked on EDT");
+            assertNotNull(
+                    modelImageClass.getMethod("getCachedTransformField").invoke(warmable),
+                    "Transform warmup must populate _materialLocalToCanvasTransform");
+            assertSame(
+                    state.warmableResult,
+                    modelImageClass.getMethod("getCachedFilteredField").invoke(warmable),
+                    "Precomputed CImageResource must be bound to _filteredImage via set_filteredImage");
+            assertEquals(
+                    0,
+                    modelImageClass.getMethod("getFallbackCallCount").invoke(warmable),
+                    "Warmed CModelImage must not call fallback getFilteredImage()");
+            assertTrue(
+                    (boolean) modelImageClass
+                            .getMethod("wasSetFilteredCalledOnEdt")
+                            .invoke(warmable),
+                    "set_filteredImage must be invoked on EDT");
+            final String evalThread =
+                    (String) modelImageClass.getMethod("getLastFilterThread").invoke(warmable);
+            assertTrue(
+                    evalThread != null && evalThread.startsWith("turboism-texture-atlas-preview-"),
+                    "Filter evaluation after EDT transform warmup must run on preview worker thread: " + evalThread);
+
+            // 2. Transform warmup returning null must skip off-EDT filter and fall back on EDT.
+            assertNotNull(state.nullWarmupResult);
+            assertEquals(1, modelImageClass.getMethod("getWarmupCallCount").invoke(nullWarmup));
+            assertTrue(
+                    (boolean) modelImageClass.getMethod("wasWarmupCalledOnEdt").invoke(nullWarmup));
+            assertNull(
+                    modelImageClass.getMethod("getLastFilterThread").invoke(nullWarmup),
+                    "CModelImage whose transform warmup returned null must not evaluate filter off-EDT");
+            assertEquals(
+                    1,
+                    modelImageClass.getMethod("getFallbackCallCount").invoke(nullWarmup),
+                    "CModelImage whose transform warmup returned null must fall back to getFilteredImage() on EDT");
+
+            // 3. Transform warmup throwing an exception must skip off-EDT filter and fall back on EDT.
+            assertNotNull(state.throwingWarmupResult);
+            assertEquals(1, modelImageClass.getMethod("getWarmupCallCount").invoke(throwingWarmup));
+            assertTrue(
+                    (boolean) modelImageClass.getMethod("wasWarmupCalledOnEdt").invoke(throwingWarmup));
+            assertNull(
+                    modelImageClass.getMethod("getLastFilterThread").invoke(throwingWarmup),
+                    "CModelImage whose transform warmup threw must not evaluate filter off-EDT");
+            assertEquals(
+                    1,
+                    modelImageClass.getMethod("getFallbackCallCount").invoke(throwingWarmup),
+                    "CModelImage whose transform warmup threw must fall back to getFilteredImage() on EDT");
+        } finally {
+            TextureAtlasPreviewImages.cancelActiveAsyncSession();
+        }
+    }
+
+    @Test
     void uiListTransformerRewritesGetFilteredImageCallIdempotently() {
         final String editLayer = "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage";
         final byte[] original = editLayerModelImageBytes();
@@ -818,6 +910,47 @@ class TextureAtlasLoadingOptimizationTest {
         } finally {
             TextureAtlasParallelMeshes.resetInFlightWaitMillisForTest();
         }
+    }
+
+    @Test
+    void inFlightTriangulationExceedingEightMillisIsReusedUnderDefaultWait() throws Exception {
+        TextureAtlasParallelMeshes.resetInFlightWaitMillisForTest();
+        assertTrue(
+                TextureAtlasParallelMeshes.DEFAULT_IN_FLIGHT_WAIT_MILLIS > 8L,
+                "Default in-flight wait must not abort triangulation at 8 ms");
+        final var revision = new TextureAtlasParallelMeshes.Revision(3, 4);
+        final var expected = new TextureAtlasParallelMeshes.PreparedResult(
+                false, false, new int[] {0, 1, 2}, new int[] {0, 1, 1, 2, 0, 2}, 3);
+
+        // Already-started heavy triangulation taking > 8 ms must complete and be reused under default wait.
+        final CountDownLatch inFlightStarted = new CountDownLatch(1);
+        final AtomicBoolean startedFlag = new AtomicBoolean(false);
+        final ThreadPoolExecutor pool =
+                TextureAtlasParallelMeshes.sharedPool(TextureAtlasLoadingOptimizationTest.class.getClassLoader());
+        final Future<TextureAtlasParallelMeshes.PreparedResult> inFlightFuture = pool.submit(() -> {
+            startedFlag.set(true);
+            inFlightStarted.countDown();
+            new CountDownLatch(1).await(40L, TimeUnit.MILLISECONDS);
+            return expected;
+        });
+        try {
+            assertTrue(inFlightStarted.await(5, TimeUnit.SECONDS));
+            final var inFlightTask =
+                    new TextureAtlasParallelMeshes.PreparedTask(revision, inFlightFuture, startedFlag, true);
+            final TextureAtlasParallelMeshes.PreparedResult actual =
+                    TextureAtlasParallelMeshes.awaitPreparedNonBlockingOrBounded(inFlightTask);
+            assertSame(expected, actual, "In-flight triangulation exceeding 8 ms must be reused instead of aborted");
+            assertFalse(inFlightFuture.isCancelled(), "Reused in-flight future must not be cancelled");
+        } finally {
+            inFlightFuture.cancel(true);
+        }
+
+        // Queued (not-yet-started) task must still be cancelled immediately so EDT takes over without blocking.
+        final CompletableFuture<TextureAtlasParallelMeshes.PreparedResult> queuedFuture = new CompletableFuture<>();
+        final var queuedTask =
+                new TextureAtlasParallelMeshes.PreparedTask(revision, queuedFuture, new AtomicBoolean(false), true);
+        assertNull(TextureAtlasParallelMeshes.awaitPreparedNonBlockingOrBounded(queuedTask));
+        assertTrue(queuedFuture.isCancelled(), "Queued task must still be cancelled immediately for EDT takeover");
     }
 
     @Test
@@ -1005,6 +1138,262 @@ class TextureAtlasLoadingOptimizationTest {
         state.eligibleResult = TextureAtlasPreviewImages.resolveFilteredImage(state.eligible);
         state.missingTransformResult = TextureAtlasPreviewImages.resolveFilteredImage(state.missingTransform);
         state.failingFilterResult = TextureAtlasPreviewImages.resolveFilteredImage(state.failingFilter);
+    }
+
+    private static final class WarmupFilterSessionState {
+        private final Object modelSource;
+        private final Object warmable;
+        private final Object nullWarmup;
+        private final Object throwingWarmup;
+        private final Class<?> modelImageClass;
+        private Object warmableResult;
+        private Object nullWarmupResult;
+        private Object throwingWarmupResult;
+
+        private WarmupFilterSessionState(
+                final Object modelSource,
+                final Object warmable,
+                final Object nullWarmup,
+                final Object throwingWarmup,
+                final Class<?> modelImageClass) {
+            this.modelSource = modelSource;
+            this.warmable = warmable;
+            this.nullWarmup = nullWarmup;
+            this.throwingWarmup = throwingWarmup;
+            this.modelImageClass = modelImageClass;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static void runSyntheticWarmupFilteredImageSession(final Object rawState) throws Throwable {
+        final WarmupFilterSessionState state = (WarmupFilterSessionState) rawState;
+        final TextureAtlasPreviewImages previews = TextureAtlasLoading.previewBatch();
+        assertNotNull(previews);
+        previews.preloadFilteredImages(state.modelSource);
+        final CountDownLatch warmableEvalDone = (CountDownLatch)
+                state.modelImageClass.getMethod("getFilterEvaluatedLatch").invoke(state.warmable);
+        assertTrue(warmableEvalDone.await(5, TimeUnit.SECONDS), "Warmed filter task must evaluate off-EDT");
+
+        state.warmableResult = TextureAtlasPreviewImages.resolveFilteredImage(state.warmable);
+        state.nullWarmupResult = TextureAtlasPreviewImages.resolveFilteredImage(state.nullWarmup);
+        state.throwingWarmupResult = TextureAtlasPreviewImages.resolveFilteredImage(state.throwingWarmup);
+    }
+
+    private static URLClassLoader compileSyntheticWarmupFilteredImageHost(final Path root) throws Exception {
+        final Path srcDir = root.resolve("warmup-filter-src");
+        final Path outDir = root.resolve("warmup-filter-classes");
+        final Path typeDir = srcDir.resolve("com/live2d/type");
+        final Path graphicsDir = srcDir.resolve("com/live2d/graphics");
+        final Path filterDir = srcDir.resolve("com/live2d/graphics/filter");
+        final Path modelDir = srcDir.resolve("com/live2d/cubism/doc/model");
+        final Path texDir = srcDir.resolve("com/live2d/cubism/doc/model/texture");
+        final Path atlasDir = srcDir.resolve("com/live2d/cubism/doc/model/texture/textureAtlas");
+        final Path modelImageDir = srcDir.resolve("com/live2d/cubism/doc/model/texture/modelImage");
+        final Path filterEnvDir = srcDir.resolve("com/live2d/cubism/doc/model/extension/textureInput/inputFilter");
+        Files.createDirectories(typeDir);
+        Files.createDirectories(graphicsDir);
+        Files.createDirectories(filterDir);
+        Files.createDirectories(modelDir);
+        Files.createDirectories(texDir);
+        Files.createDirectories(atlasDir);
+        Files.createDirectories(modelImageDir);
+        Files.createDirectories(filterEnvDir);
+        Files.createDirectories(outDir);
+
+        final Path affineFile = typeDir.resolve("CAffine.java");
+        final Path arrayListFile = typeDir.resolve("CArrayList.java");
+        final Path imgResFile = graphicsDir.resolve("CImageResource.java");
+        final Path filterValueFile = filterDir.resolve("FilterValue.java");
+        final Path filterEnvFile = filterDir.resolve("FilterEnv.java");
+        final Path filterSetFile = filterDir.resolve("FilterSet.java");
+        final Path modelFilterSetFile = filterEnvDir.resolve("ModelImageFilterSet.java");
+        final Path modelFilterEnvFile = filterEnvDir.resolve("ModelImageFilterEnv.java");
+        final Path modelImageFile = modelImageDir.resolve("CModelImage.java");
+        final Path atlasFile = atlasDir.resolve("CTextureAtlas.java");
+        final Path managerFile = texDir.resolve("CTextureManager.java");
+        final Path sourceFile = modelDir.resolve("CModelSource.java");
+
+        Files.writeString(affineFile, """
+                package com.live2d.type;
+                public final class CAffine {}
+                """);
+        Files.writeString(arrayListFile, """
+                package com.live2d.type;
+                import java.util.ArrayList;
+                import java.util.Collection;
+                public final class CArrayList<E> extends ArrayList<E> {
+                    public CArrayList(Collection<? extends E> items) { super(items); }
+                }
+                """);
+        Files.writeString(imgResFile, """
+                package com.live2d.graphics;
+                public final class CImageResource {
+                    private final String tag;
+                    public CImageResource(String tag) { this.tag = tag; }
+                    public String tag() { return tag; }
+                }
+                """);
+        Files.writeString(filterValueFile, """
+                package com.live2d.graphics.filter;
+                public final class FilterValue {}
+                """);
+        Files.writeString(filterEnvFile, """
+                package com.live2d.graphics.filter;
+                public class FilterEnv {}
+                """);
+        Files.writeString(filterSetFile, """
+                package com.live2d.graphics.filter;
+                import com.live2d.graphics.CImageResource;
+                import java.util.concurrent.CountDownLatch;
+                public class FilterSet {
+                    private final CountDownLatch evaluatedLatch = new CountDownLatch(1);
+                    private volatile String lastThread;
+                    public Object requestOutputValue(FilterValue key, FilterEnv env) {
+                        lastThread = Thread.currentThread().getName();
+                        evaluatedLatch.countDown();
+                        return new CImageResource("precomputed");
+                    }
+                    public String getLastThread() { return lastThread; }
+                    public CountDownLatch getEvaluatedLatch() { return evaluatedLatch; }
+                }
+                """);
+        Files.writeString(modelFilterSetFile, """
+                package com.live2d.cubism.doc.model.extension.textureInput.inputFilter;
+                import com.live2d.graphics.filter.FilterSet;
+                public final class ModelImageFilterSet extends FilterSet {}
+                """);
+        Files.writeString(modelFilterEnvFile, """
+                package com.live2d.cubism.doc.model.extension.textureInput.inputFilter;
+                import com.live2d.graphics.filter.FilterEnv;
+                import com.live2d.graphics.filter.FilterValue;
+                public final class ModelImageFilterEnv extends FilterEnv {
+                    public static final FilterValue OUTPUT_IMAGE_RESOURCE = new FilterValue();
+                }
+                """);
+        Files.writeString(modelImageFile, """
+                package com.live2d.cubism.doc.model.texture.modelImage;
+                import com.live2d.cubism.doc.model.extension.textureInput.inputFilter.ModelImageFilterEnv;
+                import com.live2d.cubism.doc.model.extension.textureInput.inputFilter.ModelImageFilterSet;
+                import com.live2d.graphics.CImageResource;
+                import com.live2d.type.CAffine;
+                import java.awt.EventQueue;
+                import java.util.concurrent.CountDownLatch;
+                import java.util.concurrent.atomic.AtomicInteger;
+                public final class CModelImage {
+                    private CImageResource _filteredImage;
+                    private CAffine _materialLocalToCanvasTransform;
+                    private final int warmupMode;
+                    private final ModelImageFilterSet inputFilter = new ModelImageFilterSet();
+                    private final ModelImageFilterEnv inputFilterEnv = new ModelImageFilterEnv();
+                    private final AtomicInteger fallbackCalls = new AtomicInteger();
+                    private final AtomicInteger warmupCalls = new AtomicInteger();
+                    private volatile boolean warmupOnEdt;
+                    private volatile boolean setFilteredOnEdt;
+                    public CModelImage(int warmupMode) {
+                        this.warmupMode = warmupMode;
+                    }
+                    public final CAffine getModelImageLocalToCanvasTransform() {
+                        warmupCalls.incrementAndGet();
+                        warmupOnEdt = EventQueue.isDispatchThread();
+                        if (warmupMode == 1) {
+                            return null;
+                        }
+                        if (warmupMode == 2) {
+                            throw new NullPointerException("synthetic transform warmup failure");
+                        }
+                        if (_materialLocalToCanvasTransform == null) {
+                            _materialLocalToCanvasTransform = new CAffine();
+                        }
+                        return _materialLocalToCanvasTransform;
+                    }
+                    public CImageResource getFilteredImage() {
+                        fallbackCalls.incrementAndGet();
+                        if (_filteredImage == null) {
+                            _filteredImage = new CImageResource("fallback");
+                        }
+                        return _filteredImage;
+                    }
+                    private void set_filteredImage(CImageResource res) {
+                        this.setFilteredOnEdt = EventQueue.isDispatchThread();
+                        this._filteredImage = res;
+                    }
+                    public ModelImageFilterSet getInputFilter() { return inputFilter; }
+                    public ModelImageFilterEnv getInputFilterEnv() { return inputFilterEnv; }
+                    public CImageResource getCachedFilteredField() { return _filteredImage; }
+                    public CAffine getCachedTransformField() { return _materialLocalToCanvasTransform; }
+                    public int getFallbackCallCount() { return fallbackCalls.get(); }
+                    public int getWarmupCallCount() { return warmupCalls.get(); }
+                    public boolean wasWarmupCalledOnEdt() { return warmupOnEdt; }
+                    public boolean wasSetFilteredCalledOnEdt() { return setFilteredOnEdt; }
+                    public String getLastFilterThread() { return inputFilter.getLastThread(); }
+                    public CountDownLatch getFilterEvaluatedLatch() { return inputFilter.getEvaluatedLatch(); }
+                }
+                """);
+        Files.writeString(atlasFile, """
+                package com.live2d.cubism.doc.model.texture.textureAtlas;
+                import com.live2d.cubism.doc.model.texture.modelImage.CModelImage;
+                import com.live2d.type.CArrayList;
+                import java.util.List;
+                public final class CTextureAtlas {
+                    public static final class ModelImageEntry {
+                        private final CModelImage modelImage;
+                        public ModelImageEntry(CModelImage modelImage) { this.modelImage = modelImage; }
+                        public CModelImage getModelImage() { return modelImage; }
+                    }
+                    private final CArrayList<ModelImageEntry> entries;
+                    public CTextureAtlas(List<CModelImage> images) {
+                        this.entries = new CArrayList<>(images.stream().map(ModelImageEntry::new).toList());
+                    }
+                    public CArrayList<ModelImageEntry> getModelImages() { return entries; }
+                }
+                """);
+        Files.writeString(managerFile, """
+                package com.live2d.cubism.doc.model.texture;
+                import com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas;
+                import java.util.List;
+                public final class CTextureManager {
+                    private final List<CTextureAtlas> atlases;
+                    public CTextureManager(List<CTextureAtlas> atlases) { this.atlases = atlases; }
+                    public List<CTextureAtlas> getTextureAtlases() { return atlases; }
+                }
+                """);
+        Files.writeString(sourceFile, """
+                package com.live2d.cubism.doc.model;
+                import com.live2d.cubism.doc.model.texture.CTextureManager;
+                import com.live2d.cubism.doc.model.texture.modelImage.CModelImage;
+                import com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas;
+                import java.util.List;
+                public final class CModelSource {
+                    private final CTextureManager manager;
+                    public CModelSource(List<CModelImage> images) {
+                        this.manager = new CTextureManager(List.of(new CTextureAtlas(images)));
+                    }
+                    public CTextureManager getTextureManager() { return manager; }
+                }
+                """);
+
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler, "System JavaCompiler must be available");
+        final int rc = compiler.run(
+                null,
+                null,
+                null,
+                "-d",
+                outDir.toString(),
+                affineFile.toString(),
+                arrayListFile.toString(),
+                imgResFile.toString(),
+                filterValueFile.toString(),
+                filterEnvFile.toString(),
+                filterSetFile.toString(),
+                modelFilterSetFile.toString(),
+                modelFilterEnvFile.toString(),
+                modelImageFile.toString(),
+                atlasFile.toString(),
+                managerFile.toString(),
+                sourceFile.toString());
+        assertEquals(0, rc, "Synthetic warmup filtered-image host compilation failed");
+        return new URLClassLoader(new URL[] {outDir.toUri().toURL()}, ClassLoader.getPlatformClassLoader());
     }
 
     private static URLClassLoader compileSyntheticFilteredImageHost(final Path root) throws Exception {

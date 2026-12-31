@@ -302,193 +302,6 @@ def _resolve_transitive_bases(
     return resolved
 
 
-def validate_python_compat_policy(
-    policy: CompatPolicy,
-    current: dict[str, Any],
-    *,
-    policy_path_label: str = "sdk/api-contracts/compat-policy.json",
-) -> list[CompatibilityViolation]:
-    """Validate Python exception entries in ``compat-policy.json`` against the current surface."""
-    violations: list[CompatibilityViolation] = []
-    active_divergence_symbols = {
-        div["symbol"] for div in current.get("stub_divergences", []) if "symbol" in div
-    }
-    for entry in policy.python_stub_exceptions:
-        if entry.symbol not in active_divergence_symbols:
-            violations.append(
-                CompatibilityViolation(
-                    surface="python",
-                    code="PY_COMPAT_POLICY_INVALID",
-                    symbol=entry.symbol,
-                    message=(
-                        "python_stub_exceptions entry does not match any active .py/.pyi stub "
-                        "divergence in the current Python SDK surface"
-                    ),
-                    remediation=(
-                        f"Remove the stale '{entry.symbol}' entry from python_stub_exceptions in "
-                        f"{policy_path_label}."
-                    ),
-                )
-            )
-
-    current_modules: dict[str, dict[str, Any]] = current.get("modules", {})
-    for const_entry in policy.python_constant_exceptions:
-        mod_name, sep, const_name = const_entry.symbol.rpartition(".")
-        mod = current_modules.get(mod_name) if sep else None
-        const_rec = mod.get("constants", {}).get(const_name) if mod is not None else None
-        if const_rec is None:
-            violations.append(
-                CompatibilityViolation(
-                    surface="python",
-                    code="PY_COMPAT_POLICY_INVALID",
-                    symbol=const_entry.symbol,
-                    message=(
-                        "python_constant_exceptions entry does not match any public constant "
-                        "in the current Python SDK surface"
-                    ),
-                    remediation=(
-                        f"Remove the stale '{const_entry.symbol}' entry from "
-                        f"python_constant_exceptions in {policy_path_label}."
-                    ),
-                )
-            )
-        elif const_entry.to_non_literal:
-            if "value" in const_rec:
-                violations.append(
-                    CompatibilityViolation(
-                        surface="python",
-                        code="PY_COMPAT_POLICY_INVALID",
-                        symbol=const_entry.symbol,
-                        message=(
-                            "python_constant_exceptions entry expects a non-literal constant "
-                            f"in the current Python SDK surface, but current value is {const_rec['value']!r}"
-                        ),
-                        remediation=(
-                            f"Update or remove the '{const_entry.symbol}' entry in "
-                            f"python_constant_exceptions in {policy_path_label}."
-                        ),
-                    )
-                )
-        elif "value" not in const_rec or not _literal_values_equal(
-            const_rec["value"], const_entry.to_value
-        ):
-            actual_repr = repr(const_rec["value"]) if "value" in const_rec else "<non-literal>"
-            violations.append(
-                CompatibilityViolation(
-                    surface="python",
-                    code="PY_COMPAT_POLICY_INVALID",
-                    symbol=const_entry.symbol,
-                    message=(
-                        f"python_constant_exceptions entry pins target value {const_entry.to_value!r}, "
-                        f"but current Python SDK surface value is {actual_repr}"
-                    ),
-                    remediation=(
-                        f"Audit the new value transition and update '{const_entry.symbol}' in "
-                        f"python_constant_exceptions in {policy_path_label}."
-                    ),
-                )
-            )
-
-    active_property_symbols: set[str] = set()
-    for mod_name, mod_info in current_modules.items():
-        for cls_name, cls_info in mod_info.get("classes", {}).items():
-            for mname, sigs in cls_info.get("methods", {}).items():
-                if any(sig.get("kind") == "property" for sig in sigs):
-                    active_property_symbols.add(f"{mod_name}.{cls_name}.{mname}")
-    for prop_entry in policy.python_property_promotion_exceptions:
-        if prop_entry.symbol not in active_property_symbols:
-            violations.append(
-                CompatibilityViolation(
-                    surface="python",
-                    code="PY_COMPAT_POLICY_INVALID",
-                    symbol=prop_entry.symbol,
-                    message=(
-                        "python_property_promotion_exceptions entry does not match any active "
-                        "@property member in the current Python SDK surface"
-                    ),
-                    remediation=(
-                        f"Remove the stale '{prop_entry.symbol}' entry from "
-                        f"python_property_promotion_exceptions in {policy_path_label}."
-                    ),
-                )
-            )
-    for narrowing_entry in policy.python_narrowing_exceptions:
-        matched_class: dict[str, Any] | None = None
-        member_name: str | None = None
-        for mod_name, mod_data in current_modules.items():
-            prefix = f"{mod_name}."
-            if not narrowing_entry.symbol.startswith(prefix):
-                continue
-            rest = narrowing_entry.symbol[len(prefix) :]
-            if "." not in rest:
-                continue
-            cls_part, meth_part = rest.rsplit(".", 1)
-            cls_rec = mod_data.get("classes", {}).get(cls_part)
-            if isinstance(cls_rec, dict):
-                matched_class = cls_rec
-                member_name = meth_part
-                break
-        if matched_class is None or member_name is None:
-            violations.append(
-                CompatibilityViolation(
-                    surface="python",
-                    code="PY_COMPAT_POLICY_INVALID",
-                    symbol=narrowing_entry.symbol,
-                    message=(
-                        "python_narrowing_exceptions entry does not refer to a known class in "
-                        "the current Python SDK surface"
-                    ),
-                    remediation=(
-                        f"Remove or correct '{narrowing_entry.symbol}' in python_narrowing_exceptions in "
-                        f"{policy_path_label}."
-                    ),
-                )
-            )
-        elif member_name in matched_class.get("methods", {}) or member_name in matched_class.get(
-            "fields", {}
-        ):
-            violations.append(
-                CompatibilityViolation(
-                    surface="python",
-                    code="PY_COMPAT_POLICY_INVALID",
-                    symbol=narrowing_entry.symbol,
-                    message=(
-                        "python_narrowing_exceptions entry still exists on the target class in "
-                        "the current Python SDK surface"
-                    ),
-                    remediation=(
-                        f"Remove the stale '{narrowing_entry.symbol}' entry from "
-                        f"python_narrowing_exceptions in {policy_path_label}."
-                    ),
-                )
-            )
-    active_callable_symbols: set[str] = set()
-    for mod_name, mod_info in current_modules.items():
-        for fname in mod_info.get("functions", {}):
-            active_callable_symbols.add(f"{mod_name}.{fname}")
-        for cls_name, cls_info in mod_info.get("classes", {}).items():
-            for mname in cls_info.get("methods", {}):
-                active_callable_symbols.add(f"{mod_name}.{cls_name}.{mname}")
-    for param_narrowing_entry in policy.python_param_narrowing_exceptions:
-        if param_narrowing_entry.symbol not in active_callable_symbols:
-            violations.append(
-                CompatibilityViolation(
-                    surface="python",
-                    code="PY_COMPAT_POLICY_INVALID",
-                    symbol=param_narrowing_entry.symbol,
-                    message=(
-                        "python_param_narrowing_exceptions entry does not match any active "
-                        "callable in the current Python SDK surface"
-                    ),
-                    remediation=(
-                        f"Remove or correct '{param_narrowing_entry.symbol}' in "
-                        f"python_param_narrowing_exceptions in {policy_path_label}."
-                    ),
-                )
-            )
-    return violations
-
-
 def _check_python_module_constants(
     mod_name: str,
     old_consts: dict[str, Any],
@@ -773,6 +586,35 @@ def _check_python_class_methods(
         )
 
 
+def _is_plugin_cli_internal_narrowing(
+    mod_name: str,
+    old_mod: dict[str, Any],
+    new_mod: dict[str, Any],
+) -> bool:
+    """Allow one-time narrowing of ``turboism.plugin_cli`` from legacy leaked internals to ``main``.
+
+    Pre-narrowing ``main`` snapshots leaked internal ``_plugin_cli_*.py`` helpers/constants
+    (including ``ValidationIssue`` and ``MANIFEST_FILE``) because ``plugin_cli.py`` lacked
+    ``__all__``. Published release ``v0.70.19-beta.1`` did not include ``turboism.plugin_cli``.
+    When ``new_mod`` explicitly narrows its public surface strictly to ``main``, waive removal
+    violations for the leaked internal symbols while continuing to check ``main`` itself.
+    """
+    if mod_name != "turboism.plugin_cli":
+        return False
+    new_exports = set(new_mod.get("exports", []))
+    new_funcs = new_mod.get("functions", {})
+    if (
+        new_exports != {"main"}
+        or list(new_funcs.keys()) != ["main"]
+        or bool(new_mod.get("classes"))
+        or bool(new_mod.get("constants"))
+    ):
+        return False
+    old_classes = old_mod.get("classes", {})
+    old_consts = old_mod.get("constants", {})
+    return "ValidationIssue" in old_classes and "MANIFEST_FILE" in old_consts
+
+
 def check_python_compatibility(
     baseline: dict[str, Any],
     current: dict[str, Any],
@@ -801,10 +643,14 @@ def check_python_compatibility(
             )
             continue
 
+        is_plugin_cli_narrowing = _is_plugin_cli_internal_narrowing(mod_name, old_mod, new_mod)
+
         # 1. Module exports
         new_exports = set(new_mod.get("exports", []))
         for export_name in sorted(old_mod.get("exports", [])):
             if export_name not in new_exports:
+                if is_plugin_cli_narrowing and export_name != "main":
+                    continue
                 if (
                     export_name in old_mod.get("classes", {})
                     or export_name in old_mod.get("functions", {})
@@ -827,15 +673,16 @@ def check_python_compatibility(
                 )
 
         # 2. Module constants
-        _check_python_module_constants(
-            mod_name,
-            old_mod.get("constants", {}),
-            new_mod.get("constants", {}),
-            new_exports,
-            baseline_tracks_v3,
-            compat_policy,
-            violations,
-        )
+        if not is_plugin_cli_narrowing:
+            _check_python_module_constants(
+                mod_name,
+                old_mod.get("constants", {}),
+                new_mod.get("constants", {}),
+                new_exports,
+                baseline_tracks_v3,
+                compat_policy,
+                violations,
+            )
 
         # 3. Module functions
         old_type_vars = old_mod.get("type_vars") or {}
@@ -843,6 +690,8 @@ def check_python_compatibility(
         old_funcs = old_mod.get("functions", {})
         new_funcs = new_mod.get("functions", {})
         for fname in sorted(old_funcs):
+            if is_plugin_cli_narrowing and fname != "main":
+                continue
             func_symbol = f"{mod_name}.{fname}"
             _check_callable_overloads(
                 symbol=func_symbol,
@@ -860,6 +709,8 @@ def check_python_compatibility(
             )
 
         # 4. Classes
+        if is_plugin_cli_narrowing:
+            continue
         old_classes = old_mod.get("classes", {})
         new_classes = new_mod.get("classes", {})
         for cls_name in sorted(old_classes):

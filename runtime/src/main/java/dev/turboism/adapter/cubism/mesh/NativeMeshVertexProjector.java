@@ -16,13 +16,23 @@ final class NativeMeshVertexProjector {
     }
 
     static List<Point2> project(final GeneratedEditorMeshCallSites handles, final MeshEditSessionIdentity identity) {
+        return toPointList(projectFlat(handles, identity));
+    }
+
+    static float[] projectFlat(final VerifiedMemberResolver resolver, final MeshEditSessionIdentity identity) {
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            return projectFlat(handles, identity);
+        }
+    }
+
+    static float[] projectFlat(final GeneratedEditorMeshCallSites handles, final MeshEditSessionIdentity identity) {
         final float[] positions = positions(handles.editableMeshGlPositions(), identity.editableMesh());
         final Object count = handles.editableMeshPointCount().invoke(identity.editableMesh());
         if (!(count instanceof Number number) || number.intValue() < 0) {
             throw new IllegalStateException("native editable-mesh point count is unavailable");
         }
         MeshVertexProjector.validate(positions, number.intValue());
-        return projectPositions(handles, identity, positions);
+        return projectPositionsFlat(handles, identity, positions);
     }
 
     static List<Point2> projectPositions(
@@ -38,11 +48,27 @@ final class NativeMeshVertexProjector {
             final GeneratedEditorMeshCallSites handles,
             final MeshEditSessionIdentity identity,
             final float[] meshPositions) {
-        MeshVertexProjector.validate(meshPositions, meshPositions.length / 2);
-        return MeshVertexProjector.project(
-                canvasPositions(handles, identity, meshPositions),
-                meshPositions.length / 2,
-                (x, y) -> projectCamera(handles, identity.camera(), x, y));
+        return toPointList(projectPositionsFlat(handles, identity, meshPositions));
+    }
+
+    static float[] projectPositionsFlat(
+            final GeneratedEditorMeshCallSites handles,
+            final MeshEditSessionIdentity identity,
+            final float[] meshPositions) {
+        final int vertexCount = meshPositions.length / 2;
+        MeshVertexProjector.validate(meshPositions, vertexCount);
+        final float[] evaluated = canvasPositions(handles, identity, meshPositions);
+        MeshVertexProjector.validate(evaluated, vertexCount);
+        if (vertexCount == 0) {
+            return new float[0];
+        }
+        if (vertexCount > 3) {
+            final float[] affineProjected = tryProjectCameraAffine(handles, identity.camera(), evaluated, vertexCount);
+            if (affineProjected != null) {
+                return affineProjected;
+            }
+        }
+        return projectCameraPerVertex(handles, identity.camera(), evaluated, vertexCount);
     }
 
     static Point2 unprojectToMesh(
@@ -152,6 +178,89 @@ final class NativeMeshVertexProjector {
         }
         MeshVertexProjector.validate(positions, positions.length / 2);
         return positions;
+    }
+
+    private static float[] tryProjectCameraAffine(
+            final GeneratedEditorMeshCallSites handles,
+            final Object camera,
+            final float[] evaluated,
+            final int vertexCount) {
+        final Point2 origin;
+        final Point2 unitX;
+        final Point2 unitY;
+        final float step = 1024.0f;
+        try {
+            origin = projectCamera(handles, camera, 0.0f, 0.0f);
+            unitX = projectCamera(handles, camera, step, 0.0f);
+            unitY = projectCamera(handles, camera, 0.0f, step);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+        final float originX = origin.x();
+        final float originY = origin.y();
+        final float a11 = (unitX.x() - originX) / step;
+        final float a21 = (unitX.y() - originY) / step;
+        final float a12 = (unitY.x() - originX) / step;
+        final float a22 = (unitY.y() - originY) / step;
+        final float det = a11 * a22 - a12 * a21;
+        if (!Float.isFinite(originX)
+                || !Float.isFinite(originY)
+                || !Float.isFinite(a11)
+                || !Float.isFinite(a12)
+                || !Float.isFinite(a21)
+                || !Float.isFinite(a22)
+                || !Float.isFinite(det)
+                || Math.abs(det) < 1.0e-8f) {
+            return null;
+        }
+        final float[] projected = new float[vertexCount * 2];
+        for (int offset = 0; offset < projected.length; offset += 2) {
+            final float docX = evaluated[offset];
+            final float docY = evaluated[offset + 1];
+            final float compX = originX + a11 * docX + a12 * docY;
+            final float compY = originY + a21 * docX + a22 * docY;
+            if (!Float.isFinite(compX) || !Float.isFinite(compY)) {
+                return null;
+            }
+            projected[offset] = compX;
+            projected[offset + 1] = compY;
+        }
+        return projected;
+    }
+
+    private static float[] projectCameraPerVertex(
+            final GeneratedEditorMeshCallSites handles,
+            final Object camera,
+            final float[] evaluated,
+            final int vertexCount) {
+        final float[] projected = new float[vertexCount * 2];
+        for (int index = 0; index < vertexCount; index++) {
+            final int offset = index * 2;
+            final Point2 point;
+            try {
+                point = projectCamera(handles, camera, evaluated[offset], evaluated[offset + 1]);
+            } catch (RuntimeException failure) {
+                throw new IllegalStateException("camera projection failed at vertex index " + index, failure);
+            }
+            if (!Float.isFinite(point.x()) || !Float.isFinite(point.y())) {
+                throw new IllegalStateException("camera projection is not finite at vertex index " + index);
+            }
+            projected[offset] = point.x();
+            projected[offset + 1] = point.y();
+        }
+        return projected;
+    }
+
+    private static List<Point2> toPointList(final float[] flatPoints) {
+        final int vertexCount = flatPoints.length / 2;
+        if (vertexCount == 0) {
+            return List.of();
+        }
+        final java.util.ArrayList<Point2> points = new java.util.ArrayList<>(vertexCount);
+        for (int offset = 0; offset < flatPoints.length; offset += 2) {
+            points.add(new Point2(flatPoints[offset], flatPoints[offset + 1]));
+        }
+        return List.copyOf(points);
     }
 
     private static Point2 projectCamera(

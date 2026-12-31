@@ -132,11 +132,11 @@ final class SwingMorphEditorUndoDecoder {
                     label,
                     target,
                     List.of(new HistoryChange(
-                            HistoryChange.Operation.ADD,
+                            HistoryChange.Operation.REMOVE,
                             Optional.of(0),
                             Optional.of("textureIndex"),
-                            Optional.empty(),
                             Optional.of(String.valueOf(index.orElseThrow())),
+                            Optional.empty(),
                             OBJECT_CONTEXT))));
         }
         return Optional.of(
