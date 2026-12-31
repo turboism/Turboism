@@ -32,7 +32,11 @@ trap 'rm -rf "$out"' EXIT
 
 # 1. Compile the plugin against the SDK.
 javac --release 17 -cp "$sdk_jar" -d "$out/plugin" \
+  "validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java" \
   "$base/src/$plugin_pkg/WarpDeformerAltSymmetryHostValidationPlugin.java"
+mkdir -p "$out/plugin/dev/turboism/validation/shared"
+cp "validation/shared/probe-host-mappings.json" \
+  "$out/plugin/dev/turboism/validation/shared/probe-host-mappings.json"
 
 # 2. Compile and run the offline self-check against the compiled plugin classes.
 javac --release 17 -cp "$sdk_jar:$out/plugin" -d "$out/selfcheck" \

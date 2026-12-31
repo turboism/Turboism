@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "description": "Declarative UI-thread affinity exception manifest for Python SDK bindings and GeneratedSdkDispatcher.",
+  "entries": [ {
+    "owner": "dev/turboism/sdk/cubism/model/CubismModel",
+    "method": "bakeMotionSync",
+    "affinity": "FORBIDS_UI_THREAD"
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/CubismModel",
+    "method": "bakePhysics",
+    "affinity": "FORBIDS_UI_THREAD"
+  }, {
+    "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+    "method": "analyzeAudioHeadless",
+    "affinity": "FORBIDS_UI_THREAD"
+  }, {
+    "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+    "method": "analyzeAudioHeadlessAsync",
+    "affinity": "UI_THREAD_EXEMPT"
+  }, {
+    "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+    "method": "headlessEngineInfo",
+    "affinity": "UI_THREAD_EXEMPT"
+  }, {
+    "owner": "dev/turboism/sdk/ui/CanvasOverlaySurface",
+    "method": "clearScene",
+    "affinity": "UI_THREAD_EXEMPT"
+  }, {
+    "owner": "dev/turboism/sdk/ui/CanvasOverlaySurface",
+    "method": "setScene",
+    "affinity": "UI_THREAD_EXEMPT"
+  } ]
+}

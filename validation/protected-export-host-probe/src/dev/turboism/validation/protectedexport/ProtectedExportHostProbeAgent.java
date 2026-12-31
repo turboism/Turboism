@@ -1,5 +1,6 @@
 package dev.turboism.validation.protectedexport;
 
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Frame;
@@ -64,9 +65,10 @@ import javax.swing.filechooser.FileSystemView;
  */
 public final class ProtectedExportHostProbeAgent {
 
+    private static final ProbeHostMappingResolver HOST_MAPPINGS = ProbeHostMappingResolver.loadDefault();
     private static final String APP_CTRL = "com.live2d.cubism.CEAppCtrl";
     private static final String MODELING_DOCUMENT = "com.live2d.cubism.doc.modeling.CModelingDocument";
-    private static final String DIALOG_OWNER = "com.live2d.cubism.doc.model.exporter.e";
+    private static final String DIALOG_OWNER = HOST_MAPPINGS.resolveClassOrThrow("protectedExport.dialogOwner");
     private static final String STATE_PATH = "state/dev.turboism.validation.protectedexport";
     private static final String RESULT_NAME = "host-validation-result.properties";
     // The native confirm/cancel pair is located structurally — see
@@ -79,9 +81,9 @@ public final class ProtectedExportHostProbeAgent {
      * so a renamed peer on a future build fails loudly
      * instead of being smoothed over.
      */
-    private static final String OPTIONS_PEER_5_3 = "com.live2d.ui.swingImpl.u";
+    private static final String OPTIONS_PEER_5_3 = HOST_MAPPINGS.resolveClassOrThrow("protectedExport.optionsPeer");
 
-    private static final String OPTIONS_PEER_5_2 = "com.live2d.ui.swingImpl.u";
+    private static final String OPTIONS_PEER_5_2 = HOST_MAPPINGS.resolveClassOrThrow("protectedExport.optionsPeer");
     /** Affirmative button labels across the host's localized warning dialogs. */
     private static final java.util.regex.Pattern AFFIRMATIVE_LABEL =
             java.util.regex.Pattern.compile("(?i)(yes|ok|确定|是|继续|continue|proceed|save|保存)");
@@ -1786,7 +1788,8 @@ public final class ProtectedExportHostProbeAgent {
                 final Class<?> gridType = Class.forName("com.live2d.cubism.doc.model.interpolator.KeyformGridSource");
                 final Object grid =
                         gridType.getDeclaredConstructor(controllableType).newInstance(glue);
-                final Class<?> markerType = Class.forName("com.live2d.cubism.doc.model.io.b.c");
+                final Class<?> markerType =
+                        Class.forName(HOST_MAPPINGS.resolveClassOrThrow("protectedExport.ioMarker"));
                 final Method importDefault = gridType.getDeclaredMethod(
                         "importCubism21$default",
                         gridType,
@@ -2215,8 +2218,10 @@ public final class ProtectedExportHostProbeAgent {
             // Re-link each mesh's texture input to an atlas region, then flip
             // it to TEXTURE_ATLAS — the same members the host's own relink
             // and the ArtMeshHandler atlas toggle use.
-            final Class<?> relinkerType = Class.forName("com.live2d.cubism.doc.model.texture.r");
-            final Field relinkerField = relinkerType.getDeclaredField("a");
+            final Class<?> relinkerType =
+                    Class.forName(HOST_MAPPINGS.resolveClassOrThrow("protectedExport.textureRelinker"));
+            final Field relinkerField = relinkerType.getDeclaredField(
+                    HOST_MAPPINGS.resolveFieldOrThrow("protectedExport.textureRelinker", "instance"));
             relinkerField.setAccessible(true);
             final Object relinker = relinkerField.get(null);
             final Class<?> meshType = Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource");
@@ -2225,7 +2230,7 @@ public final class ProtectedExportHostProbeAgent {
             final java.lang.reflect.Constructor<?> handlerCtor = handlerType.getDeclaredConstructor(meshType);
             handlerCtor.setAccessible(true);
             final Class<?> collectorType =
-                    Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.ArtMeshHandler$c");
+                    Class.forName(HOST_MAPPINGS.resolveClassOrThrow("protectedExport.artMeshCollector"));
             final java.lang.reflect.Constructor<?> collectorCtor = collectorType.getDeclaredConstructor();
             collectorCtor.setAccessible(true);
             final Object meshes = readNoArg(source, "getAllArtMeshes");
@@ -2257,7 +2262,7 @@ public final class ProtectedExportHostProbeAgent {
                         atlasType,
                         boolean.class,
                         boolean.class,
-                        Class.forName("com.live2d.util.a.a"),
+                        Class.forName(HOST_MAPPINGS.resolveClassOrThrow("atlasImage.progressToken")),
                         int.class,
                         Object.class);
                 update.setAccessible(true);
@@ -3263,7 +3268,13 @@ public final class ProtectedExportHostProbeAgent {
                 } catch (Throwable ignored) {
                 }
                 try {
-                    invoke(cache, "b", new Class<?>[] {Class.forName("com.live2d.cubism.doc.a.b.a")}, handle);
+                    invoke(
+                            cache,
+                            "b",
+                            new Class<?>[] {
+                                Class.forName(HOST_MAPPINGS.resolveClassOrThrow("protectedExport.docCacheHandle"))
+                            },
+                            handle);
                     released++;
                 } catch (Throwable ignored) {
                 }
@@ -3277,8 +3288,9 @@ public final class ProtectedExportHostProbeAgent {
     /** The doc.a.e file-handle cache singleton (static field {@code a}). */
     private static Object fileCache() {
         try {
-            final Class<?> type = Class.forName("com.live2d.cubism.doc.a.e");
-            final java.lang.reflect.Field field = type.getDeclaredField("a");
+            final Class<?> type = Class.forName(HOST_MAPPINGS.resolveClassOrThrow("protectedExport.docCacheOwner"));
+            final java.lang.reflect.Field field = type.getDeclaredField(
+                    HOST_MAPPINGS.resolveFieldOrThrow("protectedExport.docCacheOwner", "instance"));
             field.setAccessible(true);
             return field.get(null);
         } catch (Throwable failure) {

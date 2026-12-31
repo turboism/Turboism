@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Capture only this offline probe's build inputs; no host dependencies or cleanup."""
+
 import argparse
 import hashlib
 import os
@@ -61,11 +62,13 @@ def main():
     parser.add_argument("--compiler")
     args = parser.parse_args()
     run = checked(args.run)
-    if (run.parent != REPO / "build/model-import-3d-offline/runs"
-            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", run.name)
-            or (run / ".terminal").exists()
-            or (run / ".terminal").is_symlink()
-            or checked(run / ".offline-run").read_bytes() != b"t006-offline-run-v1\n"):
+    if (
+        run.parent != REPO / "build/model-import-3d-offline/runs"
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", run.name)
+        or (run / ".terminal").exists()
+        or (run / ".terminal").is_symlink()
+        or checked(run / ".offline-run").read_bytes() != b"t006-offline-run-v1\n"
+    ):
         raise ValueError("unowned/sealed run")
     if args.mode == "snapshot":
         inputs = run / "inputs"
@@ -108,10 +111,15 @@ def main():
             "sourceFiles": str(len(sources.splitlines())),
             "classesSha256": digest(classes),
             "compilerVersion": args.compiler,
-            "worktreeDirtyFingerprint": digest((status_sha + "\n" + source_sha + "\n").encode("ascii")),
+            "worktreeDirtyFingerprint": digest(
+                (status_sha + "\n" + source_sha + "\n").encode("ascii")
+            ),
             "runDirectoryId": run.name,
         }
-        exclusive(run / "build.properties", "".join(f"{k}={v}\n" for k, v in fields.items()).encode("ascii"))
+        exclusive(
+            run / "build.properties",
+            "".join(f"{k}={v}\n" for k, v in fields.items()).encode("ascii"),
+        )
     print(f"{args.mode}: {run}")
     return 0
 

@@ -14,7 +14,6 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -46,6 +45,9 @@ public final class AcpSlashCommands {
     private static final int STEP = 1;
     private static final int MAX_ROWS = 7;
     private static final int MAX_MENTION_RESULTS = 50;
+    private static final int MATCH_TIER_COUNT = 3;
+    private static final int MATCH_FIELD_COUNT = 3;
+    private static final int BUCKET_COUNT = MATCH_TIER_COUNT * MATCH_FIELD_COUNT;
     private static final int ROW_HEIGHT = 48;
     private static final int MAX_WIDTH = 420;
     private static final int GAP = 6;
@@ -70,6 +72,8 @@ public final class AcpSlashCommands {
     }
 
     private record ActiveToken(int start, int end, String query, boolean mention) {}
+
+    private record IndexedItem(CompletionItem item, String lowerField0, String lowerField1, String lowerField2) {}
 
     record CompletionItem(
             SourceKind source,
@@ -97,11 +101,13 @@ public final class AcpSlashCommands {
     private final JLabel caption = new JLabel();
     private JPanel statusStrip;
     private PluginLocalization language;
-    private List<CompletionItem> items = List.of();
-    private List<CompletionItem> mentionItems = List.of();
+    private List<IndexedItem> items = List.of();
+    private List<IndexedItem> mentionItems = List.of();
     private Runnable onMentionTrigger = () -> {};
     private ActiveToken activeToken;
     private boolean completing;
+    private boolean themeApplied;
+    private JLayeredPane mountedLayer;
     private AtomicBoolean composing;
 
     AcpSlashCommands(final JTextArea input) {
@@ -289,13 +295,45 @@ public final class AcpSlashCommands {
     }
 
     void setItems(final List<CompletionItem> nextItems) {
-        items = List.copyOf(nextItems);
+        final List<CompletionItem> safe = List.copyOf(nextItems);
+        final List<IndexedItem> indexed = new ArrayList<>(safe.size());
+        for (final CompletionItem item : safe) {
+            indexed.add(new IndexedItem(
+                    item,
+                    AcpSlashCommandSupport.normalizeQuery(item.matchName()),
+                    AcpSlashCommandSupport.normalizeQuery(item.primaryText()),
+                    AcpSlashCommandSupport.normalizeQuery(item.description())));
+        }
+        items = List.copyOf(indexed);
         refresh();
     }
 
     void setMentionItems(final List<CompletionItem> nextMentionItems) {
-        mentionItems = List.copyOf(nextMentionItems);
+        final List<CompletionItem> safe = List.copyOf(nextMentionItems);
+        final List<IndexedItem> indexed = new ArrayList<>(safe.size());
+        for (final CompletionItem item : safe) {
+            indexed.add(new IndexedItem(
+                    item,
+                    AcpSlashCommandSupport.normalizeQuery(item.matchName()),
+                    AcpSlashCommandSupport.normalizeQuery(item.description()),
+                    AcpSlashCommandSupport.normalizeQuery(item.inputHint())));
+        }
+        mentionItems = List.copyOf(indexed);
         refresh();
+    }
+
+    void refreshTheme() {
+        applyTheme();
+        if (popup.getParent() != null) {
+            popup.repaint();
+        }
+    }
+
+    private void applyTheme() {
+        AcpThemeControls.applyThemeTree(popup);
+        results.setSelectionForeground(AcpChatTheme.highlight());
+        caption.setForeground(AcpChatTheme.secondaryInk());
+        themeApplied = true;
     }
 
     void setOnMentionTrigger(final Runnable trigger) {
@@ -308,18 +346,18 @@ public final class AcpSlashCommands {
 
     void refresh() {
         if (completing) return;
-        hide();
         if (!input.isShowing()
                 || !input.isFocusOwner()
                 || composing == null
                 || composing.get()
                 || input.getSelectionStart() != input.getSelectionEnd()) {
+            hide();
             return;
         }
         final String text = input.getText();
         final int caret = input.getCaretPosition();
         final ActiveToken token;
-        final List<CompletionItem> catalog;
+        final List<IndexedItem> catalog;
         final Optional<AcpSlashCommandSupport.SlashToken> slash = AcpSlashCommandSupport.findSlashToken(text, caret);
         if (slash.isPresent()) {
             final AcpSlashCommandSupport.SlashToken found = slash.get();
@@ -327,45 +365,110 @@ public final class AcpSlashCommands {
             catalog = items;
         } else {
             final Optional<AcpMentionSupport.MentionToken> mention = AcpMentionSupport.findMentionToken(text, caret);
-            if (mention.isEmpty()) return;
+            if (mention.isEmpty()) {
+                hide();
+                return;
+            }
             onMentionTrigger.run();
             final AcpMentionSupport.MentionToken found = mention.get();
             token = new ActiveToken(found.start(), found.end(), found.query(), true);
             catalog = mentionItems;
         }
-        final List<RankedItem> ranked = new ArrayList<>();
-        for (int index = 0; index < catalog.size(); index++) {
-            final CompletionItem item = catalog.get(index);
-            final int rank = token.mention()
-                    ? AcpSlashCommandSupport.matchRank(
-                            token.query(), item.matchName(), item.description(), item.inputHint())
-                    : AcpSlashCommandSupport.matchRank(
-                            token.query(), item.matchName(), item.primaryText(), item.description());
-            if (rank >= FIRST) {
-                ranked.add(new RankedItem(item, rank, index));
-            }
+        final int limit = token.mention() ? MAX_MENTION_RESULTS : catalog.size();
+        final CompletionItem[] filtered = collectMatches(catalog, token.query(), limit);
+        if (filtered.length == 0) {
+            hide();
+            return;
         }
-        if (ranked.isEmpty()) return;
-        ranked.sort(Comparator.comparingInt(RankedItem::rank).thenComparingInt(RankedItem::order));
-        final int limit = token.mention() ? Math.min(ranked.size(), MAX_MENTION_RESULTS) : ranked.size();
-        final CompletionItem[] filtered =
-                ranked.subList(FIRST, limit).stream().map(RankedItem::item).toArray(CompletionItem[]::new);
+        final var rootPane = input.getRootPane();
+        if (rootPane == null) {
+            hide();
+            return;
+        }
+        final JLayeredPane layer = rootPane.getLayeredPane();
         activeToken = token;
         if (language != null) {
-            caption.setText(language.text(token.mention() ? MENTION_CAPTION : CAPTION));
+            final String nextCaption = language.text(token.mention() ? MENTION_CAPTION : CAPTION);
+            if (!nextCaption.equals(caption.getText())) {
+                caption.setText(nextCaption);
+            }
         }
         results.setListData(filtered);
         results.setSelectedIndex(FIRST);
         results.ensureIndexIsVisible(FIRST);
-        AcpThemeControls.applyThemeTree(popup);
-        results.setSelectionForeground(AcpChatTheme.highlight());
-        caption.setForeground(AcpChatTheme.secondaryInk());
-        final JLayeredPane layer = input.getRootPane().getLayeredPane();
-        layer.add(popup, JLayeredPane.POPUP_LAYER);
+        final var currentParent = popup.getParent();
+        if (currentParent != layer) {
+            if (currentParent != null) {
+                final var bounds = popup.getBounds();
+                currentParent.remove(popup);
+                currentParent.repaint(bounds.x, bounds.y, bounds.width, bounds.height);
+            }
+            if (!themeApplied || mountedLayer != layer) {
+                applyTheme();
+            }
+            mountedLayer = layer;
+            layer.add(popup, JLayeredPane.POPUP_LAYER);
+        } else if (!themeApplied) {
+            applyTheme();
+        }
         reposition();
     }
 
-    private record RankedItem(CompletionItem item, int rank, int order) {}
+    private static CompletionItem[] collectMatches(
+            final List<IndexedItem> catalog, final String query, final int limit) {
+        if (catalog.isEmpty() || limit <= 0) {
+            return new CompletionItem[0];
+        }
+        final String lowerQuery = AcpSlashCommandSupport.normalizeQuery(query);
+        if (lowerQuery.isEmpty()) {
+            final int count = Math.min(catalog.size(), limit);
+            final CompletionItem[] direct = new CompletionItem[count];
+            for (int i = 0; i < count; i++) {
+                direct[i] = catalog.get(i).item();
+            }
+            return direct;
+        }
+        final List<ArrayList<CompletionItem>> buckets = new ArrayList<>(BUCKET_COUNT);
+        for (int b = 0; b < BUCKET_COUNT; b++) {
+            buckets.add(null);
+        }
+        int totalMatched = 0;
+        for (int index = 0; index < catalog.size(); index++) {
+            final IndexedItem entry = catalog.get(index);
+            final int rank = AcpSlashCommandSupport.matchRankPrelowered(
+                    lowerQuery, entry.lowerField0(), entry.lowerField1(), entry.lowerField2());
+            if (rank >= FIRST) {
+                final int tier = rank / AcpSlashCommandSupport.RANK_FIELD_MULTIPLIER;
+                final int field = rank % AcpSlashCommandSupport.RANK_FIELD_MULTIPLIER;
+                final int bucketIndex = tier * MATCH_FIELD_COUNT + field;
+                ArrayList<CompletionItem> bucket = buckets.get(bucketIndex);
+                if (bucket == null) {
+                    bucket = new ArrayList<>();
+                    buckets.set(bucketIndex, bucket);
+                }
+                if (bucket.size() < limit) {
+                    bucket.add(entry.item());
+                    totalMatched++;
+                    if (bucketIndex == FIRST && bucket.size() == limit) {
+                        break;
+                    }
+                }
+            }
+        }
+        if (totalMatched == 0) {
+            return new CompletionItem[0];
+        }
+        final CompletionItem[] filtered = new CompletionItem[Math.min(totalMatched, limit)];
+        int out = 0;
+        for (int b = 0; b < BUCKET_COUNT && out < filtered.length; b++) {
+            final ArrayList<CompletionItem> bucket = buckets.get(b);
+            if (bucket == null) continue;
+            for (int i = 0; i < bucket.size() && out < filtered.length; i++) {
+                filtered[out++] = bucket.get(i);
+            }
+        }
+        return filtered;
+    }
 
     private void reposition() {
         if (!(popup.getParent() instanceof JLayeredPane layer) || !input.isShowing()) return;
