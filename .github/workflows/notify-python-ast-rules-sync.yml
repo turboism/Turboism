@@ -3,10 +3,10 @@
 # Triggers only when scripts/python_sdk_template/python-ast-rules.json
 # changes on main (or via manual workflow_dispatch). Never uses scheduled polling.
 #
-# Authentication prefers the dedicated least-privilege GitHub App installed on
-# turboism/turboism-plugin-directory (variable/secret PERMISSION_SYNC_APP_ID +
-# secret PERMISSION_SYNC_APP_PRIVATE_KEY) with Contents: write, falling back to
-# secret PLUGIN_DIRECTORY_DISPATCH_TOKEN when the GitHub App is not configured.
+# Authentication uses a dedicated least-privilege GitHub App installed only on
+# turboism/turboism-plugin-directory (variable PERMISSION_SYNC_APP_ID + secret
+# PERMISSION_SYNC_APP_PRIVATE_KEY) with Contents: write, keeping release
+# dispatch credentials strictly scoped to release automation.
 
 name: Notify Plugin Directory Python AST Rules Sync
 
@@ -64,7 +64,6 @@ jobs:
       - name: Mint least-privilege GitHub App installation token
         id: app_token
         if: steps.app_creds.outputs.configured == 'true'
-        continue-on-error: true
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.PERMISSION_SYNC_APP_ID || secrets.PERMISSION_SYNC_APP_ID }}
@@ -75,8 +74,7 @@ jobs:
 
       - name: Send repository_dispatch event to turboism-plugin-directory
         env:
-          APP_TOKEN: ${{ steps.app_token.outputs.token }}
-          PAT_TOKEN: ${{ secrets.PLUGIN_DIRECTORY_DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
           APP_CONFIGURED: ${{ steps.app_creds.outputs.configured }}
           MISSING_ID: ${{ steps.app_creds.outputs.missing_id }}
           MISSING_KEY: ${{ steps.app_creds.outputs.missing_key }}
@@ -86,18 +84,7 @@ jobs:
           TARGET_REPO: turboism/turboism-plugin-directory
         run: |
           set -euo pipefail
-          GH_TOKEN=""
-          AUTH_SOURCE=""
-          if [ -n "${APP_TOKEN:-}" ]; then
-            GH_TOKEN="$APP_TOKEN"
-            AUTH_SOURCE="github-app"
-          elif [ -n "${PAT_TOKEN:-}" ]; then
-            GH_TOKEN="$PAT_TOKEN"
-            AUTH_SOURCE="pat"
-          fi
-          export GH_TOKEN
-
-          if [ -z "$GH_TOKEN" ]; then
+          if [ "${APP_CONFIGURED:-false}" != "true" ] || [ -z "${GH_TOKEN:-}" ]; then
             missing_parts=()
             if [ "${MISSING_ID:-false}" = "true" ]; then
               missing_parts+=("variable PERMISSION_SYNC_APP_ID")
@@ -105,15 +92,18 @@ jobs:
             if [ "${MISSING_KEY:-false}" = "true" ]; then
               missing_parts+=("secret PERMISSION_SYNC_APP_PRIVATE_KEY")
             fi
-            missing_parts+=("secret PLUGIN_DIRECTORY_DISPATCH_TOKEN")
-            missing_desc="$(IFS=", "; echo "${missing_parts[*]}")"
-            echo "::warning::Python AST rules sync credentials are not configured (missing: ${missing_desc}); safely skipping repository_dispatch to ${TARGET_REPO}."
+            if [ "${#missing_parts[@]}" -gt 0 ]; then
+              missing_desc="$(IFS=", "; echo "${missing_parts[*]}")"
+            else
+              missing_desc="GitHub App installation token"
+            fi
+            echo "::warning::Python AST rules sync GitHub App credentials are not configured (missing: ${missing_desc}); safely skipping repository_dispatch to ${TARGET_REPO}."
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
                 echo "## Python AST Rules Sync Dispatch Skipped"
                 echo "- Target: \`${TARGET_REPO}\`"
                 echo "- Reason: Missing ${missing_desc}."
-                echo "- Setup: Configure repository variable \`PERMISSION_SYNC_APP_ID\` + secret \`PERMISSION_SYNC_APP_PRIVATE_KEY\` (preferred, GitHub App with **Contents: Read and write** on \`${TARGET_REPO}\`) or secret \`PLUGIN_DIRECTORY_DISPATCH_TOKEN\`."
+                echo "- Setup: Configure repository variable \`PERMISSION_SYNC_APP_ID\` and secret \`PERMISSION_SYNC_APP_PRIVATE_KEY\` for the dedicated GitHub App installed on \`${TARGET_REPO}\` with **Contents: Read and write**."
               } >> "$GITHUB_STEP_SUMMARY"
             fi
             exit 0
@@ -128,23 +118,23 @@ jobs:
             -f "client_payload[upstream_ref]=${UPSTREAM_REF}" \
             -f "client_payload[upstream_sha]=${UPSTREAM_SHA}" \
             -f "client_payload[source_repo]=${SOURCE_REPO}" 2>&1)"; then
-            echo "Dispatched upstream-python-ast-rules-updated to ${TARGET_REPO} (ref=${UPSTREAM_REF}, sha=${UPSTREAM_SHA}, auth=${AUTH_SOURCE})."
+            echo "Dispatched upstream-python-ast-rules-updated to ${TARGET_REPO} (ref=${UPSTREAM_REF}, sha=${UPSTREAM_SHA}, auth=github-app)."
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
                 echo "## Python AST Rules Sync Dispatched"
                 echo "- Target: \`${TARGET_REPO}\`"
                 echo "- Event: \`repository_dispatch\` (\`upstream-python-ast-rules-updated\`)"
                 echo "- Ref: \`${UPSTREAM_REF}\` (\`${UPSTREAM_SHA}\`)"
-                echo "- Auth: \`${AUTH_SOURCE}\`"
+                echo "- Auth: GitHub App installation token (\`Contents: write\`)"
               } >> "$GITHUB_STEP_SUMMARY"
             fi
             exit 0
           fi
 
           if printf '%s' "$DISPATCH_OUT" | grep -Eqi '(HTTP 403|status.*403|Resource not accessible)'; then
-            echo "::error::repository_dispatch to ${TARGET_REPO} returned HTTP 403 (auth=${AUTH_SOURCE}). Ensure the sync GitHub App or dispatch token has 'Contents: write' permission on ${TARGET_REPO}."
+            echo "::error::repository_dispatch to ${TARGET_REPO} returned HTTP 403. Ensure the sync GitHub App is installed on ${TARGET_REPO} and granted 'Contents: write' permission."
           else
-            echo "::error::repository_dispatch to ${TARGET_REPO} failed (auth=${AUTH_SOURCE}): ${DISPATCH_OUT}"
+            echo "::error::repository_dispatch to ${TARGET_REPO} failed: ${DISPATCH_OUT}"
           fi
 
           if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
@@ -152,8 +142,11 @@ jobs:
               echo "## Python AST Rules Sync Dispatch Failed"
               echo "- Target: \`${TARGET_REPO}\`"
               echo "- Ref: \`${UPSTREAM_REF}\` (\`${UPSTREAM_SHA}\`)"
-              echo "- Auth: \`${AUTH_SOURCE}\`"
-              echo "- Required permission: **Contents: Read and write** on \`${TARGET_REPO}\`"
+              echo "- Required GitHub App permission: **Contents: Read and write** on \`${TARGET_REPO}\`"
+              echo ""
+              echo "### Troubleshooting"
+              echo "1. Confirm the GitHub App referenced by variable \`PERMISSION_SYNC_APP_ID\` is installed on \`${TARGET_REPO}\`."
+              echo "2. Grant **Repository permissions -> Contents: Read and write** to the GitHub App and accept the updated installation permissions."
               echo ""
               echo "### API Error"
               echo '```text'

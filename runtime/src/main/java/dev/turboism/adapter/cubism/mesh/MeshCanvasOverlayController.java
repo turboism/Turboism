@@ -11,6 +11,9 @@ import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.ContainerAdapter;
 import java.awt.event.ContainerEvent;
+import java.awt.event.HierarchyBoundsListener;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.HierarchyListener;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseListener;
 import java.awt.event.MouseMotionListener;
@@ -47,6 +50,7 @@ final class MeshCanvasOverlayController {
     private final Runnable onEscapeDeactivate;
     private final Runnable onPositioned;
     private final Runnable onBoundsChanged;
+    private final Runnable onHierarchyChanged;
     private final Runnable onCleanupState;
     private final boolean allowOwnedFocusedWindow;
     private final boolean verifyEscapeBindingOwnership;
@@ -98,8 +102,38 @@ final class MeshCanvasOverlayController {
         @Override
         public void componentAdded(final ContainerEvent event) {
             keepTopmost();
+            if (onHierarchyChanged != null) {
+                onHierarchyChanged.run();
+            }
+        }
+
+        @Override
+        public void componentRemoved(final ContainerEvent event) {
+            if (onHierarchyChanged != null) {
+                onHierarchyChanged.run();
+            }
         }
     };
+
+    private final HierarchyListener hierarchyListener = this::notifyHierarchyChanged;
+
+    private final HierarchyBoundsListener hierarchyBoundsListener = new HierarchyBoundsListener() {
+        @Override
+        public void ancestorMoved(final HierarchyEvent event) {
+            notifyHierarchyChanged(event);
+        }
+
+        @Override
+        public void ancestorResized(final HierarchyEvent event) {
+            notifyHierarchyChanged(event);
+        }
+    };
+
+    private void notifyHierarchyChanged(final HierarchyEvent event) {
+        if (onHierarchyChanged != null) {
+            onHierarchyChanged.run();
+        }
+    }
 
     private MeshCanvasOverlayController(final Builder builder) {
         this.overlay = Objects.requireNonNull(builder.overlay, "overlay");
@@ -114,6 +148,7 @@ final class MeshCanvasOverlayController {
         this.onEscapeDeactivate = Objects.requireNonNull(builder.onEscapeDeactivate, "onEscapeDeactivate");
         this.onPositioned = builder.onPositioned;
         this.onBoundsChanged = builder.onBoundsChanged;
+        this.onHierarchyChanged = builder.onHierarchyChanged;
         this.onCleanupState = builder.onCleanupState;
         this.allowOwnedFocusedWindow = builder.allowOwnedFocusedWindow;
         this.verifyEscapeBindingOwnership = builder.verifyEscapeBindingOwnership;
@@ -145,6 +180,10 @@ final class MeshCanvasOverlayController {
             actionMap.put(escapeActionKey, escapeAction);
             target.addComponentListener(bounds);
             target.addContainerListener(children);
+            if (onHierarchyChanged != null) {
+                overlay.addHierarchyListener(hierarchyListener);
+                overlay.addHierarchyBoundsListener(hierarchyBoundsListener);
+            }
             installed = true;
             try {
                 keyboard = KeyboardFocusManager.getCurrentKeyboardFocusManager();
@@ -191,6 +230,10 @@ final class MeshCanvasOverlayController {
         overlay.removeMouseListener(mouseListener);
         overlay.removeMouseMotionListener(mouseMotionListener);
         overlay.removeMouseWheelListener(mouseWheelListener);
+        if (onHierarchyChanged != null) {
+            overlay.removeHierarchyListener(hierarchyListener);
+            overlay.removeHierarchyBoundsListener(hierarchyBoundsListener);
+        }
         final InputMap inputMap = overlay.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
         if (!verifyEscapeBindingOwnership || Objects.equals(inputMap.get(ESCAPE), escapeActionKey)) {
             if (previousEscapeBinding == null) inputMap.remove(ESCAPE);
@@ -327,6 +370,7 @@ final class MeshCanvasOverlayController {
         private Runnable onEscapeDeactivate;
         private Runnable onPositioned;
         private Runnable onBoundsChanged;
+        private Runnable onHierarchyChanged;
         private Runnable onCleanupState;
         private boolean allowOwnedFocusedWindow;
         private boolean verifyEscapeBindingOwnership = true;
@@ -379,6 +423,11 @@ final class MeshCanvasOverlayController {
 
         Builder onBoundsChanged(final Runnable onBoundsChanged) {
             this.onBoundsChanged = onBoundsChanged;
+            return this;
+        }
+
+        Builder onHierarchyChanged(final Runnable onHierarchyChanged) {
+            this.onHierarchyChanged = onHierarchyChanged;
             return this;
         }
 

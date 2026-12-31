@@ -54,9 +54,6 @@ final class VerifiedTextureAtlasNativeInvocationAdapter implements AutoCloseable
     static final String LAYER_REF_TRANSFORM = "cubism.texture-atlas.native.layer-ref.transform";
     static final String LAYER_REF_SET_TRANSFORM = "cubism.texture-atlas.native.layer-ref.set-transform";
     static final String EDITOR_AFFINE_CREATE = "cubism.texture-atlas.native.editor-affine.create";
-    static final String DIALOG_CLASS = "cubism.texture-atlas.dialog.class";
-    static final String DIALOG_INIT = "cubism.texture-atlas.dialog.init";
-    static final String STATISTICS_VIEW_INIT = "cubism.texture-atlas.statistics.view-init";
     static final String STATISTICS_VIEW_DATA_MODEL = "cubism.texture-atlas.statistics.view-data-model";
     static final String STATISTICS_DATA_MODEL_CURRENT_PAGE = "cubism.texture-atlas.statistics.data-model.current-page";
     static final String STATISTICS_PAGE_STATE_ATLAS = "cubism.texture-atlas.statistics.page-state.atlas";

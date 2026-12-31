@@ -14,6 +14,7 @@ src="$root/validation/external-psd-edit-host-probe/src"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 javac --release 17 -Xlint:all -cp "${sdk[0]}" -d "$out" \
+  "$root/validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java" \
   "$src/dev/turboism/validation/externalpsd/PsdValidationContent.java" \
   "$src/dev/turboism/validation/externalpsd/PsdStructuralState.java" \
   "$src/dev/turboism/validation/externalpsd/PsdStructuralControl.java" \
@@ -39,6 +40,9 @@ javac --release 17 -Xlint:all -cp "${sdk[0]}" -d "$out" \
   "$src/dev/turboism/validation/externalpsd/TempExportTracker.java" \
   "$src/dev/turboism/validation/externalpsd/ExternalPsdEditHostProbe.java"
 cp -R "$src/META-INF" "$out/"
+mkdir -p "$out/dev/turboism/validation/shared"
+cp "$root/validation/shared/probe-host-mappings.json" \
+  "$out/dev/turboism/validation/shared/probe-host-mappings.json"
 [[ $# -eq 0 ]] || { echo 'Usage: build.sh' >&2; exit 2; }
 jar cf "$root/build/external-psd-edit-host-probe.jar" -C "$out" .
 jar tf "$root/build/external-psd-edit-host-probe.jar" \

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.modeling-guide
-version: 0.1.0
+version: 0.1.1
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.1.0` |
+| 버전 | `0.1.1` |
 | 플러그인 ID | `dev.turboism.plugin.modeling-guide` |
 | 카테고리 | `modeling` |
 | 태그 | guide, modeling, angle, constraint |
@@ -109,6 +109,10 @@ interface: none
 - 방향 제약 버튼이 보이지 않으면 플러그인이 활성화되어 있고 활성 문서가 모델링 뷰인지 확인하십시오.
 
 ## 변경 이력
+
+### 0.1.1
+
+- 다이제스트 계산 도구만 포함하고 사용하지 않는 파일 처리 코드를 제거했습니다.
 
 ### 0.1.0
 

@@ -30,8 +30,6 @@ import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-@HostAppLibArtifactTest(
-        reason = "Requires Cubism app/lib kotlin-stdlib (kotlin.jvm.internal.markers.KMappedMarker) for host linkage.")
 final class CameraMatrixCacheBridgeTest {
 
     public static final class StubMatrix {}
@@ -277,6 +275,9 @@ final class CameraMatrixCacheBridgeTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason =
+                    "Requires Cubism app/lib kotlin-stdlib (kotlin.jvm.internal.markers.KMappedMarker) for host linkage.")
     void compiledReaderCompilesAgainstRealCubismJarWhenPresent() throws Exception {
         final String configuredJar = System.getProperty("turboism.test.cubism5305Jar", "");
         final Path cubismJar = !configuredJar.isBlank()

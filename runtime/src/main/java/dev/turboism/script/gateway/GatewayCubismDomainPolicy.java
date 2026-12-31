@@ -7,6 +7,7 @@ import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
 import dev.turboism.sdk.cubism.backup.BackupArtifactHandle;
 import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.deformbrush.DeformBrushService;
 import dev.turboism.sdk.cubism.deformpath.DeformPathService;
 import dev.turboism.sdk.cubism.export.ExportSettingsContributionService;
 import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService;
@@ -65,6 +66,8 @@ final class GatewayCubismDomainPolicy {
     private static final Set<String> EXTERNAL_APP_LINK_READ_METHODS =
             Set.of("isAvailable", "status", "activeSessions", "getAuth", "listAuthorizedClients");
     private static final Set<String> DEFORM_PATH_READ_METHODS = Set.of("inspect", "inspectTarget");
+    private static final Set<String> DEFORM_BRUSH_READ_METHODS =
+            Set.of("isAvailable", "capabilities", "read", "readAll");
     private static final Set<String> OW_PROJECT_READ_METHODS = Set.of("capabilities", "readState");
 
     static final HandleCapabilityScope SCOPE_CUBISM_MODEL_WRITE =
@@ -83,6 +86,8 @@ final class GatewayCubismDomainPolicy {
             HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE);
     static final HandleCapabilityScope SCOPE_CUBISM_EDIT =
             HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_EDIT);
+    static final HandleCapabilityScope SCOPE_DEFORM_BRUSH_ACCESS = HandleCapabilityScope.full(
+            Set.of(), Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_EDIT));
     static final HandleCapabilityScope SCOPE_NETWORK_READ =
             HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_NETWORK);
     static final HandleCapabilityScope SCOPE_NETWORK_PROCESS = HandleCapabilityScope.full(
@@ -161,6 +166,9 @@ final class GatewayCubismDomainPolicy {
         }
         if (DeformPathService.class.isAssignableFrom(concreteClass)) {
             return GatewayPermissionPrimitives.ExplicitDomain.DEFORM_PATH;
+        }
+        if (DeformBrushService.class.isAssignableFrom(concreteClass)) {
+            return GatewayPermissionPrimitives.ExplicitDomain.DEFORM_BRUSH;
         }
         if (OwProjectService.class.isAssignableFrom(concreteClass)) {
             return GatewayPermissionPrimitives.ExplicitDomain.OW_PROJECT;
@@ -264,6 +272,16 @@ final class GatewayCubismDomainPolicy {
                 GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
                 yield SCOPE_CUBISM_MODEL_WRITE_AND_EDIT;
             }
+            case DEFORM_BRUSH -> {
+                if (DEFORM_BRUSH_READ_METHODS.contains(memberName)
+                        || GatewayPermissionPrimitives.isObjectReadMethod(memberName, argCount)) {
+                    GatewayPermissionPrimitives.requirePermission(
+                            grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
+                    yield SCOPE_CUBISM_MODEL_READ;
+                }
+                GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
+                yield SCOPE_CUBISM_EDIT;
+            }
             case OW_PROJECT -> {
                 GatewayPermissionPrimitives.requirePermission(
                         grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
@@ -293,6 +311,7 @@ final class GatewayCubismDomainPolicy {
                     EXTERNAL_APP_LINK,
                     SKINNING,
                     DEFORM_PATH,
+                    DEFORM_BRUSH,
                     OW_PROJECT -> true;
             default -> false;
         };

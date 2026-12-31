@@ -4,6 +4,7 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValu
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSupport.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.ow.MotionSyncBakeCommitTarget;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -26,6 +27,7 @@ import dev.turboism.sdk.cubism.model.Point2;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,10 +35,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
 
-final class ProjectedTrack implements AnimationTrack, DeferredSemanticLifecycleScope.VetoGuarded {
+final class ProjectedTrack
+        implements AnimationTrack, MotionSyncBakeCommitTarget, DeferredSemanticLifecycleScope.VetoGuarded {
 
     final EditorTimelineAccessCore core;
     final EditorAnimationTimelineAccess projector;
@@ -55,7 +59,7 @@ final class ProjectedTrack implements AnimationTrack, DeferredSemanticLifecycleS
     private final boolean repeat;
     private final boolean guide;
     private final List<AnimationTrack> children;
-    private final List<AnimationAttribute> attributes;
+    final List<AnimationAttribute> attributes;
     private final Optional<String> linkedModelGuid;
     private final Optional<String> linkedSceneGuid;
     private final Optional<String> textContent;
@@ -747,11 +751,18 @@ final class ProjectedTrack implements AnimationTrack, DeferredSemanticLifecycleS
                                         != durationFrames.getAsInt()) {
                             return false;
                         }
+                        final IdentityHashMap<Object, Set<Integer>> actualFramesByNativeAttr = new IdentityHashMap<>();
                         for (final Map.Entry<ProjectedAttribute, Map<Integer, Double>> entry : matched) {
+                            final Map<Integer, Double> expectedFrames = entry.getValue();
+                            if (expectedFrames.isEmpty()) {
+                                continue;
+                            }
                             final ProjectedAttribute attr = entry.getKey();
-                            for (final Map.Entry<Integer, Double> kf :
-                                    entry.getValue().entrySet()) {
-                                if (!attr.matchesScalarKeyframe(kf.getKey(), kf.getValue())) {
+                            final Set<Integer> actualFrameSet = actualFramesByNativeAttr.computeIfAbsent(
+                                    attr.nativeAttribute(),
+                                    nativeAttr -> new HashSet<>(core.keyframeFrames(nativeAttr)));
+                            for (final Map.Entry<Integer, Double> kf : expectedFrames.entrySet()) {
+                                if (!attr.matchesScalarKeyframe(actualFrameSet, kf.getKey(), kf.getValue())) {
                                     return false;
                                 }
                             }
@@ -875,6 +886,16 @@ final class ProjectedTrack implements AnimationTrack, DeferredSemanticLifecycleS
     public CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
             final MotionSyncSettings.TrackBakeRequest request) {
         return ProjectedTrackMotionSyncSupport.bakeMotionSyncAsync(this, request);
+    }
+
+    @Override
+    public int commitMotionSyncBake(
+            final Map<ParameterId, Map<Integer, Double>> parameterKeyframes,
+            final int startFrame,
+            final int frameCount,
+            final MotionSyncSettings.BakeOptions options) {
+        return ProjectedTrackMotionSyncSupport.commitMotionSyncBake(
+                this, parameterKeyframes, startFrame, frameCount, options);
     }
 
     void requireTextTrack() {

@@ -35,10 +35,13 @@ selfcheck_classes="$work/selfcheck"
 mkdir -p "$classes" "$fixture_classes" "$selfcheck_classes"
 
 mapfile -t sources < <(find "$scene_dir/src" -name '*.java' | sort)
+sources+=("$root/validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java")
 [[ "${#sources[@]}" -gt 0 ]] || fail 'no sources found'
 
 javac --release 17 -proc:none -implicit:none -Xlint:all -Werror \
   -cp "$deps/asm-9.7.1.jar" -d "$classes" "${sources[@]}"
+mkdir -p "$classes/META-INF/turboism"
+cp "$root/validation/shared/probe-host-mappings.json" "$classes/META-INF/turboism/probe-host-mappings.json"
 
 # Compile the fixture twice: once into a standalone directory the self-check can read as raw bytes.
 fixture_sources=()
