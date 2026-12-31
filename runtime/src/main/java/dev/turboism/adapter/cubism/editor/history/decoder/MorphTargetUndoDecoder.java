@@ -63,7 +63,8 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
             collector.abortScan();
             return;
         }
-        final Object morphTarget = handles.structure().morphTargetAddMorphTarget().invoke(entry);
+        final Object morphTarget =
+                handles.structure().morphTargetAddMorphTarget().invoke(entry);
         if (morphTarget == null) {
             collector.abortScan();
             return;

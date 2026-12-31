@@ -35,11 +35,7 @@ final class ParamCtrlElementUndoDecoder implements NativeHistoryDecoder {
                 MARKER_CLASS,
                 EditorHistorySemanticSelectorContract.PARAM_CTRL_MARKER_REQUIRED_ALIASES,
                 (entry, label, context, depth, registry) -> decodeElement(
-                        context.resolver(),
-                        context.handles(),
-                        entry,
-                        context.boundedLabel(label),
-                        "PARAM_CTRL_MARKER"),
+                        context.resolver(), context.handles(), entry, context.boundedLabel(label), "PARAM_CTRL_MARKER"),
                 footprint);
         registrar.register(
                 POINT_CLASS,
@@ -54,7 +50,9 @@ final class ParamCtrlElementUndoDecoder implements NativeHistoryDecoder {
             final HistoryDecoderRuntime handles,
             final Object entry,
             final WriterFootprint.TargetCollector collector) {
-        if (!resolver.hasAlias(ELEMENT_OWNER) || !resolver.hasAlias(ELEMENT_LIST) || !resolver.hasAlias(ELEMENT_FIELD)) {
+        if (!resolver.hasAlias(ELEMENT_OWNER)
+                || !resolver.hasAlias(ELEMENT_LIST)
+                || !resolver.hasAlias(ELEMENT_FIELD)) {
             collector.abortScan();
             return;
         }

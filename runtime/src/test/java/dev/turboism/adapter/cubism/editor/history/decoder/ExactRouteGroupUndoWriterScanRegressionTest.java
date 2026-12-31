@@ -15,7 +15,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import kotlin.reflect.KCallable;
 import kotlin.reflect.KMutableProperty1;
 import kotlin.reflect.KParameter;
 import kotlin.reflect.KProperty1;
@@ -47,8 +46,8 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
         final ArtMeshDouble markerA = new ArtMeshDouble("marker-guid-a", "MarkerA");
         final OriginalShapeBackupDouble undoBackup =
                 new OriginalShapeBackupDouble(true, false, CreationMethodDouble.DEFORMER_CREATED, new float[] {0f, 1f});
-        final OriginalShapeBackupDouble liveBackup = new OriginalShapeBackupDouble(
-                true, true, CreationMethodDouble.MANUAL, new float[] {0f, 1f, 2f, 3f});
+        final OriginalShapeBackupDouble liveBackup =
+                new OriginalShapeBackupDouble(true, true, CreationMethodDouble.MANUAL, new float[] {0f, 1f, 2f, 3f});
         final WarpSourceDouble warpA =
                 new WarpSourceDouble("WarpA", "WarpA", List.of(new OriginalShapeExtensionDouble(liveBackup)));
         final WarpSourceDouble warpB =
@@ -70,7 +69,8 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
         final List<HistoryEntryDetail> unrelatedChildren = decodeChildren(registry, resolver, unrelatedGroup);
         assertEquals(HistoryAction.DetailLevel.FULL, unrelatedChildren.get(0).detailLevel());
         assertTrue(unrelatedChildren.get(0).degradationCode().isEmpty());
-        assertEquals(Optional.of("AfterA"), unrelatedChildren.get(0).changes().get(0).after());
+        assertEquals(
+                Optional.of("AfterA"), unrelatedChildren.get(0).changes().get(0).after());
 
         // 2. Same-target conflict on AddOrRemove item (meshA) -> earlier PropertyUndo withheld.
         final GroupEntry sameItemGroup = new GroupEntry(
@@ -159,7 +159,9 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
         // Same child conflict (editor variant) & same part conflict (handler variant) -> withheld.
         final GroupEntry childConflict = new GroupEntry(
                 "PartMembership child conflict",
-                List.of(propertyUndo("Rename meshA", meshA, "BeforeA"), new PartMembershipEntry(partB, meshA, 0, true)));
+                List.of(
+                        propertyUndo("Rename meshA", meshA, "BeforeA"),
+                        new PartMembershipEntry(partB, meshA, 0, true)));
         assertWithheld(decodeChildren(registry, resolver, childConflict).get(0));
 
         final GroupEntry partConflict = new GroupEntry(
@@ -343,8 +345,8 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
         final BrushDouble brush = new BrushDouble("brush-1", "PenBrush");
         final OriginalShapeBackupDouble undoBackup =
                 new OriginalShapeBackupDouble(true, false, CreationMethodDouble.DEFORMER_CREATED, new float[] {0f, 1f});
-        final OriginalShapeBackupDouble liveBackup = new OriginalShapeBackupDouble(
-                true, true, CreationMethodDouble.MANUAL, new float[] {0f, 1f, 2f, 3f});
+        final OriginalShapeBackupDouble liveBackup =
+                new OriginalShapeBackupDouble(true, true, CreationMethodDouble.MANUAL, new float[] {0f, 1f, 2f, 3f});
         final WarpSourceDouble warpA =
                 new WarpSourceDouble("WarpA", "WarpA", List.of(new OriginalShapeExtensionDouble(liveBackup)));
         final WarpSourceDouble warpB =
@@ -487,9 +489,7 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
 
         final GroupEntry polymorphicGroup = new GroupEntry(
                 "PropertyUndo + unrecognized AddOrRemove subclass",
-                List.of(
-                        propertyUndo("Rename meshA", meshA, "BeforeA"),
-                        new UnrecognizedAddRemoveUndo(model, true, 0)));
+                List.of(propertyUndo("Rename meshA", meshA, "BeforeA"), new UnrecognizedAddRemoveUndo(model, true, 0)));
         final List<HistoryEntryDetail> children = decodeChildren(registry, resolver, polymorphicGroup);
         assertWithheld(children.get(0));
     }
@@ -570,8 +570,7 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
         s.add(method("cubism.editor-history.semantic.property.can-redo", PropertyEntry.class, "canRedo", "()Z"));
 
         // Shared model projection / IDs / GUIDs
-        s.add(StaticSelector.classSelector(
-                "cubism.editor-model.art-mesh-source.class", internal(ArtMeshDouble.class)));
+        s.add(StaticSelector.classSelector("cubism.editor-model.art-mesh-source.class", internal(ArtMeshDouble.class)));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-model.art-path-source.class", internal(UnusedSourceDouble.class)));
         s.add(StaticSelector.classSelector("cubism.editor-model.warp-source.class", internal(WarpSourceDouble.class)));
@@ -653,10 +652,7 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
                 "cubism.editor-history.semantic.add-remove.class", internal(BaseAddRemoveUndo.class)));
         s.add(method("cubism.editor-history.semantic.add-remove.is-add", BaseAddRemoveUndo.class, "isAdd", "()Z"));
         s.add(method(
-                "cubism.editor-history.semantic.add-remove.index",
-                BaseAddRemoveUndo.class,
-                "getInsertIndex",
-                "()I"));
+                "cubism.editor-history.semantic.add-remove.index", BaseAddRemoveUndo.class, "getInsertIndex", "()I"));
         s.add(method(
                 "cubism.editor-history.semantic.add-remove.owner",
                 BaseAddRemoveUndo.class,
@@ -682,11 +678,7 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
                 LayeredImageWrapperDouble.class,
                 "getImage",
                 desc(ArtMeshDouble.class)));
-        s.add(method(
-                "cubism.editor-model.layered-image.guid",
-                ArtMeshDouble.class,
-                "getGuid",
-                desc(GuidDouble.class)));
+        s.add(method("cubism.editor-model.layered-image.guid", ArtMeshDouble.class, "getGuid", desc(GuidDouble.class)));
         s.add(method("cubism.editor-model.layered-image.name", ArtMeshDouble.class, "getName", "()Ljava/lang/String;"));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.add-remove.marker-attr.class",
@@ -731,8 +723,10 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
                 PartMembershipEntry.class,
                 "getChild",
                 "()Ljava/lang/Object;"));
-        s.add(method("cubism.editor-history.semantic.part-membership.index", PartMembershipEntry.class, "getIndex", "()I"));
-        s.add(method("cubism.editor-history.semantic.part-membership.is-add", PartMembershipEntry.class, "isAdd", "()Z"));
+        s.add(method(
+                "cubism.editor-history.semantic.part-membership.index", PartMembershipEntry.class, "getIndex", "()I"));
+        s.add(method(
+                "cubism.editor-history.semantic.part-membership.is-add", PartMembershipEntry.class, "isAdd", "()Z"));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.part-membership.handler.class",
                 internal(PartMembershipHandlerEntry.class)));
@@ -770,7 +764,8 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
                 MorphTargetAddEntry.class,
                 "getMorphTarget",
                 desc(MorphTargetDouble.class)));
-        s.add(method("cubism.editor-history.semantic.morph-target-add.is-add", MorphTargetAddEntry.class, "isAdd", "()Z"));
+        s.add(method(
+                "cubism.editor-history.semantic.morph-target-add.is-add", MorphTargetAddEntry.class, "isAdd", "()Z"));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.morph-target-param.class", internal(MorphTargetParamEntry.class)));
         s.add(method(
@@ -789,10 +784,7 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
                 "getRedoData",
                 "()Ljava/lang/Object;"));
         s.add(method(
-                "cubism.editor-model.morph-target.owner",
-                MorphTargetDouble.class,
-                "getOwner",
-                "()Ljava/lang/Object;"));
+                "cubism.editor-model.morph-target.owner", MorphTargetDouble.class, "getOwner", "()Ljava/lang/Object;"));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.morph-target-base-param.class",
                 internal(MorphTargetBaseParamEntry.class)));
@@ -845,8 +837,7 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
 
         // Brush & Extension
         s.add(StaticSelector.classSelector(
-                "cubism.editor-history.semantic.art-path-brush-add-remove.class",
-                internal(BrushAddRemoveEntry.class)));
+                "cubism.editor-history.semantic.art-path-brush-add-remove.class", internal(BrushAddRemoveEntry.class)));
         s.add(method(
                 "cubism.editor-history.semantic.art-path-brush-add-remove.setting",
                 BrushAddRemoveEntry.class,

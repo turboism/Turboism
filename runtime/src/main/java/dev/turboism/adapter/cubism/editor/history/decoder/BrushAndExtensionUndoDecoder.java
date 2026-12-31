@@ -92,8 +92,7 @@ final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
             collector.abortScan();
             return;
         }
-        final Object owner =
-                handles.structure().editorExtensionAddRemoveOwner().invoke(entry);
+        final Object owner = handles.structure().editorExtensionAddRemoveOwner().invoke(entry);
         final Object extension =
                 handles.structure().editorExtensionAddRemoveExtension().invoke(entry);
         if (owner == null || extension == null) {
