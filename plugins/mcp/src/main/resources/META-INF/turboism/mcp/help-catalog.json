@@ -8726,11 +8726,44 @@
       }, {
         "additionalProperties": false,
         "properties": {
+          "bakeAudioKeyframes": {
+            "type": "boolean"
+          },
+          "bakeEndFrame": {
+            "description": "Optional inclusive end frame for audio baking.",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "bakeFrameStep": {
+            "description": "Positive frame interval between baked audio keyframes (default 2).",
+            "maximum": 10000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "bakeStartFrame": {
+            "description": "Optional inclusive start frame for audio baking.",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "effectLevel": {
+            "type": "number"
+          },
+          "fitCurve": {
+            "type": "boolean"
+          },
           "invert": {
             "type": "boolean"
           },
           "kind": {
             "const": "lipsync"
+          },
+          "lipSyncBase": {
+            "type": "number"
+          },
+          "lipSyncScale": {
+            "type": "number"
           },
           "modelTrackName": {
             "description": "Model track name.",
@@ -8750,6 +8783,26 @@
           },
           "relative": {
             "type": "boolean"
+          },
+          "soundLevel": {
+            "type": "number"
+          },
+          "soundTrackName": {
+            "description": "Optional sound or nested scene track name to bind via syncTrackGuid.",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "targetFrame": {
+            "description": "Frame index for static lip-sync attribute writes.",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "volumeType": {
+            "description": "Optional LipSync audio volume sampling mode.",
+            "enum": [ "TRACK_OUTPUT", "SOUND_SOURCE" ],
+            "type": "string"
           }
         },
         "required": [ "invert", "kind", "modelTrackName", "relative" ],

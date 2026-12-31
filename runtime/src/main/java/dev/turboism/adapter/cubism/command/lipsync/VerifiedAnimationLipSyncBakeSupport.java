@@ -4,9 +4,11 @@ import dev.turboism.sdk.cubism.command.EditorLipSyncRequest;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -172,15 +174,18 @@ public final class VerifiedAnimationLipSyncBakeSupport {
             return null;
         }
 
-        final Map<Integer, Double> preBakeKeyframes = new LinkedHashMap<>();
+        boolean hasOutOfRangeBefore = false;
+        boolean hasOutOfRangeAfter = false;
+        final Set<Integer> preservedOutOfRangeFrames = new LinkedHashSet<>();
         final Object rawExistingFrames = sites.attrFGetKeyFrames().invoke(soundLevelAttr);
         if (rawExistingFrames instanceof int[] existingFrames) {
             for (int frame : existingFrames) {
-                if (frame >= bakeStart && frame <= bakeEnd) {
-                    final Object val = sites.mutableSequenceGetDoubleValue().invoke(valueData, frame);
-                    if (val instanceof Number number && Double.isFinite(number.doubleValue())) {
-                        preBakeKeyframes.put(frame, number.doubleValue());
-                    }
+                if (frame < bakeStart) {
+                    hasOutOfRangeBefore = true;
+                    preservedOutOfRangeFrames.add(frame);
+                } else if (frame > bakeEnd) {
+                    hasOutOfRangeAfter = true;
+                    preservedOutOfRangeFrames.add(frame);
                 }
             }
         }
@@ -203,7 +208,16 @@ public final class VerifiedAnimationLipSyncBakeSupport {
                     : computeVolumeGain(sites.attrGetValue().invoke(volumeAttr, frame));
             bakedKeyframes.put(frame, clamp01(level01 * gain));
         }
-        return new LipSyncBakePlan(soundLevelAttr, valueData, bakeStart, bakeEnd, preBakeKeyframes, bakedKeyframes);
+        return new LipSyncBakePlan(
+                soundLevelAttr,
+                valueData,
+                bakeStart,
+                bakeEnd,
+                bakedKeyframes,
+                request.fitCurve(),
+                hasOutOfRangeBefore,
+                hasOutOfRangeAfter,
+                Set.copyOf(preservedOutOfRangeFrames));
     }
 
     private static Double resolveConstantTrackGain(
@@ -237,90 +251,141 @@ public final class VerifiedAnimationLipSyncBakeSupport {
     }
 
     /**
-     * Clears stale keyframes in {@code [startFrame, endFrame]}, writes {@code keyframes}, and calls
-     * {@code forceUpdate()}.
+     * Applies baked audio keyframes to {@code plan.sequence()}, optionally running native Cubism
+     * {@code CMutableSequence$a.a} Bezier curve fitting with partial-range handle splicing when
+     * out-of-range keyframes exist, and finishes with {@code forceUpdate()}.
      *
-     * @param soundLevelAttr native {@code ATTR_SOUND_LEVEL} attribute
-     * @param sequence native {@code CMutableSequence}
-     * @param startFrame inclusive start frame
-     * @param endFrame inclusive end frame
-     * @param keyframes frame-to-value map to write
+     * @param plan prepared LipSync bake plan
      */
-    public void applyBakedCurve(
+    public void applyBakedCurve(final LipSyncBakePlan plan) {
+        final GeneratedLipSyncCommandCallSites sites = callSitesSupplier.get();
+        final Object sequence = plan.sequence();
+        final int startFrame = plan.startFrame();
+        final int endFrame = plan.endFrame();
+        final Map<Integer, Double> keyframes = plan.bakedKeyframes();
+        if (!plan.fitCurve()) {
+            removeStaleKeyframesInRange(sites, plan.soundLevelAttr(), sequence, startFrame, endFrame, keyframes);
+            for (Map.Entry<Integer, Double> entry : keyframes.entrySet()) {
+                sites.mutableSequenceSetDoubleValueAuto().invoke(sequence, entry.getKey(), entry.getValue());
+            }
+            sites.mutableSequenceForceUpdate().invoke(sequence);
+            return;
+        }
+        final Object companion = sites.mutableSequenceCompanion().readStatic();
+        if (companion == null) {
+            throw new IllegalStateException("CMutableSequence.Companion is unavailable for LipSync curve fitting.");
+        }
+        if (plan.hasOutOfRangeBefore() || plan.hasOutOfRangeAfter()) {
+            final BoundaryHandleSnapshot startPrevSnapshot =
+                    plan.hasOutOfRangeBefore() ? snapshotBezierHandle(sites, sequence, startFrame, true) : null;
+            final BoundaryHandleSnapshot endNextSnapshot =
+                    plan.hasOutOfRangeAfter() ? snapshotBezierHandle(sites, sequence, endFrame, false) : null;
+            final Object endOutgoingCurveType =
+                    plan.hasOutOfRangeAfter() ? sites.mutableSequenceCurveType().invoke(sequence, endFrame) : null;
+            removeStaleKeyframesInRange(sites, plan.soundLevelAttr(), sequence, startFrame, endFrame, Map.of());
+            optimizeAndSplicePartialRange(sites, plan, companion);
+            if (startPrevSnapshot != null) {
+                restoreBezierHandle(sites, sequence, startFrame, true, startPrevSnapshot);
+            }
+            if (endNextSnapshot != null) {
+                restoreBezierHandle(sites, sequence, endFrame, false, endNextSnapshot);
+            }
+            if (endOutgoingCurveType != null) {
+                sites.mutableSequenceSetCurveType().invoke(sequence, endFrame, endOutgoingCurveType);
+            }
+            sites.mutableSequenceForceUpdate().invoke(sequence);
+            return;
+        }
+        sites.mutableSequenceClear().invoke(sequence);
+        for (Map.Entry<Integer, Double> entry : keyframes.entrySet()) {
+            sites.mutableSequenceSetDoubleValueAuto().invoke(sequence, entry.getKey(), entry.getValue());
+        }
+        sites.mutableSequenceOptimizeCurve().invoke(companion, sequence, null);
+        sites.mutableSequenceForceUpdate().invoke(sequence);
+    }
+
+    private static void removeStaleKeyframesInRange(
+            final GeneratedLipSyncCommandCallSites sites,
             final Object soundLevelAttr,
             final Object sequence,
             final int startFrame,
             final int endFrame,
-            final Map<Integer, Double> keyframes) {
-        final GeneratedLipSyncCommandCallSites sites = callSitesSupplier.get();
+            final Map<Integer, Double> keptKeyframes) {
         final Object rawExistingFrames =
                 soundLevelAttr == null ? null : sites.attrFGetKeyFrames().invoke(soundLevelAttr);
         if (rawExistingFrames instanceof int[] existingFrames) {
             for (int frame : existingFrames) {
-                if (frame >= startFrame && frame <= endFrame && !keyframes.containsKey(frame)) {
+                if (frame >= startFrame && frame <= endFrame && !keptKeyframes.containsKey(frame)) {
                     sites.mutableSequenceRemoveDoubleValueAuto().invoke(sequence, frame);
                 }
             }
         } else {
             for (int frame = startFrame; frame <= endFrame; frame++) {
-                if (!keyframes.containsKey(frame)) {
+                if (!keptKeyframes.containsKey(frame)) {
                     sites.mutableSequenceRemoveDoubleValueAuto().invoke(sequence, frame);
                 }
             }
         }
-        for (Map.Entry<Integer, Double> entry : keyframes.entrySet()) {
-            sites.mutableSequenceSetDoubleValueAuto().invoke(sequence, entry.getKey(), entry.getValue());
-        }
-        sites.mutableSequenceForceUpdate().invoke(sequence);
     }
 
-    /**
-     * Verifies via keyframe count check and bounded readback sampling that baked keyframes match within tolerance.
-     *
-     * @param soundLevelAttr native {@code ATTR_SOUND_LEVEL} attribute
-     * @param sequence native {@code CMutableSequence}
-     * @param startFrame inclusive start frame
-     * @param endFrame inclusive end frame
-     * @param expectedKeyframes expected frame-to-value map
-     */
-    public void verifyBakedCurve(
-            final Object soundLevelAttr,
-            final Object sequence,
-            final int startFrame,
-            final int endFrame,
-            final Map<Integer, Double> expectedKeyframes) {
-        final GeneratedLipSyncCommandCallSites sites = callSitesSupplier.get();
-        final Object rawActualFrames =
-                soundLevelAttr == null ? null : sites.attrFGetKeyFrames().invoke(soundLevelAttr);
-        if (rawActualFrames instanceof int[] actualFrames) {
-            int actualCountInRange = 0;
-            for (int frame : actualFrames) {
-                if (frame >= startFrame && frame <= endFrame) {
-                    actualCountInRange++;
+    private static void optimizeAndSplicePartialRange(
+            final GeneratedLipSyncCommandCallSites sites, final LipSyncBakePlan plan, final Object companion) {
+        final Map<Integer, Double> keyframes = plan.bakedKeyframes();
+        final double baseValue =
+                keyframes.isEmpty() ? 0.0 : keyframes.values().iterator().next();
+        final Object tempSequence = sites.mutableSequenceCreate().construct(plan.soundLevelAttr(), baseValue);
+        for (Map.Entry<Integer, Double> entry : keyframes.entrySet()) {
+            sites.mutableSequenceSetDoubleValueAuto().invoke(tempSequence, entry.getKey(), entry.getValue());
+        }
+        sites.mutableSequenceOptimizeCurve().invoke(companion, tempSequence, null);
+        final Object rawPoints = sites.mutableSequencePoints().invoke(tempSequence);
+        final Object targetSequence = plan.sequence();
+        final int fromFrame = plan.startFrame();
+        final int toFrame = plan.endFrame();
+        if (rawPoints instanceof Object[] optimizedPoints && optimizedPoints.length > 0) {
+            final List<SplicedBezierPoint> splicedPoints = new ArrayList<>(optimizedPoints.length);
+            for (final Object point : optimizedPoints) {
+                if (point == null) {
+                    continue;
+                }
+                final int frame = requireInt(sites.bezierPointPos().invoke(point), "optimized keyframe frame");
+                if (frame < fromFrame || frame > toFrame) {
+                    continue;
+                }
+                final double value = requireDouble(sites.bezierPointValue().invoke(point), "optimized keyframe value");
+                sites.mutableSequenceSetDoubleValueAuto().invoke(targetSequence, frame, value);
+                if (frame < toFrame) {
+                    final Object curveType = sites.mutableSequenceCurveType().invoke(tempSequence, frame);
+                    if (curveType != null) {
+                        sites.mutableSequenceSetCurveType().invoke(targetSequence, frame, curveType);
+                    }
+                }
+                splicedPoints.add(new SplicedBezierPoint(frame, point));
+            }
+            for (final SplicedBezierPoint spliced : splicedPoints) {
+                final Object targetPoint = sites.mutableSequencePoint().invoke(targetSequence, spliced.frame());
+                if (targetPoint == null) {
+                    continue;
+                }
+                final boolean copyPrev = !(spliced.frame() == fromFrame && plan.hasOutOfRangeBefore());
+                final boolean copyNext = !(spliced.frame() == toFrame && plan.hasOutOfRangeAfter());
+                if (copyPrev) {
+                    copyBezierHandle(
+                            sites,
+                            sites.bezierPointPrev().invoke(spliced.sourcePoint()),
+                            sites.bezierPointPrev().invoke(targetPoint));
+                }
+                if (copyNext) {
+                    copyBezierHandle(
+                            sites,
+                            sites.bezierPointNext().invoke(spliced.sourcePoint()),
+                            sites.bezierPointNext().invoke(targetPoint));
                 }
             }
-            if (actualCountInRange != expectedKeyframes.size()) {
-                throw new IllegalStateException("LipSync baked keyframe count mismatch in [" + startFrame + ", "
-                        + endFrame + "]: expected=" + expectedKeyframes.size() + " actual=" + actualCountInRange);
+        } else {
+            for (Map.Entry<Integer, Double> entry : keyframes.entrySet()) {
+                sites.mutableSequenceSetDoubleValueAuto().invoke(targetSequence, entry.getKey(), entry.getValue());
             }
-        }
-        if (expectedKeyframes.isEmpty()) {
-            return;
-        }
-        final List<Map.Entry<Integer, Double>> entries = new ArrayList<>(expectedKeyframes.entrySet());
-        final int size = entries.size();
-        if (size <= MAX_VERIFY_SAMPLE_COUNT) {
-            for (Map.Entry<Integer, Double> entry : entries) {
-                verifyKeyframeValue(sites, sequence, entry.getKey(), entry.getValue());
-            }
-            return;
-        }
-        final int lastIndex = size - 1;
-        final int sampleIntervals = MAX_VERIFY_SAMPLE_COUNT - 1;
-        for (int i = 0; i < MAX_VERIFY_SAMPLE_COUNT; i++) {
-            final int sampleIndex = (int) (((long) i * lastIndex + (sampleIntervals / 2)) / sampleIntervals);
-            final Map.Entry<Integer, Double> entry = entries.get(sampleIndex);
-            verifyKeyframeValue(sites, sequence, entry.getKey(), entry.getValue());
         }
     }
 
@@ -338,6 +403,190 @@ public final class VerifiedAnimationLipSyncBakeSupport {
         }
     }
 
+    private static BoundaryHandleSnapshot snapshotBezierHandle(
+            final GeneratedLipSyncCommandCallSites sites, final Object sequence, final int frame, final boolean prev) {
+        final Object point = sites.mutableSequencePoint().invoke(sequence, frame);
+        if (point == null) {
+            return null;
+        }
+        final Object ctrlPoint = prev
+                ? sites.bezierPointPrev().invoke(point)
+                : sites.bezierPointNext().invoke(point);
+        if (ctrlPoint == null) {
+            return null;
+        }
+        final float pos = requireFloat(sites.bezierCtrlPointPos().invoke(ctrlPoint), "bezier handle pos");
+        final double value = requireDouble(sites.bezierCtrlPointValue().invoke(ctrlPoint), "bezier handle value");
+        final boolean corner = requireBoolean(sites.bezierCtrlPointCorner().invoke(ctrlPoint), "bezier handle corner");
+        return new BoundaryHandleSnapshot(pos, value, corner);
+    }
+
+    private static void restoreBezierHandle(
+            final GeneratedLipSyncCommandCallSites sites,
+            final Object sequence,
+            final int frame,
+            final boolean prev,
+            final BoundaryHandleSnapshot snapshot) {
+        final Object point = sites.mutableSequencePoint().invoke(sequence, frame);
+        if (point == null) {
+            return;
+        }
+        final Object ctrlPoint = prev
+                ? sites.bezierPointPrev().invoke(point)
+                : sites.bezierPointNext().invoke(point);
+        if (ctrlPoint == null) {
+            return;
+        }
+        sites.bezierCtrlPointSetPos().invoke(ctrlPoint, snapshot.pos());
+        sites.bezierCtrlPointSetValue().invoke(ctrlPoint, snapshot.value());
+        sites.bezierCtrlPointSetCorner().invoke(ctrlPoint, snapshot.corner());
+    }
+
+    private record BoundaryHandleSnapshot(float pos, double value, boolean corner) {}
+
+    private static void copyBezierHandle(
+            final GeneratedLipSyncCommandCallSites sites, final Object sourceCtrlPoint, final Object targetCtrlPoint) {
+        if (sourceCtrlPoint == null || targetCtrlPoint == null) {
+            return;
+        }
+        final float pos = requireFloat(sites.bezierCtrlPointPos().invoke(sourceCtrlPoint), "bezier handle pos");
+        final double value = requireDouble(sites.bezierCtrlPointValue().invoke(sourceCtrlPoint), "bezier handle value");
+        final boolean corner =
+                requireBoolean(sites.bezierCtrlPointCorner().invoke(sourceCtrlPoint), "bezier handle corner");
+        sites.bezierCtrlPointSetPos().invoke(targetCtrlPoint, pos);
+        sites.bezierCtrlPointSetValue().invoke(targetCtrlPoint, value);
+        sites.bezierCtrlPointSetCorner().invoke(targetCtrlPoint, corner);
+    }
+
+    /**
+     * Verifies via readback that baked keyframes match the expected raw or fitted semantics and
+     * that all out-of-range keyframes remain preserved.
+     *
+     * @param plan prepared LipSync bake plan
+     * @return number of persisted keyframes in {@code [plan.startFrame(), plan.endFrame()]}
+     */
+    public int verifyBakedCurve(final LipSyncBakePlan plan) {
+        final GeneratedLipSyncCommandCallSites sites = callSitesSupplier.get();
+        final Object sequence = plan.sequence();
+        final Object rawActualFrames =
+                plan.soundLevelAttr() == null ? null : sites.attrFGetKeyFrames().invoke(plan.soundLevelAttr());
+        final Set<Integer> persistedFrames = toFrameSet(rawActualFrames);
+        for (final int preservedFrame : plan.preservedOutOfRangeFrames()) {
+            if (!persistedFrames.contains(preservedFrame)) {
+                throw new IllegalStateException(
+                        "LipSync bake partial-range readback failed: out-of-range keyframe at frame "
+                                + preservedFrame
+                                + " was not preserved.");
+            }
+        }
+        if (!plan.fitCurve()) {
+            final Map<Integer, Double> expectedKeyframes = plan.bakedKeyframes();
+            if (rawActualFrames instanceof int[] actualFrames) {
+                int actualCountInRange = 0;
+                for (int frame : actualFrames) {
+                    if (frame >= plan.startFrame() && frame <= plan.endFrame()) {
+                        actualCountInRange++;
+                    }
+                }
+                if (actualCountInRange != expectedKeyframes.size()) {
+                    throw new IllegalStateException("LipSync baked keyframe count mismatch in [" + plan.startFrame()
+                            + ", " + plan.endFrame() + "]: expected=" + expectedKeyframes.size()
+                            + " actual=" + actualCountInRange);
+                }
+            }
+            if (expectedKeyframes.isEmpty()) {
+                return 0;
+            }
+            final List<Map.Entry<Integer, Double>> entries = new ArrayList<>(expectedKeyframes.entrySet());
+            final int size = entries.size();
+            if (size <= MAX_VERIFY_SAMPLE_COUNT) {
+                for (Map.Entry<Integer, Double> entry : entries) {
+                    verifyKeyframeValue(sites, sequence, entry.getKey(), entry.getValue());
+                }
+                return size;
+            }
+            final int lastIndex = size - 1;
+            final int sampleIntervals = MAX_VERIFY_SAMPLE_COUNT - 1;
+            for (int i = 0; i < MAX_VERIFY_SAMPLE_COUNT; i++) {
+                final int sampleIndex = (int) (((long) i * lastIndex + (sampleIntervals / 2)) / sampleIntervals);
+                final Map.Entry<Integer, Double> entry = entries.get(sampleIndex);
+                verifyKeyframeValue(sites, sequence, entry.getKey(), entry.getValue());
+            }
+            return size;
+        }
+        final Object rawPoints = sites.mutableSequencePoints().invoke(sequence);
+        if (!(rawPoints instanceof Object[] points) || points.length == 0) {
+            throw new IllegalStateException(
+                    "LipSync fitted bake readback failed: sequence points are unavailable or empty for range ["
+                            + plan.startFrame()
+                            + ", "
+                            + plan.endFrame()
+                            + "].");
+        }
+        int inRangePointCount = 0;
+        for (final Object point : points) {
+            if (point == null) {
+                continue;
+            }
+            final int frame = requireInt(sites.bezierPointPos().invoke(point), "baked keyframe frame");
+            final double value = requireDouble(sites.bezierPointValue().invoke(point), "baked keyframe value");
+            if (!Double.isFinite(value)) {
+                throw new IllegalStateException(
+                        "LipSync fitted bake readback failed: non-finite keyframe value at frame " + frame + ".");
+            }
+            if (frame >= plan.startFrame() && frame <= plan.endFrame() && persistedFrames.contains(frame)) {
+                inRangePointCount++;
+            }
+        }
+        if (inRangePointCount == 0) {
+            throw new IllegalStateException("LipSync fitted bake readback failed: no persisted keyframes found in ["
+                    + plan.startFrame()
+                    + ", "
+                    + plan.endFrame()
+                    + "].");
+        }
+        return inRangePointCount;
+    }
+
+    private static Set<Integer> toFrameSet(final Object rawFrames) {
+        if (!(rawFrames instanceof int[] frames) || frames.length == 0) {
+            return Set.of();
+        }
+        final Set<Integer> result = new LinkedHashSet<>(frames.length);
+        for (final int frame : frames) {
+            result.add(frame);
+        }
+        return result;
+    }
+
+    private static int requireInt(final Object raw, final String label) {
+        if (!(raw instanceof Number number)) {
+            throw new IllegalStateException("Expected integer for " + label + ", got: " + raw);
+        }
+        return number.intValue();
+    }
+
+    private static float requireFloat(final Object raw, final String label) {
+        if (!(raw instanceof Number number)) {
+            throw new IllegalStateException("Expected float for " + label + ", got: " + raw);
+        }
+        return number.floatValue();
+    }
+
+    private static double requireDouble(final Object raw, final String label) {
+        if (!(raw instanceof Number number)) {
+            throw new IllegalStateException("Expected double for " + label + ", got: " + raw);
+        }
+        return number.doubleValue();
+    }
+
+    private static boolean requireBoolean(final Object raw, final String label) {
+        if (!(raw instanceof Boolean flag)) {
+            throw new IllegalStateException("Expected boolean for " + label + ", got: " + raw);
+        }
+        return flag;
+    }
+
     private static double clamp01(final double value) {
         if (!Double.isFinite(value) || value <= 0.0) {
             return 0.0;
@@ -345,21 +594,29 @@ public final class VerifiedAnimationLipSyncBakeSupport {
         return Math.min(1.0, value);
     }
 
+    private record SplicedBezierPoint(int frame, Object sourcePoint) {}
+
     /**
-     * Pre-sampled LipSync audio bake plan and pre-bake snapshot for exact Undo/Redo.
+     * Pre-sampled LipSync audio bake plan with out-of-range keyframe preservation metadata.
      *
-     * @param soundLevelAttr native {@code ATTR_SOUND_LEVEL} attribute
+     * @param soundLevelAttr native {@code ATTR_SOUND_LEVEL} attribute ({@code CMvAttrF})
      * @param sequence native {@code CMutableSequence}
      * @param startFrame inclusive start frame
      * @param endFrame inclusive end frame
-     * @param preBakeKeyframes existing keyframes in {@code [startFrame, endFrame]} before baking
-     * @param bakedKeyframes target keyframes to write
+     * @param bakedKeyframes target sampled keyframes to write or fit
+     * @param fitCurve whether native Cubism Bezier curve fitting is enabled
+     * @param hasOutOfRangeBefore whether keyframes exist strictly before {@code startFrame}
+     * @param hasOutOfRangeAfter whether keyframes exist strictly after {@code endFrame}
+     * @param preservedOutOfRangeFrames existing keyframe frames outside {@code [startFrame, endFrame]}
      */
     public record LipSyncBakePlan(
             Object soundLevelAttr,
             Object sequence,
             int startFrame,
             int endFrame,
-            Map<Integer, Double> preBakeKeyframes,
-            Map<Integer, Double> bakedKeyframes) {}
+            Map<Integer, Double> bakedKeyframes,
+            boolean fitCurve,
+            boolean hasOutOfRangeBefore,
+            boolean hasOutOfRangeAfter,
+            Set<Integer> preservedOutOfRangeFrames) {}
 }

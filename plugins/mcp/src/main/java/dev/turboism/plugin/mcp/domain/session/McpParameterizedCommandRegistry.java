@@ -24,7 +24,6 @@ import dev.turboism.sdk.cubism.command.EditorGenerateMeshInMeshEditorModeRequest
 import dev.turboism.sdk.cubism.command.EditorGenerateMeshInModelingModeRequest;
 import dev.turboism.sdk.cubism.command.EditorGridSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorInversionOfMovementRequest;
-import dev.turboism.sdk.cubism.command.EditorLipSyncRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingReflectionRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
 import dev.turboism.sdk.cubism.command.EditorMorphTargetConstraintEditRequest;
@@ -562,29 +561,7 @@ final class McpParameterizedCommandRegistry {
                     McpMeshDrawOrderCommandSupport::parseChangeAllMeshDrawOrder),
             McpFadeCommandContracts.fadeSettingContract(),
             McpFadeCommandContracts.reflectFadeContract(),
-            new Contract(
-                    "lipsync",
-                    EditorParameterizedCommand.LIPSYNC,
-                    EditorLipSyncRequest.class,
-                    List.of("modelTrackName", "invert", "relative", "parameterIds"),
-                    objectSchema(
-                            immutableMap(
-                                    entry("kind", constantSchema("lipsync")),
-                                    entry(
-                                            "modelTrackName",
-                                            stringSchema("Model track name.", 1, MAX_ARGUMENT_STRING_LENGTH)),
-                                    entry("invert", booleanSchema()),
-                                    entry("relative", booleanSchema()),
-                                    entry(
-                                            "parameterIds",
-                                            stringArraySchema(
-                                                    "Optional Live2D parameter IDs to bind to the lip-sync effect."))),
-                            List.of("kind", "modelTrackName", "invert", "relative")),
-                    arguments -> new EditorLipSyncRequest(
-                            McpHistoryCommandDomain.requiredString(arguments, "modelTrackName"),
-                            McpHistoryCommandDomain.requiredBoolean(arguments, "invert"),
-                            McpHistoryCommandDomain.requiredBoolean(arguments, "relative"),
-                            optionalStringList(arguments, "parameterIds"))),
+            McpFadeCommandContracts.lipSyncContract(),
             new Contract(
                     "add_parameter_for_rotation_deformer",
                     EditorParameterizedCommand.ADD_PARAMETER_FOR_ROTATION_DEFORMER,
@@ -958,6 +935,13 @@ final class McpParameterizedCommandRegistry {
         } catch (IllegalArgumentException failure) {
             throw new McpHistoryCommandDomain.InputException(failure.getMessage());
         }
+    }
+
+    static String optionalString(final Map<String, Object> arguments, final String key) {
+        if (!arguments.containsKey(key) || arguments.get(key) == null) {
+            return null;
+        }
+        return McpHistoryCommandDomain.requiredString(arguments, key);
     }
 
     static boolean optionalBoolean(final Map<String, Object> arguments, final String key, final boolean defaultValue) {

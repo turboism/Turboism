@@ -100,8 +100,10 @@ public final class NativeEffectParameterGroupsBridge {
                     resolveGuids(spec.eyeBlinkParameterIds(), idToGuid, "eyeBlinkParameterIds");
             final List<Object> lipSyncGuids = resolveGuids(spec.lipSyncParameterIds(), idToGuid, "lipSyncParameterIds");
             final Object effectGroups = resolveEffectGroups(resolver, modelSource);
-            final Object eyeBlinkType = resolver.readStaticField(ALIAS_TYPE_EYE_BLINK);
-            final Object lipSyncType = resolver.readStaticField(ALIAS_TYPE_LIPSYNC);
+            final Object eyeBlinkType = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.effectParameterTypeEyeBlink().readStatic());
+            final Object lipSyncType = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.effectParameterTypeLipsync().readStatic());
             final String subjectId = identity + ":effect-parameter-groups";
 
             authoringRuntime
@@ -113,17 +115,31 @@ public final class NativeEffectParameterGroupsBridge {
                                     edit,
                                     transactionLabel,
                                     effectGroups,
-                                    () -> resolver.invoke(ALIAS_UPDATE, effectGroups)))
+                                    () -> NativeExtensionBridgeSupport.withHandles(
+                                            resolver,
+                                            h -> h.effectParameterGroupsUpdate().invoke(effectGroups))))
                             .mutate(() -> {
-                                resolver.invoke(ALIAS_CLEAR, effectGroups, eyeBlinkType);
+                                NativeExtensionBridgeSupport.withHandles(
+                                        resolver,
+                                        h -> h.effectParameterGroupsClear().invoke(effectGroups, eyeBlinkType));
                                 if (!eyeBlinkGuids.isEmpty()) {
-                                    resolver.invoke(ALIAS_ADD_ALL, effectGroups, eyeBlinkType, eyeBlinkGuids);
+                                    NativeExtensionBridgeSupport.withHandles(
+                                            resolver,
+                                            h -> h.effectParameterGroupsAddAll()
+                                                    .invoke(effectGroups, eyeBlinkType, eyeBlinkGuids));
                                 }
-                                resolver.invoke(ALIAS_CLEAR, effectGroups, lipSyncType);
+                                NativeExtensionBridgeSupport.withHandles(
+                                        resolver,
+                                        h -> h.effectParameterGroupsClear().invoke(effectGroups, lipSyncType));
                                 if (!lipSyncGuids.isEmpty()) {
-                                    resolver.invoke(ALIAS_ADD_ALL, effectGroups, lipSyncType, lipSyncGuids);
+                                    NativeExtensionBridgeSupport.withHandles(
+                                            resolver,
+                                            h -> h.effectParameterGroupsAddAll()
+                                                    .invoke(effectGroups, lipSyncType, lipSyncGuids));
                                 }
-                                resolver.invoke(ALIAS_UPDATE, effectGroups);
+                                NativeExtensionBridgeSupport.withHandles(
+                                        resolver,
+                                        h -> h.effectParameterGroupsUpdate().invoke(effectGroups));
                             })
                             .verifyApplied(() -> {
                                 final EffectParameterGroups readback = readOnEdt(resolver, modelSource, model);
@@ -141,20 +157,32 @@ public final class NativeEffectParameterGroupsBridge {
             final VerifiedMemberResolver resolver, final Object modelSource, final Object model) {
         final Object effectGroups = resolveEffectGroups(resolver, modelSource);
         final Map<String, ParameterId> guidToId = indexParametersByGuid(resolver, model);
-        final List<ParameterId> eyeBlink =
-                readGroup(resolver, effectGroups, resolver.readStaticField(ALIAS_TYPE_EYE_BLINK), guidToId);
-        final List<ParameterId> lipSync =
-                readGroup(resolver, effectGroups, resolver.readStaticField(ALIAS_TYPE_LIPSYNC), guidToId);
+        final List<ParameterId> eyeBlink = readGroup(
+                resolver,
+                effectGroups,
+                NativeExtensionBridgeSupport.withHandles(
+                        resolver, h -> h.effectParameterTypeEyeBlink().readStatic()),
+                guidToId);
+        final List<ParameterId> lipSync = readGroup(
+                resolver,
+                effectGroups,
+                NativeExtensionBridgeSupport.withHandles(
+                        resolver, h -> h.effectParameterTypeLipsync().readStatic()),
+                guidToId);
         return new Snapshot(eyeBlink, lipSync);
     }
 
     private static Object resolveEffectGroups(final VerifiedMemberResolver resolver, final Object modelSource) {
-        final Object modelInfo = resolver.invoke(ALIAS_MODEL_INFO, modelSource);
+        final Object modelInfo = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.modelSourceModelInfo().invoke(modelSource));
         if (modelInfo == null) {
             throw new IllegalStateException("Editor model source has no CModelInfo.");
         }
-        final Object effectGroups = resolver.invoke(ALIAS_EFFECT_GROUPS, modelInfo);
-        if (effectGroups == null || !resolver.isInstance(ALIAS_EFFECT_GROUPS_CLASS, effectGroups)) {
+        final Object effectGroups = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.modelInfoEffectParameterGroups().invoke(modelInfo));
+        if (effectGroups == null
+                || !NativeExtensionBridgeSupport.withHandles(
+                        resolver, h -> h.effectParameterGroupsClass().isInstance(effectGroups))) {
             throw new IllegalStateException("Editor model info has no CEffectParameterGroups.");
         }
         return effectGroups;
@@ -165,7 +193,8 @@ public final class NativeEffectParameterGroupsBridge {
             final Object effectGroups,
             final Object effectType,
             final Map<String, ParameterId> guidToId) {
-        final Object raw = resolver.invoke(ALIAS_GET_GROUP, effectGroups, effectType);
+        final Object raw = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.effectParameterGroupsGetGroup().invoke(effectGroups, effectType));
         if (!(raw instanceof List<?> guidList) || guidList.isEmpty()) {
             return List.of();
         }
@@ -174,7 +203,8 @@ public final class NativeEffectParameterGroupsBridge {
             if (guid == null) {
                 continue;
             }
-            final String guidStr = stringValue(resolver.invoke(ALIAS_GUID_VALUE, guid));
+            final String guidStr = stringValue(NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.guidValue().invoke(guid)));
             final ParameterId paramId = guidStr == null ? null : guidToId.get(guidStr);
             if (paramId != null && !result.contains(paramId)) {
                 result.add(paramId);
@@ -199,20 +229,37 @@ public final class NativeEffectParameterGroupsBridge {
     private static Map<String, ParameterId> indexParametersByGuid(
             final VerifiedMemberResolver resolver, final Object model) {
         final Map<String, ParameterId> result = new LinkedHashMap<>();
-        final Object paramSet = resolver.invoke(ALIAS_PARAMETER_SET, model);
-        final Object rawParams = paramSet == null ? null : resolver.invoke(ALIAS_PARAMETERS, paramSet);
+        final Object paramSet = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.modelParameterSet().invoke(model));
+        final Object rawParams = paramSet == null
+                ? null
+                : NativeExtensionBridgeSupport.withHandles(
+                        resolver, h -> h.parameterSetParameters().invoke(paramSet));
         if (!(rawParams instanceof List<?> params)) {
             return result;
         }
         for (final Object param : params) {
-            if (param == null || !resolver.isInstance(ALIAS_PARAMETER_CLASS, param)) {
+            if (param == null
+                    || !NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.parameterClass().isInstance(param))) {
                 continue;
             }
-            final Object idObj = resolver.invoke(ALIAS_PARAMETER_ID, param);
-            final String idStr = idObj == null ? null : stringValue(resolver.invoke(ALIAS_ID_VALUE, idObj));
-            final Object source = resolver.invoke(ALIAS_PARAMETER_SOURCE, param);
-            final Object guidObj = source == null ? null : resolver.invoke(ALIAS_PARAM_GUID, source);
-            final String guidStr = guidObj == null ? null : stringValue(resolver.invoke(ALIAS_GUID_VALUE, guidObj));
+            final Object idObj = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.parameterId().invoke(param));
+            final String idStr = idObj == null
+                    ? null
+                    : stringValue(NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.idValue().invoke(idObj)));
+            final Object source = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.parameterSource().invoke(param));
+            final Object guidObj = source == null
+                    ? null
+                    : NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.parameterSourceGuid().invoke(source));
+            final String guidStr = guidObj == null
+                    ? null
+                    : stringValue(NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.guidValue().invoke(guidObj)));
             if (idStr != null && !idStr.isBlank() && guidStr != null && !guidStr.isBlank()) {
                 result.put(guidStr, new ParameterId(idStr));
             }
@@ -223,19 +270,33 @@ public final class NativeEffectParameterGroupsBridge {
     private static Map<ParameterId, Object> indexParametersById(
             final VerifiedMemberResolver resolver, final Object model) {
         final Map<ParameterId, Object> result = new LinkedHashMap<>();
-        final Object paramSet = resolver.invoke(ALIAS_PARAMETER_SET, model);
-        final Object rawParams = paramSet == null ? null : resolver.invoke(ALIAS_PARAMETERS, paramSet);
+        final Object paramSet = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.modelParameterSet().invoke(model));
+        final Object rawParams = paramSet == null
+                ? null
+                : NativeExtensionBridgeSupport.withHandles(
+                        resolver, h -> h.parameterSetParameters().invoke(paramSet));
         if (!(rawParams instanceof List<?> params)) {
             return result;
         }
         for (final Object param : params) {
-            if (param == null || !resolver.isInstance(ALIAS_PARAMETER_CLASS, param)) {
+            if (param == null
+                    || !NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.parameterClass().isInstance(param))) {
                 continue;
             }
-            final Object idObj = resolver.invoke(ALIAS_PARAMETER_ID, param);
-            final String idStr = idObj == null ? null : stringValue(resolver.invoke(ALIAS_ID_VALUE, idObj));
-            final Object source = resolver.invoke(ALIAS_PARAMETER_SOURCE, param);
-            final Object guidObj = source == null ? null : resolver.invoke(ALIAS_PARAM_GUID, source);
+            final Object idObj = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.parameterId().invoke(param));
+            final String idStr = idObj == null
+                    ? null
+                    : stringValue(NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.idValue().invoke(idObj)));
+            final Object source = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.parameterSource().invoke(param));
+            final Object guidObj = source == null
+                    ? null
+                    : NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.parameterSourceGuid().invoke(source));
             if (idStr != null && !idStr.isBlank() && guidObj != null) {
                 result.put(new ParameterId(idStr), guidObj);
             }

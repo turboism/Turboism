@@ -2,14 +2,13 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import com.sun.management.HotSpotDiagnosticMXBean;
 import dev.turboism.adapter.cubism.optimization.OwnedInstrumentation;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.ArtifactJarSession;
+import java.lang.instrument.ClassDefinition;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
+import java.lang.instrument.UnmodifiableClassException;
 import java.lang.management.ManagementFactory;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,6 +16,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.jar.JarFile;
 
@@ -73,43 +73,160 @@ public final class TriangulationDefinitionLifecycle implements AutoCloseable {
     private TriangulationDefinitionLifecycle(Instrumentation supplied, String reason) {
         raw = Objects.requireNonNull(supplied, "instrumentation");
         startupReason = reason;
-        owned = (Instrumentation) Proxy.newProxyInstance(
-                TriangulationDefinitionLifecycle.class.getClassLoader(),
-                new Class<?>[] {Instrumentation.class, Ownership.class},
-                (proxy, method, arguments) -> {
-                    if (method.getDeclaringClass() == Ownership.class) return this;
-                    if (method.getDeclaringClass() == Object.class) {
-                        return switch (method.getName()) {
-                            case "equals" -> proxy == arguments[0];
-                            case "hashCode" -> System.identityHashCode(proxy);
-                            default -> "TriangulationOwnedInstrumentation";
-                        };
-                    }
-                    boolean mutation =
-                            switch (method.getName()) {
-                                case "addTransformer",
-                                        "removeTransformer",
-                                        "retransformClasses",
-                                        "redefineClasses",
-                                        "setNativeMethodPrefix",
-                                        "redefineModule" -> true;
-                                default -> false;
-                            };
-                    if (mutation) {
-                        rejectCallbackOrUpgrade();
-                        lock.writeLock().lock();
-                    }
-                    try {
-                        if (mutation) revokeAll("OWNED_DEFINITION_MUTATION");
-                        try {
-                            return HostHandleBinder.invokeMethod(method, raw, arguments);
-                        } catch (InvocationTargetException failure) {
-                            throw failure.getCause();
-                        }
-                    } finally {
-                        if (mutation) lock.writeLock().unlock();
-                    }
-                });
+        owned = new OwnedInstrumentationDelegate();
+    }
+
+    private final class OwnedInstrumentationDelegate implements Instrumentation, Ownership {
+        @Override
+        public TriangulationDefinitionLifecycle lifecycle() {
+            return TriangulationDefinitionLifecycle.this;
+        }
+
+        @Override
+        public void addTransformer(final ClassFileTransformer transformer, final boolean canRetransform) {
+            rejectCallbackOrUpgrade();
+            lock.writeLock().lock();
+            try {
+                revokeAll("OWNED_DEFINITION_MUTATION");
+                raw.addTransformer(transformer, canRetransform);
+            } finally {
+                lock.writeLock().unlock();
+            }
+        }
+
+        @Override
+        public void addTransformer(final ClassFileTransformer transformer) {
+            rejectCallbackOrUpgrade();
+            lock.writeLock().lock();
+            try {
+                revokeAll("OWNED_DEFINITION_MUTATION");
+                raw.addTransformer(transformer);
+            } finally {
+                lock.writeLock().unlock();
+            }
+        }
+
+        @Override
+        public boolean removeTransformer(final ClassFileTransformer transformer) {
+            rejectCallbackOrUpgrade();
+            lock.writeLock().lock();
+            try {
+                revokeAll("OWNED_DEFINITION_MUTATION");
+                return raw.removeTransformer(transformer);
+            } finally {
+                lock.writeLock().unlock();
+            }
+        }
+
+        @Override
+        public boolean isRetransformClassesSupported() {
+            return raw.isRetransformClassesSupported();
+        }
+
+        @Override
+        public void retransformClasses(final Class<?>... classes) throws UnmodifiableClassException {
+            rejectCallbackOrUpgrade();
+            lock.writeLock().lock();
+            try {
+                revokeAll("OWNED_DEFINITION_MUTATION");
+                raw.retransformClasses(classes);
+            } finally {
+                lock.writeLock().unlock();
+            }
+        }
+
+        @Override
+        public boolean isRedefineClassesSupported() {
+            return raw.isRedefineClassesSupported();
+        }
+
+        @Override
+        public void redefineClasses(final ClassDefinition... definitions)
+                throws ClassNotFoundException, UnmodifiableClassException {
+            rejectCallbackOrUpgrade();
+            lock.writeLock().lock();
+            try {
+                revokeAll("OWNED_DEFINITION_MUTATION");
+                raw.redefineClasses(definitions);
+            } finally {
+                lock.writeLock().unlock();
+            }
+        }
+
+        @Override
+        public boolean isModifiableClass(final Class<?> theClass) {
+            return raw.isModifiableClass(theClass);
+        }
+
+        @Override
+        public Class<?>[] getAllLoadedClasses() {
+            return raw.getAllLoadedClasses();
+        }
+
+        @Override
+        public Class<?>[] getInitiatedClasses(final ClassLoader loader) {
+            return raw.getInitiatedClasses(loader);
+        }
+
+        @Override
+        public long getObjectSize(final Object objectToSize) {
+            return raw.getObjectSize(objectToSize);
+        }
+
+        @Override
+        public void appendToBootstrapClassLoaderSearch(final JarFile jarfile) {
+            raw.appendToBootstrapClassLoaderSearch(jarfile);
+        }
+
+        @Override
+        public void appendToSystemClassLoaderSearch(final JarFile jarfile) {
+            raw.appendToSystemClassLoaderSearch(jarfile);
+        }
+
+        @Override
+        public boolean isNativeMethodPrefixSupported() {
+            return raw.isNativeMethodPrefixSupported();
+        }
+
+        @Override
+        public void setNativeMethodPrefix(final ClassFileTransformer transformer, final String prefix) {
+            rejectCallbackOrUpgrade();
+            lock.writeLock().lock();
+            try {
+                revokeAll("OWNED_DEFINITION_MUTATION");
+                raw.setNativeMethodPrefix(transformer, prefix);
+            } finally {
+                lock.writeLock().unlock();
+            }
+        }
+
+        @Override
+        public void redefineModule(
+                final Module module,
+                final Set<Module> extraReads,
+                final Map<String, Set<Module>> extraExports,
+                final Map<String, Set<Module>> extraOpens,
+                final Set<Class<?>> extraUses,
+                final Map<Class<?>, List<Class<?>>> extraProvides) {
+            rejectCallbackOrUpgrade();
+            lock.writeLock().lock();
+            try {
+                revokeAll("OWNED_DEFINITION_MUTATION");
+                raw.redefineModule(module, extraReads, extraExports, extraOpens, extraUses, extraProvides);
+            } finally {
+                lock.writeLock().unlock();
+            }
+        }
+
+        @Override
+        public boolean isModifiableModule(final Module module) {
+            return raw.isModifiableModule(module);
+        }
+
+        @Override
+        public String toString() {
+            return "TriangulationOwnedInstrumentation";
+        }
     }
 
     /**

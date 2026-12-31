@@ -7,12 +7,12 @@ import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -1390,16 +1390,13 @@ public final class EditableMeshRenderOptimizer {
 
         static PackAccess resolve(final Class<?> type) {
             try {
-                final Class<?> editModeInterface =
-                        HostClassCache.load(type.getClassLoader(), "com.live2d.doc.IEditMode", false);
-                for (final Method method : type.getMethods()) {
-                    if (method.getParameterCount() == 0 && method.getReturnType() == editModeInterface) {
-                        return new PackAccess(MethodHandles.publicLookup()
-                                .unreflect(method)
-                                .asType(MethodType.methodType(Object.class, Object.class)));
-                    }
-                }
-                return new PackAccess(null);
+                final MethodHandle getter = HostTableHandleBinder.forLoader(
+                                "editable-mesh-render", type.getClassLoader())
+                        .optionalVirtual(
+                                type,
+                                "completePack.getCurrentEditMode",
+                                MethodType.methodType(Object.class, Object.class));
+                return new PackAccess(getter);
             } catch (final ReflectiveOperationException failure) {
                 return new PackAccess(null);
             }

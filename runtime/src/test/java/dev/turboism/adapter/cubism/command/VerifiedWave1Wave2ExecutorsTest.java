@@ -3114,6 +3114,176 @@ class VerifiedWave1Wave2ExecutorsTest {
         assertEquals(0.4, modelTrack.lipSync.soundLevelAttr.valueData.getDoubleValue(0), 1e-4);
     }
 
+    @Test
+    void lipSyncCurveFittingPartialRangeSpliceRawModeAndSimpleUndoBezierPreservation() {
+        final FakeAudioTrack audioTrack = new FakeAudioTrack("voice.wav", "audio-guid-bezier");
+        audioTrack.startFrame = 0;
+        audioTrack.endFrame = 10;
+        audioTrack.soundStartFrame = 0;
+        audioTrack.soundLevel = new FakeMovieSoundLevel(t -> 0.8);
+        for (int f = 0; f <= 10; f++) {
+            audioTrack.soundEffect.attrVolume.setValueAuto(f, -6.020599913279624);
+        }
+        final FakeModelTrack modelTrack = new FakeModelTrack("HeroModel", new FakeLipSync());
+        final FakeAnimationHost host = new FakeAnimationHost(List.of(audioTrack, modelTrack));
+        final VerifiedEditorCommandAdapter adapter = host.adapter("5.3.05");
+        final FakeMutableSequence seq = modelTrack.lipSync.soundLevelAttr.valueData;
+
+        // 1) Full-range bake with default fitCurve = true invokes optimizeCurve and reduces constant curve to Bezier
+        // endpoints.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter.execute(new EditorLipSyncRequest(
+                                "HeroModel",
+                                false,
+                                true,
+                                List.of("ParamMouthOpenY"),
+                                Optional.of("voice.wav"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                0,
+                                true,
+                                OptionalInt.of(0),
+                                OptionalInt.of(10),
+                                2,
+                                Optional.of(
+                                        dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT),
+                                true))
+                        .status());
+        assertEquals(1, seq.optimizeCurveCount);
+        assertEquals(Set.of(0, 10), seq.keyframes.keySet());
+        assertEquals(FakeCurveType.BEZIER, seq.getCurveType(0));
+
+        // 2) Raw mode (fitCurve = false) writes all 6 raw sampled frames without invoking optimizeCurve.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter.execute(new EditorLipSyncRequest(
+                                "HeroModel",
+                                false,
+                                true,
+                                List.of("ParamMouthOpenY"),
+                                Optional.of("voice.wav"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                0,
+                                true,
+                                OptionalInt.of(0),
+                                OptionalInt.of(10),
+                                2,
+                                Optional.of(
+                                        dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT),
+                                false))
+                        .status());
+        assertEquals(1, seq.optimizeCurveCount);
+        assertEquals(Set.of(0, 2, 4, 6, 8, 10), seq.keyframes.keySet());
+
+        // 3) Partial-range fitted bake [2, 10] preserves out-of-range keyframes (0 and 20), exterior boundary Bezier
+        // handles,
+        //    and SimpleUndo Undo/Redo restores pre-bake Bezier handles and curve types losslessly.
+        seq.clear();
+        seq.setDoubleValueAuto(0, 0.15);
+        seq.setDoubleValueAuto(2, 0.2);
+        seq.setDoubleValueAuto(4, 0.9);
+        seq.setDoubleValueAuto(10, 0.3);
+        seq.setDoubleValueAuto(20, 0.77);
+        seq.setCurveType(2, FakeCurveType.BEZIER);
+        seq.setCurveType(4, FakeCurveType.BEZIER);
+        seq.setCurveType(10, FakeCurveType.BEZIER);
+        seq.getPoint(2).getPrev().setPos(0.5F);
+        seq.getPoint(2).getPrev().setValue(0.11);
+        seq.getPoint(2).getPrev().setCorner(true);
+        seq.getPoint(4).getNext().setPos(5.75F);
+        seq.getPoint(4).getNext().setValue(0.95);
+        seq.getPoint(4).getNext().setCorner(true);
+        seq.getPoint(10).getNext().setPos(13.5F);
+        seq.getPoint(10).getNext().setValue(0.88);
+        seq.getPoint(10).getNext().setCorner(true);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter.execute(new EditorLipSyncRequest(
+                                "HeroModel",
+                                false,
+                                true,
+                                List.of("ParamMouthOpenY"),
+                                Optional.of("voice.wav"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                0,
+                                true,
+                                OptionalInt.of(2),
+                                OptionalInt.of(10),
+                                2,
+                                Optional.of(
+                                        dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT),
+                                true))
+                        .status());
+        assertEquals(Set.of(0, 2, 10, 20), seq.keyframes.keySet());
+        assertEquals(0.15, seq.getDoubleValue(0), 1e-6);
+        assertEquals(0.77, seq.getDoubleValue(20), 1e-6);
+        assertEquals(FakeCurveType.BEZIER, seq.getCurveType(2));
+        assertEquals(FakeCurveType.BEZIER, seq.getCurveType(10));
+        assertEquals(0.5F, seq.getPoint(2).getPrev().getPos(), 1e-5F);
+        assertEquals(0.11, seq.getPoint(2).getPrev().getValue(), 1e-6);
+        assertTrue(seq.getPoint(2).getPrev().isCorner());
+        assertEquals(13.5F, seq.getPoint(10).getNext().getPos(), 1e-5F);
+        assertEquals(0.88, seq.getPoint(10).getNext().getValue(), 1e-6);
+        assertTrue(seq.getPoint(10).getNext().isCorner());
+
+        // Undo via SimpleUndo restores pre-bake keyframe 4 AND its custom Bezier control handle!
+        host.undoManager.undo();
+        assertEquals(Set.of(0, 2, 4, 10, 20), seq.keyframes.keySet());
+        assertEquals(0.9, seq.getDoubleValue(4), 1e-6);
+        assertEquals(FakeCurveType.BEZIER, seq.getCurveType(4));
+        assertEquals(5.75F, seq.getPoint(4).getNext().getPos(), 1e-5F);
+        assertEquals(0.95, seq.getPoint(4).getNext().getValue(), 1e-6);
+        assertTrue(seq.getPoint(4).getNext().isCorner());
+
+        // Redo via SimpleUndo replays the fitted spliced curve with preserved exterior boundary handles!
+        host.undoManager.redo();
+        assertEquals(Set.of(0, 2, 10, 20), seq.keyframes.keySet());
+        assertEquals(0.5F, seq.getPoint(2).getPrev().getPos(), 1e-5F);
+        assertEquals(13.5F, seq.getPoint(10).getNext().getPos(), 1e-5F);
+
+        // Rollback on failure also restores Bezier handles cleanly via SimpleUndo!
+        host.undoManager.undo();
+        seq.failOnWrite = true;
+        final int undoPosBeforeFail = host.undoManager.pos;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                adapter.execute(new EditorLipSyncRequest(
+                                "HeroModel",
+                                false,
+                                true,
+                                List.of("ParamMouthOpenY"),
+                                Optional.of("voice.wav"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                0,
+                                true,
+                                OptionalInt.of(2),
+                                OptionalInt.of(10),
+                                2,
+                                Optional.of(
+                                        dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT),
+                                true))
+                        .status());
+        seq.failOnWrite = false;
+        assertEquals(undoPosBeforeFail, host.undoManager.pos);
+        assertEquals(Set.of(0, 2, 4, 10, 20), seq.keyframes.keySet());
+        assertEquals(5.75F, seq.getPoint(4).getNext().getPos(), 1e-5F);
+        assertEquals(0.95, seq.getPoint(4).getNext().getValue(), 1e-6);
+        assertTrue(seq.getPoint(4).getNext().isCorner());
+    }
+
     private static String internalName(final Class<?> type) {
         return type.getName().replace('.', '/');
     }
@@ -7740,7 +7910,119 @@ class VerifiedWave1Wave2ExecutorsTest {
                             lsC,
                             "volumeTypeSoundSource",
                             "()I",
-                            PUB_STATIC));
+                            PUB_STATIC),
+                    StaticSelector.field(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_COMPANION,
+                            seqC,
+                            "Companion",
+                            "L" + internalName(FakeMutableSequenceCompanion.class) + ";",
+                            PUB_STATIC),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_OPTIMIZE_CURVE,
+                            internalName(FakeMutableSequenceCompanion.class),
+                            "optimizeCurve",
+                            "(L" + seqC + ";L" + progC + ";)V",
+                            PUB),
+                    StaticSelector.constructor(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_CREATE,
+                            seqC,
+                            "(Ljava/lang/Object;D)V",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_CLEAR,
+                            seqC,
+                            "clear",
+                            "()V",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_POINTS,
+                            seqC,
+                            "points",
+                            "()[L" + internalName(FakeBezierPt.class) + ";",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_POINT,
+                            seqC,
+                            "getPoint",
+                            "(I)L" + internalName(FakeBezierPt.class) + ";",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_CURVE_TYPE,
+                            seqC,
+                            "getCurveType",
+                            "(I)L" + internalName(FakeCurveType.class) + ";",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_SET_CURVE_TYPE,
+                            seqC,
+                            "setCurveType",
+                            "(IL" + internalName(FakeCurveType.class) + ";)V",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_BEZIER_POINT_POS,
+                            internalName(FakeBezierPt.class),
+                            "getPos",
+                            "()I",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_BEZIER_POINT_VALUE,
+                            internalName(FakeBezierPt.class),
+                            "getValue",
+                            "()D",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_BEZIER_POINT_PREV,
+                            internalName(FakeBezierPt.class),
+                            "getPrev",
+                            "()L" + internalName(FakeBezierCtrlPt.class) + ";",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_BEZIER_POINT_NEXT,
+                            internalName(FakeBezierPt.class),
+                            "getNext",
+                            "()L" + internalName(FakeBezierCtrlPt.class) + ";",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_BEZIER_CTRL_POINT_POS,
+                            internalName(FakeBezierCtrlPt.class),
+                            "getPos",
+                            "()F",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_BEZIER_CTRL_POINT_VALUE,
+                            internalName(FakeBezierCtrlPt.class),
+                            "getValue",
+                            "()D",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_BEZIER_CTRL_POINT_CORNER,
+                            internalName(FakeBezierCtrlPt.class),
+                            "isCorner",
+                            "()Z",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_BEZIER_CTRL_POINT_SET_POS,
+                            internalName(FakeBezierCtrlPt.class),
+                            "setPos",
+                            "(F)V",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_BEZIER_CTRL_POINT_SET_VALUE,
+                            internalName(FakeBezierCtrlPt.class),
+                            "setValue",
+                            "(D)V",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_BEZIER_CTRL_POINT_SET_CORNER,
+                            internalName(FakeBezierCtrlPt.class),
+                            "setCorner",
+                            "(Z)V",
+                            PUB),
+                    StaticSelector.constructor(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_SIMPLE_UNDO_CREATE,
+                            internalName(FakeAnimSimpleUndo.class),
+                            "(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V",
+                            PUB));
             return TestVerifiedResolvers.create(
                     version,
                     EditorCommandAnimationVerificationManifest.ADAPTER_SLICE_ID,
@@ -7760,7 +8042,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         Object invoke(Object arg);
     }
 
-    public static final class FakeAnimUndoable {
+    public static class FakeAnimUndoable {
         final String label;
         private final FakeAnimFn0 redoFn;
         private final FakeAnimFn0 undoFn;
@@ -7774,6 +8056,13 @@ class VerifiedWave1Wave2ExecutorsTest {
             this.updatedFn = updatedFn;
         }
 
+        protected FakeAnimUndoable(final String label) {
+            this.label = label;
+            this.redoFn = null;
+            this.undoFn = null;
+            this.updatedFn = null;
+        }
+
         void undo() {
             undoFn.invoke();
             if (updatedFn != null) {
@@ -7785,6 +8074,36 @@ class VerifiedWave1Wave2ExecutorsTest {
             redoFn.invoke();
             if (updatedFn != null) {
                 updatedFn.invoke(Boolean.FALSE);
+            }
+        }
+    }
+
+    public static final class FakeAnimSimpleUndo extends FakeAnimUndoable {
+        private final FakeLipSync target;
+        private final FakeLipSync.Snapshot before;
+        private FakeLipSync.Snapshot after;
+
+        public FakeAnimSimpleUndo(final String label, final Object target, final Object extra) {
+            super(label);
+            if (!(target instanceof FakeLipSync lipSync)) {
+                throw new IllegalArgumentException("Expected FakeLipSync target, got " + target);
+            }
+            this.target = lipSync;
+            this.before = lipSync.snapshot();
+        }
+
+        @Override
+        void undo() {
+            if (after == null) {
+                after = target.snapshot();
+            }
+            target.restore(before);
+        }
+
+        @Override
+        void redo() {
+            if (after != null) {
+                target.restore(after);
             }
         }
     }
@@ -8334,12 +8653,144 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
+    public enum FakeCurveType {
+        LINEAR,
+        BEZIER,
+        SMOOTH
+    }
+
+    public static final class FakeBezierCtrlPt {
+        float pos;
+        double value;
+        boolean corner;
+
+        FakeBezierCtrlPt(final float pos, final double value, final boolean corner) {
+            this.pos = pos;
+            this.value = value;
+            this.corner = corner;
+        }
+
+        public float getPos() {
+            return pos;
+        }
+
+        public double getValue() {
+            return value;
+        }
+
+        public boolean isCorner() {
+            return corner;
+        }
+
+        public void setPos(final float pos) {
+            this.pos = pos;
+        }
+
+        public void setValue(final double value) {
+            this.value = value;
+        }
+
+        public void setCorner(final boolean corner) {
+            this.corner = corner;
+        }
+
+        FakeBezierCtrlPt copy() {
+            return new FakeBezierCtrlPt(pos, value, corner);
+        }
+    }
+
+    public static final class FakeBezierPt {
+        int frame;
+        double value;
+        final FakeBezierCtrlPt prev;
+        final FakeBezierCtrlPt next;
+
+        FakeBezierPt(final int frame, final double value, final FakeBezierCtrlPt prev, final FakeBezierCtrlPt next) {
+            this.frame = frame;
+            this.value = value;
+            this.prev = prev;
+            this.next = next;
+        }
+
+        public int getPos() {
+            return frame;
+        }
+
+        public double getValue() {
+            return value;
+        }
+
+        public FakeBezierCtrlPt getPrev() {
+            return prev;
+        }
+
+        public FakeBezierCtrlPt getNext() {
+            return next;
+        }
+
+        FakeBezierPt copy() {
+            return new FakeBezierPt(frame, value, prev.copy(), next.copy());
+        }
+    }
+
+    public static final class FakeMutableSequenceCompanion {
+        public void optimizeCurve(final FakeMutableSequence sequence, final FakeProgress progress) {
+            sequence.optimizeCurveCount++;
+            if (sequence.keyframes.size() <= 2) {
+                return;
+            }
+            final List<Map.Entry<Integer, Double>> entries = new ArrayList<>(sequence.keyframes.entrySet());
+            final Map<Integer, Double> fitted = new LinkedHashMap<>();
+            fitted.put(entries.get(0).getKey(), entries.get(0).getValue());
+            for (int i = 1; i < entries.size() - 1; i++) {
+                final double prev = entries.get(i - 1).getValue();
+                final double curr = entries.get(i).getValue();
+                final double next = entries.get(i + 1).getValue();
+                if (Math.abs(curr - 0.5 * (prev + next)) > 1e-4) {
+                    fitted.put(entries.get(i).getKey(), curr);
+                }
+            }
+            final Map.Entry<Integer, Double> last = entries.get(entries.size() - 1);
+            fitted.put(last.getKey(), last.getValue());
+
+            sequence.keyframes.clear();
+            sequence.points.clear();
+            sequence.curveTypes.clear();
+            final List<Map.Entry<Integer, Double>> fittedList = new ArrayList<>(fitted.entrySet());
+            for (int i = 0; i < fittedList.size(); i++) {
+                final int frame = fittedList.get(i).getKey();
+                final double val = fittedList.get(i).getValue();
+                sequence.keyframes.put(frame, val);
+                sequence.points.put(
+                        frame,
+                        new FakeBezierPt(
+                                frame,
+                                val,
+                                new FakeBezierCtrlPt(frame - 1.5F, val - 0.05, false),
+                                new FakeBezierCtrlPt(frame + 1.5F, val + 0.05, false)));
+                if (i < fittedList.size() - 1) {
+                    sequence.curveTypes.put(frame, FakeCurveType.BEZIER);
+                }
+            }
+        }
+    }
+
     public static final class FakeMutableSequence {
+        public static final FakeMutableSequenceCompanion Companion = new FakeMutableSequenceCompanion();
         final java.util.TreeMap<Integer, Double> keyframes = new java.util.TreeMap<>();
+        final java.util.TreeMap<Integer, FakeBezierPt> points = new java.util.TreeMap<>();
+        final java.util.TreeMap<Integer, FakeCurveType> curveTypes = new java.util.TreeMap<>();
         int forceUpdateCount;
+        int optimizeCurveCount;
         boolean failOnWrite;
 
+        public FakeMutableSequence() {}
+
+        public FakeMutableSequence(final Object attr, final double baseValue) {}
+
         public boolean removeDoubleValueAuto(final int frame) {
+            points.remove(frame);
+            curveTypes.remove(frame);
             return keyframes.remove(frame) != null;
         }
 
@@ -8349,15 +8800,85 @@ class VerifiedWave1Wave2ExecutorsTest {
                 throw new IllegalStateException("simulated bake write failure");
             }
             keyframes.put(frame, value);
+            final FakeBezierPt existing = points.get(frame);
+            if (existing == null) {
+                points.put(
+                        frame,
+                        new FakeBezierPt(
+                                frame,
+                                value,
+                                new FakeBezierCtrlPt(frame - 1.0F, value, false),
+                                new FakeBezierCtrlPt(frame + 1.0F, value, false)));
+            } else {
+                existing.frame = frame;
+                existing.value = value;
+            }
         }
 
         public double getDoubleValue(final int frame) {
-            return keyframes.getOrDefault(frame, 0.0);
+            final Double exact = keyframes.get(frame);
+            if (exact != null) {
+                return exact;
+            }
+            final Map.Entry<Integer, Double> floor = keyframes.floorEntry(frame);
+            final Map.Entry<Integer, Double> ceiling = keyframes.ceilingEntry(frame);
+            if (floor != null && ceiling != null && !floor.getKey().equals(ceiling.getKey())) {
+                final double t = (double) (frame - floor.getKey()) / (ceiling.getKey() - floor.getKey());
+                return floor.getValue() + t * (ceiling.getValue() - floor.getValue());
+            }
+            return 0.0;
+        }
+
+        public void clear() {
+            keyframes.clear();
+            points.clear();
+            curveTypes.clear();
+        }
+
+        public FakeBezierPt[] points() {
+            return points.values().toArray(FakeBezierPt[]::new);
+        }
+
+        public FakeBezierPt getPoint(final int frame) {
+            return points.get(frame);
+        }
+
+        public FakeCurveType getCurveType(final int frame) {
+            return curveTypes.get(frame);
+        }
+
+        public void setCurveType(final int frame, final FakeCurveType type) {
+            if (type == null) {
+                curveTypes.remove(frame);
+            } else {
+                curveTypes.put(frame, type);
+            }
         }
 
         public void forceUpdate() {
             forceUpdateCount++;
         }
+
+        SequenceSnapshot snapshot() {
+            final java.util.TreeMap<Integer, FakeBezierPt> ptsCopy = new java.util.TreeMap<>();
+            points.forEach((k, v) -> ptsCopy.put(k, v.copy()));
+            return new SequenceSnapshot(
+                    new java.util.TreeMap<>(keyframes), ptsCopy, new java.util.TreeMap<>(curveTypes));
+        }
+
+        void restore(final SequenceSnapshot snap) {
+            keyframes.clear();
+            keyframes.putAll(snap.keyframes);
+            points.clear();
+            snap.points.forEach((k, v) -> points.put(k, v.copy()));
+            curveTypes.clear();
+            curveTypes.putAll(snap.curveTypes);
+        }
+
+        record SequenceSnapshot(
+                java.util.TreeMap<Integer, Double> keyframes,
+                java.util.TreeMap<Integer, FakeBezierPt> points,
+                java.util.TreeMap<Integer, FakeCurveType> curveTypes) {}
     }
 
     public static final class FakeAttr {
@@ -8421,6 +8942,24 @@ class VerifiedWave1Wave2ExecutorsTest {
                 options.put(key, value);
             }
         }
+
+        AttrSnapshot snapshot() {
+            return new AttrSnapshot(
+                    new java.util.HashMap<>(options), new java.util.TreeMap<>(frameValues), valueData.snapshot());
+        }
+
+        void restore(final AttrSnapshot snap) {
+            options.clear();
+            options.putAll(snap.options);
+            frameValues.clear();
+            frameValues.putAll(snap.frameValues);
+            valueData.restore(snap.sequence);
+        }
+
+        record AttrSnapshot(
+                Map<String, Object> options,
+                java.util.TreeMap<Integer, Object> frameValues,
+                FakeMutableSequence.SequenceSnapshot sequence) {}
     }
 
     public static final class FakeAttrId {
@@ -8528,5 +9067,39 @@ class VerifiedWave1Wave2ExecutorsTest {
         public static int volumeTypeSoundSource() {
             return 1;
         }
+
+        Snapshot snapshot() {
+            return new Snapshot(
+                    invert,
+                    relative,
+                    syncTrackGuid,
+                    new ArrayList<>(effectParameterAttrIds),
+                    effectLevelAttr.snapshot(),
+                    lipSyncBaseAttr.snapshot(),
+                    lipSyncScaleAttr.snapshot(),
+                    soundLevelAttr.snapshot());
+        }
+
+        void restore(final Snapshot snap) {
+            invert = snap.invert;
+            relative = snap.relative;
+            syncTrackGuid = snap.syncTrackGuid;
+            effectParameterAttrIds.clear();
+            effectParameterAttrIds.addAll(snap.effectParameterAttrIds);
+            effectLevelAttr.restore(snap.effectLevel);
+            lipSyncBaseAttr.restore(snap.lipSyncBase);
+            lipSyncScaleAttr.restore(snap.lipSyncScale);
+            soundLevelAttr.restore(snap.soundLevel);
+        }
+
+        record Snapshot(
+                boolean invert,
+                boolean relative,
+                FakeTrackGuid syncTrackGuid,
+                List<Object> effectParameterAttrIds,
+                FakeAttr.AttrSnapshot effectLevel,
+                FakeAttr.AttrSnapshot lipSyncBase,
+                FakeAttr.AttrSnapshot lipSyncScale,
+                FakeAttr.AttrSnapshot soundLevel) {}
     }
 }

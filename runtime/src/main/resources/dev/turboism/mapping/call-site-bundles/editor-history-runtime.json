@@ -1,0 +1,290 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.history",
+  "className": "GeneratedEditorHistoryRuntimeCallSites",
+  "description": "Declarative call-site bundle for Cubism Editor history snapshots, undo ingress, native bindings, and canvas move gesture resolution.",
+  "strictAccessors": true,
+  "entries": {
+    "editorCommandModelingSelectedObjects": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.selected-objects",
+      "optional": true
+    },
+    "editorHistoryDocumentClass": {
+      "kind": "class",
+      "alias": "cubism.editor-history.document.class",
+      "optional": true
+    },
+    "editorHistoryDocumentUndoManager": {
+      "kind": "method",
+      "alias": "cubism.editor-history.document.undo-manager",
+      "optional": true
+    },
+    "editorHistoryEntryClass": {
+      "kind": "class",
+      "alias": "cubism.editor-history.entry.class",
+      "optional": true
+    },
+    "editorHistoryEntryPresentationName": {
+      "kind": "method",
+      "alias": "cubism.editor-history.entry.presentation-name",
+      "optional": true
+    },
+    "editorHistoryEntrySignificant": {
+      "kind": "method",
+      "alias": "cubism.editor-history.entry.significant",
+      "optional": true
+    },
+    "editorHistoryGestureActionManagerCurrentAction": {
+      "kind": "method",
+      "alias": "cubism.editor-history.gesture.action-manager.current-action",
+      "optional": true
+    },
+    "editorHistoryGestureBoxActionClass": {
+      "kind": "class",
+      "alias": "cubism.editor-history.gesture.box-action.class",
+      "optional": true
+    },
+    "editorHistoryGestureBoxActionKindCode": {
+      "kind": "method",
+      "alias": "cubism.editor-history.gesture.box-action-kind.code",
+      "optional": true
+    },
+    "editorHistoryGestureBoxActionKind": {
+      "kind": "field",
+      "alias": "cubism.editor-history.gesture.box-action.kind",
+      "optional": true
+    },
+    "editorHistoryGestureBoxActionUndo": {
+      "kind": "field",
+      "alias": "cubism.editor-history.gesture.box-action.undo",
+      "optional": true
+    },
+    "editorHistoryGestureMeshPointActionClass": {
+      "kind": "class",
+      "alias": "cubism.editor-history.gesture.mesh-point-action.class",
+      "optional": true
+    },
+    "editorHistoryGestureMeshPointActionHit": {
+      "kind": "field",
+      "alias": "cubism.editor-history.gesture.mesh-point-action.hit",
+      "optional": true
+    },
+    "editorHistoryGestureMeshPointActionUndo": {
+      "kind": "field",
+      "alias": "cubism.editor-history.gesture.mesh-point-action.undo",
+      "optional": true
+    },
+    "editorHistoryGestureMeshPointSource": {
+      "kind": "method",
+      "alias": "cubism.editor-history.gesture.mesh-point.source",
+      "optional": true
+    },
+    "editorHistoryGestureModelingSelectorClass": {
+      "kind": "class",
+      "alias": "cubism.editor-history.gesture.modeling-selector.class",
+      "optional": true
+    },
+    "editorHistoryGesturePointHitPoint": {
+      "kind": "method",
+      "alias": "cubism.editor-history.gesture.point-hit.point",
+      "optional": true
+    },
+    "editorHistoryGestureRotationPointActionClass": {
+      "kind": "class",
+      "alias": "cubism.editor-history.gesture.rotation-point-action.class",
+      "optional": true
+    },
+    "editorHistoryGestureRotationPointActionHit": {
+      "kind": "field",
+      "alias": "cubism.editor-history.gesture.rotation-point-action.hit",
+      "optional": true
+    },
+    "editorHistoryGestureRotationPointActionUndo": {
+      "kind": "field",
+      "alias": "cubism.editor-history.gesture.rotation-point-action.undo",
+      "optional": true
+    },
+    "editorHistoryGestureRotationPointSource": {
+      "kind": "method",
+      "alias": "cubism.editor-history.gesture.rotation-point.source",
+      "optional": true
+    },
+    "editorHistoryGestureViewActionManager": {
+      "kind": "method",
+      "alias": "cubism.editor-history.gesture.view.action-manager",
+      "optional": true
+    },
+    "editorHistoryManagerAddEdit": {
+      "kind": "method",
+      "alias": "cubism.editor-history.manager.add-edit",
+      "optional": true
+    },
+    "editorHistoryManagerCanRedo": {
+      "kind": "method",
+      "alias": "cubism.editor-history.manager.can-redo",
+      "optional": true
+    },
+    "editorHistoryManagerCanUndo": {
+      "kind": "method",
+      "alias": "cubism.editor-history.manager.can-undo",
+      "optional": true
+    },
+    "editorHistoryManagerClass": {
+      "kind": "class",
+      "alias": "cubism.editor-history.manager.class",
+      "optional": true
+    },
+    "editorHistoryManagerEntries": {
+      "kind": "method",
+      "alias": "cubism.editor-history.manager.entries",
+      "optional": true
+    },
+    "editorHistoryManagerMoveTo": {
+      "kind": "method",
+      "alias": "cubism.editor-history.manager.move-to",
+      "optional": true
+    },
+    "editorHistoryManagerPosition": {
+      "kind": "method",
+      "alias": "cubism.editor-history.manager.position",
+      "optional": true
+    },
+    "editorHistoryManagerSetPosition": {
+      "kind": "method",
+      "alias": "cubism.editor-history.manager.set-position",
+      "optional": true
+    },
+    "editorHistoryManagerUndoStateListener": {
+      "kind": "method",
+      "alias": "cubism.editor-history.manager.undo-state-listener",
+      "optional": true
+    },
+    "editorHistoryManagerUndoStateListenerRemove": {
+      "kind": "method",
+      "alias": "cubism.editor-history.manager.undo-state-listener-remove",
+      "optional": true
+    },
+    "editorHistorySemanticGroupCount": {
+      "kind": "method",
+      "alias": "cubism.editor-history.semantic.group.count",
+      "optional": true
+    },
+    "editorModelAppControllerCurrentDocument": {
+      "kind": "method",
+      "alias": "cubism.editor-model.app-controller.current-document",
+      "optional": true
+    },
+    "editorModelAppControllerCurrentView": {
+      "kind": "method",
+      "alias": "cubism.editor-model.app-controller.current-view",
+      "optional": true
+    },
+    "editorModelAppControllerInstance": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-model.app-controller.instance",
+      "optional": true
+    },
+    "editorModelGroupUndoCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.group-undo.create",
+      "optional": true
+    },
+    "editorModelModelingDocumentClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.modeling-document.class",
+      "optional": true
+    },
+    "editorModelModelingDocumentSelector": {
+      "kind": "method",
+      "alias": "cubism.editor-model.modeling-document.selector",
+      "optional": true
+    },
+    "editorModelModelingMeshPointClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.modeling-mesh-point.class",
+      "optional": true
+    },
+    "editorModelModelingSelectorSelectedObjects": {
+      "kind": "method",
+      "alias": "cubism.editor-model.modeling-selector.selected-objects",
+      "optional": true
+    },
+    "editorModelUndoAdd": {
+      "kind": "method",
+      "alias": "cubism.editor-model.undo.add",
+      "optional": true
+    },
+    "editorSwingHistoryManagerClass": {
+      "kind": "class",
+      "alias": "cubism.editor-swing-history.manager.class",
+      "optional": true
+    },
+    "editorSwingHistoryManagerEdits": {
+      "kind": "method",
+      "alias": "cubism.editor-swing-history.manager.edits",
+      "optional": true
+    },
+    "editorSwingHistoryManagerCanUndo": {
+      "kind": "method",
+      "alias": "cubism.editor-swing-history.manager.can-undo",
+      "optional": true
+    },
+    "editorSwingHistoryManagerCanRedo": {
+      "kind": "method",
+      "alias": "cubism.editor-swing-history.manager.can-redo",
+      "optional": true
+    },
+    "editorSwingHistoryManagerGroupActive": {
+      "kind": "field",
+      "alias": "cubism.editor-swing-history.manager.group-active",
+      "optional": true
+    },
+    "editorSwingHistoryManagerInterfaceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-swing-history.manager-interface.class",
+      "optional": true
+    },
+    "editorSwingHistoryManagerInterfaceEdits": {
+      "kind": "method",
+      "alias": "cubism.editor-swing-history.manager-interface.edits",
+      "optional": true
+    },
+    "editorSwingHistoryManagerInterfaceCanUndo": {
+      "kind": "method",
+      "alias": "cubism.editor-swing-history.manager-interface.can-undo",
+      "optional": true
+    },
+    "editorSwingHistoryManagerInterfaceCanRedo": {
+      "kind": "method",
+      "alias": "cubism.editor-swing-history.manager-interface.can-redo",
+      "optional": true
+    },
+    "editorSwingHistoryCompoundEditChildren": {
+      "kind": "field",
+      "alias": "cubism.editor-swing-history.compound-edit.children",
+      "optional": true
+    },
+    "editorSwingHistoryBridgeWrapperWrappedEdit": {
+      "kind": "field",
+      "alias": "cubism.editor-swing-history.bridge-wrapper.wrapped-edit",
+      "optional": true
+    },
+    "editorHistoryGestureRotationPointClass": {
+      "kind": "class",
+      "alias": "cubism.editor-history.gesture.rotation-point.class",
+      "optional": true
+    },
+    "editorSwingHistoryBridgeWrapperClass": {
+      "kind": "class",
+      "alias": "cubism.editor-swing-history.bridge-wrapper.class",
+      "optional": true
+    },
+    "editorSwingHistoryCompoundEditClass": {
+      "kind": "class",
+      "alias": "cubism.editor-swing-history.compound-edit.class",
+      "optional": true
+    }
+  }
+}

@@ -363,6 +363,35 @@ final class McpHistoryCommandDomainTest {
         assertTrue(defaultLipSyncRequest.invert());
         assertFalse(defaultLipSyncRequest.relative());
         assertEquals(List.of(), defaultLipSyncRequest.parameterIds());
+        assertTrue(defaultLipSyncRequest.fitCurve());
+
+        final Map<String, Object> bakeArgs = new java.util.LinkedHashMap<>();
+        bakeArgs.put("kind", "lipsync");
+        bakeArgs.put("modelTrackName", "ModelA");
+        bakeArgs.put("invert", false);
+        bakeArgs.put("relative", true);
+        bakeArgs.put("soundTrackName", "Voice.wav");
+        bakeArgs.put("bakeAudioKeyframes", true);
+        bakeArgs.put("bakeStartFrame", 2);
+        bakeArgs.put("bakeEndFrame", 20);
+        bakeArgs.put("bakeFrameStep", 3);
+        bakeArgs.put("volumeType", "SOUND_SOURCE");
+        bakeArgs.put("fitCurve", false);
+        final McpHistoryCommandDomain.ToolCallResult lipSyncRawBake =
+                domain.call(McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE, bakeArgs);
+        assertFalse(lipSyncRawBake.isError());
+        assertEquals("EXECUTED", lipSyncRawBake.structuredContent().get("status"));
+        final dev.turboism.sdk.cubism.command.EditorLipSyncRequest rawBakeRequest =
+                (dev.turboism.sdk.cubism.command.EditorLipSyncRequest) commands.lastParameterized;
+        assertEquals(java.util.Optional.of("Voice.wav"), rawBakeRequest.soundTrackName());
+        assertTrue(rawBakeRequest.bakeAudioKeyframes());
+        assertEquals(java.util.OptionalInt.of(2), rawBakeRequest.bakeStartFrame());
+        assertEquals(java.util.OptionalInt.of(20), rawBakeRequest.bakeEndFrame());
+        assertEquals(3, rawBakeRequest.bakeFrameStep());
+        assertEquals(
+                java.util.Optional.of(dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.SOUND_SOURCE),
+                rawBakeRequest.volumeType());
+        assertFalse(rawBakeRequest.fitCurve());
 
         final McpHistoryCommandDomain.ToolCallResult lipSyncWithParams = domain.call(
                 McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,

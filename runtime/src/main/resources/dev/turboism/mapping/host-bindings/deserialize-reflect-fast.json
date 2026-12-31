@@ -1,0 +1,25 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "reflectJvmMapping": {
+      "default": "kotlin/reflect/jvm/ReflectJvmMapping",
+      "external": true
+    }
+  },
+  "bindings": {
+    "reflectJvmMapping.getJavaSetter": {
+      "owner": "@class:reflectJvmMapping",
+      "kind": "staticCall",
+      "member": "getJavaSetter",
+      "descriptor": "(Lkotlin/reflect/KMutableProperty;)Ljava/lang/reflect/Method;"
+    },
+    "reflectJvmMapping.getJavaField": {
+      "owner": "@class:reflectJvmMapping",
+      "kind": "staticCall",
+      "member": "getJavaField",
+      "descriptor": "(Lkotlin/reflect/KProperty;)Ljava/lang/reflect/Field;"
+    }
+  }
+}

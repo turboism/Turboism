@@ -2,17 +2,14 @@ package dev.turboism.adapter.cubism.optimization.psd;
 
 import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
 import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferByte;
 import java.awt.image.DataBufferInt;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadFactory;
@@ -40,18 +37,7 @@ public final class PsdImageOps {
     private static final int DEFAULT_BLUR_DIVISOR = 9;
     private static final int LAPLACIAN_CENTER = -8;
     private static final String WORKER_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-psd-worker";
-
-    private static final String WRITABLE_IMAGE_CLASS = "com.live2d.graphics.CWritableImage";
-    private static final String COLOR_TYPE_ENUM = OptimizationAtlasHostNames.COLOR_TYPE_ENUM;
-    private static final String EDGE_CLEAN_HOST_CLASS = OptimizationAtlasHostNames.EDGE_CLEAN_HOST_CLASS;
-    private static final String METHOD_CREATE_REDUCED = "createReduced";
-    private static final String METHOD_GET_INT_BUFFER = "getIntBuffer";
-    private static final String METHOD_GET_BYTE_BUFFER = "getByteBuffer";
-    private static final String METHOD_GET_WIDTH = "getWidth";
-    private static final String METHOD_GET_HEIGHT = "getHeight";
-    private static final String METHOD_GET_TYPE = "getType";
-    private static final String FIELD_ARGB_TYPE = OptimizationAtlasHostNames.FIELD_ARGB_TYPE2;
-    private static final String FIELD_GRAY_TYPE = OptimizationAtlasHostNames.FIELD_GRAY_TYPE;
+    private static final String HOST_BINDING_TABLE = "psd-image-ops";
 
     private static final Object EDGE_CLEAN_FALLBACK_LOCK = new Object();
     private static final Object HANDLES_LOCK = new Object();
@@ -583,42 +569,28 @@ public final class PsdImageOps {
                 return mapped;
             }
             try {
-                final Class<?> writableClass = HostClassCache.load(loader, WRITABLE_IMAGE_CLASS, false);
-                final Class<?> colorTypeClass = HostClassCache.load(loader, COLOR_TYPE_ENUM, false);
-                final Object argbType = HostHandleBinder.publicField(colorTypeClass, FIELD_ARGB_TYPE)
-                        .get(null);
-                final Object grayType = HostHandleBinder.publicField(colorTypeClass, FIELD_GRAY_TYPE)
-                        .get(null);
-
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(HOST_BINDING_TABLE, loader);
+                final Object argbType = binder.getter("argbType", MethodType.methodType(Object.class))
+                        .invoke();
+                final Object grayType = binder.getter("grayType", MethodType.methodType(Object.class))
+                        .invoke();
                 final MethodHandle getType =
-                        lookup.findVirtual(writableClass, METHOD_GET_TYPE, MethodType.methodType(colorTypeClass));
+                        binder.virtual("getType", MethodType.methodType(Object.class, Object.class));
                 final MethodHandle getWidth =
-                        lookup.findVirtual(writableClass, METHOD_GET_WIDTH, MethodType.methodType(int.class));
+                        binder.virtual("getWidth", MethodType.methodType(int.class, Object.class));
                 final MethodHandle getHeight =
-                        lookup.findVirtual(writableClass, METHOD_GET_HEIGHT, MethodType.methodType(int.class));
+                        binder.virtual("getHeight", MethodType.methodType(int.class, Object.class));
                 final MethodHandle getIntBuffer =
-                        lookup.findVirtual(writableClass, METHOD_GET_INT_BUFFER, MethodType.methodType(int[].class));
+                        binder.virtual("getIntBuffer", MethodType.methodType(int[].class, Object.class));
                 final MethodHandle getByteBuffer =
-                        lookup.findVirtual(writableClass, METHOD_GET_BYTE_BUFFER, MethodType.methodType(byte[].class));
-                final MethodHandle createReduced = lookup.findVirtual(
-                        writableClass,
-                        METHOD_CREATE_REDUCED,
-                        MethodType.methodType(writableClass, int.class, int.class));
-                final MethodHandle newWritableImage = lookup.unreflectConstructor(
-                        HostHandleBinder.publicConstructor(writableClass, int.class, int.class, colorTypeClass));
-
-                MethodHandle hostEdgeClean = null;
-                try {
-                    final Class<?> hostEdgeClass = HostClassCache.load(loader, EDGE_CLEAN_HOST_CLASS, false);
-                    hostEdgeClean = lookup.findStatic(
-                            hostEdgeClass,
-                            OptimizationAtlasHostNames.HOST_EDGE_CLEAN,
-                            MethodType.methodType(BufferedImage.class, BufferedImage.class, int.class, boolean.class));
-                } catch (final Throwable ignored) {
-                    FatalErrors.rethrowIfFatal(ignored);
-                    // Optional when unit testing without host edge clean utility on classpath.
-                }
+                        binder.virtual("getByteBuffer", MethodType.methodType(byte[].class, Object.class));
+                final MethodHandle createReduced = binder.virtual(
+                        "createReduced", MethodType.methodType(Object.class, Object.class, int.class, int.class));
+                final MethodHandle newWritableImage = binder.construct(
+                        "newWritableImage", MethodType.methodType(Object.class, int.class, int.class, Object.class));
+                final MethodHandle hostEdgeClean = binder.optionalStaticCall(
+                        "hostEdgeClean",
+                        MethodType.methodType(BufferedImage.class, BufferedImage.class, int.class, boolean.class));
 
                 final ImageHandles created = new ImageHandles(
                         loader,

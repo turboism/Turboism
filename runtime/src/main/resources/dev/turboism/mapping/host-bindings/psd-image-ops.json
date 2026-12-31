@@ -1,0 +1,76 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "writableImage": "@graphics.CWritableImage",
+    "colorType": "@graphics.n",
+    "edgeCleanHost": {
+      "default": "@jp.noids.graphics.h",
+      "optional": true
+    }
+  },
+  "bindings": {
+    "argbType": {
+      "owner": "@class:colorType",
+      "kind": "getter",
+      "member": "c",
+      "descriptor": "Lcom/live2d/graphics/n;"
+    },
+    "grayType": {
+      "owner": "@class:colorType",
+      "kind": "getter",
+      "member": "f",
+      "descriptor": "Lcom/live2d/graphics/n;"
+    },
+    "getType": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getType",
+      "descriptor": "()Lcom/live2d/graphics/n;"
+    },
+    "getWidth": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getWidth",
+      "descriptor": "()I"
+    },
+    "getHeight": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getHeight",
+      "descriptor": "()I"
+    },
+    "getIntBuffer": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getIntBuffer",
+      "descriptor": "()[I"
+    },
+    "getByteBuffer": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getByteBuffer",
+      "descriptor": "()[B"
+    },
+    "createReduced": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "createReduced",
+      "descriptor": "(II)Lcom/live2d/graphics/CWritableImage;"
+    },
+    "newWritableImage": {
+      "owner": "@class:writableImage",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(IILcom/live2d/graphics/n;)V"
+    },
+    "hostEdgeClean": {
+      "owner": "@class:edgeCleanHost",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;",
+      "optional": true
+    }
+  }
+}

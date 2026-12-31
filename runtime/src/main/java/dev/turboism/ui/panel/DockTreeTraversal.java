@@ -1,6 +1,5 @@
 package dev.turboism.ui.panel;
 
-import dev.turboism.mapping.verification.UiEmbeddedPanelAliases;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +38,9 @@ public final class DockTreeTraversal {
      * @return {@code true} if is palette box
      */
     public boolean isPaletteBox(final Object component) {
-        return resolver.isInstance(UiEmbeddedPanelAliases.PALETTE_BOX_CLASS, component);
+        try (GeneratedUiPanelCallSites handles = GeneratedUiPanelCallSites.bind(resolver)) {
+            return handles.paletteBoxClass().isInstance(component);
+        }
     }
 
     /**
@@ -49,7 +50,9 @@ public final class DockTreeTraversal {
      * @return {@code true} if is split container
      */
     public boolean isSplitContainer(final Object component) {
-        return resolver.isInstance(UiEmbeddedPanelAliases.SPLIT_CLASS, component);
+        try (GeneratedUiPanelCallSites handles = GeneratedUiPanelCallSites.bind(resolver)) {
+            return handles.splitClass().isInstance(component);
+        }
     }
 
     /**
@@ -59,7 +62,10 @@ public final class DockTreeTraversal {
      * @return the split contents
      */
     public List<?> splitContents(final Object splitContainer) {
-        final Object rawContents = resolver.invoke(UiEmbeddedPanelAliases.SPLIT_CONTENTS, splitContainer);
+        final Object rawContents;
+        try (GeneratedUiPanelCallSites handles = GeneratedUiPanelCallSites.bind(resolver)) {
+            rawContents = handles.splitContents().invoke(splitContainer);
+        }
         if (rawContents instanceof List<?> contents) {
             return contents;
         }
@@ -74,7 +80,10 @@ public final class DockTreeTraversal {
      * @return the palette tab count
      */
     public int paletteTabCount(final Object paletteBox) {
-        final Object rawPalettes = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_PALETTES, paletteBox);
+        final Object rawPalettes;
+        try (GeneratedUiPanelCallSites handles = GeneratedUiPanelCallSites.bind(resolver)) {
+            rawPalettes = handles.paletteBoxPalettes().invoke(paletteBox);
+        }
         if (rawPalettes instanceof List<?> palettes) {
             return palettes.size();
         }
@@ -144,14 +153,18 @@ public final class DockTreeTraversal {
             if (isEmptyDockComponent(child)) {
                 dev.turboism.runtime.log.RuntimeDiagnostics.debug(
                         "floating-panels", "Removing one empty dock component");
-                resolver.invoke(UiEmbeddedPanelAliases.SPLIT_REMOVE, component, child);
+                try (GeneratedUiPanelCallSites handles = GeneratedUiPanelCallSites.bind(resolver)) {
+                    handles.splitRemove().invoke(component, child);
+                }
             }
         }
     }
 
     private boolean isEmptyDockComponent(final Object component) {
         if (isPaletteBox(component)) {
-            return (Integer) resolver.invoke(UiEmbeddedPanelAliases.COMPONENT_PALETTE_COUNT, component) == 0;
+            try (GeneratedUiPanelCallSites handles = GeneratedUiPanelCallSites.bind(resolver)) {
+                return (Integer) handles.componentPaletteCount().invoke(component) == 0;
+            }
         }
         if (!isSplitContainer(component)) {
             return false;
