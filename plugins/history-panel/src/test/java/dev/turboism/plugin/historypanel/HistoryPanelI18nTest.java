@@ -690,6 +690,171 @@ class HistoryPanelI18nTest {
         }
     }
 
+    @Test
+    void rendersNamedBeforeOnlySetInEveryLocaleWithoutFallbackOrTokenLeak() throws IOException {
+        final HistoryTarget namedMesh = new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.of("FaceMesh"));
+        final HistoryEditContext objectContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        final HistoryEntryDetail plainBeforeOnly = new HistoryEntryDetail(
+                "Named before-only plain",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(namedMesh),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("opacity"),
+                        Optional.of("0.5"),
+                        Optional.empty(),
+                        objectContext)),
+                Optional.empty(),
+                Optional.of("history.detail.post-state-unavailable"));
+        final HistoryEntryDetail encodedBeforeOnly = new HistoryEntryDetail(
+                "Named before-only encoded",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(namedMesh),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("visible"),
+                        Optional.of(HistoryVocabulary.encodeBoolean(false)),
+                        Optional.empty(),
+                        objectContext)),
+                Optional.empty(),
+                Optional.of("history.detail.post-state-unavailable"));
+
+        for (final String id : CATALOGS.keySet()) {
+            final Properties catalog = readCatalog(id);
+            final Locale locale = "messages".equals(id) ? Locale.ENGLISH : Locale.forLanguageTag(id.replace('_', '-'));
+            final PluginLocalization localization = new CatalogLocalization(locale, catalog);
+            final HistoryPanelService service = new HistoryPanelService(
+                    new EmptyHistory(), new NoopUiHost(), new NoopScheduler(), new NoopLogger(), localization);
+
+            final String opacityLabel = catalog.getProperty("history.property.opacity");
+            final String visibleLabel = catalog.getProperty("history.property.visible");
+            final String falseLabel = catalog.getProperty("history.value.boolean.false");
+            final String expectedPlainAction =
+                    localization.format("history.entry.action.set-before", opacityLabel, "0.5");
+            final String expectedEncodedAction =
+                    localization.format("history.entry.action.set-before", visibleLabel, falseLabel);
+
+            final String renderedPlain = service.entryActionLabel(entryOf(plainBeforeOnly));
+            assertTrue(renderedPlain.contains("FaceMesh"), "locale " + id + " missing name: " + renderedPlain);
+            assertTrue(
+                    renderedPlain.contains(expectedPlainAction),
+                    "locale " + id + " missing set-before action '" + expectedPlainAction + "': " + renderedPlain);
+            assertFalse(renderedPlain.contains("history.entry."), "locale " + id + " leaked raw key: " + renderedPlain);
+
+            final String renderedEncoded = service.entryActionLabel(entryOf(encodedBeforeOnly));
+            assertTrue(renderedEncoded.contains("FaceMesh"), "locale " + id + " missing name: " + renderedEncoded);
+            assertTrue(
+                    renderedEncoded.contains(expectedEncodedAction),
+                    "locale " + id + " missing encoded set-before action '" + expectedEncodedAction + "': "
+                            + renderedEncoded);
+            assertFalse(renderedEncoded.contains("@hv:"), "locale " + id + " leaked @hv: token: " + renderedEncoded);
+            assertFalse(
+                    renderedEncoded.contains("history.entry."), "locale " + id + " leaked raw key: " + renderedEncoded);
+        }
+    }
+
+    @Test
+    void rendersGroupedMultiTargetRelationsInEveryLocaleWithoutGenericMove() throws IOException {
+        final HistoryTarget meshA = new HistoryTarget("ART_MESH", Optional.of("mesh-a"), Optional.of("Face"));
+        final HistoryTarget meshB = new HistoryTarget("ART_MESH", Optional.of("mesh-b"), Optional.of("Hair"));
+        final HistoryTarget targetPart = new HistoryTarget("PART", Optional.of("part-head"), Optional.of("Head"));
+        final HistoryTarget targetWarp =
+                new HistoryTarget("WARP_DEFORMER", Optional.of("warp-root"), Optional.of("RootWarp"));
+        final HistoryRelationChange.Endpoint rootEndpoint =
+                new HistoryRelationChange.Endpoint(HistoryRelationChange.State.ROOT, Optional.empty());
+        final HistoryRelationChange.Endpoint partEndpoint =
+                new HistoryRelationChange.Endpoint(HistoryRelationChange.State.TARGET, Optional.of(targetPart));
+        final HistoryRelationChange.Endpoint warpEndpoint =
+                new HistoryRelationChange.Endpoint(HistoryRelationChange.State.TARGET, Optional.of(targetWarp));
+
+        final HistoryEntryDetail partGroup = new HistoryEntryDetail(
+                "Batch move to part",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new dev.turboism.sdk.cubism.history.HistoryGroup(
+                        Optional.empty(),
+                        2,
+                        List.of(
+                                relationDetail(meshA, rootEndpoint, partEndpoint),
+                                relationDetail(meshB, rootEndpoint, partEndpoint)),
+                        false)),
+                Optional.empty());
+        final HistoryEntryDetail warpGroup = new HistoryEntryDetail(
+                "Batch reparent warp",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new dev.turboism.sdk.cubism.history.HistoryGroup(
+                        Optional.empty(),
+                        2,
+                        List.of(
+                                deformerRelationDetail(meshA, rootEndpoint, warpEndpoint),
+                                deformerRelationDetail(meshB, rootEndpoint, warpEndpoint)),
+                        false)),
+                Optional.empty());
+
+        for (final String id : CATALOGS.keySet()) {
+            final Properties catalog = readCatalog(id);
+            final Locale locale = "messages".equals(id) ? Locale.ENGLISH : Locale.forLanguageTag(id.replace('_', '-'));
+            final PluginLocalization localization = new CatalogLocalization(locale, catalog);
+            final HistoryPanelService service = new HistoryPanelService(
+                    new EmptyHistory(), new NoopUiHost(), new NoopScheduler(), new NoopLogger(), localization);
+
+            final String meshIcon = catalog.getProperty("history.icon.art-mesh");
+            final String partIcon = catalog.getProperty("history.icon.part");
+            final String warpIcon = catalog.getProperty("history.icon.warp-deformer");
+            final String moveAction = catalog.getProperty("history.entry.action.move");
+
+            final String renderedPart = service.entryActionLabel(entryOf(partGroup));
+            assertTrue(renderedPart.contains(meshIcon), "locale " + id + " missing mesh icon: " + renderedPart);
+            assertTrue(renderedPart.contains("Face, Hair"), "locale " + id + " missing child names: " + renderedPart);
+            assertTrue(renderedPart.contains(partIcon), "locale " + id + " missing part icon: " + renderedPart);
+            assertTrue(renderedPart.contains("Head"), "locale " + id + " missing part name: " + renderedPart);
+            assertFalse(renderedPart.endsWith(" " + moveAction), "locale " + id + " degraded to Move: " + renderedPart);
+            assertFalse(renderedPart.contains("history."), "locale " + id + " leaked raw key: " + renderedPart);
+
+            final String renderedWarp = service.entryActionLabel(entryOf(warpGroup));
+            assertTrue(renderedWarp.contains(meshIcon), "locale " + id + " missing mesh icon: " + renderedWarp);
+            assertTrue(renderedWarp.contains("Face, Hair"), "locale " + id + " missing child names: " + renderedWarp);
+            assertTrue(renderedWarp.contains(warpIcon), "locale " + id + " missing warp icon: " + renderedWarp);
+            assertTrue(renderedWarp.contains("RootWarp"), "locale " + id + " missing warp name: " + renderedWarp);
+            assertFalse(renderedWarp.endsWith(" " + moveAction), "locale " + id + " degraded to Move: " + renderedWarp);
+            assertFalse(renderedWarp.contains("history."), "locale " + id + " leaked raw key: " + renderedWarp);
+        }
+    }
+
+    private static HistoryEntryDetail deformerRelationDetail(
+            final HistoryTarget child,
+            final HistoryRelationChange.Endpoint before,
+            final HistoryRelationChange.Endpoint after) {
+        final HistoryRelationChange relation =
+                new HistoryRelationChange(HistoryRelationChange.Kind.DEFORMER_PARENT, before, after);
+        final HistoryChange change = new HistoryChange(
+                HistoryChange.Operation.SET,
+                Optional.of(0),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()),
+                Optional.of(relation));
+        return new HistoryEntryDetail(
+                "Reparent deformer",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(child),
+                List.of(change),
+                Optional.empty(),
+                Optional.empty());
+    }
+
     private static HistoryEntryDetail relationDetail(
             final HistoryTarget child,
             final HistoryRelationChange.Endpoint before,
