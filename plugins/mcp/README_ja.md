@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.49
+version: 0.68.50
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.49` |
+| バージョン | `0.68.50` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 244 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -662,6 +662,10 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.50
+
+- `turboism.ow.model_settings.mutate` に `extend_texture_edge_color` アクション（Cubism 5.0.03–5.3.05、デフォルト 8 px）を追加し、アトミックな PNG 書き戻しと同期 GPU テクスチャ再読み込みに対応。また `update_texture_settings` での相対パス保存と同期 GPU テクスチャ再読み込みを修正。
 
 ### 0.68.49
 

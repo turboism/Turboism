@@ -531,6 +531,11 @@ final class McpSdkCoverageGuardTest {
                 McpVersionMatrix.operationStep("ow.model_settings.texture_settings"));
         assertOperationVersions(
                 catalog,
+                McpOwModelSettingsTools.TOOL,
+                "extend_texture_edge_color",
+                McpVersionMatrix.operationStep("ow.model_settings.edge_color_extension"));
+        assertOperationVersions(
+                catalog,
                 McpPhysicsSimulatorTools.WINDOW,
                 "configure_fps",
                 McpVersionMatrix.operationStep("physics.window.fps_apply"));

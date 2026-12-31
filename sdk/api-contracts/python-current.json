@@ -93997,6 +93997,21 @@
                 "return_annotation": "OwModelSettingsService.ModelSettingsCapabilities"
               }
             ],
+            "extend_texture_edge_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OwModelSettingsService.TextureEdgeColorExtendRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "OwModelSettingsService.TextureEdgeColorExtendResult"
+              }
+            ],
             "read_model_settings": [
               {
                 "is_async": false,
@@ -94074,6 +94089,12 @@
             "slots": false
           },
           "fields": {
+            "edge_color_extension_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
             "model_settings_supported": {
               "annotation": "bool",
               "has_default": true,
@@ -94101,7 +94122,7 @@
             "unavailable_reason": {
               "annotation": "str",
               "has_default": true,
-              "order": 4,
+              "order": 5,
               "value": null
             }
           },
@@ -94348,6 +94369,109 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "OwModelSettingsService.TextureEdgeColorExtendRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "DEFAULT_EXTEND_PIXELS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 2,
+              "value": 8
+            },
+            "MAX_EXTEND_PIXELS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 3,
+              "value": 64
+            },
+            "extend_pixels": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "texture_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "effective_extend_pixels": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
+        "OwModelSettingsService.TextureEdgeColorExtendResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "extend_pixels": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "file_path": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "reloaded_gpu_texture": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "texture_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "unsupported_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "OwModelSettingsService.TextureEntrySnapshot": {
           "bases": [
             "SdkRecord"
@@ -94470,6 +94594,12 @@
         "PhysicsSettingsSnapshot": {
           "annotation": null
         },
+        "TextureEdgeColorExtendRequest": {
+          "annotation": null
+        },
+        "TextureEdgeColorExtendResult": {
+          "annotation": null
+        },
         "TextureEntrySnapshot": {
           "annotation": null
         },
@@ -94494,6 +94624,8 @@
         "SdkException",
         "SdkObject",
         "SdkRecord",
+        "TextureEdgeColorExtendRequest",
+        "TextureEdgeColorExtendResult",
         "TextureEntrySnapshot",
         "TextureSettingsSnapshot",
         "TextureSettingsUpdateRequest"

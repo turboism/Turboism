@@ -50,6 +50,36 @@
     }
   ],
   "entries": {
+    "ow.model-settings.edge-color.extend": [
+      {
+        "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.model-settings.edge-color.helper.instance": [
+      {
+        "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.model-settings.gpu-texture.load-texture": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.model-settings.gpu-texture.reinit-texture": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.model-settings.image-resource.init": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "ow.model-settings.model.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -74,6 +104,12 @@
         "template": 0
       }
     ],
+    "ow.model-settings.project.get-base-dir": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "ow.model-settings.setting.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -84,6 +120,12 @@
       {
         "versions": "5.0.03-5.3.05",
         "template": 0
+      }
+    ],
+    "ow.model-settings.texture.get-texture": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "ow.model-settings.v1.physics.class": [
@@ -149,6 +191,18 @@
     "ow.model-settings.v2.physics.get-fps": [
       {
         "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.model-settings.writable-image.companion": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.model-settings.writable-image.load-file": [
+      {
+        "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ]

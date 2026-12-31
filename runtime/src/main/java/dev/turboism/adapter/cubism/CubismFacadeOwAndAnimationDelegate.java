@@ -534,6 +534,20 @@ final class CubismFacadeOwAndAnimationDelegate {
                         "Update OW Texture Settings",
                         () -> live.updateTextureSettings(request));
             }
+
+            @Override
+            public TextureEdgeColorExtendResult extendTextureEdgeColor(final TextureEdgeColorExtendRequest request) {
+                facade.requireOwWrite(OW_MODEL_SETTINGS_WRITE);
+                Objects.requireNonNull(request, "request");
+                if (!facade.source.isHostPresent()) return unavailable.extendTextureEdgeColor(request);
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.UPDATE_OW_TEXTURE_SETTINGS,
+                        CubismOperation.UPDATE_OW_MODEL_SETTINGS,
+                        "texture:" + request.textureIndex(),
+                        "Extend OW Texture Edge Color",
+                        () -> live.extendTextureEdgeColor(request));
+            }
         };
     }
 

@@ -1,10 +1,17 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService;
+import java.awt.AlphaComposite;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -12,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
+import javax.imageio.ImageIO;
 
 /**
  * Dual-generation runtime bridge for {@link OwModelSettingsService} backed by
@@ -33,8 +41,14 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
     private static final String OP_UPDATE_MODEL = "owModelSettings.updateModel";
     private static final String OP_READ_TEXTURE = "owModelSettings.readTexture";
     private static final String OP_UPDATE_TEXTURE = "owModelSettings.updateTexture";
+    private static final String OP_EXTEND_TEXTURE_EDGE_COLOR = "owModelSettings.extendTextureEdgeColor";
     private static final String TEXTURE_UNSUPPORTED_REASON =
             "OWTextureSettingWidget is not available in this Cubism Editor release.";
+    private static final String EDGE_COLOR_UNSUPPORTED_REASON =
+            "Native texture edge-color extension is not available in Cubism 5.0.00..5.0.02.";
+    private static final int WRITABLE_IMAGE_LOAD_DEFAULT_MASK = 2;
+    private static final int IMAGE_RESOURCE_INIT_DEFAULT_MASK = 6;
+    private static final int EDGE_COLOR_EXTEND_DEFAULT_MASK = 4;
     private static final int V1_COPYABLE_DEFAULT_MASK = 1;
     private static final int V1_PHYSICS_STEP_DEFAULT_MASK = (1 << 6) | (1 << 7) | (1 << 9);
     private static final float V1_PHYSICS_PARAM_WEIGHT = 1.0f;
@@ -163,6 +177,11 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
         public TextureSettingsSnapshot updateTextureSettings(final TextureSettingsUpdateRequest request) {
             return resolve().updateTextureSettings(request);
         }
+
+        @Override
+        public TextureEdgeColorExtendResult extendTextureEdgeColor(final TextureEdgeColorExtendRequest request) {
+            return resolve().extendTextureEdgeColor(request);
+        }
     }
 
     @Override
@@ -170,8 +189,16 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
         return OwViewerSessionKernel.onHostThread(OP_CAPABILITIES, () -> {
             OwViewerSessionKernel.requireLoadedProjectSession(sessionSupplier, SERVICE_NAME);
             final boolean texSupported = profile.textureSettingsSupported();
-            return new ModelSettingsCapabilities(
-                    true, true, true, texSupported, texSupported ? "" : TEXTURE_UNSUPPORTED_REASON);
+            final boolean edgeColorSupported = profile.edgeColorExtensionSupported();
+            final String reason;
+            if (!texSupported) {
+                reason = TEXTURE_UNSUPPORTED_REASON;
+            } else if (!edgeColorSupported) {
+                reason = EDGE_COLOR_UNSUPPORTED_REASON;
+            } else {
+                reason = "";
+            }
+            return new ModelSettingsCapabilities(true, true, true, texSupported, edgeColorSupported, reason);
         });
     }
 
@@ -315,27 +342,239 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
                 if (!Files.isRegularFile(normalized)) {
                     throw new IllegalArgumentException("Replacement texture file does not exist: " + normalized);
                 }
-                final Object rawTextures =
-                        OwViewerSessionKernel.invokeZeroArgOrNull(model, profile.modelTexturesGetter());
-                if (!(rawTextures instanceof List<?> textures)) {
-                    throw new IllegalStateException("OW model textures list is unavailable.");
-                }
-                final int slot = textureIndex == null ? 0 : textureIndex;
-                if (slot < 0 || slot >= textures.size()) {
-                    throw new IllegalArgumentException(
-                            "textureIndex out of range: " + slot + " (available: " + textures.size() + ")");
-                }
-                final Object tex = textures.get(slot);
+                final Path baseDir = requireProjectBaseDir(session.project());
+                final String relativePath = relativizeToBaseDir(baseDir, normalized);
+                final Object tex = resolveTextureEntry(model, textureIndex == null ? 0 : textureIndex);
                 OwViewerSessionKernel.invokeRequired(
-                        tex, profile.textureFilePathSetter(), new Class<?>[] {String.class}, new Object[] {
-                            normalized.toString()
+                        tex, profile.textureFilePathSetter(), new Class<?>[] {String.class}, new Object[] {relativePath
                         });
+                reloadGpuTexture(tex, normalized);
             }
             OwViewerSessionKernel.invokeZeroArgOrNull(model, profile.modelUpdateMethod());
             OwViewerSessionKernel.markProjectDirty(session.project(), profile.projectDirtySetter());
             OwViewerSessionKernel.notifyLifecycleWaiters();
             return new TextureSettingsSnapshot(true, "", readTextures(model));
         });
+    }
+
+    @Override
+    public TextureEdgeColorExtendResult extendTextureEdgeColor(final TextureEdgeColorExtendRequest request) {
+        Objects.requireNonNull(request, "request");
+        final int textureIndex = request.textureIndex();
+        final int extendPixels = request.effectiveExtendPixels();
+        return OwViewerSessionKernel.onHostThread(OP_EXTEND_TEXTURE_EDGE_COLOR, () -> {
+            final NativeOwWindowController.LiveOwSession session =
+                    OwViewerSessionKernel.requireLoadedProjectSession(sessionSupplier, SERVICE_NAME);
+            final Object model = OwViewerSessionKernel.requireLoadedModel(
+                    session.project(), profile.projectModelGetter(), SERVICE_NAME);
+            if (!profile.edgeColorExtensionSupported()) {
+                return new TextureEdgeColorExtendResult(
+                        false, EDGE_COLOR_UNSUPPORTED_REASON, textureIndex, "", extendPixels, false);
+            }
+            final Object tex = resolveTextureEntry(model, textureIndex);
+            final String filePath = OwViewerSessionKernel.asString(
+                    OwViewerSessionKernel.invokeZeroArgOrNull(tex, profile.textureFilePathGetter()));
+            if (filePath.isBlank()) {
+                throw new IllegalStateException("OW texture entry at index " + textureIndex + " has no filePath.");
+            }
+            final Path baseDir = requireProjectBaseDir(session.project());
+            final Path targetFile = resolveVerifiedTextureFileUnderBaseDir(baseDir, filePath);
+            final BufferedImage argbImage = readPngAsArgb(targetFile);
+            invokeNativeEdgeColorExtension(argbImage, extendPixels);
+            writePngAtomically(targetFile, argbImage);
+            reloadGpuTexture(tex, targetFile);
+            OwViewerSessionKernel.invokeZeroArgOrNull(model, profile.modelUpdateMethod());
+            OwViewerSessionKernel.markProjectDirty(session.project(), profile.projectDirtySetter());
+            OwViewerSessionKernel.notifyLifecycleWaiters();
+            return new TextureEdgeColorExtendResult(true, "", textureIndex, filePath, extendPixels, true);
+        });
+    }
+
+    private Object resolveTextureEntry(final Object model, final int slot) {
+        final Object rawTextures = OwViewerSessionKernel.invokeZeroArgOrNull(model, profile.modelTexturesGetter());
+        if (!(rawTextures instanceof List<?> textures)) {
+            throw new IllegalStateException("OW model textures list is unavailable.");
+        }
+        if (slot < 0 || slot >= textures.size()) {
+            throw new IllegalArgumentException(
+                    "textureIndex out of range: " + slot + " (available: " + textures.size() + ")");
+        }
+        final Object tex = textures.get(slot);
+        if (tex == null) {
+            throw new IllegalStateException("OW texture entry at index " + slot + " is null.");
+        }
+        return tex;
+    }
+
+    private Path requireProjectBaseDir(final Object project) {
+        final String rawBaseDir = OwViewerSessionKernel.asString(
+                OwViewerSessionKernel.invokeZeroArgOrNull(project, profile.projectBaseDirGetter()));
+        if (rawBaseDir.isBlank()) {
+            throw new IllegalStateException("OW project baseDir is unavailable.");
+        }
+        return Path.of(rawBaseDir).toAbsolutePath().normalize();
+    }
+
+    static String relativizeToBaseDir(final Path baseDir, final Path targetFile) {
+        Objects.requireNonNull(baseDir, "baseDir");
+        Objects.requireNonNull(targetFile, "targetFile");
+        final Path normalizedBase = baseDir.toAbsolutePath().normalize();
+        final Path normalizedTarget = targetFile.toAbsolutePath().normalize();
+        if (!Objects.equals(normalizedBase.getRoot(), normalizedTarget.getRoot())) {
+            throw new IllegalArgumentException(
+                    "Replacement texture path cannot be relativized against project baseDir (different root): "
+                            + normalizedTarget
+                            + " (baseDir="
+                            + normalizedBase
+                            + ")");
+        }
+        try {
+            return normalizedBase.relativize(normalizedTarget).toString().replace('\\', '/');
+        } catch (IllegalArgumentException failure) {
+            throw new IllegalArgumentException(
+                    "Replacement texture path cannot be relativized against project baseDir: "
+                            + normalizedTarget
+                            + " (baseDir="
+                            + normalizedBase
+                            + ")",
+                    failure);
+        }
+    }
+
+    static Path resolveVerifiedTextureFileUnderBaseDir(final Path baseDir, final String textureFilePath) {
+        Objects.requireNonNull(baseDir, "baseDir");
+        if (textureFilePath == null || textureFilePath.isBlank()) {
+            throw new IllegalArgumentException("Texture filePath must not be blank.");
+        }
+        final Path normalizedBase = baseDir.toAbsolutePath().normalize();
+        final Path resolved = new File(normalizedBase.toFile(), textureFilePath)
+                .toPath()
+                .toAbsolutePath()
+                .normalize();
+        if (!resolved.startsWith(normalizedBase)) {
+            throw new IllegalArgumentException("Texture path resolves outside project baseDir: " + textureFilePath);
+        }
+        if (!Files.isRegularFile(resolved)) {
+            throw new IllegalArgumentException("Texture file does not exist or is not a regular file: " + resolved);
+        }
+        try {
+            final Path realBase = normalizedBase.toRealPath();
+            final Path realTarget = resolved.toRealPath();
+            if (!realTarget.startsWith(realBase)) {
+                throw new IllegalArgumentException(
+                        "Texture file real path escapes project baseDir: " + textureFilePath);
+            }
+            return realTarget;
+        } catch (IOException failure) {
+            throw new IllegalStateException("Failed to verify texture path under baseDir: " + resolved, failure);
+        }
+    }
+
+    private void reloadGpuTexture(final Object textureEntry, final Path textureFile) {
+        final Class<?> writableImageClass =
+                OwViewerSessionKernel.loadHostClass(hostLoader, profile.writableImageClass());
+        final Object companion =
+                OwViewerSessionKernel.readStaticField(writableImageClass, profile.writableImageCompanionField());
+        if (companion == null) {
+            throw new IllegalStateException("CWritableImage companion instance is unavailable.");
+        }
+        final Class<?> companionClass =
+                OwViewerSessionKernel.loadHostClass(hostLoader, profile.writableImageCompanionClass());
+        final Object writableImage = OwViewerSessionKernel.invokeStaticMatching(
+                companionClass,
+                profile.writableImageLoadMethod(),
+                companion,
+                textureFile.toFile(),
+                null,
+                WRITABLE_IMAGE_LOAD_DEFAULT_MASK,
+                null);
+        if (writableImage == null) {
+            throw new IllegalStateException("Failed to load CWritableImage from texture file: " + textureFile);
+        }
+        final Class<?> imageResourceClass =
+                OwViewerSessionKernel.loadHostClass(hostLoader, profile.imageResourceClass());
+        final Object imageResource = OwViewerSessionKernel.newInstanceMatching(
+                imageResourceClass, writableImage, null, Boolean.FALSE, IMAGE_RESOURCE_INIT_DEFAULT_MASK, null);
+        final Object gpuTexture = OwViewerSessionKernel.invokeZeroArgOrNull(textureEntry, profile.textureGpuGetter());
+        if (gpuTexture == null) {
+            throw new IllegalStateException("OW texture GPU handle (GTexture2D) is unavailable.");
+        }
+        OwViewerSessionKernel.invokeSingleArgByName(gpuTexture, profile.gpuTextureLoadMethod(), imageResource);
+        OwViewerSessionKernel.invokeRequired(
+                gpuTexture, profile.gpuTextureReinitMethod(), new Class<?>[0], new Object[0]);
+    }
+
+    private void invokeNativeEdgeColorExtension(final BufferedImage image, final int extendPixels) {
+        final Class<?> helperClass = OwViewerSessionKernel.loadHostClass(hostLoader, profile.edgeColorHelperClass());
+        final Object helperInstance =
+                OwViewerSessionKernel.readStaticField(helperClass, profile.edgeColorHelperInstanceField());
+        if (helperInstance == null) {
+            throw new IllegalStateException("Native edge-color extension helper singleton is unavailable.");
+        }
+        OwViewerSessionKernel.invokeStaticMatching(
+                helperClass,
+                profile.edgeColorExtendMethod(),
+                helperInstance,
+                image,
+                extendPixels,
+                null,
+                EDGE_COLOR_EXTEND_DEFAULT_MASK,
+                null);
+    }
+
+    private static BufferedImage readPngAsArgb(final Path textureFile) {
+        final BufferedImage decoded;
+        try {
+            decoded = ImageIO.read(textureFile.toFile());
+        } catch (IOException failure) {
+            throw new IllegalStateException("Failed to read texture PNG: " + textureFile, failure);
+        }
+        if (decoded == null) {
+            throw new IllegalStateException("Unsupported or unreadable texture image: " + textureFile);
+        }
+        if (decoded.getType() == BufferedImage.TYPE_INT_ARGB || decoded.getType() == BufferedImage.TYPE_4BYTE_ABGR) {
+            return decoded;
+        }
+        final BufferedImage argb =
+                new BufferedImage(decoded.getWidth(), decoded.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D g = argb.createGraphics();
+        try {
+            g.setComposite(AlphaComposite.Src);
+            g.drawImage(decoded, 0, 0, null);
+        } finally {
+            g.dispose();
+        }
+        return argb;
+    }
+
+    private static void writePngAtomically(final Path targetFile, final BufferedImage image) {
+        final Path parent = targetFile.getParent();
+        if (parent == null) {
+            throw new IllegalStateException("Texture target file has no parent directory: " + targetFile);
+        }
+        Path tempFile = null;
+        try {
+            tempFile = Files.createTempFile(parent, ".turboism-edge-color-", ".png");
+            if (!ImageIO.write(image, "png", tempFile.toFile())) {
+                throw new IllegalStateException("No PNG ImageIO writer available for texture write-back.");
+            }
+            try {
+                Files.move(tempFile, targetFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException fallback) {
+                Files.move(tempFile, targetFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+            tempFile = null;
+        } catch (IOException failure) {
+            throw new IllegalStateException("Failed to atomically write extended texture PNG: " + targetFile, failure);
+        } finally {
+            if (tempFile != null) {
+                try {
+                    Files.deleteIfExists(tempFile);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup of temp file after failure.
+                }
+            }
+        }
     }
 
     private Object resolveV2PhysicsEntry(final Object project) {

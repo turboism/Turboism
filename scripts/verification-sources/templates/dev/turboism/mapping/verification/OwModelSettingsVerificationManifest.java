@@ -191,13 +191,18 @@ public final class OwModelSettingsVerificationManifest {
             RECORD_5_3_04,
             RECORD_5_3_05);
 
-    /** Required selector aliases for Cubism 5.0.00–5.0.02 (Gen v1, no texture settings widget). */
+    /** Required selector aliases for Cubism 5.0.00–5.0.02 (Gen v1, no texture settings widget or edge-color helper). */
     public static final Set<String> REQUIRED_ALIASES_V5_0_EARLY = Set.of(
+            "ow.model-settings.gpu-texture.load-texture",
+            "ow.model-settings.gpu-texture.reinit-texture",
+            "ow.model-settings.image-resource.init",
             "ow.model-settings.model.class",
             "ow.model-settings.model.reset-parts-opacity",
             "ow.model-settings.part-widget.class",
             "ow.model-settings.project.class",
+            "ow.model-settings.project.get-base-dir",
             "ow.model-settings.setting.class",
+            "ow.model-settings.texture.get-texture",
             "ow.model-settings.v1.physics.class",
             "ow.model-settings.v1.physics.controller.class",
             "ow.model-settings.v1.physics.controller.init",
@@ -205,16 +210,25 @@ public final class OwModelSettingsVerificationManifest {
             "ow.model-settings.v1.physics.copyable.copy",
             "ow.model-settings.v1.physics.get-file-path",
             "ow.model-settings.v1.physics.solver.class",
-            "ow.model-settings.v1.preview-widget.physics-controller");
+            "ow.model-settings.v1.preview-widget.physics-controller",
+            "ow.model-settings.writable-image.companion",
+            "ow.model-settings.writable-image.load-file");
 
-    /** Required selector aliases for Cubism 5.0.03–5.1.03 (Gen v1, with texture settings widget). */
+    /** Required selector aliases for Cubism 5.0.03–5.1.03 (Gen v1, with texture settings widget and edge-color helper). */
     public static final Set<String> REQUIRED_ALIASES_V5_0_LATE = Set.of(
+            "ow.model-settings.edge-color.extend",
+            "ow.model-settings.edge-color.helper.instance",
+            "ow.model-settings.gpu-texture.load-texture",
+            "ow.model-settings.gpu-texture.reinit-texture",
+            "ow.model-settings.image-resource.init",
             "ow.model-settings.model.class",
             "ow.model-settings.model.reset-parts-opacity",
             "ow.model-settings.part-widget.class",
             "ow.model-settings.project.class",
+            "ow.model-settings.project.get-base-dir",
             "ow.model-settings.setting.class",
             "ow.model-settings.texture-widget.class",
+            "ow.model-settings.texture.get-texture",
             "ow.model-settings.v1.physics.class",
             "ow.model-settings.v1.physics.controller.class",
             "ow.model-settings.v1.physics.controller.init",
@@ -222,19 +236,30 @@ public final class OwModelSettingsVerificationManifest {
             "ow.model-settings.v1.physics.copyable.copy",
             "ow.model-settings.v1.physics.get-file-path",
             "ow.model-settings.v1.physics.solver.class",
-            "ow.model-settings.v1.preview-widget.physics-controller");
+            "ow.model-settings.v1.preview-widget.physics-controller",
+            "ow.model-settings.writable-image.companion",
+            "ow.model-settings.writable-image.load-file");
 
     /** Required selector aliases for Cubism 5.2.00–5.3.05 (Gen v2). */
     public static final Set<String> REQUIRED_ALIASES_V5_2 = Set.of(
+            "ow.model-settings.edge-color.extend",
+            "ow.model-settings.edge-color.helper.instance",
+            "ow.model-settings.gpu-texture.load-texture",
+            "ow.model-settings.gpu-texture.reinit-texture",
+            "ow.model-settings.image-resource.init",
             "ow.model-settings.model.class",
             "ow.model-settings.model.reset-parts-opacity",
             "ow.model-settings.part-widget.class",
             "ow.model-settings.project.class",
+            "ow.model-settings.project.get-base-dir",
             "ow.model-settings.setting.class",
             "ow.model-settings.texture-widget.class",
+            "ow.model-settings.texture.get-texture",
             "ow.model-settings.v2.physics.apply",
             "ow.model-settings.v2.physics.class",
-            "ow.model-settings.v2.physics.get-fps");
+            "ow.model-settings.v2.physics.get-fps",
+            "ow.model-settings.writable-image.companion",
+            "ow.model-settings.writable-image.load-file");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =

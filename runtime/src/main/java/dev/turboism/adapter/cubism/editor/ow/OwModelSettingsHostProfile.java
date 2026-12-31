@@ -22,7 +22,9 @@ final class OwModelSettingsHostProfile {
     private final String version;
     private final String generation;
     private final boolean textureSettingsSupported;
+    private final boolean edgeColorExtensionSupported;
     private final String projectClass;
+    private final String projectBaseDirGetter;
     private final String projectModelGetter;
     private final String projectAppProjectGetter;
     private final String projectDirtySetter;
@@ -84,6 +86,19 @@ final class OwModelSettingsHostProfile {
     private final String textureClass;
     private final String textureFilePathGetter;
     private final String textureFilePathSetter;
+    private final String textureGpuGetter;
+    private final String gpuTextureClass;
+    private final String gpuTextureBaseClass;
+    private final String gpuTextureLoadMethod;
+    private final String gpuTextureReinitMethod;
+    private final String writableImageClass;
+    private final String writableImageCompanionField;
+    private final String writableImageCompanionClass;
+    private final String writableImageLoadMethod;
+    private final String imageResourceClass;
+    private final String edgeColorHelperClass;
+    private final String edgeColorHelperInstanceField;
+    private final String edgeColorExtendMethod;
     private final String modelSettingClass;
     private final String partSettingWidgetClass;
     private final String textureSettingWidgetClass;
@@ -93,7 +108,9 @@ final class OwModelSettingsHostProfile {
         this.version = facts.version();
         this.generation = facts.value("generation");
         this.textureSettingsSupported = Boolean.parseBoolean(facts.value("textureSettingsSupported"));
+        this.edgeColorExtensionSupported = Boolean.parseBoolean(facts.value("edgeColorExtensionSupported"));
         this.projectClass = facts.value("projectClass");
+        this.projectBaseDirGetter = facts.value("projectBaseDirGetter");
         this.projectModelGetter = facts.value("projectModelGetter");
         this.projectAppProjectGetter = all.get("projectAppProjectGetter");
         this.projectDirtySetter = facts.value("projectDirtySetter");
@@ -155,9 +172,27 @@ final class OwModelSettingsHostProfile {
         this.textureClass = facts.value("textureClass");
         this.textureFilePathGetter = facts.value("textureFilePathGetter");
         this.textureFilePathSetter = facts.value("textureFilePathSetter");
+        this.textureGpuGetter = facts.value("textureGpuGetter");
+        this.gpuTextureClass = facts.value("gpuTextureClass");
+        this.gpuTextureBaseClass = facts.value("gpuTextureBaseClass");
+        this.gpuTextureLoadMethod = facts.value("gpuTextureLoadMethod");
+        this.gpuTextureReinitMethod = facts.value("gpuTextureReinitMethod");
+        this.writableImageClass = facts.value("writableImageClass");
+        this.writableImageCompanionField = facts.value("writableImageCompanionField");
+        this.writableImageCompanionClass = facts.value("writableImageCompanionClass");
+        this.writableImageLoadMethod = facts.value("writableImageLoadMethod");
+        this.imageResourceClass = facts.value("imageResourceClass");
+        this.edgeColorHelperClass = all.get("edgeColorHelperClass");
+        this.edgeColorHelperInstanceField = all.get("edgeColorHelperInstanceField");
+        this.edgeColorExtendMethod = all.get("edgeColorExtendMethod");
         this.modelSettingClass = facts.value("modelSettingClass");
         this.partSettingWidgetClass = facts.value("partSettingWidgetClass");
         this.textureSettingWidgetClass = all.get("textureSettingWidgetClass");
+        if (this.edgeColorExtensionSupported) {
+            requireNonBlank("edgeColorHelperClass", this.edgeColorHelperClass);
+            requireNonBlank("edgeColorHelperInstanceField", this.edgeColorHelperInstanceField);
+            requireNonBlank("edgeColorExtendMethod", this.edgeColorExtendMethod);
+        }
         if (GEN_V1.equals(this.generation)) {
             requireNonBlank("v1ProjectPhysicsGetter", this.v1ProjectPhysicsGetter);
             requireNonBlank("v1PhysicsClass", this.v1PhysicsClass);
@@ -224,8 +259,16 @@ final class OwModelSettingsHostProfile {
         return textureSettingsSupported;
     }
 
+    boolean edgeColorExtensionSupported() {
+        return edgeColorExtensionSupported;
+    }
+
     String projectClass() {
         return projectClass;
+    }
+
+    String projectBaseDirGetter() {
+        return projectBaseDirGetter;
     }
 
     String projectModelGetter() {
@@ -470,6 +513,58 @@ final class OwModelSettingsHostProfile {
 
     String textureFilePathSetter() {
         return textureFilePathSetter;
+    }
+
+    String textureGpuGetter() {
+        return textureGpuGetter;
+    }
+
+    String gpuTextureClass() {
+        return gpuTextureClass;
+    }
+
+    String gpuTextureBaseClass() {
+        return gpuTextureBaseClass;
+    }
+
+    String gpuTextureLoadMethod() {
+        return gpuTextureLoadMethod;
+    }
+
+    String gpuTextureReinitMethod() {
+        return gpuTextureReinitMethod;
+    }
+
+    String writableImageClass() {
+        return writableImageClass;
+    }
+
+    String writableImageCompanionField() {
+        return writableImageCompanionField;
+    }
+
+    String writableImageCompanionClass() {
+        return writableImageCompanionClass;
+    }
+
+    String writableImageLoadMethod() {
+        return writableImageLoadMethod;
+    }
+
+    String imageResourceClass() {
+        return imageResourceClass;
+    }
+
+    String edgeColorHelperClass() {
+        return edgeColorHelperClass;
+    }
+
+    String edgeColorHelperInstanceField() {
+        return edgeColorHelperInstanceField;
+    }
+
+    String edgeColorExtendMethod() {
+        return edgeColorExtendMethod;
     }
 
     String modelSettingClass() {

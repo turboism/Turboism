@@ -39578,6 +39578,11 @@
       "required": false,
       "description": ""
     }, {
+      "name": "extendPixels",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
       "name": "grantId",
       "type": "string",
       "required": false,
@@ -39623,11 +39628,16 @@
       "additionalProperties": false,
       "properties": {
         "action": {
-          "enum": [ "capabilities", "read_physics", "apply_physics", "read_model", "update_model", "read_textures", "update_textures" ],
+          "enum": [ "capabilities", "read_physics", "apply_physics", "read_model", "update_model", "read_textures", "update_textures", "extend_texture_edge_color" ],
           "type": "string"
         },
         "deltaTimeSeconds": {
           "type": "number"
+        },
+        "extendPixels": {
+          "maximum": 64,
+          "minimum": 1,
+          "type": "integer"
         },
         "grantId": {
           "maxLength": 256,

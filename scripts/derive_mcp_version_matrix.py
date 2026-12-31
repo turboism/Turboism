@@ -284,6 +284,15 @@ def derive_matrix(root: Path) -> dict[str, Any]:
                 and _present(r, "textureSettingWidgetClass")
             ),
         ),
+        "ow.model_settings.edge_color_extension": _versions_where(
+            ow_model_settings,
+            ordered_versions,
+            lambda r: (
+                _flag_true(r, "edgeColorExtensionSupported")
+                and _present(r, "edgeColorHelperClass")
+                and _present(r, "edgeColorExtendMethod")
+            ),
+        ),
         # physics-viewer.json
         "physics.window.fps_apply": _versions_where(
             physics_viewer,

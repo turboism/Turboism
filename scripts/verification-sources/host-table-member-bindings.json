@@ -23184,8 +23184,35 @@
           }
         }
       },
+      "edgeColorExtendMethod": {
+        "owner": "@util.d.a",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/util/d/a;Ljava/awt/image/BufferedImage;ILkotlin/jvm/functions/Function2;ILjava/lang/Object;)V"
+      },
+      "edgeColorExtensionSupported": {
+        "kind": "literal"
+      },
+      "edgeColorHelperInstanceField": {
+        "owner": "@util.d.a",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/util/d/a;"
+      },
       "generation": {
         "kind": "literal"
+      },
+      "gpuTextureLoadMethod": {
+        "owner": "@graphics3d.texture.GTexture2D",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/graphics/CImageResource;)V"
+      },
+      "gpuTextureReinitMethod": {
+        "owner": "@graphics3d.texture.GTexture",
+        "memberKind": "method",
+        "descriptor": "()V"
+      },
+      "imageResourceClass": {
+        "kind": "class",
+        "requiredConstructors": [ "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/graphics/n;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V" ]
       },
       "modelCanvasHeightGetter": {
         "owner": "@value:modelSdkClass",
@@ -23322,6 +23349,11 @@
           }
         }
       },
+      "projectBaseDirGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method",
+        "descriptor": "()Ljava/lang/String;"
+      },
       "projectDirtySetter": {
         "owner": "@value:projectClass",
         "memberKind": "method",
@@ -23341,6 +23373,11 @@
         "owner": "@value:textureClass",
         "memberKind": "method",
         "descriptor": "(Ljava/lang/String;)V"
+      },
+      "textureGpuGetter": {
+        "owner": "@value:textureClass",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/texture/GTexture2D;"
       },
       "textureSettingsSupported": {
         "kind": "literal"
@@ -23442,6 +23479,16 @@
         "owner": "@value:projectClass",
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/physics/OWData_Physics;"
+      },
+      "writableImageCompanionField": {
+        "owner": "@value:writableImageClass",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/graphics/CWritableImage$b;"
+      },
+      "writableImageLoadMethod": {
+        "owner": "@graphics.CWritableImage.b",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/graphics/CWritableImage$b;Ljava/io/File;Lcom/live2d/graphics/n;ILjava/lang/Object;)Lcom/live2d/graphics/CWritableImage;"
       }
     },
     "ow-motion.json": {
