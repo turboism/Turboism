@@ -87,12 +87,13 @@ public final class NativeHistoryOperations {
             return keyformGridLeaf;
         }
         final List<HistoryTarget> targets = detail.targets();
+        final String singleTargetType = targets.size() == 1 ? targets.get(0).type() : null;
         CubismOperation resolved = null;
         boolean promotedTextureRebind = false;
         for (final HistoryChange change : detail.changes()) {
             final String targetType;
             if (targets.size() == 1) {
-                targetType = targets.get(0).type();
+                targetType = singleTargetType;
             } else {
                 final Optional<Integer> idx = change.targetIndex();
                 if (idx.isEmpty() || idx.orElseThrow() < 0 || idx.orElseThrow() >= targets.size()) {
@@ -105,7 +106,7 @@ public final class NativeHistoryOperations {
                 return Optional.empty();
             }
             final CubismOperation nextOp = next.orElseThrow();
-            final CubismOperation combined = combineOperations(resolved, nextOp);
+            final CubismOperation combined = combineOperations(resolved, nextOp, singleTargetType);
             if (combined == null) {
                 return Optional.empty();
             }
@@ -144,7 +145,10 @@ public final class NativeHistoryOperations {
         }
         CubismOperation combined = null;
         Optional<String> sharedSubject = null;
+        String sharedTargetType = null;
         boolean sameSubject = true;
+        boolean sameTargetType = true;
+        boolean mergedHierarchyParentWithProperties = false;
         final List<CubismOperation> leafOperations = new ArrayList<>(leaves.size());
         for (final HistoryEntryDetail leaf : leaves) {
             final Optional<Resolution> resolution = resolveLeaf(leaf);
@@ -152,18 +156,38 @@ public final class NativeHistoryOperations {
                 return Optional.empty();
             }
             final Resolution value = resolution.orElseThrow();
+            final String leafTargetType = singleTargetType(leaf);
+            if (sharedSubject == null) {
+                sharedSubject = value.subjectId();
+                sharedTargetType = leafTargetType;
+            } else {
+                if (!sharedSubject.equals(value.subjectId())) {
+                    sameSubject = false;
+                }
+                if (sharedTargetType == null || !sharedTargetType.equals(leafTargetType)) {
+                    sameTargetType = false;
+                }
+            }
             leafOperations.add(value.operation());
-            combined = combineOperations(combined, value.operation());
+            final String confirmedSingleTargetType =
+                    sameSubject && sameTargetType && sharedSubject.isPresent() ? sharedTargetType : null;
+            final CubismOperation previous = combined;
+            combined = combineOperations(previous, value.operation(), confirmedSingleTargetType);
             if (combined == null) {
                 return Optional.empty();
             }
-            if (sharedSubject == null) {
-                sharedSubject = value.subjectId();
-            } else if (!sharedSubject.equals(value.subjectId())) {
-                sameSubject = false;
+            if (previous != null
+                    && previous != value.operation()
+                    && (previous == CubismOperation.SET_HIERARCHY_PARENT
+                            || value.operation() == CubismOperation.SET_HIERARCHY_PARENT)) {
+                mergedHierarchyParentWithProperties = true;
             }
         }
         if (combined == null) {
+            return Optional.empty();
+        }
+        if (mergedHierarchyParentWithProperties
+                && (!sameSubject || !sameTargetType || sharedSubject == null || sharedSubject.isEmpty())) {
             return Optional.empty();
         }
         if (combined == CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT && !isSingleTextureInputRebind(leaves)) {
@@ -179,6 +203,44 @@ public final class NativeHistoryOperations {
             }
         }
         return Optional.of(new Resolution(combined, resolvedSubject));
+    }
+
+    /**
+     * Combines two proven operations within one leaf or uniform group, allowing
+     * {@link CubismOperation#SET_HIERARCHY_PARENT} to fold into the matching ordinary property
+     * update operation only when {@code confirmedSingleTargetType} proves all combined edits target
+     * the same single object type (and, for groups, the same single subject).
+     */
+    private static CubismOperation combineOperations(
+            final CubismOperation current, final CubismOperation next, final String confirmedSingleTargetType) {
+        final CubismOperation direct = combineOperations(current, next);
+        if (direct != null) {
+            return direct;
+        }
+        if (confirmedSingleTargetType == null) {
+            return null;
+        }
+        final CubismOperation propertyUpdate = propertyUpdateOperationForTargetType(confirmedSingleTargetType);
+        if (propertyUpdate != null
+                && matchesPair(current, next, CubismOperation.SET_HIERARCHY_PARENT, propertyUpdate)) {
+            return propertyUpdate;
+        }
+        return null;
+    }
+
+    private static String singleTargetType(final HistoryEntryDetail detail) {
+        return detail.targets().size() == 1 ? detail.targets().get(0).type() : null;
+    }
+
+    private static CubismOperation propertyUpdateOperationForTargetType(final String targetType) {
+        return switch (targetType) {
+            case "ART_MESH", "ART_PATH" -> CubismOperation.UPDATE_DRAWABLE_PROPERTIES;
+            case "ALIAS" -> CubismOperation.UPDATE_ALIAS_PROPERTIES;
+            case "PART" -> CubismOperation.UPDATE_PART_PROPERTIES;
+            case "GLUE" -> CubismOperation.UPDATE_GLUE_PROPERTIES;
+            case "WARP_DEFORMER", "ROTATION_DEFORMER" -> CubismOperation.UPDATE_DEFORMER_PROPERTIES;
+            default -> null;
+        };
     }
 
     /**
