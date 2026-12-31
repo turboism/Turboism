@@ -301,9 +301,32 @@ class ExpandedHistoryDecodersTest {
                 decodeOk(registry, resolver, new ChangeMorphTargetParamEntry(0.25f, 0.75f), "Morph param");
         assertEquals(HistoryAction.DetailLevel.FULL, mtParam.detailLevel());
         assertEquals("MORPH_TARGET", mtParam.targets().get(0).type());
+        assertEquals(1, mtParam.changes().size());
         assertEquals("keyValue", mtParam.changes().get(0).property().orElseThrow());
         assertEquals("0.25", mtParam.changes().get(0).before().orElseThrow());
         assertEquals("0.75", mtParam.changes().get(0).after().orElseThrow());
+
+        final HistoryEntryDetail mtParamRebind = decodeOk(
+                registry,
+                resolver,
+                new ChangeMorphTargetParamEntry(
+                        new GuidDouble("param-guid-old"), new GuidDouble("param-guid-new"), 0.5f, 0.5f),
+                "Morph param rebind");
+        assertEquals(HistoryAction.DetailLevel.FULL, mtParamRebind.detailLevel());
+        assertEquals(1, mtParamRebind.changes().size());
+        assertEquals("parameterGuid", mtParamRebind.changes().get(0).property().orElseThrow());
+        assertEquals("param-guid-old", mtParamRebind.changes().get(0).before().orElseThrow());
+        assertEquals("param-guid-new", mtParamRebind.changes().get(0).after().orElseThrow());
+        assertEquals(
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
+                NativeHistoryOperations.resolve(mtParamRebind).operation());
+
+        final NativeHistoryDecodeResult mtParamNoChange = registry.decode(
+                resolver,
+                new ChangeMorphTargetParamEntry(
+                        new GuidDouble("param-guid-same"), new GuidDouble("param-guid-same"), 0.5f, 0.5f),
+                "Morph param noop");
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, mtParamNoChange.outcome());
 
         final HistoryEntryDetail mtAdd = decodeOk(
                 registry,
@@ -1402,6 +1425,16 @@ class ExpandedHistoryDecodersTest {
                 ChangeMorphTargetParamEntry.class,
                 "getNewKeyValue",
                 "()Ljava/lang/Float;"));
+        s.add(method(
+                "cubism.editor-history.semantic.morph-target-param.old-parameter-guid",
+                ChangeMorphTargetParamEntry.class,
+                "getOldParameterGuid",
+                desc(GuidDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.morph-target-param.new-parameter-guid",
+                ChangeMorphTargetParamEntry.class,
+                "getNewParameterGuid",
+                desc(GuidDouble.class)));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.morph-target-add.class", internal(AddMorphTargetEntry.class)));
         s.add(method(
@@ -2239,12 +2272,32 @@ class ExpandedHistoryDecodersTest {
     }
 
     public static final class ChangeMorphTargetParamEntry extends BaseUndoable {
+        private final GuidDouble oldParameterGuid;
+        private final GuidDouble newParameterGuid;
         private final Float oldValue;
         private final Float newValue;
 
         ChangeMorphTargetParamEntry(final float oldValue, final float newValue) {
+            this(null, null, oldValue, newValue);
+        }
+
+        ChangeMorphTargetParamEntry(
+                final GuidDouble oldParameterGuid,
+                final GuidDouble newParameterGuid,
+                final Float oldValue,
+                final Float newValue) {
+            this.oldParameterGuid = oldParameterGuid;
+            this.newParameterGuid = newParameterGuid;
             this.oldValue = oldValue;
             this.newValue = newValue;
+        }
+
+        public GuidDouble getOldParameterGuid() {
+            return oldParameterGuid;
+        }
+
+        public GuidDouble getNewParameterGuid() {
+            return newParameterGuid;
         }
 
         public Float getOldKeyValue() {

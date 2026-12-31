@@ -728,6 +728,11 @@
     "operations": [ "SET" ],
     "i18nKey": "history.property.original-shape"
   }, {
+    "name": "parameterGuid",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.parameter-guid"
+  }, {
     "name": "keyValue",
     "category": "CORE",
     "operations": [ "SET" ],
