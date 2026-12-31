@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry.WriterFootprint;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -197,10 +198,46 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
 
     void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
         for (final TargetDescriptor descriptor : DESCRIPTORS) {
+            final WriterFootprint footprint = descriptor.typedFallback()
+                    ? WriterFootprint.knownLeaf()
+                    : WriterFootprint.writer((resolver, handles, entry, collector) ->
+                            collectWriterTargets(handles, entry, descriptor, collector));
             registrar.register(
                     descriptor.classAlias(),
                     descriptor.allRequiredAliases(),
-                    (entry, label, context, depth, registry) -> decodeDescriptor(entry, label, context, descriptor));
+                    (entry, label, context, depth, registry) -> decodeDescriptor(entry, label, context, descriptor),
+                    footprint);
+        }
+    }
+
+    private static void collectWriterTargets(
+            final HistoryDecoderRuntime handles,
+            final Object entry,
+            final TargetDescriptor descriptor,
+            final WriterFootprint.TargetCollector collector) {
+        final Object owner = handles.structure().addRemoveOwner().invoke(entry);
+        final Object rawItem = descriptor.itemIsField()
+                ? handles.catalogField(descriptor.itemAlias()).read(entry)
+                : handles.catalogMethod(descriptor.itemAlias()).invoke(entry);
+        if (owner == null || rawItem == null) {
+            collector.abortScan();
+            return;
+        }
+        collector.recordTarget(owner, WriterFootprint.TargetScope.DEFAULT);
+        if ("EXTENSION".equals(descriptor.targetType())) {
+            collector.recordTarget(owner, WriterFootprint.TargetScope.ORIGINAL_SHAPE);
+        }
+        collector.recordTarget(rawItem, WriterFootprint.TargetScope.DEFAULT);
+        if (descriptor.unwrapAlias() != null) {
+            final Object unwrapped =
+                    handles.catalogMethod(descriptor.unwrapAlias()).invoke(rawItem);
+            if (unwrapped == null) {
+                collector.abortScan();
+                return;
+            }
+            if (unwrapped != rawItem) {
+                collector.recordTarget(unwrapped, WriterFootprint.TargetScope.DEFAULT);
+            }
         }
     }
 
