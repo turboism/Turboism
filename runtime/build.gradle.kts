@@ -218,6 +218,7 @@ val generatePythonSdkBindings by
             rootProject.file("compatibility/cubism/reviewed-releases.json"),
             rootProject.file("scripts/python_sdk_template/publish-contract.json"),
             rootProject.file("scripts/python_sdk_template/python-ast-rules.json"),
+            rootProject.file("packaging/retired-plugins.txt"),
             sdkClasses,
         )
         inputs.property("sdkVersion", sdkVersion)

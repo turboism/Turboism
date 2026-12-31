@@ -1073,9 +1073,12 @@ final class ExportPipelineOverlapAndZeroCopyTest {
 
     private static final class SyntheticHostFixture {
         private static final String EXPORT_PACK_INTERNAL = "test/SyntheticExportPack";
-        private static final String EXPORT_MANAGER_INTERNAL = "test/SyntheticExportManager";
-        private static final String TEXTURE_MANAGER_INTERNAL = "test/SyntheticTextureManager";
-        private static final String TEXTURE_ATLAS_INTERNAL = "test/SyntheticTextureAtlas";
+        private static final String EXPORT_MANAGER_INTERNAL = MODEL_EXPORTER_CLASS;
+        private static final String TEXTURE_MANAGER_INTERNAL = "com/live2d/cubism/doc/model/texture/CTextureManager";
+        private static final String TEXTURE_ATLAS_INTERNAL =
+                "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas";
+        private static final String TEXTURE_ATLAS_GUID_INTERNAL = "com/live2d/type/CTextureAtlasGuid";
+        private static final String IMAGE_TYPE_INTERNAL = "com/live2d/graphics/n";
 
         private final Constructor<?> writableCtor;
         private final Constructor<?> resourceCtor;
@@ -1098,7 +1101,7 @@ final class ExportPipelineOverlapAndZeroCopyTest {
             final Class<?> dialogSettingClass = Class.forName(DIALOG_SETTING_INTERNAL.replace('/', '.'), true, loader);
             final Class<?> exportPackClass = Class.forName(EXPORT_PACK_INTERNAL.replace('/', '.'), true, loader);
             final Class<?> exportManagerClass = Class.forName(EXPORT_MANAGER_INTERNAL.replace('/', '.'), true, loader);
-            final Class<?> guidClass = Class.forName(GUID_INTERNAL.replace('/', '.'), true, loader);
+            final Class<?> guidClass = Class.forName(TEXTURE_ATLAS_GUID_INTERNAL.replace('/', '.'), true, loader);
             final Class<?> atlasClass = Class.forName(TEXTURE_ATLAS_INTERNAL.replace('/', '.'), true, loader);
             final Class<?> texMgrClass = Class.forName(TEXTURE_MANAGER_INTERNAL.replace('/', '.'), true, loader);
             final Class<?> modelSourceClass = Class.forName(MODEL_SOURCE_INTERNAL.replace('/', '.'), true, loader);
@@ -1120,6 +1123,7 @@ final class ExportPipelineOverlapAndZeroCopyTest {
 
         static SyntheticHostFixture create() throws Exception {
             final Map<String, byte[]> classes = new LinkedHashMap<>();
+            classes.put(IMAGE_TYPE_INTERNAL.replace('/', '.'), generateEmptyClassBytes(IMAGE_TYPE_INTERNAL));
             classes.put(CIMAGE_INTERNAL.replace('/', '.'), generateCImageBytes());
             classes.put(WRITABLE_IMAGE_INTERNAL.replace('/', '.'), generateWritableImageBytes());
             classes.put(IMAGE_RESOURCE_INTERNAL.replace('/', '.'), generateImageResourceBytes());
@@ -1128,6 +1132,7 @@ final class ExportPipelineOverlapAndZeroCopyTest {
             classes.put(EXPORT_PACK_INTERNAL.replace('/', '.'), generateExportPackBytes());
             classes.put(EXPORT_MANAGER_INTERNAL.replace('/', '.'), generateExportManagerBytes());
             classes.put(GUID_INTERNAL.replace('/', '.'), generateGuidBytes());
+            classes.put(TEXTURE_ATLAS_GUID_INTERNAL.replace('/', '.'), generateTextureAtlasGuidBytes());
             classes.put(TEXTURE_ATLAS_INTERNAL.replace('/', '.'), generateTextureAtlasBytes());
             classes.put(TEXTURE_MANAGER_INTERNAL.replace('/', '.'), generateTextureManagerBytes());
             classes.put(CONTROLLABLE_SOURCE_INTERNAL.replace('/', '.'), generateControllableSourceBytes());
@@ -1221,7 +1226,7 @@ final class ExportPipelineOverlapAndZeroCopyTest {
                     .visitEnd();
             cw.visitField(Opcodes.ACC_PUBLIC, "preloadedBytes", "[B", null, null)
                     .visitEnd();
-            cw.visitField(Opcodes.ACC_PUBLIC, "preloadedType", "Ljava/lang/Object;", null, null)
+            cw.visitField(Opcodes.ACC_PUBLIC, "preloadedType", "L" + IMAGE_TYPE_INTERNAL + ";", null, null)
                     .visitEnd();
             cw.visitField(Opcodes.ACC_PUBLIC, "preloadedWidth", "Ljava/lang/Integer;", null, null)
                     .visitEnd();
@@ -1267,12 +1272,12 @@ final class ExportPipelineOverlapAndZeroCopyTest {
                     .visitEnd();
             cw.visitField(Opcodes.ACC_PUBLIC, "width", "I", null, null).visitEnd();
             cw.visitField(Opcodes.ACC_PUBLIC, "height", "I", null, null).visitEnd();
-            cw.visitField(Opcodes.ACC_PUBLIC, "type", "Ljava/lang/Object;", null, null)
+            cw.visitField(Opcodes.ACC_PUBLIC, "type", "L" + IMAGE_TYPE_INTERNAL + ";", null, null)
                     .visitEnd();
             cw.visitField(Opcodes.ACC_PUBLIC, "image", "L" + WRITABLE_IMAGE_INTERNAL + ";", null, null)
                     .visitEnd();
             cw.visitField(Opcodes.ACC_PUBLIC, "imageFileBuf", "[B", null, null).visitEnd();
-            cw.visitField(Opcodes.ACC_PUBLIC, "previewImage", "Ljava/lang/Object;", null, null)
+            cw.visitField(Opcodes.ACC_PUBLIC, "previewImage", "L" + WRITABLE_IMAGE_INTERNAL + ";", null, null)
                     .visitEnd();
             cw.visitField(Opcodes.ACC_PUBLIC, "previewImageFileBuf", "[B", null, null)
                     .visitEnd();
@@ -1472,7 +1477,7 @@ final class ExportPipelineOverlapAndZeroCopyTest {
             init.visitEnd();
 
             final MethodVisitor getDialog =
-                    cw.visitMethod(Opcodes.ACC_PUBLIC, "getSetting", "()L" + DIALOG_SETTING_INTERNAL + ";", null, null);
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "a", "()L" + DIALOG_SETTING_INTERNAL + ";", null, null);
             getDialog.visitCode();
             getDialog.visitVarInsn(Opcodes.ALOAD, 0);
             getDialog.visitFieldInsn(
@@ -1516,6 +1521,36 @@ final class ExportPipelineOverlapAndZeroCopyTest {
             return cw.toByteArray();
         }
 
+        private static byte[] generateEmptyClassBytes(final String internalName) {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] generateTextureAtlasGuidBytes() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, TEXTURE_ATLAS_GUID_INTERNAL, null, GUID_INTERNAL, null);
+            final MethodVisitor init =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljava/lang/String;)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 1);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, GUID_INTERNAL, "<init>", "(Ljava/lang/String;)V", false);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
         private static byte[] generateTextureAtlasBytes() {
             final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
             cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, TEXTURE_ATLAS_INTERNAL, null, "java/lang/Object", null);
@@ -1527,13 +1562,13 @@ final class ExportPipelineOverlapAndZeroCopyTest {
                     .visitEnd();
             cw.visitField(Opcodes.ACC_PUBLIC, "isDirty_cachedAtlasImage", "Z", null, null)
                     .visitEnd();
-            cw.visitField(Opcodes.ACC_PUBLIC, "guid", "L" + GUID_INTERNAL + ";", null, null)
+            cw.visitField(Opcodes.ACC_PUBLIC, "guid", "L" + TEXTURE_ATLAS_GUID_INTERNAL + ";", null, null)
                     .visitEnd();
 
             final MethodVisitor init = cw.visitMethod(
                     Opcodes.ACC_PUBLIC,
                     "<init>",
-                    "(IIL" + IMAGE_RESOURCE_INTERNAL + ";L" + GUID_INTERNAL + ";)V",
+                    "(IIL" + IMAGE_RESOURCE_INTERNAL + ";L" + TEXTURE_ATLAS_GUID_INTERNAL + ";)V",
                     null,
                     null);
             init.visitCode();
@@ -1551,7 +1586,8 @@ final class ExportPipelineOverlapAndZeroCopyTest {
                     Opcodes.PUTFIELD, TEXTURE_ATLAS_INTERNAL, "cachedAtlasImage", "L" + IMAGE_RESOURCE_INTERNAL + ";");
             init.visitVarInsn(Opcodes.ALOAD, 0);
             init.visitVarInsn(Opcodes.ALOAD, 4);
-            init.visitFieldInsn(Opcodes.PUTFIELD, TEXTURE_ATLAS_INTERNAL, "guid", "L" + GUID_INTERNAL + ";");
+            init.visitFieldInsn(
+                    Opcodes.PUTFIELD, TEXTURE_ATLAS_INTERNAL, "guid", "L" + TEXTURE_ATLAS_GUID_INTERNAL + ";");
             init.visitInsn(Opcodes.RETURN);
             init.visitMaxs(0, 0);
             init.visitEnd();

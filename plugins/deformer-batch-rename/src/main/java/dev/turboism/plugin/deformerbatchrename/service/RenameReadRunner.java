@@ -1,6 +1,7 @@
 package dev.turboism.plugin.deformerbatchrename.service;
 
 import dev.turboism.plugin.deformerbatchrename.domain.RenamePlanner;
+import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.model.ModelNamingIndex;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
@@ -22,17 +23,20 @@ public final class RenameReadRunner implements AutoCloseable {
     /**
      * Detached snapshot captured off the UI thread.
      *
+     * @param modelId active model identifier
      * @param index naming index snapshot
      * @param selection selection filter captured with the index
      */
-    public record Snapshot(ModelNamingIndex index, RenamePlanner.SelectionFilter selection) {
+    public record Snapshot(ModelId modelId, ModelNamingIndex index, RenamePlanner.SelectionFilter selection) {
         /**
          * Validates the snapshot fields and normalizes null selection filters.
          *
+         * @param modelId active model identifier
          * @param index naming index snapshot
          * @param selection selection filter captured with the index
          */
         public Snapshot {
+            Objects.requireNonNull(modelId, "modelId");
             Objects.requireNonNull(index, "index");
             selection = selection == null ? RenamePlanner.SelectionFilter.empty() : selection;
         }

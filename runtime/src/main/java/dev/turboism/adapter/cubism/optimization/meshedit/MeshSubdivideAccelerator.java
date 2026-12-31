@@ -1,15 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Method;
 import java.util.Arrays;
 
 /**
@@ -34,17 +30,7 @@ public final class MeshSubdivideAccelerator {
     private static final int MAX_POSITIVE_FLOAT_BITS = 0x7F7FFFFF;
     private static final int MIN_POSITIVE_FLOAT_BITS = 0;
 
-    private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
-    private static final String COORD_TYPE_CLASS = "com.live2d.doc.CoordType";
-    private static final String COORD_TYPE_COMPANION_FIELD = "Companion";
-    private static final String COORD_TYPE_MODEL_METHOD = OptimizationMeshHostNames.COORD_TYPE_MODEL_METHOD;
-    private static final String GET_GL_POSITIONS = "getGlPositions";
-    private static final String GET_GL_INDICES_DEFAULT = "getGlIndices$default";
-    private static final String REMOVE_ALL_POINTS = "removeAllPoints";
-    private static final String REMOVE_ALL_EDGES = "removeAllEdges";
-    private static final String INIT_BY_INDICES = "initByIndices";
-    private static final String SET_POSITION_UPDATED = "setPositionUpdated";
-    private static final String SET_EDGE_UPDATED = "setEdgeUpdated";
+    private static final String TABLE = "mesh-subdivide";
 
     private static final ReflectCaches.PerClassCache<HostBindings> BINDINGS = ReflectCaches.perClass(meshClass -> {
         return resolveBindings(meshClass);
@@ -69,9 +55,9 @@ public final class MeshSubdivideAccelerator {
             return false;
         }
         try {
-            final float[] positions = (float[]) bindings.getGlPositions.invoke(editableMesh);
-            final int[] indices =
-                    (int[]) bindings.getGlIndicesDefault.invoke(editableMesh, null, false, DEFAULT_INDICES_MASK, null);
+            final float[] positions = (float[]) bindings.getGlPositions.invokeExact(editableMesh);
+            final int[] indices = (int[]) bindings.getGlIndicesDefault.invokeExact(
+                    editableMesh, (Object) null, false, DEFAULT_INDICES_MASK, (Object) null);
             if (positions == null || indices == null) {
                 return false;
             }
@@ -79,11 +65,11 @@ public final class MeshSubdivideAccelerator {
             if (result == null) {
                 return false;
             }
-            bindings.removeAllPoints.invoke(editableMesh);
-            bindings.removeAllEdges.invoke(editableMesh);
-            bindings.initByIndices.invoke(editableMesh, result.positions, result.indices, bindings.coordType);
-            bindings.setPositionUpdated.invoke(editableMesh);
-            bindings.setEdgeUpdated.invoke(editableMesh);
+            bindings.removeAllPoints.invokeExact(editableMesh);
+            bindings.removeAllEdges.invokeExact(editableMesh);
+            bindings.initByIndices.invokeExact(editableMesh, result.positions, result.indices, bindings.coordType);
+            bindings.setPositionUpdated.invokeExact(editableMesh);
+            bindings.setEdgeUpdated.invokeExact(editableMesh);
             EditableMeshTopologyOptimizer.invalidateMesh(editableMesh);
             return true;
         } catch (final Throwable failure) {
@@ -218,39 +204,38 @@ public final class MeshSubdivideAccelerator {
 
     private static HostBindings resolveBindings(final Class<?> meshClass) {
         try {
-            final ClassLoader loader = meshClass.getClassLoader();
-            final Class<?> coordTypeClass = HostClassCache.load(loader, COORD_TYPE_CLASS, false);
-            final Object companion = HostHandleBinder.publicField(coordTypeClass, COORD_TYPE_COMPANION_FIELD)
-                    .get(null);
-            final Method coordMethod = HostHandleBinder.publicMethod(companion.getClass(), COORD_TYPE_MODEL_METHOD);
-            final Object coordType = HostHandleBinder.invokeMethod(coordMethod, companion);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, meshClass.getClassLoader());
+            final MethodHandle companionGetter =
+                    binder.getter("coordType.companion", MethodType.methodType(Object.class));
+            final Object companion = companionGetter.invokeExact();
+            final MethodHandle modelCoord =
+                    binder.virtual("coordTypeCompanion.model", MethodType.methodType(Object.class, Object.class));
+            final Object coordType = modelCoord.invokeExact(companion);
             if (coordType == null) {
                 return null;
             }
-            final float epsilon = probeGVector2Epsilon(loader);
+            final float epsilon = probeGVector2Epsilon(binder);
             if (!(epsilon > 0.0f) || Float.isInfinite(epsilon)) {
                 return null;
             }
 
-            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-            final MethodHandle getGlPositions =
-                    lookup.findVirtual(meshClass, GET_GL_POSITIONS, MethodType.methodType(float[].class));
-            final MethodHandle getGlIndicesDefault = findGetGlIndicesDefault(meshClass, lookup);
-            if (getGlIndicesDefault == null) {
-                return null;
-            }
-            final MethodHandle removeAllPoints =
-                    lookup.findVirtual(meshClass, REMOVE_ALL_POINTS, MethodType.methodType(void.class));
-            final MethodHandle removeAllEdges =
-                    lookup.findVirtual(meshClass, REMOVE_ALL_EDGES, MethodType.methodType(void.class));
-            final MethodHandle initByIndices = lookup.findVirtual(
+            final MethodType voidUnary = MethodType.methodType(void.class, Object.class);
+            final MethodHandle getGlPositions = binder.virtual(
+                    meshClass, "editableMesh.getGlPositions", MethodType.methodType(float[].class, Object.class));
+            final MethodHandle getGlIndicesDefault = binder.staticCall(
                     meshClass,
-                    INIT_BY_INDICES,
-                    MethodType.methodType(void.class, float[].class, int[].class, coordTypeClass));
+                    "editableMesh.getGlIndicesDefault",
+                    MethodType.methodType(
+                            int[].class, Object.class, Object.class, boolean.class, int.class, Object.class));
+            final MethodHandle removeAllPoints = binder.virtual(meshClass, "editableMesh.removeAllPoints", voidUnary);
+            final MethodHandle removeAllEdges = binder.virtual(meshClass, "editableMesh.removeAllEdges", voidUnary);
+            final MethodHandle initByIndices = binder.virtual(
+                    meshClass,
+                    "editableMesh.initByIndices",
+                    MethodType.methodType(void.class, Object.class, float[].class, int[].class, Object.class));
             final MethodHandle setPositionUpdated =
-                    lookup.findVirtual(meshClass, SET_POSITION_UPDATED, MethodType.methodType(void.class));
-            final MethodHandle setEdgeUpdated =
-                    lookup.findVirtual(meshClass, SET_EDGE_UPDATED, MethodType.methodType(void.class));
+                    binder.virtual(meshClass, "editableMesh.setPositionUpdated", voidUnary);
+            final MethodHandle setEdgeUpdated = binder.virtual(meshClass, "editableMesh.setEdgeUpdated", voidUnary);
 
             return new HostBindings(
                     getGlPositions,
@@ -268,27 +253,15 @@ public final class MeshSubdivideAccelerator {
         }
     }
 
-    private static MethodHandle findGetGlIndicesDefault(final Class<?> meshClass, final MethodHandles.Lookup lookup)
-            throws IllegalAccessException {
-        for (final Method method : meshClass.getMethods()) {
-            if (GET_GL_INDICES_DEFAULT.equals(method.getName())
-                    && method.getReturnType() == int[].class
-                    && method.getParameterCount() == 5) {
-                return lookup.unreflect(method);
-            }
-        }
-        return null;
-    }
-
     /**
      * Recovers the exact L1 epsilon threshold used by host {@code GVector2.equals} without relying
      * on obfuscated utility class names.
      */
-    private static float probeGVector2Epsilon(final ClassLoader loader) throws ReflectiveOperationException {
-        final Class<?> vecClass = HostClassCache.load(loader, GVECTOR2_CLASS, false);
-        final var ctor = HostHandleBinder.publicConstructor(vecClass, float.class, float.class);
-        final Object origin = HostHandleBinder.newInstance(ctor, 0.0f, 0.0f);
-        if (!origin.equals(HostHandleBinder.newInstance(ctor, 0.0f, 0.0f))) {
+    private static float probeGVector2Epsilon(final HostTableHandleBinder binder) throws Throwable {
+        final MethodHandle ctor =
+                binder.construct("gVector2.ctor", MethodType.methodType(Object.class, float.class, float.class));
+        final Object origin = ctor.invokeExact(0.0f, 0.0f);
+        if (!origin.equals(ctor.invokeExact(0.0f, 0.0f))) {
             return -1.0f;
         }
         int low = MIN_POSITIVE_FLOAT_BITS;
@@ -296,7 +269,7 @@ public final class MeshSubdivideAccelerator {
         while (low < high) {
             final int mid = low + ((high - low) >>> 1);
             final float candidate = Float.intBitsToFloat(mid);
-            if (origin.equals(HostHandleBinder.newInstance(ctor, candidate, 0.0f))) {
+            if (origin.equals(ctor.invokeExact(candidate, 0.0f))) {
                 low = mid + 1;
             } else {
                 high = mid;

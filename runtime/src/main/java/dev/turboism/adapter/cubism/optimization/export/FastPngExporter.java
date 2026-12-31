@@ -10,12 +10,16 @@ import dev.turboism.adapter.cubism.optimization.PreparedPngExportHook;
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.time.Duration;
@@ -51,11 +55,7 @@ public final class FastPngExporter {
     private static final int WORK_QUEUE_CAPACITY = 256;
     private static final Duration WORKER_IDLE_KEEP_ALIVE = Duration.ofSeconds(30L);
     private static final String WORKER_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-png-export";
-    private static final String DIALOG_SETTING_TYPE =
-            "com.live2d.cubism.doc.model.exporter.CModelExportSettingDialogData";
-    private static final String TEXTURE_SCALE_METHOD =
-            hostSymbol("cModelExportSettingDialogData.getExportTextureScale");
-    private static final String TO_MOC_SETTING_METHOD = hostSymbol("cModelExportSettingDialogData.toMocSetting");
+    private static final String TABLE = "fast-png-exporter";
     private static final String EXTEND_EDGE_METHOD = hostSymbol("mocExportSetting.getEnableExtendEdgeColor");
     private static final String PAGE_IMAGE_METHOD = hostSymbol("writableImage.getJBufferedImage");
     private static final String PAGE_WRITE_METHOD = hostSymbol("cWritableImage.writeImageAsPng");
@@ -108,20 +108,19 @@ public final class FastPngExporter {
         }
         try {
             final ContractHandles contract = resolveContractHandles(exportManager.getClass());
-            final Object dialogData = HostHandleBinder.invokeMethod(contract.getSetting, exportManager);
+            final Object dialogData = contract.getSetting.invokeExact(exportManager);
             if (dialogData == null) {
                 return;
             }
-            final int scale = (int) HostHandleBinder.invokeMethod(contract.getTextureScale, dialogData);
+            final int scale = (int) contract.getTextureScale.invokeExact(dialogData);
             if (scale < SCALE_ONE) {
                 return;
             }
-            final Object mocSetting = HostHandleBinder.invokeMethod(contract.toMocSetting, dialogData);
-            if (mocSetting == null) {
+            final Object mocSetting = contract.toMocSetting.invokeExact(dialogData);
+            if (mocSetting == null || contract.getEnableExtendEdgeColor == null) {
                 return;
             }
-            final boolean extendEdgeColor =
-                    (boolean) HostHandleBinder.invokeMethod(contract.getEnableExtendEdgeColor, mocSetting);
+            final boolean extendEdgeColor = (boolean) contract.getEnableExtendEdgeColor.invokeExact(mocSetting);
             final BufferedImage[] sources = RuntimeExportScope.tryCaptureCleanAtlasImages(sourceModel);
             if (sources == null) {
                 return;
@@ -1001,29 +1000,21 @@ public final class FastPngExporter {
 
     private static final class ContractHandles {
         private final Class<?> managerClass;
-        private final Method getSetting;
-        private final Method getTextureScale;
-        private final Method toMocSetting;
-        private final Method getEnableExtendEdgeColor;
+        private final MethodHandle getSetting;
+        private final MethodHandle getTextureScale;
+        private final MethodHandle toMocSetting;
+        private final MethodHandle getEnableExtendEdgeColor;
 
-        ContractHandles(final Class<?> managerClass) throws NoSuchMethodException {
+        ContractHandles(final Class<?> managerClass) throws HostHandles.HostMemberRefused {
             this.managerClass = managerClass;
-            this.getSetting = findSettingGetter(managerClass);
-            final Class<?> dialogType = this.getSetting.getReturnType();
-            this.getTextureScale = HostHandleBinder.publicMethod(dialogType, TEXTURE_SCALE_METHOD);
-            this.toMocSetting = HostHandleBinder.publicMethod(dialogType, TO_MOC_SETTING_METHOD);
-            this.getEnableExtendEdgeColor =
-                    HostHandleBinder.publicMethod(this.toMocSetting.getReturnType(), EXTEND_EDGE_METHOD);
-        }
-
-        private static Method findSettingGetter(final Class<?> managerClass) throws NoSuchMethodException {
-            for (final Method method : managerClass.getMethods()) {
-                if (method.getParameterCount() == 0
-                        && DIALOG_SETTING_TYPE.equals(method.getReturnType().getName())) {
-                    return method;
-                }
-            }
-            throw new NoSuchMethodException(DIALOG_SETTING_TYPE);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, managerClass.getClassLoader());
+            final MethodType objUnary = MethodType.methodType(Object.class, Object.class);
+            this.getSetting = binder.virtual(managerClass, "exportManager.getSetting", objUnary);
+            this.getTextureScale = binder.virtual(
+                    "dialogSetting.getExportTextureScale", MethodType.methodType(int.class, Object.class));
+            this.toMocSetting = binder.virtual("dialogSetting.toMocSetting", objUnary);
+            this.getEnableExtendEdgeColor = binder.optionalVirtual(
+                    "mocSetting.getEnableExtendEdgeColor", MethodType.methodType(boolean.class, Object.class));
         }
     }
 

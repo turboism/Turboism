@@ -1,10 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.image.BufferedImage;
 import java.awt.image.ComponentSampleModel;
 import java.awt.image.DataBuffer;
@@ -13,10 +11,8 @@ import java.awt.image.DataBufferInt;
 import java.awt.image.SampleModel;
 import java.awt.image.SinglePixelPackedSampleModel;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Array;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.util.Arrays;
 
 /**
@@ -61,16 +57,7 @@ public final class PsdExportEncodeBridge {
     private static final int BGR_BAND_G = 1;
     private static final int BGR_BAND_B = 0;
 
-    private static final String LAYER_CLASS = OptimizationAtlasHostNames.LAYER_CLASS;
-    private static final String RESULT_CLASS = OptimizationAtlasHostNames.RESULT_CLASS;
-    private static final String WRITER_CLASS = OptimizationAtlasHostNames.WRITER_CLASS;
-    private static final String LAYER_CHANNELS_FIELD = OptimizationAtlasHostNames.LAYER_CHANNELS_FIELD;
-    private static final String LAYER_COMPRESSION_FIELD = OptimizationAtlasHostNames.LAYER_COMPRESSION_FIELD;
-    private static final String LAYER_RLE_INFO_FIELD = OptimizationAtlasHostNames.LAYER_RLE_INFO_FIELD;
-    private static final String RLE_HEADERS_FIELD = OptimizationAtlasHostNames.RLE_HEADERS_FIELD;
-    private static final String RLE_SCANLINE_LENGTHS_FIELD = OptimizationAtlasHostNames.RLE_SCANLINE_LENGTHS_FIELD;
-    private static final String WRITER_POS_FIELD = OptimizationAtlasHostNames.WRITER_POS_FIELD;
-    private static final String WRITER_BUF_FIELD = OptimizationAtlasHostNames.WRITER_BUF_FIELD;
+    private static final String HOST_BINDING_TABLE = "psd-export-encode";
     private static final int UINT16_BYTES = 2;
     private static final int HIGH_BYTE_SHIFT = 8;
 
@@ -132,9 +119,9 @@ public final class PsdExportEncodeBridge {
                 rleInfos[ch] = handles.newResult.invoke(encoded.scanlineLengths, encoded.headers);
             }
 
-            handles.layerCompression.set(layer, compression);
-            handles.layerRleInfo.set(layer, rleInfos);
-            handles.layerChannels.set(layer, channels);
+            handles.layerCompressionSet.invoke(layer, compression);
+            handles.layerRleInfoSet.invoke(layer, rleInfos);
+            handles.layerChannelsSet.invoke(layer, channels);
             return true;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -188,7 +175,7 @@ public final class PsdExportEncodeBridge {
             return false;
         }
         try {
-            final Object[] rleInfos = (Object[]) handles.layerRleInfo.get(layer);
+            final Object[] rleInfos = (Object[]) handles.layerRleInfoGet.invoke(layer);
             if (rleInfos == null || channelIndex >= rleInfos.length) {
                 return false;
             }
@@ -196,9 +183,9 @@ public final class PsdExportEncodeBridge {
             if (rleInfo == null) {
                 return false;
             }
-            final int[] headers = (int[]) handles.rleHeaders.get(rleInfo);
-            final byte[] out = (byte[]) handles.writerBuffer.get(writer);
-            final int startPos = handles.writerPos.getInt(writer);
+            final int[] headers = (int[]) handles.rleHeaders.invoke(rleInfo);
+            final byte[] out = (byte[]) handles.writerBuffer.invoke(writer);
+            final int startPos = (int) handles.writerPosGet.invoke(writer);
             if (headers == null || out == null || startPos < 0) {
                 return false;
             }
@@ -231,7 +218,7 @@ public final class PsdExportEncodeBridge {
                 }
                 srcPos += runLen;
             }
-            handles.writerPos.setInt(writer, outPos);
+            handles.writerPosSet.invoke(writer, outPos);
             return true;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -256,9 +243,9 @@ public final class PsdExportEncodeBridge {
             return null;
         }
         try {
-            final byte[][] channels = (byte[][]) handles.layerChannels.get(layer);
-            final int[] compression = (int[]) handles.layerCompression.get(layer);
-            final Object[] rleInfos = (Object[]) handles.layerRleInfo.get(layer);
+            final byte[][] channels = (byte[][]) handles.layerChannelsGet.invoke(layer);
+            final int[] compression = (int[]) handles.layerCompressionGet.invoke(layer);
+            final Object[] rleInfos = (Object[]) handles.layerRleInfoGet.invoke(layer);
             if (channels == null
                     || compression == null
                     || rleInfos == null
@@ -280,8 +267,8 @@ public final class PsdExportEncodeBridge {
                 if (rleInfo == null) {
                     totalBytesLong += channel.length;
                 } else {
-                    final int[] scanLens = (int[]) handles.rleScanlineLengths.get(rleInfo);
-                    final int[] headers = (int[]) handles.rleHeaders.get(rleInfo);
+                    final int[] scanLens = (int[]) handles.rleScanlineLengths.invoke(rleInfo);
+                    final int[] headers = (int[]) handles.rleHeaders.invoke(rleInfo);
                     if (scanLens == null || headers == null) {
                         return null;
                     }
@@ -626,32 +613,46 @@ public final class PsdExportEncodeBridge {
                 return retry;
             }
             try {
-                final Class<?> layerClass = HostClassCache.load(loader, LAYER_CLASS, false);
-                final Class<?> resultClass = HostClassCache.load(loader, RESULT_CLASS, false);
-                final Class<?> writerClass = HostClassCache.load(loader, WRITER_CLASS, false);
-
-                final Field layerChannels = HostHandleBinder.declaredField(layerClass, LAYER_CHANNELS_FIELD);
-                final Field layerCompression = HostHandleBinder.declaredField(layerClass, LAYER_COMPRESSION_FIELD);
-                final Field layerRleInfo = HostHandleBinder.declaredField(layerClass, LAYER_RLE_INFO_FIELD);
-                final Field rleHeaders = HostHandleBinder.declaredField(resultClass, RLE_HEADERS_FIELD);
-                final Field rleScanlineLengths =
-                        HostHandleBinder.declaredField(resultClass, RLE_SCANLINE_LENGTHS_FIELD);
-                final Field writerPos = HostHandleBinder.declaredField(writerClass, WRITER_POS_FIELD);
-                final Field writerBuffer = HostHandleBinder.declaredField(writerClass, WRITER_BUF_FIELD);
-
-                final Constructor<?> resultCtor =
-                        HostHandleBinder.declaredConstructorMember(resultClass, int[].class, int[].class);
-                final MethodHandle newResult = MethodHandles.lookup().unreflectConstructor(resultCtor);
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(HOST_BINDING_TABLE, loader);
+                final Class<?> resultClass = binder.loadClass("rleResult");
+                final MethodHandle layerChannelsGet =
+                        binder.getter("layerChannelsGet", MethodType.methodType(byte[][].class, Object.class));
+                final MethodHandle layerChannelsSet = binder.setter(
+                        "layerChannelsSet", MethodType.methodType(void.class, Object.class, byte[][].class));
+                final MethodHandle layerCompressionGet =
+                        binder.getter("layerCompressionGet", MethodType.methodType(int[].class, Object.class));
+                final MethodHandle layerCompressionSet = binder.setter(
+                        "layerCompressionSet", MethodType.methodType(void.class, Object.class, int[].class));
+                final MethodHandle layerRleInfoGet =
+                        binder.getter("layerRleInfoGet", MethodType.methodType(Object[].class, Object.class));
+                final MethodHandle layerRleInfoSet = binder.setter(
+                        "layerRleInfoSet", MethodType.methodType(void.class, Object.class, Object[].class));
+                final MethodHandle rleHeaders =
+                        binder.getter("rleHeaders", MethodType.methodType(int[].class, Object.class));
+                final MethodHandle rleScanlineLengths =
+                        binder.getter("rleScanlineLengths", MethodType.methodType(int[].class, Object.class));
+                final MethodHandle writerPosGet =
+                        binder.getter("writerPosGet", MethodType.methodType(int.class, Object.class));
+                final MethodHandle writerPosSet =
+                        binder.setter("writerPosSet", MethodType.methodType(void.class, Object.class, int.class));
+                final MethodHandle writerBuffer =
+                        binder.getter("writerBuffer", MethodType.methodType(byte[].class, Object.class));
+                final MethodHandle newResult =
+                        binder.construct("newResult", MethodType.methodType(Object.class, int[].class, int[].class));
 
                 final Handles created = new Handles(
                         loader,
                         resultClass,
-                        layerChannels,
-                        layerCompression,
-                        layerRleInfo,
+                        layerChannelsGet,
+                        layerChannelsSet,
+                        layerCompressionGet,
+                        layerCompressionSet,
+                        layerRleInfoGet,
+                        layerRleInfoSet,
                         rleHeaders,
                         rleScanlineLengths,
-                        writerPos,
+                        writerPosGet,
+                        writerPosSet,
                         writerBuffer,
                         newResult);
                 HANDLES_BY_LOADER.putIfAbsent(loader, created);
@@ -666,39 +667,19 @@ public final class PsdExportEncodeBridge {
 
     record RleEncoded(int[] scanlineLengths, int[] headers) {}
 
-    private static final class Handles {
-        final ClassLoader loader;
-        final Class<?> resultClass;
-        final Field layerChannels;
-        final Field layerCompression;
-        final Field layerRleInfo;
-        final Field rleHeaders;
-        final Field rleScanlineLengths;
-        final Field writerPos;
-        final Field writerBuffer;
-        final MethodHandle newResult;
-
-        Handles(
-                final ClassLoader loader,
-                final Class<?> resultClass,
-                final Field layerChannels,
-                final Field layerCompression,
-                final Field layerRleInfo,
-                final Field rleHeaders,
-                final Field rleScanlineLengths,
-                final Field writerPos,
-                final Field writerBuffer,
-                final MethodHandle newResult) {
-            this.loader = loader;
-            this.resultClass = resultClass;
-            this.layerChannels = layerChannels;
-            this.layerCompression = layerCompression;
-            this.layerRleInfo = layerRleInfo;
-            this.rleHeaders = rleHeaders;
-            this.rleScanlineLengths = rleScanlineLengths;
-            this.writerPos = writerPos;
-            this.writerBuffer = writerBuffer;
-            this.newResult = newResult;
-        }
-    }
+    private record Handles(
+            ClassLoader loader,
+            Class<?> resultClass,
+            MethodHandle layerChannelsGet,
+            MethodHandle layerChannelsSet,
+            MethodHandle layerCompressionGet,
+            MethodHandle layerCompressionSet,
+            MethodHandle layerRleInfoGet,
+            MethodHandle layerRleInfoSet,
+            MethodHandle rleHeaders,
+            MethodHandle rleScanlineLengths,
+            MethodHandle writerPosGet,
+            MethodHandle writerPosSet,
+            MethodHandle writerBuffer,
+            MethodHandle newResult) {}
 }

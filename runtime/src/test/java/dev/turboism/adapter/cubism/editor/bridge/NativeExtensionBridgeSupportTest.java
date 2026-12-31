@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -53,23 +54,25 @@ final class NativeExtensionBridgeSupportTest {
         final TestHost host = new TestHost();
         final VerifiedMemberResolver resolver = host.resolver();
 
-        final FakeSource nonListSource = new FakeSource("Src0", "not-a-list", null);
-        assertNull(NativeExtensionBridgeSupport.findExtension(resolver, nonListSource, ALIAS_TEST_EXTENSION_CLASS));
+        try (VerifiedClassCheck extensionCheck = resolver.bindClass(ALIAS_TEST_EXTENSION_CLASS)) {
+            final FakeSource nonListSource = new FakeSource("Src0", "not-a-list", null);
+            assertNull(NativeExtensionBridgeSupport.findExtension(resolver, nonListSource, h -> extensionCheck));
 
-        final FakeSource emptySource = new FakeSource("Src1", List.of(), null);
-        assertNull(NativeExtensionBridgeSupport.findExtension(resolver, emptySource, ALIAS_TEST_EXTENSION_CLASS));
+            final FakeSource emptySource = new FakeSource("Src1", List.of(), null);
+            assertNull(NativeExtensionBridgeSupport.findExtension(resolver, emptySource, h -> extensionCheck));
 
-        final FakeSource noMatchSource = new FakeSource("Src2", Arrays.asList(null, new Object()), null);
-        assertNull(NativeExtensionBridgeSupport.findExtension(resolver, noMatchSource, ALIAS_TEST_EXTENSION_CLASS));
+            final FakeSource noMatchSource = new FakeSource("Src2", Arrays.asList(null, new Object()), null);
+            assertNull(NativeExtensionBridgeSupport.findExtension(resolver, noMatchSource, h -> extensionCheck));
 
-        final FakeExtension matchingExtension = new FakeExtension();
-        final FakeSource matchingSource =
-                new FakeSource("Src3", Arrays.asList(null, new Object(), matchingExtension), null);
-        final NativeExtensionBridgeSupport.ExtensionMatch match =
-                NativeExtensionBridgeSupport.findExtension(resolver, matchingSource, ALIAS_TEST_EXTENSION_CLASS);
-        assertNotNull(match);
-        assertSame(matchingExtension, match.extension());
-        assertEquals(2, match.index());
+            final FakeExtension matchingExtension = new FakeExtension();
+            final FakeSource matchingSource =
+                    new FakeSource("Src3", Arrays.asList(null, new Object(), matchingExtension), null);
+            final NativeExtensionBridgeSupport.ExtensionMatch match =
+                    NativeExtensionBridgeSupport.findExtension(resolver, matchingSource, h -> extensionCheck);
+            assertNotNull(match);
+            assertSame(matchingExtension, match.extension());
+            assertEquals(2, match.index());
+        }
     }
 
     @Test
@@ -243,7 +246,11 @@ final class NativeExtensionBridgeSupportTest {
         assertThrows(
                 NoSuchElementException.class,
                 () -> NativeExtensionBridgeSupport.resolveWarpDeformer(
-                        resolver, model, new DeformerId("Missing"), ALIAS_TEST_WARP_CLASS, "not warp"));
+                        resolver,
+                        model,
+                        new DeformerId("Missing"),
+                        GeneratedEditorBridgeExtensionsCallSites::warpClass,
+                        "not warp"));
 
         final IllegalArgumentException notWarpSource = assertThrows(
                 IllegalArgumentException.class,
@@ -251,7 +258,7 @@ final class NativeExtensionBridgeSupportTest {
                         resolver, model, new DeformerId("Rot1"), null, "custom not warp"));
         assertEquals("custom not warp", notWarpSource.getMessage());
 
-        // Without requiredDeformerClassAlias, warp source alone suffices; with it, deformer class is enforced.
+        // Without requiredDeformerClass, warp source alone suffices; with it, deformer class is enforced.
         final NativeExtensionBridgeSupport.WarpDeformerMatch relaxedMatch =
                 NativeExtensionBridgeSupport.resolveWarpDeformer(
                         resolver, model, new DeformerId("HalfWarp"), null, "strict not warp");
@@ -259,12 +266,20 @@ final class NativeExtensionBridgeSupportTest {
         final IllegalArgumentException strictMismatch = assertThrows(
                 IllegalArgumentException.class,
                 () -> NativeExtensionBridgeSupport.resolveWarpDeformer(
-                        resolver, model, new DeformerId("HalfWarp"), ALIAS_TEST_WARP_CLASS, "strict not warp"));
+                        resolver,
+                        model,
+                        new DeformerId("HalfWarp"),
+                        GeneratedEditorBridgeExtensionsCallSites::warpClass,
+                        "strict not warp"));
         assertEquals("strict not warp", strictMismatch.getMessage());
 
         final NativeExtensionBridgeSupport.WarpDeformerMatch validMatch =
                 NativeExtensionBridgeSupport.resolveWarpDeformer(
-                        resolver, model, new DeformerId("Warp1"), ALIAS_TEST_WARP_CLASS, "strict not warp");
+                        resolver,
+                        model,
+                        new DeformerId("Warp1"),
+                        GeneratedEditorBridgeExtensionsCallSites::warpClass,
+                        "strict not warp");
         assertSame(warpDeformer, validMatch.deformer());
         assertSame(warpSource, validMatch.source());
 

@@ -5,28 +5,20 @@ import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.cubism.model.ModelNamingIndex;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.resource.CubismIcon;
-import dev.turboism.sdk.ui.resource.UiIconRef;
-import dev.turboism.sdk.ui.resource.UiRasterImage;
 import dev.turboism.sdk.ui.resource.UiResourceService;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.awt.RenderingHints;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
-import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -41,7 +33,6 @@ import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.Icon;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -55,13 +46,8 @@ import javax.swing.JSpinner;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
-import javax.swing.SwingConstants;
-import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.table.AbstractTableModel;
-import javax.swing.table.DefaultTableCellRenderer;
-import javax.swing.table.TableColumn;
 
 /**
  * Detached preview description and unified multi-object batch rename Swing workbench dialog.
@@ -73,18 +59,27 @@ import javax.swing.table.TableColumn;
 public final class RenameDialog {
     private RenameDialog() {}
 
-    /** Receives the outcome when the workbench closes via Confirm or Cancel. */
-    @FunctionalInterface
+    /** Receives user confirm, cancel, and in-place refresh requests from the workbench dialog. */
     public interface Callback {
         /**
-         * Called when the workbench closes.
+         * Called when the user confirms the batch rename.
          *
-         * @param accepted whether the user confirmed the rename
          * @param finalRequest final rename request configuration
          * @param selectedRows rows selected to be applied
+         * @return structured apply outcome
          */
-        void onClose(
-                boolean accepted, RenamePlanner.PlanRequest finalRequest, List<RenamePlanner.UnifiedRow> selectedRows);
+        RenameApplyResult onConfirm(
+                RenamePlanner.PlanRequest finalRequest, List<RenamePlanner.UnifiedRow> selectedRows);
+
+        /**
+         * Called when the user cancels or closes the dialog.
+         *
+         * @param finalRequest final rename request configuration
+         */
+        void onCancel(RenamePlanner.PlanRequest finalRequest);
+
+        /** Called when the user requests an in-place snapshot refresh. */
+        void onRefreshRequested();
     }
 
     /**
@@ -94,18 +89,21 @@ public final class RenameDialog {
     public static final class WorkbenchDialog extends JDialog {
         private static final String CARD_AUTO = "auto";
         private static final String CARD_RULE = "rule";
-        private static final int ICON_SIZE = 16;
+        private static final String CARD_TABLE = "table";
+        private static final String CARD_EMPTY = "empty";
 
         private final transient PluginLocalization i18n;
-        private final transient ModelNamingIndex index;
-        private final transient RenamePlanner.SelectionFilter selection;
+        private transient ModelNamingIndex index;
+        private transient RenamePlanner.SelectionFilter selection;
         private final transient Callback callback;
         private final transient Map<CubismIcon, Icon> iconCache = new EnumMap<>(CubismIcon.class);
         private final transient Set<String> manuallyUnchecked = new HashSet<>();
         private final transient AtomicBoolean closed = new AtomicBoolean();
         private transient boolean suppressEvents;
+        private transient String commitErrorText;
 
-        // Top controls
+        // Top controls & stale banner
+        private final transient RenameStaleBanner staleBanner;
         private final transient JRadioButton modeAutoButton;
         private final transient JRadioButton modeRuleButton;
         private final transient JRadioButton scopeAllButton;
@@ -135,9 +133,12 @@ public final class RenameDialog {
         private final transient JComboBox<RenamePlanner.CaseMode> caseCombo;
         private final transient JButton resetRulesButton;
 
-        // Preview table & footer
-        private final transient PreviewTableModel tableModel;
+        // Preview table, empty state & footer
+        private final transient RenamePreviewTableModel tableModel;
         private final transient JTable table;
+        private final transient CardLayout previewCards = new CardLayout();
+        private final transient JPanel previewContainer = new JPanel(previewCards);
+        private final transient RenameEmptyStatePanel emptyStatePanel;
         private final transient JLabel summaryLabel = new JLabel();
         private final transient JLabel errorLabel = new JLabel();
         private final transient JButton confirmButton;
@@ -171,10 +172,14 @@ public final class RenameDialog {
             TurboismWindowFactory.style(this);
             setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
 
-            loadIcons(uiResources);
+            RenameDialogSupport.loadIcons(uiResources, iconCache);
 
             final RenamePlanner.PlanRequest init =
                     initialRequest == null ? RenamePlanner.PlanRequest.defaultRequest() : initialRequest;
+
+            // Stale warning banner & empty state panel
+            staleBanner = new RenameStaleBanner(i18n, callback::onRefreshRequested);
+            emptyStatePanel = new RenameEmptyStatePanel(i18n);
 
             // Mode controls
             modeAutoButton = new JRadioButton(i18n.text("mode.autoDerive"));
@@ -237,22 +242,24 @@ public final class RenameDialog {
             resetRulesButton = new JButton(i18n.text("rule.reset"));
 
             // Preview table
-            tableModel = new PreviewTableModel();
+            tableModel = new RenamePreviewTableModel(i18n, manuallyUnchecked);
             table = new JTable(tableModel);
             table.setRowHeight(24);
             table.setFillsViewportHeight(true);
             table.getTableHeader().setReorderingAllowed(false);
-            configureColumns();
+            tableModel.configureColumns(table, iconCache, this::toggleSelectAll);
 
             // Buttons
             confirmButton = new JButton(i18n.text("button.confirm"));
             cancelButton = new JButton(i18n.text("button.cancel"));
 
             // Layout
+            previewContainer.add(new JScrollPane(table), CARD_TABLE);
+            previewContainer.add(emptyStatePanel, CARD_EMPTY);
             final JPanel root = new JPanel(new BorderLayout(8, 8));
             root.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
             root.add(buildTopPanel(), BorderLayout.NORTH);
-            root.add(new JScrollPane(table), BorderLayout.CENTER);
+            root.add(previewContainer, BorderLayout.CENTER);
             root.add(buildFooterPanel(), BorderLayout.SOUTH);
             setContentPane(root);
 
@@ -264,42 +271,6 @@ public final class RenameDialog {
             setMinimumSize(new Dimension(700, 480));
             pack();
             setLocationRelativeTo(getOwner());
-        }
-
-        private void loadIcons(final UiResourceService uiResources) {
-            if (uiResources == null) return;
-            for (CubismIcon icon : List.of(
-                    CubismIcon.PART,
-                    CubismIcon.WARP_DEFORMER,
-                    CubismIcon.ROTATION_DEFORMER,
-                    CubismIcon.ART_MESH,
-                    CubismIcon.PARAMETER)) {
-                try {
-                    uiResources
-                            .iconImage(new UiIconRef(icon))
-                            .map(WorkbenchDialog::toSwingIcon)
-                            .ifPresent(swingIcon -> iconCache.put(icon, swingIcon));
-                } catch (RuntimeException ignored) {
-                    // Fall back to localized text label when an icon is unavailable.
-                }
-            }
-        }
-
-        private static Icon toSwingIcon(final UiRasterImage raster) {
-            final BufferedImage src = new BufferedImage(raster.width(), raster.height(), BufferedImage.TYPE_INT_ARGB);
-            src.setRGB(0, 0, raster.width(), raster.height(), raster.argb(), 0, raster.width());
-            if (raster.width() == ICON_SIZE && raster.height() == ICON_SIZE) {
-                return new ImageIcon(src);
-            }
-            final BufferedImage scaled = new BufferedImage(ICON_SIZE, ICON_SIZE, BufferedImage.TYPE_INT_ARGB);
-            final Graphics2D g = scaled.createGraphics();
-            try {
-                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                g.drawImage(src, 0, 0, ICON_SIZE, ICON_SIZE, null);
-            } finally {
-                g.dispose();
-            }
-            return new ImageIcon(scaled);
         }
 
         private JPanel buildTopPanel() {
@@ -314,7 +285,7 @@ public final class RenameDialog {
 
             gbc.gridx = 0;
             gbc.gridy = 0;
-            bar.add(boldLabel(i18n.text("mode.label")), gbc);
+            bar.add(RenameDialogSupport.boldLabel(i18n.text("mode.label")), gbc);
             gbc.gridx = 1;
             bar.add(modeAutoButton, gbc);
             gbc.gridx = 2;
@@ -322,7 +293,7 @@ public final class RenameDialog {
 
             gbc.gridx = 3;
             gbc.insets = new Insets(2, 16, 2, 4);
-            bar.add(boldLabel(i18n.text("scope.label")), gbc);
+            bar.add(RenameDialogSupport.boldLabel(i18n.text("scope.label")), gbc);
             gbc.gridx = 4;
             gbc.insets = new Insets(2, 4, 2, 4);
             bar.add(scopeAllButton, gbc);
@@ -336,7 +307,7 @@ public final class RenameDialog {
 
             // Row 2: Target object types
             final JPanel typesRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-            typesRow.add(boldLabel(i18n.text("types.label")));
+            typesRow.add(RenameDialogSupport.boldLabel(i18n.text("types.label")));
             typesRow.add(kindPartBox);
             typesRow.add(kindDeformerBox);
             typesRow.add(kindArtMeshBox);
@@ -350,14 +321,31 @@ public final class RenameDialog {
             gbc.insets = new Insets(4, 0, 2, 0);
             bar.add(typesRow, gbc);
 
-            top.add(bar, BorderLayout.NORTH);
+            top.add(staleBanner, BorderLayout.NORTH);
+            top.add(bar, BorderLayout.CENTER);
 
             // Config cards
             configPanel.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createEtchedBorder(), BorderFactory.createEmptyBorder(6, 8, 6, 8)));
+                    BorderFactory.createLineBorder(TurboismThemeTokens.borderColor()),
+                    BorderFactory.createEmptyBorder(6, 8, 6, 8)));
             configPanel.add(buildAutoDerivePanel(), CARD_AUTO);
-            configPanel.add(buildRulePanel(), CARD_RULE);
-            top.add(configPanel, BorderLayout.CENTER);
+            configPanel.add(
+                    RenameDialogSupport.buildRulePanel(
+                            i18n,
+                            findField,
+                            replaceField,
+                            regexBox,
+                            caseSensitiveBox,
+                            addPrefixField,
+                            addSuffixField,
+                            removePrefixField,
+                            removeSuffixField,
+                            trimStartSpinner,
+                            trimEndSpinner,
+                            caseCombo,
+                            resetRulesButton),
+                    CARD_RULE);
+            top.add(configPanel, BorderLayout.SOUTH);
             return top;
         }
 
@@ -368,114 +356,11 @@ public final class RenameDialog {
             return panel;
         }
 
-        private JPanel buildRulePanel() {
-            final JPanel panel = new JPanel(new GridBagLayout());
-            final GridBagConstraints gbc = new GridBagConstraints();
-            gbc.insets = new Insets(3, 4, 3, 4);
-            gbc.anchor = GridBagConstraints.WEST;
-
-            // Row 0: Find / Replace / Regex / Case-sensitive
-            gbc.gridy = 0;
-            gbc.gridx = 0;
-            gbc.weightx = 0;
-            gbc.fill = GridBagConstraints.NONE;
-            panel.add(new JLabel(i18n.text("rule.find")), gbc);
-            gbc.gridx = 1;
-            gbc.weightx = 1.0;
-            gbc.fill = GridBagConstraints.HORIZONTAL;
-            panel.add(findField, gbc);
-
-            gbc.gridx = 2;
-            gbc.weightx = 0;
-            gbc.fill = GridBagConstraints.NONE;
-            panel.add(new JLabel(i18n.text("rule.replace")), gbc);
-            gbc.gridx = 3;
-            gbc.weightx = 1.0;
-            gbc.fill = GridBagConstraints.HORIZONTAL;
-            panel.add(replaceField, gbc);
-
-            gbc.gridx = 4;
-            gbc.weightx = 0;
-            gbc.fill = GridBagConstraints.NONE;
-            panel.add(regexBox, gbc);
-            gbc.gridx = 5;
-            panel.add(caseSensitiveBox, gbc);
-
-            // Row 1: Add prefix / Add suffix
-            gbc.gridy = 1;
-            gbc.gridx = 0;
-            gbc.weightx = 0;
-            gbc.fill = GridBagConstraints.NONE;
-            panel.add(new JLabel(i18n.text("rule.addPrefix")), gbc);
-            gbc.gridx = 1;
-            gbc.weightx = 1.0;
-            gbc.fill = GridBagConstraints.HORIZONTAL;
-            panel.add(addPrefixField, gbc);
-
-            gbc.gridx = 2;
-            gbc.weightx = 0;
-            gbc.fill = GridBagConstraints.NONE;
-            panel.add(new JLabel(i18n.text("rule.addSuffix")), gbc);
-            gbc.gridx = 3;
-            gbc.weightx = 1.0;
-            gbc.fill = GridBagConstraints.HORIZONTAL;
-            panel.add(addSuffixField, gbc);
-
-            // Row 2: Remove prefix / Remove suffix
-            gbc.gridy = 2;
-            gbc.gridx = 0;
-            gbc.weightx = 0;
-            gbc.fill = GridBagConstraints.NONE;
-            panel.add(new JLabel(i18n.text("rule.removePrefix")), gbc);
-            gbc.gridx = 1;
-            gbc.weightx = 1.0;
-            gbc.fill = GridBagConstraints.HORIZONTAL;
-            panel.add(removePrefixField, gbc);
-
-            gbc.gridx = 2;
-            gbc.weightx = 0;
-            gbc.fill = GridBagConstraints.NONE;
-            panel.add(new JLabel(i18n.text("rule.removeSuffix")), gbc);
-            gbc.gridx = 3;
-            gbc.weightx = 1.0;
-            gbc.fill = GridBagConstraints.HORIZONTAL;
-            panel.add(removeSuffixField, gbc);
-
-            // Row 3: Trim start / Trim end / Case / Reset
-            trimStartSpinner.setPreferredSize(new Dimension(72, trimStartSpinner.getPreferredSize().height));
-            trimEndSpinner.setPreferredSize(new Dimension(72, trimEndSpinner.getPreferredSize().height));
-
-            gbc.gridy = 3;
-            gbc.gridx = 0;
-            gbc.weightx = 0;
-            gbc.fill = GridBagConstraints.NONE;
-            panel.add(new JLabel(i18n.text("rule.trimStart")), gbc);
-            gbc.gridx = 1;
-            panel.add(trimStartSpinner, gbc);
-
-            gbc.gridx = 2;
-            panel.add(new JLabel(i18n.text("rule.trimEnd")), gbc);
-            gbc.gridx = 3;
-            panel.add(trimEndSpinner, gbc);
-
-            final JPanel casePanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-            casePanel.add(new JLabel(i18n.text("rule.case")));
-            casePanel.add(caseCombo);
-            gbc.gridx = 4;
-            panel.add(casePanel, gbc);
-
-            gbc.gridx = 5;
-            gbc.anchor = GridBagConstraints.EAST;
-            panel.add(resetRulesButton, gbc);
-
-            return panel;
-        }
-
         private JPanel buildFooterPanel() {
             final JPanel footer = new JPanel(new BorderLayout(8, 4));
             final JPanel statusPanel = new JPanel(new BorderLayout(4, 2));
             statusPanel.add(summaryLabel, BorderLayout.NORTH);
-            errorLabel.setForeground(new Color(0xCC, 0x33, 0x33));
+            errorLabel.setForeground(TurboismThemeTokens.errorForeground());
             statusPanel.add(errorLabel, BorderLayout.SOUTH);
             footer.add(statusPanel, BorderLayout.CENTER);
 
@@ -484,102 +369,6 @@ public final class RenameDialog {
             buttons.add(confirmButton);
             footer.add(buttons, BorderLayout.EAST);
             return footer;
-        }
-
-        private void configureColumns() {
-            final TableColumn typeCol = table.getColumnModel().getColumn(0);
-            typeCol.setPreferredWidth(115);
-            typeCol.setMinWidth(95);
-            typeCol.setMaxWidth(150);
-            typeCol.setCellRenderer(new DefaultTableCellRenderer() {
-                @Override
-                public Component getTableCellRendererComponent(
-                        final JTable tbl,
-                        final Object value,
-                        final boolean isSelected,
-                        final boolean hasFocus,
-                        final int rowIndex,
-                        final int column) {
-                    super.getTableCellRendererComponent(tbl, value, isSelected, hasFocus, rowIndex, column);
-                    final RenamePlanner.UnifiedRow row = tableModel.rowAt(rowIndex);
-                    final Icon icon = iconCache.get(row.icon());
-                    setIcon(icon);
-                    setText(i18n.text(row.typeKey()));
-                    setIconTextGap(6);
-                    return this;
-                }
-            });
-
-            final TableColumn origCol = table.getColumnModel().getColumn(1);
-            origCol.setPreferredWidth(260);
-
-            final TableColumn targetCol = table.getColumnModel().getColumn(2);
-            targetCol.setPreferredWidth(280);
-            targetCol.setCellRenderer(new DefaultTableCellRenderer() {
-                @Override
-                public Component getTableCellRendererComponent(
-                        final JTable tbl,
-                        final Object value,
-                        final boolean isSelected,
-                        final boolean hasFocus,
-                        final int rowIndex,
-                        final int column) {
-                    super.getTableCellRendererComponent(tbl, value, isSelected, hasFocus, rowIndex, column);
-                    final RenamePlanner.UnifiedRow row = tableModel.rowAt(rowIndex);
-                    if (!row.valid()) {
-                        setForeground(isSelected ? tbl.getSelectionForeground() : new Color(0xCC, 0x33, 0x33));
-                        setFont(getFont().deriveFont(Font.BOLD));
-                        setText(
-                                row.error() == RenamePlanner.ValidationError.EMPTY_NAME
-                                        ? i18n.text("error.emptyName")
-                                        : i18n.text("error.nameTooLong"));
-                    } else if (row.changed()) {
-                        setForeground(
-                                isSelected ? tbl.getSelectionForeground() : accentForeground(tbl.getForeground()));
-                        setFont(getFont().deriveFont(Font.BOLD));
-                        setText(row.target());
-                    } else {
-                        setForeground(isSelected ? tbl.getSelectionForeground() : mutedForeground(tbl.getForeground()));
-                        setFont(getFont().deriveFont(Font.PLAIN));
-                        setText(row.target());
-                    }
-                    return this;
-                }
-            });
-
-            final TableColumn applyCol = table.getColumnModel().getColumn(3);
-            applyCol.setPreferredWidth(120);
-            applyCol.setMinWidth(90);
-            applyCol.setMaxWidth(150);
-
-            table.getTableHeader().addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseClicked(final MouseEvent e) {
-                    final int col = table.columnAtPoint(e.getPoint());
-                    if (col == 3) {
-                        toggleSelectAll();
-                    }
-                }
-            });
-        }
-
-        private static Color accentForeground(final Color base) {
-            if (base == null) return new Color(0x1B, 0x6E, 0xC2);
-            final int luminance = (base.getRed() * 299 + base.getGreen() * 587 + base.getBlue() * 114) / 1000;
-            return luminance > 140 ? new Color(0x6C, 0xB6, 0xFF) : new Color(0x0B, 0x57, 0xD0);
-        }
-
-        private static Color mutedForeground(final Color base) {
-            final Color disabled = UIManager.getColor("Label.disabledForeground");
-            if (disabled != null) return disabled;
-            return base != null ? base : Color.GRAY;
-        }
-
-        private static JLabel boldLabel(final String text) {
-            final JLabel label = new JLabel(text);
-            label.setFont(label.getFont().deriveFont(Font.BOLD));
-            label.setHorizontalAlignment(SwingConstants.LEFT);
-            return label;
         }
 
         private String caseModeLabel(final RenamePlanner.CaseMode mode) {
@@ -675,16 +464,16 @@ public final class RenameDialog {
 
             tableModel.addTableModelListener(e -> updateFooterState());
 
-            confirmButton.addActionListener(e -> finish(true));
-            cancelButton.addActionListener(e -> finish(false));
+            confirmButton.addActionListener(e -> confirm());
+            cancelButton.addActionListener(e -> cancel());
 
             addWindowListener(new WindowAdapter() {
                 @Override
                 public void windowClosing(final WindowEvent e) {
-                    finish(false);
+                    cancel();
                 }
             });
-            SwingDialogShortcuts.installEscapeToDispose(this, () -> finish(false));
+            SwingDialogShortcuts.installEscapeToDispose(this, this::cancel);
             getRootPane().setDefaultButton(confirmButton);
         }
 
@@ -748,9 +537,48 @@ public final class RenameDialog {
         }
 
         void recomputePreview() {
-            currentResult = RenamePlanner.plan(index, selection, currentRequest());
+            commitErrorText = null;
+            final RenamePlanner.PlanRequest request = currentRequest();
+            currentResult = RenamePlanner.plan(index, selection, request);
             tableModel.setRows(currentResult.rows());
+            updatePreviewCard(request);
             updateFooterState();
+        }
+
+        private void updatePreviewCard(final RenamePlanner.PlanRequest request) {
+            if (!currentResult.rows().isEmpty()) {
+                previewCards.show(previewContainer, CARD_TABLE);
+                return;
+            }
+            if (request.mode() == RenamePlanner.Mode.RULE && request.kinds().isEmpty()) {
+                emptyStatePanel.showReason(RenameEmptyStatePanel.Reason.NO_TYPES_SELECTED, this::selectAllKinds);
+            } else if (request.scope() == RenamePlanner.Scope.SELECTED && currentResult.matchedCount() == 0) {
+                emptyStatePanel.showReason(RenameEmptyStatePanel.Reason.NO_SELECTION, () -> {
+                    scopeAllButton.setSelected(true);
+                    recomputePreview();
+                });
+            } else if (request.onlyChanged() && currentResult.matchedCount() > 0 && currentResult.changedCount() == 0) {
+                emptyStatePanel.showReason(RenameEmptyStatePanel.Reason.NO_CHANGES, () -> {
+                    onlyChangedBox.setSelected(false);
+                    recomputePreview();
+                });
+            } else {
+                emptyStatePanel.showReason(RenameEmptyStatePanel.Reason.NO_MATCHING_OBJECTS, null);
+            }
+            previewCards.show(previewContainer, CARD_EMPTY);
+        }
+
+        private void selectAllKinds() {
+            suppressEvents = true;
+            try {
+                kindPartBox.setSelected(true);
+                kindDeformerBox.setSelected(true);
+                kindArtMeshBox.setSelected(true);
+                kindParameterBox.setSelected(true);
+            } finally {
+                suppressEvents = false;
+            }
+            recomputePreview();
         }
 
         private void toggleSelectAll() {
@@ -779,6 +607,8 @@ public final class RenameDialog {
                         i18n.format("error.regex", currentResult.regexError().get()));
             } else if (currentResult.invalidCount() > 0) {
                 errorLabel.setText(i18n.format("error.invalidTargets", currentResult.invalidCount()));
+            } else if (commitErrorText != null && !commitErrorText.isBlank()) {
+                errorLabel.setText(commitErrorText);
             } else {
                 errorLabel.setText(" ");
             }
@@ -800,12 +630,118 @@ public final class RenameDialog {
             return List.copyOf(out);
         }
 
-        void finish(final boolean accepted) {
+        void confirm() {
+            if (closed.get()) return;
+            final RenamePlanner.PlanRequest finalReq = currentRequest();
+            final List<RenamePlanner.UnifiedRow> chosen = selectedRows();
+            if (chosen.isEmpty()) return;
+            final RenameApplyResult result = callback.onConfirm(finalReq, chosen);
+            switch (result.status()) {
+                case COMMITTED -> {
+                    if (closed.compareAndSet(false, true)) {
+                        dispose();
+                    }
+                }
+                case STALE -> {
+                    commitErrorText = null;
+                    staleBanner.showBanner("banner.staleOnCommit");
+                    updateFooterState();
+                }
+                case NO_MODEL -> {
+                    commitErrorText = null;
+                    staleBanner.showBanner("banner.noModel");
+                    updateFooterState();
+                }
+                case FAILED -> {
+                    commitErrorText = result.detail().isBlank()
+                            ? i18n.text("error.applyFailedGeneric")
+                            : i18n.format("error.applyFailed", result.detail());
+                    updateFooterState();
+                }
+            }
+        }
+
+        void cancel() {
             if (!closed.compareAndSet(false, true)) return;
             final RenamePlanner.PlanRequest finalReq = currentRequest();
-            final List<RenamePlanner.UnifiedRow> chosen = accepted ? selectedRows() : List.of();
             dispose();
-            callback.onClose(accepted, finalReq, chosen);
+            callback.onCancel(finalReq);
+        }
+
+        /** Displays the stale-snapshot warning banner. */
+        public void markStale() {
+            staleBanner.showBanner("banner.stale");
+        }
+
+        /** Displays the no-active-model warning banner. */
+        public void showNoModelBanner() {
+            staleBanner.showBanner("banner.noModel");
+        }
+
+        /** Displays a refresh failure message in the footer error label. */
+        public void showRefreshError() {
+            commitErrorText = i18n.text("error.refreshFailed");
+            updateFooterState();
+        }
+
+        /**
+         * Updates the banner's refreshing indicator state.
+         *
+         * @param inFlight whether a background refresh is currently running
+         */
+        public void setRefreshing(final boolean inFlight) {
+            staleBanner.setRefreshing(inFlight);
+        }
+
+        /**
+         * Returns whether a background snapshot refresh is currently in flight.
+         *
+         * @return {@code true} if refreshing
+         */
+        public boolean isRefreshing() {
+            return staleBanner.isRefreshing();
+        }
+
+        /**
+         * Returns whether this dialog has been closed.
+         *
+         * @return {@code true} if closed
+         */
+        public boolean isClosed() {
+            return closed.get();
+        }
+
+        /**
+         * Applies a refreshed naming snapshot in place while preserving rules and surviving exclusions.
+         *
+         * @param nextIndex refreshed naming index
+         * @param nextSelection refreshed selection filter
+         */
+        public void applyRefreshedSnapshot(
+                final ModelNamingIndex nextIndex, final RenamePlanner.SelectionFilter nextSelection) {
+            this.index = Objects.requireNonNull(nextIndex, "nextIndex");
+            this.selection = nextSelection == null ? RenamePlanner.SelectionFilter.empty() : nextSelection;
+            pruneRemovedUncheckedKeys(this.index);
+            staleBanner.hideBanner();
+            recomputePreview();
+        }
+
+        private void pruneRemovedUncheckedKeys(final ModelNamingIndex currentIndex) {
+            if (manuallyUnchecked.isEmpty()) return;
+            final Set<String> surviving = new HashSet<>();
+            for (ModelNamingIndex.PartEntry p : currentIndex.parts()) {
+                surviving.add(RenamePlanner.TargetKind.PART.name() + ":" + p.id().value());
+            }
+            for (ModelNamingIndex.DeformerEntry d : currentIndex.deformers()) {
+                surviving.add(RenamePlanner.TargetKind.DEFORMER.name() + ":" + d.id().value());
+            }
+            for (ModelNamingIndex.ArtMeshEntry m : currentIndex.artMeshes()) {
+                surviving.add(RenamePlanner.TargetKind.ART_MESH.name() + ":" + m.id().value());
+            }
+            for (ModelNamingIndex.ParameterEntry p : currentIndex.parameters()) {
+                surviving.add(RenamePlanner.TargetKind.PARAMETER.name() + ":" + p.id().value());
+            }
+            manuallyUnchecked.retainAll(surviving);
         }
 
         /** Disposes the dialog during plugin disable/shutdown without invoking the apply callback. */
@@ -829,31 +765,66 @@ public final class RenameDialog {
             return modeRuleButton;
         }
 
-        JRadioButton scopeAllButton() {
+        /**
+         * Returns the all-objects scope radio button.
+         *
+         * @return all-objects scope radio button
+         */
+        public JRadioButton scopeAllButton() {
             return scopeAllButton;
         }
 
-        JRadioButton scopeSelectedButton() {
+        /**
+         * Returns the selected-objects scope radio button.
+         *
+         * @return selected-objects scope radio button
+         */
+        public JRadioButton scopeSelectedButton() {
             return scopeSelectedButton;
         }
 
-        JCheckBox kindPartBox() {
+        /**
+         * Returns the part target-kind checkbox.
+         *
+         * @return part checkbox
+         */
+        public JCheckBox kindPartBox() {
             return kindPartBox;
         }
 
-        JCheckBox kindDeformerBox() {
+        /**
+         * Returns the deformer target-kind checkbox.
+         *
+         * @return deformer checkbox
+         */
+        public JCheckBox kindDeformerBox() {
             return kindDeformerBox;
         }
 
-        JCheckBox kindArtMeshBox() {
+        /**
+         * Returns the art-mesh target-kind checkbox.
+         *
+         * @return art-mesh checkbox
+         */
+        public JCheckBox kindArtMeshBox() {
             return kindArtMeshBox;
         }
 
-        JCheckBox kindParameterBox() {
+        /**
+         * Returns the parameter target-kind checkbox.
+         *
+         * @return parameter checkbox
+         */
+        public JCheckBox kindParameterBox() {
             return kindParameterBox;
         }
 
-        JCheckBox onlyChangedBox() {
+        /**
+         * Returns the only-changed filter checkbox.
+         *
+         * @return only-changed checkbox
+         */
+        public JCheckBox onlyChangedBox() {
             return onlyChangedBox;
         }
 
@@ -918,79 +889,49 @@ public final class RenameDialog {
             return errorLabel;
         }
 
-        JTable previewTable() {
+        /**
+         * Returns the preview table component.
+         *
+         * @return preview table
+         */
+        public JTable previewTable() {
             return table;
         }
 
-        private final class PreviewTableModel extends AbstractTableModel {
-            private List<RenamePlanner.UnifiedRow> rows = List.of();
+        /**
+         * Returns the stale-snapshot warning banner component.
+         *
+         * @return stale warning banner
+         */
+        public RenameStaleBanner staleBanner() {
+            return staleBanner;
+        }
 
-            void setRows(final List<RenamePlanner.UnifiedRow> next) {
-                this.rows = next;
-                fireTableDataChanged();
-            }
+        /**
+         * Returns the contextual empty-state panel.
+         *
+         * @return empty-state panel
+         */
+        public RenameEmptyStatePanel emptyStatePanel() {
+            return emptyStatePanel;
+        }
 
-            RenamePlanner.UnifiedRow rowAt(final int rowIndex) {
-                return rows.get(rowIndex);
-            }
+        /**
+         * Returns the mode configuration panel.
+         *
+         * @return configuration panel
+         */
+        public JPanel configPanel() {
+            return configPanel;
+        }
 
-            @Override
-            public int getRowCount() {
-                return rows.size();
-            }
-
-            @Override
-            public int getColumnCount() {
-                return 4;
-            }
-
-            @Override
-            public String getColumnName(final int column) {
-                return switch (column) {
-                    case 0 -> i18n.text("column.type");
-                    case 1 -> i18n.text("column.original");
-                    case 2 -> i18n.text("column.target");
-                    case 3 -> i18n.text("column.apply");
-                    default -> "";
-                };
-            }
-
-            @Override
-            public Class<?> getColumnClass(final int columnIndex) {
-                return columnIndex == 3 ? Boolean.class : String.class;
-            }
-
-            @Override
-            public boolean isCellEditable(final int rowIndex, final int columnIndex) {
-                if (columnIndex != 3) return false;
-                final RenamePlanner.UnifiedRow row = rows.get(rowIndex);
-                return row.changed() && row.valid();
-            }
-
-            @Override
-            public Object getValueAt(final int rowIndex, final int columnIndex) {
-                final RenamePlanner.UnifiedRow row = rows.get(rowIndex);
-                return switch (columnIndex) {
-                    case 0 -> i18n.text(row.typeKey());
-                    case 1 -> row.original();
-                    case 2 -> row.target();
-                    case 3 -> row.changed() && row.valid() && !manuallyUnchecked.contains(row.uniqueKey());
-                    default -> "";
-                };
-            }
-
-            @Override
-            public void setValueAt(final Object aValue, final int rowIndex, final int columnIndex) {
-                if (columnIndex != 3 || !(aValue instanceof Boolean selected)) return;
-                final RenamePlanner.UnifiedRow row = rows.get(rowIndex);
-                if (!row.changed() || !row.valid()) return;
-                if (selected) {
-                    manuallyUnchecked.remove(row.uniqueKey());
-                } else {
-                    manuallyUnchecked.add(row.uniqueKey());
-                }
-                fireTableCellUpdated(rowIndex, columnIndex);
-            }
+        /**
+         * Returns an immutable snapshot of manually unchecked row keys.
+         *
+         * @return manually unchecked row keys
+         */
+        public Set<String> manuallyUncheckedKeys() {
+            return Set.copyOf(manuallyUnchecked);
         }
     }
 }

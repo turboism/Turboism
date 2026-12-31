@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-sync
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: parameter, sync, link, workflow
-turboismApi: "[0.67.0,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ Live2D Cubism Editor でチェックしたパラメーター同士を正規化�
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.8` |
+| バージョン | `0.68.9` |
 | プラグイン ID | `dev.turboism.plugin.parameter-sync` |
 | カテゴリー | `modeling` |
 | タグ | parameter, sync, link, workflow |
@@ -37,7 +37,7 @@ Live2D Cubism Editor でチェックしたパラメーター同士を正規化�
 
 ## 要件と互換性
 
-- **SDK API 範囲:** `[0.67.0,)`。
+- **SDK API 範囲:** `[0.70.19,)`。
 - **Cubism:** Cubism が必要です。Turboism は現在、下記の互換性ブロックに記載されたレビュー済みの正確な Editor アーティファクト を受け入れます。本プラグインは、宣言されたサービスと機能が利用できる場合にのみ、各ホスト向け機能を公開します。
 - **インターフェースモード:** `swing`。
 - **プラグイン依存関係:** 宣言されていません。
@@ -118,6 +118,11 @@ Live2D Cubism Editor でチェックしたパラメーター同士を正規化�
 | 同期が一時停止している | 右クリックメニューの「パラメータ同期を切り替え」またはダイアログ上部のチェックボックスで有効化してください。 |
 
 ## 変更履歴
+
+### 0.68.9
+
+- `ParameterSyncDialog` を強化し、テーマ対応の破壊的操作確認およびグループ名入力ダイアログ、フォーカス喪失・ウィンドウ終了時のテーブル編集コミット、イベント駆動のインライン数値検証バナー、無効グループの多言語ラベル、および `Escape` キー操作を追加しました。
+- `TurboismThemeTokens` 利用のため最小 SDK API 範囲を `[0.70.19,)` に引き上げました。
 
 ### 0.68.8
 

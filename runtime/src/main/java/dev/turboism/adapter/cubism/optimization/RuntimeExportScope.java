@@ -1,15 +1,13 @@
 package dev.turboism.adapter.cubism.optimization;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferInt;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,11 +29,8 @@ public final class RuntimeExportScope {
     /** XML attribute key storing opaque writable-image tokens inside the export clone archive. */
     public static final String WRITABLE_IMAGE_TOKEN_ATTR = "turboismWritableToken";
 
-    private static final String CIMAGE_CLASS = "com.live2d.graphics.CImage";
+    private static final String TABLE = "runtime-export-scope";
     private static final String EXTENDED_INTERP_EXT_SIMPLE = "CExtendedInterpolationExtension";
-    private static final String ATTR_WIDTH = "width";
-    private static final String ATTR_HEIGHT = "height";
-    private static final String ATTR_TYPE = "type";
     private static final String FLOAT_TOKEN_PREFIX = "@t";
     private static final String INT_TOKEN_PREFIX = "@i";
     private static final String DOUBLE_TOKEN_PREFIX = "@d";
@@ -48,6 +43,19 @@ public final class RuntimeExportScope {
     private static final int TOKEN_PREFIX_LEN = 2;
     private static final int RADIX_TEN = 10;
     private static final byte[] FAST_CLONE_MARKER = new byte[0];
+
+    private static final MethodType MT_GET_INT = MethodType.methodType(int.class, Object.class);
+    private static final MethodType MT_SET_INT = MethodType.methodType(void.class, Object.class, int.class);
+    private static final MethodType MT_GET_BOOL = MethodType.methodType(boolean.class, Object.class);
+    private static final MethodType MT_SET_BOOL = MethodType.methodType(void.class, Object.class, boolean.class);
+    private static final MethodType MT_GET_OBJ = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType MT_SET_OBJ = MethodType.methodType(void.class, Object.class, Object.class);
+    private static final MethodType MT_GET_BYTES = MethodType.methodType(byte[].class, Object.class);
+    private static final MethodType MT_SET_BYTES = MethodType.methodType(void.class, Object.class, byte[].class);
+    private static final MethodType MT_GET_INTEGER = MethodType.methodType(Integer.class, Object.class);
+    private static final MethodType MT_SET_INTEGER = MethodType.methodType(void.class, Object.class, Integer.class);
+    private static final MethodType MT_GET_STRING = MethodType.methodType(String.class, Object.class);
+    private static final MethodType MT_GET_BUFFERED = MethodType.methodType(BufferedImage.class, Object.class);
 
     private static final ThreadLocal<ScopeState> ACTIVE_SCOPE = new ThreadLocal<>();
     private static final ThreadLocal<Object> PENDING_ATLAS = new ThreadLocal<>();
@@ -155,11 +163,11 @@ public final class RuntimeExportScope {
         }
         try {
             final ArchiveWriterHandles handles = resolveArchiveWriterHandles(xmlWriter.getClass());
-            final Object fileWriter = HostHandleBinder.invokeMethod(handles.getFileWriter, xmlWriter);
+            final Object fileWriter = handles.getFileWriter.invokeExact(xmlWriter);
             if (fileWriter == null) {
                 return null;
             }
-            final Object fileNames = handles.fileNameSet.get(fileWriter);
+            final Object fileNames = handles.fileNameSet.invokeExact(fileWriter);
             if (!(fileNames instanceof Set<?> set) || !set.isEmpty()) {
                 return null;
             }
@@ -388,22 +396,22 @@ public final class RuntimeExportScope {
         }
         try {
             final ResourceHandles res = resolveResourceHandles(resource.getClass());
-            final Object image = res.image.get(resource);
-            final byte[] imageBuf = (byte[]) res.imageFileBuf.get(resource);
+            final Object image = res.imageGet.invokeExact(resource);
+            final byte[] imageBuf = (byte[]) res.imageFileBufGet.invokeExact(resource);
             if (image == null && imageBuf == null) {
                 return false;
             }
-            final Object previewImage = res.previewImage.get(resource);
-            final byte[] previewBuf = (byte[]) res.previewImageFileBuf.get(resource);
-            final int width = res.width.getInt(resource);
-            final int height = res.height.getInt(resource);
-            final Object type = res.type.get(resource);
+            final Object previewImage = res.previewImageGet.invokeExact(resource);
+            final byte[] previewBuf = (byte[]) res.previewImageFileBufGet.invokeExact(resource);
+            final int width = (int) res.widthGet.invokeExact(resource);
+            final int height = (int) res.heightGet.invokeExact(resource);
+            final Object type = res.typeGet.invokeExact(resource);
 
             final long id = state.nextTokenId++;
             state.resources.put(
                     id, new ResourceSnapshot(width, height, type, image, imageBuf, previewImage, previewBuf));
             final ElementHandles elem = resolveElementHandles(element.getClass());
-            HostHandleBinder.invokeMethod(elem.setAttribute, element, IMAGE_RESOURCE_TOKEN_ATTR, Long.toString(id));
+            elem.setAttribute.invokeExact(element, IMAGE_RESOURCE_TOKEN_ATTR, Long.toString(id));
             return true;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -425,9 +433,8 @@ public final class RuntimeExportScope {
         }
         try {
             final ElementHandles elem = resolveElementHandles(element.getClass());
-            final Object attr =
-                    HostHandleBinder.invokeMethod(elem.getAttributeValue, element, IMAGE_RESOURCE_TOKEN_ATTR);
-            if (!(attr instanceof String tokenStr) || tokenStr.isEmpty()) {
+            final String tokenStr = (String) elem.getAttributeValue.invokeExact(element, IMAGE_RESOURCE_TOKEN_ATTR);
+            if (tokenStr == null || tokenStr.isEmpty()) {
                 return false;
             }
             final long id = Long.parseLong(tokenStr);
@@ -436,13 +443,13 @@ public final class RuntimeExportScope {
                 return false;
             }
             final ResourceHandles res = resolveResourceHandles(resource.getClass());
-            res.width.setInt(resource, snap.width);
-            res.height.setInt(resource, snap.height);
-            res.type.set(resource, snap.type);
-            res.image.set(resource, snap.image);
-            res.imageFileBuf.set(resource, snap.imageBuf);
-            res.previewImage.set(resource, snap.previewImage);
-            res.previewImageFileBuf.set(resource, snap.previewBuf);
+            res.widthSet.invokeExact(resource, snap.width());
+            res.heightSet.invokeExact(resource, snap.height());
+            res.typeSet.invokeExact(resource, snap.type());
+            res.imageSet.invokeExact(resource, snap.image());
+            res.imageFileBufSet.invokeExact(resource, snap.imageBuf());
+            res.previewImageSet.invokeExact(resource, snap.previewImage());
+            res.previewImageFileBufSet.invokeExact(resource, snap.previewBuf());
             return true;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -464,16 +471,16 @@ public final class RuntimeExportScope {
         }
         try {
             final WritableHandles wi = resolveWritableHandles(writable.getClass());
-            final BufferedImage buf = (BufferedImage) HostHandleBinder.invokeMethod(wi.getJBufferedImage, writable);
-            final byte[] preloadedBytes = (byte[]) wi.preloadedBytes.get(writable);
-            final Object preloadedType = wi.preloadedType.get(writable);
-            final Integer preloadedW = (Integer) wi.preloadedWidth.get(writable);
-            final Integer preloadedH = (Integer) wi.preloadedHeight.get(writable);
+            final BufferedImage buf = (BufferedImage) wi.getJBufferedImage.invokeExact(writable);
+            final byte[] preloadedBytes = (byte[]) wi.preloadedBytesGet.invokeExact(writable);
+            final Object preloadedType = wi.preloadedTypeGet.invokeExact(writable);
+            final Integer preloadedW = (Integer) wi.preloadedWidthGet.invokeExact(writable);
+            final Integer preloadedH = (Integer) wi.preloadedHeightGet.invokeExact(writable);
 
             final long id = state.nextTokenId++;
             state.writables.put(id, new WritableSnapshot(buf, preloadedBytes, preloadedType, preloadedW, preloadedH));
             final ElementHandles elem = resolveElementHandles(element.getClass());
-            HostHandleBinder.invokeMethod(elem.setAttribute, element, WRITABLE_IMAGE_TOKEN_ATTR, Long.toString(id));
+            elem.setAttribute.invokeExact(element, WRITABLE_IMAGE_TOKEN_ATTR, Long.toString(id));
             return true;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -495,9 +502,8 @@ public final class RuntimeExportScope {
         }
         try {
             final ElementHandles elem = resolveElementHandles(element.getClass());
-            final Object attr =
-                    HostHandleBinder.invokeMethod(elem.getAttributeValue, element, WRITABLE_IMAGE_TOKEN_ATTR);
-            if (!(attr instanceof String tokenStr) || tokenStr.isEmpty()) {
+            final String tokenStr = (String) elem.getAttributeValue.invokeExact(element, WRITABLE_IMAGE_TOKEN_ATTR);
+            if (tokenStr == null || tokenStr.isEmpty()) {
                 return false;
             }
             final long id = Long.parseLong(tokenStr);
@@ -506,11 +512,11 @@ public final class RuntimeExportScope {
                 return false;
             }
             final WritableHandles wi = resolveWritableHandles(writable.getClass());
-            wi.jImageField.set(writable, snap.bufferedImage);
-            wi.preloadedBytes.set(writable, snap.preloadedBytes);
-            wi.preloadedType.set(writable, snap.preloadedType);
-            wi.preloadedWidth.set(writable, snap.preloadedWidth);
-            wi.preloadedHeight.set(writable, snap.preloadedHeight);
+            wi.jImageSet.invokeExact(writable, (Object) snap.bufferedImage());
+            wi.preloadedBytesSet.invokeExact(writable, snap.preloadedBytes());
+            wi.preloadedTypeSet.invokeExact(writable, snap.preloadedType());
+            wi.preloadedWidthSet.invokeExact(writable, snap.preloadedWidth());
+            wi.preloadedHeightSet.invokeExact(writable, snap.preloadedHeight());
             return true;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -555,19 +561,18 @@ public final class RuntimeExportScope {
         }
         try {
             final AtlasHandles ah = resolveAtlasHandles(atlas.getClass());
-            final Object guid = ah.guid.get(atlas);
-            final String uuid =
-                    guid == null ? null : String.valueOf(HostHandleBinder.invokeMethod(ah.getUuidString, guid));
+            final Object guid = ah.guid.invokeExact(atlas);
+            final String uuid = guid == null ? null : (String) ah.getUuidString.invokeExact(guid);
             if (uuid == null || !state.cleanAtlasGuids.contains(uuid)) {
                 return;
             }
-            final Object cachedResource = ah.cachedAtlasImage.get(atlas);
+            final Object cachedResource = ah.cachedAtlasImage.invokeExact(atlas);
             if (cachedResource == null) {
                 return;
             }
             final ResourceHandles res = resolveResourceHandles(cachedResource.getClass());
-            if (res.image.get(cachedResource) != null) {
-                ah.isDirty.setBoolean(atlas, false);
+            if (res.imageGet.invokeExact(cachedResource) != null) {
+                ah.isDirtySet.invokeExact(atlas, false);
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -616,7 +621,7 @@ public final class RuntimeExportScope {
         }
         try {
             final ModelSourceHandles mh = resolveModelSourceHandles(modelSource.getClass());
-            final Object objects = HostHandleBinder.invokeMethod(mh.getAllObjects, modelSource);
+            final Object objects = mh.getAllObjects.invokeExact(modelSource);
             if (!(objects instanceof Iterable<?> iterable)) {
                 return true;
             }
@@ -624,7 +629,7 @@ public final class RuntimeExportScope {
                 if (controllable == null) {
                     continue;
                 }
-                final Object extensions = HostHandleBinder.invokeMethod(mh.getExtensions, controllable);
+                final Object extensions = mh.getExtensions.invokeExact(controllable);
                 if (extensions instanceof Iterable<?> extList) {
                     for (final Object ext : extList) {
                         if (ext != null
@@ -657,11 +662,11 @@ public final class RuntimeExportScope {
         }
         try {
             final ModelSourceHandles mh = resolveModelSourceHandles(sourceModel.getClass());
-            final Object texMgr = HostHandleBinder.invokeMethod(mh.getTextureManager, sourceModel);
+            final Object texMgr = mh.getTextureManager.invokeExact(sourceModel);
             if (texMgr == null) {
                 return null;
             }
-            final Object atlases = HostHandleBinder.invokeMethod(mh.getTextureAtlases, texMgr);
+            final Object atlases = mh.getTextureAtlases.invokeExact(texMgr);
             if (!(atlases instanceof List<?> list) || list.isEmpty()) {
                 return null;
             }
@@ -681,16 +686,15 @@ public final class RuntimeExportScope {
         }
     }
 
-    private static BufferedImage captureAtlasPage(final AtlasHandles ah, final Object atlas) throws Exception {
+    private static BufferedImage captureAtlasPage(final AtlasHandles ah, final Object atlas) throws Throwable {
         final Object cachedRes = cleanAtlasResource(ah, atlas);
         if (cachedRes == null) {
             return null;
         }
         final Object writable =
-                resolveResourceHandles(cachedRes.getClass()).image.get(cachedRes);
-        final Object image =
-                HostHandleBinder.invokeMethod(resolveWritableHandles(writable.getClass()).getJBufferedImage, writable);
-        return image instanceof BufferedImage buffered ? buffered : null;
+                resolveResourceHandles(cachedRes.getClass()).imageGet.invokeExact(cachedRes);
+        return (BufferedImage)
+                resolveWritableHandles(writable.getClass()).getJBufferedImage.invokeExact(writable);
     }
 
     /**
@@ -700,22 +704,22 @@ public final class RuntimeExportScope {
      * @param atlas candidate {@code CTextureAtlas}
      * @return cached resource that needs no rebuild, or {@code null} when the atlas needs one
      */
-    private static Object cleanAtlasResource(final AtlasHandles ah, final Object atlas) throws Exception {
+    private static Object cleanAtlasResource(final AtlasHandles ah, final Object atlas) throws Throwable {
         if (atlas == null) {
             return null;
         }
-        final boolean dirty = ah.isDirty.getBoolean(atlas);
-        final boolean locked = ah.lockCachedAtlasImage.getBoolean(atlas);
-        final Object cachedRes = ah.cachedAtlasImage.get(atlas);
+        final boolean dirty = (boolean) ah.isDirtyGet.invokeExact(atlas);
+        final boolean locked = (boolean) ah.lockCachedAtlasImage.invokeExact(atlas);
+        final Object cachedRes = ah.cachedAtlasImage.invokeExact(atlas);
         if (cachedRes == null || (!locked && dirty)) {
             return null;
         }
         final ResourceHandles rh = resolveResourceHandles(cachedRes.getClass());
-        if (rh.image.get(cachedRes) == null) {
+        if (rh.imageGet.invokeExact(cachedRes) == null) {
             return null;
         }
-        if (rh.width.getInt(cachedRes) != ah.width.getInt(atlas)
-                || rh.height.getInt(cachedRes) != ah.height.getInt(atlas)) {
+        if ((int) rh.widthGet.invokeExact(cachedRes) != (int) ah.width.invokeExact(atlas)
+                || (int) rh.heightGet.invokeExact(cachedRes) != (int) ah.height.invokeExact(atlas)) {
             return null;
         }
         return cachedRes;
@@ -724,11 +728,11 @@ public final class RuntimeExportScope {
     private static void captureCleanAtlases(final Object sourceModel, final ScopeState state) {
         try {
             final ModelSourceHandles mh = resolveModelSourceHandles(sourceModel.getClass());
-            final Object texMgr = HostHandleBinder.invokeMethod(mh.getTextureManager, sourceModel);
+            final Object texMgr = mh.getTextureManager.invokeExact(sourceModel);
             if (texMgr == null) {
                 return;
             }
-            final Object atlases = HostHandleBinder.invokeMethod(mh.getTextureAtlases, texMgr);
+            final Object atlases = mh.getTextureAtlases.invokeExact(texMgr);
             if (!(atlases instanceof List<?> list) || list.isEmpty()) {
                 return;
             }
@@ -737,9 +741,10 @@ public final class RuntimeExportScope {
                 if (cleanAtlasResource(ah, atlas) == null) {
                     continue;
                 }
-                final Object guid = ah.guid.get(atlas);
+                final Object guid = ah.guid.invokeExact(atlas);
                 if (guid != null) {
-                    state.cleanAtlasGuids.add(String.valueOf(HostHandleBinder.invokeMethod(ah.getUuidString, guid)));
+                    final String uuid = (String) ah.getUuidString.invokeExact(guid);
+                    state.cleanAtlasGuids.add(String.valueOf(uuid));
                 }
             }
         } catch (Throwable failure) {
@@ -747,7 +752,8 @@ public final class RuntimeExportScope {
         }
     }
 
-    private static ResourceHandles resolveResourceHandles(final Class<?> resClass) throws Exception {
+    private static ResourceHandles resolveResourceHandles(final Class<?> resClass)
+            throws HostHandles.HostMemberRefused {
         ResourceHandles cached = resourceHandles;
         if (cached != null && cached.owner == resClass) {
             return cached;
@@ -763,7 +769,7 @@ public final class RuntimeExportScope {
         }
     }
 
-    private static WritableHandles resolveWritableHandles(final Class<?> wiClass) throws Exception {
+    private static WritableHandles resolveWritableHandles(final Class<?> wiClass) throws HostHandles.HostMemberRefused {
         WritableHandles cached = writableHandles;
         if (cached != null && cached.owner == wiClass) {
             return cached;
@@ -779,7 +785,7 @@ public final class RuntimeExportScope {
         }
     }
 
-    private static ElementHandles resolveElementHandles(final Class<?> elemClass) throws Exception {
+    private static ElementHandles resolveElementHandles(final Class<?> elemClass) throws HostHandles.HostMemberRefused {
         ElementHandles cached = elementHandles;
         if (cached != null && cached.owner == elemClass) {
             return cached;
@@ -795,7 +801,7 @@ public final class RuntimeExportScope {
         }
     }
 
-    private static AtlasHandles resolveAtlasHandles(final Class<?> atlasClass) throws Exception {
+    private static AtlasHandles resolveAtlasHandles(final Class<?> atlasClass) throws HostHandles.HostMemberRefused {
         AtlasHandles cached = atlasHandles;
         if (cached != null && cached.owner == atlasClass) {
             return cached;
@@ -811,7 +817,8 @@ public final class RuntimeExportScope {
         }
     }
 
-    private static ModelSourceHandles resolveModelSourceHandles(final Class<?> msClass) throws Exception {
+    private static ModelSourceHandles resolveModelSourceHandles(final Class<?> msClass)
+            throws HostHandles.HostMemberRefused {
         ModelSourceHandles cached = modelSourceHandles;
         if (cached != null && cached.owner == msClass) {
             return cached;
@@ -827,7 +834,8 @@ public final class RuntimeExportScope {
         }
     }
 
-    private static ArchiveWriterHandles resolveArchiveWriterHandles(final Class<?> xmlWriterClass) throws Exception {
+    private static ArchiveWriterHandles resolveArchiveWriterHandles(final Class<?> xmlWriterClass)
+            throws HostHandles.HostMemberRefused {
         ArchiveWriterHandles cached = archiveWriterHandles;
         if (cached != null && cached.owner == xmlWriterClass) {
             return cached;
@@ -843,12 +851,6 @@ public final class RuntimeExportScope {
         }
     }
 
-    private static Field openField(final Class<?> owner, final String name) throws NoSuchFieldException {
-        final Field field = HostHandleBinder.declaredField(owner, name);
-        HostHandleBinder.open(field);
-        return field;
-    }
-
     private static final class ScopeState {
         private int depth = 1;
         private long nextTokenId = 1L;
@@ -862,180 +864,160 @@ public final class RuntimeExportScope {
         private final Set<String> cleanAtlasGuids = new HashSet<>();
     }
 
-    private static final class ResourceSnapshot {
-        private final int width;
-        private final int height;
-        private final Object type;
-        private final Object image;
-        private final byte[] imageBuf;
-        private final Object previewImage;
-        private final byte[] previewBuf;
+    private record ResourceSnapshot(
+            int width,
+            int height,
+            Object type,
+            Object image,
+            byte[] imageBuf,
+            Object previewImage,
+            byte[] previewBuf) {}
 
-        ResourceSnapshot(
-                final int width,
-                final int height,
-                final Object type,
-                final Object image,
-                final byte[] imageBuf,
-                final Object previewImage,
-                final byte[] previewBuf) {
-            this.width = width;
-            this.height = height;
-            this.type = type;
-            this.image = image;
-            this.imageBuf = imageBuf;
-            this.previewImage = previewImage;
-            this.previewBuf = previewBuf;
-        }
-    }
-
-    private static final class WritableSnapshot {
-        private final BufferedImage bufferedImage;
-        private final byte[] preloadedBytes;
-        private final Object preloadedType;
-        private final Integer preloadedWidth;
-        private final Integer preloadedHeight;
-
-        WritableSnapshot(
-                final BufferedImage bufferedImage,
-                final byte[] preloadedBytes,
-                final Object preloadedType,
-                final Integer preloadedWidth,
-                final Integer preloadedHeight) {
-            this.bufferedImage = bufferedImage;
-            this.preloadedBytes = preloadedBytes;
-            this.preloadedType = preloadedType;
-            this.preloadedWidth = preloadedWidth;
-            this.preloadedHeight = preloadedHeight;
-        }
-    }
+    private record WritableSnapshot(
+            BufferedImage bufferedImage,
+            byte[] preloadedBytes,
+            Object preloadedType,
+            Integer preloadedWidth,
+            Integer preloadedHeight) {}
 
     private static final class ResourceHandles {
         private final Class<?> owner;
-        private final Field width;
-        private final Field height;
-        private final Field type;
-        private final Field image;
-        private final Field imageFileBuf;
-        private final Field previewImage;
-        private final Field previewImageFileBuf;
+        private final MethodHandle widthGet;
+        private final MethodHandle widthSet;
+        private final MethodHandle heightGet;
+        private final MethodHandle heightSet;
+        private final MethodHandle typeGet;
+        private final MethodHandle typeSet;
+        private final MethodHandle imageGet;
+        private final MethodHandle imageSet;
+        private final MethodHandle imageFileBufGet;
+        private final MethodHandle imageFileBufSet;
+        private final MethodHandle previewImageGet;
+        private final MethodHandle previewImageSet;
+        private final MethodHandle previewImageFileBufGet;
+        private final MethodHandle previewImageFileBufSet;
 
-        ResourceHandles(final Class<?> owner) throws NoSuchFieldException {
+        ResourceHandles(final Class<?> owner) throws HostHandles.HostMemberRefused {
             this.owner = owner;
-            this.width = openField(owner, ATTR_WIDTH);
-            this.height = openField(owner, ATTR_HEIGHT);
-            this.type = openField(owner, ATTR_TYPE);
-            this.image = openField(owner, "image");
-            this.imageFileBuf = openField(owner, "imageFileBuf");
-            this.previewImage = openField(owner, "previewImage");
-            this.previewImageFileBuf = openField(owner, "previewImageFileBuf");
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, owner.getClassLoader());
+            this.widthGet = binder.getter(owner, "imageResource.width.get", MT_GET_INT);
+            this.widthSet = binder.setter(owner, "imageResource.width.set", MT_SET_INT);
+            this.heightGet = binder.getter(owner, "imageResource.height.get", MT_GET_INT);
+            this.heightSet = binder.setter(owner, "imageResource.height.set", MT_SET_INT);
+            this.typeGet = binder.getter(owner, "imageResource.type.get", MT_GET_OBJ);
+            this.typeSet = binder.setter(owner, "imageResource.type.set", MT_SET_OBJ);
+            this.imageGet = binder.getter(owner, "imageResource.image.get", MT_GET_OBJ);
+            this.imageSet = binder.setter(owner, "imageResource.image.set", MT_SET_OBJ);
+            this.imageFileBufGet = binder.getter(owner, "imageResource.imageFileBuf.get", MT_GET_BYTES);
+            this.imageFileBufSet = binder.setter(owner, "imageResource.imageFileBuf.set", MT_SET_BYTES);
+            this.previewImageGet = binder.getter(owner, "imageResource.previewImage.get", MT_GET_OBJ);
+            this.previewImageSet = binder.setter(owner, "imageResource.previewImage.set", MT_SET_OBJ);
+            this.previewImageFileBufGet = binder.getter(owner, "imageResource.previewImageFileBuf.get", MT_GET_BYTES);
+            this.previewImageFileBufSet = binder.setter(owner, "imageResource.previewImageFileBuf.set", MT_SET_BYTES);
         }
     }
 
     private static final class WritableHandles {
         private final Class<?> owner;
-        private final Method getJBufferedImage;
-        private final Field jImageField;
-        private final Field preloadedBytes;
-        private final Field preloadedType;
-        private final Field preloadedWidth;
-        private final Field preloadedHeight;
+        private final MethodHandle getJBufferedImage;
+        private final MethodHandle jImageSet;
+        private final MethodHandle preloadedBytesGet;
+        private final MethodHandle preloadedBytesSet;
+        private final MethodHandle preloadedTypeGet;
+        private final MethodHandle preloadedTypeSet;
+        private final MethodHandle preloadedWidthGet;
+        private final MethodHandle preloadedWidthSet;
+        private final MethodHandle preloadedHeightGet;
+        private final MethodHandle preloadedHeightSet;
 
-        WritableHandles(final Class<?> owner)
-                throws NoSuchMethodException, NoSuchFieldException, ClassNotFoundException {
+        WritableHandles(final Class<?> owner) throws HostHandles.HostMemberRefused {
             this.owner = owner;
-            this.getJBufferedImage =
-                    HostHandleBinder.publicMethod(owner, hostSymbol("writableImage.getJBufferedImage"));
-            final Class<?> baseClass = HostClassCache.load(owner.getClassLoader(), CIMAGE_CLASS, false);
-            this.jImageField = findJImageField(baseClass);
-            this.preloadedBytes = openField(owner, "preloadedBytes");
-            this.preloadedType = openField(owner, "preloadedType");
-            this.preloadedWidth = openField(owner, "preloadedWidth");
-            this.preloadedHeight = openField(owner, "preloadedHeight");
-        }
-
-        private static Field findJImageField(final Class<?> baseClass) throws NoSuchFieldException {
-            for (final String candidate : new String[] {"jImage", "_jImage"}) {
-                try {
-                    return openField(baseClass, candidate);
-                } catch (NoSuchFieldException ignored) {
-                    // Check remaining field names across Cubism versions.
-                }
-            }
-            for (final Field f : baseClass.getDeclaredFields()) {
-                if (java.awt.Image.class.isAssignableFrom(f.getType())) {
-                    HostHandleBinder.open(f);
-                    return f;
-                }
-            }
-            throw new NoSuchFieldException("jImage");
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, owner.getClassLoader());
+            this.getJBufferedImage = binder.virtual(owner, "writableImage.getJBufferedImage", MT_GET_BUFFERED);
+            this.jImageSet = binder.setter("cImage.jImage.set", MT_SET_OBJ);
+            this.preloadedBytesGet = binder.getter(owner, "writableImage.preloadedBytes.get", MT_GET_BYTES);
+            this.preloadedBytesSet = binder.setter(owner, "writableImage.preloadedBytes.set", MT_SET_BYTES);
+            this.preloadedTypeGet = binder.getter(owner, "writableImage.preloadedType.get", MT_GET_OBJ);
+            this.preloadedTypeSet = binder.setter(owner, "writableImage.preloadedType.set", MT_SET_OBJ);
+            this.preloadedWidthGet = binder.getter(owner, "writableImage.preloadedWidth.get", MT_GET_INTEGER);
+            this.preloadedWidthSet = binder.setter(owner, "writableImage.preloadedWidth.set", MT_SET_INTEGER);
+            this.preloadedHeightGet = binder.getter(owner, "writableImage.preloadedHeight.get", MT_GET_INTEGER);
+            this.preloadedHeightSet = binder.setter(owner, "writableImage.preloadedHeight.set", MT_SET_INTEGER);
         }
     }
 
     private static final class ElementHandles {
         private final Class<?> owner;
-        private final Method setAttribute;
-        private final Method getAttributeValue;
+        private final MethodHandle setAttribute;
+        private final MethodHandle getAttributeValue;
 
-        ElementHandles(final Class<?> owner) throws NoSuchMethodException {
+        ElementHandles(final Class<?> owner) throws HostHandles.HostMemberRefused {
             this.owner = owner;
-            this.setAttribute = HostHandleBinder.publicMethod(owner, "setAttribute", String.class, String.class);
-            this.getAttributeValue = HostHandleBinder.publicMethod(owner, "getAttributeValue", String.class);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, owner.getClassLoader());
+            this.setAttribute = binder.virtual(
+                    owner,
+                    "jdomElement.setAttribute",
+                    MethodType.methodType(void.class, Object.class, String.class, String.class));
+            this.getAttributeValue = binder.virtual(
+                    owner,
+                    "jdomElement.getAttributeValue",
+                    MethodType.methodType(String.class, Object.class, String.class));
         }
     }
 
     private static final class AtlasHandles {
         private final Class<?> owner;
-        private final Field width;
-        private final Field height;
-        private final Field cachedAtlasImage;
-        private final Field lockCachedAtlasImage;
-        private final Field isDirty;
-        private final Field guid;
-        private final Method getUuidString;
+        private final MethodHandle width;
+        private final MethodHandle height;
+        private final MethodHandle cachedAtlasImage;
+        private final MethodHandle lockCachedAtlasImage;
+        private final MethodHandle isDirtyGet;
+        private final MethodHandle isDirtySet;
+        private final MethodHandle guid;
+        private final MethodHandle getUuidString;
 
-        AtlasHandles(final Class<?> owner) throws NoSuchFieldException, NoSuchMethodException, ClassNotFoundException {
+        AtlasHandles(final Class<?> owner) throws HostHandles.HostMemberRefused {
             this.owner = owner;
-            this.width = openField(owner, ATTR_WIDTH);
-            this.height = openField(owner, ATTR_HEIGHT);
-            this.cachedAtlasImage = openField(owner, "cachedAtlasImage");
-            this.lockCachedAtlasImage = openField(owner, "lockCachedAtlasImage");
-            this.isDirty = openField(owner, "isDirty_cachedAtlasImage");
-            this.guid = openField(owner, "guid");
-            final Class<?> guidClass = HostClassCache.load(owner.getClassLoader(), "com.live2d.type.Guid", false);
-            this.getUuidString = HostHandleBinder.publicMethod(guidClass, hostSymbol("guid.getUuidString"));
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, owner.getClassLoader());
+            this.width = binder.getter(owner, "textureAtlas.width", MT_GET_INT);
+            this.height = binder.getter(owner, "textureAtlas.height", MT_GET_INT);
+            this.cachedAtlasImage = binder.getter(owner, "textureAtlas.cachedAtlasImage", MT_GET_OBJ);
+            this.lockCachedAtlasImage = binder.getter(owner, "textureAtlas.lockCachedAtlasImage", MT_GET_BOOL);
+            this.isDirtyGet = binder.getter(owner, "textureAtlas.isDirty.get", MT_GET_BOOL);
+            this.isDirtySet = binder.setter(owner, "textureAtlas.isDirty.set", MT_SET_BOOL);
+            this.guid = binder.getter(owner, "textureAtlas.guid", MT_GET_OBJ);
+            this.getUuidString = binder.virtual("guid.getUuidString", MT_GET_STRING);
         }
     }
 
     private static final class ModelSourceHandles {
         private final Class<?> owner;
-        private final Method getTextureManager;
-        private final Method getTextureAtlases;
-        private final Method getAllObjects;
-        private final Method getExtensions;
+        private final MethodHandle getTextureManager;
+        private final MethodHandle getTextureAtlases;
+        private final MethodHandle getAllObjects;
+        private final MethodHandle getExtensions;
 
-        ModelSourceHandles(final Class<?> owner) throws NoSuchMethodException, ClassNotFoundException {
+        ModelSourceHandles(final Class<?> owner) throws HostHandles.HostMemberRefused {
             this.owner = owner;
-            this.getTextureManager = HostHandleBinder.publicMethod(owner, hostSymbol("modelSource.getTextureManager"));
-            this.getTextureAtlases = HostHandleBinder.publicMethod(
-                    this.getTextureManager.getReturnType(), hostSymbol("textureManager.getTextureAtlases"));
-            this.getAllObjects = HostHandleBinder.publicMethod(owner, hostSymbol("modelSource.getAllObjects"));
-            final Class<?> controllableClass = HostClassCache.load(
-                    owner.getClassLoader(), "com.live2d.cubism.doc.model.ACParameterControllableSource", false);
-            this.getExtensions =
-                    HostHandleBinder.publicMethod(controllableClass, hostSymbol("controllableSource.getExtensions"));
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, owner.getClassLoader());
+            this.getTextureManager = binder.virtual(owner, "modelSource.getTextureManager", MT_GET_OBJ);
+            this.getTextureAtlases = binder.virtual("textureManager.getTextureAtlases", MT_GET_OBJ);
+            this.getAllObjects = binder.virtual(owner, "modelSource.getAllObjects", MT_GET_OBJ);
+            this.getExtensions = binder.virtual("controllableSource.getExtensions", MT_GET_OBJ);
         }
     }
 
     private static final class ArchiveWriterHandles {
         private final Class<?> owner;
-        private final Method getFileWriter;
-        private final Field fileNameSet;
+        private final MethodHandle getFileWriter;
+        private final MethodHandle fileNameSet;
 
-        ArchiveWriterHandles(final Class<?> xmlWriterClass) throws NoSuchMethodException, NoSuchFieldException {
+        ArchiveWriterHandles(final Class<?> xmlWriterClass) throws HostHandles.HostMemberRefused {
             this.owner = xmlWriterClass;
-            this.getFileWriter = HostHandleBinder.publicMethod(xmlWriterClass, hostSymbol("xmlWriter.getFileWriter"));
-            this.fileNameSet = openField(this.getFileWriter.getReturnType(), "fileNameSet");
+            final HostTableHandleBinder binder =
+                    HostTableHandleBinder.forLoader(TABLE, xmlWriterClass.getClassLoader());
+            this.getFileWriter = binder.virtual(xmlWriterClass, "xmlWriter.getFileWriter", MT_GET_OBJ);
+            this.fileNameSet = binder.getter("archiveWriter.fileNameSet", MT_GET_OBJ);
         }
     }
 }

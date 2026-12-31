@@ -84,6 +84,9 @@ interface: swing
 - `turboism.ui.dialog.contribute`
 - `turboism.ui.menu.contribute`
 - `turboism.ui.status.notify`
+- `turboism.event.subscribe`
+- `turboism.cubism.model.observe`
+- `turboism.cubism.project.read`
 
 ## 隐私与数据
 

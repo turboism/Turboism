@@ -1,0 +1,705 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.bridge",
+  "className": "GeneratedParameterControllerCallSites",
+  "description": "Declarative call-site bundle replacing handwritten NativeParameterControllerCallSites for parameter controller host bindings.",
+  "strictAccessors": true,
+  "entries": {
+    "paramCtrlTrackSourceGroupSet": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-track-source.group-set",
+      "optional": true
+    },
+    "paramCtrlGroupSetClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.param-ctrl-group-set.class",
+      "optional": true
+    },
+    "paramCtrlGroupSetMarkers": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group-set.markers",
+      "optional": true
+    },
+    "paramCtrlMarkerClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.param-ctrl-marker.class",
+      "optional": true
+    },
+    "paramCtrlMarkerGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-marker.guid",
+      "optional": true
+    },
+    "paramCtrlMarkerName": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-marker.name",
+      "optional": true
+    },
+    "paramCtrlLineMarkerClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.param-ctrl-line-marker.class",
+      "optional": true
+    },
+    "paramCtrlMarkerStandAlone": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-marker.stand-alone",
+      "optional": true
+    },
+    "paramCtrlMarkerTargetAssessor": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-marker.target-assessor",
+      "optional": true
+    },
+    "paramCtrlMarkerSelectLock": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-marker.select-lock",
+      "optional": true
+    },
+    "paramCtrlGroupSetPointList": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group-set.point-list",
+      "optional": true
+    },
+    "paramCtrlGroupSetAddPoint": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group-set.add-point",
+      "optional": true
+    },
+    "paramCtrlPointGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-point.guid",
+      "optional": true
+    },
+    "paramCtrlGroupSetSetDirty": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group-set.set-dirty",
+      "optional": true
+    },
+    "artMeshParamCtrlPointClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.art-mesh-param-ctrl-point.class",
+      "optional": true
+    },
+    "instantDragEditPointClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.instant-drag-edit-point.class",
+      "optional": true
+    },
+    "artMeshParamCtrlPointSetOwnerArtMeshId": {
+      "kind": "method",
+      "alias": "cubism.editor-model.art-mesh-param-ctrl-point.set-owner-art-mesh-id",
+      "optional": true
+    },
+    "artMeshParamCtrlPointSetTriangle": {
+      "kind": "method",
+      "alias": "cubism.editor-model.art-mesh-param-ctrl-point.set-triangle",
+      "optional": true
+    },
+    "artMeshParamCtrlPointRecoveryPoint": {
+      "kind": "method",
+      "alias": "cubism.editor-model.art-mesh-param-ctrl-point.recovery-point",
+      "optional": true
+    },
+    "vector2Set": {
+      "kind": "method",
+      "alias": "cubism.editor-model.vector2.set",
+      "optional": true
+    },
+    "instantDragEditPointCanvasPos": {
+      "kind": "method",
+      "alias": "cubism.editor-model.instant-drag-edit-point.canvas-pos",
+      "optional": true
+    },
+    "paramCtrlGroupSetRemovePoint": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group-set.remove-point",
+      "optional": true
+    },
+    "paramCtrlJsonSerializerExport": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-json-serializer.export",
+      "optional": true
+    },
+    "trackSourceGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.track-source.guid",
+      "optional": true
+    },
+    "paramCtrlMarkerSetName": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-marker.set-name",
+      "optional": true
+    },
+    "paramCtrlMarkerSetStandAlone": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-marker.set-stand-alone",
+      "optional": true
+    },
+    "paramCtrlMarkerSetTargetAssessor": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-marker.set-target-assessor",
+      "optional": true
+    },
+    "paramCtrlMarkerSetSelectLock": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-marker.set-select-lock",
+      "optional": true
+    },
+    "paramCtrlJsonSerializerCompanion": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.param-ctrl-json-serializer.companion",
+      "optional": true
+    },
+    "paramCtrlSingleMarkerClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.param-ctrl-single-marker.class",
+      "optional": true
+    },
+    "paramCtrlMarkerTrackGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-marker.track-guid",
+      "optional": true
+    },
+    "paramCtrlSingleMarkerPointGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-single-marker.point-guid",
+      "optional": true
+    },
+    "paramCtrlGroupSetPoint": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group-set.point",
+      "optional": true
+    },
+    "paramCtrlLineMarkerStartPointGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-line-marker.start-point-guid",
+      "optional": true
+    },
+    "paramCtrlLineMarkerEndPointGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-line-marker.end-point-guid",
+      "optional": true
+    },
+    "sceneSourceParamCtrlCalcOrderSet": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.param-ctrl-calc-order-set",
+      "optional": true
+    },
+    "paramCtrlCalcOrderSetRefresh": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-calc-order-set.refresh",
+      "optional": true
+    },
+    "paramCtrlCalcOrderSetList": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-calc-order-set.list",
+      "optional": true
+    },
+    "paramCtrlCalcGroupInfoGroupFromScene": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-calc-group-info.group-from-scene",
+      "optional": true
+    },
+    "paramCtrlGroupHeadGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group.head-guid",
+      "optional": true
+    },
+    "paramCtrlCalcOrderSetUndo": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-calc-order-set.undo",
+      "optional": true
+    },
+    "paramCtrlCalcGroupInfoSetEnabled": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-calc-group-info.set-enabled",
+      "optional": true
+    },
+    "paramCtrlCalcOrderSetSetList": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-calc-order-set.set-list",
+      "optional": true
+    },
+    "paramCtrlBakeUtilsInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.param-ctrl-bake-utils.instance",
+      "optional": true
+    },
+    "paramCtrlBakeUtilsBakeGroups": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-bake-utils.bake-groups",
+      "optional": true
+    },
+    "paramCtrlBakeUtilsPreviewBake": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-bake-utils.preview-bake",
+      "optional": true
+    },
+    "paramCtrlTrackSourceGroupEffect": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-track-source.group-effect",
+      "optional": true
+    },
+    "paramCtrlGroupEffectRemoveMarkerAttrs": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group-effect.remove-marker-attrs",
+      "optional": true
+    },
+    "paramCtrlGroupSetRemoveMarker": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group-set.remove-marker",
+      "optional": true
+    },
+    "paramCtrlGroupSetAddMarker": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group-set.add-marker",
+      "optional": true
+    },
+    "paramCtrlTrackSourceOrAddGroupEffect": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-track-source.or-add-group-effect",
+      "optional": true
+    },
+    "paramCtrlGroupEffectAddMarkerAttrs": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group-effect.add-marker-attrs",
+      "optional": true
+    },
+    "paramCtrlCalcGroupInfoTrackGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-calc-group-info.track-guid",
+      "optional": true
+    },
+    "paramCtrlCalcGroupInfoEnabled": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-calc-group-info.enabled",
+      "optional": true
+    },
+    "paramCtrlGroupMarkers": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group.markers",
+      "optional": true
+    },
+    "paramCtrlJsonSerializerImport": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-json-serializer.import",
+      "optional": true
+    },
+    "paramCtrlTargetAssessorTargetMarkerGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid",
+      "optional": true
+    },
+    "paramCtrlTargetAssessorTargetTrackGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-target-assessor.target-track-guid",
+      "optional": true
+    },
+    "paramCtrlSingleAssessorClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.param-ctrl-single-assessor.class",
+      "optional": true
+    },
+    "paramCtrlDirectionAssessorClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.param-ctrl-direction-assessor.class",
+      "optional": true
+    },
+    "paramCtrlAimAssessorClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.param-ctrl-aim-assessor.class",
+      "optional": true
+    },
+    "paramCtrlAimAssessorEnablePreStartContact": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-aim-assessor.enable-pre-start-contact",
+      "optional": true
+    },
+    "paramCtrlAimAssessorEnablePostEndContact": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-aim-assessor.enable-post-end-contact",
+      "optional": true
+    },
+    "paramCtrlAreaAssessorClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.param-ctrl-area-assessor.class",
+      "optional": true
+    },
+    "paramCtrlAreaAssessorEnablePreStartContact": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-area-assessor.enable-pre-start-contact",
+      "optional": true
+    },
+    "paramCtrlAreaAssessorEnablePostEndContact": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-area-assessor.enable-post-end-contact",
+      "optional": true
+    },
+    "paramCtrlMarkerPointColor": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-marker.point-color",
+      "optional": true
+    },
+    "floatColorRed": {
+      "kind": "method",
+      "alias": "cubism.editor-model.float-color.red",
+      "optional": true
+    },
+    "floatColorGreen": {
+      "kind": "method",
+      "alias": "cubism.editor-model.float-color.green",
+      "optional": true
+    },
+    "floatColorBlue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.float-color.blue",
+      "optional": true
+    },
+    "floatColorAlpha": {
+      "kind": "method",
+      "alias": "cubism.editor-model.float-color.alpha",
+      "optional": true
+    },
+    "floatColorSetRed": {
+      "kind": "method",
+      "alias": "cubism.editor-model.float-color.set-red",
+      "optional": true
+    },
+    "floatColorSetGreen": {
+      "kind": "method",
+      "alias": "cubism.editor-model.float-color.set-green",
+      "optional": true
+    },
+    "floatColorSetBlue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.float-color.set-blue",
+      "optional": true
+    },
+    "floatColorSetAlpha": {
+      "kind": "method",
+      "alias": "cubism.editor-model.float-color.set-alpha",
+      "optional": true
+    },
+    "paramCtrlAimAssessorSetEnablePreStartContact": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-aim-assessor.set-enable-pre-start-contact",
+      "optional": true
+    },
+    "paramCtrlAimAssessorSetEnablePostEndContact": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-aim-assessor.set-enable-post-end-contact",
+      "optional": true
+    },
+    "paramCtrlAreaAssessorSetEnablePreStartContact": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-area-assessor.set-enable-pre-start-contact",
+      "optional": true
+    },
+    "paramCtrlAreaAssessorSetEnablePostEndContact": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-area-assessor.set-enable-post-end-contact",
+      "optional": true
+    },
+    "sceneSourceRootTrack": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.root-track",
+      "optional": true
+    },
+    "paramCtrlTrackSourceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.param-ctrl-track-source.class",
+      "optional": true
+    },
+    "trackGroupClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.track-group.class",
+      "optional": true
+    },
+    "trackGroupChildren": {
+      "kind": "method",
+      "alias": "cubism.editor-model.track-group.children",
+      "optional": true
+    },
+    "paramCtrlMarkerAddOrRemoveControlParam": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-marker.add-or-remove-control-param",
+      "optional": true
+    },
+    "effectAttrs": {
+      "kind": "method",
+      "alias": "cubism.editor-model.effect.attrs",
+      "optional": true
+    },
+    "attrId": {
+      "kind": "method",
+      "alias": "cubism.editor-model.attr.id",
+      "optional": true
+    },
+    "attrSetValueAuto": {
+      "kind": "method",
+      "alias": "cubism.editor-model.attr.set-value-auto",
+      "optional": true
+    },
+    "attrValue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.attr.value",
+      "optional": true
+    },
+    "appControllerInstance": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-model.app-controller.instance",
+      "optional": true
+    },
+    "appControllerCurrentProject": {
+      "kind": "method",
+      "alias": "cubism.editor-model.app-controller.current-project",
+      "optional": true
+    },
+    "projectClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.project.class",
+      "optional": true
+    },
+    "modelSourceGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-source.guid",
+      "optional": true
+    },
+    "projectChildren": {
+      "kind": "method",
+      "alias": "cubism.editor-model.project.children",
+      "optional": true
+    },
+    "animationFileContentClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.animation-file-content.class",
+      "optional": true
+    },
+    "animationFileContentAnimation": {
+      "kind": "method",
+      "alias": "cubism.editor-model.animation-file-content.animation",
+      "optional": true
+    },
+    "animationScenes": {
+      "kind": "method",
+      "alias": "cubism.editor-model.animation.scenes",
+      "optional": true
+    },
+    "trackModelClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.track-model.class",
+      "optional": true
+    },
+    "trackModelModel": {
+      "kind": "method",
+      "alias": "cubism.editor-model.track-model.model",
+      "optional": true
+    },
+    "trackModelResourceRef": {
+      "kind": "method",
+      "alias": "cubism.editor-model.track-model.resource-ref",
+      "optional": true
+    },
+    "resourceFileSrcFile": {
+      "kind": "method",
+      "alias": "cubism.editor-model.resource-file.src-file",
+      "optional": true
+    },
+    "fileContentFile": {
+      "kind": "method",
+      "alias": "cubism.editor-model.file-content.file",
+      "optional": true
+    },
+    "paramCtrlPointCanUseEffector": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-point.can-use-effector",
+      "optional": true
+    },
+    "artMeshParamCtrlPointOwnerArtMeshId": {
+      "kind": "method",
+      "alias": "cubism.editor-model.art-mesh-param-ctrl-point.owner-art-mesh-id",
+      "optional": true
+    },
+    "artMeshParamCtrlPointTriangle": {
+      "kind": "method",
+      "alias": "cubism.editor-model.art-mesh-param-ctrl-point.triangle",
+      "optional": true
+    },
+    "pointInTrianglePtIndex1": {
+      "kind": "method",
+      "alias": "cubism.editor-model.point-in-triangle.pt-index-1",
+      "optional": true
+    },
+    "pointInTriangleWeight1": {
+      "kind": "method",
+      "alias": "cubism.editor-model.point-in-triangle.weight-1",
+      "optional": true
+    },
+    "pointInTrianglePtIndex2": {
+      "kind": "method",
+      "alias": "cubism.editor-model.point-in-triangle.pt-index-2",
+      "optional": true
+    },
+    "pointInTriangleWeight2": {
+      "kind": "method",
+      "alias": "cubism.editor-model.point-in-triangle.weight-2",
+      "optional": true
+    },
+    "pointInTrianglePtIndex3": {
+      "kind": "method",
+      "alias": "cubism.editor-model.point-in-triangle.pt-index-3",
+      "optional": true
+    },
+    "pointInTriangleWeight3": {
+      "kind": "method",
+      "alias": "cubism.editor-model.point-in-triangle.weight-3",
+      "optional": true
+    },
+    "vector2X": {
+      "kind": "method",
+      "alias": "cubism.editor-model.vector2.x",
+      "optional": true
+    },
+    "vector2Y": {
+      "kind": "method",
+      "alias": "cubism.editor-model.vector2.y",
+      "optional": true
+    },
+    "paramCtrlLineMarkerSetStartPointGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-line-marker.set-start-point-guid",
+      "optional": true
+    },
+    "paramCtrlLineMarkerSetEndPointGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-line-marker.set-end-point-guid",
+      "optional": true
+    },
+    "paramCtrlSingleMarkerSetPointGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-single-marker.set-point-guid",
+      "optional": true
+    },
+    "paramCtrlMarkerControlParamIds": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-marker.control-param-ids",
+      "optional": true
+    },
+    "paramCtrlMarkerPointGuids": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-marker.point-guids",
+      "optional": true
+    },
+    "undoAdd": {
+      "kind": "method",
+      "alias": "cubism.editor-model.undo.add",
+      "optional": true
+    },
+    "idValue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.id.value",
+      "optional": true
+    },
+    "guidValue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.guid.value",
+      "optional": true
+    },
+    "paramCtrlTrackProviderClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.param-ctrl-track-provider.class",
+      "optional": true
+    },
+    "paramCtrlTrackProviderAllTracks": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-track-provider.all-tracks",
+      "optional": true
+    },
+    "parameterIdCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.parameter-id.create",
+      "optional": true
+    },
+    "simpleUndoCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.simple-undo.create",
+      "optional": true
+    },
+    "paramCtrlSingleMarkerCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.param-ctrl-single-marker.create",
+      "optional": true
+    },
+    "paramCtrlLineMarkerCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.param-ctrl-line-marker.create",
+      "optional": true
+    },
+    "paramCtrlSingleAssessorCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.param-ctrl-single-assessor.create",
+      "optional": true
+    },
+    "paramCtrlDirectionAssessorCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.param-ctrl-direction-assessor.create",
+      "optional": true
+    },
+    "paramCtrlAimAssessorCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.param-ctrl-aim-assessor.create",
+      "optional": true
+    },
+    "paramCtrlAreaAssessorCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.param-ctrl-area-assessor.create",
+      "optional": true
+    },
+    "paramCtrlJsonSerializerCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.param-ctrl-json-serializer.create",
+      "optional": true
+    },
+    "cArrayListCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.c-array-list.create",
+      "optional": true
+    },
+    "paramCtrlSingleMarkerCreateWithPoint": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.param-ctrl-single-marker.create-with-point",
+      "optional": true
+    },
+    "paramCtrlLineMarkerCreateWithPoints": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.param-ctrl-line-marker.create-with-points",
+      "optional": true
+    },
+    "drawableIdCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.drawable-id.create",
+      "optional": true
+    },
+    "vector2Create": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.vector2.create",
+      "optional": true
+    },
+    "artMeshParamCtrlPointCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.art-mesh-param-ctrl-point.create",
+      "optional": true
+    },
+    "instantDragEditPointCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.instant-drag-edit-point.create",
+      "optional": true
+    },
+    "pointInTriangleCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.point-in-triangle.create",
+      "optional": true
+    }
+  }
+}

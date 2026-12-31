@@ -16,6 +16,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -71,6 +72,7 @@ final class VerifiedCommandAdapterLazyInitTest {
             assertFalse(adapter.isTypedFileCommandsInitialized());
 
             adapter.bindPsdTextureReplaceLifecycleEvents(new PsdTextureReplaceLifecycleEvents(), () -> "model-1");
+            adapter.bindExternalAppStartDelegate(config -> ExternalAppOperationResult.unavailable("test"));
             adapter.bindMeshEditCommandLifecycle((op, commandId, action) -> action.get());
             adapter.bindParameterStructureLifecycleEvents(new ParameterStructureLifecycleEvents(), () -> "model-1");
 
@@ -96,6 +98,7 @@ final class VerifiedCommandAdapterLazyInitTest {
         final VerifiedMemberResolver resolver = createResolver();
         try (VerifiedTypedEditorCommandOperations ops = new VerifiedTypedEditorCommandOperations(resolver)) {
             assertFalse(ops.isSupportInitialized());
+            ops.bindExternalAppStartDelegate(config -> ExternalAppOperationResult.unavailable("test"));
             ops.bindMeshEditCommandLifecycle((op, commandId, action) -> action.get());
             ops.bindParameterStructureLifecycleEvents(new ParameterStructureLifecycleEvents(), () -> "model-1");
             assertFalse(ops.isSupportInitialized());
