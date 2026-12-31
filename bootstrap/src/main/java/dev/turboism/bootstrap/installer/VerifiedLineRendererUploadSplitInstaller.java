@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.lineupload.LineRendererUploadSplitBridge;
 import dev.turboism.adapter.cubism.optimization.lineupload.LineRendererUploadSplitTarget;
@@ -140,14 +139,14 @@ public final class VerifiedLineRendererUploadSplitInstaller implements AutoClose
 
     private static List<WeaveTarget> targets(final LineRendererUploadSplitTarget contract, final WeaveSource source)
             throws Exception {
-        final Class<?> target = source.load(LineRendererUploadSplitTarget.OWNER);
+        final String target = LineRendererUploadSplitTarget.OWNER;
         for (final LineRendererUploadSplitTarget.Dep dep : LineRendererUploadSplitTarget.DEPENDENCIES) {
-            HostMemberVerifier.requireMethod(source.load(dep.owner()), dep.name(), dep.descriptor());
+            source.verifyMethod(dep.owner(), dep.name(), dep.descriptor());
         }
         final LineRendererUploadSplitTransformer transformer = new LineRendererUploadSplitTransformer(
                 source.loader(), source.artifact(), source.referenceBytes(target));
         return List.of(
-                WeaveTarget.single(target, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+                source.target(target, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
     }
 
     /**

@@ -84,12 +84,15 @@ public final class VerifiedPsdPassThroughBlendInstaller implements VerifiedHookI
 
     private static List<WeaveTarget> targets(
             final ReviewedHostContract.Bound<String> contract, final WeaveSource source) throws Exception {
-        final Class<?> target = source.load(PsdPassThroughBlendTransformer.OWNER);
-        final var transformer =
-                new PsdPassThroughBlendTransformer(source.loader(), source.artifact(), source.referenceBytes(target));
+        final var transformer = new PsdPassThroughBlendTransformer(
+                source.loader(), source.artifact(), source.referenceBytes(PsdPassThroughBlendTransformer.OWNER));
         contract.requireUnchanged(source.artifact());
-        return List.of(
-                WeaveTarget.single(target, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+        return List.of(source.target(
+                PsdPassThroughBlendTransformer.OWNER,
+                transformer,
+                EXPECTED_MATCHES,
+                transformer::matches,
+                transformer::failure));
     }
 
     @Override

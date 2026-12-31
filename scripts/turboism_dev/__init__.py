@@ -11,6 +11,7 @@ from .hashing import (
     sha256_text,
 )
 from .java_source import (
+    mask_java_source,
     strip_inline_comment,
     strip_java_comments,
     strip_java_comments_and_strings,
@@ -41,6 +42,7 @@ __all__ = [
     "dotted_to_compact",
     "dump_json",
     "framework_version",
+    "mask_java_source",
     "missing_higher",
     "parse_cubism_version",
     "read_json",

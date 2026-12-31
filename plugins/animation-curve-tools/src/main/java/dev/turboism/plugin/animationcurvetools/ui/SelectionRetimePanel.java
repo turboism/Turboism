@@ -23,10 +23,13 @@ import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
@@ -66,6 +69,7 @@ public final class SelectionRetimePanel extends AbstractCurveToolPanel {
 
     private transient AnimationSelectionRetimeRequest latestRequest;
     private transient AnimationSelectionRetimePlan latestPlan;
+    private transient boolean sceneAvailable = true;
 
     /**
      * Creates the Multi-Track Selection Retime tab.
@@ -105,12 +109,41 @@ public final class SelectionRetimePanel extends AbstractCurveToolPanel {
      */
     public void rebindScene(final AnimationScene newScene, final boolean resetRange) {
         resetSceneBase(newScene);
+        this.sceneAvailable = true;
+        previewButton.setEnabled(true);
         if (resetRange) {
             rangeStartSpinner.setValue(defaultStart(newScene));
             rangeEndSpinner.setValue(defaultEnd(newScene));
         }
-        populateItems(newScene);
+        populateItems(newScene, resetRange);
         invalidatePlan();
+    }
+
+    /**
+     * Updates whether an active animation scene is currently available for preview and commit.
+     *
+     * @param available {@code true} when bound to an active scene, {@code false} when unavailable
+     */
+    public void setSceneAvailable(final boolean available) {
+        this.sceneAvailable = available;
+        previewButton.setEnabled(available);
+        if (!available) {
+            invalidatePlan();
+            statusLabel.setForeground(TurboismThemeTokens.warningForeground());
+            statusLabel.setText(text.apply("error.noActiveScene"));
+        } else {
+            statusLabel.setForeground(TurboismThemeTokens.textMuted());
+            statusLabel.setText(text.apply("status.readyPreview"));
+        }
+    }
+
+    /**
+     * Returns whether the Dry-Run Preview button is currently enabled.
+     *
+     * @return {@code true} if Preview is enabled
+     */
+    public boolean isPreviewEnabled() {
+        return previewButton.isEnabled();
     }
 
     /**
@@ -143,6 +176,13 @@ public final class SelectionRetimePanel extends AbstractCurveToolPanel {
      * @return computed retime plan, or {@code null} if local parameter validation failed
      */
     public AnimationSelectionRetimePlan previewNow() {
+        if (!sceneAvailable) {
+            statusLabel.setForeground(TurboismThemeTokens.warningForeground());
+            statusLabel.setText(text.apply("error.noActiveScene"));
+            previewArea.setText(text.apply("error.noActiveScene"));
+            applyButton.setEnabled(false);
+            return null;
+        }
         final double scaleFactor = ((Number) scaleFactorSpinner.getValue()).doubleValue();
         if (!Double.isFinite(scaleFactor) || scaleFactor <= 0.0) {
             showStatus(TurboismThemeTokens.errorForeground(), text.apply("tab.retime.error.invalidScale"));
@@ -223,7 +263,7 @@ public final class SelectionRetimePanel extends AbstractCurveToolPanel {
             this.latestRequest = request;
             this.latestPlan = plan;
             renderPlan(plan);
-            applyButton.setEnabled(!writeUnsupported && plan.isValid());
+            applyButton.setEnabled(sceneAvailable && !writeUnsupported && plan.isValid());
             return plan;
         } catch (RuntimeException ex) {
             renderRuntimeError(ex);
@@ -239,10 +279,18 @@ public final class SelectionRetimePanel extends AbstractCurveToolPanel {
      * @return retime execution result, or {@code null} when blocked or failed
      */
     public AnimationSelectionRetimeResult applyNow() {
+        if (!sceneAvailable) {
+            applyButton.setEnabled(false);
+            return null;
+        }
         if (latestPlan == null || latestRequest == null) {
             previewNow();
         }
-        if (writeUnsupported || latestPlan == null || latestRequest == null || !latestPlan.isValid()) {
+        if (!sceneAvailable
+                || writeUnsupported
+                || latestPlan == null
+                || latestRequest == null
+                || !latestPlan.isValid()) {
             return null;
         }
         final AnimationSelectionRetimeRequest request = latestRequest;
@@ -357,22 +405,70 @@ public final class SelectionRetimePanel extends AbstractCurveToolPanel {
         return panel;
     }
 
-    private void populateItems(final AnimationScene targetScene) {
+    private void populateItems(final AnimationScene targetScene, final boolean selectAllByDefault) {
+        final Set<String> previousAttrGuids = new LinkedHashSet<>();
+        final Set<Integer> previousMarkerFrames = new LinkedHashSet<>();
+        final Set<UserDataKey> previousUserDataKeys = new LinkedHashSet<>();
+        if (!selectAllByDefault) {
+            for (final AttributeItem item : attrList.getSelectedValuesList()) {
+                previousAttrGuids.add(item.ref().attribute().guid());
+            }
+            for (final MarkerItem marker : markerList.getSelectedValuesList()) {
+                previousMarkerFrames.add(marker.frame());
+            }
+            for (final UserDataItem userData : userDataList.getSelectedValuesList()) {
+                previousUserDataKeys.add(new UserDataKey(userData.trackGuid(), userData.frame()));
+            }
+        }
+
         attrModel.clear();
         for (final TrackAttributeRef ref : CurveBatchPlanner.collectAllAttributes(targetScene)) {
             attrModel.addElement(new AttributeItem(ref));
         }
-        selectAll(attrList, attrModel.getSize());
+        if (selectAllByDefault) {
+            selectAll(attrList, attrModel.getSize());
+        } else {
+            selectMatching(
+                    attrList,
+                    attrModel,
+                    item -> previousAttrGuids.contains(item.ref().attribute().guid()));
+        }
 
         markerModel.clear();
         targetScene.markers().entrySet().stream()
                 .sorted(Comparator.comparingInt(Map.Entry::getKey))
                 .forEach(e -> markerModel.addElement(new MarkerItem(e.getKey(), e.getValue())));
-        selectAll(markerList, markerModel.getSize());
+        if (selectAllByDefault) {
+            selectAll(markerList, markerModel.getSize());
+        } else {
+            selectMatching(markerList, markerModel, item -> previousMarkerFrames.contains(item.frame()));
+        }
 
         userDataModel.clear();
         collectUserData(targetScene.tracks(), userDataModel);
-        selectAll(userDataList, userDataModel.getSize());
+        if (selectAllByDefault) {
+            selectAll(userDataList, userDataModel.getSize());
+        } else {
+            selectMatching(
+                    userDataList,
+                    userDataModel,
+                    item -> previousUserDataKeys.contains(new UserDataKey(item.trackGuid(), item.frame())));
+        }
+    }
+
+    private static <T> void selectMatching(
+            final JList<T> list, final DefaultListModel<T> model, final Predicate<T> matcher) {
+        final List<Integer> indices = new ArrayList<>();
+        for (int i = 0; i < model.getSize(); i++) {
+            if (matcher.test(model.getElementAt(i))) {
+                indices.add(i);
+            }
+        }
+        if (indices.isEmpty()) {
+            list.clearSelection();
+            return;
+        }
+        list.setSelectedIndices(indices.stream().mapToInt(Integer::intValue).toArray());
     }
 
     private static void collectUserData(final List<AnimationTrack> tracks, final DefaultListModel<UserDataItem> sink) {
@@ -427,6 +523,24 @@ public final class SelectionRetimePanel extends AbstractCurveToolPanel {
         applyButton.setEnabled(false);
     }
 
+    JList<?> attributeListForTest() {
+        return attrList;
+    }
+
+    JList<?> markerListForTest() {
+        return markerList;
+    }
+
+    JList<?> userDataListForTest() {
+        return userDataList;
+    }
+
+    JComboBox<Object> intervalPresetComboForTest() {
+        return intervalPresetCombo;
+    }
+
+    private record UserDataKey(String trackGuid, int frame) {}
+
     private record AttributeItem(TrackAttributeRef ref) {
         @Override
         public String toString() {
@@ -476,7 +590,9 @@ public final class SelectionRetimePanel extends AbstractCurveToolPanel {
             if (PRESET_NONE.equals(value)) {
                 display = text.apply("tab.retime.preset.preserve");
             } else if (value instanceof AnimationEasingPreset preset) {
-                display = preset.family() + " / " + preset.name();
+                display = CurveDisplayNames.familyName(preset.family(), text)
+                        + " / "
+                        + CurveDisplayNames.presetName(preset, text);
             } else {
                 display = "";
             }

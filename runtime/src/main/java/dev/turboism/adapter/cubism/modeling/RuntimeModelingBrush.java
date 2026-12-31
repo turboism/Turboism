@@ -52,7 +52,7 @@ final class RuntimeModelingBrush implements ModelingBrush {
             @Override
             public List<Point2> projectedVertices() {
                 permissions.check(PermissionIds.TURBOISM_CUBISM_MODEL_READ, "modeling.brush.point-positions");
-                if (snapshot == null || !selection.current(snapshot)) {
+                if (snapshot == null || !selection.sessionActive()) {
                     throw new IllegalStateException("ordinary brush candidate snapshot is stale");
                 }
                 return snapshot.positions();
@@ -71,7 +71,7 @@ final class RuntimeModelingBrush implements ModelingBrush {
 
             @Override
             public boolean revalidate() {
-                return selection.current(snapshot);
+                return selection.sessionActive();
             }
 
             @Override

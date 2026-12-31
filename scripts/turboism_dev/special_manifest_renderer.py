@@ -45,7 +45,19 @@ def render_core_public_api_manifest(
         spec.get("javadoc")
         or "Runtime trust roots for the reviewed Cubism Core public read slices."
     )
-    version_records = family_version_records(family, records, record_slug)
+    excluded_raw = spec.get("excludedVersions") or []
+    if not isinstance(excluded_raw, list) or not all(
+        isinstance(v, str) and v for v in excluded_raw
+    ):
+        raise ManifestRenderError(
+            f"{class_name}: excludedVersions must be a list of non-empty strings"
+        )
+    excluded = set(excluded_raw)
+    version_records = [
+        item
+        for item in family_version_records(family, records, record_slug)
+        if item[0] not in excluded
+    ]
 
     lines: list[str] = [
         "package dev.turboism.mapping.verification;",

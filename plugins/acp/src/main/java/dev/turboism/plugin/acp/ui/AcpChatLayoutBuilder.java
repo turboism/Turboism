@@ -943,6 +943,7 @@ final class AcpChatLayoutBuilder {
 
     void disposeWindow() {
         if (!window.acceptingEvents.compareAndSet(true, false)) return;
+        window.composerOptionsPresenter.dispose();
         UIManager.removePropertyChangeListener(window.uiDefaultsListener);
         window.runningToolCount = 0;
         window.activitySpinnerStep = 0;

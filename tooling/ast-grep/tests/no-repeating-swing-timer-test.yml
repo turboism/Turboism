@@ -1,6 +1,13 @@
 id: no-repeating-swing-timer
 valid:
   - |
+    class EventDrivenListener {
+      void bind(javax.swing.JButton button) {
+        button.addActionListener(e -> run());
+      }
+    }
+invalid:
+  - |
     class OneShotLocal {
       void schedule() {
         Timer debounce = new Timer(120, e -> run());
@@ -15,16 +22,6 @@ valid:
         delay.setRepeats(false);
       }
     }
-  - |
-    class TwoOneShotFields {
-      private final javax.swing.Timer delay = new javax.swing.Timer(120, e -> next());
-      private final javax.swing.Timer refresh = new javax.swing.Timer(80, e -> repaint());
-      TwoOneShotFields() {
-        delay.setRepeats(false);
-        refresh.setRepeats(false);
-      }
-    }
-invalid:
   - |
     class RepeatingLocal {
       void start() {

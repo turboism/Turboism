@@ -286,6 +286,13 @@ class ManifestRendererTest(unittest.TestCase):
         for relpath, content in rendered.items():
             self.assertNotIn("${record:", content, f"unresolved placeholder in {relpath}")
             self.assertNotIn("<version-matrix:", content, f"unresolved matrix tag in {relpath}")
+        core_src = rendered[
+            "dev/turboism/mapping/verification/CorePublicApiVerificationManifest.java"
+        ]
+        for excluded in ("5.3.00", "5.3.01", "5.3.03"):
+            self.assertNotIn(f'CorePublicApiTrustRoots.verificationId("{excluded}")', core_src)
+        for included in ("5.3.02", "5.3.04", "5.3.05"):
+            self.assertIn(f'CorePublicApiTrustRoots.verificationId("{included}")', core_src)
 
     def test_manifests_array_dispatch_returns_multiple_relpaths(self) -> None:
         family = {

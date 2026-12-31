@@ -64,10 +64,8 @@ final class ProtectedExportHardener {
     private static final String FIELD_OUTPUT = "Output";
     private static final String FIELD_SOURCE = "Source";
     private static final String FIELD_DESTINATION = "Destination";
-    private static final String FIELD_CURVES = "Curves";
     private static final String TARGET_PARAMETER = "Parameter";
     private static final String TARGET_PART = "Part";
-    private static final String TARGET_PART_OPACITY = "PartOpacity";
 
     /** Standard host face-tracking and expression parameter prefixes never treated as internal physics outputs. */
     private static final List<String> STANDARD_EXTERNAL_PARAM_PREFIXES = List.of(

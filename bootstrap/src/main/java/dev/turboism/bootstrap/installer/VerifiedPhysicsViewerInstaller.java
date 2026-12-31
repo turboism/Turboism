@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerBridge;
 import dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerTarget;
@@ -166,49 +165,40 @@ public final class VerifiedPhysicsViewerInstaller implements VerifiedHookInstall
             throws Exception {
         verifyDependencies(target, source);
         final Map<String, byte[]> references = new LinkedHashMap<>();
-        final List<Class<?>> loadedOwners = new ArrayList<>(EXPECTED_OWNERS);
         for (final String owner : target.rewrittenOwners()) {
-            final Class<?> type = source.load(owner);
-            loadedOwners.add(type);
-            references.put(owner, source.referenceBytes(type));
+            references.put(owner, source.referenceBytes(owner));
         }
         final PhysicsViewerTransformer transformer =
                 new PhysicsViewerTransformer(source.loader(), source.artifact(), references, target);
-        final List<WeaveTarget> weaveTargets = new ArrayList<>(loadedOwners.size());
-        for (final Class<?> type : loadedOwners) {
-            final String owner = WeaveTarget.internalName(type);
-            weaveTargets.add(WeaveTarget.single(
-                    type, transformer, 1, () -> transformer.matchesFor(owner), transformer::failure));
+        final List<WeaveTarget> weaveTargets =
+                new ArrayList<>(target.rewrittenOwners().size());
+        for (final String owner : target.rewrittenOwners()) {
+            weaveTargets.add(
+                    source.target(owner, transformer, 1, () -> transformer.matchesFor(owner), transformer::failure));
         }
         return weaveTargets;
     }
 
     private static void verifyDependencies(final PhysicsViewerTarget target, final WeaveSource source)
             throws Exception {
-        HostMemberVerifier.requireMethod(
-                source.load(PhysicsViewerTarget.GL_PANEL_OWNER),
+        source.verifyMethod(
+                PhysicsViewerTarget.GL_PANEL_OWNER,
                 PhysicsViewerTarget.GL_FPS_SETTER_METHOD,
                 PhysicsViewerTarget.GL_FPS_SETTER_DESCRIPTOR);
-        HostMemberVerifier.requireMethod(
-                source.load(PhysicsViewerTarget.BORDER_PANE_OWNER),
+        source.verifyMethod(
+                PhysicsViewerTarget.BORDER_PANE_OWNER,
                 PhysicsViewerTarget.REPAINT_METHOD,
                 PhysicsViewerTarget.REPAINT_DESCRIPTOR);
-        final Class<?> panelClass = source.load(target.attributePanelOwner());
-        HostMemberVerifier.requireField(
-                panelClass, target.parameterRowsField(), PhysicsViewerTarget.PARAMETER_ROWS_DESCRIPTOR);
-        HostMemberVerifier.requireField(
-                panelClass, target.borderPaneField(), PhysicsViewerTarget.BORDER_PANE_DESCRIPTOR);
-        HostMemberVerifier.requireMethod(
-                panelClass, target.parameterMapMethod(), PhysicsViewerTarget.PARAMETER_MAP_DESCRIPTOR);
-        HostMemberVerifier.requireMethod(
-                panelClass, target.parameterSyncMethod(), PhysicsViewerTarget.PARAMETER_SYNC_DESCRIPTOR);
-        final Class<?> rowClass = source.load(target.parameterRowOwner());
-        HostMemberVerifier.requireMethod(rowClass, target.rowIdMethod(), PhysicsViewerTarget.ROW_ID_DESCRIPTOR);
-        HostMemberVerifier.requireMethod(rowClass, target.rowValueGetter(), PhysicsViewerTarget.ROW_VALUE_DESCRIPTOR);
-        HostMemberVerifier.requireMethod(
-                rowClass, target.rowValueSetter(), PhysicsViewerTarget.ROW_VALUE_SETTER_DESCRIPTOR);
-        HostMemberVerifier.requireMethod(
-                source.load(target.viewerOwner()), target.fpsApplyMethod(), PhysicsViewerTarget.FPS_APPLY_DESCRIPTOR);
+        final String panelOwner = target.attributePanelOwner();
+        source.verifyField(panelOwner, target.parameterRowsField(), PhysicsViewerTarget.PARAMETER_ROWS_DESCRIPTOR);
+        source.verifyField(panelOwner, target.borderPaneField(), PhysicsViewerTarget.BORDER_PANE_DESCRIPTOR);
+        source.verifyMethod(panelOwner, target.parameterMapMethod(), PhysicsViewerTarget.PARAMETER_MAP_DESCRIPTOR);
+        source.verifyMethod(panelOwner, target.parameterSyncMethod(), PhysicsViewerTarget.PARAMETER_SYNC_DESCRIPTOR);
+        final String rowOwner = target.parameterRowOwner();
+        source.verifyMethod(rowOwner, target.rowIdMethod(), PhysicsViewerTarget.ROW_ID_DESCRIPTOR);
+        source.verifyMethod(rowOwner, target.rowValueGetter(), PhysicsViewerTarget.ROW_VALUE_DESCRIPTOR);
+        source.verifyMethod(rowOwner, target.rowValueSetter(), PhysicsViewerTarget.ROW_VALUE_SETTER_DESCRIPTOR);
+        source.verifyMethod(target.viewerOwner(), target.fpsApplyMethod(), PhysicsViewerTarget.FPS_APPLY_DESCRIPTOR);
     }
 
     private static String sitesProven(final List<WeaveTarget> targets) {
