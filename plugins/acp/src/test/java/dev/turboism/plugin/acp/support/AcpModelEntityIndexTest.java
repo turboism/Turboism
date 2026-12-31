@@ -130,7 +130,8 @@ final class AcpModelEntityIndexTest {
         assertTrue(first.hasActiveModel());
         assertFalse(index.isDirty());
         assertEquals(1, hierarchyCalls.get());
-        assertEquals(0, readCalls.get(), "Read capability must be skipped when hierarchy/object services observe model");
+        assertEquals(
+                0, readCalls.get(), "Read capability must be skipped when hierarchy/object services observe model");
         assertEquals(1, objectCalls.get());
         assertEquals(6, first.entities().size());
 

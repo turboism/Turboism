@@ -770,7 +770,10 @@ final class TurboismAcpPluginLifecycleTest {
                             case "selection" -> {
                                 selectionReads.incrementAndGet();
                                 yield new dev.turboism.sdk.cubism.SelectionSnapshot(
-                                        List.of("FromHost"), Optional.of("FromHost"), Optional.empty(), Optional.empty());
+                                        List.of("FromHost"),
+                                        Optional.of("FromHost"),
+                                        Optional.empty(),
+                                        Optional.empty());
                             }
                             default -> Optional.empty();
                         });
@@ -792,7 +795,8 @@ final class TurboismAcpPluginLifecycleTest {
 
             plugin.onSelectionChanged(
                     new dev.turboism.sdk.cubism.event.SelectionChangedEvent(emptySummary, selectionSummary));
-            assertEquals(List.of("ArtMeshHair"), plugin.currentSelectionForTest().selectedObjectIds());
+            assertEquals(
+                    List.of("ArtMeshHair"), plugin.currentSelectionForTest().selectedObjectIds());
             assertEquals(0, selectionReads.get());
 
             plugin.onSelectionChanged(
@@ -860,7 +864,8 @@ final class TurboismAcpPluginLifecycleTest {
                         });
         final var base =
                 context(new ScopeAwareConfig(), scope, new AtomicInteger(), new AtomicInteger(), new AtomicInteger());
-        final PluginContext testContext = withSelectionReadService(base, scheduler, Optional.of(activeDoc), readService);
+        final PluginContext testContext =
+                withSelectionReadService(base, scheduler, Optional.of(activeDoc), readService);
         final var plugin = new TurboismAcpPlugin();
         plugin.init(testContext);
         plugin.enable();
@@ -871,7 +876,8 @@ final class TurboismAcpPluginLifecycleTest {
             drainQueuedUi(scheduler);
 
             assertEquals(1, selectionReads.get(), "Opening window reads initial selection once");
-            assertEquals(List.of("InitialMesh"), plugin.currentSelectionForTest().selectedObjectIds());
+            assertEquals(
+                    List.of("InitialMesh"), plugin.currentSelectionForTest().selectedObjectIds());
 
             final var emptySummary = new dev.turboism.sdk.cubism.service.query.SelectionSummary(
                     Optional.empty(), Optional.empty(), Optional.empty(), List.of(), List.of(), List.of(), List.of());
@@ -887,7 +893,8 @@ final class TurboismAcpPluginLifecycleTest {
             plugin.onSelectionChanged(
                     new dev.turboism.sdk.cubism.event.SelectionChangedEvent(emptySummary, selectionSummary));
             drainQueuedUi(scheduler);
-            assertEquals(List.of("ArtMeshHair"), plugin.currentSelectionForTest().selectedObjectIds());
+            assertEquals(
+                    List.of("ArtMeshHair"), plugin.currentSelectionForTest().selectedObjectIds());
             assertEquals(1, selectionReads.get(), "onSelectionChanged must consume event payload without readSafely");
 
             plugin.onSelectionChanged(
@@ -902,7 +909,8 @@ final class TurboismAcpPluginLifecycleTest {
                     dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO, true, 2, 1));
             drainQueuedUi(scheduler);
             assertEquals(2, selectionReads.get(), "Open window refreshes selection via readSafely on UNDO");
-            assertEquals(List.of("AfterUndoMesh"), plugin.currentSelectionForTest().selectedObjectIds());
+            assertEquals(
+                    List.of("AfterUndoMesh"), plugin.currentSelectionForTest().selectedObjectIds());
         } finally {
             onEdt(plugin::shutdown);
             plugin.disable();

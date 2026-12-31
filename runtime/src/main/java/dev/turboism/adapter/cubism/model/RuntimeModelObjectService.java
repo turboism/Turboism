@@ -690,7 +690,8 @@ public final class RuntimeModelObjectService implements ModelObjectService {
     }
 
     private static Map<DeformerId, ModelObjectKind> deformerKinds(final CubismModel model) {
-        return deformerKinds(model.warpDeformers().all(), model.rotationDeformers().all());
+        return deformerKinds(
+                model.warpDeformers().all(), model.rotationDeformers().all());
     }
 
     private static Map<DeformerId, ModelObjectKind> deformerKinds(
