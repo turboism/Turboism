@@ -785,6 +785,35 @@ public final class JavaSourceScan {
     }
 
     /**
+     * Rejects hand-written {@code KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, ...)} bindings in
+     * non-shared first-party plugin sources so plugins reuse {@code SwingDialogShortcuts}.
+     *
+     * <p>Comments and string literals are stripped first, {@code plugins/shared/} is exempt, and
+     * IME-aware {@code KeyListener} checks such as {@code event.getKeyCode() == KeyEvent.VK_ESCAPE}
+     * are not matched.
+     *
+     * @param file a source file already read from disk
+     * @return one message per forbidden raw Escape {@code KeyStroke} binding, in source order
+     */
+    public static List<String> rawPluginEscapeKeyStrokes(SourceFile file) {
+        return PluginSharedUtilityScan.rawPluginEscapeKeyStrokes(file);
+    }
+
+    /**
+     * Rejects hand-written {@code Files.walk(...)} combined with {@code Files.delete} or
+     * {@code Files.deleteIfExists} in the same member body within non-shared first-party plugin
+     * sources so plugins reuse {@code PluginRecursiveDeletes}.
+     *
+     * <p>Comments and string literals are stripped first, and {@code plugins/shared/} is exempt.
+     *
+     * @param file a source file already read from disk
+     * @return one message per forbidden recursive {@code Files.walk} deletion, in source order
+     */
+    public static List<String> rawPluginRecursiveDeletes(SourceFile file) {
+        return PluginSharedUtilityScan.rawPluginRecursiveDeletes(file);
+    }
+
+    /**
      * Blanks out {@code //} line comments, block comments and string/char literals, preserving
      * newlines and every other character position.
      *

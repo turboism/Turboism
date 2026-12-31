@@ -3,6 +3,7 @@ package dev.turboism.plugin.parameterbatchtransfer.ui;
 import dev.turboism.plugin.parameterbatchtransfer.domain.BatchTransferRow;
 import dev.turboism.plugin.parameterbatchtransfer.domain.BoundParameterSnapshot;
 import dev.turboism.plugin.parameterbatchtransfer.service.ParameterBatchTransferService;
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -15,7 +16,6 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -36,7 +36,6 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSeparator;
-import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
@@ -204,11 +203,7 @@ public final class BatchTransferDialog extends JDialog {
         root.add(buildActions(), BorderLayout.SOUTH);
 
         setContentPane(root);
-        getRootPane()
-                .registerKeyboardAction(
-                        event -> dispose(),
-                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                        JComponent.WHEN_IN_FOCUSED_WINDOW);
+        SwingDialogShortcuts.installEscapeToDispose(this);
         syncConfirmState(null);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         pack();
@@ -778,12 +773,7 @@ public final class BatchTransferDialog extends JDialog {
                 confirmDialog::dispose);
         confirmDialog.setContentPane(view.content());
         confirmDialog.getRootPane().setDefaultButton(view.confirmButton());
-        confirmDialog
-                .getRootPane()
-                .registerKeyboardAction(
-                        event -> confirmDialog.dispose(),
-                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                        JComponent.WHEN_IN_FOCUSED_WINDOW);
+        SwingDialogShortcuts.installEscapeToDispose(confirmDialog);
         confirmDialog.setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         confirmDialog.pack();
         confirmDialog.setLocationRelativeTo(this);
