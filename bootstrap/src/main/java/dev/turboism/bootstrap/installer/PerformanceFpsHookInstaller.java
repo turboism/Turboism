@@ -65,6 +65,7 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
     private final AtomicBoolean installed = new AtomicBoolean();
     private final Object lifecycleLock = new Object();
     private VerifiedInstall<List<PerformanceProbeMethodTransformer.Target>> hook;
+    private PerformanceProbeCallback activeCallback;
     private long lifecycleGeneration;
     private Thread deferredRetransformThread;
     private final long lafReadyTimeoutMillis;
@@ -206,21 +207,7 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
                                     .map(owner -> WeaveTarget.onLoad(owner, activeTransformer, -1, () -> 0, () -> null))
                                     .toList(),
                             WeavePlan.PostCheck.NONE),
-                    (resolvedTargets, ctx) -> new BridgeLayer() {
-                        @Override
-                        public void install() {
-                            PerformanceProbeCarrier.install(mounted);
-                            carrierOwned.set(true);
-                            PerformanceProbeCarrier.enable(PerformanceProbeMetric.RENDER_SCENE.mask());
-                        }
-
-                        @Override
-                        public void close() {
-                            if (carrierOwned.compareAndSet(true, false)) {
-                                PerformanceProbeCarrier.clear(mounted);
-                            }
-                        }
-                    },
+                    (resolvedTargets, ctx) -> BridgeLayer.NONE,
                     new WeaveEffects<>() {
                         @Override
                         public void withdrawn(
@@ -235,6 +222,9 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
                     : InstallContext.withoutArtifact(instrumentation, hostClassLoader);
             boolean completed = false;
             try {
+                PerformanceProbeCarrier.install(mounted);
+                carrierOwned.set(true);
+                PerformanceProbeCarrier.enable(PerformanceProbeMetric.RENDER_SCENE.mask());
                 final VerifiedInstall.Attempt<List<PerformanceProbeMethodTransformer.Target>> attempt =
                         VerifiedInstall.install(spec, context);
                 if (!(attempt
@@ -247,6 +237,7 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
                         installedAttempt.hook();
                 activeHook.restoreLoadedLazyTargetsOnClose();
                 hook = activeHook;
+                activeCallback = mounted;
                 final long generation = ++lifecycleGeneration;
                 deferredRetransformThread = deferLoadedTargetRetransform(generation, activeHook, activeTransformer);
                 completed = true;
@@ -256,7 +247,12 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
                 throw new IllegalStateException("performance FPS hook installation failed", failure);
             } finally {
                 if (!completed) {
+                    if (carrierOwned.compareAndSet(true, false)) {
+                        PerformanceProbeCarrier.disable();
+                        PerformanceProbeCarrier.clear(mounted);
+                    }
                     hook = null;
+                    activeCallback = null;
                     deferredRetransformThread = null;
                     installed.set(false);
                 }
@@ -371,17 +367,26 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
             if (!installed.compareAndSet(true, false)) return;
             lifecycleGeneration++;
             final VerifiedInstall<List<PerformanceProbeMethodTransformer.Target>> activeHook = hook;
+            final PerformanceProbeCallback mountedCallback = activeCallback;
             final Thread deferred = deferredRetransformThread;
             if (deferred != null) {
                 deferred.interrupt();
             }
             hook = null;
+            activeCallback = null;
             deferredRetransformThread = null;
-            if (activeHook != null) {
-                try {
-                    activeHook.close();
-                } catch (RuntimeException failure) {
-                    throw new IllegalStateException("performance FPS hook bytecode restoration failed", failure);
+            try {
+                if (activeHook != null) {
+                    try {
+                        activeHook.close();
+                    } catch (RuntimeException failure) {
+                        throw new IllegalStateException("performance FPS hook bytecode restoration failed", failure);
+                    }
+                }
+            } finally {
+                if (mountedCallback != null) {
+                    PerformanceProbeCarrier.disable();
+                    PerformanceProbeCarrier.clear(mountedCallback);
                 }
             }
         }
