@@ -58,7 +58,7 @@ import javax.swing.SwingUtilities;
 final class NativePhysicsTransientAuditor {
 
     /** Maximum simulation frames executed inside one cooperative EDT slice. */
-    static final int DEFAULT_SLICE_FRAME_BUDGET = 240;
+    static final int DEFAULT_SLICE_FRAME_BUDGET = 45;
 
     private static final int RELEASE_MAX_HOLD_FRAMES = 30;
 

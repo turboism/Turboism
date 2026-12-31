@@ -783,14 +783,14 @@ class EditorMocExportAccessTest {
                         .exportMoc("hero", unsavedSource, unsavedSource.current, nizimaSettings));
         assertEquals(0, unsavedSource.calls);
 
-        // Fail closed on missing .cmo3 file on disk before native export.
+        // Fail closed on missing .cmo3 file on disk (checked off-EDT after EDT snapshot returns).
         var missingFileSource = new Source();
         missingFileSource.document.file = tempDir.resolve("missing.cmo3").toFile();
         assertThrows(
                 IllegalStateException.class,
                 () -> access("5.3.05", true, false)
                         .exportMoc("hero", missingFileSource, missingFileSource.current, nizimaSettings));
-        assertEquals(0, missingFileSource.calls);
+        assertEquals(1, missingFileSource.calls);
 
         // Fail closed when EXPORT_TYPE_NIZIMA_ALIAS is absent.
         var withoutNizima = selectors("5.3.05").stream()
@@ -825,6 +825,76 @@ class EditorMocExportAccessTest {
                 UnsupportedOperationException.class,
                 () -> new EditorMocExportAccess(docRestrictedResolver)
                         .exportMoc("hero", source, source.current, nizimaSettings));
+    }
+
+    @Test
+    void readsNizimaSourceCmo3OffEdtAndPreservesErrorSemantics(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
+        byte[] cmo3Bytes = "CMO3-OFF-EDT-BYTES".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var cmo3Path = tempDir.resolve("off_edt_hero.cmo3");
+        java.nio.file.Files.write(cmo3Path, cmo3Bytes);
+
+        var nizimaSettings = SETTINGS.toBuilder()
+                .includeModelJson(true)
+                .exportType(dev.turboism.sdk.cubism.model.CubismMocExportType.NIZIMA)
+                .nizimaModelName("off_edt_hero")
+                .nizimaPreviewTextureScale(1)
+                .build();
+
+        var resolver = TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
+                Set.of(
+                        EditorMocExportSelectorContract.CAPABILITY_ID,
+                        EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID),
+                selectors("5.3.05"),
+                Source.class.getClassLoader());
+
+        var readOnEdt = new java.util.concurrent.atomic.AtomicReference<Boolean>();
+        var readPath = new java.util.concurrent.atomic.AtomicReference<java.nio.file.Path>();
+        var access = new EditorMocExportAccess(resolver, (id, m) -> {}, null, path -> {
+            readOnEdt.set(SwingUtilities.isEventDispatchThread());
+            readPath.set(path);
+            return EditorMocExportAccess.readNizimaSourceCmo3Bytes(path);
+        });
+
+        var source = new Source();
+        source.document.file = cmo3Path.toFile();
+        var export = access.exportMoc("hero", source, source.current, nizimaSettings);
+
+        assertTrue(source.edt, "Native MOC3 export must still execute on Swing EDT");
+        assertEquals(Boolean.FALSE, readOnEdt.get(), "NIZIMA .cmo3 disk read must run off Swing EDT");
+        assertEquals(cmo3Path, readPath.get());
+        assertArrayEquals(cmo3Bytes, export.nizimaBundle().orElseThrow().sourceCmo3Bytes());
+
+        // Invalid extension fails fast on EDT before native export.
+        var badExtSource = new Source();
+        badExtSource.document.file = tempDir.resolve("not_a_model.txt").toFile();
+        assertThrows(
+                IllegalStateException.class,
+                () -> access.exportMoc("hero", badExtSource, badExtSource.current, nizimaSettings));
+        assertEquals(0, badExtSource.calls);
+
+        // Empty .cmo3 fails closed off-EDT.
+        var emptyCmo3 = tempDir.resolve("empty.cmo3");
+        java.nio.file.Files.write(emptyCmo3, new byte[0]);
+        var emptySource = new Source();
+        emptySource.document.file = emptyCmo3.toFile();
+        assertThrows(
+                IllegalStateException.class,
+                () -> access.exportMoc("hero", emptySource, emptySource.current, nizimaSettings));
+
+        // Oversized .cmo3 (> MAX_SOURCE_CMO3_BYTES) fails closed off-EDT before reading bytes.
+        var oversizedCmo3 = tempDir.resolve("oversized.cmo3");
+        try (var raf = new java.io.RandomAccessFile(oversizedCmo3.toFile(), "rw")) {
+            raf.setLength(CubismMocExport.NizimaBundle.MAX_SOURCE_CMO3_BYTES + 1L);
+        }
+        var oversizedSource = new Source();
+        oversizedSource.document.file = oversizedCmo3.toFile();
+        var ex = assertThrows(
+                IllegalStateException.class,
+                () -> access.exportMoc("hero", oversizedSource, oversizedSource.current, nizimaSettings));
+        assertTrue(ex.getMessage().contains("exceeds size budget"));
     }
 
     @Test

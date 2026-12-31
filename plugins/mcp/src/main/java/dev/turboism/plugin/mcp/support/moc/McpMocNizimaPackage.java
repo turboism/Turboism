@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp.support.moc;
 
+import dev.turboism.plugin.digest.PluginSha256;
 import dev.turboism.sdk.cubism.core.MocVersion;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
@@ -7,7 +8,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,6 +21,7 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -142,43 +146,55 @@ public final class McpMocNizimaPackage {
             omitted.remove("expressions");
         }
 
-        byte[] exportZipBytes = buildNizimaInnerBundleZip(
-                modelName,
-                moc,
+        int outerInitialCapacity = estimateOuterCapacity(
                 request.mainEncodedTextures(),
-                export,
-                export.modelJson(),
-                effectivePhysicsJson,
-                request.poseJson(),
-                request.expressions(),
-                request.archiveByteLimit(),
-                request.maxArchiveLimit(),
-                callbacks);
-        byte[] previewZipBytes = buildNizimaInnerBundleZip(
-                modelName,
-                moc,
                 request.previewEncodedTextures(),
-                export,
-                bundle.previewModelJson(),
-                effectivePhysicsJson,
-                request.poseJson(),
-                request.expressions(),
-                request.archiveByteLimit(),
-                request.maxArchiveLimit(),
-                callbacks);
-        byte[] originalZipBytes = buildNizimaOriginalZip(
-                sourceFileName, bundle.sourceCmo3Bytes(), request.archiveByteLimit(), request.maxArchiveLimit());
-
-        var out = new BoundedOutput(request.archiveByteLimit(), request.maxArchiveLimit());
+                bundle.sourceCmo3Bytes().length,
+                moc.length,
+                request.fidelityBytes().length,
+                request.archiveByteLimit());
+        var out = new BoundedOutput(request.archiveByteLimit(), request.maxArchiveLimit(), outerInitialCapacity, false);
         var entries = new ArrayList<Map<String, Object>>();
         try (var zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
-            writeEntry(zip, request.exportZipPath(), exportZipBytes);
-            entries.add(metadata(request.exportZipPath(), MIME_ZIP, exportZipBytes, callbacks.sha256()));
-            writeEntry(zip, request.previewZipPath(), previewZipBytes);
-            entries.add(metadata(request.previewZipPath(), MIME_ZIP, previewZipBytes, callbacks.sha256()));
-            writeEntry(zip, request.originalZipPath(), originalZipBytes);
-            entries.add(metadata(request.originalZipPath(), MIME_ZIP, originalZipBytes, callbacks.sha256()));
-            writeEntry(zip, request.fidelityReportPath(), request.fidelityBytes());
+            BoundedOutput exportZip = buildNizimaInnerBundleZip(
+                    modelName,
+                    moc,
+                    request.mainEncodedTextures(),
+                    export,
+                    export.modelJson(),
+                    effectivePhysicsJson,
+                    request.poseJson(),
+                    request.expressions(),
+                    request.archiveByteLimit(),
+                    request.maxArchiveLimit(),
+                    callbacks);
+            writeStoredBoundedEntry(zip, request.exportZipPath(), exportZip);
+            entries.add(metadata(request.exportZipPath(), MIME_ZIP, exportZip.size(), exportZip.sha256Hex()));
+            exportZip = null;
+
+            BoundedOutput previewZip = buildNizimaInnerBundleZip(
+                    modelName,
+                    moc,
+                    request.previewEncodedTextures(),
+                    export,
+                    bundle.previewModelJson(),
+                    effectivePhysicsJson,
+                    request.poseJson(),
+                    request.expressions(),
+                    request.archiveByteLimit(),
+                    request.maxArchiveLimit(),
+                    callbacks);
+            writeStoredBoundedEntry(zip, request.previewZipPath(), previewZip);
+            entries.add(metadata(request.previewZipPath(), MIME_ZIP, previewZip.size(), previewZip.sha256Hex()));
+            previewZip = null;
+
+            BoundedOutput originalZip = buildNizimaOriginalZip(
+                    sourceFileName, bundle.sourceCmo3Bytes(), request.archiveByteLimit(), request.maxArchiveLimit());
+            writeStoredBoundedEntry(zip, request.originalZipPath(), originalZip);
+            entries.add(metadata(request.originalZipPath(), MIME_ZIP, originalZip.size(), originalZip.sha256Hex()));
+            originalZip = null;
+
+            writeDeflatedEntry(zip, request.fidelityReportPath(), request.fidelityBytes());
             entries.add(metadata(request.fidelityReportPath(), MIME_JSON, request.fidelityBytes(), callbacks.sha256()));
             var manifestMap = new LinkedHashMap<String, Object>();
             manifestMap.put("schemaVersion", 1);
@@ -193,14 +209,13 @@ public final class McpMocNizimaPackage {
             manifestMap.put("fullCharacterDelivery", false);
             manifestMap.put("omittedAssets", List.copyOf(omitted));
             var manifest = Collections.unmodifiableMap(manifestMap);
-            writeEntry(zip, PATH_MANIFEST, callbacks.canonicalJson().apply(manifest));
+            writeDeflatedEntry(zip, PATH_MANIFEST, callbacks.canonicalJson().apply(manifest));
             zip.finish();
-            byte[] bytes = out.toByteArray();
-            return new BuiltArchive(bytes, manifest, callbacks.sha256().apply(bytes));
+            return new BuiltArchive(out.toByteArray(), manifest, out.sha256Hex());
         }
     }
 
-    private static byte[] buildNizimaInnerBundleZip(
+    private static BoundedOutput buildNizimaInnerBundleZip(
             String modelName,
             byte[] moc,
             byte[][] encodedTextures,
@@ -220,39 +235,43 @@ public final class McpMocNizimaPackage {
         String userDataPath = modelName + ".userdata3.json";
         String trackCursorPath = modelName + ".ctc3.json";
         String posePath = modelName + ".pose3.json";
-        var out = new BoundedOutput(archiveByteLimit, maxArchiveLimit);
+        int initialCapacity = estimateInnerBundleCapacity(encodedTextures, moc.length, archiveByteLimit);
+        var out = new BoundedOutput(archiveByteLimit, maxArchiveLimit, initialCapacity, true);
         var references = new ArrayList<String>(encodedTextures.length);
         var fileRefs = new LinkedHashMap<String, Object>();
         try (var zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
-            writeEntry(zip, mocPath, moc);
+            writeDeflatedEntry(zip, mocPath, moc);
             for (int i = 0; i < encodedTextures.length; i++) {
                 String path = String.format(Locale.ROOT, "textures/texture_%02d.png", i);
-                writeEntry(zip, path, encodedTextures[i]);
+                writeStoredEntry(zip, path, encodedTextures[i]);
                 references.add(path);
             }
             fileRefs.put("Moc", mocPath);
             fileRefs.put("Textures", List.copyOf(references));
             if (export.displayInfoJson().isPresent()
                     && !export.displayInfoJson().get().isBlank()) {
-                writeEntry(zip, displayInfoPath, export.displayInfoJson().get().getBytes(StandardCharsets.UTF_8));
+                writeDeflatedEntry(
+                        zip, displayInfoPath, export.displayInfoJson().get().getBytes(StandardCharsets.UTF_8));
                 fileRefs.put("DisplayInfo", displayInfoPath);
             }
             if (effectivePhysicsJson != null && !effectivePhysicsJson.isBlank()) {
-                writeEntry(zip, physicsPath, effectivePhysicsJson.getBytes(StandardCharsets.UTF_8));
+                writeDeflatedEntry(zip, physicsPath, effectivePhysicsJson.getBytes(StandardCharsets.UTF_8));
                 fileRefs.put("Physics", physicsPath);
             }
             if (export.userDataJson().isPresent()
                     && !export.userDataJson().get().isBlank()) {
-                writeEntry(zip, userDataPath, export.userDataJson().get().getBytes(StandardCharsets.UTF_8));
+                writeDeflatedEntry(
+                        zip, userDataPath, export.userDataJson().get().getBytes(StandardCharsets.UTF_8));
                 fileRefs.put("UserData", userDataPath);
             }
             if (export.trackCursorJson().isPresent()
                     && !export.trackCursorJson().get().isBlank()) {
-                writeEntry(zip, trackCursorPath, export.trackCursorJson().get().getBytes(StandardCharsets.UTF_8));
+                writeDeflatedEntry(
+                        zip, trackCursorPath, export.trackCursorJson().get().getBytes(StandardCharsets.UTF_8));
                 fileRefs.put("TrackCursorInfo", trackCursorPath);
             }
             if (poseJson != null && !poseJson.isBlank()) {
-                writeEntry(zip, posePath, poseJson.getBytes(StandardCharsets.UTF_8));
+                writeDeflatedEntry(zip, posePath, poseJson.getBytes(StandardCharsets.UTF_8));
                 fileRefs.put("Pose", posePath);
             }
             if (!expressions.isEmpty()) {
@@ -265,7 +284,7 @@ public final class McpMocNizimaPackage {
                         throw new IllegalArgumentException("Expression JSON must not be blank");
                     }
                     String path = PATH_EXPRESSIONS_PREFIX + name + PATH_EXPRESSION_SUFFIX;
-                    writeEntry(zip, path, expJson.getBytes(StandardCharsets.UTF_8));
+                    writeDeflatedEntry(zip, path, expJson.getBytes(StandardCharsets.UTF_8));
                     expressionRefs.add(Map.of("Name", name, "File", path));
                 }
                 if (!expressionRefs.isEmpty()) {
@@ -273,41 +292,108 @@ public final class McpMocNizimaPackage {
                 }
             }
             var model = callbacks.modelJsonBuilder().apply(nativeModelJson, fileRefs);
-            writeEntry(zip, modelJsonPath, callbacks.canonicalJson().apply(model));
+            writeDeflatedEntry(zip, modelJsonPath, callbacks.canonicalJson().apply(model));
             zip.finish();
-            return out.toByteArray();
+            return out;
         }
     }
 
-    private static byte[] buildNizimaOriginalZip(
+    private static BoundedOutput buildNizimaOriginalZip(
             String sourceFileName, byte[] cmo3Bytes, int archiveByteLimit, int maxArchiveLimit) throws IOException {
-        var out = new BoundedOutput(archiveByteLimit, maxArchiveLimit);
+        int initialCapacity = clampCapacity((long) cmo3Bytes.length + 512L, archiveByteLimit);
+        var out = new BoundedOutput(archiveByteLimit, maxArchiveLimit, initialCapacity, true);
         try (var zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
-            writeEntry(zip, sourceFileName, cmo3Bytes);
+            writeStoredEntry(zip, sourceFileName, cmo3Bytes);
             zip.finish();
-            return out.toByteArray();
+            return out;
         }
     }
 
-    private static void writeEntry(ZipOutputStream zip, String path, byte[] bytes) throws IOException {
+    private static void writeDeflatedEntry(ZipOutputStream zip, String path, byte[] bytes) throws IOException {
         var entry = new ZipEntry(path);
+        entry.setMethod(ZipEntry.DEFLATED);
         entry.setTime(0);
         zip.putNextEntry(entry);
         zip.write(bytes);
         zip.closeEntry();
     }
 
+    private static void writeStoredEntry(ZipOutputStream zip, String path, byte[] bytes) throws IOException {
+        var crc = new CRC32();
+        crc.update(bytes);
+        var entry = new ZipEntry(path);
+        entry.setTime(0);
+        entry.setMethod(ZipEntry.STORED);
+        entry.setSize(bytes.length);
+        entry.setCompressedSize(bytes.length);
+        entry.setCrc(crc.getValue());
+        zip.putNextEntry(entry);
+        zip.write(bytes);
+        zip.closeEntry();
+    }
+
+    private static void writeStoredBoundedEntry(ZipOutputStream zip, String path, BoundedOutput payload)
+            throws IOException {
+        int size = payload.size();
+        var entry = new ZipEntry(path);
+        entry.setTime(0);
+        entry.setMethod(ZipEntry.STORED);
+        entry.setSize(size);
+        entry.setCompressedSize(size);
+        entry.setCrc(payload.crc32Value());
+        zip.putNextEntry(entry);
+        payload.writeTo(zip);
+        zip.closeEntry();
+    }
+
     private static Map<String, Object> metadata(
             String path, String mime, byte[] bytes, Function<byte[], String> sha256) {
+        return metadata(path, mime, bytes.length, sha256.apply(bytes));
+    }
+
+    private static Map<String, Object> metadata(String path, String mime, int byteLength, String sha256) {
         var result = new LinkedHashMap<String, Object>();
         result.put("path", path);
         result.put("mimeType", mime);
-        result.put("byteLength", bytes.length);
-        result.put("sha256", sha256.apply(bytes));
+        result.put("byteLength", byteLength);
+        result.put("sha256", sha256);
         result.put("textureIndex", null);
         result.put("width", null);
         result.put("height", null);
         return Collections.unmodifiableMap(result);
+    }
+
+    private static int estimateInnerBundleCapacity(byte[][] encodedTextures, int mocLength, int archiveByteLimit) {
+        long estimate = 4096L + (mocLength / 2L);
+        for (byte[] png : encodedTextures) {
+            estimate += png.length + 128L;
+        }
+        return clampCapacity(estimate, archiveByteLimit);
+    }
+
+    private static int estimateOuterCapacity(
+            byte[][] mainEncodedTextures,
+            byte[][] previewEncodedTextures,
+            int cmo3Length,
+            int mocLength,
+            int fidelityLength,
+            int archiveByteLimit) {
+        long estimate = 8192L + (long) cmo3Length + (long) mocLength + (fidelityLength / 2L);
+        for (byte[] png : mainEncodedTextures) {
+            estimate += png.length + 128L;
+        }
+        for (byte[] png : previewEncodedTextures) {
+            estimate += png.length + 128L;
+        }
+        return clampCapacity(estimate, archiveByteLimit);
+    }
+
+    private static int clampCapacity(long estimate, int limit) {
+        if (limit <= 0) {
+            return 32;
+        }
+        long clamped = Math.max(32L, Math.min(estimate, limit));
+        return (int) Math.min(clamped, Integer.MAX_VALUE);
     }
 
     private static String sanitizeNizimaModelName(String rawName) {
@@ -335,30 +421,86 @@ public final class McpMocNizimaPackage {
         return rawFileName;
     }
 
-    private static final class BoundedOutput extends OutputStream {
-        private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        private final int limit;
+    private static final class DirectByteArrayOutputStream extends ByteArrayOutputStream {
+        DirectByteArrayOutputStream(int initialCapacity) {
+            super(initialCapacity);
+        }
 
-        BoundedOutput(int limit, int maxArchiveLimit) {
+        int rawCount() {
+            return count;
+        }
+
+        void writeToStream(OutputStream target) throws IOException {
+            target.write(buf, 0, count);
+        }
+
+        byte[] toOwnedByteArray() {
+            return buf.length == count ? buf : Arrays.copyOf(buf, count);
+        }
+    }
+
+    private static final class BoundedOutput extends OutputStream {
+        private final DirectByteArrayOutputStream bytes;
+        private final int limit;
+        private final MessageDigest sha256 = PluginSha256.digest();
+        private final CRC32 crc32;
+        private String cachedSha256Hex;
+
+        BoundedOutput(int limit, int maxArchiveLimit, int initialCapacity, boolean trackCrc32) {
             if (limit < 1 || limit > maxArchiveLimit) throw new IllegalArgumentException();
             this.limit = limit;
+            this.bytes = new DirectByteArrayOutputStream(Math.max(32, Math.min(initialCapacity, limit)));
+            this.crc32 = trackCrc32 ? new CRC32() : null;
         }
 
         @Override
         public void write(int value) throws IOException {
-            if (bytes.size() >= limit) throw new ArchiveBudgetExceededException();
+            if (bytes.rawCount() >= limit) throw new ArchiveBudgetExceededException();
             bytes.write(value);
+            sha256.update((byte) value);
+            if (crc32 != null) {
+                crc32.update(value);
+            }
         }
 
         @Override
         public void write(byte[] value, int off, int length) throws IOException {
             Objects.checkFromIndexSize(off, length, value.length);
-            if ((long) bytes.size() + length > limit) throw new ArchiveBudgetExceededException();
+            if ((long) bytes.rawCount() + length > limit) throw new ArchiveBudgetExceededException();
+            if (length == 0) {
+                return;
+            }
             bytes.write(value, off, length);
+            sha256.update(value, off, length);
+            if (crc32 != null) {
+                crc32.update(value, off, length);
+            }
+        }
+
+        int size() {
+            return bytes.rawCount();
+        }
+
+        long crc32Value() {
+            if (crc32 == null) {
+                throw new IllegalStateException("CRC-32 tracking was not enabled for this buffer.");
+            }
+            return crc32.getValue();
+        }
+
+        String sha256Hex() {
+            if (cachedSha256Hex == null) {
+                cachedSha256Hex = PluginSha256.hex(sha256);
+            }
+            return cachedSha256Hex;
+        }
+
+        void writeTo(OutputStream target) throws IOException {
+            bytes.writeToStream(target);
         }
 
         byte[] toByteArray() {
-            return bytes.toByteArray();
+            return bytes.toOwnedByteArray();
         }
     }
 }

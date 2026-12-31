@@ -636,6 +636,7 @@ final class NativeUndoManagerTransformerTest {
                 new Class<?>[] {Instrumentation.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "isRetransformClassesSupported", "isModifiableClass" -> Boolean.TRUE;
+                    case "getAllLoadedClasses" -> new Class<?>[] {hostClass};
                     case "addTransformer" -> {
                         activeTransformer.set((ClassFileTransformer) args[0]);
                         yield null;
@@ -702,6 +703,7 @@ final class NativeUndoManagerTransformerTest {
                 (proxy, method, args) -> switch (method.getName()) {
                     case "isRetransformClassesSupported" -> Boolean.TRUE;
                     case "isModifiableClass" -> modifiable.get();
+                    case "getAllLoadedClasses" -> new Class<?>[] {hostClass};
                     case "addTransformer" -> {
                         activeTransformer.set((ClassFileTransformer) args[0]);
                         yield null;

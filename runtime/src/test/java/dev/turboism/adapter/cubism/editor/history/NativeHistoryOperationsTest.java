@@ -1974,6 +1974,130 @@ class NativeHistoryOperationsTest {
                         .operation());
     }
 
+    @Test
+    void externalizedArtPathPartAndArtMeshPropertyCombinationsFoldCleanlyAndPreserveBoundaries() {
+        // 1. All 18 SET_ART_PATH_* operations fold pairwise and with UPDATE_DRAWABLE_PROPERTIES
+        final List<String> artPathProperties = List.of(
+                "opacity",
+                "drawOrder",
+                "multiplyColor",
+                "screenColor",
+                "controlPointPositions",
+                "name",
+                "id",
+                "visible",
+                "locked",
+                "divNum",
+                "curveType",
+                "lineAlignment",
+                "brushGuid",
+                "closed",
+                "colorComposition",
+                "userData",
+                "clippingMasks",
+                "invertClippingMask");
+        for (int i = 0; i < artPathProperties.size(); i++) {
+            final String first = artPathProperties.get(i);
+            final String second = artPathProperties.get((i + 1) % artPathProperties.size());
+            assertEquals(
+                    new NativeHistoryOperations.Resolution(
+                            CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("path-1")),
+                    NativeHistoryOperations.resolve(multiChangeLeaf("ART_PATH", "path-1", first, second)),
+                    "ART_PATH leaf pair: " + first + " + " + second);
+            assertEquals(
+                    new NativeHistoryOperations.Resolution(
+                            CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("path-1")),
+                    NativeHistoryOperations.resolve(
+                            group(leaf("ART_PATH", "path-1", first), leaf("ART_PATH", "path-1", second))),
+                    "ART_PATH group pair: " + first + " + " + second);
+            assertEquals(
+                    new NativeHistoryOperations.Resolution(
+                            CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("path-1")),
+                    NativeHistoryOperations.resolve(
+                            group(leaf("ART_PATH", "path-1", first), leaf("ART_PATH", "path-1", "labelColor"))),
+                    "ART_PATH + UPDATE_DRAWABLE_PROPERTIES: " + first);
+        }
+
+        // 2. PART: SET_PART_NAME combines with UPDATE_PART_PROPERTIES and UPDATE_PART_COMPOSITING
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_PART_PROPERTIES, Optional.of("part-1")),
+                NativeHistoryOperations.resolve(multiChangeLeaf("PART", "part-1", "name", "defaultOrder")));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_PART_PROPERTIES, Optional.of("part-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("PART", "part-1", "name"), leaf("PART", "part-1", "useOffscreen"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_PART_PROPERTIES, Optional.of("part-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("PART", "part-1", "colorComposition"), leaf("PART", "part-1", "name"))));
+
+        // 3. ART_MESH: SET_DRAWABLE_VISIBLE and SET_DRAWABLE_LOCKED combine with UPDATE_DRAWABLE_PROPERTIES
+        // and REPLACE_CLIP_MASKS
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(multiChangeLeaf("ART_MESH", "mesh-1", "visible", "culling")));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(multiChangeLeaf("ART_MESH", "mesh-1", "locked", "culling")));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("ART_MESH", "mesh-1", "visible"), leaf("ART_MESH", "mesh-1", "locked"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("ART_MESH", "mesh-1", "visible"), leaf("ART_MESH", "mesh-1", "clippingMasks"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("ART_MESH", "mesh-1", "locked"), leaf("ART_MESH", "mesh-1", "clippingMasks"))));
+
+        // 4. Negative boundaries: illegal cross-type or non-property combinations stay EXECUTE_EDITOR_COMMAND
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(
+                                group(leaf("ART_PATH", "path-1", "visible"), leaf("ART_MESH", "mesh-1", "visible")))
+                        .operation());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(
+                                group(leaf("ART_PATH", "path-1", "name"), leaf("PART", "part-1", "name")))
+                        .operation());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(
+                                group(leaf("ART_MESH", "mesh-1", "visible"), leaf("PART", "part-1", "name")))
+                        .operation());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(
+                                group(leaf("ART_PATH", "path-1", "opacity"), leaf("ART_PATH", "path-1", "keyforms")))
+                        .operation());
+        final HistoryEntryDetail artPathMoveLeaf = new HistoryEntryDetail(
+                "Move",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_PATH", Optional.of("path-1"), Optional.of("path-1"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.MOVE,
+                        Optional.of(0),
+                        Optional.of("translation"),
+                        Optional.empty(),
+                        Optional.of("1,2"),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(group(leaf("ART_PATH", "path-1", "opacity"), artPathMoveLeaf))
+                        .operation());
+    }
+
     private static HistoryEntryDetail combinedLeaf(final String paramId, final String before, final String after) {
         return new HistoryEntryDetail(
                 "Toggle combined",
