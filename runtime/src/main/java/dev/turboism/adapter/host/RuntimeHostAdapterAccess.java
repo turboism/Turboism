@@ -232,6 +232,21 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
     }
 
     /**
+     * @return the session-scoped publisher for modeling temporary snapshot lifecycle events; never null
+     */
+    default dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents
+            modelingTempSnapshotLifecycleEvents() {
+        return new dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents();
+    }
+
+    /**
+     * @return the session-scoped publisher for modeling solo lifecycle events; never null
+     */
+    default dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents() {
+        return new dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents();
+    }
+
+    /**
      * @return the session-owned native edit ingress coordinator; never null
      */
     dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress();
@@ -489,6 +504,9 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents deformBrushLifecycleEvents;
     private final dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents modelingGuideLifecycleEvents;
     private final dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents;
+    private final dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents
+            modelingTempSnapshotLifecycleEvents;
+    private final dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents;
     private final java.util.function.Consumer<dev.turboism.core.event.RuntimeEventBroker> attachEventBroker;
 
     SessionRuntimeHostAdapterAccess(
@@ -562,6 +580,9 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents deformBrushLifecycleEvents,
             final dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents modelingGuideLifecycleEvents,
             final dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents,
+            final dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents
+                    modelingTempSnapshotLifecycleEvents,
+            final dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents,
             final java.util.function.Consumer<dev.turboism.core.event.RuntimeEventBroker> attachEventBroker) {
         this.adapters = java.util.Objects.requireNonNull(adapters, "adapters");
         this.cubismEditorVersion = java.util.Objects.requireNonNull(cubismEditorVersion, "cubismEditorVersion");
@@ -650,6 +671,10 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
                 java.util.Objects.requireNonNull(modelingGuideLifecycleEvents, "modelingGuideLifecycleEvents");
         this.artMeshMirrorLifecycleEvents =
                 java.util.Objects.requireNonNull(artMeshMirrorLifecycleEvents, "artMeshMirrorLifecycleEvents");
+        this.modelingTempSnapshotLifecycleEvents = java.util.Objects.requireNonNull(
+                modelingTempSnapshotLifecycleEvents, "modelingTempSnapshotLifecycleEvents");
+        this.modelingSoloLifecycleEvents =
+                java.util.Objects.requireNonNull(modelingSoloLifecycleEvents, "modelingSoloLifecycleEvents");
         this.attachEventBroker = java.util.Objects.requireNonNull(attachEventBroker, "attachEventBroker");
     }
 
@@ -980,5 +1005,16 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     @Override
     public dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents() {
         return artMeshMirrorLifecycleEvents;
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents
+            modelingTempSnapshotLifecycleEvents() {
+        return modelingTempSnapshotLifecycleEvents;
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents() {
+        return modelingSoloLifecycleEvents;
     }
 }

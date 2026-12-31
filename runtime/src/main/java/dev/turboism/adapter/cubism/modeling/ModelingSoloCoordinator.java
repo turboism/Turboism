@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.modeling;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -16,14 +17,36 @@ import java.util.Objects;
  * bridging native modeling-view solo hooks to the runtime {@link RuntimeEventBroker}.
  */
 public final class ModelingSoloCoordinator
-        implements ModelingSoloService, NativeModelingSoloBridge.Handler, AutoCloseable {
+        implements ModelingSoloService,
+                NativeModelingSoloBridge.Handler,
+                AutoCloseable,
+                DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
 
     private static final String LOG_COMPONENT = "modeling-solo";
 
     private final Object lock = new Object();
+    private final ModelingSoloLifecycleEvents lifecycleEvents;
+    private final boolean ownsLifecycleEvents;
     private volatile RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
     private volatile EditorModelingSoloAccess activeAccess;
     private volatile boolean closed;
+
+    /** Creates a standalone {@code ModelingSoloCoordinator} with its own lifecycle publisher. */
+    public ModelingSoloCoordinator() {
+        this.lifecycleEvents = new ModelingSoloLifecycleEvents();
+        this.ownsLifecycleEvents = true;
+    }
+
+    /**
+     * Creates a {@code ModelingSoloCoordinator} sharing a session-owned
+     * {@link ModelingSoloLifecycleEvents} publisher.
+     *
+     * @param lifecycleEvents session-scoped lifecycle event publisher
+     */
+    public ModelingSoloCoordinator(final ModelingSoloLifecycleEvents lifecycleEvents) {
+        this.lifecycleEvents = Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
+        this.ownsLifecycleEvents = false;
+    }
 
     /**
      * Attaches the session event broker used for asynchronous {@link ModelingSoloStateChangedEvent}
@@ -33,11 +56,17 @@ public final class ModelingSoloCoordinator
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         this.eventBroker = Objects.requireNonNull(broker, "broker");
+        if (ownsLifecycleEvents) {
+            lifecycleEvents.attachEventBroker(broker);
+        }
     }
 
     /** Detaches the session event broker back to a safe fallback. */
     public void detachEventBroker() {
         this.eventBroker = RuntimeEventBroker.synchronousOnly();
+        if (ownsLifecycleEvents) {
+            lifecycleEvents.detachEventBroker();
+        }
     }
 
     /**
@@ -55,7 +84,7 @@ public final class ModelingSoloCoordinator
                 throw new IllegalStateException("ModelingSoloCoordinator is closed.");
             }
             previous = this.activeAccess;
-            nextAccess = new EditorModelingSoloAccess(soloResolver, this::publishAsync);
+            nextAccess = new EditorModelingSoloAccess(soloResolver, this::publishAsync, lifecycleEvents);
             this.activeAccess = nextAccess;
         }
         if (previous != null) {
@@ -80,6 +109,11 @@ public final class ModelingSoloCoordinator
     public boolean isAvailable() {
         final EditorModelingSoloAccess access = this.activeAccess;
         return !closed && access != null && access.isAvailable();
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return !closed && DeferredSemanticLifecycleScope.isVetoGuarded(this.activeAccess);
     }
 
     @Override

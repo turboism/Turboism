@@ -151,7 +151,7 @@ final class RuntimeModelingTempSnapshotServiceTest {
         return "L" + internalName(type) + ";";
     }
 
-    private static List<StaticSelector> buildSelectors() {
+    static List<StaticSelector> buildSelectors() {
         final List<StaticSelector> selectors = new ArrayList<>();
         selectors.add(StaticSelector.staticMethod(
                 "cubism.temp-snapshot.app-controller.instance",

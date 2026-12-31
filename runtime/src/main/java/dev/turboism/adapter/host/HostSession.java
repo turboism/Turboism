@@ -682,6 +682,8 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 deformBrushLifecycleEvents(),
                 modelingGuideLifecycleEvents(),
                 artMeshMirrorLifecycleEvents(),
+                modelingTempSnapshotLifecycleEvents(),
+                modelingSoloLifecycleEvents(),
                 coordinators::attachEventBroker);
     }
 
@@ -719,6 +721,17 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     @Override
     public dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents() {
         return coordinators.artMeshMirrorLifecycleEvents();
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents
+            modelingTempSnapshotLifecycleEvents() {
+        return coordinators.modelingTempSnapshotLifecycleEvents();
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents() {
+        return coordinators.modelingSoloLifecycleEvents();
     }
 
     /**
