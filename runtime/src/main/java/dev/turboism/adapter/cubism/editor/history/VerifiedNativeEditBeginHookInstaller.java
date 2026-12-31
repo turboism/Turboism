@@ -4,6 +4,7 @@ import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryIngressSelectorContract;
 import java.lang.instrument.Instrumentation;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -52,6 +53,7 @@ public final class VerifiedNativeEditBeginHookInstaller implements AutoCloseable
     private VerifiedNativeEditBeginHookInstaller(
             final Instrumentation instrumentation,
             final ClassLoader hostClassLoader,
+            final Path hostArtifact,
             final List<StaticSelector> entries) {
         final List<StaticSelector> copiedEntries = List.copyOf(entries);
         final List<NativeEditBeginTransformer> transformers = new ArrayList<>(copiedEntries.size());
@@ -66,6 +68,7 @@ public final class VerifiedNativeEditBeginHookInstaller implements AutoCloseable
         this.lifecycle = new HistoryHookLifecycle<>(
                 instrumentation,
                 hostClassLoader,
+                hostArtifact,
                 CALLBACK_KEY,
                 transformers,
                 targets,
@@ -93,6 +96,24 @@ public final class VerifiedNativeEditBeginHookInstaller implements AutoCloseable
             final Instrumentation instrumentation,
             final VerifiedMemberResolver resolver,
             final ClassLoader hostClassLoader) {
+        return fromVerifiedResolver(instrumentation, resolver, hostClassLoader, null);
+    }
+
+    /**
+     * Builds an installer for the exact Cubism version the resolver admits, statically verifying
+     * unloaded targets against {@code hostArtifact} when supplied.
+     *
+     * @param instrumentation the JVM instrumentation used to retransform the host classes
+     * @param resolver        the verified member resolver for the running Cubism version
+     * @param hostClassLoader the loader that owns the host classes to transform
+     * @param hostArtifact    optional Cubism JAR path for static verification of unloaded targets
+     * @return a configured, not-yet-installed hook installer
+     */
+    public static VerifiedNativeEditBeginHookInstaller fromVerifiedResolver(
+            final Instrumentation instrumentation,
+            final VerifiedMemberResolver resolver,
+            final ClassLoader hostClassLoader,
+            final Path hostArtifact) {
         final VerifiedMemberResolver verified = Objects.requireNonNull(resolver, "resolver");
         final Set<String> aliases = Set.of(
                 EditorHistoryIngressSelectorContract.MODELING_EDIT_ENTRY_ALIAS,
@@ -123,6 +144,7 @@ public final class VerifiedNativeEditBeginHookInstaller implements AutoCloseable
         return new VerifiedNativeEditBeginHookInstaller(
                 Objects.requireNonNull(instrumentation, "instrumentation"),
                 Objects.requireNonNull(hostClassLoader, "hostClassLoader"),
+                hostArtifact,
                 entries);
     }
 

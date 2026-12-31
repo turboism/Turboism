@@ -6,6 +6,7 @@ import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryIngressSelectorContract;
 import java.lang.instrument.Instrumentation;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -50,6 +51,7 @@ public final class VerifiedNativeUndoManagerHookInstaller implements AutoCloseab
     private VerifiedNativeUndoManagerHookInstaller(
             final Instrumentation instrumentation,
             final ClassLoader hostClassLoader,
+            final Path hostArtifact,
             final String ownerInternalName,
             final List<NativeUndoManagerTransformer.MethodTarget> targets,
             final NativeUndoManagerTransformer.FieldTarget enabledField,
@@ -65,6 +67,7 @@ public final class VerifiedNativeUndoManagerHookInstaller implements AutoCloseab
         this.lifecycle = new HistoryHookLifecycle<>(
                 instrumentation,
                 hostClassLoader,
+                hostArtifact,
                 CALLBACK_KEY,
                 List.of(transformer),
                 List.of(new HistoryHookLifecycle.Target(
@@ -87,6 +90,24 @@ public final class VerifiedNativeUndoManagerHookInstaller implements AutoCloseab
             final Instrumentation instrumentation,
             final VerifiedMemberResolver resolver,
             final ClassLoader hostClassLoader) {
+        return fromVerifiedResolver(instrumentation, resolver, hostClassLoader, null);
+    }
+
+    /**
+     * Builds an installer for the verified {@code editor-model} resolver, statically verifying
+     * unloaded targets against {@code hostArtifact} when supplied.
+     *
+     * @param instrumentation JVM instrumentation used to retransform {@code CUndoManager}
+     * @param resolver verified {@code editor-model} resolver
+     * @param hostClassLoader loader that defines {@code CUndoManager}
+     * @param hostArtifact optional Cubism JAR path for static verification of unloaded targets
+     * @return a configured, not-yet-installed hook installer
+     */
+    public static VerifiedNativeUndoManagerHookInstaller fromVerifiedResolver(
+            final Instrumentation instrumentation,
+            final VerifiedMemberResolver resolver,
+            final ClassLoader hostClassLoader,
+            final Path hostArtifact) {
         final VerifiedMemberResolver verified = Objects.requireNonNull(resolver, "resolver");
         if (!verified.authorizesFeature(
                 EditorHistoryIngressSelectorContract.ADAPTER_SLICE_ID,
@@ -177,6 +198,7 @@ public final class VerifiedNativeUndoManagerHookInstaller implements AutoCloseab
         return new VerifiedNativeUndoManagerHookInstaller(
                 Objects.requireNonNull(instrumentation, "instrumentation"),
                 Objects.requireNonNull(hostClassLoader, "hostClassLoader"),
+                hostArtifact,
                 owner,
                 targets,
                 new NativeUndoManagerTransformer.FieldTarget(enabled.memberName(), enabled.descriptor()),
