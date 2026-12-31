@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.51
+version: 0.68.52
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.51` |
+| バージョン | `0.68.52` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 246 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -664,6 +664,10 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.52
+
+- パラメータ化 `lipsync` コマンド契約にオプションの `fitCurve`（既定値 `true`）とベイク設定を公開し、ネイティブベジェ曲線フィッティングおよびフレーム単位の生ベイクモードに対応しました。
 
 ### 0.68.51
 

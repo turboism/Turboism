@@ -184,6 +184,56 @@ class PluginCliAndWheelPart2Test(_PluginCliAndWheelBase):
             # Fallback permission table and direct-source loader must both match permission-ids.txt 100%.
             self.assertEqual(cli._FALLBACK_PERMISSION_IDS, expected_perms)
             self.assertEqual(cli.KNOWN_PERMISSION_IDS, expected_perms)
+
+            # Fallback retired plugin ID table and direct-source loader must both match retired-plugins.txt 100%.
+            expected_retired = frozenset(
+                line.strip()
+                for line in (ROOT / "packaging" / "retired-plugins.txt")
+                .read_text(encoding="utf-8")
+                .splitlines()
+                if line.strip()
+            )
+            self.assertEqual(cli._FALLBACK_RETIRED_PLUGIN_IDS, expected_retired)
+            self.assertEqual(cli.RETIRED_PLUGIN_IDS, expected_retired)
+
+            from python_sdk_gen import packaging as sdk_packaging
+
+            with tempfile.TemporaryDirectory() as bad_retired_tmp:
+                bad_retired_dir = Path(bad_retired_tmp)
+                with self.assertRaises(FileNotFoundError):
+                    sdk_packaging._load_retired_plugin_ids(bad_retired_dir / "missing.txt")
+
+                empty_retired = bad_retired_dir / "empty.txt"
+                empty_retired.write_text("", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "empty"):
+                    sdk_packaging._load_retired_plugin_ids(empty_retired)
+
+                invalid_retired = bad_retired_dir / "invalid.txt"
+                invalid_retired.write_text("com.example.not-retired\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "invalid entry"):
+                    sdk_packaging._load_retired_plugin_ids(invalid_retired)
+
+                unsorted_retired = bad_retired_dir / "unsorted.txt"
+                unsorted_retired.write_text(
+                    "dev.turboism.plugin.zeta\ndev.turboism.plugin.alpha\n", encoding="utf-8"
+                )
+                with self.assertRaisesRegex(ValueError, "unique and ASCII-sorted"):
+                    sdk_packaging._load_retired_plugin_ids(unsorted_retired)
+
+                dup_retired = bad_retired_dir / "dup.txt"
+                dup_retired.write_text(
+                    "dev.turboism.plugin.alpha\ndev.turboism.plugin.alpha\n", encoding="utf-8"
+                )
+                with self.assertRaisesRegex(ValueError, "unique and ASCII-sorted"):
+                    sdk_packaging._load_retired_plugin_ids(dup_retired)
+
+            runtime_gradle = (ROOT / "runtime" / "build.gradle.kts").read_text(encoding="utf-8")
+            gen_task_start = runtime_gradle.index("val generatePythonSdkBindings by")
+            gen_task_end = runtime_gradle.index("outputs.cacheIf", gen_task_start)
+            self.assertIn(
+                'rootProject.file("packaging/retired-plugins.txt")',
+                runtime_gradle[gen_task_start:gen_task_end],
+            )
             for intercept_perm in (
                 "turboism.cubism.project.intercept",
                 "turboism.cubism.archive.intercept",
@@ -230,6 +280,7 @@ class PluginCliAndWheelPart2Test(_PluginCliAndWheelBase):
                 ns: dict[str, object] = {}
                 exec(compile(cli_data_src, "_plugin_cli_data.py", "exec"), ns)
                 self.assertEqual(ns["KNOWN_PERMISSION_IDS"], expected_perms)
+                self.assertEqual(ns["RETIRED_PLUGIN_IDS"], expected_retired)
                 self.assertEqual(ns["MAX_MANIFEST_BYTES"], contract_py["maxDescriptorBytes"])
                 self.assertEqual(ns["MAX_PERMISSIONS"], contract_py["maxPermissions"])
                 self.assertEqual(ns["MAX_PERMISSIONS"], 100)

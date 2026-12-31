@@ -43,6 +43,14 @@ class PluginCliAndWheelPart1Test(_PluginCliAndWheelBase):
                 self.assertIn("turboism/plugin_cli.py", names)
                 self.assertIn("turboism/_plugin_cli_data.py", names)
                 cli_data_text = zf.read("turboism/_plugin_cli_data.py").decode("utf-8")
+                self.assertIn("RETIRED_PLUGIN_IDS: frozenset[str]", cli_data_text)
+                for retired_id in (
+                    (ROOT / "packaging" / "retired-plugins.txt")
+                    .read_text(encoding="utf-8")
+                    .splitlines()
+                ):
+                    if retired_id.strip():
+                        self.assertIn(repr(retired_id.strip()), cli_data_text)
                 self.assertIn("REVIEWED_CUBISM_VERSIONS: tuple[str, ...]", cli_data_text)
                 reviewed = json.loads(
                     (ROOT / "compatibility" / "cubism" / "reviewed-releases.json").read_text(
@@ -158,11 +166,15 @@ class PluginCliAndWheelPart1Test(_PluginCliAndWheelBase):
                 # schemaVersion >= 3 without turboismApi fails validate_directory directly.
                 missing_api_v3 = dict(legacy_v2)
                 missing_api_v3["schemaVersion"] = 3
+                missing_api_v3["category"] = "workflow"
                 (plugin_dir / "plugin.json").write_text(
                     json.dumps(missing_api_v3), encoding="utf-8"
                 )
-                v3_codes = {i.code for i in cli.validate_directory(plugin_dir)}
-                self.assertIn("PLUGIN_META_MISSING", v3_codes)
+                v3_issues = cli.validate_directory(plugin_dir)
+                self.assertIn(
+                    "PLUGIN_META_MISSING",
+                    {i.code for i in v3_issues if i.path == "turboismApi"},
+                )
         finally:
             sys.modules.pop(spec.name, None)
 
