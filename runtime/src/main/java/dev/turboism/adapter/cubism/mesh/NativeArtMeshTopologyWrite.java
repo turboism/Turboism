@@ -25,13 +25,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class NativeArtMeshTopologyWrite {
 
-    private static final String EXTENSIONS = "cubism.editor-model.parameter-controllable-source.extensions";
-    private static final String EDITABLE_MESH_EXTENSION_CLASS = "cubism.editor-model.editable-mesh-extension.class";
-    private static final String EDITABLE_MESH_EXTENSION_MESH = "cubism.editor-model.editable-mesh-extension.mesh";
-    private static final String SOURCE_POSITIONS = "cubism.editor-model.art-mesh-source.positions";
-    private static final String SOURCE_UVS = "cubism.editor-model.art-mesh-source.uvs";
-    private static final String SET_SOURCE_UVS = "cubism.editor-model.art-mesh-source.set-uvs";
-
     private static final String MESH_GENERATOR_EXTENSION = hostSymbol("meshGeneratorExtension.class");
     private static final String KOTLIN_UNIT_CLASS = hostSymbol("meshGeneratorExtension.kotlinUnitClass");
     private static final String KOTLIN_UNIT_INSTANCE = hostSymbol("meshGeneratorExtension.kotlinUnitInstance");
