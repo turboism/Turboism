@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRe
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
@@ -20,6 +21,8 @@ import java.util.Optional;
 final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
 
     private static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
+    private static final String ORIGINAL_SHAPE_NO_CHANGE = "history.detail.original-shape-no-change";
+    private static final String UNDOABLE_CAN_REDO = "cubism.editor-history.semantic.undoable.can-redo";
 
     private static final String AUTO_FACE_CLASS = "cubism.editor-history.semantic.auto-face-slider.class";
     private static final String AUTO_FACE_OBJ = "cubism.editor-history.semantic.auto-face-slider.obj";
@@ -83,6 +86,29 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
             "cubism.editor-history.semantic.deformer-original-shape.extension-class";
     private static final String ORIGINAL_SHAPE_EXTENSION_ORIGINAL_SHAPE =
             "cubism.editor-history.semantic.deformer-original-shape.extension-original-shape";
+
+    private enum LiveReadStatus {
+        PRESENT,
+        ABSENT,
+        UNAVAILABLE
+    }
+
+    private record LiveReadResult(LiveReadStatus status, Object shape) {
+        private static final LiveReadResult ABSENT = new LiveReadResult(LiveReadStatus.ABSENT, null);
+        private static final LiveReadResult UNAVAILABLE = new LiveReadResult(LiveReadStatus.UNAVAILABLE, null);
+
+        private static LiveReadResult present(final Object shape) {
+            return new LiveReadResult(LiveReadStatus.PRESENT, shape);
+        }
+
+        private static LiveReadResult absent() {
+            return ABSENT;
+        }
+
+        private static LiveReadResult unavailable() {
+            return UNAVAILABLE;
+        }
+    }
 
     void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
         registrar.register(
@@ -257,31 +283,64 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
 
         final Object rawBefore = safeReadField(resolver, ORIGINAL_SHAPE_UNDO_BACKUP, entry);
         final Object rawAfter = safeReadField(resolver, ORIGINAL_SHAPE_REDO_BACKUP, entry);
-        final Object postState;
+        final LiveReadResult postState;
         if (rawAfter != null) {
-            postState = rawAfter;
+            postState = LiveReadResult.present(rawAfter);
+        } else if (Boolean.TRUE.equals(readCanRedo(resolver, entry))) {
+            postState = LiveReadResult.absent();
         } else if (context.mayReadLiveTarget(entry)) {
             postState = readLiveOriginalShape(resolver, rawDeformerSource);
         } else {
-            postState = null;
+            postState = LiveReadResult.unavailable();
         }
-        if (postState == null) {
+        if (postState.status() == LiveReadStatus.UNAVAILABLE) {
             return postStateUnavailable(label, target);
         }
-        final Optional<String> before = summarizeOriginalShapeBackup(resolver, rawBefore);
-        final Optional<String> after = summarizeOriginalShapeBackup(resolver, postState);
+        final HistoryEditContext editContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        if (postState.status() == LiveReadStatus.ABSENT) {
+            if (rawBefore == null) {
+                return NativeHistoryDecodeResult.noChange(ORIGINAL_SHAPE_NO_CHANGE);
+            }
+            final Optional<String> before = summarizeOriginalShapeBackup(resolver, rawBefore);
+            return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
+                    label,
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(target),
+                    List.of(new HistoryChange(
+                            HistoryChange.Operation.REMOVE,
+                            Optional.of(0),
+                            Optional.of("originalShape"),
+                            before,
+                            Optional.empty(),
+                            editContext)),
+                    Optional.empty(),
+                    Optional.empty()));
+        }
+        final Optional<String> after = summarizeOriginalShapeBackup(resolver, postState.shape());
         if (after.isEmpty()) {
             return postStateUnavailable(label, target);
         }
-
+        if (rawBefore == null) {
+            return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
+                    label,
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(target),
+                    List.of(new HistoryChange(
+                            HistoryChange.Operation.ADD,
+                            Optional.of(0),
+                            Optional.of("originalShape"),
+                            Optional.empty(),
+                            after,
+                            editContext)),
+                    Optional.empty(),
+                    Optional.empty()));
+        }
+        final Optional<String> before = summarizeOriginalShapeBackup(resolver, rawBefore);
         return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
-                label,
-                HistoryOrigin.hostUnattributed(),
-                target,
-                "originalShape",
-                before,
-                after,
-                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of())));
+                label, HistoryOrigin.hostUnattributed(), target, "originalShape", before, after, editContext));
     }
 
     private static Optional<String> readLiveAutoFaceSliderValue(
@@ -308,12 +367,26 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         }
     }
 
-    private static Object readLiveOriginalShape(final VerifiedMemberResolver resolver, final Object rawDeformerSource) {
+    private static Boolean readCanRedo(final VerifiedMemberResolver resolver, final Object entry) {
+        if (entry == null || !resolver.hasAlias(UNDOABLE_CAN_REDO)) {
+            return null;
+        }
+        try {
+            final Object raw = HistoryDecoderRuntime.withHandles(
+                    resolver, handles -> handles.structure().undoableCanRedo().invoke(entry));
+            return raw instanceof Boolean value ? value : null;
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private static LiveReadResult readLiveOriginalShape(
+            final VerifiedMemberResolver resolver, final Object rawDeformerSource) {
         if (rawDeformerSource == null
                 || !resolver.hasAlias(PARAMETER_CONTROLLABLE_SOURCE_EXTENSIONS)
                 || !resolver.hasAlias(ORIGINAL_SHAPE_EXTENSION_CLASS)
                 || !resolver.hasAlias(ORIGINAL_SHAPE_EXTENSION_ORIGINAL_SHAPE)) {
-            return null;
+            return LiveReadResult.unavailable();
         }
         try {
             return HistoryDecoderRuntime.withHandles(resolver, handles -> {
@@ -321,20 +394,21 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
                         .parameterControllableSourceExtensions()
                         .invoke(rawDeformerSource);
                 if (!(rawExtensions instanceof List<?> extensions)) {
-                    return null;
+                    return LiveReadResult.unavailable();
                 }
                 final var extClass = handles.structure().deformerOriginalShapeExtensionClass();
                 for (final Object ext : extensions) {
                     if (ext != null && extClass.isInstance(ext)) {
-                        return handles.structure()
+                        final Object shape = handles.structure()
                                 .deformerOriginalShapeExtensionOriginalShape()
                                 .invoke(ext);
+                        return shape != null ? LiveReadResult.present(shape) : LiveReadResult.absent();
                     }
                 }
-                return null;
+                return LiveReadResult.absent();
             });
         } catch (RuntimeException unavailable) {
-            return null;
+            return LiveReadResult.unavailable();
         }
     }
 
