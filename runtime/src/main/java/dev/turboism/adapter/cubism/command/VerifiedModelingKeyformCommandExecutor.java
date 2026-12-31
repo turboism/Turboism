@@ -58,10 +58,6 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
 
     private static final Method COLLECTION_ADD = resolveCollectionAddMethod();
 
-    static final float KEY_VALUE_EPSILON = 1e-4f;
-    static final int DRAW_ORDER_MIN = 0;
-    static final int DRAW_ORDER_MAX = 1000;
-
     private final VerifiedCommandSupport support;
     private final VerifiedMemberResolver modelingCommandResolver;
     private final Function<Map<ArtMeshId, AutoDeformerSlot>, AutoCreateDeformersResult> autoDeformerCreator;
