@@ -84,6 +84,7 @@ driver_sources=(
   -d "$driver_classes" "${driver_sources[@]}"
 "$javac_bin" --release 17 -proc:none -implicit:none -Xlint:all -Werror \
   -cp "$observer_classes:$driver_classes" -d "$selfcheck_classes" \
+  "$root/validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java" \
   "$selfcheck_dir"/*.java
 
 observer_jar="$work/atlas-image-load-probe.jar"

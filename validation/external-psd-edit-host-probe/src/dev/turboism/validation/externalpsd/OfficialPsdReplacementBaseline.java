@@ -1,6 +1,7 @@
 package dev.turboism.validation.externalpsd;
 
 import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
@@ -50,24 +51,30 @@ import javax.swing.text.JTextComponent;
 public final class OfficialPsdReplacementBaseline {
     public static final String HOST_JAR_SHA256 = "988ef6a8b5fede84bd43c6dc3a9a045d9a6a974986c3f49fb6f567ccf8c84f21";
 
+    private static final ProbeHostMappingResolver HOST_MAPPINGS = ProbeHostMappingResolver.loadDefault();
     private static final String APP_CONTROLLER = "com.live2d.cubism.CEAppCtrl";
     private static final String MAIN_FRAME_CONTROLLER = "com.live2d.cubism.view.CEMainFrameCtrl";
     private static final String C_FRAME = "com.live2d.ui.window.CFrame";
-    private static final String WINDOW_BASE = "com.live2d.ui.window.V";
-    private static final String DIALOG = "com.live2d.ui.window.E";
+    private static final String WINDOW_BASE = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.windowFrame");
+    private static final String DIALOG = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.windowDialog");
     private static final String MODEL_DOCUMENT = "com.live2d.cubism.doc.modeling.CModelingDocument";
     private static final String LAYERED_IMAGE = "com.live2d.cubism.doc.resources.CLayeredImage";
     private static final String LAYERED_IMAGE_GUID = "com.live2d.type.CLayeredImageGuid";
     private static final String GUID = "com.live2d.type.Guid";
-    private static final String MODEL_OPTION = "com.live2d.cubism.process.psd.a$a";
-    private static final String RAW_OPTION = "com.live2d.cubism.process.psd.a$b";
-    private static final String MODEL_RENDERER = "com.live2d.cubism.process.psd.e";
-    private static final String RAW_RENDERER = "com.live2d.cubism.process.psd.f";
-    private static final String HOST_LIST = "com.live2d.ui.swingImpl.q";
-    private static final String HOST_BUTTON = "com.live2d.ui.swingImpl.j";
-    private static final String HOST_BUTTON_SUBCLASS = "com.live2d.ui.control.CButton$b";
+    private static final String MODEL_OPTION = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.importDialogOptionA");
+    private static final String RAW_OPTION = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.importDialogOptionB");
+    private static final String MODEL_RENDERER = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.psdImportProcessor");
+    private static final String RAW_RENDERER = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.psdImportTarget");
+    private static final String HOST_LIST = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.swingRadioControl");
+    private static final String HOST_BUTTON = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.swingButtonControl");
+    private static final String HOST_BUTTON_SUBCLASS =
+            HOST_MAPPINGS.resolveClassOrThrow("externalPsd.buttonControlState");
     private static final String HOST_ACTION = "com.live2d.ui.event.CAction";
-    private static final String LOCALIZER = "b.c";
+    private static final String LOCALIZER = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.localizer");
+    private static final String TARGET_VERSION_OPTION =
+            HOST_MAPPINGS.resolveClassOrThrow("externalPsd.targetVersionOption");
+    private static final String LOCALIZER_INSTANCE_FIELD =
+            HOST_MAPPINGS.resolveFieldOrThrow("externalPsd.localizer", "instance");
 
     private static final String MODEL_TITLE_KEY = "CUB3-0421";
     private static final String MODEL_MESSAGE_KEY = "CUB3-0420";
@@ -261,7 +268,7 @@ public final class OfficialPsdReplacementBaseline {
         final Class<?> guid = loadExact(loader, "com.live2d.type.CDrawableGuid");
         final Class<?> color = loadExact(loader, "com.live2d.cubism.doc.model.drawable.ColorComposition");
         final Class<?> alpha = loadExact(loader, "com.live2d.cubism.doc.model.drawable.AlphaComposition");
-        final Class<?> version = loadExact(loader, "com.live2d.cubism.CETargetVersion$a");
+        final Class<?> version = loadExact(loader, TARGET_VERSION_OPTION);
         for (final Class<?> type : List.of(source, mesh, drawable, guid, color, alpha, version)) {
             verifyClassArtifact(type, loader, host.artifact());
         }
@@ -1205,7 +1212,7 @@ public final class OfficialPsdReplacementBaseline {
         final Method guidStringGetter = exactMethod(guid, "getUuidString", String.class, false);
         exactMethod(modelOption, "b", String.class, false);
         exactMethod(rawOption, "b", String.class, false);
-        final Field localizerInstance = localizer.getDeclaredField("a");
+        final Field localizerInstance = localizer.getDeclaredField(LOCALIZER_INSTANCE_FIELD);
         if (!Modifier.isPublic(localizerInstance.getModifiers())
                 || !Modifier.isStatic(localizerInstance.getModifiers())
                 || !Modifier.isFinal(localizerInstance.getModifiers())
