@@ -24,7 +24,9 @@ from ._plugin_cli_contracts import (
     RE_CUBISM_VERSION,
     RE_PLUGIN_ID,
     RESERVED_PLUGIN_IDS,
+    RETIRED_PLUGIN_IDS,
     ValidationIssue,
+    _facade_value,
     _is_strict_int,
     _is_valid_semver,
     _normalize_relative_path,
@@ -120,6 +122,14 @@ def _validate_manifest_core_metadata(
     elif plugin_id in RESERVED_PLUGIN_IDS:
         issues.append(
             ValidationIssue("PLUGIN_RESERVED_ID", "id", f"Plugin id '{plugin_id}' is reserved")
+        )
+    elif plugin_id in _facade_value("RETIRED_PLUGIN_IDS", RETIRED_PLUGIN_IDS):
+        issues.append(
+            ValidationIssue(
+                "PLUGIN_RETIRED_ID",
+                "id",
+                f"Plugin id '{plugin_id}' is retired and cannot be used",
+            )
         )
 
     name = manifest.get("name")
@@ -504,6 +514,19 @@ def validate_cubism_sidecar_bytes(
     return issues
 
 
+def _resolve_requires_cubism(manifest: Any) -> bool:
+    if not isinstance(manifest, dict):
+        return False
+    environment = manifest.get("environment")
+    if not isinstance(environment, dict):
+        return True
+    req_cubism = environment.get("requiresCubism")
+    if isinstance(req_cubism, bool):
+        return req_cubism
+    schema_version = manifest.get("schemaVersion")
+    return _is_strict_int(schema_version) and schema_version == 2
+
+
 def _validate_optional_cubism_sidecar(
     manifest: Any,
     relative_files: dict[str, bytes],
@@ -514,8 +537,7 @@ def _validate_optional_cubism_sidecar(
         if isinstance(manifest, dict) and isinstance(manifest.get("id"), str)
         else None
     )
-    environment = manifest.get("environment") if isinstance(manifest, dict) else None
-    requires_cubism = isinstance(environment, dict) and environment.get("requiresCubism") is True
+    requires_cubism = _resolve_requires_cubism(manifest)
 
     if CUBISM_SIDECAR_FILE in relative_dirs:
         return [

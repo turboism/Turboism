@@ -234,6 +234,32 @@ OFFICIAL_CATEGORIES = frozenset(
 )
 RESERVED_PLUGIN_IDS = frozenset({"dev.turboism.core", "dev.turboism.runtime.internal"})
 
+_FALLBACK_RETIRED_PLUGIN_IDS: frozenset[str] = frozenset(
+    {
+        "dev.turboism.plugin.backup",
+        "dev.turboism.plugin.clipmask",
+        "dev.turboism.plugin.logfilter",
+        "dev.turboism.plugin.perfopt",
+        "dev.turboism.plugin.renderopt",
+    }
+)
+
+
+def _load_fallback_retired_plugin_ids() -> frozenset[str]:
+    parents = Path(__file__).resolve().parents
+    if len(parents) > 2:
+        candidate = parents[2] / "packaging" / "retired-plugins.txt"
+        if candidate.is_file():
+            loaded = {
+                line.strip()
+                for line in candidate.read_text(encoding="utf-8").splitlines()
+                if line.strip() and not line.strip().startswith("#")
+            }
+            if loaded:
+                return frozenset(loaded)
+    return _FALLBACK_RETIRED_PLUGIN_IDS
+
+
 _FALLBACK_PERMISSION_IDS = frozenset(
     {
         "turboism.action.register",
@@ -546,6 +572,7 @@ try:
 
     DEFAULT_SDK_VERSION: str = str(_cli_data.SDK_VERSION)
     KNOWN_PERMISSION_IDS: frozenset[str] = frozenset(_cli_data.KNOWN_PERMISSION_IDS)
+    RETIRED_PLUGIN_IDS: frozenset[str] = frozenset(_cli_data.RETIRED_PLUGIN_IDS)
     REVIEWED_CUBISM_VERSIONS: tuple[str, ...] = tuple(_cli_data.REVIEWED_CUBISM_VERSIONS)
     MAX_MANIFEST_BYTES: int = int(_cli_data.MAX_MANIFEST_BYTES)
     MAX_ZIP_BYTES: int = int(_cli_data.MAX_ZIP_BYTES)
@@ -577,6 +604,7 @@ except ImportError:
     _PYTHON_AST_RULES = _load_python_ast_rules()
     DEFAULT_SDK_VERSION = _load_fallback_sdk_version()
     KNOWN_PERMISSION_IDS = _load_fallback_permission_ids()
+    RETIRED_PLUGIN_IDS = _load_fallback_retired_plugin_ids()
     REVIEWED_CUBISM_VERSIONS = _load_fallback_reviewed_cubism_versions()
     MAX_MANIFEST_BYTES = int(_contract["maxDescriptorBytes"])
     MAX_ZIP_BYTES = int(_contract["maxCompressedBytes"])

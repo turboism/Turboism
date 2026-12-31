@@ -264,6 +264,32 @@ def _validate_python_ast_rules_document(data: object, source_path: Path) -> None
             )
 
 
+_RE_RETIRED_PLUGIN_ID = re.compile(r"^dev\.turboism\.plugin\.[a-z0-9-]+$")
+
+
+def _load_retired_plugin_ids(retired_plugins_path: Path) -> tuple[str, ...]:
+    """Load and validate ``packaging/retired-plugins.txt`` matching ``PluginJarContract`` rules."""
+    if not retired_plugins_path.is_file():
+        raise FileNotFoundError(f"Missing retired plugin manifest: {retired_plugins_path}")
+    ids: list[str] = []
+    for raw_line in retired_plugins_path.read_text(encoding="utf-8").splitlines():
+        entry = raw_line.strip()
+        if not _RE_RETIRED_PLUGIN_ID.fullmatch(entry):
+            raise ValueError(
+                f"Malformed retired plugin manifest ({retired_plugins_path}): "
+                f"invalid entry {raw_line!r}"
+            )
+        if ids and ids[-1] >= entry:
+            raise ValueError(
+                f"Malformed retired plugin manifest ({retired_plugins_path}): "
+                f"entries must be unique and ASCII-sorted (got {entry!r} after {ids[-1]!r})"
+            )
+        ids.append(entry)
+    if not ids:
+        raise ValueError(f"Malformed retired plugin manifest ({retired_plugins_path}): empty")
+    return tuple(ids)
+
+
 def render_pyproject_dist(
     dist_dir: Path,
     package_source_dir: Path,
@@ -295,6 +321,7 @@ def render_pyproject_dist(
             cleaned = raw_line.strip()
             if cleaned and not cleaned.startswith("#"):
                 perm_ids.append(cleaned)
+    retired_plugin_ids = _load_retired_plugin_ids(ROOT / "packaging/retired-plugins.txt")
     reviewed_releases_path = ROOT / "compatibility/cubism/reviewed-releases.json"
     reviewed_cubism_versions: list[str] = []
     if reviewed_releases_path.is_file():
@@ -355,6 +382,11 @@ def render_pyproject_dist(
         "KNOWN_PERMISSION_IDS: frozenset[str] = frozenset(",
         "    {",
         *[f"        {pid!r}," for pid in sorted(set(perm_ids))],
+        "    }",
+        ")",
+        "RETIRED_PLUGIN_IDS: frozenset[str] = frozenset(",
+        "    {",
+        *[f"        {pid!r}," for pid in retired_plugin_ids],
         "    }",
         ")",
         "REVIEWED_CUBISM_VERSIONS: tuple[str, ...] = (",

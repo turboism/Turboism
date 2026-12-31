@@ -214,6 +214,7 @@ val generatePythonSdkBindings by
             rootProject.file(
                 "sdk/src/main/resources/dev/turboism/sdk/permission/permission-ids.txt"
             ),
+            rootProject.file("packaging/retired-plugins.txt"),
             sdkClasses,
         )
         inputs.property("sdkVersion", sdkVersion)
