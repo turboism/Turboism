@@ -1,5 +1,6 @@
 package dev.turboism.update;
 
+import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -175,11 +176,14 @@ final class FrameworkUpdateLock implements AutoCloseable {
                         if (!lockFuture.complete(acquired)) {
                             releaseQuietly(acquired);
                         }
+                        acquired = null;
                     } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        lockFuture.completeExceptionally(failure);
+                    } finally {
                         if (acquired != null) {
                             releaseQuietly(acquired);
                         }
-                        lockFuture.completeExceptionally(failure);
                     }
                 },
                 "turboism-update-lock-waiter");
@@ -225,7 +229,7 @@ final class FrameworkUpdateLock implements AutoCloseable {
         if (lock == null) return;
         try {
             lock.release();
-        } catch (Throwable ignored) {
+        } catch (IOException | RuntimeException ignored) {
             // Best-effort cleanup on timeout/cancellation.
         }
     }
@@ -234,7 +238,7 @@ final class FrameworkUpdateLock implements AutoCloseable {
         if (channel == null) return;
         try {
             channel.close();
-        } catch (Throwable ignored) {
+        } catch (IOException | RuntimeException ignored) {
             // Best-effort cleanup on timeout/cancellation.
         }
     }
