@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.modeling-guide
-version: 0.1.0
+version: 0.1.1
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.1.0` |
+| バージョン | `0.1.1` |
 | プラグイン ID | `dev.turboism.plugin.modeling-guide` |
 | カテゴリ | `modeling` |
 | タグ | guide, modeling, angle, constraint |
@@ -109,6 +109,10 @@ interface: none
 - 方向制約ボタンが表示されない場合は、プラグインが有効で、アクティブドキュメントがモデリングビューであることを確認してください。
 
 ## 変更履歴
+
+### 0.1.1
+
+- ダイジェスト計算ツールのみを同梱し、未使用のファイル操作コードを削除しました。
 
 ### 0.1.0
 

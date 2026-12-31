@@ -251,6 +251,7 @@ final class HostSessionCoordinators {
         editorObjectLifecycle.drawable().addLegacyHookChangeListener(nativeEditIngress::refreshDemand);
         editorObjectLifecycle.deformer().addLegacyHookChangeListener(nativeEditIngress::refreshDemand);
         partLifecycle.addLegacyHookChangeListener(nativeEditIngress::refreshDemand);
+        modelingToolCoordinator.setViewActivatedObserver(modelingSoloCoordinator::onViewActivated);
         attachEventBroker(RuntimeEventBroker.synchronousOnly());
     }
 

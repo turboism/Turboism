@@ -39,6 +39,13 @@ public final class SelectionBrushRoute implements AutoCloseable {
         @Override
         public void mousePressed(final MouseEvent event) {
             if (event.getButton() == MouseEvent.BUTTON1) {
+                if (operational()) {
+                    host.invalidateNativeControls();
+                    if (!capturesInputAt(event.getX(), event.getY())) {
+                        forward(event);
+                        return;
+                    }
+                }
                 event.consume();
                 primaryPress(event);
             } else {
@@ -64,6 +71,7 @@ public final class SelectionBrushRoute implements AutoCloseable {
 
         @Override
         public void mouseEntered(final MouseEvent event) {
+            host.invalidateNativeControls();
             forward(event);
         }
 
@@ -110,10 +118,16 @@ public final class SelectionBrushRoute implements AutoCloseable {
                     cancelStroke();
                     host.deactivate();
                 })
-                .onPositioned(() -> reportOverlayGeometry("position"))
+                .onPositioned(() -> {
+                    host.invalidateNativeControls();
+                    reportOverlayGeometry("position");
+                })
+                .onBoundsChanged(host::invalidateNativeControls)
+                .onHierarchyChanged(host::invalidateNativeControls)
                 .onCleanupState(() -> {
                     stroke.cancel();
                     host.endStroke();
+                    host.invalidateNativeControls();
                     overlay.clearTrail();
                 })
                 .allowOwnedFocusedWindow(false)
@@ -197,8 +211,12 @@ public final class SelectionBrushRoute implements AutoCloseable {
                     (event.getModifiersEx() & InputEvent.ALT_DOWN_MASK) != 0);
             lockedStrokeMode = snapshotMode == null ? SelectionMode.ADD : snapshotMode;
             host.beginStroke();
-            final List<Point2> vertices = host.projectedVertices();
-            stroke.addHits(BrushHitTest.indicesInCircle(vertices, lastX, lastY, snapshotRadius));
+            final float[] flatVertices = host.projectedVerticesFlat();
+            if (flatVertices != null) {
+                stroke.addHitsInCircle(flatVertices, lastX, lastY, snapshotRadius);
+            } else {
+                stroke.addHitsInCircle(host.projectedVertices(), lastX, lastY, snapshotRadius);
+            }
             traceInput("press", event);
         } catch (Throwable failure) {
             dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
@@ -220,13 +238,19 @@ public final class SelectionBrushRoute implements AutoCloseable {
         // Extend the preview first for the same reason as the press: the trail must follow the
         // pointer even when the mesh data cannot be consulted.
         overlay.append(x, y);
-        try {
-            stroke.addHits(
-                    BrushHitTest.indicesWithinStroke(host.projectedVertices(), lastX, lastY, x, y, snapshotRadius));
-        } catch (Throwable failure) {
-            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
-            strokeFailed = true;
-            reportProjectionFailure("drag", failure);
+        if (!strokeFailed) {
+            try {
+                final float[] flatVertices = host.projectedVerticesFlat();
+                if (flatVertices != null) {
+                    stroke.addHitsWithinStroke(flatVertices, lastX, lastY, x, y, snapshotRadius);
+                } else {
+                    stroke.addHitsWithinStroke(host.projectedVertices(), lastX, lastY, x, y, snapshotRadius);
+                }
+            } catch (Throwable failure) {
+                dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+                strokeFailed = true;
+                reportProjectionFailure("drag", failure);
+            }
         }
         lastX = x;
         lastY = y;
@@ -451,11 +475,26 @@ public final class SelectionBrushRoute implements AutoCloseable {
         }
 
         /**
+         * Invalidates any cached native control bounds after layout, hierarchy, or pointer entry changes.
+         */
+        default void invalidateNativeControls() {}
+
+        /**
          * Returns press-snapshot candidate positions in canvas-component pixels.
          *
          * @return the projected vertices
          */
         List<Point2> projectedVertices();
+
+        /**
+         * Returns press-snapshot candidate positions as flat XY pairs ({@code vertexCount * 2}) in
+         * canvas-component pixels, or {@code null} to fall back to {@link #projectedVertices()}.
+         *
+         * @return flat projected XY pairs, or {@code null} when unsupported
+         */
+        default float[] projectedVerticesFlat() {
+            return null;
+        }
 
         /**
          * Commits candidate ordinals once, after the stroke releases.

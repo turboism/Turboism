@@ -1,0 +1,139 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "legacyModel": {
+      "default": "@cubism.doc.modeling.ui.template.legacyModel",
+      "supportedUntil": "5.0.06"
+    },
+    "legacyModelCompanion": {
+      "default": "@cubism.doc.modeling.ui.template.legacyModelCompanion",
+      "supportedUntil": "5.0.06"
+    },
+    "legacySession": {
+      "default": "@cubism.doc.modeling.ui.template.legacySession",
+      "supportedUntil": "5.0.06"
+    },
+    "legacyApplyEngine": {
+      "default": "@cubism.doc.modeling.ui.template.legacyApplyEngine",
+      "supportedUntil": "5.0.06"
+    },
+    "groupUndo": {
+      "default": "@undo.GroupUndo"
+    }
+  },
+  "bindings": {
+    "modelCtor": {
+      "owner": "@class:legacyModel",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/cubism/doc/model/CModel;Ljava/lang/String;I)V",
+      "supportedUntil": "5.0.06"
+    },
+    "modelSourceGetter": {
+      "owner": "@class:legacyModel",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;",
+      "supportedUntil": "5.0.06"
+    },
+    "modelCompanion": {
+      "owner": "@class:legacyModel",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/template/c$a;",
+      "supportedUntil": "5.0.06"
+    },
+    "modelLoad": {
+      "owner": "@class:legacyModelCompanion",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/io/File;Ljava/lang/String;I)Lcom/live2d/cubism/doc/modeling/ui/template/c;",
+      "supportedUntil": "5.0.06"
+    },
+    "sessionCtor": {
+      "owner": "@class:legacySession",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/cubism/doc/modeling/CModelingDocument;)V",
+      "supportedUntil": "5.0.06"
+    },
+    "sessionSetDst": {
+      "owner": "@class:legacySession",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/template/c;)V",
+      "supportedUntil": "5.0.06"
+    },
+    "sessionSetSrc": {
+      "owner": "@class:legacySession",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/template/c;)V",
+      "supportedUntil": "5.0.06"
+    },
+    "sessionSetFile": {
+      "owner": "@class:legacySession",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/io/File;)V",
+      "supportedUntil": "5.0.06"
+    },
+    "sessionInitPairing": {
+      "owner": "@class:legacySession",
+      "kind": "virtual",
+      "member": "K",
+      "descriptor": "()V",
+      "supportedUntil": "5.0.06"
+    },
+    "sessionPairMap": {
+      "owner": "@class:legacySession",
+      "kind": "virtual",
+      "member": "B",
+      "descriptor": "()Ljava/util/HashMap;",
+      "supportedUntil": "5.0.06"
+    },
+    "sessionPairAdd": {
+      "owner": "@class:legacySession",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/type/CDrawableGuid;Lcom/live2d/type/CDrawableGuid;)V",
+      "supportedUntil": "5.0.06"
+    },
+    "sessionPairClear": {
+      "owner": "@class:legacySession",
+      "kind": "virtual",
+      "member": "O",
+      "descriptor": "()V",
+      "supportedUntil": "5.0.06"
+    },
+    "sessionUndoGroup": {
+      "owner": "@class:legacySession",
+      "kind": "virtual",
+      "member": "H",
+      "descriptor": "()Lcom/live2d/undo/GroupUndo;",
+      "supportedUntil": "5.0.06"
+    },
+    "applyEngineSingleton": {
+      "owner": "@class:legacyApplyEngine",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/template/y;",
+      "supportedUntil": "5.0.06"
+    },
+    "applyEngineApply": {
+      "owner": "@class:legacyApplyEngine",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/template/j;)V",
+      "supportedUntil": "5.0.06"
+    },
+    "groupUndoPlusAssign": {
+      "owner": "@class:groupUndo",
+      "kind": "virtual",
+      "member": "plusAssign",
+      "descriptor": "(Lcom/live2d/undo/ACUndoable;)V"
+    }
+  }
+}

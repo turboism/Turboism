@@ -1,4 +1,4 @@
-package dev.turboism.plugin.ioutils;
+package dev.turboism.plugin.digest;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

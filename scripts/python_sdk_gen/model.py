@@ -40,12 +40,16 @@ from python_sdk_gen.jvm_types import (
 )
 from python_sdk_gen.manifests import (
     _DEFAULT_READ_ONLY_MANIFEST,
+    _DEFAULT_THREAD_AFFINITY_MANIFEST,
     ReadOnlyManifest,
+    ThreadAffinityManifest,
     _is_pure_memory_builder_class,
     classify_method_read_only,
     load_read_only_manifest,
+    load_thread_affinity_manifest,
     method_forbids_ui_thread,
     method_requires_ui_thread,
+    validate_thread_affinity_manifest,
 )
 from sdk_api_baseline_common import (
     ACC_ABSTRACT,
@@ -287,6 +291,7 @@ def _collect_class_methods(
     *,
     by_name: dict[str, ClassInfo],
     active_manifest: ReadOnlyManifest,
+    active_thread_affinity_manifest: ThreadAffinityManifest,
     javadoc_catalog: dict[str, Any] | None,
     next_id: int,
     members: list[AdmittedMember],
@@ -375,12 +380,26 @@ def _collect_class_methods(
         forbids_ui_thread = (
             False
             if owner_is_value
-            else method_forbids_ui_thread(cls.name, m.name, is_static, is_ctor)
+            else method_forbids_ui_thread(
+                cls.name,
+                m.name,
+                is_static,
+                is_ctor,
+                descriptor=m.descriptor,
+                manifest=active_thread_affinity_manifest,
+            )
         )
         ui_thread = (
             False
             if (owner_is_value or forbids_ui_thread)
-            else method_requires_ui_thread(cls.name, m.name, is_static, is_ctor)
+            else method_requires_ui_thread(
+                cls.name,
+                m.name,
+                is_static,
+                is_ctor,
+                descriptor=m.descriptor,
+                manifest=active_thread_affinity_manifest,
+            )
         )
         read_only, explicitly_classified, matched_key = classify_method_read_only(
             cls.name,
@@ -558,6 +577,7 @@ def collect_sdk_model(
     *,
     javadoc_catalog: dict[str, Any] | None = None,
     read_only_manifest: ReadOnlyManifest | Path | None = None,
+    thread_affinity_manifest: ThreadAffinityManifest | Path | None = None,
     validate_manifest: bool = False,
 ) -> tuple[
     list[ClassInfo],
@@ -572,6 +592,13 @@ def collect_sdk_model(
         active_manifest = read_only_manifest
     else:
         active_manifest = _DEFAULT_READ_ONLY_MANIFEST
+
+    if isinstance(thread_affinity_manifest, Path):
+        active_thread_affinity_manifest = load_thread_affinity_manifest(thread_affinity_manifest)
+    elif thread_affinity_manifest is not None:
+        active_thread_affinity_manifest = thread_affinity_manifest
+    else:
+        active_thread_affinity_manifest = _DEFAULT_THREAD_AFFINITY_MANIFEST
 
     parsed_list, _sha, _size = load_parsed_classes(sdk_input, "dev.turboism.sdk")
     parsed_by_name = {p.info.name: p for p in parsed_list}
@@ -592,6 +619,7 @@ def collect_sdk_model(
             cls,
             by_name=by_name,
             active_manifest=active_manifest,
+            active_thread_affinity_manifest=active_thread_affinity_manifest,
             javadoc_catalog=javadoc_catalog,
             next_id=next_id,
             members=members,
@@ -611,6 +639,7 @@ def collect_sdk_model(
         _validate_read_only_manifest_coverage(
             active_manifest, matched_manifest_keys, unclassified_cubism
         )
+        validate_thread_affinity_manifest(members, active_thread_affinity_manifest, by_name=by_name)
 
     return admitted_classes, members, constants_by_owner, by_name
 

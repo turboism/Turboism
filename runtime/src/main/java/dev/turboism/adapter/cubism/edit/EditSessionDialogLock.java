@@ -3,6 +3,11 @@ package dev.turboism.adapter.cubism.edit;
 import dev.turboism.adapter.cubism.edit.EditSessionDialogPrimitives.InvisibleModal;
 import dev.turboism.adapter.cubism.edit.EditSessionDialogPrimitives.StatusDialog;
 import dev.turboism.adapter.cubism.edit.EditSessionDialogPrimitives.TimerHandle;
+import dev.turboism.core.runtime.Registrations;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.plugin.Registration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -103,19 +108,24 @@ public final class EditSessionDialogLock implements EditSessionUiLock {
             return;
         }
         engaged = false;
-        if (pulseDeadline != null) {
-            pulseDeadline.cancel();
-            pulseDeadline = null;
-        }
-        if (status != null) {
-            status.dispose();
-            status = null;
-        }
+        final List<Registration> releases = new ArrayList<>();
+        context.mainWindow().ifPresent(window -> releases.add(() -> primitives.setWindowEnabled(window, true)));
         if (modal != null) {
-            modal.dispose();
+            releases.add(modal::dispose);
             modal = null;
         }
-        context.mainWindow().ifPresent(window -> primitives.setWindowEnabled(window, true));
+        if (status != null) {
+            releases.add(status::dispose);
+            status = null;
+        }
+        if (pulseDeadline != null) {
+            releases.add(pulseDeadline::cancel);
+            pulseDeadline = null;
+        }
+        final Throwable failure = Registrations.closeReverseMergingFatal(releases, null);
+        if (failure != null) {
+            throw FatalErrors.propagate(failure);
+        }
     }
 
     /**
@@ -126,8 +136,14 @@ public final class EditSessionDialogLock implements EditSessionUiLock {
         final InvisibleModal pulse = modal;
         modal = null;
         pulseDeadline = null;
-        pulse.hide();
-        pulse.dispose();
+        final Throwable failure =
+                Registrations.closeReverseMergingFatal(List.of(this::revealStatus, pulse::dispose, pulse::hide), null);
+        if (failure != null) {
+            throw FatalErrors.propagate(failure);
+        }
+    }
+
+    private void revealStatus() {
         if (engaged && status != null) {
             status.show();
         }

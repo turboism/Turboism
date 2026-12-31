@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.49
+version: 0.68.50
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.49` |
+| バージョン | `0.68.50` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 246 ツール · 28 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -666,9 +666,14 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 
 ## 変更履歴
 
+### 0.68.50
+
+- `turboism.motion_sync.apply`（`operation="bake"`）の入力スキーマに `options`（`makingCurve`、`adjustTrackLength`、`audioLevelLimit`、`audioLevelEffectRatio`）および `target`（`animationName`、`sceneGuid`、`trackGuid`）を明示し、ネイティブのカーブフィッティング・線形簡略化およびトラック／シーン／ワークエリア境界同期と整合させました。
+
 ### 0.68.49
 
 - モデリングビューのソロモード操作ツール（`turboism.modeling.solo.read`、`turboism.modeling.solo.write`）と読み取り専用リソース `turboism://active/modeling/solo`（Cubism 5.3.00+ のソロ不透明度・カラー表示制御を含む）を追加しました。
+- 単一の UI スレッドスナップショットで最大 32 個の対象読み取り専用ツールと後方 `$ref` 解決を原子的に実行するツール（`turboism.transaction.read_batch`）を追加し、`turboism.render.pick` を矩形領域のヒットテストと任意の分離ポーズオーバーライドに対応させました。
 
 ### 0.68.48
 

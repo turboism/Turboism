@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.49
+version: 0.68.50
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.49` |
+| 版本 | `0.68.50` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 246 个工具 · 28 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -666,9 +666,14 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 
 ## 更新日志
 
+### 0.68.50
+
+- 在 `turboism.motion_sync.apply`（`operation="bake"`）输入模式中显式定义 `options`（`makingCurve`、`adjustTrackLength`、`audioLevelLimit`、`audioLevelEffectRatio`）与 `target`（`animationName`、`sceneGuid`、`trackGuid`），与原生曲线拟合、线性简化及轨道／场景／工作区边界同步语义保持一致。
+
 ### 0.68.49
 
 - 新增建模视图独显模式工具（`turboism.modeling.solo.read`、`turboism.modeling.solo.write`）与只读资源 `turboism://active/modeling/solo`，支持 Cubism 5.3.00+ 独显不透明度与颜色显示控制。
+- 新增原子批量只读工具（`turboism.transaction.read_batch`），支持在单次 UI 线程快照中执行最多 32 个符合条件的只读工具与向后 `$ref` 引用解析，并扩展 `turboism.render.pick` 以支持矩形区域拾取与可选离线姿态覆盖。
 
 ### 0.68.48
 
