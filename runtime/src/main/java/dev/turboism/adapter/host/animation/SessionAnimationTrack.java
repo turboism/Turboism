@@ -344,6 +344,26 @@ public final class SessionAnimationTrack
     }
 
     @Override
+    public EffectParameterBakeResult bakeLipSyncToParameters(final boolean clearSourceEffect) {
+        return lease.guarded(() -> delegate.bakeLipSyncToParameters(clearSourceEffect));
+    }
+
+    @Override
+    public EffectParameterBakeResult bakeLipSyncToParameters() {
+        return lease.guarded(delegate::bakeLipSyncToParameters);
+    }
+
+    @Override
+    public EffectParameterBakeResult bakeEyeBlinkToParameters(final boolean clearSourceEffect) {
+        return lease.guarded(() -> delegate.bakeEyeBlinkToParameters(clearSourceEffect));
+    }
+
+    @Override
+    public EffectParameterBakeResult bakeEyeBlinkToParameters() {
+        return lease.guarded(delegate::bakeEyeBlinkToParameters);
+    }
+
+    @Override
     public Optional<AnimationFormEditEffect> formEditEffect() {
         return lease.guarded(delegate::formEditEffect);
     }

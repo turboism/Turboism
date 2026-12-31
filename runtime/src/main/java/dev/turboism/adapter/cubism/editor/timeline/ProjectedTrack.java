@@ -891,6 +891,16 @@ final class ProjectedTrack
     }
 
     @Override
+    public EffectParameterBakeResult bakeLipSyncToParameters(final boolean clearSourceEffect) {
+        return ProjectedTrackMotionSyncSupport.bakeEffectToParameters(this, true, clearSourceEffect);
+    }
+
+    @Override
+    public EffectParameterBakeResult bakeEyeBlinkToParameters(final boolean clearSourceEffect) {
+        return ProjectedTrackMotionSyncSupport.bakeEffectToParameters(this, false, clearSourceEffect);
+    }
+
+    @Override
     public Optional<AnimationFormEditEffect> formEditEffect() {
         return ProjectedTrackEffectsSupport.formEditEffect(this);
     }

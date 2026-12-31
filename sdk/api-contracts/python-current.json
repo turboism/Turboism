@@ -64954,6 +64954,27 @@
                 "return_annotation": "list[AnimationAttribute]"
               }
             ],
+            "bake_eye_blink_to_parameters": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationTrack.EffectParameterBakeResult"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "clear_source_effect"
+                  }
+                ],
+                "return_annotation": "AnimationTrack.EffectParameterBakeResult"
+              }
+            ],
             "bake_lip_sync_keyframes": [
               {
                 "is_async": false,
@@ -65047,6 +65068,27 @@
                   }
                 ],
                 "return_annotation": "int"
+              }
+            ],
+            "bake_lip_sync_to_parameters": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationTrack.EffectParameterBakeResult"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "clear_source_effect"
+                  }
+                ],
+                "return_annotation": "AnimationTrack.EffectParameterBakeResult"
               }
             ],
             "bake_motion_sync_async": [
@@ -65794,6 +65836,50 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "AnimationAttribute | None"
+              }
+            ]
+          }
+        },
+        "AnimationTrack.EffectParameterBakeResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "baked_parameter_ids": {
+              "annotation": "list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "cleared_source_effect": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "keyframe_counts_by_parameter": {
+              "annotation": "dict[_sdk_cubism_id.ParameterId, int]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "total_keyframes_written": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
               }
             ]
           }
@@ -91223,6 +91309,9 @@
         "EditIssueCode": {
           "annotation": null
         },
+        "EffectParameterBakeResult": {
+          "annotation": null
+        },
         "EntryKind": {
           "annotation": null
         },
@@ -91651,6 +91740,7 @@
         "DrawableEvaluationState",
         "Drawables",
         "EditIssueCode",
+        "EffectParameterBakeResult",
         "EffectParameterGroups",
         "EntryKind",
         "EventMove",
@@ -106161,6 +106251,42 @@
             ]
           }
         },
+        "ShapeCopyPasteService.MirrorAxis": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "HORIZONTAL": {
+              "annotation": "ShapeCopyPasteService.MirrorAxis",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService$MirrorAxis",
+                "HORIZONTAL"
+              ]
+            },
+            "NONE": {
+              "annotation": "ShapeCopyPasteService.MirrorAxis",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService$MirrorAxis",
+                "NONE"
+              ]
+            },
+            "VERTICAL": {
+              "annotation": "ShapeCopyPasteService.MirrorAxis",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService$MirrorAxis",
+                "VERTICAL"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "ShapeCopyPasteService.PasteBlendSettingsSnapshot": {
           "bases": [
             "SdkRecord"
@@ -106215,10 +106341,22 @@
             "slots": false
           },
           "fields": {
+            "attribute_filter": {
+              "annotation": "ShapeCopyPasteService.ShapePasteAttributeFilter",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
             "blend_weight": {
               "annotation": "float",
               "has_default": true,
               "order": 2,
+              "value": null
+            },
+            "mirror_config": {
+              "annotation": "ShapeCopyPasteService.ShapeMirrorPasteConfig",
+              "has_default": true,
+              "order": 5,
               "value": null
             },
             "overwrite_keyform": {
@@ -106241,7 +106379,16 @@
             }
           },
           "is_dataclass": true,
-          "methods": {}
+          "methods": {
+            "uses_paste_options": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
         },
         "ShapeCopyPasteService.ShapeConstraintPasteRequest": {
           "bases": [
@@ -106458,6 +106605,12 @@
             "slots": false
           },
           "fields": {
+            "attribute_filter": {
+              "annotation": "ShapeCopyPasteService.ShapePasteAttributeFilter",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
             "blend_weight": {
               "annotation": "float",
               "has_default": true,
@@ -106468,6 +106621,12 @@
               "annotation": "list[ShapeCopyPasteService.ShapeMappedPastePair]",
               "has_default": true,
               "order": 1,
+              "value": null
+            },
+            "mirror_config": {
+              "annotation": "ShapeCopyPasteService.ShapeMirrorPasteConfig",
+              "has_default": true,
+              "order": 5,
               "value": null
             },
             "overwrite_keyform": {
@@ -106484,7 +106643,80 @@
             }
           },
           "is_dataclass": true,
-          "methods": {}
+          "methods": {
+            "uses_paste_options": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "ShapeCopyPasteService.ShapeMirrorPasteConfig": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "adjust_point_order": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "axis": {
+              "annotation": "ShapeCopyPasteService.MirrorAxis",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "axis_position": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "reflect_angle": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "disabled": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ShapeCopyPasteService.ShapeMirrorPasteConfig"
+              }
+            ],
+            "is_active": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
         },
         "ShapeCopyPasteService.ShapeObjectKind": {
           "bases": [
@@ -106548,6 +106780,106 @@
           },
           "is_dataclass": false,
           "methods": {}
+        },
+        "ShapeCopyPasteService.ShapePasteAttributeFilter": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "art_path_color": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "art_path_corner": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "art_path_opacity": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "art_path_width": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "draw_order": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "multiply_color": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "opacity": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "positions": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "rotation_angle": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "rotation_scale": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "screen_color": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "all": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ShapeCopyPasteService.ShapePasteAttributeFilter"
+              }
+            ],
+            "is_all_enabled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
         },
         "ShapeCopyPasteService.Status": {
           "bases": [
@@ -106623,6 +106955,9 @@
         }
       },
       "constants": {
+        "MirrorAxis": {
+          "annotation": null
+        },
         "PasteBlendSettingsSnapshot": {
           "annotation": null
         },
@@ -106647,7 +106982,13 @@
         "ShapeMappedPasteRequest": {
           "annotation": null
         },
+        "ShapeMirrorPasteConfig": {
+          "annotation": null
+        },
         "ShapeObjectKind": {
+          "annotation": null
+        },
+        "ShapePasteAttributeFilter": {
           "annotation": null
         },
         "Status": {
@@ -106656,6 +106997,7 @@
       },
       "exports": [
         "ClosableSdkObject",
+        "MirrorAxis",
         "PasteBlendSettingsSnapshot",
         "SdkEnum",
         "SdkException",
@@ -106669,7 +107011,9 @@
         "ShapeCopySnapshot",
         "ShapeMappedPastePair",
         "ShapeMappedPasteRequest",
+        "ShapeMirrorPasteConfig",
         "ShapeObjectKind",
+        "ShapePasteAttributeFilter",
         "Status"
       ],
       "functions": {}
