@@ -208,12 +208,7 @@
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   } ],
   "python_stub_exceptions": [ ],
-  "python_constant_exceptions": [ {
-    "symbol": "turboism.plugin_cli.MAX_PERMISSIONS",
-    "from": 64,
-    "to_non_literal": true,
-    "rationale": "Raised Python plugin permission limit from hardcoded 64 to contract-driven 100 (publish-contract.json artifacts.python.maxPermissions) so Python plugins can declare all canonical PermissionIds at parity with Java plugins and catalog v2."
-  } ],
+  "python_constant_exceptions": [ ],
   "python_property_promotion_exceptions": [ {
     "symbol": "turboism.action.ActionRegistry.Action.handler",
     "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."

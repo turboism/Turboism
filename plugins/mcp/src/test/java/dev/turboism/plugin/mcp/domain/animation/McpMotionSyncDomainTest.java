@@ -95,6 +95,102 @@ final class McpMotionSyncDomainTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void applyBakeExposesOptionsSchemaAndForwardsCurveAndBoundsOptions() {
+        final var grants = new McpFileGrantDomainTest.Fixture();
+        final var store = new AtomicReference<List<MotionSyncSettings.Setting>>(List.of());
+        final var revision = new AtomicLong(1L);
+        final var captured = new ArrayList<MotionSyncSettings.BakeRequest>();
+        final var userFiles =
+                fakeUserFiles(new ByteArrayOutputStream(), "RIFF-bake-options".getBytes(StandardCharsets.UTF_8));
+        final CubismModel model = (CubismModel) Proxy.newProxyInstance(
+                CubismModel.class.getClassLoader(), new Class<?>[] {CubismModel.class}, (proxy, method, args) -> {
+                    if ("motionSyncSettings".equals(method.getName())) {
+                        final var current = store.get();
+                        return (MotionSyncSettings) () -> current;
+                    }
+                    if ("bakeMotionSync".equals(method.getName())) {
+                        final var req = (MotionSyncSettings.BakeRequest) args[0];
+                        captured.add(req);
+                        return new MotionSyncSettings.BakeResult(
+                                req.settingId(), req.framesPerSecond(), req.startFrame(), 10, 4, Map.of());
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        final var domain =
+                new McpMotionSyncDomain(userFiles, grants.domain, DIRECT, () -> context(model, revision.get()));
+        final McpToolCatalog catalog = domain.tools();
+
+        // Verify schema documents makingCurve, adjustTrackLength, and target fields
+        final Map<String, Object> schema = (Map<String, Object>) catalog.registration(McpMotionSyncDomain.APPLY)
+                .publicDefinition()
+                .get("inputSchema");
+        final Map<String, Object> props = (Map<String, Object>) schema.get("properties");
+        final Map<String, Object> optionsProps =
+                (Map<String, Object>) ((Map<String, Object>) props.get("options")).get("properties");
+        assertTrue(optionsProps.containsKey("makingCurve"));
+        assertTrue(optionsProps.containsKey("adjustTrackLength"));
+        final Map<String, Object> targetProps =
+                (Map<String, Object>) ((Map<String, Object>) props.get("target")).get("properties");
+        assertTrue(targetProps.containsKey("animationName"));
+        assertTrue(targetProps.containsKey("sceneGuid"));
+        assertTrue(targetProps.containsKey("trackGuid"));
+
+        final Map<String, Object> state = (Map<String, Object>)
+                unwrap(catalog.call(McpMotionSyncDomain.READ, Map.of())).get("state");
+        final String wavGrant = issueGrant(grants, "bake-opts", UserFileMode.READ, List.of("wav"));
+
+        // 1. Default options: makingCurve=true, adjustTrackLength=false
+        final Map<String, Object> defaultResp = unwrap(McpRequestRegistry.inSession(
+                grants.session,
+                () -> catalog.call(
+                        McpMotionSyncDomain.APPLY,
+                        Map.of(
+                                "expectedState",
+                                state,
+                                "operation",
+                                McpMotionSyncDomain.OP_BAKE,
+                                "settingId",
+                                "Default",
+                                "audioGrantId",
+                                wavGrant))));
+        assertEquals(Boolean.TRUE, defaultResp.get("ok"));
+        assertEquals(1, captured.size());
+        assertTrue(captured.get(0).options().makingCurve());
+        assertFalse(captured.get(0).options().adjustTrackLength());
+
+        // 2. Explicit options: makingCurve=false, adjustTrackLength=true + target
+        final String wavGrant2 = issueGrant(grants, "bake-opts-2", UserFileMode.READ, List.of("wav"));
+        final Map<String, Object> explicitResp = unwrap(McpRequestRegistry.inSession(
+                grants.session,
+                () -> catalog.call(
+                        McpMotionSyncDomain.APPLY,
+                        Map.of(
+                                "expectedState",
+                                state,
+                                "operation",
+                                McpMotionSyncDomain.OP_BAKE,
+                                "settingId",
+                                "Default",
+                                "audioGrantId",
+                                wavGrant2,
+                                "startFrame",
+                                5,
+                                "options",
+                                Map.of("makingCurve", false, "adjustTrackLength", true),
+                                "target",
+                                Map.of("animationName", "AnimA", "sceneGuid", "scene-1", "trackGuid", "track-1")))));
+        assertEquals(Boolean.TRUE, explicitResp.get("ok"), () -> "Unexpected response: " + explicitResp);
+        assertEquals(2, captured.size());
+        final MotionSyncSettings.BakeRequest explicitReq = captured.get(1);
+        assertEquals(5, explicitReq.startFrame());
+        assertFalse(explicitReq.options().makingCurve());
+        assertTrue(explicitReq.options().adjustTrackLength());
+        assertTrue(explicitReq.target().isPresent());
+        assertEquals("track-1", explicitReq.target().get().trackGuid());
+    }
+
+    @Test
     void readAndReplaceRoundTripRejectsStaleState() {
         final AtomicReference<List<MotionSyncSettings.Setting>> store = new AtomicReference<>(List.of());
         final AtomicLong revision = new AtomicLong(1L);

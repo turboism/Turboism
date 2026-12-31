@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.model.TextureInputBinding;
 import dev.turboism.sdk.cubism.model.TextureRelationsSnapshot;
 import dev.turboism.sdk.cubism.psd.PsdFileRevision;
 import dev.turboism.sdk.cubism.psd.PsdReplaceResult;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
@@ -57,13 +58,14 @@ final class PersistSaveChecks {
 
     static final String PERSISTED_DOCUMENT_BASENAME = "persisted-document.cmo3";
 
+    private static final ProbeHostMappingResolver HOST_MAPPINGS = ProbeHostMappingResolver.loadDefault();
     static final String UNUSED_RAW_MESSAGE_KEY = "CUB3-3054";
-    static final String OFFICIAL_LOCALIZER_CLASS = "b.c";
+    static final String OFFICIAL_LOCALIZER_CLASS = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.localizer");
     static final String OFFICIAL_OPTION_CLASS = "com.live2d.util.UUOption";
-    static final String OFFICIAL_ACTION_RESULT_CLASS = "com.live2d.util.aM";
-    static final String OFFICIAL_WINDOW_CLASS = "com.live2d.ui.window.V";
+    static final String OFFICIAL_ACTION_RESULT_CLASS = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.actionResult");
+    static final String OFFICIAL_WINDOW_CLASS = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.windowFrame");
     static final String OFFICIAL_MODELING_DOCUMENT_CLASS = "com.live2d.cubism.doc.modeling.CModelingDocument";
-    static final String OFFICIAL_ACTION_CLASS = "com.live2d.util.Q";
+    static final String OFFICIAL_ACTION_CLASS = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.actionBase");
     static final String OFFICIAL_KEEP_ACTION_TOKEN =
             "JOptionPane.options[1].WHEN_IN_FOCUSED_WINDOW[N]->Click:" + OFFICIAL_ACTION_CLASS;
 

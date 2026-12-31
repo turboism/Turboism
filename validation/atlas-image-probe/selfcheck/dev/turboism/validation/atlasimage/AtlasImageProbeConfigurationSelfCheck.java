@@ -1,5 +1,6 @@
 package dev.turboism.validation.atlasimage;
 
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.awt.Window;
 import java.io.File;
 import java.nio.file.Files;
@@ -196,17 +197,18 @@ public final class AtlasImageProbeConfigurationSelfCheck {
         pass.setProperty("optimizationReadiness", "NOT_EVALUATED");
         check(AtlasImageSceneDriverAgent.observerResultIsPass(pass), "only complete observer PASS qualifies");
 
+        final ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
         check(
                 AtlasImageSceneDriverAgent.isReviewedEditorClassName(
-                        "com.live2d.cubism.doc.modeling.ui.atlasEditor.f$b"),
+                        hostMappings.resolveClassOrThrow("atlasImage.editorWindow")),
                 "exact editor window class accepted");
         check(
                 !AtlasImageSceneDriverAgent.isReviewedEditorClassName(
-                        "com.live2d.cubism.doc.modeling.ui.atlasEditor.a.f"),
+                        hostMappings.resolveClassOrThrow("atlasImage.layoutDialog")),
                 "settings dialog class rejected");
         check(
                 !AtlasImageSceneDriverAgent.isReviewedEditorClassName(
-                        "com.live2d.cubism.doc.modeling.ui.atlasEditor.f"),
+                        hostMappings.resolveClassOrThrow("atlasImage.editorController")),
                 "editor controller class rejected");
     }
 

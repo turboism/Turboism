@@ -24,6 +24,7 @@ import dev.turboism.sdk.ui.UserFileLifetime;
 import dev.turboism.sdk.ui.UserFileMode;
 import dev.turboism.sdk.ui.UserFileRequest;
 import dev.turboism.sdk.ui.UserFileRequestResult;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
@@ -103,19 +104,26 @@ public final class OfficialPsdFixturePreparation {
             "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202",
             "5203", "5300", "5301", "5302", "5303", "5304");
 
+    private static final ProbeHostMappingResolver HOST_MAPPINGS = ProbeHostMappingResolver.loadDefault();
     private static final String APP_CONTROLLER = "com.live2d.cubism.CEAppCtrl";
     private static final String MAIN_FRAME_CONTROLLER = "com.live2d.cubism.view.CEMainFrameCtrl";
     private static final String C_FRAME = "com.live2d.ui.window.CFrame";
-    private static final String WINDOW_BASE = "com.live2d.ui.window.V";
-    private static final String OPTION = "com.live2d.cubism.process.psd.a$a";
-    private static final String PREVIEW_OPTION = "com.live2d.cubism.doc.modeling.ui.b";
+    private static final String WINDOW_BASE = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.windowFrame");
+    private static final String OPTION = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.importDialogOptionA");
+    private static final String PREVIEW_OPTION = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.modelingUiHost");
     private static final String MODEL_DOCUMENT = "com.live2d.cubism.doc.modeling.CModelingDocument";
-    private static final String RENDERER = "com.live2d.cubism.process.psd.e";
-    private static final String HOST_LIST = "com.live2d.ui.swingImpl.q";
-    private static final String HOST_BUTTON = "com.live2d.ui.swingImpl.j";
-    private static final String HOST_BUTTON_SUBCLASS = "com.live2d.ui.control.CButton$b";
+    private static final String RENDERER = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.psdImportProcessor");
+    private static final String HOST_LIST = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.swingRadioControl");
+    private static final String HOST_BUTTON = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.swingButtonControl");
+    private static final String HOST_BUTTON_SUBCLASS =
+            HOST_MAPPINGS.resolveClassOrThrow("externalPsd.buttonControlState");
     private static final String HOST_ACTION = "com.live2d.ui.event.CAction";
-    private static final String LOCALIZER = "b.c";
+    private static final String LOCALIZER = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.localizer");
+    private static final String HOME_DIALOG = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.appUiDialog");
+    private static final String HOME_WINDOW = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.windowModal");
+    private static final String APP_CTRL_IMPL = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.appController");
+    private static final String LOCALIZER_INSTANCE_FIELD =
+            HOST_MAPPINGS.resolveFieldOrThrow("externalPsd.localizer", "instance");
     private static final String FIRST_LABEL_KEY = "CUB3-0418";
     private static final String SECOND_LABEL_KEY = "CUB3-4408";
     private static final String DIALOG_TITLE_KEY = "CUB3-0421";
@@ -516,8 +524,8 @@ public final class OfficialPsdFixturePreparation {
         final Class<?> hostButtonSubclass = loadExact(loader, HOST_BUTTON_SUBCLASS);
         final Class<?> action = loadExact(loader, HOST_ACTION);
         final Class<?> localizer = loadExact(loader, LOCALIZER);
-        final Class<?> home = loadExact(loader, "com.live2d.cubism.appCtrlImpl.ui.e.a");
-        final Class<?> homeWindow = loadExact(loader, "com.live2d.ui.window.m");
+        final Class<?> home = loadExact(loader, HOME_DIALOG);
+        final Class<?> homeWindow = loadExact(loader, HOME_WINDOW);
         final Class<?> documentInterface = loadExact(loader, "com.live2d.cubism.doc.IDocument");
         final Class<?> selector = loadExact(loader, "com.live2d.doc.selection.ISelector");
         final Class<?> selectionBase = loadExact(loader, "com.live2d.cubism.doc.selection.ACGuidSelection");
@@ -575,7 +583,7 @@ public final class OfficialPsdFixturePreparation {
                 exactMethod(selector, "getSelectedCount", int.class, false),
                 exactMethod(selectionBase, "getGuid", guid, false),
                 exactMethod(guid, "getUuidString", String.class, false));
-        final Field localizerInstance = localizer.getDeclaredField("a");
+        final Field localizerInstance = localizer.getDeclaredField(LOCALIZER_INSTANCE_FIELD);
         if (!Modifier.isPublic(localizerInstance.getModifiers())
                 || !Modifier.isStatic(localizerInstance.getModifiers())
                 || !Modifier.isFinal(localizerInstance.getModifiers())
@@ -1651,7 +1659,7 @@ public final class OfficialPsdFixturePreparation {
             final boolean relevant = entry.getKey().getName().startsWith("AWT-EventQueue-")
                     || java.util.Arrays.stream(entry.getValue())
                             .anyMatch(frame -> frame.getClassName().startsWith("com.live2d.cubism.process.psd.")
-                                    || frame.getClassName().startsWith("com.live2d.cubism.appCtrlImpl.O"));
+                                    || frame.getClassName().startsWith(APP_CTRL_IMPL));
             if (!relevant) continue;
             stacks.append(entry.getKey().getName())
                     .append(' ')
