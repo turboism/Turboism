@@ -113,6 +113,61 @@ final class MeshMirrorSelectedMovementTest {
         assertEquals(0, far.moveCount);
     }
 
+    @Test
+    void largeMeshDragTickResolvesAllCounterpartsInLinearPosReads() {
+        install(true);
+        final int pairs = 500;
+        final int selectedCount = 200;
+        final Point[] points = new Point[pairs * 2];
+        for (int i = 0; i < pairs; i++) {
+            final float x = 50.0f + i * 25.0f;
+            final float y = (i % 10) * 30.0f;
+            points[i * 2] = point(i * 2, -x, y);
+            points[i * 2 + 1] = point(i * 2 + 1, x, y);
+        }
+        final Mesh mesh = new Mesh(points);
+        for (int i = 0; i < selectedCount; i++) {
+            mesh.selector.select(points[i * 2], 1.0f);
+        }
+
+        NativeMeshMirrorBridge.mirrorMoveSelected(new Pack(new Context(mesh, new Vector(2.0f, -3.0f))));
+
+        int totalPosCalls = 0;
+        int totalDistanceCalls = 0;
+        for (int i = 0; i < pairs; i++) {
+            final Point source = points[i * 2];
+            final Point counterpart = points[i * 2 + 1];
+            totalPosCalls += source.posCalls + counterpart.posCalls;
+            totalDistanceCalls += source.position.distanceCalls + counterpart.position.distanceCalls;
+            if (i < selectedCount) {
+                assertEquals(1, counterpart.moveCount);
+                assertEquals(50.0f + i * 25.0f - 2.0f, counterpart.position.x, 0.0001f);
+                assertEquals((i % 10) * 30.0f - 3.0f, counterpart.position.y, 0.0001f);
+            } else {
+                assertEquals(0, counterpart.moveCount);
+            }
+        }
+
+        // N=1000 for spatial index + 2*K=400 for selected source reads (not K*N = 200,000).
+        assertEquals(pairs * 2 + selectedCount * 2, totalPosCalls);
+        assertEquals(0, totalDistanceCalls);
+    }
+
+    @Test
+    void equidistantCounterpartsKeepFirstInEnumerationOrder() {
+        install(true);
+        final Point source = point(0, -10.0f, 0.0f);
+        final Point first = point(1, 9.0f, 0.0f);
+        final Point second = point(2, 11.0f, 0.0f);
+        final Mesh mesh = new Mesh(source, first, second);
+        mesh.selector.select(source, 1.0f);
+
+        NativeMeshMirrorBridge.mirrorMoveSelected(new Pack(new Context(mesh, new Vector(1.0f, 0.0f))));
+
+        assertEquals(1, first.moveCount);
+        assertEquals(0, second.moveCount);
+    }
+
     private static List<String> install(final boolean participate) {
         return install(participate, true);
     }
@@ -153,6 +208,7 @@ final class MeshMirrorSelectedMovementTest {
     public static final class Vector {
         final float x;
         final float y;
+        int distanceCalls;
 
         public Vector(final float x, final float y) {
             this.x = x;
@@ -172,6 +228,7 @@ final class MeshMirrorSelectedMovementTest {
         }
 
         public float distance(final Vector other) {
+            distanceCalls++;
             return (float) Math.hypot(x - other.x, y - other.y);
         }
     }
@@ -181,6 +238,7 @@ final class MeshMirrorSelectedMovementTest {
         private Vector position;
         private float lastWeight;
         private int moveCount;
+        int posCalls;
 
         Point(final int id, final Vector position) {
             this.id = id;
@@ -192,6 +250,7 @@ final class MeshMirrorSelectedMovementTest {
         }
 
         public Vector getPos() {
+            posCalls++;
             return position;
         }
 
