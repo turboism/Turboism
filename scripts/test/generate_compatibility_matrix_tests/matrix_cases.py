@@ -3,9 +3,9 @@ from __future__ import annotations
 from generate_compatibility_matrix_tests.common import (
     GEN,
     PLUGIN_DESCRIPTOR,
-    Path,
     README_EN,
     VERSIONS,
+    Path,
     _verification_record,
     _write,
     build_tree,

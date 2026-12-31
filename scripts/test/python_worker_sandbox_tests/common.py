@@ -3,16 +3,18 @@
 
 from __future__ import annotations
 
-import ctypes
+import ctypes as ctypes
 import importlib.util
-import io
-import os
-import subprocess
+import io as io
+import os as os
+import subprocess as subprocess
 import sys
-import tempfile
+import tempfile as tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
+from unittest import (
+    mock as mock,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 RUNTIME_PATH = ROOT / "scripts" / "python_sdk_template" / "_runtime.py"
@@ -89,8 +91,6 @@ class _FakeLibc:
         val = arg2.value if hasattr(arg2, "value") else int(arg2)
         self.calls.append(("prctl", (opt, val)))
         return -1 if self.fail_prctl else 0
-
-
 
 
 class PythonWorkerSandboxBase(unittest.TestCase):

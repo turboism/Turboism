@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
 """Isolated synthetic N2 protocol/safety tests. Never starts a host or production queue."""
 
-import argparse
+import argparse as argparse
 import copy
-import hashlib
+import hashlib as hashlib
 import importlib
 import importlib.util
-import io
+import io as io
 import json
 import os
-import shutil
-import subprocess
+import shutil as shutil
+import subprocess as subprocess
 import sys
 import tarfile
-import tempfile
-import unittest
-import zipfile
+import tempfile as tempfile
+import unittest as unittest
+import zipfile as zipfile
 from functools import lru_cache
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import (
+    patch as patch,
+)
 
 TEST_DIR = Path(__file__).resolve().parents[1]
 ROOT = Path(__file__).resolve().parents[3]
@@ -285,18 +287,12 @@ def _ordinary_fixture():
             ),
         )
     r["ordinaryWrite"] = o
-    r = load(
-        "mi3d_evaluation_fixture", (TEST_DIR / "test_model_import_3d_evaluation.py")
-    ).attach(r)
-    r = load(
-        "mi3d_order_fixture", (TEST_DIR / "test_model_import_3d_order.py")
-    ).attach(r)
-    r = load(
-        "mi3d_morph_fixture", (TEST_DIR / "test_model_import_3d_morph.py")
-    ).attach(r)
-    r = load(
-        "mi3d_morph_order_fixture", (TEST_DIR / "test_model_import_3d_morph_order.py")
-    ).attach(r)
+    r = load("mi3d_evaluation_fixture", (TEST_DIR / "test_model_import_3d_evaluation.py")).attach(r)
+    r = load("mi3d_order_fixture", (TEST_DIR / "test_model_import_3d_order.py")).attach(r)
+    r = load("mi3d_morph_fixture", (TEST_DIR / "test_model_import_3d_morph.py")).attach(r)
+    r = load("mi3d_morph_order_fixture", (TEST_DIR / "test_model_import_3d_morph_order.py")).attach(
+        r
+    )
     r = load(
         "mi3d_image_binding_fixture",
         (TEST_DIR / "test_model_import_3d_image_binding.py"),
@@ -305,9 +301,9 @@ def _ordinary_fixture():
         "mi3d_shape_import_fixture",
         (TEST_DIR / "test_model_import_3d_shape_import.py"),
     ).attach(r)
-    return load(
-        "mi3d_pixel_fixture", (TEST_DIR / "test_model_import_3d_pixel_sampling.py")
-    ).attach(r)
+    return load("mi3d_pixel_fixture", (TEST_DIR / "test_model_import_3d_pixel_sampling.py")).attach(
+        r
+    )
 
 
 @lru_cache(maxsize=1)

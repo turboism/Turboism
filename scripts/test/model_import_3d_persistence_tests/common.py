@@ -7,13 +7,13 @@ verify_pair is exercised positively and negatively."""
 import copy
 import hashlib
 import importlib.util
-import io
-import json
-import os
-import subprocess
+import io as io
+import json as json
+import os as os
+import subprocess as subprocess
 import sys
-import tarfile
-import unittest
+import tarfile as tarfile
+import unittest as unittest
 from pathlib import Path
 
 sys.dont_write_bytecode = True

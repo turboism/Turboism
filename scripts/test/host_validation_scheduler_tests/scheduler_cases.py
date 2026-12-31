@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from host_validation_scheduler_tests.common import (
     PREVIEW,
-    Path,
     REVIEWED_VERSIONS,
     REVIEWED_VERSIONS_DOTTED,
     ROOT,
+    Path,
     class_pins,
     contextlib,
     io,

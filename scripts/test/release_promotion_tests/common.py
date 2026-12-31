@@ -2,32 +2,49 @@
 
 from __future__ import annotations
 
-import contextlib
+import contextlib as contextlib
 import copy
 import hashlib
-import io
-import json
-import os
-import subprocess
+import io as io
+import json as json
+import os as os
+import subprocess as subprocess
 import sys
-import tempfile
-import unittest
+import tempfile as tempfile
+import unittest as unittest
 from pathlib import Path
-from unittest import mock
+from unittest import (
+    mock as mock,
+)
 
-from scripts.test.reviewed_releases_fixture import table
+from scripts.test.reviewed_releases_fixture import (
+    table as table,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/release"))
 from turboism_release import promotion as p
-from turboism_release.candidate import developer_artifacts, framework_artifacts
+from turboism_release.candidate import (
+    developer_artifacts as developer_artifacts,
+)
+from turboism_release.candidate import (
+    framework_artifacts as framework_artifacts,
+)
 
 from scripts.test.test_release_tooling import (
-    archive,
-    event_processor_archive,
-    python_wheel_archive,
-    sdk_archive,
-    sidecar,
+    archive as archive,
+)
+from scripts.test.test_release_tooling import (
+    event_processor_archive as event_processor_archive,
+)
+from scripts.test.test_release_tooling import (
+    python_wheel_archive as python_wheel_archive,
+)
+from scripts.test.test_release_tooling import (
+    sdk_archive as sdk_archive,
+)
+from scripts.test.test_release_tooling import (
+    sidecar as sidecar,
 )
 
 

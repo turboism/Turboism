@@ -1,21 +1,17 @@
 from __future__ import annotations
 
 from release_tooling_tests.common import (
-    Path,
     ROOT,
+    Path,
     archive,
-    base64,
     compatibility_entries,
     event_processor_archive,
     io,
-    json,
     load,
-    os,
     python_wheel_archive,
     release,
     sdk_archive,
     sidecar,
-    sys,
     tempfile,
     unittest,
     zipfile,

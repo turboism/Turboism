@@ -8,10 +8,10 @@ upgraded receipt collision safety, and configurator propagation.
 
 from __future__ import annotations
 
-import base64
+import base64 as base64
 import functools
-import hashlib
-import json
+import hashlib as hashlib
+import json as json
 import os
 import re
 import shutil
@@ -19,13 +19,15 @@ import stat
 import subprocess
 import sys
 import tempfile
-import unittest
-import zipfile
+import unittest as unittest
+import zipfile as zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/release"))
-from turboism_release import framework_update
+from turboism_release import (
+    framework_update as framework_update,
+)
 
 # Every execution fixture lives in one uniquely named directory created below.
 TEMP_FIXTURE_PREFIX = "turboism-bootstrap-test-"

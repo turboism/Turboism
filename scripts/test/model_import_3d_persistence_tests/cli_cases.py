@@ -3,8 +3,8 @@ from __future__ import annotations
 from model_import_3d_persistence_tests.common import (
     CMO3,
     PROBE,
-    Path,
     ROOT,
+    Path,
     copy,
     hashlib,
     io,
@@ -18,7 +18,6 @@ from model_import_3d_persistence_tests.common import (
     tarfile,
     unittest,
 )
-
 
 # --- Real-queue-layout CLI regression (F1): drives verify-persistence-pair.py
 # as a subprocess against on-disk evidence directories with the actual

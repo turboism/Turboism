@@ -3,14 +3,14 @@ from __future__ import annotations
 import base64
 import hashlib
 import importlib.util
-import inspect
+import inspect as inspect
 import json
-import re
-import shutil
+import re as re
+import shutil as shutil
 import struct
-import subprocess
-import sys
-import tempfile
+import subprocess as subprocess
+import sys as sys
+import tempfile as tempfile
 import unittest
 import zlib
 from pathlib import Path
@@ -22,8 +22,6 @@ SPEC = importlib.util.spec_from_file_location("mcp_host_validation_client", CLIE
 assert SPEC is not None and SPEC.loader is not None
 CLIENT = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CLIENT)
-
-
 
 
 class McpHostValidationClientBase(unittest.TestCase):

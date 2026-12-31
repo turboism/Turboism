@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from host_validation_scheduler_tests.common import (
-    Path,
     SQLITE_BUSY,
     SQLITE_ERROR,
     SQLITE_PROTOCOL,
+    Path,
     contextlib,
     io,
     json,

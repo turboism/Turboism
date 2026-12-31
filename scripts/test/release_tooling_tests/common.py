@@ -3,18 +3,18 @@
 
 from __future__ import annotations
 
-import base64
-import hashlib
+import base64 as base64
+import hashlib as hashlib
 import importlib.util
 import io
-import json
-import os
-import re
-import stat
-import subprocess
+import json as json
+import os as os
+import re as re
+import stat as stat
+import subprocess as subprocess
 import sys
-import tempfile
-import unittest
+import tempfile as tempfile
+import unittest as unittest
 import zipfile
 from pathlib import Path
 
@@ -30,7 +30,9 @@ def load(name: str, path: Path):
 
 
 sys.path.insert(0, str(ROOT / "scripts/release"))
-from turboism_release import framework_update
+from turboism_release import (
+    framework_update as framework_update,
+)
 
 notes = load("extract_release_notes", ROOT / "scripts/release/extract-release-notes.py")
 release = load("verify_release", ROOT / "scripts/release/verify-release.py")
@@ -138,6 +140,8 @@ def write_framework_java_fixture(
     build_number: int | None = None,
 ):
     """Called by the existing Java verifier test: real Python/OpenSSL production-tool output."""
+    from release_tooling_tests.framework_update_cases import FrameworkUpdateToolTest
+
     fixture = FrameworkUpdateToolTest("test_complete_framework_payload_and_explicit_exclusions")
     fixture.setUp()
     try:

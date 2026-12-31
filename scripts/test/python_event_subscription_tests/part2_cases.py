@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 from python_event_subscription_tests.common import (
+    RT,
     Any,
     ClassVar,
     PythonEventSubscriptionBase,
-    RT,
     _FakeSelectionChangedEvent,
-    io,
     threading,
     warnings,
 )

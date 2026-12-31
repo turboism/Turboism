@@ -1,15 +1,15 @@
 from __future__ import annotations
 
-from release_promotion_tests.promotion_cases import PromotionTest
 from release_promotion_tests.common import (
+    ROOT,
     FakeGitHub,
     Path,
-    ROOT,
     json,
     p,
     subprocess,
     unittest,
 )
+from release_promotion_tests.promotion_cases import PromotionTest
 
 
 class TransportAndWorkflowTest(unittest.TestCase):

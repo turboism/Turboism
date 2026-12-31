@@ -10,15 +10,15 @@ permissions or Provider contents write).
 
 from __future__ import annotations
 
-import hashlib
+import hashlib as hashlib
 import importlib.util
 import json
-import os
-import shutil
+import os as os
+import shutil as shutil
 import subprocess
 import sys
-import tempfile
-import unittest
+import tempfile as tempfile
+import unittest as unittest
 import zipfile
 from pathlib import Path
 

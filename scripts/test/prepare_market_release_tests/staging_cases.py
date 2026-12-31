@@ -3,11 +3,11 @@ from __future__ import annotations
 from prepare_market_release_tests.common import (
     CATALOGS,
     DESCRIPTOR_ENTRY,
-    Fixture,
     GIT_SHA,
-    Path,
     REPO_ROOT,
     WORKFLOW,
+    Fixture,
+    Path,
     hashlib,
     json,
     make_jar,

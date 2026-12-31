@@ -26,10 +26,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/release"))
 
-from turboism_release import framework_release, framework_update  # noqa: E402
-from turboism_release.artifact_layout import pep440_version  # noqa: E402
-from turboism_release.contracts import ReleaseError, canonical_bytes  # noqa: E402
-from turboism_release.framework_client import CLIENT_RESOURCE, ENDPOINT, KEYS_RESOURCE  # noqa: E402
+from turboism_release import framework_release, framework_update
+from turboism_release.artifact_layout import pep440_version
+from turboism_release.contracts import (
+    ReleaseError as ReleaseError,
+)
+from turboism_release.contracts import (
+    canonical_bytes as canonical_bytes,
+)
+from turboism_release.framework_client import CLIENT_RESOURCE, ENDPOINT, KEYS_RESOURCE
 
 VERSION = "0.69.0"
 IDENTITY = {

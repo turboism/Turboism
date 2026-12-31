@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from python_event_subscription_tests.common import (
+    RT,
     Any,
     PythonEventSubscriptionBase,
-    RT,
     io,
     struct,
     threading,

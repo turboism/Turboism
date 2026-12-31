@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from bootstrap_receipt_tests.common import (
-    Path,
     ROOT,
     TEMP_FIXTURE_PREFIX,
+    Path,
     base64,
     framework_update,
     hashlib,

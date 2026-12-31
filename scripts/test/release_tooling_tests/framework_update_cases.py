@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from release_tooling_tests.common import (
-    Path,
     ROOT,
+    Path,
     agent,
     base64,
     framework_update,

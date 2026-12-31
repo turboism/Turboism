@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from model_import_3d_morph_order_tests.common import (
-    B,
     FQ,
     FQ2,
     PARAM_IDS,
+    B,
     V,
     change_history,
     copy,

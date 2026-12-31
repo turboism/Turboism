@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from python_worker_sandbox_tests.common import (
+    RUNTIME_PATH,
     Path,
     PythonWorkerSandboxBase,
-    RUNTIME_PATH,
     os,
     subprocess,
     sys,

@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from framework_release_tests.common import (
-    FrameworkReleaseFixture,
     IDENTITY,
     ROOT,
     VERSION,
+    FrameworkReleaseFixture,
     json,
     os,
     sha256,

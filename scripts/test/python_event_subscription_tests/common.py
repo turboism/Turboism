@@ -4,16 +4,23 @@
 from __future__ import annotations
 
 import importlib.util
-import io
-import struct
+import io as io
+import struct as struct
 import sys
-import threading
+import threading as threading
 import types
 import unittest
-import warnings
-from dataclasses import dataclass
+import warnings as warnings
+from dataclasses import (
+    dataclass as dataclass,
+)
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import (
+    Any as Any,
+)
+from typing import (
+    ClassVar as ClassVar,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 RUNTIME_PATH = ROOT / "scripts" / "python_sdk_template" / "_runtime.py"
@@ -61,8 +68,6 @@ class _FakeAppearanceChangedEvent:
 
 class _FakeNonEventSdkType:
     __turboism_type__ = "dev.turboism.sdk.cubism.model.CubismModel"
-
-
 
 
 class PythonEventSubscriptionBase(unittest.TestCase):

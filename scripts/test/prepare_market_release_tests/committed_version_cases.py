@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from prepare_market_release_tests.common import (
     DESCRIPTOR_ENTRY,
-    Fixture,
     GIT_SHA,
+    Fixture,
     Path,
     hashlib,
     json,

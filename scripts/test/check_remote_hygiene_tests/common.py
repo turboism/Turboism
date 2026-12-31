@@ -12,12 +12,12 @@ assistant co-author trailers in commit messages.
 Runtime-constructed tokens so no literal signature exists in this source.
 """
 
-import json
+import json as json
 import os
 import subprocess
 import sys
-import tempfile
-import unittest
+import tempfile as tempfile
+import unittest as unittest
 from pathlib import Path
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parents[2])

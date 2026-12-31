@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import tempfile
-import textwrap
-import unittest
+import tempfile as tempfile
+import textwrap as textwrap
+import unittest as unittest
 from pathlib import Path
 
 from scripts.test.reviewed_releases_fixture import table

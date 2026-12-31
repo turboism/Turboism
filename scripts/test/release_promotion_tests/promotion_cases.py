@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from release_promotion_tests.common import (
+    ROOT,
     FakeGitHub,
     Path,
-    ROOT,
     archive,
     contextlib,
     copy,

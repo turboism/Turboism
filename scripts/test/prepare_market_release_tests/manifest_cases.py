@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from prepare_market_release_tests.common import (
+    REPO_ROOT,
     Fixture,
     Path,
-    REPO_ROOT,
     json,
     load_script,
     make_module,

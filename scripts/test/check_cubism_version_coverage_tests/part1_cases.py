@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from check_cubism_version_coverage_tests.common import (
-    CubismVersionCoverageBase,
-    Path,
     REPO_ROOT,
     SCRIPTS_DIR,
+    CubismVersionCoverageBase,
+    Path,
     _add_boundary,
     _build_synthetic_jar,
     _create_synthetic_repo,

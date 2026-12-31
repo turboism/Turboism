@@ -4,7 +4,7 @@
 import copy
 import json
 import sys
-import unittest
+import unittest as unittest
 
 sys.dont_write_bytecode = True
 

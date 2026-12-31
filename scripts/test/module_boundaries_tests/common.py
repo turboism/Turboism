@@ -18,7 +18,9 @@ import os
 import shutil
 import subprocess
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import (
+    ThreadPoolExecutor as ThreadPoolExecutor,
+)
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]

@@ -3,9 +3,9 @@ from __future__ import annotations
 from mcp_host_validation_client_tests.common import (
     CLIENT,
     CLIENT_PATH,
+    REPO_ROOT,
     McpHostValidationClientBase,
     Path,
-    REPO_ROOT,
     base64,
     hashlib,
     json,

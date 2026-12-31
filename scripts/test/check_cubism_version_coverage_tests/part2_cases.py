@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from check_cubism_version_coverage_tests.common import (
+    REPO_ROOT,
     CubismVersionCoverageBase,
     Path,
-    REPO_ROOT,
     _build_synthetic_jar,
     _create_synthetic_repo,
     _write_json,

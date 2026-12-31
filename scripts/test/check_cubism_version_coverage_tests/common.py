@@ -17,7 +17,9 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from check_cubism_version_coverage import check_cubism_version_coverage  # noqa: E402
+from check_cubism_version_coverage import (
+    check_cubism_version_coverage as check_cubism_version_coverage,
+)
 
 
 def _write_json(path: Path, data: object) -> None:
@@ -305,8 +307,6 @@ def _add_boundary(path: Path, entry: dict) -> None:
     doc = json.loads(path.read_text(encoding="utf-8"))
     doc["boundaries"].append(entry)
     _write_json(path, doc)
-
-
 
 
 class CubismVersionCoverageBase(unittest.TestCase):

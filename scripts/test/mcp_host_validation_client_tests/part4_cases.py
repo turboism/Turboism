@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from mcp_host_validation_client_tests.common import (
     CLIENT,
-    McpHostValidationClientBase,
     REPO_ROOT,
+    McpHostValidationClientBase,
     inspect,
     json,
     mock,
