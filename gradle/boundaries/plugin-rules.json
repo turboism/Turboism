@@ -137,6 +137,16 @@
         "message": "animationcurvetools.domain must not import ui"
       } ]
     },
+    ":plugins:skinning-weight-tools": {
+      "rootPackage": "dev.turboism.plugin.skinningweighttools",
+      "allowedRootFiles": [ "SkinningWeightToolsPlugin.java" ],
+      "classifiedSubPackages": [ "domain", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "domain/",
+        "forbiddenPrefixes": [ "ui/" ],
+        "message": "skinningweighttools.domain must not import ui"
+      } ]
+    },
     ":plugins:atlas-dalsoo-polygon": {
       "rootPackage": "dev.turboism.plugin.atlasdalsoo",
       "allowedRootFiles": [ "PolygonLayoutSettingsBinding.java", "TextureAtlasDalsooPlugin.java", "TextureAtlasPolygonAutoLayoutService.java" ],

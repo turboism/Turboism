@@ -2113,6 +2113,20 @@
         "assisted": [ "animation-curve-tools", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
+    "skinning-weight-tools": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for skinning-weight-tools.",
+      "plugin": "skinning-weight-tools",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "skinning-weight-tools", "{version}", "{runLabel}" ],
+        "assisted": [ "skinning-weight-tools", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      }
+    },
     "artmesh-mirror": {
       "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for artmesh-mirror.",
       "plugin": "artmesh-mirror",

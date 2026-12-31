@@ -140,6 +140,7 @@ class HostValidationSchedulerTest(unittest.TestCase):
             "frame-animation-import",
             "geometric-mesh-layout",
             "main-view-ime-lock",
+            "skinning-weight-tools",
             "viewport-solo-bar",
             "virtual-bone-deformer",
         }
@@ -156,9 +157,8 @@ class HostValidationSchedulerTest(unittest.TestCase):
             {"host-slot": 1, "display-input": 1, "interactive-desktop": 1},
             self.manifest.tasks["backup-interactive"].resources,
         )
-        self.assertFalse(self.manifest.tasks["dialog-automation"].runnable)
-        self.assertFalse(self.manifest.tasks["backup-interactive"].runnable)
-        self.assertFalse(self.manifest.tasks["atlas-image"].runnable)
+        for name in ("dialog-automation", "backup-interactive", "atlas-image"):
+            self.assertFalse(self.manifest.tasks[name].runnable)
         self.assertFalse(self.manifest.tasks["semantic-history-native-ui"].runnable)
 
     def test_mcp_reserves_exact_host_and_display_for_native_close(self) -> None:

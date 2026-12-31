@@ -102,6 +102,10 @@ final class McpReadmeCatalogDriftTest {
     private static final Set<String> ALLOWED_NON_PARAMETER_TABLE_TOKENS = Set.of(
             "transactionEligible",
             "model3.json",
+            "model.moc3",
+            "export.zip",
+            "preview.zip",
+            "original.zip",
             "ffmpeg",
             "updateMesh",
             "soloSwitch",

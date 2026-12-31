@@ -557,8 +557,49 @@ final class SwingUndoDecoderRegistryTest {
         }
         final Class<?> movieEditorTrackType = defineSubclassBean(
                 loader, internalFromDescriptor(textTrackTargetSel.descriptor()), movieEditorTrackBaseInternal);
-        final Class<?> textLayerType =
-                defineToStringBean(loader, internalFromDescriptor(textTrackBeforeSel.descriptor()), "TextLayerState");
+        final StaticSelector textLayerTextSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.text-layer.text");
+        final StaticSelector textLayerFontSizeSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.text-layer.font-size");
+        final StaticSelector textLayerStrokeWidthSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.text-layer.stroke-width");
+        final StaticSelector textLayerTextAlignSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.text-layer.text-align");
+        final StaticSelector textLayerVerticalSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.text-layer.vertical-line");
+        final StaticSelector textLayerDrawColorSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.text-layer.draw-color");
+        final StaticSelector textLayerFillColorSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.text-layer.fill-color");
+        final StaticSelector ldColorRedSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.red");
+        final StaticSelector ldColorGreenSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.green");
+        final StaticSelector ldColorBlueSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.blue");
+        final StaticSelector ldColorAlphaSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.alpha");
+        final Class<?> ldColorType = loader.hasDefined(ldColorRedSel.ownerInternalName())
+                ? loadDefinedClass(loader, ldColorRedSel.ownerInternalName())
+                : defineThrowingToStringBeanWithTypedGetters(
+                        loader,
+                        ldColorRedSel.ownerInternalName(),
+                        Map.of(
+                                ldColorRedSel.memberName(), "F",
+                                ldColorGreenSel.memberName(), "F",
+                                ldColorBlueSel.memberName(), "F",
+                                ldColorAlphaSel.memberName(), "F"));
+        final Class<?> textLayerType = defineThrowingToStringBeanWithTypedGetters(
+                loader,
+                internalFromDescriptor(textTrackBeforeSel.descriptor()),
+                Map.of(
+                        textLayerTextSel.memberName(), returnDescriptor(textLayerTextSel.descriptor()),
+                        textLayerFontSizeSel.memberName(), returnDescriptor(textLayerFontSizeSel.descriptor()),
+                        textLayerStrokeWidthSel.memberName(), returnDescriptor(textLayerStrokeWidthSel.descriptor()),
+                        textLayerTextAlignSel.memberName(), returnDescriptor(textLayerTextAlignSel.descriptor()),
+                        textLayerVerticalSel.memberName(), returnDescriptor(textLayerVerticalSel.descriptor()),
+                        textLayerDrawColorSel.memberName(), returnDescriptor(textLayerDrawColorSel.descriptor()),
+                        textLayerFillColorSel.memberName(), returnDescriptor(textLayerFillColorSel.descriptor())));
         final Class<?> textTrackEditClass = defineUndoEditWithFields(
                 loader,
                 textTrackClassSel.ownerInternalName(),
@@ -572,33 +613,84 @@ final class SwingUndoDecoderRegistryTest {
                 movieEditorTrack,
                 "f_" + movieEditorTrackIdSel.memberName(),
                 instantiateHostId(movieEditorTrackIdType, resolver, "EditorTrack_9"));
+        final Object fillColor = ldColorType.getDeclaredConstructor().newInstance();
+        setField(fillColor, "f_" + ldColorRedSel.memberName(), 1.0f);
+        setField(fillColor, "f_" + ldColorGreenSel.memberName(), 1.0f);
+        setField(fillColor, "f_" + ldColorBlueSel.memberName(), 1.0f);
+        setField(fillColor, "f_" + ldColorAlphaSel.memberName(), 1.0f);
+        final Object drawColor = ldColorType.getDeclaredConstructor().newInstance();
+        setField(drawColor, "f_" + ldColorRedSel.memberName(), 0.0f);
+        setField(drawColor, "f_" + ldColorGreenSel.memberName(), 0.0f);
+        setField(drawColor, "f_" + ldColorBlueSel.memberName(), 0.0f);
+        setField(drawColor, "f_" + ldColorAlphaSel.memberName(), 1.0f);
+        final Object beforeTextLayer = textLayerType.getDeclaredConstructor().newInstance();
+        setField(beforeTextLayer, "f_" + textLayerTextSel.memberName(), "Hello");
+        setField(beforeTextLayer, "f_" + textLayerFontSizeSel.memberName(), 24.0f);
+        setField(beforeTextLayer, "f_" + textLayerStrokeWidthSel.memberName(), 2.0f);
+        setField(beforeTextLayer, "f_" + textLayerTextAlignSel.memberName(), 1);
+        setField(beforeTextLayer, "f_" + textLayerVerticalSel.memberName(), false);
+        setField(beforeTextLayer, "f_" + textLayerFillColorSel.memberName(), fillColor);
+        setField(beforeTextLayer, "f_" + textLayerDrawColorSel.memberName(), drawColor);
+        final Object afterTextLayer = textLayerType.getDeclaredConstructor().newInstance();
+        setField(afterTextLayer, "f_" + textLayerTextSel.memberName(), "World");
+        setField(afterTextLayer, "f_" + textLayerFontSizeSel.memberName(), 32.0f);
+        setField(afterTextLayer, "f_" + textLayerStrokeWidthSel.memberName(), 0.0f);
+        setField(afterTextLayer, "f_" + textLayerTextAlignSel.memberName(), 2);
+        setField(afterTextLayer, "f_" + textLayerVerticalSel.memberName(), true);
         setField(textTrackFull, textTrackTargetSel.memberName(), movieEditorTrack);
-        setField(
-                textTrackFull,
-                textTrackBeforeSel.memberName(),
-                textLayerType.getDeclaredConstructor().newInstance());
-        setField(
-                textTrackFull,
-                textTrackAfterSel.memberName(),
-                textLayerType.getDeclaredConstructor().newInstance());
+        setField(textTrackFull, textTrackBeforeSel.memberName(), beforeTextLayer);
+        setField(textTrackFull, textTrackAfterSel.memberName(), afterTextLayer);
         final SwingUndoDecoderRegistry.SwingDecodeResult movieFull = registry.decode(resolver, textTrackFull);
         assertTrue(movieFull.tier2());
         assertEquals("SWING.MOVIE_EDITOR", movieFull.domain());
         assertEquals("SWING.MOVIE_EDITOR", movieFull.label());
-        // TextLayer is a non-scalar host object; formatScalar must not leak Object.toString()
-        assertEquals(HistoryAction.DetailLevel.PARTIAL, movieFull.detail().detailLevel());
+        assertEquals(HistoryAction.DetailLevel.FULL, movieFull.detail().detailLevel());
+        assertFalse(movieFull.lazyPostStatePending());
         assertEquals("MOVIE_TRACK", movieFull.detail().targets().get(0).type());
         assertEquals(
                 Optional.of("EditorTrack_9"),
                 movieFull.detail().targets().get(0).id());
         assertEquals(
                 Optional.of("Title Track"), movieFull.detail().targets().get(0).displayName());
+        assertEquals(
+                Optional.of("textLayer"), movieFull.detail().changes().get(0).property());
+        final String unknown = HistoryVocabulary.encodeValueToken("UNKNOWN");
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "TEXT_LAYER_SUMMARY",
+                        "Hello",
+                        "24.0",
+                        "2.0",
+                        "1",
+                        HistoryVocabulary.encodeBoolean(false),
+                        "rgba(1.0,1.0,1.0,1.0)",
+                        "rgba(0.0,0.0,0.0,1.0)")),
+                movieFull.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "TEXT_LAYER_SUMMARY",
+                        "World",
+                        "32.0",
+                        "0.0",
+                        "2",
+                        HistoryVocabulary.encodeBoolean(true),
+                        unknown,
+                        unknown)),
+                movieFull.detail().changes().get(0).after());
 
         final Object textTrackPartial =
                 textTrackEditClass.getDeclaredConstructor().newInstance();
         final SwingUndoDecoderRegistry.SwingDecodeResult moviePartial = registry.decode(resolver, textTrackPartial);
         assertTrue(moviePartial.tier2());
         assertEquals(HistoryAction.DetailLevel.PARTIAL, moviePartial.detail().detailLevel());
+        assertFalse(moviePartial.lazyPostStatePending());
+        assertEquals(
+                Optional.of("textLayer"), moviePartial.detail().changes().get(0).property());
+        assertEquals(Optional.empty(), moviePartial.detail().changes().get(0).before());
+        assertEquals(Optional.empty(), moviePartial.detail().changes().get(0).after());
+        assertEquals(
+                Optional.of("history.swing.movie-editor.text-partial"),
+                moviePartial.detail().degradationCode());
 
         // 2) SwingMorphEditorUndoDecoder: Texture Create (FULL) & Texture Membership (PARTIAL on null)
         final StaticSelector morphReorderClassSel = resolver.verifiedSelector(
@@ -3909,6 +4001,194 @@ final class SwingUndoDecoderRegistryTest {
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitFieldInsn(Opcodes.GETFIELD, internalName, fieldName, desc);
             mv.visitInsn(Opcodes.ARETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    @Test
+    void movieEditorEffectSettingsDecodesFullAndPartialWithoutLeakingToString() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        final StaticSelector effectClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-cap-c.class");
+        final StaticSelector effectTrackSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-cap-c.track");
+        final StaticSelector effectBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-cap-c.before");
+        final StaticSelector effectAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-cap-c.after");
+
+        final StaticSelector xyFieldSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.movie-effect-visual-state.xy");
+        final StaticSelector scaleXFieldSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.movie-effect-visual-state.scale-x");
+        final StaticSelector scaleYFieldSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.movie-effect-visual-state.scale-y");
+        final StaticSelector rotateFieldSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.movie-effect-visual-state.rotate");
+        final StaticSelector anchorXyFieldSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.movie-effect-visual-state.anchor-xy");
+        final StaticSelector shearFieldSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.movie-effect-visual-state.shear");
+
+        final StaticSelector ptMinXSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-pt.cur-min-x");
+        final StaticSelector ptMaxXSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-pt.cur-max-x");
+        final StaticSelector ptMinYSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-pt.cur-min-y");
+        final StaticSelector ptMaxYSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-pt.cur-max-y");
+        final StaticSelector ptKeyFramesSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-pt.key-frames");
+
+        final StaticSelector fMinSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-min");
+        final StaticSelector fMaxSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-max");
+        final StaticSelector fKeyFramesSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.key-frames");
+
+        final Class<?> mvAttrPtType = defineThrowingToStringBeanWithTypedGetters(
+                loader,
+                ptMinXSel.ownerInternalName(),
+                Map.of(
+                        ptMinXSel.memberName(), "D",
+                        ptMaxXSel.memberName(), "D",
+                        ptMinYSel.memberName(), "D",
+                        ptMaxYSel.memberName(), "D",
+                        ptKeyFramesSel.memberName(), "[I"));
+        final Class<?> mvAttrFType = defineThrowingToStringBeanWithTypedGetters(
+                loader,
+                fMinSel.ownerInternalName(),
+                Map.of(
+                        fMinSel.memberName(), "D",
+                        fMaxSel.memberName(), "D",
+                        fKeyFramesSel.memberName(), "[I"));
+        final Class<?> visualStateType = defineClassWithFields(
+                loader,
+                xyFieldSel.ownerInternalName(),
+                "java/lang/Object",
+                List.of(xyFieldSel, scaleXFieldSel, scaleYFieldSel, rotateFieldSel, anchorXyFieldSel, shearFieldSel));
+        final Class<?> editClass = defineUndoEditWithFields(
+                loader,
+                effectClassSel.ownerInternalName(),
+                "Effect Settings",
+                List.of(effectTrackSel, effectBeforeSel, effectAfterSel));
+
+        final Object xyBefore = mvAttrPtType.getDeclaredConstructor().newInstance();
+        setField(xyBefore, "f_" + ptMinXSel.memberName(), 0.0);
+        setField(xyBefore, "f_" + ptMaxXSel.memberName(), 10.0);
+        setField(xyBefore, "f_" + ptMinYSel.memberName(), 5.0);
+        setField(xyBefore, "f_" + ptMaxYSel.memberName(), 5.0);
+        setField(xyBefore, "f_" + ptKeyFramesSel.memberName(), new int[] {0, 30});
+
+        final Object scaleXBefore = mvAttrFType.getDeclaredConstructor().newInstance();
+        setField(scaleXBefore, "f_" + fMinSel.memberName(), 1.0);
+        setField(scaleXBefore, "f_" + fMaxSel.memberName(), 1.0);
+        setField(scaleXBefore, "f_" + fKeyFramesSel.memberName(), new int[0]);
+
+        final Object beforeState = visualStateType.getDeclaredConstructor().newInstance();
+        setField(beforeState, xyFieldSel.memberName(), xyBefore);
+        setField(beforeState, scaleXFieldSel.memberName(), scaleXBefore);
+
+        final Object rotateAfter = mvAttrFType.getDeclaredConstructor().newInstance();
+        setField(rotateAfter, "f_" + fMinSel.memberName(), 15.0);
+        setField(rotateAfter, "f_" + fMaxSel.memberName(), 45.0);
+        setField(rotateAfter, "f_" + fKeyFramesSel.memberName(), new int[] {0, 15, 30});
+
+        final Object afterState = visualStateType.getDeclaredConstructor().newInstance();
+        setField(afterState, rotateFieldSel.memberName(), rotateAfter);
+
+        final Object fullEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(fullEdit, effectBeforeSel.memberName(), beforeState);
+        setField(fullEdit, effectAfterSel.memberName(), afterState);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult fullResult = registry.decode(resolver, fullEdit);
+        assertTrue(fullResult.tier2());
+        assertEquals("SWING.MOVIE_EDITOR", fullResult.domain());
+        assertEquals(HistoryAction.DetailLevel.FULL, fullResult.detail().detailLevel());
+        assertFalse(fullResult.lazyPostStatePending());
+        assertEquals(
+                Optional.of("effectSettings"),
+                fullResult.detail().changes().get(0).property());
+        final String unknown = HistoryVocabulary.encodeValueToken("UNKNOWN");
+        final String expectedBefore = HistoryVocabulary.encodeValueToken(
+                "MOVIE_EFFECT_VISUAL_SUMMARY", "(0.0..10.0,5.0) [2]", "1.0", unknown, unknown, unknown, unknown);
+        final String expectedAfter = HistoryVocabulary.encodeValueToken(
+                "MOVIE_EFFECT_VISUAL_SUMMARY", unknown, unknown, unknown, "15.0..45.0 [3]", unknown, unknown);
+        assertEquals(
+                Optional.of(expectedBefore),
+                fullResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(expectedAfter), fullResult.detail().changes().get(0).after());
+
+        // PARTIAL with before present and after null preserves before, canonical property, and sets pending=true
+        final Object beforeOnlyEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(beforeOnlyEdit, effectBeforeSel.memberName(), beforeState);
+        final SwingUndoDecoderRegistry.SwingDecodeResult beforeOnlyResult = registry.decode(resolver, beforeOnlyEdit);
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, beforeOnlyResult.detail().detailLevel());
+        assertTrue(beforeOnlyResult.lazyPostStatePending());
+        assertEquals(
+                Optional.of("effectSettings"),
+                beforeOnlyResult.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of(expectedBefore),
+                beforeOnlyResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.empty(), beforeOnlyResult.detail().changes().get(0).after());
+        assertEquals(
+                Optional.of("history.swing.movie-editor.effect-settings-partial"),
+                beforeOnlyResult.detail().degradationCode());
+
+        // PARTIAL with empty visualState (all 6 fields null) produces empty before/after and pending=false
+        final Object emptyState = visualStateType.getDeclaredConstructor().newInstance();
+        final Object emptyEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(emptyEdit, effectBeforeSel.memberName(), emptyState);
+        final SwingUndoDecoderRegistry.SwingDecodeResult emptyResult = registry.decode(resolver, emptyEdit);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, emptyResult.detail().detailLevel());
+        assertFalse(emptyResult.lazyPostStatePending());
+        assertEquals(
+                Optional.of("effectSettings"),
+                emptyResult.detail().changes().get(0).property());
+        assertEquals(Optional.empty(), emptyResult.detail().changes().get(0).before());
+        assertEquals(Optional.empty(), emptyResult.detail().changes().get(0).after());
+    }
+
+    private static Class<?> defineThrowingToStringBeanWithTypedGetters(
+            final DynamicClassLoader loader, final String internalName, final Map<String, String> getters) {
+        for (final String desc : getters.values()) {
+            if (desc.startsWith("L")) {
+                ensureDescriptorTypeDefined(loader, desc);
+            }
+        }
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        emitDefaultCtor(cw, "java/lang/Object");
+        emitThrowingToString(cw);
+        for (final Map.Entry<String, String> entry : getters.entrySet()) {
+            final String fieldName = "f_" + entry.getKey();
+            final String desc = entry.getValue();
+            cw.visitField(Opcodes.ACC_PUBLIC, fieldName, desc, null, null).visitEnd();
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, entry.getKey(), "()" + desc, null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, internalName, fieldName, desc);
+            if ("I".equals(desc) || "Z".equals(desc)) {
+                mv.visitInsn(Opcodes.IRETURN);
+            } else if ("F".equals(desc)) {
+                mv.visitInsn(Opcodes.FRETURN);
+            } else if ("D".equals(desc)) {
+                mv.visitInsn(Opcodes.DRETURN);
+            } else {
+                mv.visitInsn(Opcodes.ARETURN);
+            }
             mv.visitMaxs(0, 0);
             mv.visitEnd();
         }

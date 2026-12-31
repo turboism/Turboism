@@ -697,6 +697,18 @@
         ":testing:test-support"
       ]
     },
+    ":plugins:skinning-weight-tools": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
     ":plugins:texture-atlas-stats": {
       "annotationProcessor": [
         ":event-processor"
@@ -1104,6 +1116,14 @@
         "dev.turboism.plugin.rotationchainikfk.overlay",
         "dev.turboism.plugin.rotationchainikfk.storage",
         "dev.turboism.plugin.rotationchainikfk.ui"
+      ]
+    },
+    ":plugins:skinning-weight-tools": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.skinningweighttools",
+        "dev.turboism.plugin.skinningweighttools.domain",
+        "dev.turboism.plugin.skinningweighttools.ui"
       ]
     },
     ":plugins:turbo-mesh": {

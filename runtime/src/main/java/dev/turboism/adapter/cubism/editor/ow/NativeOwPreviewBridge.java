@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
@@ -48,6 +49,7 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
     private static final String OP_SET_TRANSLUCENT = "owPreview.setTranslucent";
     private static final String OP_SET_FPS = "owPreview.setFps";
     private static final String OP_ON_CAMERA_SCALE_CHANGED = "owPreview.onCameraScaleChanged";
+    static final String CAMERA_SCALE_OPERATION_ID = "cubism.ow.preview.camera-scale.observe";
 
     private static final String ERR_NO_PREVIEW_WIDGET =
             "OWPreviewWidget is unavailable in the active OWViewer session.";
@@ -413,6 +415,24 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
 
     @Override
     public CameraScaleSubscription onCameraScaleChanged(final CameraScaleListener listener) {
+        return subscribeCameraScale(null, listener);
+    }
+
+    /**
+     * Subscribes a plugin-owned camera-scale listener bound to {@code owner} with failure
+     * attribution under {@link #CAMERA_SCALE_OPERATION_ID}.
+     *
+     * @param owner calling plugin event owner key, never {@code null}
+     * @param listener camera-scale listener, never {@code null}
+     * @return active camera-scale subscription handle
+     */
+    public CameraScaleSubscription onCameraScaleChanged(
+            final PluginEventOwnerKey owner, final CameraScaleListener listener) {
+        return subscribeCameraScale(Objects.requireNonNull(owner, "owner"), listener);
+    }
+
+    private CameraScaleSubscription subscribeCameraScale(
+            final PluginEventOwnerKey owner, final CameraScaleListener listener) {
         Objects.requireNonNull(listener, "listener");
         return OwViewerSessionKernel.onHostThread(OP_ON_CAMERA_SCALE_CHANGED, () -> {
             final Object widget = requirePreviewWidget();
@@ -446,7 +466,7 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
                 } else {
                     proxyToInstall = null;
                 }
-                handle = state.addSubscriptionLocked(listener);
+                handle = state.addSubscriptionLocked(owner, listener);
             }
             if (proxyToInstall != null) {
                 try {
@@ -482,7 +502,7 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
                     final WidgetScaleState state = stateHolder[0];
                     if (state != null && args != null && args.length == 1 && args[0] instanceof Number number) {
                         final RuntimeEventBroker broker = state.currentBroker();
-                        broker.publishRuntimeSync(new OwPreviewCameraScaleEvent(currentWidget, number.floatValue()));
+                        broker.publishRuntime(new OwPreviewCameraScaleEvent(currentWidget, number.floatValue()));
                     }
                     final Object hostDelegate =
                             OwPreviewCameraScaleCallbackBridge.currentHostDelegate(currentWidget, proxy);
@@ -809,8 +829,10 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
             return broker;
         }
 
-        ScaleSubscriptionHandle addSubscriptionLocked(final CameraScaleListener listener) {
-            final ScaleSubscriptionHandle handle = new ScaleSubscriptionHandle(this, listener);
+        ScaleSubscriptionHandle addSubscriptionLocked(
+                final PluginEventOwnerKey owner, final CameraScaleListener listener) {
+            final ScaleSubscriptionHandle handle = new ScaleSubscriptionHandle(
+                    this, owner, owner != null ? CAMERA_SCALE_OPERATION_ID : null, listener);
             handle.bindToBrokerLocked(broker);
             subscriptions.add(handle);
             return handle;
@@ -847,12 +869,20 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
 
         private static final String OWNER_ID = "turboism.runtime.ow-preview-camera-scale";
         private final WidgetScaleState state;
+        private final PluginEventOwnerKey owner;
+        private final String operationId;
         private final CameraScaleListener listener;
         private final AtomicBoolean active = new AtomicBoolean(true);
         private Registration brokerRegistration;
 
-        private ScaleSubscriptionHandle(final WidgetScaleState state, final CameraScaleListener listener) {
+        private ScaleSubscriptionHandle(
+                final WidgetScaleState state,
+                final PluginEventOwnerKey owner,
+                final String operationId,
+                final CameraScaleListener listener) {
             this.state = state;
+            this.owner = owner;
+            this.operationId = operationId;
             this.listener = listener;
         }
 
@@ -861,13 +891,33 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
             if (!active.get()) {
                 return;
             }
+            final java.util.function.Consumer<OwPreviewCameraScaleEvent> callback = event -> {
+                final Object expectedWidget = state.widgetRef.get();
+                if (expectedWidget != null && event.widget() == expectedWidget && active.get()) {
+                    listener.onCameraScaleChanged(event.scale());
+                }
+            };
+            if (owner == null) {
+                this.brokerRegistration = broker.subscribeInternal(
+                        broker.pluginOwner(OWNER_ID), OwPreviewCameraScaleEvent.class, EventPriority.NORMAL, callback);
+                return;
+            }
+            if (broker.isSynchronousOnly()) {
+                try {
+                    this.brokerRegistration = broker.subscribeInternal(
+                            owner, OwPreviewCameraScaleEvent.class, EventPriority.NORMAL, operationId, callback);
+                } catch (IllegalStateException unknownOnFallback) {
+                    this.brokerRegistration = broker.subscribeInternal(
+                            broker.pluginOwner(owner.pluginId()),
+                            OwPreviewCameraScaleEvent.class,
+                            EventPriority.NORMAL,
+                            operationId,
+                            callback);
+                }
+                return;
+            }
             this.brokerRegistration = broker.subscribeInternal(
-                    broker.pluginOwner(OWNER_ID), OwPreviewCameraScaleEvent.class, EventPriority.NORMAL, event -> {
-                        final Object expectedWidget = state.widgetRef.get();
-                        if (expectedWidget != null && event.widget() == expectedWidget && active.get()) {
-                            listener.onCameraScaleChanged(event.scale());
-                        }
-                    });
+                    owner, OwPreviewCameraScaleEvent.class, EventPriority.NORMAL, operationId, callback);
         }
 
         void closeBrokerRegistration() {

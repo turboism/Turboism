@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
@@ -73,14 +74,43 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
             final MeshTool tool,
             final PermissionChecker permissionChecker,
             final boolean pointAndEdgeLayoutGranted) {
+        return register(pluginId, pluginGeneration, null, tool, permissionChecker, pointAndEdgeLayoutGranted);
+    }
+
+    /**
+     * Registers one tool for an exact plugin generation and event owner key.
+     *
+     * @param pluginId owning plugin identifier
+     * @param pluginGeneration owning plugin generation
+     * @param pluginEventOwner owning plugin event owner key, or {@code null} to derive from {@code pluginId} and {@code pluginGeneration}
+     * @param tool mesh tool definition to register
+     * @param permissionChecker permission gate for tool execution
+     * @param pointAndEdgeLayoutGranted whether point-and-edge layout capability is granted
+     * @return registration handle that unregisters the tool when closed
+     */
+    public Registration register(
+            final String pluginId,
+            final long pluginGeneration,
+            final PluginEventOwnerKey pluginEventOwner,
+            final MeshTool tool,
+            final PermissionChecker permissionChecker,
+            final boolean pointAndEdgeLayoutGranted) {
+        final String resolvedPluginId = Requirements.text(pluginId, "pluginId");
+        final long resolvedGeneration = requireGeneration(pluginGeneration);
         final Key key = new Key(
-                Requirements.text(pluginId, "pluginId"),
-                requireGeneration(pluginGeneration),
+                resolvedPluginId,
+                resolvedGeneration,
                 Requirements.text(Objects.requireNonNull(tool, "tool").id(), "tool.id"));
         Requirements.text(tool.label(), "tool.label");
         Requirements.text(tool.iconResourcePath(), "tool.iconResourcePath");
+        final PluginEventOwnerKey resolvedOwner = pluginEventOwner != null
+                ? pluginEventOwner
+                : new PluginEventOwnerKey(resolvedPluginId, resolvedGeneration);
         final StoredTool stored = new StoredTool(
-                tool, Objects.requireNonNull(permissionChecker, "permissionChecker"), pointAndEdgeLayoutGranted);
+                tool,
+                Objects.requireNonNull(permissionChecker, "permissionChecker"),
+                pointAndEdgeLayoutGranted,
+                resolvedOwner);
         synchronized (transitionGate) {
             synchronized (monitor) {
                 requireOpen();
@@ -375,6 +405,7 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
                     this,
                     key.pluginId,
                     key.generation,
+                    stored.pluginEventOwner,
                     key.toolId,
                     hostGeneration,
                     sessionGeneration,
@@ -608,6 +639,7 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
         private final MeshToolCoordinator owner;
         private final String pluginId;
         private final long pluginGeneration;
+        private final PluginEventOwnerKey pluginEventOwner;
         private final String toolId;
         private final long hostGeneration;
         private final long sessionGeneration;
@@ -619,6 +651,7 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
                 MeshToolCoordinator owner,
                 String pluginId,
                 long pluginGeneration,
+                PluginEventOwnerKey pluginEventOwner,
                 String toolId,
                 long hostGeneration,
                 long sessionGeneration,
@@ -628,12 +661,22 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
             this.owner = owner;
             this.pluginId = pluginId;
             this.pluginGeneration = pluginGeneration;
+            this.pluginEventOwner = Objects.requireNonNull(pluginEventOwner, "pluginEventOwner");
             this.toolId = toolId;
             this.hostGeneration = hostGeneration;
             this.sessionGeneration = sessionGeneration;
             this.activationGeneration = activationGeneration;
             this.session = session;
             this.pointAndEdgeLayoutGranted = pointAndEdgeLayoutGranted;
+        }
+
+        /**
+         * Returns the owning plugin event owner key.
+         *
+         * @return plugin event owner key
+         */
+        public PluginEventOwnerKey pluginEventOwner() {
+            return pluginEventOwner;
         }
 
         /**
@@ -713,7 +756,11 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
 
     private record Key(String pluginId, long generation, String toolId) {}
 
-    private record StoredTool(MeshTool tool, PermissionChecker permissionChecker, boolean pointAndEdgeLayoutGranted) {}
+    private record StoredTool(
+            MeshTool tool,
+            PermissionChecker permissionChecker,
+            boolean pointAndEdgeLayoutGranted,
+            PluginEventOwnerKey pluginEventOwner) {}
 
     private record PendingDeactivate(MeshTool tool, RuntimeMeshToolContext context, boolean activated) {}
 

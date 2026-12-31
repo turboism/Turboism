@@ -44,10 +44,12 @@ import javax.swing.SwingUtilities;
 final class RuntimeMeshCanvasSession implements MeshCanvasSession {
     private static final String ESCAPE_ACTION_KEY = "turboism:mesh-canvas-deactivate";
     private static final String INTERNAL_OWNER_ID = "turboism.runtime.mesh-canvas-session";
+    static final String ANCHOR_MOVED_OPERATION_ID = "cubism.mesh.canvas.anchor-moved.observe";
 
     private record AnchorMovedEvent(RuntimeMeshCanvasSession source, Point2 anchor) implements EventBus.TurboismEvent {}
 
     private final Host host;
+    private final PluginEventOwnerKey pluginEventOwner;
     private final MeshCanvasOverlayPanel overlay;
     private final MeshCanvasOverlayController overlayController;
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -125,11 +127,17 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
     };
 
     RuntimeMeshCanvasSession(final Host host) {
-        this(host, RuntimeEventBroker.synchronousOnly());
+        this(host, RuntimeEventBroker.synchronousOnly(), null);
     }
 
     RuntimeMeshCanvasSession(final Host host, final RuntimeEventBroker eventBroker) {
+        this(host, eventBroker, null);
+    }
+
+    RuntimeMeshCanvasSession(
+            final Host host, final RuntimeEventBroker eventBroker, final PluginEventOwnerKey pluginEventOwner) {
         this.host = Objects.requireNonNull(host, "host");
+        this.pluginEventOwner = pluginEventOwner;
         this.eventBroker = eventBroker != null ? eventBroker : RuntimeEventBroker.synchronousOnly();
         this.overlay = new MeshCanvasOverlayPanel(this::capturesInputAt);
         this.overlayController = MeshCanvasOverlayController.builder(overlay, ESCAPE_ACTION_KEY)
@@ -308,7 +316,8 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
                         deactivate.run();
                     }
                 },
-                eventBroker);
+                eventBroker,
+                lease.pluginEventOwner());
     }
 
     void install() {
@@ -336,7 +345,8 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
     public Registration observeAnchorMoved(final Consumer<Point2> listener) {
         Objects.requireNonNull(listener, "listener");
         requireCurrent();
-        final AnchorListenerBinding binding = new AnchorListenerBinding(this, listener);
+        final AnchorListenerBinding binding = new AnchorListenerBinding(
+                this, pluginEventOwner, pluginEventOwner != null ? ANCHOR_MOVED_OPERATION_ID : null, listener);
         synchronized (listenerLock) {
             if (closed.get()) {
                 return () -> {};
@@ -596,22 +606,51 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
 
     private static final class AnchorListenerBinding {
         private final RuntimeMeshCanvasSession source;
+        private final PluginEventOwnerKey owner;
+        private final String operationId;
         private final Consumer<Point2> listener;
         private Registration registration;
 
-        private AnchorListenerBinding(final RuntimeMeshCanvasSession source, final Consumer<Point2> listener) {
+        private AnchorListenerBinding(
+                final RuntimeMeshCanvasSession source,
+                final PluginEventOwnerKey owner,
+                final String operationId,
+                final Consumer<Point2> listener) {
             this.source = source;
+            this.owner = owner;
+            this.operationId = operationId;
             this.listener = listener;
         }
 
         private void rebindLocked(final RuntimeEventBroker broker) {
             closeLocked();
-            final PluginEventOwnerKey owner = broker.pluginOwner(INTERNAL_OWNER_ID);
-            registration = broker.subscribeInternal(owner, AnchorMovedEvent.class, EventPriority.NORMAL, event -> {
+            final Consumer<AnchorMovedEvent> callback = event -> {
                 if (event.source() == source && !source.closed.get()) {
                     listener.accept(event.anchor());
                 }
-            });
+            };
+            if (owner == null) {
+                final PluginEventOwnerKey internalOwner = broker.pluginOwner(INTERNAL_OWNER_ID);
+                registration =
+                        broker.subscribeInternal(internalOwner, AnchorMovedEvent.class, EventPriority.NORMAL, callback);
+                return;
+            }
+            if (broker.isSynchronousOnly()) {
+                try {
+                    registration = broker.subscribeInternal(
+                            owner, AnchorMovedEvent.class, EventPriority.NORMAL, operationId, callback);
+                } catch (IllegalStateException unknownOnFallback) {
+                    registration = broker.subscribeInternal(
+                            broker.pluginOwner(owner.pluginId()),
+                            AnchorMovedEvent.class,
+                            EventPriority.NORMAL,
+                            operationId,
+                            callback);
+                }
+                return;
+            }
+            registration = broker.subscribeInternal(
+                    owner, AnchorMovedEvent.class, EventPriority.NORMAL, operationId, callback);
         }
 
         private void closeLocked() {

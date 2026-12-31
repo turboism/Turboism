@@ -287,6 +287,91 @@ final class NativeOwPreviewBridgeTest {
         }
     }
 
+    @Test
+    void cameraScaleIsolatesPluginOwnersDispatchesAsyncAndPreservesOwnerAcrossBrokerMigration() throws Exception {
+        final FakeV2PreviewWidget widget = new FakeV2PreviewWidget();
+        final NativeOwWindowController.LiveOwSession session = new NativeOwWindowController.LiveOwSession(
+                new Object(), new Object(), new Object(), widget, null, null);
+        final OwPreviewDiagnosticsHostProfile profile5304 = OwPreviewDiagnosticsHostProfile.requireVersion("5.3.04");
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final List<RuntimeEventBroker.SubscriberFailure> failures = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, ignored -> {}, failures::add);
+        final RuntimeEventBroker.Owner ownerA = broker.admit("ow-preview-plugin-a");
+        final RuntimeEventBroker.Owner ownerB = broker.admit("ow-preview-plugin-b");
+        ownerA.activate();
+        ownerB.activate();
+
+        Registration brokerReg = null;
+        try {
+            final NativeOwPreviewBridge bridge = new NativeOwPreviewBridge(
+                    () -> session, profile5304, getClass().getClassLoader());
+
+            final java.util.concurrent.CountDownLatch pluginABlocked = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.CountDownLatch releasePluginA = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.CountDownLatch pluginBFirst = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.CountDownLatch pluginBSecond = new java.util.concurrent.CountDownLatch(1);
+            final List<Float> pluginBScales = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final AtomicInteger pluginACalls = new AtomicInteger();
+
+            // Subscribe BEFORE attaching the scheduled broker to verify attachEventBroker preserves exact owner keys.
+            final CameraScaleSubscription subA = bridge.onCameraScaleChanged(ownerA.key(), scale -> {
+                pluginACalls.incrementAndGet();
+                pluginABlocked.countDown();
+                try {
+                    releasePluginA.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                throw new RuntimeException("plugin-a camera scale failure");
+            });
+            final CameraScaleSubscription subB = bridge.onCameraScaleChanged(ownerB.key(), scale -> {
+                pluginBScales.add(scale);
+                if (pluginBScales.size() == 1) {
+                    pluginBFirst.countDown();
+                } else if (pluginBScales.size() == 2) {
+                    pluginBSecond.countDown();
+                }
+            });
+
+            brokerReg = NativeOwPreviewBridge.attachEventBroker(broker);
+
+            // Firing on the host thread must return immediately without blocking on plugin A's slow callback.
+            widget.fireCameraScaleChanged(1.5f);
+            assertTrue(
+                    pluginABlocked.await(2, java.util.concurrent.TimeUnit.SECONDS),
+                    "plugin A callback should start on its async mailbox");
+            assertTrue(
+                    pluginBFirst.await(2, java.util.concurrent.TimeUnit.SECONDS),
+                    "plugin B must receive camera scale asynchronously while plugin A is blocked");
+            assertEquals(List.of(1.5f), pluginBScales);
+
+            // Release plugin A so its failure is recorded against ownerA + exact operationId.
+            releasePluginA.countDown();
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertEquals(1, failures.size());
+            assertEquals(ownerA.key(), failures.get(0).owner());
+            assertEquals(
+                    NativeOwPreviewBridge.CAMERA_SCALE_OPERATION_ID,
+                    failures.get(0).operationId());
+
+            // Retiring ownerA stops further delivery to plugin A while plugin B keeps receiving events.
+            ownerA.beginClosing();
+            widget.fireCameraScaleChanged(2.25f);
+            assertTrue(pluginBSecond.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertEquals(1, pluginACalls.get(), "retired ownerA must not receive further events");
+            assertEquals(List.of(1.5f, 2.25f), pluginBScales);
+
+            subA.close();
+            subB.close();
+        } finally {
+            if (brokerReg != null) {
+                brokerReg.close();
+            }
+            scheduler.shutdown();
+        }
+    }
+
     public static final class FakeOwMainFrame {
         @SuppressWarnings("unused")
         private final Object previewWidget;

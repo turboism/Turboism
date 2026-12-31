@@ -16,7 +16,7 @@ interface: swing
 
 > **Official Turboism plugin** · **Status: Preview**
 
-Records the focused Physics Simulator preview surface and exports GIF or APNG animations with configurable scaling, frame rate, and optional Gifsicle size optimization.
+Records the focused Physics Simulator preview surface with lossless RGBA PNG staging and exports numbered PNG sequences, true-color RGBA APNG, or GIF animations with configurable scaling, frame rate, background color options, and optional Gifsicle size optimization.
 
 | Detail | Value |
 |---|---|
@@ -32,8 +32,8 @@ Records the focused Physics Simulator preview surface and exports GIF or APNG an
 
 - **Preview control strip:** Attaches a control strip above the focused Physics Settings preview using event-driven `PreviewFrameService.subscribeFocusChanges` with **Record / Pause / Resume**, **Stop**, **Discard**, an **FPS** selector (1–50, default 30), and a status indicator.
 - **Configurable shortcuts:** Registers default shortcuts (**F7** record/pause/resume, **Shift+F7** pause, **F8** stop/export, **F9** discard) scoped to the focused Physics preview.
-- **Clean framebuffer capture:** Captures the model framebuffer directly without UI overlays or the control strip, omitting paused time from exported frames.
-- **GIF and APNG export:** Opens an export settings dialog with format selection (GIF or APNG), percentage scaling, pixel width/height inputs, and an aspect-ratio lock.
+- **Lossless RGBA PNG staging:** Captures the model framebuffer directly without UI overlays or the control strip, staging lossless RGBA PNG frames on disk with configurable disk-space limits while omitting paused time from exported frames.
+- **PNG sequence, true-color APNG, and GIF export:** Opens an export settings dialog with format selection (numbered PNG sequence, true-color RGBA APNG without 256-color quantization, or GIF), transparent or solid background color options, percentage scaling, pixel width/height inputs, and an aspect-ratio lock.
 - **Optional Gifsicle size optimization:** Supports **Optimize to target size** (default 20 MB, where 1 MB = 1,000,000 bytes) using a local `gifsicle` binary, preserving frame timing while reducing palette or scale as needed.
 - **Safe cleanup and retry:** Preserves captured frames on export failure so you can retry, remembers the last export directory, and deletes temporary files on discard, preview close, or plugin disable.
 
@@ -62,7 +62,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 1. Set the desired **FPS** (1–50, default 30) on the control strip above the Physics preview.
 2. Click **Record** (or press **F7**) to start capturing; click **Pause** (**F7** or **Shift+F7**) to pause and **Resume** (**F7**) to continue. Keep the preview open and unresized while recording.
 3. Click **Stop** (**F8**) to open the export settings dialog, or **Discard** (**F9**) to delete the recording without exporting.
-4. Choose GIF or APNG, configure dimensions or percentage scaling, optionally enable **Optimize to target size**, and select a save location.
+4. Choose a numbered PNG sequence, true-color RGBA APNG, or GIF, select a transparent or solid background color, configure dimensions or percentage scaling, optionally enable **Optimize to target size** (for GIF), and select a save location.
 
 ## Capabilities
 
@@ -76,7 +76,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 |---|---|---|
 | `turboism.action.register` | `application` | Register GIF recording, pause, stop, and discard actions with configurable shortcuts. |
 | `turboism.file.read` | `application` | Checks the remembered GIF export directory and the exported file size. |
-| `turboism.file.write` | `application` | Writes the recording, its temporary encoder output, and the exported GIF or APNG file. |
+| `turboism.file.write` | `application` | Writes lossless RGBA PNG staging frames, temporary encoder output, and the exported PNG sequence, APNG, or GIF files. |
 | `turboism.ui.viewport.read` | `application` | Reads frames from the focused preview surface so the recording strip follows it and captures frames. |
 | `turboism.process.run` | `application` | Runs the user-supplied Gifsicle executable to optimize an exported GIF to the requested size. |
 
@@ -88,7 +88,7 @@ Makes no network connections.
 
 ### Local data
 
-Writes temporary capture buffers during recording, writes the exported GIF or APNG file to the chosen path, and remembers the last successful export directory in local user preferences. Does not alter `.cmo3` project files.
+Stages lossless RGBA PNG frames in a temporary capture directory during recording (protected by configurable disk-space limits), writes the exported PNG sequence, true-color RGBA APNG, or GIF output to the chosen path, and remembers the last successful export directory in local user preferences. Does not alter `.cmo3` project files.
 
 ### Telemetry
 

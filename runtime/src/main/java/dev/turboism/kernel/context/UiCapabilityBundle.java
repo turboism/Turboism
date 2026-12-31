@@ -186,11 +186,20 @@ record UiCapabilityBundle(
         // Declaring cubism.preview.capture is the admission condition: the capability row exists in
         // CapabilityAdmission, the permission is enforced per call by the service, and a plugin that
         // declares neither never resolves a preview surface.
+        final PluginEventOwnerKey previewPluginEventOwner =
+                dependencies.eventBus() instanceof PluginEventBus pluginEventBus
+                        ? pluginEventBus.owner()
+                        : dependencies
+                                .eventBroker()
+                                .pluginOwner(dependencies.descriptor().id());
         final RuntimePreviewFrameService previewFrameService =
                 hostAccess == null || !RuntimePreviewFrameService.declaredBy(dependencies.descriptor())
                         ? null
                         : new RuntimePreviewFrameService(
-                                hostAccess.previewSurfaces(), uiPermissionChecker, dependencies.disposableScope());
+                                hostAccess.previewSurfaces(),
+                                uiPermissionChecker,
+                                dependencies.disposableScope(),
+                                previewPluginEventOwner);
         if (previewFrameService != null) {
             dependencies.disposableScope().register(previewFrameService::close);
         }
