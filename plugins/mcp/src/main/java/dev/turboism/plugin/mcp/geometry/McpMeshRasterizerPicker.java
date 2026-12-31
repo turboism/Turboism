@@ -828,53 +828,35 @@ public final class McpMeshRasterizerPicker {
 
         // 3. Check if any triangle vertex lies inside the rectangle.
         if (x0 >= rMinX && x0 <= rMaxX && y0 >= rMinY && y0 <= rMaxY) {
-            if (out != null) {
-                out.x = x0;
-                out.y = y0;
-                out.w0 = 1.0;
-                out.w1 = 0.0;
-                out.w2 = 0.0;
-            }
+            out.x = x0;
+            out.y = y0;
+            out.w0 = 1.0;
+            out.w1 = 0.0;
+            out.w2 = 0.0;
             return true;
         }
         if (x1 >= rMinX && x1 <= rMaxX && y1 >= rMinY && y1 <= rMaxY) {
-            if (out != null) {
-                out.x = x1;
-                out.y = y1;
-                out.w0 = 0.0;
-                out.w1 = 1.0;
-                out.w2 = 0.0;
-            }
+            out.x = x1;
+            out.y = y1;
+            out.w0 = 0.0;
+            out.w1 = 1.0;
+            out.w2 = 0.0;
             return true;
         }
         if (x2 >= rMinX && x2 <= rMaxX && y2 >= rMinY && y2 <= rMaxY) {
-            if (out != null) {
-                out.x = x2;
-                out.y = y2;
-                out.w0 = 0.0;
-                out.w1 = 0.0;
-                out.w2 = 1.0;
-            }
+            out.x = x2;
+            out.y = y2;
+            out.w0 = 0.0;
+            out.w1 = 0.0;
+            out.w2 = 1.0;
             return true;
         }
 
         // 4. Clip each triangle edge against the rectangle using Liang-Barsky.
-        if (clipSegmentToRect(x0, y0, x1, y1, rMinX, rMinY, rMaxX, rMaxY, out)) {
-            if (out != null) {
-                computeClampedBarycentric(out.x, out.y, x0, y0, x1, y1, x2, y2, invArea, out);
-            }
-            return true;
-        }
-        if (clipSegmentToRect(x1, y1, x2, y2, rMinX, rMinY, rMaxX, rMaxY, out)) {
-            if (out != null) {
-                computeClampedBarycentric(out.x, out.y, x0, y0, x1, y1, x2, y2, invArea, out);
-            }
-            return true;
-        }
-        if (clipSegmentToRect(x2, y2, x0, y0, rMinX, rMinY, rMaxX, rMaxY, out)) {
-            if (out != null) {
-                computeClampedBarycentric(out.x, out.y, x0, y0, x1, y1, x2, y2, invArea, out);
-            }
+        if (clipSegmentToRect(x0, y0, x1, y1, rMinX, rMinY, rMaxX, rMaxY, out)
+                || clipSegmentToRect(x1, y1, x2, y2, rMinX, rMinY, rMaxX, rMaxY, out)
+                || clipSegmentToRect(x2, y2, x0, y0, rMinX, rMinY, rMaxX, rMaxY, out)) {
+            computeClampedBarycentric(out.x, out.y, x0, y0, x1, y1, x2, y2, invArea, out);
             return true;
         }
         return false;
@@ -956,36 +938,24 @@ public final class McpMeshRasterizerPicker {
             }
         } else {
             final double tLeft = (ax - rMinX) / (-dx);
+            final double tRight = (rMaxX - ax) / dx;
             if (dx > 0.0) {
-                if (tLeft > t1) {
-                    return false;
-                }
                 if (tLeft > t0) {
                     t0 = tLeft;
                 }
+                if (tRight < t1) {
+                    t1 = tRight;
+                }
             } else {
-                if (tLeft < t0) {
-                    return false;
+                if (tRight > t0) {
+                    t0 = tRight;
                 }
                 if (tLeft < t1) {
                     t1 = tLeft;
                 }
             }
-            final double tRight = (rMaxX - ax) / dx;
-            if (dx < 0.0) {
-                if (tRight > t1) {
-                    return false;
-                }
-                if (tRight > t0) {
-                    t0 = tRight;
-                }
-            } else {
-                if (tRight < t0) {
-                    return false;
-                }
-                if (tRight < t1) {
-                    t1 = tRight;
-                }
+            if (t0 > t1) {
+                return false;
             }
         }
 
@@ -995,42 +965,27 @@ public final class McpMeshRasterizerPicker {
             }
         } else {
             final double tBottom = (ay - rMinY) / (-dy);
+            final double tTop = (rMaxY - ay) / dy;
             if (dy > 0.0) {
-                if (tBottom > t1) {
-                    return false;
-                }
                 if (tBottom > t0) {
                     t0 = tBottom;
                 }
+                if (tTop < t1) {
+                    t1 = tTop;
+                }
             } else {
-                if (tBottom < t0) {
-                    return false;
+                if (tTop > t0) {
+                    t0 = tTop;
                 }
                 if (tBottom < t1) {
                     t1 = tBottom;
                 }
             }
-            final double tTop = (rMaxY - ay) / dy;
-            if (dy < 0.0) {
-                if (tTop > t1) {
-                    return false;
-                }
-                if (tTop > t0) {
-                    t0 = tTop;
-                }
-            } else {
-                if (tTop < t0) {
-                    return false;
-                }
-                if (tTop < t1) {
-                    t1 = tTop;
-                }
+            if (t0 > t1) {
+                return false;
             }
         }
 
-        if (t0 > t1) {
-            return false;
-        }
         if (out != null) {
             final double mid = 0.5 * (t0 + t1);
             out.x = ax + mid * dx;
