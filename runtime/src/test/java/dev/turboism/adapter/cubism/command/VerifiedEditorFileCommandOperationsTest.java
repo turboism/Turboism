@@ -1723,28 +1723,7 @@ class VerifiedEditorFileCommandOperationsTest {
             }
         }
 
-        // 3. Symlinked target ZIP rejected by EditorFileUsePointGuard
-        Path symlinkDir = Files.createDirectory(tempDir.resolve("nizima-symlink-zip"));
-        Path outsideTarget = tempDir.resolve("outside-preview.zip");
-        Files.writeString(outsideTarget, "outside-untouched");
-        try {
-            Files.createSymbolicLink(symlinkDir.resolve("preview.zip"), outsideTarget);
-        } catch (UnsupportedOperationException | IOException e) {
-            Assumptions.assumeTrue(false, "Filesystem does not support symlinks: " + e.getMessage());
-        }
-        assertEquals(
-                EditorCommandResult.Status.REJECTED,
-                ops.execute(resolvedBundle(
-                                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
-                                symlinkDir.resolve("avatar.moc3"),
-                                EditorOverwritePolicy.REPLACE_EXISTING,
-                                Optional.of(new EditorEmbeddedModelExportOptions(nizimaSettings))))
-                        .status());
-        assertEquals("outside-untouched", Files.readString(outsideTarget));
-        assertFalse(Files.exists(symlinkDir.resolve("export.zip")));
-        assertFalse(Files.exists(symlinkDir.resolve("original.zip")));
-
-        // 4. Write/move failure cleans up all temporary ZIP files in bundleRoot
+        // 3. Write/move failure cleans up all temporary ZIP files in bundleRoot
         Path failDir = Files.createDirectory(tempDir.resolve("nizima-move-failure"));
         var failCmd = resolvedBundle(
                 EditorFileCommand.EXPORT_EMBEDDED_MODEL,
@@ -1770,6 +1749,27 @@ class VerifiedEditorFileCommandOperationsTest {
         try (var stream = Files.list(failDir)) {
             assertEquals(0L, stream.count(), "all temporary ZIPs must be cleaned up on move failure");
         }
+
+        // 4. Symlinked target ZIP rejected by EditorFileUsePointGuard
+        Path symlinkDir = Files.createDirectory(tempDir.resolve("nizima-symlink-zip"));
+        Path outsideTarget = tempDir.resolve("outside-preview.zip");
+        Files.writeString(outsideTarget, "outside-untouched");
+        try {
+            Files.createSymbolicLink(symlinkDir.resolve("preview.zip"), outsideTarget);
+        } catch (UnsupportedOperationException | IOException e) {
+            Assumptions.assumeTrue(false, "Filesystem does not support symlinks: " + e.getMessage());
+        }
+        assertEquals(
+                EditorCommandResult.Status.REJECTED,
+                ops.execute(resolvedBundle(
+                                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                                symlinkDir.resolve("avatar.moc3"),
+                                EditorOverwritePolicy.REPLACE_EXISTING,
+                                Optional.of(new EditorEmbeddedModelExportOptions(nizimaSettings))))
+                        .status());
+        assertEquals("outside-untouched", Files.readString(outsideTarget));
+        assertFalse(Files.exists(symlinkDir.resolve("export.zip")));
+        assertFalse(Files.exists(symlinkDir.resolve("original.zip")));
     }
 
     private static Map<String, byte[]> readZipEntriesAndAssertDeterministic(final Path zipPath) throws IOException {

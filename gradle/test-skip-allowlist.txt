@@ -209,3 +209,5 @@ dev.turboism.bootstrap.AnimationBakingHookContributorTest.reviewedArtifactsAdmit
 dev.turboism.bootstrap.HookContributor21JarVerificationTest.* # requires TURBOISM_CUBISM_REF_ROOT / local reviewed Cubism Editor JARs (5.0.00-5.3.05); offline CI runs skip by design.
 dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperationsTest.videoExportWithRealFfmpegMuxesVideoAndAudioWithinOneFrameDuration() # requires ffmpeg and ffprobe on PATH; environments without ffmpeg skip by design.
 dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperationsTest.embeddedModelExportEnforcesBundleGrantOverwritePolicyAndSymlinkContainment() # requires symlink creation privilege; unprivileged Windows skips via assumption.
+dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperationsTest.exportsEmbeddedModelWithNon2048ScaledNizimaAndAllSixCompanionJsons() # requires symlink creation privilege; unprivileged Windows skips via assumption.
+dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperationsTest.rejectsAndFailsClosedForNizimaThreeBundleEdgeCases() # requires symlink creation privilege; unprivileged Windows skips via assumption.
