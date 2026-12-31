@@ -149,6 +149,12 @@ public final class McpDocumentLifecycleDomain {
                         >= 256) throw new McpDomainSupport.Budget();
     }
 
+    /**
+     * Resolves a retained session document snapshot by identifier.
+     *
+     * @param id snapshot identifier
+     * @return captured document state map
+     */
     public Map<String, Object> expectedSnapshot(String id) {
         synchronized (snapshots) {
             prune();
@@ -159,6 +165,11 @@ public final class McpDocumentLifecycleDomain {
         }
     }
 
+    /**
+     * Captures the current bounded document and active model identity state.
+     *
+     * @return captured document state map
+     */
     public Map<String, Object> capture() {
         try {
             return captureNative();

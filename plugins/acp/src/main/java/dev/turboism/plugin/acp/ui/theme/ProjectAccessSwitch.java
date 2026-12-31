@@ -14,10 +14,16 @@ public final class ProjectAccessSwitch extends JToggleButton {
     private static final int DOT_GAP = 6;
     private static final int DOT_INSET = 6;
     private static final int FOCUS_INSET = 2;
-    private final String read;
-    private final String write;
-    private final AcpMotion.Track position = new AcpMotion.Track(0.0);
+    private final transient String read;
+    private final transient String write;
+    private final transient AcpMotion.Track position = new AcpMotion.Track(0.0);
 
+    /**
+     * Creates a toggle switch displaying localized read and write access labels.
+     *
+     * @param read label shown in read-only mode
+     * @param write label shown in read-write mode
+     */
     public ProjectAccessSwitch(final String read, final String write) {
         this.read = read;
         this.write = write;

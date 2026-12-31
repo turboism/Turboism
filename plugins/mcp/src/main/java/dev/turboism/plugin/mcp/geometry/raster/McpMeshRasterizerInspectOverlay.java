@@ -680,6 +680,12 @@ public final class McpMeshRasterizerInspectOverlay {
         McpMeshRasterizerOverlayDrawing.drawBoundsOverlay(image, infos);
     }
 
+    /**
+     * Draws rectangular diagnostic overlays onto a rendered inspection image.
+     *
+     * @param image target buffered image
+     * @param boxes pixel bounding boxes to draw
+     */
     public static void drawRectOverlays(final BufferedImage image, final List<PixelBounds> boxes) {
         McpMeshRasterizerOverlayDrawing.drawRectOverlays(image, boxes);
     }

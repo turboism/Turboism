@@ -29,6 +29,11 @@ public final class AcpUiPrimitives {
 
     /** Rounded paper-surface container shared by chat panels and command popups. */
     public static final class PaperPanel extends JPanel {
+        /**
+         * Creates a rounded paper-surface panel with the given layout.
+         *
+         * @param layout border layout manager
+         */
         public PaperPanel(final BorderLayout layout) {
             super(layout);
             setOpaque(false);
@@ -52,6 +57,11 @@ public final class AcpUiPrimitives {
         }
     }
 
+    /**
+     * Applies compact flat button styling and disables Swing HTML rendering.
+     *
+     * @param button target button
+     */
     public static void configureCompactButton(final JButton button) {
         button.setFont(button.getFont().deriveFont(Font.PLAIN));
         button.setContentAreaFilled(false);
@@ -59,6 +69,12 @@ public final class AcpUiPrimitives {
         button.putClientProperty("html.disable", true);
     }
 
+    /**
+     * Recursively tints opaque Swing container backgrounds in a subtree.
+     *
+     * @param component root component to tint
+     * @param color background color to apply
+     */
     public static void tintPanels(final Component component, final Color color) {
         if (component instanceof JPanel
                 || component instanceof JScrollPane
@@ -69,6 +85,12 @@ public final class AcpUiPrimitives {
         }
     }
 
+    /**
+     * Expands a component's current size to satisfy a minimum dimension.
+     *
+     * @param component target component
+     * @param minimum minimum required dimensions
+     */
     public static void ensureMinimumSize(final Component component, final Dimension minimum) {
         Objects.requireNonNull(component, "component");
         Objects.requireNonNull(minimum, "minimum");
@@ -76,6 +98,13 @@ public final class AcpUiPrimitives {
                 Math.max(component.getWidth(), minimum.width), Math.max(component.getHeight(), minimum.height));
     }
 
+    /**
+     * Rounds a requested prefix length up to the next extended grapheme cluster boundary.
+     *
+     * @param text source character sequence
+     * @param requested desired prefix length in UTF-16 code units
+     * @return grapheme-safe prefix length
+     */
     public static int safePrefixLength(final CharSequence text, final int requested) {
         if (requested <= 0 || text.length() == 0) return 0;
         if (requested >= text.length()) return text.length();

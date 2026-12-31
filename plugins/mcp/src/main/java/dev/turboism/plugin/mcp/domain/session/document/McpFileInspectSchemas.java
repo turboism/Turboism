@@ -4,7 +4,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
 import java.util.*;
 
-public final class McpFileInspectSchemas {
+final class McpFileInspectSchemas {
     static Map<String, Object> definition(String name) {
         boolean inspect = name.equals(McpFileInspectDomain.INSPECT);
         var input = new LinkedHashMap<String, Object>();

@@ -49,29 +49,34 @@ public final class AcpAnimatedSessionList extends JList<AcpSessionItem> {
     private static final Color DELETE_PILL_ARMED = new Color(0xD9, 0x3E, 0x3E);
     private static final Color DELETE_PILL_IDLE = new Color(0xB3, 0x4B, 0x4B);
 
-    private final AcpMotion.Track pillY = new AcpMotion.Track(-1.0);
-    private final AcpMotion.Track pillHeight = new AcpMotion.Track(0.0);
-    private final AcpMotion.Track swipeTrack = new AcpMotion.Track(0.0);
-    private final AcpMotion.Track deleteAlpha = new AcpMotion.Track(1.0);
-    private boolean pillInitialized;
-    private String deleteShortLabel = DEFAULT_DELETE_LABEL;
-    private BooleanSupplier canDelete = () -> false;
-    private Consumer<AcpSessionItem> onSwipeDeleteRequest = ignored -> {};
-    private Consumer<String> onSwipeDelete = ignored -> {};
-    private BiConsumer<MouseEvent, AcpSessionItem> onContextMenu = (ignoredEvent, ignoredItem) -> {};
-    private IntConsumer restoreSelection = ignored -> {};
-    private int swipeIndex = -1;
-    private int lastCommittedSelection = -1;
-    private int previousSelection = -1;
-    private int swipePressX;
-    private int swipePressY;
-    private double swipeDragOriginOffset;
-    private boolean swipeActive;
-    private boolean swipeRevealed;
-    private boolean pressedOnDeletePill;
-    private boolean deletingTransition;
-    private boolean suppressSelection;
+    private final transient AcpMotion.Track pillY = new AcpMotion.Track(-1.0);
+    private final transient AcpMotion.Track pillHeight = new AcpMotion.Track(0.0);
+    private final transient AcpMotion.Track swipeTrack = new AcpMotion.Track(0.0);
+    private final transient AcpMotion.Track deleteAlpha = new AcpMotion.Track(1.0);
+    private transient boolean pillInitialized;
+    private transient String deleteShortLabel = DEFAULT_DELETE_LABEL;
+    private transient BooleanSupplier canDelete = () -> false;
+    private transient Consumer<AcpSessionItem> onSwipeDeleteRequest = ignored -> {};
+    private transient Consumer<String> onSwipeDelete = ignored -> {};
+    private transient BiConsumer<MouseEvent, AcpSessionItem> onContextMenu = (ignoredEvent, ignoredItem) -> {};
+    private transient IntConsumer restoreSelection = ignored -> {};
+    private transient int swipeIndex = -1;
+    private transient int lastCommittedSelection = -1;
+    private transient int previousSelection = -1;
+    private transient int swipePressX;
+    private transient int swipePressY;
+    private transient double swipeDragOriginOffset;
+    private transient boolean swipeActive;
+    private transient boolean swipeRevealed;
+    private transient boolean pressedOnDeletePill;
+    private transient boolean deletingTransition;
+    private transient boolean suppressSelection;
 
+    /**
+     * Creates an animated session list backed by the given list model.
+     *
+     * @param model session list model
+     */
     public AcpAnimatedSessionList(final DefaultListModel<AcpSessionItem> model) {
         super(model);
         setOpaque(false);
@@ -209,6 +214,16 @@ public final class AcpAnimatedSessionList extends JList<AcpSessionItem> {
         addMouseMotionListener(interaction);
     }
 
+    /**
+     * Configures swipe-to-delete and context menu interaction callbacks.
+     *
+     * @param deleteLabel localized delete pill label
+     * @param deletable supplier reporting whether deletion is currently allowed
+     * @param swipeDeleteRequestAction callback requesting confirmation for a swiped row
+     * @param swipeDeleteAction callback executing deletion after exit animation
+     * @param contextMenuAction callback opening the row context menu
+     * @param restoreSelectionAction callback restoring selection after a swipe gesture
+     */
     public void configureDeleteInteractions(
             final String deleteLabel,
             final BooleanSupplier deletable,
@@ -224,7 +239,11 @@ public final class AcpAnimatedSessionList extends JList<AcpSessionItem> {
         restoreSelection = Objects.requireNonNull(restoreSelectionAction, "restoreSelectionAction");
     }
 
-    /** Plays the slide-and-fade delete transition for a confirmed session deletion. */
+    /**
+     * Plays the slide-and-fade delete transition for a confirmed session deletion.
+     *
+     * @param sessionId identifier of the session being deleted
+     */
     public void animateDeleteSession(final String sessionId) {
         if (deletingTransition || sessionId == null || sessionId.isBlank() || !canDelete.getAsBoolean()) return;
         for (int index = 0; index < getModel().getSize(); index++) {
@@ -240,22 +259,44 @@ public final class AcpAnimatedSessionList extends JList<AcpSessionItem> {
         onSwipeDelete.accept(sessionId);
     }
 
+    /**
+     * Returns whether a row is currently held open in swipe-revealed state.
+     *
+     * @return {@code true} when a delete pill is revealed
+     */
     public boolean isSwipeRevealed() {
         return swipeRevealed;
     }
 
+    /**
+     * Consumes and clears the transient selection-suppression flag set during swipe gestures.
+     *
+     * @return {@code true} if selection suppression was active
+     */
     public boolean consumeSuppressedSelection() {
         if (!suppressSelection) return false;
         suppressSelection = false;
         return true;
     }
 
+    /**
+     * Returns the current horizontal swipe offset in pixels for a row.
+     *
+     * @param index row index
+     * @return horizontal offset in pixels, or zero when idle
+     */
     public int swipeOffsetForRow(final int index) {
         return (swipeActive || swipeRevealed || deletingTransition) && index == swipeIndex
                 ? (int) Math.round(swipeTrack.value())
                 : 0;
     }
 
+    /**
+     * Returns the current paint opacity for a row.
+     *
+     * @param index row index
+     * @return alpha value in {@code [0.0, 1.0]}
+     */
     public float alphaForRow(final int index) {
         return deletingTransition && index == swipeIndex ? (float) deleteAlpha.value() : 1.0F;
     }
@@ -295,6 +336,7 @@ public final class AcpAnimatedSessionList extends JList<AcpSessionItem> {
                 -SWIPE_REVEAL_OFFSET_PX, SWIPE_SNAPBACK_MS, AcpMotion.EMPHASIZED, this::repaint, this::repaint);
     }
 
+    /** Animates any revealed swipe row back to its resting position. */
     public void animateSwipeSnapBack() {
         swipeActive = false;
         swipeRevealed = false;
@@ -339,6 +381,7 @@ public final class AcpAnimatedSessionList extends JList<AcpSessionItem> {
         return bounds != null && bounds.contains(point) ? index : -1;
     }
 
+    /** Resets all swipe state and offsets immediately without animation. */
     public void resetSwipeImmediate() {
         final boolean dirty =
                 swipeActive || swipeRevealed || deletingTransition || swipeTrack.value() != 0.0 || swipeIndex >= 0;
@@ -357,6 +400,7 @@ public final class AcpAnimatedSessionList extends JList<AcpSessionItem> {
         if (dirty) repaint();
     }
 
+    /** Stops all active selection pill and swipe animations. */
     public void stopAnimations() {
         pillY.stop();
         pillHeight.stop();

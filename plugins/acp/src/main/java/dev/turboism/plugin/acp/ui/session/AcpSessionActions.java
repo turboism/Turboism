@@ -57,11 +57,20 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
  * Coordinates ACP session sidebar search wiring, context menu actions, themed rename dialog, and
- * Markdown copy/export workflows outside {@link AcpChatWindow}.
+ * Markdown copy/export workflows outside {@code AcpChatWindow}.
  */
 public final class AcpSessionActions {
     private AcpSessionActions() {}
 
+    /**
+     * Binds sidebar search filtering and keyboard rename shortcuts to session controls.
+     *
+     * @param sessionSearch search input field
+     * @param sessionList animated session list
+     * @param onFilterChanged callback invoked when the search text changes
+     * @param canRename supplier reporting whether renaming is currently permitted
+     * @param onRenameSelected callback invoked to rename the selected session
+     */
     public static void bindSidebarControls(
             final JTextField sessionSearch,
             final AcpAnimatedSessionList sessionList,
@@ -108,12 +117,25 @@ public final class AcpSessionActions {
         });
     }
 
+    /**
+     * Tests whether a session item matches a normalized lowercase search query.
+     *
+     * @param item session list item
+     * @param normalizedQuery trimmed lowercase query string
+     * @return {@code true} when the query is empty or matches label or model
+     */
     public static boolean matchesFilter(final AcpSessionItem item, final String normalizedQuery) {
         if (normalizedQuery == null || normalizedQuery.isEmpty()) return true;
         if (item.label().toLowerCase(Locale.ROOT).contains(normalizedQuery)) return true;
         return !item.model().isBlank() && item.model().toLowerCase(Locale.ROOT).contains(normalizedQuery);
     }
 
+    /**
+     * Configures component name, tooltip, and accessibility label for the session search field.
+     *
+     * @param sessionSearch search input field
+     * @param localization plugin localization bundle
+     */
     public static void configureSearchField(final JTextField sessionSearch, final PluginLocalization localization) {
         sessionSearch.setName("turboism-acp.session-search");
         final String placeholder = localization.text("session.search.placeholder");
@@ -121,6 +143,20 @@ public final class AcpSessionActions {
         sessionSearch.getAccessibleContext().setAccessibleName(placeholder);
     }
 
+    /**
+     * Builds the session sidebar panel containing header, search field, list, and empty state.
+     *
+     * @param sessionHeader top header panel
+     * @param sessionSearch search input field
+     * @param sessionList animated session list
+     * @param sessionListCards card layout switching between list and empty-search states
+     * @param sessionListContainer container managed by {@code sessionListCards}
+     * @param listCard card name for the session list
+     * @param emptyCard card name for the empty search state
+     * @param sessionPadding horizontal search wrapper padding in pixels
+     * @param localization plugin localization bundle
+     * @return assembled sidebar panel
+     */
     public static JPanel buildSidebarPanel(
             final JPanel sessionHeader,
             final JTextField sessionSearch,
@@ -187,6 +223,19 @@ public final class AcpSessionActions {
         return sessionPanel;
     }
 
+    /**
+     * Reconciles the displayed session list model against the current search query.
+     *
+     * @param sessionSearch search input field
+     * @param sessionList animated session list
+     * @param allSessions complete unfiltered session list
+     * @param sessions visible list model to update in place
+     * @param activeSessionId identifier of the active session to keep selected
+     * @param sessionListCards card layout switching between list and empty-search states
+     * @param sessionListContainer container managed by {@code sessionListCards}
+     * @param listCard card name for the session list
+     * @param emptyCard card name for the empty search state
+     */
     public static void applyFilter(
             final JTextField sessionSearch,
             final AcpAnimatedSessionList sessionList,
@@ -222,6 +271,20 @@ public final class AcpSessionActions {
         sessionListContainer.repaint();
     }
 
+    /**
+     * Builds the right-click context menu for a session row.
+     *
+     * @param localization plugin localization bundle
+     * @param item target session item
+     * @param mutable whether rename, pin, and delete actions are enabled
+     * @param prompting whether an active turn disables export actions
+     * @param onRename callback invoked to rename the session
+     * @param onPin callback invoked to toggle pin state
+     * @param onCopyMarkdown callback invoked to copy session Markdown
+     * @param onExportMarkdown callback invoked to export session Markdown to a file
+     * @param onDelete callback invoked to delete the session
+     * @return populated popup menu
+     */
     public static JPopupMenu buildContextMenu(
             final PluginLocalization localization,
             final AcpSessionItem item,
@@ -271,6 +334,15 @@ public final class AcpSessionActions {
         return menu;
     }
 
+    /**
+     * Displays the Markdown copy and file-export popup anchored to a button.
+     *
+     * @param anchor component anchoring the popup menu
+     * @param localization plugin localization bundle
+     * @param sessionId session identifier to export
+     * @param onCopyMarkdown callback copying session Markdown to the clipboard
+     * @param onExportMarkdown callback exporting session Markdown to a file
+     */
     public static void showExportPopup(
             final JComponent anchor,
             final PluginLocalization localization,
@@ -284,6 +356,16 @@ public final class AcpSessionActions {
         AcpThemeControls.showPopup(anchor, menu.finish());
     }
 
+    /**
+     * Creates a modal dialog for renaming a session.
+     *
+     * @param owner parent window
+     * @param localization plugin localization bundle
+     * @param item session item being renamed
+     * @param themeTreeApplier callback applying the active theme to the dialog subtree
+     * @param onConfirm callback receiving the validated new session title
+     * @return configured modal dialog
+     */
     public static JDialog createRenameDialog(
             final Window owner,
             final PluginLocalization localization,
@@ -358,6 +440,16 @@ public final class AcpSessionActions {
         return dialog;
     }
 
+    /**
+     * Creates a modal confirmation dialog for deleting a session.
+     *
+     * @param owner parent window
+     * @param localization plugin localization bundle
+     * @param item session item to delete
+     * @param themeTreeApplier callback applying the active theme to the dialog subtree
+     * @param onConfirm callback invoked when deletion is confirmed
+     * @return configured modal dialog
+     */
     public static JDialog createDeleteSessionDialog(
             final Window owner,
             final PluginLocalization localization,
@@ -420,6 +512,16 @@ public final class AcpSessionActions {
         return dialog;
     }
 
+    /**
+     * Creates a modal confirmation dialog before overwriting an existing Markdown export file.
+     *
+     * @param owner parent window
+     * @param localization plugin localization bundle
+     * @param fileName destination file name
+     * @param themeTreeApplier callback applying the active theme to the dialog subtree
+     * @param onConfirm callback invoked when overwrite is confirmed
+     * @return configured modal dialog
+     */
     public static JDialog createExportOverwriteDialog(
             final Window owner,
             final PluginLocalization localization,
@@ -516,6 +618,15 @@ public final class AcpSessionActions {
         SwingDialogShortcuts.installEscapeToDispose(dialog);
     }
 
+    /**
+     * Exports a session as Markdown and copies it to the system clipboard.
+     *
+     * @param sessionId session identifier to export
+     * @param acceptingEvents supplier reporting whether UI callbacks are still active
+     * @param localization plugin localization bundle
+     * @param exporter asynchronous Markdown exporter
+     * @param statusSink consumer receiving localized status feedback
+     */
     public static void copyMarkdown(
             final String sessionId,
             final BooleanSupplier acceptingEvents,
@@ -540,6 +651,17 @@ public final class AcpSessionActions {
         });
     }
 
+    /**
+     * Prompts for a destination file and writes exported session Markdown asynchronously.
+     *
+     * @param owner parent window for the file chooser
+     * @param sessionId session identifier to export
+     * @param acceptingEvents supplier reporting whether UI callbacks are still active
+     * @param localization plugin localization bundle
+     * @param exporter asynchronous Markdown exporter
+     * @param confirmOverwrite predicate confirming overwrite of an existing file
+     * @param statusSink consumer receiving localized status feedback
+     */
     public static void exportMarkdownFile(
             final Window owner,
             final String sessionId,
@@ -566,6 +688,16 @@ public final class AcpSessionActions {
         });
     }
 
+    /**
+     * Writes exported Markdown text to a target path on a background Swing worker.
+     *
+     * @param target destination file path
+     * @param markdown Markdown content to write
+     * @param acceptingEvents supplier reporting whether UI callbacks are still active
+     * @param localization plugin localization bundle
+     * @param confirmOverwrite predicate confirming overwrite when the file exists
+     * @param statusSink consumer receiving localized status feedback
+     */
     public static void writeMarkdownToPath(
             final Path target,
             final String markdown,

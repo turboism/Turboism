@@ -22,8 +22,8 @@ import java.util.function.Supplier;
 
 /** Immutable, pose-checked observations; intentionally makes no successful-evaluation claim. */
 public final class McpEvaluatedMeshDomain {
-    public static final String READ = "turboism.authoring.meshes.evaluated.read";
-    public static final int MAX_POINTS = 65536, MAX_PARAMETERS = 2048;
+    static final String READ = "turboism.authoring.meshes.evaluated.read";
+    static final int MAX_POINTS = 65536, MAX_PARAMETERS = 2048;
     private final McpAuthoringSnapshotStore snapshots;
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> context;

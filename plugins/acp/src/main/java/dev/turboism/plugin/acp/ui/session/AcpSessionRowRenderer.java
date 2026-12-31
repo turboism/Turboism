@@ -40,17 +40,23 @@ public class AcpSessionRowRenderer extends JPanel implements ListCellRenderer<Ac
         "Source Han Sans SC"
     };
 
-    private final JLabel title = new JLabel();
-    private final JLabel model = new JLabel();
-    private final JLabel stamp = new JLabel();
-    private final String pinnedBadge;
-    private int swipeOffsetX;
-    private float rowAlpha = 1.0F;
+    private final transient JLabel title = new JLabel();
+    private final transient JLabel model = new JLabel();
+    private final transient JLabel stamp = new JLabel();
+    private final transient String pinnedBadge;
+    private transient int swipeOffsetX;
+    private transient float rowAlpha = 1.0F;
 
+    /** Creates a session row renderer using the default pinned badge label. */
     public AcpSessionRowRenderer() {
         this("Pinned");
     }
 
+    /**
+     * Creates a session row renderer using a localized pinned badge label.
+     *
+     * @param pinnedBadge localized pinned tooltip text
+     */
     public AcpSessionRowRenderer(final String pinnedBadge) {
         super(new GridLayout(2, 1, 0, 0));
         this.pinnedBadge = pinnedBadge == null || pinnedBadge.isBlank() ? "Pinned" : pinnedBadge;
@@ -103,14 +109,29 @@ public class AcpSessionRowRenderer extends JPanel implements ListCellRenderer<Ac
         return font.canDisplayUpTo("猫") == -1;
     }
 
+    /**
+     * Returns the session title label component.
+     *
+     * @return title label
+     */
     public JLabel titleLabel() {
         return title;
     }
 
+    /**
+     * Returns the session model subtitle label component.
+     *
+     * @return model label
+     */
     public JLabel modelLabel() {
         return model;
     }
 
+    /**
+     * Returns the session timestamp label component.
+     *
+     * @return timestamp label
+     */
     public JLabel stampLabel() {
         return stamp;
     }

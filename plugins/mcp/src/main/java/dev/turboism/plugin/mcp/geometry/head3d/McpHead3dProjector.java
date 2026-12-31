@@ -786,6 +786,12 @@ public final class McpHead3dProjector {
         return tmp[1];
     }
 
+    /**
+     * Normalizes and validates a head-3D contour layer name.
+     *
+     * @param rawLayer raw layer identifier
+     * @return canonical layer name
+     */
     public static String validateLayer(final String rawLayer) {
         return McpHead3dContourSupport.validateLayer(rawLayer);
     }

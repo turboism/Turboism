@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-public final class McpDrawablePreviewSupport {
+final class McpDrawablePreviewSupport {
 
     static final String OP_LIST = "list";
     static final String OP_FIND = "find";

@@ -67,7 +67,7 @@ public final class McpMeshRasterizerViewport {
     }
 
     /**
-     * Computes the exact reversible {@link ViewTransform} used by {@link #rasterizeToViewport}.
+     * Computes the exact reversible {@link ViewTransform} used by {@code McpMeshRasterizer#rasterizeToViewport}.
      *
      * @param fullWidth full viewport width in pixels before cropping
      * @param fullHeight full viewport height in pixels before cropping

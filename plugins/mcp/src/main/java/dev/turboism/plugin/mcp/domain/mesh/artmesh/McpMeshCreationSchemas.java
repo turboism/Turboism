@@ -5,7 +5,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import dev.turboism.plugin.mcp.support.McpWriteResults;
 import java.util.*;
 
-public final class McpMeshCreationSchemas {
+final class McpMeshCreationSchemas {
     static Map<String, Object> definition(String name) {
         boolean tri = name.equals(McpMeshCreationDomain.TRIANGULATE),
                 plan = name.equals(McpMeshCreationDomain.PLAN),

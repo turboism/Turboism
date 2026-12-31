@@ -34,15 +34,25 @@ public final class TaskbarAttention {
     private WindowAdapter activationListener;
     private long startedNanos;
 
+    /** Creates a taskbar attention helper using the system monotonic clock. */
     public TaskbarAttention() {
         this(System::nanoTime);
     }
 
+    /**
+     * Creates a taskbar attention helper with a custom nanosecond clock.
+     *
+     * @param clock monotonic nanosecond clock supplier
+     */
     public TaskbarAttention(final LongSupplier clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
-    /** Requests native taskbar attention and applies a static alert badge on the EDT. */
+    /**
+     * Requests native taskbar attention and applies a static alert badge on the EDT.
+     *
+     * @param window target window requesting user attention
+     */
     public void request(final Window window) {
         if (window == null || GraphicsEnvironment.isHeadless()) return;
         if (!SwingUtilities.isEventDispatchThread()) {
@@ -91,6 +101,11 @@ public final class TaskbarAttention {
         if (window != null) apply(window, previous);
     }
 
+    /**
+     * Returns whether an attention request is currently active on a window.
+     *
+     * @return {@code true} while an alert badge is active
+     */
     public boolean isFlashing() {
         return target != null;
     }
@@ -129,11 +144,24 @@ public final class TaskbarAttention {
         }
     }
 
+    /**
+     * Composites an alert badge onto a base window icon using current theme colors.
+     *
+     * @param base original window icon
+     * @return badged window icon
+     */
     public static Image alertIcon(final Image base) {
         return alertIcon(base, AcpChatTheme.accent(), AcpChatTheme.background());
     }
 
-    /** Adds one accent badge to the top-right corner so the icon stays recognizable while it blinks. */
+    /**
+     * Adds one accent badge to the top-right corner so the icon stays recognizable while active.
+     *
+     * @param base original window icon
+     * @param accent badge fill color
+     * @param separator badge outline separator color
+     * @return badged window icon
+     */
     public static Image alertIcon(final Image base, final Color accent, final Color separator) {
         final int width = base.getWidth(null);
         final int height = base.getHeight(null);

@@ -19,9 +19,10 @@ public final class AcpStatusDotLabel extends JLabel {
     private static final float ACTIVE_RING_ALPHA = 0.45F;
     private static final String DOT_GLYPH = "●";
 
-    private Color targetColor;
-    private boolean pulsing;
+    private transient Color targetColor;
+    private transient boolean pulsing;
 
+    /** Creates an idle status dot label preserving its custom foreground tint. */
     public AcpStatusDotLabel() {
         super(DOT_GLYPH);
         putClientProperty(AcpThemeControls.PRESERVE_FOREGROUND_PROPERTY, Boolean.TRUE);
@@ -40,6 +41,11 @@ public final class AcpStatusDotLabel extends JLabel {
         }
     }
 
+    /**
+     * Sets whether the indicator displays the active task ring.
+     *
+     * @param active {@code true} to display the active task ring
+     */
     public void setPulsing(final boolean active) {
         if (pulsing == active) return;
         pulsing = active;

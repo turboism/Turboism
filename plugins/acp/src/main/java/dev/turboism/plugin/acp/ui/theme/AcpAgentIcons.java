@@ -13,6 +13,12 @@ public final class AcpAgentIcons {
 
     private AcpAgentIcons() {}
 
+    /**
+     * Returns the themed icon for an agent profile identifier.
+     *
+     * @param agentId agent profile identifier
+     * @return provider icon or fallback agent icon
+     */
     public static Icon icon(final String agentId) {
         return ICONS.getOrDefault(agentId, FALLBACK);
     }

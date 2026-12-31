@@ -9,7 +9,7 @@ import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
 import java.util.List;
 import java.util.Map;
 
-public final class McpArtPathSchemas {
+final class McpArtPathSchemas {
     private McpArtPathSchemas() {}
 
     static Map<String, Object> readDefinition() {

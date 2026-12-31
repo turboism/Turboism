@@ -5,6 +5,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import dev.turboism.plugin.mcp.support.McpWriteResults;
 import java.util.*;
 
+/** JSON Schemas for parameter structure inspection and mutation tools. */
 public final class McpParameterStructureSchemas {
     static Map<String, Object> definition(String name) {
         boolean read = name.equals(McpParameterStructureDomain.READ),
@@ -91,6 +92,11 @@ public final class McpParameterStructureSchemas {
         return Map.of("oneOf", List.of(object(Map.of("id", id())), object(Map.of("createdRef", text(64)))));
     }
 
+    /**
+     * Builds the JSON Schema describing parameter group and parameter structure payloads.
+     *
+     * @return parameter structure object schema
+     */
     public static Map<String, Object> structure() {
         var child = object(Map.of("kind", Map.of("type", "string", "enum", List.of("GROUP", "PARAMETER")), "id", id()));
         var group = object(Map.of(

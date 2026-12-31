@@ -9,11 +9,12 @@ import javax.swing.JTextPane;
 /** Transcript pane that applies subtle opacity transitions inside the conversation split pane. */
 public final class AcpAnimatedTranscriptPane extends JTextPane {
     private static final int SESSION_SLIDE_PX = 10;
-    private final AcpMotion.Track paneFade = new AcpMotion.Track(1.0);
-    private final AcpMotion.Track revealFade = new AcpMotion.Track(1.0);
-    private int revealTopY;
-    private int revealHeight;
+    private final transient AcpMotion.Track paneFade = new AcpMotion.Track(1.0);
+    private final transient AcpMotion.Track revealFade = new AcpMotion.Track(1.0);
+    private transient int revealTopY;
+    private transient int revealHeight;
 
+    /** Starts a short opacity transition for the entire transcript pane. */
     public void triggerPaneFade() {
         if (!isShowing()) return;
         final int durationMs = AcpMotion.isReduceMotion() ? AcpMotion.REDUCE_MOTION_FADE_MS : AcpMotion.PANE_FADE_MS;
@@ -21,6 +22,12 @@ public final class AcpAnimatedTranscriptPane extends JTextPane {
         paneFade.animateTo(1.0, durationMs, AcpMotion.EASE_IN_OUT, this::repaint, this::repaint);
     }
 
+    /**
+     * Starts a reveal fade over a newly expanded vertical region.
+     *
+     * @param topY top y-coordinate of the revealed region
+     * @param height height of the revealed region in pixels
+     */
     public void triggerRevealFade(final int topY, final int height) {
         if (!isShowing() || height <= 0) return;
         revealTopY = topY;
@@ -34,6 +41,7 @@ public final class AcpAnimatedTranscriptPane extends JTextPane {
         });
     }
 
+    /** Stops all active pane and reveal fade tracks immediately. */
     public void stopAnimations() {
         paneFade.snapTo(1.0);
         revealFade.snapTo(1.0);

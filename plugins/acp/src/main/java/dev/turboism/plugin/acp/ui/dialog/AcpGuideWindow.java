@@ -49,6 +49,13 @@ public final class AcpGuideWindow {
 
     private final TurboismCardWindow window;
 
+    /**
+     * Creates a localized onboarding guide window owned by the given window.
+     *
+     * @param owner parent window for positioning
+     * @param i18n plugin localization bundle
+     * @param onDismissed callback invoked when the user dismisses the guide
+     */
     public AcpGuideWindow(final Window owner, final PluginLocalization i18n, final Runnable onDismissed) {
         Objects.requireNonNull(i18n, "i18n");
         Objects.requireNonNull(onDismissed, "onDismissed");
@@ -81,34 +88,59 @@ public final class AcpGuideWindow {
         window.dispose();
     }
 
+    /** Advances the guide to the next page. */
     public void next() {
         window.next();
     }
 
+    /** Moves the guide to the previous page. */
     public void previous() {
         window.previous();
     }
 
+    /**
+     * Displays the guide page at the given zero-based index.
+     *
+     * @param page zero-based page index
+     */
     public void showPage(final int page) {
         window.showPage(page);
     }
 
-    /** Test seam: zero-based page index currently shown. */
+    /**
+     * Returns the zero-based page index currently shown.
+     *
+     * @return current page index
+     */
     public int pageIndex() {
         return window.pageIndex();
     }
 
-    /** Test seam: whether the guide card is visible on screen. */
+    /**
+     * Reports whether the guide card is currently visible on screen.
+     *
+     * @return {@code true} when visible
+     */
     public boolean isShowing() {
         return window.isShowing();
     }
 
-    /** Test seam: immutable page descriptors for offline i18n verification. */
+    /**
+     * Returns the immutable list of guide page descriptors for offline i18n verification.
+     *
+     * @return ordered guide page descriptors
+     */
     public static List<Page> pages() {
         return PAGES;
     }
 
-    /** Builds localized Markdown-rendered card pages for the onboarding flow. */
+    /**
+     * Builds localized Markdown-rendered card pages for the onboarding flow.
+     *
+     * @param i18n plugin localization bundle
+     * @param linkOpener callback opening clicked documentation links
+     * @return ordered card page views
+     */
     public static List<TurboismCardPageView> buildPages(
             final PluginLocalization i18n, final Consumer<String> linkOpener) {
         Objects.requireNonNull(i18n, "i18n");
@@ -125,8 +157,21 @@ public final class AcpGuideWindow {
                 .toList();
     }
 
-    /** Immutable descriptor pairing localized heading, intro, and bullet keys for one guide page. */
+    /**
+     * Immutable descriptor pairing localized heading, intro, and bullet keys for one guide page.
+     *
+     * @param titleKey localization key for the page heading
+     * @param introKey localization key for the introductory paragraph
+     * @param bulletKeys localization keys for bullet items
+     */
     public record Page(String titleKey, String introKey, List<String> bulletKeys) {
+        /**
+         * Validates required localization keys and defensively copies bullet keys.
+         *
+         * @param titleKey localization key for the page heading
+         * @param introKey localization key for the introductory paragraph
+         * @param bulletKeys localization keys for bullet items
+         */
         public Page {
             Objects.requireNonNull(titleKey, "titleKey");
             Objects.requireNonNull(introKey, "introKey");

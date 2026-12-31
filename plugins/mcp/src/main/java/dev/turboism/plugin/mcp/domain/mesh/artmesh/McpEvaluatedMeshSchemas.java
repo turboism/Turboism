@@ -4,7 +4,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
 import java.util.*;
 
-public final class McpEvaluatedMeshSchemas {
+final class McpEvaluatedMeshSchemas {
     static Map<String, Object> definition() {
         var fields = new LinkedHashMap<String, Object>();
         for (String key : List.of("documentId", "modelId", "objectId", "authoringSnapshotId", "snapshotId"))

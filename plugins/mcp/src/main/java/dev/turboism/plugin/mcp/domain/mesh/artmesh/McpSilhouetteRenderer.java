@@ -33,7 +33,7 @@ import java.util.function.Supplier;
  * Stateless PNG renderer producing tight-cropped ArtMesh silhouettes and optional full-body
  * locating thumbnails for multimodal semantic mesh planning.
  */
-public final class McpSilhouetteRenderer {
+final class McpSilhouetteRenderer {
 
     public static final int MIN_SILHOUETTE_DIM = 64;
     public static final int MAX_SILHOUETTE_DIM = 1024;

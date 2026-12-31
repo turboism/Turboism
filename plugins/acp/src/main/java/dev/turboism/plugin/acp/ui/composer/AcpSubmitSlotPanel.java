@@ -19,11 +19,17 @@ public final class AcpSubmitSlotPanel extends JPanel {
     private static final int GLYPH_OFFSET = 8;
     private static final double MIN_GLYPH_SCALE = 0.65;
 
-    private final AcpMotion.Track morphTrack = new AcpMotion.Track(0.0);
-    private final BooleanSupplier sendEnabled;
-    private final BooleanSupplier cancelEnabled;
-    private boolean stopMode;
+    private final transient AcpMotion.Track morphTrack = new AcpMotion.Track(0.0);
+    private final transient BooleanSupplier sendEnabled;
+    private final transient BooleanSupplier cancelEnabled;
+    private transient boolean stopMode;
 
+    /**
+     * Creates a submit slot panel tracking send and cancel button availability.
+     *
+     * @param sendEnabled supplier reporting whether sending is enabled
+     * @param cancelEnabled supplier reporting whether cancellation is enabled
+     */
     public AcpSubmitSlotPanel(final BooleanSupplier sendEnabled, final BooleanSupplier cancelEnabled) {
         super(new CardLayout());
         this.sendEnabled = sendEnabled;
@@ -31,6 +37,11 @@ public final class AcpSubmitSlotPanel extends JPanel {
         setOpaque(false);
     }
 
+    /**
+     * Switches the slot between send and stop modes with a morph transition.
+     *
+     * @param stop {@code true} for stop mode, {@code false} for send mode
+     */
     public void setStopMode(final boolean stop) {
         final boolean changed = stopMode != stop;
         stopMode = stop;
@@ -42,6 +53,7 @@ public final class AcpSubmitSlotPanel extends JPanel {
         morphTrack.animateTo(target, durationMs, curve, this::repaint, this::repaint);
     }
 
+    /** Stops any active morph transition. */
     public void stopAnimations() {
         morphTrack.stop();
     }

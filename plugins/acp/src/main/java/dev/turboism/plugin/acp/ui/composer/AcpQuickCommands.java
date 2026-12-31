@@ -26,14 +26,21 @@ import javax.swing.JTextField;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
-/** Cross-package type {@code AcpQuickCommands}. */
+/** Quick-command management panel for searching, editing, inserting, and sending saved prompts. */
 public final class AcpQuickCommands {
+    /** Localization key for the quick-commands view title. */
     public static final String TITLE = "quick.title";
+    /** Swing component name for the quick-commands toolbar button. */
     public static final String BUTTON_NAME = "turboism-acp.quick-commands";
+    /** Swing component name for the quick-commands search field. */
     public static final String SEARCH_FIELD_NAME = "turboism-acp.quick-commands.search";
+    /** Swing component name for the quick-commands back button. */
     public static final String BACK_BUTTON_NAME = "turboism-acp.quick-commands.back";
+    /** Swing component name for the quick-commands page container. */
     public static final String VIEW_NAME = "turboism-acp.quick-commands.page";
+    /** Localization key for the insert-prompt action label. */
     public static final String INSERT = "quick.insert";
+
     private static final String ADD = "quick.add";
     private static final String EDIT = "quick.edit";
     private static final int FIRST_COMMAND = 0;
@@ -96,6 +103,18 @@ public final class AcpQuickCommands {
     private List<AcpQuickCommand> commands;
     private String searchQuery = EMPTY;
 
+    /**
+     * Creates and populates a quick-commands management view.
+     *
+     * @param language plugin localization bundle
+     * @param settings persistent ACP plugin settings
+     * @param messageFont message font used for prompt editors
+     * @param send callback sending a prompt directly and returning an optional error message
+     * @param insert callback inserting a prompt into the composer
+     * @param onCatalogChanged callback invoked after command catalog mutations
+     * @param onBack callback invoked when navigating back to the chat view
+     * @return initialized quick-commands view
+     */
     public static AcpQuickCommands create(
             final PluginLocalization language,
             final AcpPluginSettings settings,
@@ -110,10 +129,16 @@ public final class AcpQuickCommands {
         return view;
     }
 
+    /**
+     * Returns the root Swing panel hosting the quick-commands view.
+     *
+     * @return root panel component
+     */
     public JPanel component() {
         return shell;
     }
 
+    /** Moves keyboard focus to the quick-commands search field when available. */
     public void focusSearch() {
         javax.swing.SwingUtilities.invokeLater(() -> {
             if (searchField != null) searchField.requestFocusInWindow();

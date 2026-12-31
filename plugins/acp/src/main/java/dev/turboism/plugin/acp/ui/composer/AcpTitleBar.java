@@ -30,8 +30,11 @@ public final class AcpTitleBar extends JPanel {
     private static final int EDGE = 5;
     private static final int CORNER = 12;
     private static final int RESIZE_GRIP = 12;
+    /** Title bar preferred height in pixels. */
     public static final int HEIGHT = 46;
+    /** Square dimension in pixels for title bar icon controls. */
     public static final int CONTROL = 34;
+
     private static final int GAP = 8;
     private static final int DOUBLE_CLICK = 2;
     private static final String NAME = "turboism-acp.title-bar";
@@ -42,17 +45,32 @@ public final class AcpTitleBar extends JPanel {
     private static final String SPACE = " ";
     private static final String EMPTY = "";
     private static final int PROJECT_LEFT_INSET = 4;
-    private final PluginLocalization localization;
-    private final JLabel projectLabel = new JLabel();
-    private final JButton minimize;
-    private final JButton maximize;
-    private final JButton close;
-    private boolean hasActiveProject;
+    private final transient PluginLocalization localization;
+    private final transient JLabel projectLabel = new JLabel();
+    private final transient JButton minimize;
+    private final transient JButton maximize;
+    private final transient JButton close;
+    private transient boolean hasActiveProject;
 
+    /**
+     * Creates a title bar with reload and settings buttons.
+     *
+     * @param localization plugin localization bundle
+     * @param reload reload button
+     * @param settings settings button
+     */
     public AcpTitleBar(final PluginLocalization localization, final JButton reload, final JButton settings) {
         this(localization, null, reload, settings);
     }
 
+    /**
+     * Creates a title bar with optional export, reload, and settings buttons.
+     *
+     * @param localization plugin localization bundle
+     * @param export optional export button
+     * @param reload reload button
+     * @param settings settings button
+     */
     public AcpTitleBar(
             final PluginLocalization localization, final JButton export, final JButton reload, final JButton settings) {
         super(new BorderLayout());
@@ -84,7 +102,11 @@ public final class AcpTitleBar extends JPanel {
         add(actions, BorderLayout.EAST);
     }
 
-    /** Updates the target Cubism project name displayed in the title bar. */
+    /**
+     * Updates the target Cubism project name displayed in the title bar.
+     *
+     * @param projectName active Cubism project name, or empty when none is open
+     */
     public void setActiveProject(final String projectName) {
         final String cleaned = projectName == null
                 ? EMPTY
@@ -102,6 +124,14 @@ public final class AcpTitleBar extends JPanel {
         projectLabel.setForeground(hasActiveProject ? AcpChatTheme.ink() : AcpChatTheme.secondaryInk());
     }
 
+    /**
+     * Installs drag-to-move, edge-resize, and window-control listeners onto a frame.
+     *
+     * @param frame target undecorated frame
+     * @param content inner content panel receiving edge resize borders
+     * @param outer optional outer shadow container
+     * @param extraDragTargets additional components that drag the frame
+     */
     public void install(
             final JFrame frame, final JPanel content, final Component outer, final Component... extraDragTargets) {
         frame.setMaximizedBounds(
@@ -142,6 +172,13 @@ public final class AcpTitleBar extends JPanel {
         target.addMouseMotionListener(resize);
     }
 
+    /**
+     * Builds a draggable header bar with title and close button for a dialog.
+     *
+     * @param dialog target undecorated dialog
+     * @param language plugin localization bundle
+     * @return configured dialog header panel
+     */
     public static JPanel dialogHeader(final JDialog dialog, final PluginLocalization language) {
         final JPanel header = new JPanel(new BorderLayout());
         header.setBorder(BorderFactory.createEmptyBorder(0, CORNER, 0, 0));
@@ -181,7 +218,11 @@ public final class AcpTitleBar extends JPanel {
         return (frame.getExtendedState() & Frame.MAXIMIZED_BOTH) == Frame.MAXIMIZED_BOTH;
     }
 
-    /** Keeps native maximize and restore behavior while confining the frame to the work area. */
+    /**
+     * Keeps native maximize and restore behavior while confining the frame to the work area.
+     *
+     * @param frame target frame to toggle
+     */
     public static void toggle(final JFrame frame) {
         if (maximized(frame)) {
             frame.setExtendedState(Frame.NORMAL);
@@ -345,7 +386,16 @@ public final class AcpTitleBar extends JPanel {
         }
     }
 
-    /** The opposite edge stays fixed when the window reaches its minimum size. */
+    /**
+     * Computes resized bounds while keeping the opposite edge fixed at minimum size.
+     *
+     * @param start initial window bounds before dragging
+     * @param min minimum allowed window dimensions
+     * @param cursor active AWT resize cursor constant
+     * @param dx horizontal drag delta in pixels
+     * @param dy vertical drag delta in pixels
+     * @return updated window bounds
+     */
     public static Rectangle resized(
             final Rectangle start, final Dimension min, final int cursor, final int dx, final int dy) {
         final boolean west = cursor == Cursor.W_RESIZE_CURSOR

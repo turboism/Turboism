@@ -25,7 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
-public final class McpArtPathArgParsers {
+final class McpArtPathArgParsers {
 
     private McpArtPathArgParsers() {}
 

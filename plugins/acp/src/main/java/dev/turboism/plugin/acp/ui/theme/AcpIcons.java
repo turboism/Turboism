@@ -13,15 +13,25 @@ import javax.swing.Icon;
 
 /** Functional UI glyphs share Lucide v0.468.0 geometry and theme tinting. */
 public final class AcpIcons {
+    /** Named Lucide glyph assets bundled with the ACP plugin. */
     public enum Kind {
+        /** Generic agent terminal icon. */
         AGENT("square-terminal"),
+        /** Fast mode bolt icon. */
         FAST("zap"),
+        /** Plan mode checklist icon. */
         PLAN("list-checks"),
+        /** Settings gear icon. */
         SETTINGS("settings"),
+        /** Attachment plus icon. */
         ATTACH("plus"),
+        /** Prompt send arrow icon. */
         SEND("arrow-up"),
+        /** Active turn stop square icon. */
         STOP("square"),
+        /** Generic document file icon. */
         FILE("file-text"),
+        /** Dismiss or remove cross icon. */
         REMOVE("x");
 
         private final String asset;
@@ -33,9 +43,13 @@ public final class AcpIcons {
 
     /** Visual state for a tool call row in the transcript. */
     public enum ToolStatus {
+        /** Tool call succeeded. */
         COMPLETED,
+        /** Tool call is currently executing. */
         RUNNING,
+        /** Tool call failed with an error. */
         FAILED,
+        /** Tool call is waiting for approval or dispatch. */
         PENDING
     }
 
@@ -52,17 +66,25 @@ public final class AcpIcons {
 
     /**
      * Returns a status icon for a tool call row, painted programmatically in the 16x16 card
-     * viewBox and tinted by the provided color. The caller owns the color so the same glyph can
-     * serve completed (green), running (accent), failed (red), and pending (amber) states.
+     * viewBox and tinted by the provided color.
+     *
+     * @param status tool execution status
+     * @param color glyph tint color
+     * @param size square icon dimension in pixels
+     * @return tinted tool status icon
      */
     public static Icon toolStatusIcon(final ToolStatus status, final Color color, final int size) {
         return toolStatusIcon(status, color, size, 0.0);
     }
 
     /**
-     * Returns a status icon for a tool call row. {@code phase} in [0, 1) rotates the running
-     * loader arc once per unit; callers pass the transcript's event-driven spinner phase so the
-     * ring advances on tool updates, and 0.0 for a static glyph.
+     * Returns a status icon for a tool call row with an optional animated loader phase.
+     *
+     * @param status tool execution status
+     * @param color glyph tint color
+     * @param size square icon dimension in pixels
+     * @param phase normalized rotation phase in {@code [0, 1)} for running indicators
+     * @return tinted tool status icon
      */
     public static Icon toolStatusIcon(final ToolStatus status, final Color color, final int size, final double phase) {
         return new Icon() {
@@ -141,7 +163,11 @@ public final class AcpIcons {
         g.draw(shackle);
     }
 
-    /** Paints Lucide refresh-cw geometry scaled cleanly to the 16px toolbar icon box. */
+    /**
+     * Paints Lucide refresh-cw geometry scaled cleanly to the 16px toolbar icon box.
+     *
+     * @return reload toolbar icon
+     */
     public static Icon reload() {
         return new Icon() {
             private static final double ARC_ORIGIN = 3.0;
@@ -217,7 +243,11 @@ public final class AcpIcons {
         };
     }
 
-    /** Paints Lucide download/export geometry scaled cleanly to the 16px toolbar icon box. */
+    /**
+     * Paints Lucide download/export geometry scaled cleanly to the 16px toolbar icon box.
+     *
+     * @return export toolbar icon
+     */
     public static Icon export() {
         return new Icon() {
             private static final float STROKE = 2.0F;
@@ -265,7 +295,12 @@ public final class AcpIcons {
         };
     }
 
-    /** Paints a compact 12px pin glyph tinted with the supplied color for pinned sidebar rows. */
+    /**
+     * Paints a compact 12px pin glyph tinted with the supplied color for pinned sidebar rows.
+     *
+     * @param color pin glyph tint color
+     * @return tinted pin icon
+     */
     public static Icon pin(final Color color) {
         return new Icon() {
             private static final int SIZE = 12;
@@ -315,16 +350,32 @@ public final class AcpIcons {
         };
     }
 
+    /**
+     * Returns the default-sized themed icon for a Lucide glyph kind.
+     *
+     * @param kind glyph kind
+     * @return themed icon
+     */
     public static Icon icon(final Kind kind) {
         return ICONS.get(kind);
     }
 
-    /** Returns a 16px themed Lucide glyph for sidebar and title-bar icon buttons. */
+    /**
+     * Returns a 16px themed Lucide glyph for sidebar and title-bar icon buttons.
+     *
+     * @param kind glyph kind
+     * @return toolbar-sized themed icon
+     */
     public static Icon toolbarIcon(final Kind kind) {
         return TOOLBAR_ICONS.get(kind);
     }
 
-    /** Returns a compact 14px themed glyph for composer pills and inline selectors. */
+    /**
+     * Returns a compact 14px themed glyph for composer pills and inline selectors.
+     *
+     * @param kind glyph kind
+     * @return compact themed icon
+     */
     public static Icon compactIcon(final Kind kind) {
         return COMPACT_ICONS.get(kind);
     }

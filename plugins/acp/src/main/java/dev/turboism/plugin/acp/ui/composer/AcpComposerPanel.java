@@ -24,6 +24,7 @@ public final class AcpComposerPanel extends JPanel {
     /** Swing client-property name that both the window and this panel's prompt area read. */
     public static final String PLACEHOLDER_PROPERTY = "JTextField.placeholderText";
 
+    /** Swing client-property name indicating whether an option button represents the active mode. */
     public static final String ACTIVE_MODE_PROPERTY = "acp.active-mode";
 
     /** Defers active-pill painting to a parent container that draws a shared sliding pill. */
@@ -41,21 +42,27 @@ public final class AcpComposerPanel extends JPanel {
     private static final int TAB_BASE_GAP = 5;
     private static final int FLUSH = 0;
     private static final int REVERSE = -1;
-    private int completionStart;
-    private int completionDepth;
-    private Component accessTab;
+    private transient int completionStart;
+    private transient int completionDepth;
+    private transient Component accessTab;
     private static final int SUBMIT_ICON_SIZE = 36;
     private static final int SUBMIT_DISC_DIAMETER = 34;
     private static final int SUBMIT_GLYPH_OFFSET = 8;
     private static final int OPTION_CORNER_ARC = 8;
     private static final int ACTIVE_FILL_ALPHA = 36;
-    private final AcpMotion.Track focusTrack = new AcpMotion.Track(0.0);
-    private boolean inputFocused;
+    private final transient AcpMotion.Track focusTrack = new AcpMotion.Track(0.0);
+    private transient boolean inputFocused;
 
+    /** Creates a non-opaque rounded composer card panel. */
     public AcpComposerPanel() {
         setOpaque(false);
     }
 
+    /**
+     * Attaches the protruding access-mode tab component that shapes the top card contour.
+     *
+     * @param tab access-mode tab component
+     */
     public void setAccessTab(final Component tab) {
         accessTab = tab;
         tab.addComponentListener(new java.awt.event.ComponentAdapter() {
@@ -70,12 +77,24 @@ public final class AcpComposerPanel extends JPanel {
         return getInsets().top + accessTab.getHeight() + TAB_BASE_GAP;
     }
 
-    /** Returns the protruding tab height that overlaps the transcript viewport transparently. */
+    /**
+     * Returns the protruding tab height that overlaps the transcript viewport transparently.
+     *
+     * @return tab overlap height in pixels
+     */
     public int tabOverlapHeight() {
         return accessTab == null || accessTab.getHeight() <= 0 ? 0 : tabDepth();
     }
 
-    /** Mirrors the access tab only when both labels fit without overlap. */
+    /**
+     * Mirrors the access tab only when both labels fit without overlap.
+     *
+     * @param composer optional composer panel providing the access tab geometry
+     * @param width available popup width in pixels
+     * @param label caption label positioned along the completion tab
+     * @param gap horizontal spacing in pixels
+     * @return computed completion tab depth in pixels, or zero when flush
+     */
     public int fitCompletionTab(
             final AcpComposerPanel composer, final int width, final javax.swing.JLabel label, final int gap) {
         completionDepth = FLUSH;
@@ -146,6 +165,11 @@ public final class AcpComposerPanel extends JPanel {
         return path;
     }
 
+    /**
+     * Animates the composer focus ring to match prompt input focus state.
+     *
+     * @param focused {@code true} when the prompt area holds focus
+     */
     public void setInputFocused(final boolean focused) {
         if (inputFocused == focused) return;
         inputFocused = focused;
@@ -158,6 +182,7 @@ public final class AcpComposerPanel extends JPanel {
         }
     }
 
+    /** Stops the active focus-ring animation track. */
     public void stopAnimations() {
         focusTrack.stop();
     }
@@ -179,6 +204,12 @@ public final class AcpComposerPanel extends JPanel {
         super.paintComponent(graphics);
     }
 
+    /**
+     * Builds the circular submit or stop icon rendered inside the composer action button.
+     *
+     * @param stop {@code true} for the stop glyph, {@code false} for the send glyph
+     * @return themed submit icon
+     */
     public static Icon submitIcon(final boolean stop) {
         return new Icon() {
             @Override
@@ -214,7 +245,9 @@ public final class AcpComposerPanel extends JPanel {
         };
     }
 
+    /** Flow layout that wraps child components onto multiple rows within container width. */
     public static final class WrapLayout extends FlowLayout {
+        /** Creates a baseline-aligned left-flowing wrapping layout. */
         public WrapLayout() {
             super(FlowLayout.LEFT, 4, 2);
             setAlignOnBaseline(true);
@@ -248,7 +281,9 @@ public final class AcpComposerPanel extends JPanel {
         }
     }
 
+    /** Multi-line prompt text area that paints muted placeholder text when empty. */
     public static final class PromptArea extends JTextArea {
+        /** Creates a prompt area with default row and column sizing. */
         public PromptArea() {
             super(3, 50);
         }
@@ -299,8 +334,13 @@ public final class AcpComposerPanel extends JPanel {
 
     /** Single-line filter field that paints muted placeholder text when empty. */
     public static final class PromptSearchField extends JTextField {
-        private final String placeholder;
+        private final transient String placeholder;
 
+        /**
+         * Creates a single-line search field with muted placeholder text.
+         *
+         * @param placeholder placeholder text shown when empty
+         */
         public PromptSearchField(final String placeholder) {
             this.placeholder = placeholder == null ? "" : placeholder;
         }
@@ -326,6 +366,11 @@ public final class AcpComposerPanel extends JPanel {
 
     /** Paints disabled labels from the active palette even under the host's native Swing UI. */
     public static final class OptionButton extends JButton {
+        /**
+         * Creates a compact option button with rollover painting enabled.
+         *
+         * @param text button label text
+         */
         public OptionButton(final String text) {
             super(text);
             setRolloverEnabled(true);

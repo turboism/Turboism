@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Exact JSON Schemas for the independent external-application WebSocket MCP tool domain. */
-public final class McpExternalAppLinkSchemas {
+final class McpExternalAppLinkSchemas {
 
     public static final int MAX_TOKEN_LENGTH = 512;
     public static final int MAX_ORIGIN_LENGTH = 512;

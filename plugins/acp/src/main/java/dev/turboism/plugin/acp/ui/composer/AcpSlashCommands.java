@@ -61,14 +61,23 @@ public final class AcpSlashCommands {
     private static final String TAB_HINT = "Tab";
     private static final String NO_HINT = "";
 
+    /** Origin category of a slash-command or mention completion entry. */
     public enum SourceKind {
+        /** Slash command advertised by the connected agent. */
         AGENT,
+        /** Built-in local ACP slash command. */
         LOCAL,
+        /** User-defined quick command prompt. */
         QUICK,
+        /** Cubism ArtMesh mention target. */
         ART_MESH,
+        /** Cubism WarpDeformer mention target. */
         WARP_DEFORMER,
+        /** Cubism RotationDeformer mention target. */
         ROTATION_DEFORMER,
+        /** Cubism Part mention target. */
         PART,
+        /** Cubism Parameter mention target. */
         PARAMETER
     }
 
@@ -76,6 +85,17 @@ public final class AcpSlashCommands {
 
     private record IndexedItem(CompletionItem item, String lowerField0, String lowerField1, String lowerField2) {}
 
+    /**
+     * Completion popup item representing a command or entity mention.
+     *
+     * @param source item origin category
+     * @param primaryText primary label shown in the popup row
+     * @param matchName canonical token name used for ranking
+     * @param description optional secondary description
+     * @param inputHint optional argument hint text
+     * @param insertText text inserted into the prompt when completed
+     * @param selectPlaceholder whether to select the first placeholder after insertion
+     */
     public record CompletionItem(
             SourceKind source,
             String primaryText,
@@ -84,6 +104,11 @@ public final class AcpSlashCommands {
             String inputHint,
             String insertText,
             boolean selectPlaceholder) {
+        /**
+         * Combines description and input hint into a single secondary row label.
+         *
+         * @return formatted detail text, or empty string when both are absent
+         */
         public String detailText() {
             if (!description.isEmpty() && !inputHint.isEmpty()) return description + DETAIL_SEPARATOR + inputHint;
             if (!description.isEmpty()) return description;
@@ -111,6 +136,11 @@ public final class AcpSlashCommands {
     private JLayeredPane mountedLayer;
     private AtomicBoolean composing;
 
+    /**
+     * Creates a slash-command and mention completion controller attached to a prompt text area.
+     *
+     * @param input prompt text area
+     */
     public AcpSlashCommands(final JTextArea input) {
         this.input = input;
         results.setFocusable(false);
@@ -234,6 +264,13 @@ public final class AcpSlashCommands {
         return AcpSlashCommandSupport.matches(text, commands);
     }
 
+    /**
+     * Binds keyboard, caret, focus, and layout listeners to the host composer and status strip.
+     *
+     * @param composing flag indicating active IME composition
+     * @param language plugin localization bundle
+     * @param strip composer status strip used for popup anchoring
+     */
     public void bind(final AtomicBoolean composing, final PluginLocalization language, final JPanel strip) {
         this.composing = composing;
         this.language = language;
@@ -287,6 +324,11 @@ public final class AcpSlashCommands {
         });
     }
 
+    /**
+     * Replaces the slash-command catalog from raw command names.
+     *
+     * @param names slash command names
+     */
     public void setCommands(final List<String> names) {
         final List<CompletionItem> converted = normalize(names).stream()
                 .map(name -> new CompletionItem(
@@ -295,6 +337,11 @@ public final class AcpSlashCommands {
         setItems(converted);
     }
 
+    /**
+     * Replaces the indexed slash-command completion catalog and refreshes the popup.
+     *
+     * @param nextItems replacement slash-command items
+     */
     public void setItems(final List<CompletionItem> nextItems) {
         final List<CompletionItem> safe = List.copyOf(nextItems);
         final List<IndexedItem> indexed = new ArrayList<>(safe.size());
@@ -309,6 +356,11 @@ public final class AcpSlashCommands {
         refresh();
     }
 
+    /**
+     * Replaces the indexed entity mention completion catalog and refreshes the popup.
+     *
+     * @param nextMentionItems replacement mention items
+     */
     public void setMentionItems(final List<CompletionItem> nextMentionItems) {
         final List<CompletionItem> safe = List.copyOf(nextMentionItems);
         final List<IndexedItem> indexed = new ArrayList<>(safe.size());
@@ -323,6 +375,7 @@ public final class AcpSlashCommands {
         refresh();
     }
 
+    /** Reapplies active theme colors to the completion popup and results list. */
     public void refreshTheme() {
         applyTheme();
         if (popup.getParent() != null) {
@@ -337,6 +390,11 @@ public final class AcpSlashCommands {
         themeApplied = true;
     }
 
+    /**
+     * Registers a callback invoked when an {@code @} mention token triggers completion.
+     *
+     * @param trigger callback refreshing mention candidates
+     */
     public void setOnMentionTrigger(final Runnable trigger) {
         onMentionTrigger = trigger == null ? () -> {} : trigger;
     }
@@ -345,6 +403,7 @@ public final class AcpSlashCommands {
         return name.startsWith("/") ? name.substring(1) : name;
     }
 
+    /** Re-evaluates the token at the caret and updates popup visibility and results. */
     public void refresh() {
         if (completing) return;
         if (!input.isShowing()
@@ -491,6 +550,12 @@ public final class AcpSlashCommands {
         popup.repaint();
     }
 
+    /**
+     * Moves the popup selection up or down with wrap-around.
+     *
+     * @param up {@code true} to move upward, {@code false} to move downward
+     * @return {@code true} when the popup handled navigation
+     */
     public boolean move(final boolean up) {
         if (popup.getParent() == null || (composing != null && composing.get())) return false;
         final int index = Math.floorMod(
@@ -501,6 +566,11 @@ public final class AcpSlashCommands {
         return true;
     }
 
+    /**
+     * Applies the currently selected completion item into the prompt text area.
+     *
+     * @return {@code true} when the popup handled completion
+     */
     public boolean complete() {
         if (popup.getParent() == null || (composing != null && composing.get())) return false;
         final CompletionItem value = results.getSelectedValue();
@@ -534,6 +604,7 @@ public final class AcpSlashCommands {
         return true;
     }
 
+    /** Dismisses the completion popup and clears active token tracking. */
     public void hide() {
         activeToken = null;
         final var parent = popup.getParent();
@@ -543,14 +614,29 @@ public final class AcpSlashCommands {
         parent.repaint(bounds.x, bounds.y, bounds.width, bounds.height);
     }
 
+    /**
+     * Reports whether the completion popup is currently mounted in the layered pane.
+     *
+     * @return {@code true} when visible
+     */
     public boolean isPopupVisible() {
         return popup.getParent() != null;
     }
 
+    /**
+     * Returns the popup container panel.
+     *
+     * @return completion popup panel
+     */
     public AcpComposerPanel popupPanel() {
         return popup;
     }
 
+    /**
+     * Returns an immutable snapshot of the currently displayed completion items.
+     *
+     * @return displayed completion items
+     */
     public List<CompletionItem> displayedItems() {
         final List<CompletionItem> current = new ArrayList<>();
         final var model = results.getModel();
@@ -560,6 +646,11 @@ public final class AcpSlashCommands {
         return List.copyOf(current);
     }
 
+    /**
+     * Returns the Swing list rendering completion results.
+     *
+     * @return results list component
+     */
     public JList<CompletionItem> resultsList() {
         return results;
     }

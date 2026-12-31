@@ -719,26 +719,67 @@ public final class McpHistoryCommandDomain {
                                 : null));
     }
 
+    /**
+     * Extracts a required nested map argument.
+     *
+     * @param values input argument map
+     * @param key required property key
+     * @return nested argument map
+     */
     public static Map<String, Object> requiredObject(final Map<String, Object> values, final String key) {
         return McpHistoryCommandSupport.requiredObject(values, key);
     }
 
+    /**
+     * Extracts a required string argument.
+     *
+     * @param values input argument map
+     * @param key required property key
+     * @return non-empty string value
+     */
     public static String requiredString(final Map<String, Object> values, final String key) {
         return McpHistoryCommandSupport.requiredString(values, key);
     }
 
+    /**
+     * Extracts a required boolean argument.
+     *
+     * @param values input argument map
+     * @param key required property key
+     * @return boolean value
+     */
     public static boolean requiredBoolean(final Map<String, Object> values, final String key) {
         return McpHistoryCommandSupport.requiredBoolean(values, key);
     }
 
+    /**
+     * Extracts a required integer argument.
+     *
+     * @param values input argument map
+     * @param key required property key
+     * @return integer value
+     */
     public static int requiredInteger(final Map<String, Object> values, final String key) {
         return McpHistoryCommandSupport.requiredInteger(values, key);
     }
 
+    /**
+     * Extracts a required float argument.
+     *
+     * @param values input argument map
+     * @param key required property key
+     * @return float value
+     */
     public static float requiredFloat(final Map<String, Object> values, final String key) {
         return McpHistoryCommandSupport.requiredFloat(values, key);
     }
 
+    /**
+     * Rejects unexpected keys outside the allowed set.
+     *
+     * @param values input argument map
+     * @param allowed permitted property keys
+     */
     public static void only(final Map<String, Object> values, final String... allowed) {
         McpHistoryCommandSupport.only(values, allowed);
     }

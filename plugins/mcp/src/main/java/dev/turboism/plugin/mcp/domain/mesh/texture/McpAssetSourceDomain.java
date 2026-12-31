@@ -21,8 +21,8 @@ import java.util.function.Supplier;
 
 /** Session-owned immutable source metadata pages; never opens PSDs or accesses image bytes. */
 public final class McpAssetSourceDomain {
-    public static final String SOURCES = "turboism.assets.sources.read", RELATIONS = "turboism.assets.relations.read";
-    public static final int MAX_ENTRIES = 16, MAX_TOTAL_BYTES = 16 * 1024 * 1024, MAX_PAGE_BYTES = 240 * 1024;
+    static final String SOURCES = "turboism.assets.sources.read", RELATIONS = "turboism.assets.relations.read";
+    static final int MAX_ENTRIES = 16, MAX_TOTAL_BYTES = 16 * 1024 * 1024, MAX_PAGE_BYTES = 240 * 1024;
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> context;
     private final LongSupplier clock;
@@ -224,7 +224,11 @@ public final class McpAssetSourceDomain {
         }
     }
 
-    /** Releases every page owned by a closed or expired session and returns its byte budget. */
+    /**
+     * Releases every page owned by a closed or expired session and returns its byte budget.
+     *
+     * @param session session identifier to drop
+     */
     public void dropSession(String session) {
         synchronized (entries) {
             for (var it = entries.values().iterator(); it.hasNext(); ) {

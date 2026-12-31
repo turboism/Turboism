@@ -44,7 +44,7 @@ import javax.swing.WindowConstants;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
-/** Modal Swing dialog presenting structured agent Q&A prompts (single, multi-select, and freeform). */
+/** Modal Swing dialog presenting structured agent Q&amp;A prompts (single, multi-select, and freeform). */
 public final class AcpQuestionDialog {
 
     private static final Dimension MINIMUM_SIZE = new Dimension(500, 260);
@@ -63,6 +63,14 @@ public final class AcpQuestionDialog {
 
     private AcpQuestionDialog() {}
 
+    /**
+     * Displays the modal question dialog and returns the collected response or cancellation.
+     *
+     * @param owner parent frame
+     * @param localization plugin localization bundle
+     * @param request structured question request
+     * @return submitted or cancelled response
+     */
     public static AcpQuestion.Response show(
             final Frame owner, final PluginLocalization localization, final AcpQuestion.Request request) {
         Objects.requireNonNull(localization, "localization");
@@ -103,18 +111,33 @@ public final class AcpQuestionDialog {
         }
     }
 
+    /**
+     * Builds an interactive dialog session without displaying a modal window for testing.
+     *
+     * @param localization plugin localization bundle
+     * @param request structured question request
+     * @return initialized question session
+     */
     public static Session createSessionForTest(
             final PluginLocalization localization, final AcpQuestion.Request request) {
         return new Session(localization, request, ignored -> {});
     }
 
+    /** Stateful multi-step question flow hosting cards, step tabs, and navigation controls. */
     public static final class Session {
+        /** Root Swing panel hosting the question dialog content. */
         public final JPanel root;
+        /** Ordered question cards corresponding to request items. */
         public final List<QuestionCard> cards = new ArrayList<>();
+        /** Button navigating to the previous question card. */
         public final JButton back = new JButton();
+        /** Button navigating to the next question card. */
         public final JButton next = new JButton();
+        /** Button submitting all collected answers. */
         public final JButton submit = new JButton();
+        /** Button cancelling the question request. */
         public final JButton cancel = new JButton();
+
         private final PluginLocalization localization;
         private final List<JButton> stepTabs = new ArrayList<>();
         private final StepTabBar stepTabBar = new StepTabBar();
@@ -122,6 +145,13 @@ public final class AcpQuestionDialog {
         private final JLabel stepLabel = new JLabel();
         private int currentIndex = -1;
 
+        /**
+         * Creates a question dialog session for the given request.
+         *
+         * @param localization plugin localization bundle
+         * @param request structured question request
+         * @param onComplete callback invoked with the final response or cancellation
+         */
         public Session(
                 final PluginLocalization localization,
                 final AcpQuestion.Request request,
@@ -199,10 +229,20 @@ public final class AcpQuestionDialog {
             refreshState();
         }
 
+        /**
+         * Returns the primary action button for the active card ({@code next} or {@code submit}).
+         *
+         * @return current primary action button
+         */
         public JButton primaryAction() {
             return currentIndex + 1 < cards.size() ? next : submit;
         }
 
+        /**
+         * Collects answers from every question card into a non-cancelled response.
+         *
+         * @return aggregated question response
+         */
         public AcpQuestion.Response collectResponse() {
             final List<AcpQuestion.Answer> answers = new ArrayList<>(cards.size());
             for (QuestionCard card : cards) {
@@ -211,6 +251,7 @@ public final class AcpQuestionDialog {
             return new AcpQuestion.Response(false, answers);
         }
 
+        /** Stops all active tab and card transition animations. */
         public void stopAnimations() {
             stepTabBar.stopAnimations();
             cardHost.stopAnimations();
@@ -428,14 +469,28 @@ public final class AcpQuestionDialog {
         }
     }
 
+    /** Single-question card rendering prompt text, choice controls, and optional custom input. */
     public static final class QuestionCard {
+        /** Question item rendered by this card. */
         public final AcpQuestion.Item item;
+        /** Root panel for this question card. */
         public final JPanel panel = new JPanel(new BorderLayout(0, 10));
+        /** Radio buttons for single-select options. */
         public final List<JRadioButton> radioButtons = new ArrayList<>();
+        /** Checkboxes for multi-select options. */
         public final List<JCheckBox> checkBoxes = new ArrayList<>();
+        /** Radio button selecting the custom "other" input when present. */
         public JRadioButton otherRadio;
+        /** Optional text or password field for custom freeform input. */
         public final JTextField customField;
 
+        /**
+         * Creates a question card for a single request item.
+         *
+         * @param localization plugin localization bundle
+         * @param item question item descriptor
+         * @param onChange callback invoked whenever selection or input changes
+         */
         public QuestionCard(
                 final PluginLocalization localization, final AcpQuestion.Item item, final Runnable onChange) {
             this.item = item;
@@ -607,6 +662,7 @@ public final class AcpQuestionDialog {
             panel.add(scroll, BorderLayout.CENTER);
         }
 
+        /** Moves keyboard focus to the default interactive control on this card. */
         public void focusDefaultControl() {
             if (customField != null && item.options().isEmpty()) {
                 customField.requestFocusInWindow();
@@ -617,6 +673,11 @@ public final class AcpQuestionDialog {
             }
         }
 
+        /**
+         * Returns trimmed freeform text entered in the custom input field.
+         *
+         * @return trimmed custom input, or empty string when absent
+         */
         public String customText() {
             if (customField == null) return "";
             if (customField instanceof JPasswordField pw) {
@@ -625,6 +686,11 @@ public final class AcpQuestionDialog {
             return customField.getText().strip();
         }
 
+        /**
+         * Reports whether this card satisfies its required answer constraints.
+         *
+         * @return {@code true} when an answer is provided or empty answers are allowed
+         */
         public boolean isSatisfied() {
             if (item.allowEmpty()) return true;
             if (item.multiSelect()) {
@@ -642,6 +708,11 @@ public final class AcpQuestionDialog {
             return item.options().isEmpty() && !customText().isEmpty();
         }
 
+        /**
+         * Converts the current control selections and custom text into an answer record.
+         *
+         * @return structured answer for this card
+         */
         public AcpQuestion.Answer toAnswer() {
             final List<String> selected = new ArrayList<>();
             if (item.multiSelect()) {

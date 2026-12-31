@@ -24,6 +24,13 @@ public final class AcpThemedIcon implements Icon {
         this.size = size;
     }
 
+    /**
+     * Loads a theme-tinted icon mask from a classpath resource.
+     *
+     * @param path classpath resource path
+     * @param size square icon dimension in pixels
+     * @return theme-tinted icon
+     */
     public static Icon load(final String path, final int size) {
         try (var stream = AcpThemedIcon.class.getResourceAsStream(path)) {
             if (stream == null) throw new IllegalStateException("Missing icon: " + path);

@@ -15,7 +15,9 @@ import java.util.function.LongSupplier;
  */
 public final class AcpTurnMeter {
 
+    /** Default initial character-to-token ratio before provider usage calibration. */
     public static final double DEFAULT_CHARS_PER_TOKEN = 3.6;
+
     private static final double MIN_CHARS_PER_TOKEN = 2.0;
     private static final double MAX_CHARS_PER_TOKEN = 8.0;
     private static final int MIN_CALIBRATION_CHARS = 40;
@@ -49,6 +51,19 @@ public final class AcpTurnMeter {
 
     private record Sample(long atNanos, double cumulativeTokens) {}
 
+    /**
+     * Immutable point-in-time turn throughput and latency snapshot.
+     *
+     * @param visible whether the meter pill should be shown
+     * @param running whether a turn is currently active
+     * @param waiting whether the turn is paused waiting for user approval
+     * @param approximate whether token counts are estimated rather than exact provider usage
+     * @param liveTokPerSec sliding-window live generation rate in tokens per second
+     * @param averageTokPerSec overall active decode rate in tokens per second
+     * @param outputTokens cumulative output tokens recorded for the turn
+     * @param ttftMillis time to first token in milliseconds, or {@code -1} if not yet observed
+     * @param activeMillis active decode duration in milliseconds excluding user wait time
+     */
     public record Snapshot(
             boolean visible,
             boolean running,
@@ -61,6 +76,11 @@ public final class AcpTurnMeter {
             long activeMillis) {
         static final Snapshot IDLE = new Snapshot(false, false, false, true, 0.0, 0.0, 0L, -1L, 0L);
 
+        /**
+         * Formats the compact pill label showing live or average token throughput.
+         *
+         * @return formatted throughput text, or empty string when hidden
+         */
         public String pillText() {
             if (!visible) return "";
             if (running) {
@@ -73,14 +93,21 @@ public final class AcpTurnMeter {
         }
     }
 
+    /** Creates a turn meter using the system monotonic clock. */
     public AcpTurnMeter() {
         this(System::nanoTime);
     }
 
+    /**
+     * Creates a turn meter using a custom nanosecond clock.
+     *
+     * @param clock monotonic nanosecond clock supplier
+     */
     public AcpTurnMeter(final LongSupplier clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
+    /** Clears all active and settled turn measurements back to idle. */
     public synchronized void reset() {
         running = false;
         waitingOnUser = false;
@@ -97,6 +124,7 @@ public final class AcpTurnMeter {
         settled = Snapshot.IDLE;
     }
 
+    /** Starts timing a new assistant turn. */
     public synchronized void startTurn() {
         final long now = clock.getAsLong();
         running = true;
@@ -114,6 +142,11 @@ public final class AcpTurnMeter {
         settled = Snapshot.IDLE;
     }
 
+    /**
+     * Records streamed assistant output characters for live throughput estimation.
+     *
+     * @param charCount number of newly received characters
+     */
     public synchronized void recordOutputChars(final int charCount) {
         if (!running || charCount <= 0) return;
         final long now = clock.getAsLong();
@@ -129,6 +162,11 @@ public final class AcpTurnMeter {
         pushSample(now, currentCumulativeTokens());
     }
 
+    /**
+     * Records exact provider-reported output tokens and updates ratio calibration.
+     *
+     * @param outputTokens exact output token count reported by the provider
+     */
     public synchronized void recordUsageOutputTokens(final long outputTokens) {
         if (outputTokens <= 0L) return;
         reportedOutputTokens += outputTokens;
@@ -161,6 +199,7 @@ public final class AcpTurnMeter {
         }
     }
 
+    /** Marks the start of a user-wait interval excluded from active decode time. */
     public synchronized void beginUserWait() {
         if (!running || waitingOnUser) return;
         waitingOnUser = true;
@@ -168,6 +207,7 @@ public final class AcpTurnMeter {
         samples.clear();
     }
 
+    /** Marks the end of a user-wait interval and resumes active decode timing. */
     public synchronized void endUserWait() {
         if (!waitingOnUser) return;
         final long now = clock.getAsLong();
@@ -179,6 +219,7 @@ public final class AcpTurnMeter {
         samples.clear();
     }
 
+    /** Finalizes the active turn and retains its settled throughput snapshot. */
     public synchronized void finishTurn() {
         if (!running) return;
         endUserWait();
@@ -188,6 +229,11 @@ public final class AcpTurnMeter {
         samples.clear();
     }
 
+    /**
+     * Returns the current live snapshot while running, or the last settled snapshot.
+     *
+     * @return immutable turn meter snapshot
+     */
     public synchronized Snapshot snapshot() {
         if (!running) return settled;
         return buildRunningSnapshot(clock.getAsLong(), true);
@@ -268,6 +314,12 @@ public final class AcpTurnMeter {
         return rate <= MAX_PLAUSIBLE_TOK_PER_SEC ? rate : 0.0;
     }
 
+    /**
+     * Formats a token-per-second rate with adaptive precision.
+     *
+     * @param rate tokens per second
+     * @return formatted rate string or placeholder
+     */
     public static String formatRate(final double rate) {
         if (!Double.isFinite(rate) || rate <= 0.0) return PLACEHOLDER;
         if (rate >= 100.0) return Long.toString(Math.round(rate));
@@ -275,6 +327,12 @@ public final class AcpTurnMeter {
         return String.format(Locale.ROOT, "%.2f", rate);
     }
 
+    /**
+     * Formats a token count using compact {@code k} suffixes above one thousand.
+     *
+     * @param tokens token count
+     * @return formatted token count or placeholder
+     */
     public static String formatTokens(final long tokens) {
         if (tokens < 0L) return PLACEHOLDER;
         if (tokens < 1_000L) return Long.toString(tokens);
@@ -282,6 +340,12 @@ public final class AcpTurnMeter {
         return Math.round(tokens / 1000.0) + "k";
     }
 
+    /**
+     * Formats a duration in milliseconds as milliseconds, seconds, or minutes and seconds.
+     *
+     * @param millis duration in milliseconds
+     * @return formatted duration string or placeholder
+     */
     public static String formatDurationMillis(final long millis) {
         if (millis < 0L) return PLACEHOLDER;
         if (millis < 1_000L) return millis + "ms";
@@ -292,6 +356,13 @@ public final class AcpTurnMeter {
         return String.format(Locale.ROOT, "%dm%02ds", minutes, seconds);
     }
 
+    /**
+     * Prefixes a formatted metric value with an approximation marker when estimated.
+     *
+     * @param value formatted metric string
+     * @param approximate {@code true} when the metric is estimated
+     * @return prefixed or unchanged metric string
+     */
     public static String formatApproximate(final String value, final boolean approximate) {
         if (PLACEHOLDER.equals(value)) return value;
         return approximate ? APPROX_PREFIX + value : value;

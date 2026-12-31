@@ -25,15 +25,23 @@ import javax.swing.JButton;
 
 /** Attachment strip that reuses card instances and applies FLIP reflow on insert and removal. */
 public final class AcpAttachmentStripPanel extends AcpThemeControls.CollapsibleStripPanel {
-    private final Map<AcpAttachment, AcpAttachmentCard> cards = new LinkedHashMap<>();
-    private final Map<AcpAttachmentCard, double[]> flipOffsets = new IdentityHashMap<>();
-    private final Set<AcpAttachmentCard> enteringCards = Collections.newSetFromMap(new IdentityHashMap<>());
-    private final AcpMotion.Track cardFlipTrack = new AcpMotion.Track(1.0);
+    private final transient Map<AcpAttachment, AcpAttachmentCard> cards = new LinkedHashMap<>();
+    private final transient Map<AcpAttachmentCard, double[]> flipOffsets = new IdentityHashMap<>();
+    private final transient Set<AcpAttachmentCard> enteringCards = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final transient AcpMotion.Track cardFlipTrack = new AcpMotion.Track(1.0);
 
+    /** Creates an empty attachment strip panel with wrapping layout. */
     public AcpAttachmentStripPanel() {
         super(new AcpComposerPanel.WrapLayout());
     }
 
+    /**
+     * Reconciles displayed attachment cards with the current draft attachments and previews.
+     *
+     * @param attachments ordered draft attachments
+     * @param previews decoded thumbnail previews keyed by attachment
+     * @param cardFactory factory creating a card for a newly added attachment
+     */
     public void syncAttachments(
             final List<AcpAttachment> attachments,
             final Map<AcpAttachment, ImageIcon> previews,
@@ -154,7 +162,9 @@ public final class AcpAttachmentStripPanel extends AcpThemeControls.CollapsibleS
      */
     public static final class SelectionStrip extends AcpThemeControls.CollapsibleStripPanel {
 
+        /** Swing component name for the selection context toggle chip. */
         public static final String CHIP_NAME = "turboism-acp.selection-chip";
+
         private static final String SUMMARY_KEY = "composer.selection.summary";
         private static final String COUNT_KEY = "composer.selection.count";
         private static final String INCLUDED_HINT_KEY = "composer.selection.included-hint";
@@ -163,13 +173,18 @@ public final class AcpAttachmentStripPanel extends AcpThemeControls.CollapsibleS
         private static final int MAX_LABEL_CHARS = 56;
         private static final int MAX_TOOLTIP_IDS = 12;
 
-        private final PluginLocalization localization;
-        private final JButton chip = new AcpComposerPanel.OptionButton("");
-        private final AtomicBoolean includeSelection = new AtomicBoolean(true);
-        private volatile AcpSelectionContext currentSelection = AcpSelectionContext.EMPTY;
-        private volatile AcpModelEntityIndex.ModelEntitySnapshot currentEntities =
+        private final transient PluginLocalization localization;
+        private final transient JButton chip = new AcpComposerPanel.OptionButton("");
+        private final transient AtomicBoolean includeSelection = new AtomicBoolean(true);
+        private transient volatile AcpSelectionContext currentSelection = AcpSelectionContext.EMPTY;
+        private transient volatile AcpModelEntityIndex.ModelEntitySnapshot currentEntities =
                 AcpModelEntityIndex.ModelEntitySnapshot.NO_MODEL;
 
+        /**
+         * Creates a collapsible selection context chip strip.
+         *
+         * @param localization plugin localization bundle
+         */
         public SelectionStrip(final PluginLocalization localization) {
             super(new FlowLayout(FlowLayout.LEADING, 4, 2));
             this.localization = Objects.requireNonNull(localization, "localization");
@@ -180,6 +195,12 @@ public final class AcpAttachmentStripPanel extends AcpThemeControls.CollapsibleS
             refreshChipAppearance();
         }
 
+        /**
+         * Updates the active selection context and model entity snapshot.
+         *
+         * @param selection current editor selection context
+         * @param entities current model entity snapshot
+         */
         public void updateSelection(
                 final AcpSelectionContext selection, final AcpModelEntityIndex.ModelEntitySnapshot entities) {
             currentSelection = selection == null ? AcpSelectionContext.EMPTY : selection;
@@ -193,6 +214,11 @@ public final class AcpAttachmentStripPanel extends AcpThemeControls.CollapsibleS
             repaint();
         }
 
+        /**
+         * Refreshes the cached model entity snapshot used to label selected objects.
+         *
+         * @param entities updated model entity snapshot
+         */
         public void updateEntities(final AcpModelEntityIndex.ModelEntitySnapshot entities) {
             currentEntities = entities == null ? AcpModelEntityIndex.ModelEntitySnapshot.NO_MODEL : entities;
             if (currentSelection.hasSelection()) {
@@ -202,20 +228,40 @@ public final class AcpAttachmentStripPanel extends AcpThemeControls.CollapsibleS
             }
         }
 
+        /**
+         * Sets whether selection context is included in the next prompt.
+         *
+         * @param include {@code true} to include selection context
+         */
         public void setIncludeSelection(final boolean include) {
             includeSelection.set(include);
             refreshChipAppearance();
             repaint();
         }
 
+        /**
+         * Returns whether selection context is currently included.
+         *
+         * @return {@code true} when selection context is included
+         */
         public boolean isSelectionIncluded() {
             return includeSelection.get();
         }
 
+        /**
+         * Returns the latest selection context displayed by this strip.
+         *
+         * @return current selection context
+         */
         public AcpSelectionContext selectionContext() {
             return currentSelection;
         }
 
+        /**
+         * Returns the toggle chip button component.
+         *
+         * @return selection chip button
+         */
         public JButton chipButton() {
             return chip;
         }

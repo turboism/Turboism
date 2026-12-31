@@ -7,18 +7,13 @@ import dev.turboism.plugin.acp.ui.controls.AcpThemedComponentUIs;
 import dev.turboism.plugin.acp.ui.controls.AcpThemedMenuItemPainter;
 import dev.turboism.plugin.acp.ui.theme.AcpChatTheme;
 import dev.turboism.plugin.acp.ui.theme.AcpMotion;
-import java.awt.AlphaComposite;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.GraphicsConfiguration;
 import java.awt.Point;
-import java.awt.Rectangle;
-import java.awt.RenderingHints;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -49,24 +44,25 @@ import javax.swing.plaf.basic.BasicPopupMenuUI;
  */
 public final class AcpThemeControls {
 
-    public static final int SCROLL_ITEM_THRESHOLD = 8;
-    public static final int FILTER_ITEM_THRESHOLD = 10;
-    public static final int MAX_POPUP_SCROLL_HEIGHT = 252;
+    static final int SCROLL_ITEM_THRESHOLD = 8;
+    static final int FILTER_ITEM_THRESHOLD = 10;
+    static final int MAX_POPUP_SCROLL_HEIGHT = 252;
+    /** Client property storing a button's associated themed popup menu. */
     public static final String POPUP_PROPERTY = "acp.popup-menu";
+    /** Client property opting a component out of recursive foreground tinting. */
     public static final String PRESERVE_FOREGROUND_PROPERTY = "acp.preserve-foreground";
+    /** Client property marking a label to track {@link AcpChatTheme#muted()}. */
     public static final String MUTED_FOREGROUND_PROPERTY = "acp.muted-foreground";
+
     private static final int MIN_POPUP_WIDTH = AcpThemedMenuItemPainter.MIN_POPUP_WIDTH;
     private static final int MAX_POPUP_WIDTH = AcpThemedMenuItemPainter.MAX_POPUP_WIDTH;
     private static final int POPUP_GAP = 4;
     private static final int POPUP_INSET = AcpThemedMenuItemPainter.POPUP_INSET;
     private static final int MENU_ITEM_HEIGHT = AcpThemedMenuItemPainter.MENU_ITEM_HEIGHT;
-    private static final int MENU_CORNER_ARC = 8;
+    /** Corner arc diameter in pixels for rounded themed buttons. */
     public static final int BUTTON_CORNER_ARC = 8;
+
     private static final int SCROLLBAR_WIDTH = AcpThemedComponentUIs.SCROLLBAR_WIDTH;
-    private static final int HOVER_ALPHA = AcpThemedComponentUIs.HOVER_ALPHA;
-    private static final double POPUP_REVEAL_MIN_RATIO = 0.72;
-    private static final int POPUP_SLIDE_OFFSET_PX = 8;
-    private static final double POPUP_OPACITY_RAMP = 0.45;
 
     private static final AcpThemePalette PALETTE = new AcpThemePalette(
             AcpChatTheme::background,
@@ -84,90 +80,97 @@ public final class AcpThemeControls {
             AcpChatTheme::selectionBackground,
             AcpChatTheme::selectionForeground);
 
-    private static final AcpPopupPositioner.Host POPUP_HOST = new AcpPopupPositioner.Host() {
-        @Override
-        public void applyThemeTree(final JPopupMenu popup) {
-            AcpThemeControls.applyThemeTree(popup);
-        }
-
-        @Override
-        public void prepareForShow(final JPopupMenu popup) {
-            if (popup instanceof ThemedPopupMenu themed) {
-                themed.prepareForShow();
-            }
-        }
-
-        @Override
-        public void setOpensUpward(final JPopupMenu popup, final boolean opensUpward) {
-            if (popup instanceof AnimatedPopupMenu animated) {
-                animated.opensUpward = opensUpward;
-            }
-        }
-
-        @Override
-        public void onShown(final JPopupMenu popup, final boolean opensUpward) {
-            if (popup instanceof AnimatedPopupMenu animated) {
-                animated.startOpenAnimation(
-                        opensUpward,
-                        AcpMotion.effectiveDurationMs(AcpMotion.POPUP_EXPAND_MS, AcpMotion.POPUP_EXPAND_KEYBOARD_MS));
-            }
-            if (popup instanceof ThemedPopupMenu themed) {
-                themed.focusInitialControl();
-            }
-        }
-
-        @Override
-        public Rectangle workArea(final GraphicsConfiguration configuration) {
-            return dev.turboism.sdk.ui.window.TurboismWindowBounds.workArea(configuration);
-        }
-    };
+    private static final AcpPopupPositioner.Host POPUP_HOST = AcpThemePopupSupport.createPopupHost();
 
     private AcpThemeControls() {}
 
+    /** Visual emphasis variants for themed ACP buttons. */
     public enum ButtonVariant {
+        /** High-emphasis filled primary action button. */
         PRIMARY,
+        /** Soft accent-tinted action button. */
         TINTED,
+        /** Accent-colored foreground action button. */
         ACCENT,
+        /** Outlined secondary surface button. */
         SECONDARY,
+        /** Borderless subtle toolbar or icon button. */
         GHOST
     }
 
-    /** Installs sleek themed scrollbars on a scroll pane without native arrow buttons. */
+    /**
+     * Installs sleek themed scrollbars on a scroll pane without native arrow buttons.
+     *
+     * @param scroll target scroll pane
+     * @param compact {@code true} for slim scrollbars
+     */
     public static void configureScrollPane(final JScrollPane scroll, final boolean compact) {
         AcpThemeTreeApplier.configureScrollPane(scroll, compact, PALETTE);
     }
 
-    /** Applies semantic button painting that updates automatically across theme changes. */
+    /**
+     * Applies semantic button painting that updates automatically across theme changes.
+     *
+     * @param button target button
+     * @param variant visual emphasis variant
+     */
     public static void styleButton(final AbstractButton button, final ButtonVariant variant) {
         AcpThemeTreeApplier.styleButton(button, variant, PALETTE);
     }
 
-    /** Styles a single-line text field with a dynamic theme-aware border and palette. */
+    /**
+     * Styles a single-line text field with a dynamic theme-aware border and palette.
+     *
+     * @param field target text field
+     */
     public static void styleTextField(final JTextField field) {
         AcpThemeTreeApplier.styleTextField(field, PALETTE);
     }
 
-    /** Styles a combo box and its dropdown list to follow {@link AcpChatTheme}. */
+    /**
+     * Styles a combo box and its dropdown list to follow {@link AcpChatTheme}.
+     *
+     * @param combo target combo box
+     */
     public static void styleComboBox(final JComboBox<?> combo) {
         AcpThemeTreeApplier.styleComboBox(combo, PALETTE);
     }
 
-    /** Applies a theme-aware titled section border whose label remains legible in dark mode. */
+    /**
+     * Applies a theme-aware titled section border whose label remains legible in dark mode.
+     *
+     * @param panel target section panel
+     * @param title localized section heading
+     */
     public static void styleTitledSection(final JPanel panel, final String title) {
         AcpThemeTreeApplier.styleTitledSection(panel, title, PALETTE);
     }
 
-    /** Creates a 1px border whose stroke resolves {@link AcpChatTheme#border()} on each paint. */
+    /**
+     * Creates a 1px border whose stroke resolves {@link AcpChatTheme#border()} on each paint.
+     *
+     * @return dynamic themed line border
+     */
     public static javax.swing.border.Border dynamicLineBorder() {
         return new AcpThemedComponentUIs.DynamicLineBorder(PALETTE);
     }
 
-    /** Creates a rounded surface card that repaints dynamically across theme changes. */
+    /**
+     * Creates a rounded surface card that repaints dynamically across theme changes.
+     *
+     * @param layout card layout manager
+     * @return themed section card panel
+     */
     public static JPanel createSectionCard(final java.awt.LayoutManager layout) {
         return new AcpThemedComponentUIs.SectionCardPanel(Objects.requireNonNull(layout, "layout"), PALETTE);
     }
 
-    /** Marks a label to track {@link AcpChatTheme#muted()} across theme refreshes. */
+    /**
+     * Marks a label to track {@link AcpChatTheme#muted()} across theme refreshes.
+     *
+     * @param label target label
+     * @return the styled label
+     */
     public static JLabel styleMutedLabel(final JLabel label) {
         Objects.requireNonNull(label, "label");
         label.putClientProperty(MUTED_FOREGROUND_PROPERTY, Boolean.TRUE);
@@ -175,7 +178,11 @@ public final class AcpThemeControls {
         return label;
     }
 
-    /** Recursively applies semantic colors and themed scrollbars across a Swing component tree. */
+    /**
+     * Recursively applies semantic colors and themed scrollbars across a Swing component tree.
+     *
+     * @param component root component to style
+     */
     public static void applyThemeTree(final Component component) {
         AcpThemeTreeApplier.applyThemeTree(
                 component,
@@ -185,11 +192,23 @@ public final class AcpThemeControls {
                 AcpThemeControls::attachedPopup);
     }
 
+    /**
+     * Associates a popup menu with a trigger button so theme refreshes reach it.
+     *
+     * @param button trigger button
+     * @param popup popup menu to attach
+     */
     public static void attachPopup(final AbstractButton button, final JPopupMenu popup) {
         Objects.requireNonNull(button, "button");
         button.putClientProperty(POPUP_PROPERTY, popup);
     }
 
+    /**
+     * Returns the popup menu attached to a button, if any.
+     *
+     * @param button trigger button
+     * @return attached popup menu, or {@code null}
+     */
     public static JPopupMenu attachedPopup(final AbstractButton button) {
         if (button == null) return null;
         final Object attached = button.getClientProperty(POPUP_PROPERTY);
@@ -199,12 +218,22 @@ public final class AcpThemeControls {
     /**
      * Shows or toggles a popup anchored to {@code invoker}, opening upward when space below the
      * control is insufficient so bottom-docked composer menus never clip off the display.
+     *
+     * @param invoker anchor component
+     * @param popup popup menu to show
      */
     public static void showPopup(final JComponent invoker, final JPopupMenu popup) {
         AcpPopupPositioner.showPopup(invoker, popup, POPUP_HOST);
     }
 
-    /** Shows {@code popup} at invoker coordinates {@code (x, y)}, clamped to the screen's usable bounds. */
+    /**
+     * Shows {@code popup} at invoker coordinates {@code (x, y)}, clamped to the screen's usable bounds.
+     *
+     * @param invoker anchor component
+     * @param popup popup menu to show
+     * @param x horizontal offset relative to {@code invoker}
+     * @param y vertical offset relative to {@code invoker}
+     */
     public static void showPopupAt(final JComponent invoker, final JPopupMenu popup, final int x, final int y) {
         AcpPopupPositioner.showPopupAt(invoker, popup, x, y, POPUP_HOST);
     }
@@ -214,15 +243,27 @@ public final class AcpThemeControls {
      * desktop continuity timing windows, collapsing to a pure opacity fade under Reduce Motion.
      */
     public static class CollapsibleStripPanel extends JPanel {
-        private final AcpMotion.Track expandTrack = new AcpMotion.Track(0.0);
-        private boolean targetExpanded;
+        private final transient AcpMotion.Track expandTrack = new AcpMotion.Track(0.0);
+        private transient boolean targetExpanded;
 
+        /**
+         * Creates an initially collapsed strip panel with the given layout.
+         *
+         * @param layout panel layout manager
+         */
         public CollapsibleStripPanel(final java.awt.LayoutManager layout) {
             super(layout);
             setOpaque(false);
             setVisible(false);
         }
 
+        /**
+         * Expands or collapses the strip panel with optional per-frame notification.
+         *
+         * @param expanded {@code true} to expand, {@code false} to collapse
+         * @param durationMs nominal transition duration in milliseconds
+         * @param onFrame optional callback invoked on each frame update
+         */
         public void setExpanded(final boolean expanded, final int durationMs, final Runnable onFrame) {
             if (targetExpanded == expanded && !expandTrack.isRunning() && isVisible() == expanded) {
                 return;
@@ -253,6 +294,7 @@ public final class AcpThemeControls {
             });
         }
 
+        /** Stops any active expand/collapse animation track. */
         public void stopAnimations() {
             expandTrack.stop();
         }
@@ -282,19 +324,8 @@ public final class AcpThemeControls {
                 super.paint(graphics);
                 return;
             }
-            final double progress = AcpMotion.clamp01(expandTrack.value());
-            final float alpha = AcpMotion.isReduceMotion()
-                    ? (float) progress
-                    : targetExpanded ? AcpMotion.enterAlpha(progress) : AcpMotion.exitAlpha(1.0 - progress);
-            if (alpha <= 0.0F) return;
-            final Graphics2D g = (Graphics2D) graphics.create();
-            try {
-                g.clipRect(0, 0, getWidth(), getHeight());
-                g.setComposite(AlphaComposite.SrcOver.derive(alpha));
-                super.paint(g);
-            } finally {
-                g.dispose();
-            }
+            AcpThemePopupSupport.paintCollapsibleStrip(
+                    this, graphics, expandTrack.value(), targetExpanded, super::paint);
         }
     }
 
@@ -303,10 +334,11 @@ public final class AcpThemeControls {
      * back to a short opacity fade under Reduce Motion.
      */
     public static class AnimatedPopupMenu extends JPopupMenu {
-        private final AcpMotion.Track openTrack = new AcpMotion.Track(1.0);
-        private int openDurationMs;
-        boolean opensUpward;
+        private final transient AcpMotion.Track openTrack = new AcpMotion.Track(1.0);
+        private transient int openDurationMs;
+        transient boolean opensUpward;
 
+        /** Creates an animated popup menu that stops transitions when dismissed. */
         public AnimatedPopupMenu() {
             addPopupMenuListener(new PopupMenuListener() {
                 @Override
@@ -324,6 +356,12 @@ public final class AcpThemeControls {
             });
         }
 
+        /**
+         * Starts the open reveal animation from the anchor edge.
+         *
+         * @param upward {@code true} when unfolding upward from the anchor
+         * @param durationMs nominal reveal duration in milliseconds
+         */
         public void startOpenAnimation(final boolean upward, final int durationMs) {
             opensUpward = upward;
             openDurationMs = durationMs;
@@ -332,22 +370,33 @@ public final class AcpThemeControls {
             openTrack.animateTo(1.0, durationMs, curve, this::repaint, this::repaint);
         }
 
+        /** Stops the open animation and snaps to fully visible. */
         public void stopAnimations() {
             openTrack.snapTo(1.0);
         }
 
+        /**
+         * Reports whether the open animation is currently running.
+         *
+         * @return {@code true} while opening
+         */
         public boolean isOpening() {
             return openTrack.isRunning();
         }
 
-        public long openElapsedMillis() {
+        long openElapsedMillis() {
             return openTrack.elapsedMillis();
         }
 
-        public int openDurationMillis() {
+        int openDurationMillis() {
             return openDurationMs;
         }
 
+        /**
+         * Returns the current open progress fraction for deterministic tests.
+         *
+         * @return open progress in {@code [0.0, 1.0]}
+         */
         public double openProgressForTest() {
             return openTrack.value();
         }
@@ -358,61 +407,39 @@ public final class AcpThemeControls {
                 super.paint(graphics);
                 return;
             }
-            final double progress = AcpMotion.clamp01(openTrack.value());
-            final Graphics2D g = (Graphics2D) graphics.create();
-            try {
-                if (AcpMotion.isReduceMotion()) {
-                    g.setComposite(AlphaComposite.SrcOver.derive((float) progress));
-                    super.paint(g);
-                    return;
-                }
-                final int width = getWidth();
-                final int height = getHeight();
-                if (width <= 0 || height <= 0) {
-                    super.paint(g);
-                    return;
-                }
-                final int revealHeight = Math.max(1, (int)
-                        Math.round(height * (POPUP_REVEAL_MIN_RATIO + (1.0 - POPUP_REVEAL_MIN_RATIO) * progress)));
-                final int clipY = opensUpward ? height - revealHeight : 0;
-                final int slideY = (int) Math.round((1.0 - progress) * POPUP_SLIDE_OFFSET_PX * (opensUpward ? 1 : -1));
-                final float alpha = (float) AcpMotion.clamp01(progress / POPUP_OPACITY_RAMP);
-                g.clipRect(0, clipY, width, revealHeight);
-                g.setComposite(AlphaComposite.SrcOver.derive(alpha));
-                g.translate(0, slideY);
-                super.paint(g);
-                g.translate(0, -slideY);
-                g.setColor(AcpChatTheme.border());
-                g.drawRect(0, clipY, width - 1, revealHeight - 1);
-            } finally {
-                g.dispose();
-            }
+            AcpThemePopupSupport.paintOpeningPopup(this, graphics, openTrack.value(), opensUpward, super::paint);
         }
     }
 
     /**
      * Bounded, theme-styled popup menu. Small option sets stay flat for zero overhead; large sets
      * (such as 20–100 model choices) automatically gain a compact scroll viewport and instant
-     * filter input so the popup never grows taller than {@link #MAX_POPUP_SCROLL_HEIGHT}.
+     * filter input so the popup stays within its maximum scroll height.
      */
     public static final class ThemedPopupMenu extends AnimatedPopupMenu {
-        private final List<ThemedMenuItem> choices = new ArrayList<>();
-        private final List<Component> footerItems = new ArrayList<>();
-        private final String filterPlaceholder;
-        private final AcpMotion.Track highlightY = new AcpMotion.Track(-1.0);
-        private final AcpMotion.Track highlightHeight = new AcpMotion.Track(0.0);
-        private final AcpMotion.Track filterFlipTrack = new AcpMotion.Track(1.0);
-        private JTextField filterField;
-        private JPanel listContainer;
-        private JScrollPane scrollPane;
-        private ThemedMenuItem highlightedItem;
-        private boolean highlightVisible;
-        private boolean built;
+        private final transient List<ThemedMenuItem> choices = new ArrayList<>();
+        private final transient List<Component> footerItems = new ArrayList<>();
+        private final transient String filterPlaceholder;
+        private final transient AcpMotion.Track highlightY = new AcpMotion.Track(-1.0);
+        private final transient AcpMotion.Track highlightHeight = new AcpMotion.Track(0.0);
+        private final transient AcpMotion.Track filterFlipTrack = new AcpMotion.Track(1.0);
+        private transient JTextField filterField;
+        private transient JPanel listContainer;
+        private transient JScrollPane scrollPane;
+        private transient ThemedMenuItem highlightedItem;
+        private transient boolean highlightVisible;
+        private transient boolean built;
 
+        /** Creates a themed popup menu with an empty filter placeholder. */
         public ThemedPopupMenu() {
             this("");
         }
 
+        /**
+         * Creates a themed popup menu with a localized filter field placeholder.
+         *
+         * @param filterPlaceholder placeholder shown in the filter input for long menus
+         */
         public ThemedPopupMenu(final String filterPlaceholder) {
             this.filterPlaceholder = Objects.requireNonNullElse(filterPlaceholder, "");
             setUI(new BasicPopupMenuUI());
@@ -425,11 +452,30 @@ public final class AcpThemeControls {
             installPopupKeyBindings();
         }
 
+        /**
+         * Adds a selectable choice item without a secondary label.
+         *
+         * @param label primary item text
+         * @param selected {@code true} when currently active
+         * @param icon optional leading icon
+         * @param onSelect callback invoked when selected
+         * @return created menu item
+         */
         public ThemedMenuItem addChoice(
                 final String label, final boolean selected, final Icon icon, final Runnable onSelect) {
             return addChoice(label, "", selected, icon, onSelect);
         }
 
+        /**
+         * Adds a selectable choice item with an optional secondary channel tag.
+         *
+         * @param label primary item text
+         * @param secondaryLabel optional trailing badge text
+         * @param selected {@code true} when currently active
+         * @param icon optional leading icon
+         * @param onSelect callback invoked when selected
+         * @return created menu item
+         */
         public ThemedMenuItem addChoice(
                 final String label,
                 final String secondaryLabel,
@@ -441,13 +487,26 @@ public final class AcpThemeControls {
             return item;
         }
 
+        /**
+         * Adds a footer action row separated below the selectable choices.
+         *
+         * @param name optional Swing component name
+         * @param label action label text
+         * @param onSelect callback invoked when triggered
+         * @return created footer menu item
+         */
         public JMenuItem addFooterAction(final String name, final String label, final Runnable onSelect) {
             final ThemedMenuItem item = new ThemedMenuItem(label, "", false, null, this, onSelect);
             if (name != null && !name.isBlank()) item.setName(name);
             footerItems.add(item);
             return item;
         }
-        /** Finalizes the layout as either a flat compact menu or a bounded scrollable list. */
+
+        /**
+         * Finalizes the layout as either a flat compact menu or a bounded scrollable list.
+         *
+         * @return this popup menu
+         */
         public ThemedPopupMenu finish() {
             if (built) return this;
             built = true;
@@ -475,30 +534,7 @@ public final class AcpThemeControls {
                         super.paintChildren(graphics);
                         return;
                     }
-                    final double progress = AcpMotion.clamp01(filterFlipTrack.value());
-                    final boolean reduceMotion = AcpMotion.isReduceMotion();
-                    for (int i = getComponentCount() - 1; i >= 0; i--) {
-                        final Component child = getComponent(i);
-                        if (!child.isVisible()) continue;
-                        final int dy = child instanceof ThemedMenuItem item && !reduceMotion
-                                ? (int) Math.round(item.flipDeltaY * (1.0 - progress))
-                                : 0;
-                        final float alpha = child instanceof ThemedMenuItem item && item.flipEntering
-                                ? AcpMotion.enterAlpha(progress)
-                                : 1.0F;
-                        if (alpha <= 0.0F) continue;
-                        final Graphics2D cg = (Graphics2D) graphics.create();
-                        try {
-                            cg.translate(child.getX(), child.getY() + dy);
-                            cg.clipRect(0, 0, child.getWidth(), child.getHeight());
-                            if (alpha < 1.0F) {
-                                cg.setComposite(AlphaComposite.SrcOver.derive(alpha));
-                            }
-                            child.paint(cg);
-                        } finally {
-                            cg.dispose();
-                        }
-                    }
+                    AcpThemePopupSupport.paintFilteredListChildren(this, graphics, filterFlipTrack.value());
                 }
             };
             listContainer.setLayout(new BoxLayout(listContainer, BoxLayout.Y_AXIS));
@@ -545,14 +581,25 @@ public final class AcpThemeControls {
             return this;
         }
 
+        /**
+         * Returns an immutable list of all selectable choice items.
+         *
+         * @return choice menu items
+         */
         public List<ThemedMenuItem> selectableItems() {
             return List.copyOf(choices);
         }
 
+        /**
+         * Reports whether this popup uses a scrollable viewport.
+         *
+         * @return {@code true} when scrollable
+         */
         public boolean isScrollableMenu() {
             return scrollPane != null;
         }
 
+        /** Finalizes layout, refreshes colors, clears filter text, and resets highlight before showing. */
         public void prepareForShow() {
             finish();
             setBackground(AcpChatTheme.surface());
@@ -568,7 +615,7 @@ public final class AcpThemeControls {
             scrollSelectedIntoView();
         }
 
-        public void focusInitialControl() {
+        void focusInitialControl() {
             SwingUtilities.invokeLater(() -> {
                 if (!isShowing()) return;
                 if (filterField != null) {
@@ -618,12 +665,12 @@ public final class AcpThemeControls {
             }
         }
 
-        public boolean paintsSlidingHighlight(final ThemedMenuItem item) {
+        boolean paintsSlidingHighlight(final ThemedMenuItem item) {
             final Container host = listContainer != null ? listContainer : this;
             return item != null && item.getParent() == host && highlightVisible;
         }
 
-        public int visibleIndexOf(final ThemedMenuItem item) {
+        int visibleIndexOf(final ThemedMenuItem item) {
             int index = 0;
             for (ThemedMenuItem candidate : choices) {
                 if (!candidate.isVisible()) continue;
@@ -648,22 +695,15 @@ public final class AcpThemeControls {
                 highlightHeight.snapTo(highlightedItem.getHeight());
                 highlightVisible = true;
             }
-            final int x = highlightedItem.getX();
-            final int width = highlightedItem.getWidth();
-            final int y = (int) Math.round(highlightY.value());
-            final int height = (int) Math.round(highlightHeight.value());
-            if (width <= 0 || height <= 2) return;
-            final Graphics2D g = (Graphics2D) graphics.create();
-            try {
-                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g.setColor(AcpThemePalette.withAlpha(AcpChatTheme.accent(), HOVER_ALPHA));
-                g.fillRoundRect(x, y + 1, width, height - 2, MENU_CORNER_ARC, MENU_CORNER_ARC);
-            } finally {
-                g.dispose();
-            }
+            AcpThemePopupSupport.paintSlidingHighlightBar(
+                    graphics,
+                    highlightedItem.getX(),
+                    highlightedItem.getWidth(),
+                    (int) Math.round(highlightY.value()),
+                    (int) Math.round(highlightHeight.value()));
         }
 
-        public void setKeyboardHighlight(final ThemedMenuItem target) {
+        void setKeyboardHighlight(final ThemedMenuItem target) {
             highlightedItem = target;
             for (ThemedMenuItem item : choices) {
                 item.keyboardHighlighted = item == target;
@@ -741,6 +781,11 @@ public final class AcpThemeControls {
             }
         }
 
+        /**
+         * Returns the filter text field for scrollable searchable menus, or {@code null} when absent.
+         *
+         * @return filter text field or {@code null}
+         */
         public JTextField filterInput() {
             return filterField;
         }
@@ -766,21 +811,13 @@ public final class AcpThemeControls {
                     field, "acp.filter", this::moveHighlight, this::commitHighlighted, this::closePopup);
         }
 
-        public void applyFilter(final String rawQuery) {
+        void applyFilter(final String rawQuery) {
             if (listContainer == null || scrollPane == null) return;
             final String query = rawQuery == null ? "" : rawQuery.strip().toLowerCase(Locale.ROOT);
             final boolean captureFlip = isShowing() && listContainer.getHeight() > 0;
-            final double activeProgress = AcpMotion.clamp01(filterFlipTrack.value());
-            final java.util.Map<ThemedMenuItem, Double> previousY = new java.util.IdentityHashMap<>();
-            if (captureFlip) {
-                for (ThemedMenuItem item : choices) {
-                    if (item.isVisible()) {
-                        final double currentOffset =
-                                filterFlipTrack.isRunning() ? item.flipDeltaY * (1.0 - activeProgress) : 0.0;
-                        previousY.put(item, item.getY() + currentOffset);
-                    }
-                }
-            }
+            final java.util.Map<ThemedMenuItem, Double> previousY = captureFlip
+                    ? AcpThemePopupSupport.capturePreviousRowY(choices, filterFlipTrack)
+                    : java.util.Map.of();
             int visibleCount = 0;
             ThemedMenuItem firstVisible = null;
             ThemedMenuItem selectedVisible = null;
@@ -811,40 +848,16 @@ public final class AcpThemeControls {
                 listContainer.doLayout();
             }
             if (captureFlip) {
-                boolean hasMotion = false;
-                for (ThemedMenuItem item : choices) {
-                    if (!item.isVisible()) {
-                        item.flipDeltaY = 0.0;
-                        item.flipEntering = false;
-                        continue;
-                    }
-                    final Double oldY = previousY.get(item);
-                    if (oldY == null) {
-                        item.flipDeltaY = 0.0;
-                        item.flipEntering = true;
-                        hasMotion = true;
-                    } else {
-                        item.flipDeltaY = oldY - item.getY();
-                        item.flipEntering = false;
-                        if (Math.abs(item.flipDeltaY) >= 1.0) hasMotion = true;
-                    }
-                }
-                if (hasMotion) {
-                    final int durationMs =
-                            AcpMotion.isReduceMotion() ? AcpMotion.REDUCE_MOTION_FADE_MS : AcpMotion.FILTER_REFLOW_MS;
-                    filterFlipTrack.snapTo(0.0);
-                    filterFlipTrack.animateTo(1.0, durationMs, AcpMotion.EASE_IN_OUT, listContainer::repaint, () -> {
-                        for (ThemedMenuItem item : choices) {
-                            item.flipDeltaY = 0.0;
-                            item.flipEntering = false;
-                        }
-                        listContainer.repaint();
-                    });
-                }
+                AcpThemePopupSupport.startFilterFlipAnimation(choices, previousY, filterFlipTrack, listContainer);
             }
             repaint();
         }
 
+        /**
+         * Moves the keyboard highlight by {@code delta} navigable rows with wrap-around.
+         *
+         * @param delta signed row step
+         */
         public void moveHighlight(final int delta) {
             final List<ThemedMenuItem> visible = navigableItems();
             if (visible.isEmpty()) return;
@@ -864,6 +877,7 @@ public final class AcpThemeControls {
             }
         }
 
+        /** Activates the currently highlighted menu item, or the first visible item when none is highlighted. */
         public void commitHighlighted() {
             final List<ThemedMenuItem> visible = navigableItems();
             if (visible.isEmpty()) return;
@@ -879,15 +893,15 @@ public final class AcpThemeControls {
 
     /** Theme-painted menu row with hover highlight, optional icon, secondary channel tag, and active checkmark. */
     public static final class ThemedMenuItem extends JMenuItem {
-        private final String secondaryText;
-        private final boolean selectedChoice;
-        private final ThemedPopupMenu owner;
-        private final Runnable onSelect;
-        private boolean keyboardHighlighted;
-        double flipDeltaY;
-        boolean flipEntering;
+        private final transient String secondaryText;
+        private final transient boolean selectedChoice;
+        private final transient ThemedPopupMenu owner;
+        private final transient Runnable onSelect;
+        private transient boolean keyboardHighlighted;
+        transient double flipDeltaY;
+        transient boolean flipEntering;
 
-        public ThemedMenuItem(
+        ThemedMenuItem(
                 final String label,
                 final String secondaryText,
                 final boolean selectedChoice,
@@ -909,18 +923,23 @@ public final class AcpThemeControls {
                     this::invokeSelection);
         }
 
-        public boolean matchesQuery(final String lowerQuery) {
+        boolean matchesQuery(final String lowerQuery) {
             return Objects.requireNonNullElse(getText(), "")
                             .toLowerCase(Locale.ROOT)
                             .contains(lowerQuery)
                     || secondaryText.toLowerCase(Locale.ROOT).contains(lowerQuery);
         }
 
+        /**
+         * Returns the optional secondary channel or subtitle label.
+         *
+         * @return trimmed secondary label, or empty string
+         */
         public String secondaryLabel() {
             return secondaryText;
         }
 
-        public void activateSelection() {
+        void activateSelection() {
             doClick(0);
         }
 
@@ -957,7 +976,7 @@ public final class AcpThemeControls {
         }
     }
 
-    public static String truncateEnd(final String text, final FontMetrics metrics, final int maxWidth) {
+    static String truncateEnd(final String text, final FontMetrics metrics, final int maxWidth) {
         return AcpThemedMenuItemPainter.truncateEnd(text, metrics, maxWidth);
     }
 }

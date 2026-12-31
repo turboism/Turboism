@@ -305,18 +305,43 @@ public final class McpSoftwarePoseEvaluator {
             return McpPoseSnapshotQueries.viewportRoi(this);
         }
 
+        /**
+         * Returns baseline vertex positions keyed by drawable identifier.
+         *
+         * @return map of drawable identifier to baseline vertex coordinates
+         */
         public Map<String, float[]> baselinePositionsByDrawableId() {
             return McpPoseSnapshotQueries.baselinePositionsByDrawableId(this);
         }
 
+        /**
+         * Returns owning part identifiers keyed by drawable identifier.
+         *
+         * @return map of drawable identifier to part identifier
+         */
         public Map<String, String> partIdByDrawableId() {
             return McpPoseSnapshotQueries.partIdByDrawableId(this);
         }
 
+        /**
+         * Returns all drawable identifiers present in this snapshot.
+         *
+         * @return set of drawable identifiers
+         */
         public Set<String> drawableIds() {
             return McpPoseSnapshotQueries.drawableIds(this);
         }
 
+        /**
+         * Resolves target ArtMesh identifiers from explicit mesh, deformer, and part filters.
+         *
+         * @param artMeshIds explicit ArtMesh identifiers
+         * @param deformerIds deformer identifiers whose child meshes are included
+         * @param partIds part identifiers whose member meshes are included
+         * @param includeChildDeformers whether to traverse nested child deformers
+         * @param includeChildParts whether to traverse nested child parts
+         * @return resolved set of ArtMesh identifiers
+         */
         public Set<String> resolveTargetArtMeshIds(
                 final List<String> artMeshIds,
                 final List<String> deformerIds,
@@ -327,11 +352,24 @@ public final class McpSoftwarePoseEvaluator {
                     this, artMeshIds, deformerIds, partIds, includeChildDeformers, includeChildParts);
         }
 
+        /**
+         * Resolves target deformer identifiers with optional descendant expansion.
+         *
+         * @param deformerIds root deformer identifiers
+         * @param includeChildDeformers whether to include descendant deformers
+         * @return resolved set of deformer identifiers
+         */
         public Set<String> resolveTargetDeformerScope(
                 final List<String> deformerIds, final boolean includeChildDeformers) {
             return McpPoseSnapshotQueries.resolveTargetDeformerScope(this, deformerIds, includeChildDeformers);
         }
 
+        /**
+         * Builds a serializable pose state summary for the requested parameter values.
+         *
+         * @param poseValues parameter value overrides keyed by parameter identifier
+         * @return pose state payload map
+         */
         public Map<String, Object> stateForPose(final Map<String, Float> poseValues) {
             return McpPoseSnapshotQueries.stateForPose(this, poseValues);
         }

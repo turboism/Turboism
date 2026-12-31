@@ -227,10 +227,20 @@ public final class McpMeshRasterizer {
 
     /** Model-space rectangular region of interest. */
     public record ModelRoi(double minX, double minY, double maxX, double maxY) {
+        /**
+         * Returns the horizontal span of this region in model units.
+         *
+         * @return region width
+         */
         public double width() {
             return maxX - minX;
         }
 
+        /**
+         * Returns the vertical span of this region in model units.
+         *
+         * @return region height
+         */
         public double height() {
             return maxY - minY;
         }

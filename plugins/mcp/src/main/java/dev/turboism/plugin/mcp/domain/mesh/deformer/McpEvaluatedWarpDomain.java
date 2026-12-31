@@ -43,8 +43,8 @@ import java.util.function.Supplier;
  */
 public final class McpEvaluatedWarpDomain {
 
-    public static final String READ = "turboism.authoring.warps.evaluated.read";
-    public static final String WRITE = "turboism.authoring.warps.evaluated.write";
+    static final String READ = "turboism.authoring.warps.evaluated.read";
+    static final String WRITE = "turboism.authoring.warps.evaluated.write";
 
     private static final String SNAPSHOT_KIND = "warp_deformer_evaluated";
     private static final String COORDINATE_SPACE =
@@ -556,7 +556,11 @@ public final class McpEvaluatedWarpDomain {
         return (message == null || message.isBlank()) ? failure.getClass().getSimpleName() : message;
     }
 
-    /** Releases every retained operation owned by a closed or expired session. */
+    /**
+     * Releases every retained operation owned by a closed or expired session.
+     *
+     * @param sessionId session identifier to drop
+     */
     public void dropSession(final String sessionId) {
         synchronized (operations) {
             operations.keySet().removeIf(key -> key.sessionId().equals(sessionId));

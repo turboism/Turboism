@@ -208,6 +208,13 @@ public final class McpReferenceTransfers {
         }
     }
 
+    /**
+     * Checks whether parameter rows contain the exact set of template identifiers.
+     *
+     * @param rows parameter row list
+     * @param template template identifier list
+     * @return {@code true} when both collections match without duplicates
+     */
     public static boolean sameIds(Object rows, Object template) {
         if (!(rows instanceof List<?> entries) || !(template instanceof List<?> ids) || entries.size() != ids.size())
             return false;
@@ -219,6 +226,13 @@ public final class McpReferenceTransfers {
         return remaining.isEmpty();
     }
 
+    /**
+     * Builds a batch parameter creation payload from a pinned source reference.
+     *
+     * @param source pinned source reference
+     * @param args tool arguments selecting parameter identifiers
+     * @return parameter batch write operation payload
+     */
     public static Map<String, Object> parameters(Reference source, Map<String, Object> args) {
         if (source.structure() == null) throw new IllegalArgumentException(INVALID);
         var selected = (List<?>) args.get(IDS);
@@ -251,6 +265,13 @@ public final class McpReferenceTransfers {
         return Map.of(OP, BATCH, DEFS, definitions);
     }
 
+    /**
+     * Builds a deformer creation payload from a pinned source reference.
+     *
+     * @param source pinned source reference
+     * @param args tool arguments selecting source deformer and target part
+     * @return deformer create operation payload
+     */
     public static Map<String, Object> deformer(Reference source, Map<String, Object> args) {
         var row = unique(source.spatial(), DEFS_LIST, args.get(SOURCE));
         var part = args.get(PART);
@@ -267,6 +288,13 @@ public final class McpReferenceTransfers {
         return op;
     }
 
+    /**
+     * Builds a rigging template transfer payload from a pinned source reference.
+     *
+     * @param source pinned source reference
+     * @param args tool arguments containing template identifier and mesh mappings
+     * @return rigging transfer operation payload
+     */
     public static Map<String, Object> rigging(Reference source, Map<String, Object> args) {
         var pairs = (List<?>) args.get(MAPPINGS);
         var sources = new HashSet<>();

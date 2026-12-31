@@ -333,8 +333,22 @@ public final class McpReferenceDomain {
         return Collections.unmodifiableMap(copy);
     }
 
+    /**
+     * Pinned model reference snapshot combining spatial and parameter structure data.
+     *
+     * @param id reference identifier
+     * @param document source document identifier
+     * @param spatial spatial summary payload
+     * @param structure optional parameter structure payload
+     */
     public record Reference(String id, String document, Map<String, Object> spatial, Map<String, Object> structure) {}
 
+    /**
+     * Resolves and validates the pinned source reference for the current session.
+     *
+     * @param args tool arguments containing reference and target document identifiers
+     * @return validated source reference
+     */
     public Reference requireSource(Map<String, Object> args) {
         var source = pins.get(McpRequestRegistry.currentSessionId());
         if (source == null || !source.id.equals(args.get(REF))) throw new IllegalArgumentException(MISSING);
@@ -342,6 +356,12 @@ public final class McpReferenceDomain {
         return source;
     }
 
+    /**
+     * Verifies that the target document snapshot matches the current live document before writing.
+     *
+     * @param source pinned source reference
+     * @param args tool arguments containing target snapshot metadata
+     */
     public void requireTarget(Reference source, Map<String, Object> args) {
         checkWrite();
         var state = documents.expectedSnapshot((String) args.get(SNAPSHOT));

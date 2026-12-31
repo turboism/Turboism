@@ -23,10 +23,15 @@ import javax.swing.RootPaneContainer;
  * is available, and collapses flush to the screen edges while maximized.
  */
 public final class AcpWindowShadow extends JPanel {
+    /** Number of concentric shadow stroke layers painted around the window. */
     public static final int SHADOW_LAYERS = 6;
+    /** Top shadow inset in pixels when translucent drop shadow is active. */
     public static final int SHADOW_TOP_INSET = 5;
+    /** Left and right shadow inset in pixels when translucent drop shadow is active. */
     public static final int SHADOW_SIDE_INSET = 7;
+    /** Bottom shadow inset in pixels when translucent drop shadow is active. */
     public static final int SHADOW_BOTTOM_INSET = 9;
+
     private static final int SHADOW_Y_OFFSET = 2;
     private static final float WINDOW_ARC = 10F;
     private static final int LIGHT_MAX_ALPHA = 24;
@@ -34,8 +39,8 @@ public final class AcpWindowShadow extends JPanel {
     private static final int FALLBACK_BORDER_PX = 1;
     private static final Color TRANSPARENT = new Color(0, 0, 0, 0);
 
-    private final boolean translucent;
-    private boolean maximized;
+    private final transient boolean translucent;
+    private transient boolean maximized;
 
     private AcpWindowShadow(final JPanel body, final boolean translucent) {
         super(new BorderLayout());
@@ -45,7 +50,14 @@ public final class AcpWindowShadow extends JPanel {
         add(body, BorderLayout.CENTER);
     }
 
-    /** Keeps frame and dialog edges consistent across display capabilities. */
+    /**
+     * Wraps a window body with drop-shadow framing adapted to display translucency support.
+     *
+     * @param <W> undecorated window type implementing {@link RootPaneContainer}
+     * @param frame target window receiving the shadow shell
+     * @param body inner content panel
+     * @return installed window shadow container
+     */
     public static <W extends Window & RootPaneContainer> AcpWindowShadow install(final W frame, final JPanel body) {
         final boolean supported = supportsPerPixelTranslucency(frame);
         if (supported) {
@@ -60,6 +72,12 @@ public final class AcpWindowShadow extends JPanel {
         return shell;
     }
 
+    /**
+     * Reports whether the display device for the given window supports per-pixel translucency.
+     *
+     * @param window window whose graphics device is inspected
+     * @return {@code true} when per-pixel translucency is supported
+     */
     public static boolean supportsPerPixelTranslucency(final Window window) {
         if (GraphicsEnvironment.isHeadless()) {
             return false;
@@ -78,10 +96,20 @@ public final class AcpWindowShadow extends JPanel {
         }
     }
 
+    /**
+     * Returns whether the translucent drop shadow is currently painted.
+     *
+     * @return {@code true} when translucent and not maximized
+     */
     public boolean isTranslucentShadowActive() {
         return translucent && !maximized;
     }
 
+    /**
+     * Updates maximized state to collapse or restore outer shadow insets.
+     *
+     * @param full {@code true} when the window is maximized
+     */
     public void setMaximized(final boolean full) {
         if (maximized == full) {
             return;

@@ -29,7 +29,14 @@ public final class AcpTranscriptImages {
 
     private AcpTranscriptImages() {}
 
-    /** Decodes the full-resolution attachment image, falling back to the rendered icon. */
+    /**
+     * Decodes the full-resolution attachment image, falling back to the rendered icon.
+     *
+     * @param attachment optional image attachment carrying base64 bytes
+     * @param fallbackIcon fallback Swing icon when raw attachment bytes are unavailable
+     * @return decoded buffered image
+     * @throws IOException if no image data can be decoded
+     */
     public static BufferedImage toBufferedImage(final AcpAttachment attachment, final Icon fallbackIcon)
             throws IOException {
         if (attachment != null
@@ -45,7 +52,12 @@ public final class AcpTranscriptImages {
         throw new IOException("No image data available");
     }
 
-    /** Places {@code image} onto {@code clipboard} using Swing's standard image flavor. */
+    /**
+     * Places {@code image} onto {@code clipboard} using Swing's standard image flavor.
+     *
+     * @param image image to copy
+     * @param clipboard target clipboard
+     */
     public static void copyToClipboard(final Image image, final Clipboard clipboard) {
         Objects.requireNonNull(image, "image");
         Objects.requireNonNull(clipboard, "clipboard");
@@ -69,12 +81,21 @@ public final class AcpTranscriptImages {
         clipboard.setContents(transferable, null);
     }
 
-    /** Copies {@code image} onto the AWT system clipboard. */
+    /**
+     * Copies {@code image} onto the AWT system clipboard.
+     *
+     * @param image image to copy
+     */
     public static void copyToSystemClipboard(final Image image) {
         copyToClipboard(image, Toolkit.getDefaultToolkit().getSystemClipboard());
     }
 
-    /** Returns a clean default file name for Save As dialogs, avoiding raw tool provenance strings. */
+    /**
+     * Returns a clean default file name for Save As dialogs, avoiding raw tool provenance strings.
+     *
+     * @param attachment optional image attachment
+     * @return sanitized default file name with extension
+     */
     public static String suggestedFileName(final AcpAttachment attachment) {
         final String ext = extensionForMime(attachment == null ? null : attachment.mimeType());
         if (attachment == null) return DEFAULT_IMAGE_STEM + "." + ext;
@@ -89,7 +110,12 @@ public final class AcpTranscriptImages {
         return fileExtension(leaf).isEmpty() ? leaf + "." + ext : leaf;
     }
 
-    /** Maps common image MIME types to canonical file extensions. */
+    /**
+     * Maps common image MIME types to canonical file extensions.
+     *
+     * @param mimeType image MIME type string
+     * @return lowercase file extension without leading dot
+     */
     public static String extensionForMime(final String mimeType) {
         if (mimeType == null) return DEFAULT_EXTENSION;
         final String normalized = mimeType.toLowerCase(Locale.ROOT).trim();
@@ -102,7 +128,13 @@ public final class AcpTranscriptImages {
         };
     }
 
-    /** Appends {@code defaultExtension} when the user-selected path has no file extension. */
+    /**
+     * Appends {@code defaultExtension} when the user-selected path has no file extension.
+     *
+     * @param selected user-selected destination path
+     * @param defaultExtension fallback extension without leading dot
+     * @return path guaranteed to include a file extension
+     */
     public static Path ensureExtension(final Path selected, final String defaultExtension) {
         Objects.requireNonNull(selected, "selected");
         final Path fileName = selected.getFileName();
@@ -117,7 +149,14 @@ public final class AcpTranscriptImages {
         return selected.resolveSibling(stem + "." + ext);
     }
 
-    /** Writes full-resolution image bytes to {@code target}, transcoding only when format differs. */
+    /**
+     * Writes full-resolution image bytes to {@code target}, transcoding only when format differs.
+     *
+     * @param attachment optional image attachment carrying base64 bytes
+     * @param fallbackIcon fallback Swing icon when attachment bytes are unavailable
+     * @param target destination file path
+     * @throws IOException if decoding or writing fails
+     */
     public static void saveToFile(final AcpAttachment attachment, final Icon fallbackIcon, final Path target)
             throws IOException {
         Objects.requireNonNull(target, "target");

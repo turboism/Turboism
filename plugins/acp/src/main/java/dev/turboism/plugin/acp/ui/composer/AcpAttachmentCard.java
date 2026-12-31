@@ -17,10 +17,16 @@ import javax.swing.JButton;
 
 /** Removable image crop or two-line file card in the unsent draft. */
 public final class AcpAttachmentCard extends JButton {
-    private final AcpAttachment attachment;
-    private final boolean picture;
-    private ImageIcon preview;
+    private final transient AcpAttachment attachment;
+    private final transient boolean picture;
+    private transient ImageIcon preview;
 
+    /**
+     * Creates a removable attachment card for a draft attachment.
+     *
+     * @param attachment draft attachment descriptor
+     * @param removeLabel localized remove tooltip and accessibility prefix
+     */
     public AcpAttachmentCard(final AcpAttachment attachment, final String removeLabel) {
         this.attachment = attachment;
         picture = attachment.mimeType().startsWith("image/");
@@ -33,6 +39,11 @@ public final class AcpAttachmentCard extends JButton {
         getAccessibleContext().setAccessibleName(removeLabel + " · " + fileType(attachment));
     }
 
+    /**
+     * Assigns the decoded preview thumbnail for an image attachment.
+     *
+     * @param preview thumbnail image icon
+     */
     public void setPreview(final ImageIcon preview) {
         this.preview = preview;
         repaint();
@@ -85,6 +96,14 @@ public final class AcpAttachmentCard extends JButton {
         }
     }
 
+    /**
+     * Truncates text from the middle to fit within a pixel width.
+     *
+     * @param text original text
+     * @param metrics font metrics used to measure width
+     * @param width maximum width in pixels
+     * @return fitted text with middle ellipsis when truncated
+     */
     public static String middleEllipsis(final String text, final FontMetrics metrics, final int width) {
         if (metrics.stringWidth(text) <= width) return text;
         final int[] points = text.codePoints().toArray();
@@ -99,6 +118,12 @@ public final class AcpAttachmentCard extends JButton {
         return "…";
     }
 
+    /**
+     * Derives a short display label for an attachment file type.
+     *
+     * @param attachment attachment descriptor
+     * @return uppercase extension or MIME type label
+     */
     public static String fileType(final AcpAttachment attachment) {
         final int dot = attachment.name().lastIndexOf('.');
         if (dot > 0 && dot < attachment.name().length() - 1 && attachment.name().length() - dot <= 12)

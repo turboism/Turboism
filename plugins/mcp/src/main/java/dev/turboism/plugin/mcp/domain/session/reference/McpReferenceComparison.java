@@ -61,6 +61,14 @@ public final class McpReferenceComparison {
                 McpDocumentFileSchemas.state()));
     }
 
+    /**
+     * Compares source and target model reference snapshots.
+     *
+     * @param source pinned source reference snapshot
+     * @param target target document reference snapshot
+     * @param partsOnly whether to restrict comparison to parts
+     * @return structured comparison envelope
+     */
     public static Map<String, Object> compare(Reference source, Reference target, boolean partsOnly) {
         var rows = new ArrayList<Map<String, Object>>();
         var incomplete = new ArrayList<String>();

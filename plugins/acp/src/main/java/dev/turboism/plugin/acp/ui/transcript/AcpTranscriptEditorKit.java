@@ -23,14 +23,23 @@ import javax.swing.text.ViewFactory;
 
 /** Keeps messages selectable native text while painting user and tool cards. */
 public final class AcpTranscriptEditorKit extends StyledEditorKit {
+    /** Paragraph attribute: background color for a user message bubble. */
     public static final String USER_BACKGROUND = "acp.user-background";
+    /** Paragraph attribute: marks the first paragraph of a user message bubble. */
     public static final String USER_CARD_FIRST = "acp.user-card-first";
+    /** Paragraph attribute: marks the last paragraph of a user message bubble. */
     public static final String USER_CARD_LAST = "acp.user-card-last";
+    /** Paragraph attribute: tint color for an inline activity spinner. */
     public static final String ACTIVITY_SPINNER_COLOR = "acp.activity-spinner-color";
+    /** Paragraph attribute: column grid x-offsets for Markdown table rows. */
     public static final String TABLE_GRID_OFFSETS = "acp.table-grid-offsets";
+    /** Paragraph attribute: top/bottom border cap mode for Markdown table rows. */
     public static final String TABLE_GRID_CAP = "acp.table-grid-cap";
+    /** Table grid cap constant indicating no horizontal cap border. */
     public static final int TABLE_GRID_CAP_NONE = 0;
+    /** Table grid cap constant indicating a top horizontal border. */
     public static final int TABLE_GRID_CAP_TOP = 1;
+    /** Table grid cap constant indicating a bottom horizontal border. */
     public static final int TABLE_GRID_CAP_BOTTOM = 2;
     /** Paragraph attribute: card background color for a tool call row. */
     public static final String TOOL_CARD_BACKGROUND = "acp.tool-card-background";
@@ -92,12 +101,18 @@ public final class AcpTranscriptEditorKit extends StyledEditorKit {
         {-0.5, 0.0}
     };
 
-    private final DoubleSupplier spinnerPhase;
+    private final transient DoubleSupplier spinnerPhase;
 
+    /** Creates an editor kit with a stationary default spinner phase. */
     public AcpTranscriptEditorKit() {
         this(() -> 0.0);
     }
 
+    /**
+     * Creates an editor kit backed by a spinner animation phase supplier.
+     *
+     * @param spinnerPhase supplier returning phase values in {@code [0, 1)}
+     */
     public AcpTranscriptEditorKit(final DoubleSupplier spinnerPhase) {
         this.spinnerPhase = spinnerPhase == null ? () -> 0.0 : spinnerPhase;
     }
@@ -114,7 +129,16 @@ public final class AcpTranscriptEditorKit extends StyledEditorKit {
         };
     }
 
-    /** Paints a 2x3 vertical rectangle of dots whose highlight chases clockwise for {@code phase} in [0, 1). */
+    /**
+     * Paints a 2x3 vertical rectangle of dots whose highlight chases clockwise for {@code phase} in [0, 1).
+     *
+     * @param graphics target graphics context
+     * @param centerX horizontal center in pixels
+     * @param centerY vertical center in pixels
+     * @param color dot tint color
+     * @param phase normalized animation phase in {@code [0, 1)}
+     * @param reduceMotion whether reduced-motion static styling is active
+     */
     public static void paintVerticalDotSpinner(
             final Graphics graphics,
             final double centerX,
@@ -153,7 +177,7 @@ public final class AcpTranscriptEditorKit extends StyledEditorKit {
     }
 
     private static final class MessageParagraphView extends ParagraphView {
-        private final DoubleSupplier spinnerPhase;
+        private final transient DoubleSupplier spinnerPhase;
 
         private MessageParagraphView(final Element element, final DoubleSupplier spinnerPhase) {
             super(element);

@@ -22,7 +22,7 @@ import javax.imageio.ImageIO;
 /**
  * Extracts bounded PNG views, coordinate affines, and alpha contours from ArtMesh texture rasters.
  */
-public final class McpArtMeshTextureInspector {
+final class McpArtMeshTextureInspector {
 
     public static final int MIN_IMAGE_DIMENSION = 64;
     public static final int MAX_IMAGE_DIMENSION = 1024;

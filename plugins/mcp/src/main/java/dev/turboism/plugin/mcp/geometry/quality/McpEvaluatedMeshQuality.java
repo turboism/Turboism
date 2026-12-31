@@ -8,7 +8,7 @@ import java.util.Map;
 
 /**
  * Pure, raster-free evaluated mesh quality and deformation strain kernel shared by
- * {@link McpMeshRasterizer} strain heatmaps and {@link McpIntervalScanEngine}.
+ * {@code McpMeshRasterizer} strain heatmaps and {@code McpIntervalScanEngine}.
  *
  * <p>Compares evaluated vertex positions against rest positions without allocating any
  * {@link java.awt.image.BufferedImage} or {@link java.awt.Graphics2D} resources.</p>

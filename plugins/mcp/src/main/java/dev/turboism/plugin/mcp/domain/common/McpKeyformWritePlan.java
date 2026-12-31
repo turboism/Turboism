@@ -831,6 +831,12 @@ public final class McpKeyformWritePlan {
         return sum;
     }
 
+    /**
+     * Evaluates keyform authoring eligibility entries for a snapshot.
+     *
+     * @param snapshot authoring snapshot to inspect
+     * @return keyform eligibility records
+     */
     public static List<Map<String, Object>> eligibility(Object snapshot) {
         return McpAuthoringBatchSupport.keyformEligibility(snapshot);
     }

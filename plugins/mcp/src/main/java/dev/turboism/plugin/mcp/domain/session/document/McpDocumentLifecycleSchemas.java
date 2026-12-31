@@ -4,7 +4,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
 import java.util.*;
 
-public final class McpDocumentLifecycleSchemas {
+final class McpDocumentLifecycleSchemas {
     static Map<String, Object> definition(String name) {
         if (!McpDocumentLifecycleDomain.READ.equals(name)) {
             throw new IllegalArgumentException("Unsupported document lifecycle tool: " + name);

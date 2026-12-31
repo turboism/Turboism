@@ -18,10 +18,15 @@ import java.util.concurrent.*;
 
 /** Bounded authorized file observation; no paths, file bytes or snapshot-stability claims on the wire. */
 public final class McpFileInspectDomain implements AutoCloseable {
+    /** Tool name for starting a bounded file inspection. */
     public static final String INSPECT = "turboism.files.inspect";
+    /** Tool name for reading a retained file inspection result. */
     public static final String RESULT = "turboism.files.inspect_result";
+    /** Maximum readable byte count per file inspection request. */
     public static final int MAX_BYTES = 128 * 1024 * 1024;
+    /** Maximum retained inspection operation identities per domain instance. */
     public static final int MAX_OPERATIONS = 128;
+
     private final UserFileAccessService files;
     private final McpFileGrantDomain grants;
     private final McpExecutionBridge execution;
@@ -171,6 +176,11 @@ public final class McpFileInspectDomain implements AutoCloseable {
         return job == null ? error("NOT_FOUND") : output(job);
     }
 
+    /**
+     * Releases retained inspection jobs owned by a closed or expired session.
+     *
+     * @param session session identifier to drop
+     */
     public synchronized void dropSession(String session) {
         jobs.entrySet().removeIf(entry -> entry.getKey().session.equals(session));
         // A pending native read still occupies the single I/O slot; only actual completion releases it.

@@ -110,8 +110,15 @@ public final class AcpMessageRenderer {
      * Re-renders only the trailing uncommitted block of a growing message and commits newly
      * completed lines or closed tables. The result matches a full {@link #insert}.
      *
+     * @param document target styled transcript document
+     * @param state incremental stream rendering cursor
+     * @param source full accumulated message text
+     * @param base base paragraph and character style attributes
+     * @param markdown {@code true} to render Markdown formatting
+     * @param images inline image icons keyed by placeholder token
      * @return {@code false} when the recorded position no longer matches the source or the
      *         document, and the caller must fall back to a full render
+     * @throws BadLocationException if document replacement fails
      */
     public static boolean append(
             final StyledDocument document,
@@ -515,6 +522,12 @@ public final class AcpMessageRenderer {
         return style;
     }
 
+    /**
+     * Returns the monospace column display width of a Unicode code point.
+     *
+     * @param codePoint Unicode code point
+     * @return display column width
+     */
     public static int codePointDisplayWidth(final int codePoint) {
         return AcpMarkdownTableFont.codePointDisplayWidth(codePoint);
     }
@@ -549,35 +562,83 @@ public final class AcpMessageRenderer {
         StyleConstants.setBold(style, false);
     }
 
+    /**
+     * Computes the font size used for rendered Markdown tables relative to base attributes.
+     *
+     * @param base base text attribute set
+     * @return table font size in points
+     */
     public static int tableFontSize(final SimpleAttributeSet base) {
         return AcpMarkdownTableFont.tableFontSize(base);
     }
 
     /**
      * Resolves the monospace family that renders every table glyph on a whole number of space widths.
+     *
+     * @param size table font size in points
+     * @return resolved monospace font family name
      */
     public static String tableFontFamily(final int size) {
         return AcpMarkdownTableFont.resolve(size).family();
     }
 
+    /**
+     * Returns the box-drawing or ASCII border glyph set for the resolved table font.
+     *
+     * @param size table font size in points
+     * @return table border glyph set
+     */
     public static TableGlyphs tableGlyphs(final int size) {
         return AcpMarkdownTableFont.resolve(size).glyphs().boxed() ? TableGlyphs.BOXED : TableGlyphs.ASCII;
     }
 
+    /**
+     * Returns the column width occupied by each table border glyph.
+     *
+     * @param size table font size in points
+     * @return border width in space columns
+     */
     public static int tableBorderColumns(final int size) {
         return AcpMarkdownTableFont.resolve(size).borderColumns();
     }
 
-    /** Measures rendered table columns with the resolved table font metrics. */
+    /**
+     * Measures rendered table columns with the resolved table font metrics.
+     *
+     * @param text cell text to measure
+     * @param size table font size in points
+     * @return display width in columns
+     */
     public static int tableDisplayWidth(final String text, final int size) {
         return AcpMarkdownTableFont.tableDisplayWidth(text, size);
     }
 
-    /** Reports whether every glyph advance is an exact integer multiple of the space advance. */
+    /**
+     * Reports whether every glyph advance is an exact integer multiple of the space advance.
+     *
+     * @param family font family name
+     * @param size font size in points
+     * @return {@code true} when glyph advances align to whole space columns
+     */
     public static boolean isAlignedTableFont(final String family, final int size) {
         return AcpMarkdownTableFont.isAlignedTableFont(family, size);
     }
 
+    /**
+     * Border glyph set used to render Markdown tables.
+     *
+     * @param topLeft top-left corner glyph
+     * @param topTee top T-junction glyph
+     * @param topRight top-right corner glyph
+     * @param midLeft middle-left T-junction glyph
+     * @param midCross center cross junction glyph
+     * @param midRight middle-right T-junction glyph
+     * @param bottomLeft bottom-left corner glyph
+     * @param bottomTee bottom T-junction glyph
+     * @param bottomRight bottom-right corner glyph
+     * @param horizontal horizontal rule glyph
+     * @param vertical vertical divider glyph
+     */
     public record TableGlyphs(
             String topLeft,
             String topTee,
@@ -591,6 +652,7 @@ public final class AcpMessageRenderer {
             String horizontal,
             String vertical) {
         static final TableGlyphs BOXED = from(AcpMarkdownTableFont.Glyphs.BOXED);
+        /** Fallback ASCII table border glyph set. */
         public static final TableGlyphs ASCII = from(AcpMarkdownTableFont.Glyphs.ASCII);
 
         private static TableGlyphs from(final AcpMarkdownTableFont.Glyphs glyphs) {
@@ -640,14 +702,29 @@ public final class AcpMessageRenderer {
             this.markdown = markdown;
         }
 
+        /**
+         * Returns the document offset where the uncommitted tail block begins.
+         *
+         * @return start offset in the styled document, or {@code -1} if unset
+         */
         public int tailDocumentStart() {
             return tailDocumentStart;
         }
 
+        /**
+         * Returns the length in characters of the uncommitted tail block.
+         *
+         * @return tail block length
+         */
         public int tailLength() {
             return tailLength;
         }
 
+        /**
+         * Shifts the recorded tail start offset after earlier document insertions or removals.
+         *
+         * @param delta signed offset adjustment in characters
+         */
         public void shift(final int delta) {
             if (delta != 0 && tailDocumentStart >= 0) {
                 tailDocumentStart += delta;
