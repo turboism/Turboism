@@ -360,7 +360,8 @@ final class AcpComposerInputController {
      * @param directory the directory
      */
     void setAttachmentBaseDirectory(final java.nio.file.Path directory) {
-        window.attachmentBaseDirectory = directory.toAbsolutePath().normalize();
+        window.attachmentBaseDirectory =
+                directory == null ? null : directory.toAbsolutePath().normalize();
     }
 
     /**

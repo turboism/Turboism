@@ -141,6 +141,7 @@ final class HostConnectionBinding {
         bindExternalAppLink(candidate);
         bindShapeCopyPaste(candidate);
         bindDeformBrush(candidate);
+        bindTempSnapshots(candidate);
     }
 
     private void bindEditorUiResolverWithdrawals(final HostAdapterConnection candidate) {
@@ -250,6 +251,17 @@ final class HostConnectionBinding {
         final var service = new dev.turboism.adapter.cubism.deformbrush.RuntimeDeformBrushService(
                 deformBrushResolverOpt.orElseThrow());
         coordinators.dynamicDeformBrush().connect(service);
+    }
+
+    private void bindTempSnapshots(final HostAdapterConnection candidate) {
+        final Optional<VerifiedMemberResolver> tempSnapshotResolverOpt = candidate.tempSnapshotResolver();
+        if (tempSnapshotResolverOpt.isEmpty()) {
+            coordinators.dynamicTempSnapshots().deactivate();
+            return;
+        }
+        final var service = new dev.turboism.adapter.cubism.tempsnapshot.RuntimeModelingTempSnapshotService(
+                tempSnapshotResolverOpt.orElseThrow());
+        coordinators.dynamicTempSnapshots().connect(service);
     }
 
     private static dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteService.TransactionLifecyclePort
@@ -975,7 +987,8 @@ final class HostConnectionBinding {
                         evidence.editorCommandExport(),
                         evidence.editorCommandExtended(),
                         evidence.shapeCopyPaste(),
-                        evidence.deformBrush())
+                        evidence.deformBrush(),
+                        evidence.tempSnapshot())
                 .forEach(slice -> slice.ifPresent(s -> capabilities.addAll(s.capabilities())));
         return Set.copyOf(capabilities);
     }

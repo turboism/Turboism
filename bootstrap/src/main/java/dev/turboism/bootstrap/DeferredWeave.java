@@ -66,6 +66,13 @@ interface DeferredWeave {
     void resetAfterBatchRollback();
 
     /**
+     * Registers a callback invoked if a lazy load-time target fails verification when first loaded.
+     *
+     * @param callback the capability revocation callback, or {@code null} to clear
+     */
+    default void setLazyFailureCallback(final Runnable callback) {}
+
+    /**
      * Adapts a verified install handle to the phase scheduling contract.
      *
      * @param hook a bound handle that has not woven yet
@@ -155,6 +162,11 @@ interface DeferredWeave {
         @Override
         public void resetAfterBatchRollback() {
             hook.resetAfterBatchRollback();
+        }
+
+        @Override
+        public void setLazyFailureCallback(final Runnable callback) {
+            hook.setLazyFailureCallback(callback);
         }
     }
 }

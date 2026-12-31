@@ -33,8 +33,9 @@ import java.util.function.Consumer;
  * for running work — it never calls {@code shutdownNow} on the plugin worker pool.
  *
  * <p>A task still running past the configured threshold is reported through
- * {@link RuntimeDiagnostics} as {@code LONG_TASK_RUNNING}, once at the threshold and then again
- * per report interval until it ends.
+ * {@link RuntimeDiagnostics} once as {@code LONG_TASK_RUNNING} at the threshold, and once as
+ * {@code LONG_TASK_FINISHED} with its final elapsed duration when it completes, fails, or ends
+ * after cancellation.</p>
  */
 public final class PluginLongLane {
 
@@ -49,7 +50,6 @@ public final class PluginLongLane {
     private final ThreadPoolExecutor worker;
     private final ScheduledExecutorService monitor;
     private final Duration longRunningThreshold;
-    private final Duration reportInterval;
     private final Set<LongWorkItem> active = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
@@ -103,7 +103,7 @@ public final class PluginLongLane {
             throw new IllegalArgumentException("concurrency must be positive");
         }
         this.longRunningThreshold = Objects.requireNonNull(longRunningThreshold, "longRunningThreshold");
-        this.reportInterval = Objects.requireNonNull(reportInterval, "reportInterval");
+        Objects.requireNonNull(reportInterval, "reportInterval");
         this.diagnosticSink = Objects.requireNonNull(diagnosticSink, "diagnosticSink");
         this.worker = RuntimeThreads.fixedLane(
                 concurrency,
@@ -229,6 +229,7 @@ public final class PluginLongLane {
         private final Runnable work;
         private final CompletableFuture<PluginWorkResult> completion = new CompletableFuture<>();
         private final AtomicBoolean settled = new AtomicBoolean(false);
+        private final AtomicBoolean longRunningReported = new AtomicBoolean(false);
         private volatile long startedNanos;
 
         private LongWorkItem(PluginTask task, RuntimeCancellationToken token, Runnable work) {
@@ -244,22 +245,23 @@ public final class PluginLongLane {
                 return;
             }
             startedNanos = System.nanoTime();
+            final Runnable thresholdWarning = this::reportLongRunning;
             ScheduledFuture<?> report = null;
             try {
-                // ast-grep-ignore: no-fixed-delay-polling (long-running plugin lane stall watchdog monitor)
-                report = monitor.scheduleWithFixedDelay(
-                        this::reportLongRunning,
-                        longRunningThreshold.toMillis(),
-                        reportInterval.toMillis(),
-                        TimeUnit.MILLISECONDS);
+                report = monitor.schedule(thresholdWarning, longRunningThreshold.toMillis(), TimeUnit.MILLISECONDS);
             } catch (RuntimeException ignored) {
                 // A shut-down monitor loses only the slow-work diagnostic, never the work itself.
             }
+            String outcome = "SUCCEEDED";
             try {
                 work.run();
+                if (token.isCancellationRequested()) {
+                    outcome = "CANCELED";
+                }
                 completion.complete(PluginWorkResult.succeeded());
             } catch (Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
+                outcome = "FAILED";
                 emit(
                         task,
                         PluginWorkBudgetEvent.Phase.FAILED,
@@ -269,6 +271,9 @@ public final class PluginLongLane {
             } finally {
                 if (report != null) {
                     report.cancel(false);
+                }
+                if (longRunningReported.get()) {
+                    reportLongFinished(outcome);
                 }
                 active.remove(this);
             }
@@ -288,11 +293,22 @@ public final class PluginLongLane {
         }
 
         private void reportLongRunning() {
+            longRunningReported.set(true);
             final long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
             RuntimeDiagnostics.warn(
                     DIAGNOSTIC_COMPONENT,
                     "LONG_TASK_RUNNING plugin=" + pluginId
                             + " task=" + task.taskType()
+                            + " elapsedMillis=" + elapsedMillis);
+        }
+
+        private void reportLongFinished(final String outcome) {
+            final long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
+            RuntimeDiagnostics.warn(
+                    DIAGNOSTIC_COMPONENT,
+                    "LONG_TASK_FINISHED plugin=" + pluginId
+                            + " task=" + task.taskType()
+                            + " outcome=" + outcome
                             + " elapsedMillis=" + elapsedMillis);
         }
     }

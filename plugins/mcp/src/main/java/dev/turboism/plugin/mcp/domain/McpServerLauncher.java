@@ -408,9 +408,6 @@ public final class McpServerLauncher {
         final McpPhysicsDomain physics =
                 new McpPhysicsDomain(cubism, checked.userFiles(), fileGrants, execution, storedAuthoring::context);
         final McpExpressionPoseTools expressionPose = new McpExpressionPoseTools(cubism, fileGrants, execution);
-        final McpOwUserDataTools owUserData = new McpOwUserDataTools(cubism, fileGrants, execution);
-        final McpOwModelSettingsTools owModelSettings = new McpOwModelSettingsTools(cubism, fileGrants, execution);
-        final McpOwPreviewTools owPreview = new McpOwPreviewTools(checked.cubism(), execution);
         final McpOwProjectTools owProject = new McpOwProjectTools(checked.cubism(), fileGrants, execution);
         final McpOwDiagnosticsTools owDiagnostics = new McpOwDiagnosticsTools(checked.cubism(), execution);
         final McpAutoYureDomain autoYure = new McpAutoYureDomain(execution, storedAuthoring::context);
@@ -540,10 +537,11 @@ public final class McpServerLauncher {
                         new McpOwHitAreaTools(cubism, execution).tools(),
                         new McpShapeCopyPasteTools(cubism, execution).tools(),
                         new McpDeformBrushTools(cubism, checked.editorCommands(), execution).tools(),
+                        new dev.turboism.plugin.mcp.domain.visual.McpTempSnapshotTools(cubism, execution).tools(),
                         new McpOwMotionTools(cubism, fileGrants, execution).tools(),
-                        owUserData.tools(),
-                        owModelSettings.tools(),
-                        owPreview.tools(),
+                        new McpOwUserDataTools(cubism, fileGrants, execution).tools(),
+                        new McpOwModelSettingsTools(cubism, fileGrants, execution).tools(),
+                        new McpOwPreviewTools(checked.cubism(), execution).tools(),
                         owProject.tools(),
                         owDiagnostics.tools(),
                         autoYure.tools(),

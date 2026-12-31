@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.15
+version: 0.68.16
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.15` |
+| バージョン | `0.68.16` |
 | プラグイン ID | `dev.turboism.plugin.command-palette` |
 | カテゴリ | `workflow` |
 | タグ | launcher, commands, shortcut |
@@ -121,6 +121,10 @@ interface: swing
 | Enter を押しても実行されない | ホストログを確認してください。拒否または失敗時には結果ステータスが記録されます。 |
 
 ## 変更履歴
+
+### 0.68.16
+
+- モデリングビューの一時スナップショット用 `EditorCommand` 8 項目（`SAVE_TEMP_SNAP_SHOT_0..3`、`SHOW_TEMP_SNAP_SHOT_0..3`）について、各言語のコマンド名とベースライン i18n キーを追加しました。
 
 ### 0.68.15
 

@@ -10,6 +10,9 @@ import java.security.PublicKey;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Entry point of the external update helper. It runs in its own JVM after Cubism has exited so that no loaded
@@ -756,20 +759,21 @@ public final class FrameworkUpdateHelper {
         }
     }
 
-    /** True once the process is gone. Never assumes exit from a closed window; polls the real process. */
+    /** True once the process is gone. Never assumes exit from a closed window; awaits the real process handle. */
     static boolean waitForExit(final long pid, final long maxMillis, final ProcessLookup processes) {
-        final long deadline = System.nanoTime() + maxMillis * 1_000_000L;
-        while (true) {
-            final Optional<ProcessHandle> handle = processes.of(pid);
-            if (handle.isEmpty() || !handle.get().isAlive()) return true;
-            if (System.nanoTime() >= deadline) return false;
-            try {
-                // ast-grep-ignore: no-sleep-polling-loop (bounded wait for parent process exit during self-update)
-                Thread.sleep(200);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return false;
-            }
+        final Optional<ProcessHandle> handle = processes.of(pid);
+        if (handle.isEmpty() || !handle.get().isAlive()) return true;
+        if (maxMillis <= 0L) return false;
+        try {
+            handle.get().onExit().get(maxMillis, TimeUnit.MILLISECONDS);
+            return true;
+        } catch (TimeoutException timedOut) {
+            return !handle.get().isAlive();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (ExecutionException | IllegalStateException failed) {
+            return !handle.get().isAlive();
         }
     }
 

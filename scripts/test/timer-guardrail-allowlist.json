@@ -11,25 +11,10 @@
       "max_matches": 4,
       "rationale": "Explicit user-enabled performance probe periodic reporter scheduling and deadline-bounded target admission wait."
     },
-    "plugins/acp/src/main/java/dev/turboism/plugin/acp/ui/AcpMotion.java": {
-      "category": "animation",
-      "max_matches": 2,
-      "rationale": "UI motion frame interpolation timer in ACP plugin."
-    },
-    "plugins/acp/src/main/java/dev/turboism/plugin/acp/ui/TaskbarAttention.java": {
-      "category": "animation",
-      "max_matches": 2,
-      "rationale": "Taskbar attention flash interval timer in ACP plugin."
-    },
     "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/transport/McpHostWorkLane.java": {
       "category": "timeout-boundary",
       "max_matches": 1,
       "rationale": "Single-shot admission timeout boundary via Semaphore.tryAcquire(timeoutMillis, TimeUnit.MILLISECONDS) in McpHostWorkLane.tryEnter."
-    },
-    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/ui/McpConnectionWindow.java": {
-      "category": "ui-debounce",
-      "max_matches": 2,
-      "rationale": "Single-shot 3s copy-feedback reset timer (copyFeedbackTimer with setRepeats(false)) in McpConnectionWindow.showCopyFeedback."
     },
     "plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/webdav/WebDavSyncTarget.java": {
       "category": "host-boundary",
@@ -82,9 +67,9 @@
       "rationale": "Shared runtime timer infrastructure backing bounded single-shot deadlines and plugin task schedules."
     },
     "runtime/src/main/java/dev/turboism/core/runtime/work/PluginLongLane.java": {
-      "category": "telemetry-sampling",
+      "category": "timeout-boundary",
       "max_matches": 2,
-      "rationale": "Long-running plugin lane watchdog monitor that emits stall diagnostics when a plugin task overruns."
+      "rationale": "One-shot threshold watchdog timer (no periodic polling) that emits a single LONG_TASK_RUNNING warning when a long-running plugin task crosses its threshold."
     },
     "runtime/src/main/java/dev/turboism/core/runtime/work/PluginWorkExecutor.java": {
       "category": "runtime-infrastructure",
@@ -126,11 +111,6 @@
       "max_matches": 7,
       "rationale": "Shared runtime thread factory implementing bounded scheduledLane, serialTimer, and shared one-shot deadline scheduling."
     },
-    "runtime/src/main/java/dev/turboism/shell/CoreLogWindow.java": {
-      "category": "ui-debounce",
-      "max_matches": 2,
-      "rationale": "Single-shot 1.5s copy-button feedback reset timer (covered by CoreLogWindowTest); live log refresh is event-driven."
-    },
     "runtime/src/main/java/dev/turboism/task/FixedDelayTaskHandle.java": {
       "category": "runtime-infrastructure",
       "max_matches": 1,
@@ -140,16 +120,6 @@
       "category": "host-boundary",
       "max_matches": 4,
       "rationale": "Single-shot request timeout and retry backoff timer for framework update downloads."
-    },
-    "runtime/src/main/java/dev/turboism/update/FrameworkUpdateHealth.java": {
-      "category": "host-boundary",
-      "max_matches": 1,
-      "rationale": "Bounded retry wait while probing local update health lock/file handoff."
-    },
-    "runtime/src/main/java/dev/turboism/update/FrameworkUpdateHelper.java": {
-      "category": "host-boundary",
-      "max_matches": 1,
-      "rationale": "Bounded wait for parent process exit and Windows file-lock release during self-update replacement."
     },
     "runtime/src/main/java/dev/turboism/update/HttpUpdateTransport.java": {
       "category": "host-boundary",

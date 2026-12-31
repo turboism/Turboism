@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationBridge;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTarget;
@@ -155,21 +154,16 @@ public final class VerifiedAnimationAccelerationInstaller implements AutoCloseab
             throws Exception {
         verifyDependencies(target, source);
         final List<String> owners = target.rewrittenOwners();
-        final List<Class<?>> loadedClasses = new ArrayList<>(owners.size());
         final Map<String, byte[]> references = new LinkedHashMap<>();
         for (final String internalName : owners) {
-            final Class<?> loaded = source.load(internalName);
-            loadedClasses.add(loaded);
-            references.put(internalName, source.referenceBytes(loaded));
+            references.put(internalName, source.referenceBytes(internalName));
         }
         final AnimationAccelerationTransformer transformer =
                 new AnimationAccelerationTransformer(source.loader(), source.artifact(), references, target);
-        final List<WeaveTarget> weaveTargets = new ArrayList<>(loadedClasses.size());
-        for (int i = 0; i < loadedClasses.size(); i++) {
-            final String internalName = owners.get(i);
-            final Class<?> loaded = loadedClasses.get(i);
-            weaveTargets.add(WeaveTarget.single(
-                    loaded,
+        final List<WeaveTarget> weaveTargets = new ArrayList<>(owners.size());
+        for (final String internalName : owners) {
+            weaveTargets.add(source.target(
+                    internalName,
                     transformer,
                     transformer.expectedMatchesFor(internalName),
                     () -> transformer.matchesFor(internalName),
@@ -180,73 +174,64 @@ public final class VerifiedAnimationAccelerationInstaller implements AutoCloseab
 
     private static void verifyDependencies(final AnimationAccelerationTarget target, final WeaveSource source)
             throws Exception {
-        source.load(AnimationAccelerationTarget.FRAME_TIME_OWNER);
-        HostMemberVerifier.requireMethod(
-                source.load(target.trackContextOwner()),
-                AnimationAccelerationTarget.TRACK_CONTEXT_ENABLED_METHOD,
-                "()Z");
+        source.verifyClass(AnimationAccelerationTarget.FRAME_TIME_OWNER);
+        source.verifyMethod(
+                target.trackContextOwner(), AnimationAccelerationTarget.TRACK_CONTEXT_ENABLED_METHOD, "()Z");
 
-        HostMemberVerifier.requireField(
-                source.load(AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER),
+        source.verifyField(
+                AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER,
                 "trackChildren",
                 "L" + AnimationAccelerationTarget.ARRAY_LIST_OWNER + ";");
 
-        final Class<?> movieInfoClass = source.load(AnimationAccelerationTarget.MOVIE_INFO_OWNER);
-        HostMemberVerifier.requireMethod(movieInfoClass, "getDisplayTimeSubFrame", "(I)I");
-        HostMemberVerifier.requireMethod(movieInfoClass, "getFpsInt", "()I");
-        HostMemberVerifier.requireMethod(movieInfoClass, "getDisplayTimeSec", "(I)I");
-        HostMemberVerifier.requireMethod(movieInfoClass, "getDisplayFrame", "(I)I");
+        final String movieInfoOwner = AnimationAccelerationTarget.MOVIE_INFO_OWNER;
+        source.verifyMethod(movieInfoOwner, "getDisplayTimeSubFrame", "(I)I");
+        source.verifyMethod(movieInfoOwner, "getFpsInt", "()I");
+        source.verifyMethod(movieInfoOwner, "getDisplayTimeSec", "(I)I");
+        source.verifyMethod(movieInfoOwner, "getDisplayFrame", "(I)I");
 
-        final Class<?> graphClass = source.load(AnimationAccelerationTarget.GRAPH_EDITOR_OWNER);
-        HostMemberVerifier.requireField(
-                graphClass, "paintComp", "L" + AnimationAccelerationTarget.CUSTOM_PAINT_COMP_OWNER + ";");
-        HostMemberVerifier.requireField(
-                graphClass, AnimationAccelerationTarget.GRAPH_DECIMAL_FORMAT_FIELD, "Ljava/text/DecimalFormat;");
-        HostMemberVerifier.requireField(
-                graphClass, "color_BezierHandle", "L" + AnimationAccelerationTarget.CCOLOR_OWNER + ";");
-        HostMemberVerifier.requireField(
-                graphClass, "color_selectedDot", "L" + AnimationAccelerationTarget.CCOLOR_OWNER + ";");
-        HostMemberVerifier.requireField(graphClass, "enableShowKeyframesValue", "Z");
-        HostMemberVerifier.requireField(graphClass, "enableDisplayAttributeName", "Z");
-        HostMemberVerifier.requireMethod(graphClass, "getTimelineX", "(I)F");
-        HostMemberVerifier.requireMethod(graphClass, "getTimelineY", "(D)F");
-        HostMemberVerifier.requireMethod(
-                graphClass,
+        final String graphOwner = AnimationAccelerationTarget.GRAPH_EDITOR_OWNER;
+        source.verifyField(graphOwner, "paintComp", "L" + AnimationAccelerationTarget.CUSTOM_PAINT_COMP_OWNER + ";");
+        source.verifyField(
+                graphOwner, AnimationAccelerationTarget.GRAPH_DECIMAL_FORMAT_FIELD, "Ljava/text/DecimalFormat;");
+        source.verifyField(graphOwner, "color_BezierHandle", "L" + AnimationAccelerationTarget.CCOLOR_OWNER + ";");
+        source.verifyField(graphOwner, "color_selectedDot", "L" + AnimationAccelerationTarget.CCOLOR_OWNER + ";");
+        source.verifyField(graphOwner, "enableShowKeyframesValue", "Z");
+        source.verifyField(graphOwner, "enableDisplayAttributeName", "Z");
+        source.verifyMethod(graphOwner, "getTimelineX", "(I)F");
+        source.verifyMethod(graphOwner, "getTimelineY", "(D)F");
+        source.verifyMethod(
+                graphOwner,
                 "calcBezierController",
                 "([FL" + AnimationAccelerationTarget.BEZIER_PT_OWNER + ";L"
                         + AnimationAccelerationTarget.BEZIER_PT_OWNER + ";)V");
-        HostMemberVerifier.requireMethod(
-                graphClass,
+        source.verifyMethod(
+                graphOwner,
                 "overlappingPointsGuard",
                 "(L" + AnimationAccelerationTarget.GRAPH_HANDLE_OWNER + ";)L"
                         + AnimationAccelerationTarget.GRAPH_HANDLE_OWNER + ";");
 
-        HostMemberVerifier.requireMethod(
-                source.load(AnimationAccelerationTarget.MUTABLE_SEQUENCE_OWNER),
+        source.verifyMethod(
+                AnimationAccelerationTarget.MUTABLE_SEQUENCE_OWNER,
                 "getCurveTypes",
                 "()L" + AnimationAccelerationTarget.ARRAY_LIST_OWNER + ";");
-        final Class<?> bezierPtClass = source.load(AnimationAccelerationTarget.BEZIER_PT_OWNER);
-        HostMemberVerifier.requireMethod(bezierPtClass, "getPos", "()I");
-        HostMemberVerifier.requireMethod(
-                bezierPtClass, "getAnchor$cubism", "()L" + AnimationAccelerationTarget.SEQ_PT_OWNER + ";");
-        HostMemberVerifier.requireMethod(
-                source.load(AnimationAccelerationTarget.SEQ_PT_OWNER), "getDoubleValue", "()D");
-        HostMemberVerifier.requireField(
-                source.load(AnimationAccelerationTarget.GRAPH_SWITCH_MAP_OWNER),
+        final String bezierPtOwner = AnimationAccelerationTarget.BEZIER_PT_OWNER;
+        source.verifyMethod(bezierPtOwner, "getPos", "()I");
+        source.verifyMethod(bezierPtOwner, "getAnchor$cubism", "()L" + AnimationAccelerationTarget.SEQ_PT_OWNER + ";");
+        source.verifyMethod(AnimationAccelerationTarget.SEQ_PT_OWNER, "getDoubleValue", "()D");
+        source.verifyField(
+                AnimationAccelerationTarget.GRAPH_SWITCH_MAP_OWNER,
                 AnimationAccelerationTarget.GRAPH_SWITCH_MAP_FIELD,
                 "[I");
 
-        final Class<?> handleClass = source.load(AnimationAccelerationTarget.GRAPH_HANDLE_OWNER);
-        HostMemberVerifier.requireMethod(handleClass, AnimationAccelerationTarget.GRAPH_HANDLE_ANCHOR_X_METHOD, "()F");
-        HostMemberVerifier.requireMethod(handleClass, AnimationAccelerationTarget.GRAPH_HANDLE_ANCHOR_Y_METHOD, "()F");
-        HostMemberVerifier.requireMethod(
-                handleClass, AnimationAccelerationTarget.GRAPH_HANDLE_POSITION_X_METHOD, "()F");
-        HostMemberVerifier.requireMethod(
-                handleClass, AnimationAccelerationTarget.GRAPH_HANDLE_POSITION_Y_METHOD, "()F");
+        final String handleOwner = AnimationAccelerationTarget.GRAPH_HANDLE_OWNER;
+        source.verifyMethod(handleOwner, AnimationAccelerationTarget.GRAPH_HANDLE_ANCHOR_X_METHOD, "()F");
+        source.verifyMethod(handleOwner, AnimationAccelerationTarget.GRAPH_HANDLE_ANCHOR_Y_METHOD, "()F");
+        source.verifyMethod(handleOwner, AnimationAccelerationTarget.GRAPH_HANDLE_POSITION_X_METHOD, "()F");
+        source.verifyMethod(handleOwner, AnimationAccelerationTarget.GRAPH_HANDLE_POSITION_Y_METHOD, "()F");
 
-        final Class<?> arrayListClass = source.load(AnimationAccelerationTarget.ARRAY_LIST_OWNER);
-        HostMemberVerifier.requireMethod(arrayListClass, "size", "()I");
-        HostMemberVerifier.requireMethod(arrayListClass, "get", "(I)Ljava/lang/Object;");
+        final String arrayListOwner = AnimationAccelerationTarget.ARRAY_LIST_OWNER;
+        source.verifyMethod(arrayListOwner, "size", "()I");
+        source.verifyMethod(arrayListOwner, "get", "(I)Ljava/lang/Object;");
     }
 
     private static String sitesProven(final List<WeaveTarget> targets) {
