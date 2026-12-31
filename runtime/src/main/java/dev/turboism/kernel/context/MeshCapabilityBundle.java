@@ -150,8 +150,10 @@ record MeshCapabilityBundle(
                     hostAccess.mirrorRelationLifecycleEvents());
         }
         final RuntimeModelingGuideService runtimeModelingGuideService = hostAccess == null
-                ? new RuntimeModelingGuideService()
+                ? new RuntimeModelingGuideService(dependencies.eventBroker(), pluginEventOwner)
                 : new RuntimeModelingGuideService(
+                        dependencies.eventBroker(),
+                        pluginEventOwner,
                         hostAccess.modelingGuideLifecycleEvents(),
                         semanticLifecycle == null
                                 ? null

@@ -71,7 +71,7 @@ public enum EditorFileCommand {
     EXPORT_PHYSICS_SETTINGS(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
     // Record scope: modeling template apply (chooser/merge packages) exists on Cubism 5.1.00 and later.
     /** Modeling template option. */
-    MODELING_TEMPLATE(UserFileMode.READ, ReviewedVersions.since("5.1.00")),
+    MODELING_TEMPLATE(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
     /** Replace model option. */
     REPLACE_MODEL(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
     /** Replace model resource option. */

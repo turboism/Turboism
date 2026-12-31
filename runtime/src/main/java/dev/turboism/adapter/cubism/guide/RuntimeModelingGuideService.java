@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.guide;
 
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.LifecycleOperationVetoedException;
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent;
@@ -96,13 +98,40 @@ public final class RuntimeModelingGuideService
     }
 
     private final RuntimeModelingGuideState state;
+    private final RuntimeEventBroker eventBroker;
+    private final PluginEventOwnerKey pluginEventOwner;
     private final ModelingGuideLifecycleEvents lifecycleEvents;
     private final SemanticLifecycleRunner semanticLifecycle;
     private final BridgeOps bridgeOps;
 
     /** Creates a facade bound to the shared runtime guide state. */
     public RuntimeModelingGuideService() {
-        this(RuntimeModelingGuideState.shared(), ModelingGuideLifecycleEvents.disabled(), null, BridgeOps.NATIVE);
+        this(
+                RuntimeModelingGuideState.shared(),
+                null,
+                null,
+                ModelingGuideLifecycleEvents.disabled(),
+                null,
+                BridgeOps.NATIVE);
+    }
+
+    /**
+     * Creates a plugin-scoped facade bound to the shared runtime guide state, routing
+     * {@link #observe(Consumer)} directly to {@code pluginEventOwner}'s asynchronous broker
+     * mailbox.
+     *
+     * @param eventBroker session runtime event broker owning {@code pluginEventOwner}
+     * @param pluginEventOwner plugin event owner key
+     */
+    public RuntimeModelingGuideService(
+            final RuntimeEventBroker eventBroker, final PluginEventOwnerKey pluginEventOwner) {
+        this(
+                RuntimeModelingGuideState.shared(),
+                eventBroker,
+                Objects.requireNonNull(pluginEventOwner, "pluginEventOwner"),
+                ModelingGuideLifecycleEvents.disabled(),
+                null,
+                BridgeOps.NATIVE);
     }
 
     /**
@@ -114,11 +143,41 @@ public final class RuntimeModelingGuideService
      */
     public RuntimeModelingGuideService(
             final ModelingGuideLifecycleEvents lifecycleEvents, final SemanticLifecycleRunner semanticLifecycle) {
-        this(RuntimeModelingGuideState.shared(), lifecycleEvents, semanticLifecycle, BridgeOps.NATIVE);
+        this(RuntimeModelingGuideState.shared(), null, null, lifecycleEvents, semanticLifecycle, BridgeOps.NATIVE);
+    }
+
+    /**
+     * Creates a plugin-scoped facade bound to the shared runtime guide state, owner-isolated
+     * observer broker, session lifecycle publisher, and optional semantic operation runner.
+     *
+     * @param eventBroker session runtime event broker owning {@code pluginEventOwner}
+     * @param pluginEventOwner plugin event owner key
+     * @param lifecycleEvents session-scoped lifecycle event publisher
+     * @param semanticLifecycle optional semantic operation runner
+     */
+    public RuntimeModelingGuideService(
+            final RuntimeEventBroker eventBroker,
+            final PluginEventOwnerKey pluginEventOwner,
+            final ModelingGuideLifecycleEvents lifecycleEvents,
+            final SemanticLifecycleRunner semanticLifecycle) {
+        this(
+                RuntimeModelingGuideState.shared(),
+                eventBroker,
+                Objects.requireNonNull(pluginEventOwner, "pluginEventOwner"),
+                lifecycleEvents,
+                semanticLifecycle,
+                BridgeOps.NATIVE);
     }
 
     RuntimeModelingGuideService(final RuntimeModelingGuideState state) {
-        this(state, ModelingGuideLifecycleEvents.disabled(), null, BridgeOps.NATIVE);
+        this(state, null, null, ModelingGuideLifecycleEvents.disabled(), null, BridgeOps.NATIVE);
+    }
+
+    RuntimeModelingGuideService(
+            final RuntimeModelingGuideState state,
+            final RuntimeEventBroker eventBroker,
+            final PluginEventOwnerKey pluginEventOwner) {
+        this(state, eventBroker, pluginEventOwner, ModelingGuideLifecycleEvents.disabled(), null, BridgeOps.NATIVE);
     }
 
     RuntimeModelingGuideService(
@@ -126,7 +185,19 @@ public final class RuntimeModelingGuideService
             final ModelingGuideLifecycleEvents lifecycleEvents,
             final SemanticLifecycleRunner semanticLifecycle,
             final BridgeOps bridgeOps) {
+        this(state, null, null, lifecycleEvents, semanticLifecycle, bridgeOps);
+    }
+
+    RuntimeModelingGuideService(
+            final RuntimeModelingGuideState state,
+            final RuntimeEventBroker eventBroker,
+            final PluginEventOwnerKey pluginEventOwner,
+            final ModelingGuideLifecycleEvents lifecycleEvents,
+            final SemanticLifecycleRunner semanticLifecycle,
+            final BridgeOps bridgeOps) {
         this.state = Objects.requireNonNull(state, "state");
+        this.eventBroker = eventBroker;
+        this.pluginEventOwner = pluginEventOwner;
         this.lifecycleEvents = Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
         this.semanticLifecycle = semanticLifecycle;
         this.bridgeOps = Objects.requireNonNull(bridgeOps, "bridgeOps");
@@ -219,6 +290,12 @@ public final class RuntimeModelingGuideService
     @Override
     public Registration observe(final Consumer<List<ModelingGuide>> listener) {
         Objects.requireNonNull(listener, "listener");
+        if (pluginEventOwner != null) {
+            if (eventBroker == null || state.attachedEventBroker() == eventBroker) {
+                return state.observe(pluginEventOwner, listener);
+            }
+            return state.observe(eventBroker, pluginEventOwner, listener);
+        }
         return state.observe(listener);
     }
 

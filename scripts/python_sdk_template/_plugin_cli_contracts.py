@@ -163,6 +163,7 @@ _REQUIRED_AST_RULE_KEYS = (
     "namespaceReflectionBuiltins",
     "allowedPep263Encodings",
     "sensitiveDunderAttrs",
+    "sensitiveFrameAttrs",
     "extraSensitiveBuiltins",
     "osWriteAttrs",
     "osReadAttrs",
@@ -665,6 +666,7 @@ _ALLOWED_PEP263_ENCODINGS: frozenset[str] = frozenset(
     str(enc).strip().lower() for enc in _AST_RULE_SETS["allowedPep263Encodings"]
 )
 _SENSITIVE_DUNDER_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["sensitiveDunderAttrs"])
+_SENSITIVE_FRAME_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["sensitiveFrameAttrs"])
 _EXTRA_SENSITIVE_BUILTINS: frozenset[str] = frozenset(_AST_RULE_SETS["extraSensitiveBuiltins"])
 _PATHLIB_PATH_CLASSES: frozenset[str] = frozenset(
     {

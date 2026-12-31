@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.50
+version: 0.68.51
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.50` |
+| Version | `0.68.51` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 244 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -710,9 +710,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.50
+### 0.68.51
 
 - Update the bundled plugin development guide, MCP help catalog, and SDK coverage ledger for the `DeformBrushLifecycleEvent`, `ModelingGuideLifecycleEvent`, and `ArtMeshMirrorLifecycleEvent` families and their intercept permissions (`88` canonical `PermissionIds`).
+
+### 0.68.50
+
+- Document `options` (`makingCurve`, `adjustTrackLength`, `audioLevelLimit`, `audioLevelEffectRatio`) and `target` (`animationName`, `sceneGuid`, `trackGuid`) schemas on `turboism.motion_sync.apply` (`operation="bake"`) to match native curve fitting, linear simplification, and track/scene/work-area boundary synchronization semantics.
 
 ### 0.68.49
 

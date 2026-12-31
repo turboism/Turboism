@@ -4,12 +4,10 @@ import dev.turboism.plugin.animationcurvetools.domain.CurveBatchPlanner;
 import dev.turboism.plugin.animationcurvetools.domain.CurveBatchPlanner.BatchPlan;
 import dev.turboism.plugin.animationcurvetools.domain.CurveBatchPlanner.TrackAttributeRef;
 import dev.turboism.plugin.animationcurvetools.domain.FavoriteEasingPresetStore;
-import dev.turboism.plugin.animationcurvetools.domain.TimelineIssueFormatter;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationEasingPreset;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
 import dev.turboism.sdk.cubism.model.AnimationScene;
-import dev.turboism.sdk.cubism.model.AnimationTimelineEditException;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -51,15 +49,13 @@ import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingConstants;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 
 /**
  * Workbench tab for applying the 25 standard {@link AnimationEasingPreset} curves across 8
  * families with favorite pinning, tidying out-of-range Bezier handles, and destructively baking
  * stepped keyframes ({@code stepFrames >= 2}) via {@link AnimationScene#applyKeyframeBatch(List)}.
  */
-public final class EasingRefinementPanel extends JPanel {
+public final class EasingRefinementPanel extends AbstractCurveToolPanel {
 
     /** Curve refinement operation modes available on this tab. */
     public enum OperationMode {
@@ -77,9 +73,7 @@ public final class EasingRefinementPanel extends JPanel {
     private static final List<String> FAMILIES =
             List.of("Basic", "Cubic", "Sine", "Quad", "Quart", "Quint", "Expo", "Circ");
 
-    private final transient Function<String, String> text;
     private final transient FavoriteEasingPresetStore favoriteStore;
-    private final transient Runnable onSceneMutated;
 
     private final transient List<AttributeEntry> allFloatAttributes = new ArrayList<>();
     private final transient Set<String> selectedGuids = new LinkedHashSet<>();
@@ -101,17 +95,10 @@ public final class EasingRefinementPanel extends JPanel {
     private final transient Map<AnimationEasingPreset, EasingCurveThumbnail> thumbnails = new LinkedHashMap<>();
     private final transient JSpinner stepFramesSpinner;
 
-    private final transient JTextArea previewArea = new JTextArea(6, 48);
-    private final transient JLabel statusLabel = new JLabel();
-    private final transient JButton previewButton;
-    private final transient JButton applyButton;
-
-    private transient AnimationScene scene;
     private transient OperationMode currentMode = OperationMode.APPLY_EASING_PRESET;
     private transient AnimationEasingPreset selectedPreset = AnimationEasingPreset.CUBIC_IN_OUT;
     private transient BatchPlan latestPlan;
     private transient boolean updatingModel;
-    private transient boolean writeUnsupported;
 
     /**
      * Creates the Easing Presets &amp; Curve Refinement tab.
@@ -126,18 +113,11 @@ public final class EasingRefinementPanel extends JPanel {
             final Function<String, String> text,
             final FavoriteEasingPresetStore favoriteStore,
             final Runnable onSceneMutated) {
-        super(new BorderLayout(8, 8));
-        this.scene = Objects.requireNonNull(scene, "scene");
-        this.text = Objects.requireNonNull(text, "text");
+        super(scene, text, onSceneMutated, "button.apply", 6, 48);
         this.favoriteStore = Objects.requireNonNull(favoriteStore, "favoriteStore");
-        this.onSceneMutated = Objects.requireNonNull(onSceneMutated, "onSceneMutated");
 
-        setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-
-        final int defaultStart = defaultStart(scene);
-        final int defaultEnd = defaultEnd(scene);
-        startFrameSpinner = new JSpinner(new SpinnerNumberModel(defaultStart, -100_000, 100_000, 1));
-        endFrameSpinner = new JSpinner(new SpinnerNumberModel(defaultEnd, -100_000, 100_000, 1));
+        startFrameSpinner = createFrameSpinner(defaultStart(scene));
+        endFrameSpinner = createFrameSpinner(defaultEnd(scene));
         stepFramesSpinner = new JSpinner(new SpinnerNumberModel(2, 2, 120, 1));
 
         easingModeRadio = new JRadioButton(text.apply("tab.easing.mode.preset"), true);
@@ -147,10 +127,6 @@ public final class EasingRefinementPanel extends JPanel {
         modeGroup.add(easingModeRadio);
         modeGroup.add(tidyModeRadio);
         modeGroup.add(frameStepModeRadio);
-
-        previewButton = new JButton(text.apply("button.preview"));
-        applyButton = new JButton(text.apply("button.apply"));
-        applyButton.setEnabled(false);
 
         populateCategoryCombo();
         buildLayout();
@@ -166,8 +142,7 @@ public final class EasingRefinementPanel extends JPanel {
      * @param resetRange whether to reset frame spinners to the scene's default work area
      */
     public void rebindScene(final AnimationScene newScene, final boolean resetRange) {
-        this.scene = Objects.requireNonNull(newScene, "newScene");
-        this.writeUnsupported = false;
+        resetSceneBase(newScene);
         if (resetRange) {
             startFrameSpinner.setValue(defaultStart(newScene));
             endFrameSpinner.setValue(defaultEnd(newScene));
@@ -261,58 +236,14 @@ public final class EasingRefinementPanel extends JPanel {
         if (writeUnsupported || !plan.canCommit()) {
             return null;
         }
-        applyButton.setEnabled(false);
-        try {
-            final AnimationKeyframeBatchResult result = scene.applyKeyframeBatch(plan.operations());
-            latestPlan = null;
-            final String summary = MessageFormat.format(
-                    text.apply("tab.easing.status.applied"),
-                    String.valueOf(result.appliedOperations()),
-                    String.valueOf(result.affectedAttributes()),
-                    String.valueOf(result.materializedKeyframes()));
-            statusLabel.setForeground(TurboismThemeTokens.successForeground());
-            statusLabel.setText(summary);
-            previewArea.setText(summary);
-            onSceneMutated.run();
-            return result;
-        } catch (AnimationTimelineEditException ex) {
-            final String msg = TimelineIssueFormatter.formatEditException(ex, text);
-            statusLabel.setForeground(TurboismThemeTokens.errorForeground());
-            statusLabel.setText(text.apply("error.validationFailed"));
-            previewArea.setText(msg);
-            return null;
-        } catch (UnsupportedOperationException ex) {
-            writeUnsupported = true;
-            final String msg = TimelineIssueFormatter.formatUnsupported(ex, text);
-            statusLabel.setForeground(TurboismThemeTokens.warningForeground());
-            statusLabel.setText(text.apply("error.writeUnavailable"));
-            previewArea.setText(msg);
-            return null;
-        } catch (RuntimeException ex) {
-            statusLabel.setForeground(TurboismThemeTokens.errorForeground());
-            statusLabel.setText(
-                    ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
-            previewArea.setText(statusLabel.getText());
-            return null;
-        }
-    }
-
-    /**
-     * Returns whether the Apply button is currently enabled (for tests).
-     *
-     * @return {@code true} if Apply is enabled
-     */
-    public boolean isApplyEnabled() {
-        return applyButton.isEnabled();
-    }
-
-    /**
-     * Returns the current preview text (for tests).
-     *
-     * @return preview area text
-     */
-    public String previewText() {
-        return previewArea.getText();
+        return executeCommit(
+                () -> scene.applyKeyframeBatch(plan.operations()),
+                () -> latestPlan = null,
+                result -> MessageFormat.format(
+                        text.apply("tab.easing.status.applied"),
+                        String.valueOf(result.appliedOperations()),
+                        String.valueOf(result.affectedAttributes()),
+                        String.valueOf(result.materializedKeyframes())));
     }
 
     /**
@@ -389,23 +320,8 @@ public final class EasingRefinementPanel extends JPanel {
 
         // Bottom: preflight preview & action bar
         final JPanel bottomPanel = new JPanel(new BorderLayout(6, 6));
-        previewArea.setEditable(false);
-        previewArea.setLineWrap(true);
-        previewArea.setWrapStyleWord(true);
-        final JScrollPane previewScroll = new JScrollPane(previewArea);
-        previewScroll.setPreferredSize(new Dimension(400, 110));
-        bottomPanel.add(previewScroll, BorderLayout.CENTER);
-
-        final JPanel actionBar = new JPanel(new BorderLayout(8, 0));
-        statusLabel.setForeground(TurboismThemeTokens.textMuted());
-        statusLabel.setText(text.apply("status.readyPreview"));
-        actionBar.add(statusLabel, BorderLayout.CENTER);
-
-        final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        buttons.add(previewButton);
-        buttons.add(applyButton);
-        actionBar.add(buttons, BorderLayout.EAST);
-        bottomPanel.add(actionBar, BorderLayout.SOUTH);
+        bottomPanel.add(createPreviewScrollPane(new Dimension(400, 110)), BorderLayout.CENTER);
+        bottomPanel.add(createActionBar(), BorderLayout.SOUTH);
         add(bottomPanel, BorderLayout.SOUTH);
     }
 
@@ -691,8 +607,8 @@ public final class EasingRefinementPanel extends JPanel {
         frameStepModeRadio.addActionListener(e -> selectMode(OperationMode.APPLY_FRAME_STEP));
 
         familyFilterCombo.addActionListener(e -> rebuildPresetGrid());
-        addDocListener(presetSearchField, this::rebuildPresetGrid);
-        addDocListener(trackFilterField, this::rebuildAttributeList);
+        addDocumentListener(presetSearchField, this::rebuildPresetGrid);
+        addDocumentListener(trackFilterField, this::rebuildAttributeList);
 
         attributeList.addListSelectionListener(e -> {
             if (updatingModel || e.getValueIsAdjusting()) {
@@ -711,27 +627,23 @@ public final class EasingRefinementPanel extends JPanel {
         endFrameSpinner.addChangeListener(e -> invalidatePlan());
         stepFramesSpinner.addChangeListener(e -> invalidatePlan());
 
-        previewButton.addActionListener(e -> previewNow());
-        applyButton.addActionListener(e -> applyNow());
+        wireActionButtons(this::previewNow, this::applyNow);
     }
 
     private void renderPlanSummary(
             final BatchPlan plan, final int startFrame, final int endFrame, final int stepFrames) {
         final StringBuilder sb = new StringBuilder();
         if (plan.warnings().contains("INVALID_RANGE")) {
-            sb.append(text.apply("error.invalidFrameRange"));
-            statusLabel.setForeground(TurboismThemeTokens.errorForeground());
-            statusLabel.setText(text.apply("error.invalidFrameRange"));
-            previewArea.setText(sb.toString());
+            showStatus(TurboismThemeTokens.errorForeground(), text.apply("error.invalidFrameRange"));
             return;
         }
         if (plan.budgetExceeded()) {
-            sb.append(MessageFormat.format(
-                    text.apply("error.batchBudgetExceeded"),
-                    String.valueOf(AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS)));
-            statusLabel.setForeground(TurboismThemeTokens.errorForeground());
-            statusLabel.setText(text.apply("error.validationFailed"));
-            previewArea.setText(sb.toString());
+            showStatus(
+                    TurboismThemeTokens.errorForeground(),
+                    text.apply("error.validationFailed"),
+                    MessageFormat.format(
+                            text.apply("error.batchBudgetExceeded"),
+                            String.valueOf(AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS)));
             return;
         }
         if (plan.operations().isEmpty()) {
@@ -742,9 +654,7 @@ public final class EasingRefinementPanel extends JPanel {
                                 text.apply("tab.easing.preview.lockedSkipped"),
                                 String.join(", ", plan.lockedAttributeNames())));
             }
-            statusLabel.setForeground(TurboismThemeTokens.warningForeground());
-            statusLabel.setText(text.apply("tab.easing.preview.empty"));
-            previewArea.setText(sb.toString());
+            showStatus(TurboismThemeTokens.warningForeground(), text.apply("tab.easing.preview.empty"), sb.toString());
             return;
         }
 
@@ -781,43 +691,12 @@ public final class EasingRefinementPanel extends JPanel {
                             text.apply("tab.easing.preview.lockedSkipped"),
                             String.join(", ", plan.lockedAttributeNames())));
         }
-        statusLabel.setForeground(TurboismThemeTokens.successForeground());
-        statusLabel.setText(text.apply("status.previewValid"));
-        previewArea.setText(sb.toString());
+        showStatus(TurboismThemeTokens.successForeground(), text.apply("status.previewValid"), sb.toString());
     }
 
     private void invalidatePlan() {
         latestPlan = null;
         applyButton.setEnabled(false);
-    }
-
-    private static int defaultStart(final AnimationScene s) {
-        return s.workspaceEndFrame() > s.workspaceStartFrame() ? s.workspaceStartFrame() : s.startFrame();
-    }
-
-    private static int defaultEnd(final AnimationScene s) {
-        return s.workspaceEndFrame() > s.workspaceStartFrame()
-                ? s.workspaceEndFrame()
-                : s.startFrame() + Math.max(1, s.durationFrames());
-    }
-
-    private static void addDocListener(final JTextField field, final Runnable action) {
-        field.getDocument().addDocumentListener(new DocumentListener() {
-            @Override
-            public void insertUpdate(final DocumentEvent e) {
-                action.run();
-            }
-
-            @Override
-            public void removeUpdate(final DocumentEvent e) {
-                action.run();
-            }
-
-            @Override
-            public void changedUpdate(final DocumentEvent e) {
-                action.run();
-            }
-        });
     }
 
     private record AttributeEntry(String guid, String label, boolean editable) {
