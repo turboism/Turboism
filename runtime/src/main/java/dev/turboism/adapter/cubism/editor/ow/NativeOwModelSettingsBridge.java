@@ -1,12 +1,17 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
 import dev.turboism.core.io.AtomicMoves;
+import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService;
 import java.awt.AlphaComposite;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.nio.file.Files;
@@ -33,6 +38,7 @@ import javax.imageio.ImageIO;
 public final class NativeOwModelSettingsBridge implements OwModelSettingsService {
 
     private static final String SERVICE_NAME = "owModelSettings";
+    private static final String TEXTURE_HOST_BINDINGS = "ow-model-settings-texture";
     private static final String OP_CAPABILITIES = "owModelSettings.capabilities";
     private static final String OP_READ_PHYSICS = "owModelSettings.readPhysics";
     private static final String OP_APPLY_PHYSICS = "owModelSettings.applyPhysics";
@@ -490,10 +496,7 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
         if (writableImage == null) {
             throw new IllegalStateException("Failed to load CWritableImage from texture file: " + textureFile);
         }
-        final Class<?> imageResourceClass =
-                OwViewerSessionKernel.loadHostClass(hostLoader, profile.imageResourceClass());
-        final Object imageResource = OwViewerSessionKernel.newInstanceMatching(
-                imageResourceClass, writableImage, null, Boolean.FALSE, IMAGE_RESOURCE_INIT_DEFAULT_MASK, null);
+        final Object imageResource = createImageResource(writableImage);
         final Object gpuTexture = OwViewerSessionKernel.invokeZeroArgOrNull(textureEntry, profile.textureGpuGetter());
         if (gpuTexture == null) {
             throw new IllegalStateException("OW texture GPU handle (GTexture2D) is unavailable.");
@@ -501,6 +504,30 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
         OwViewerSessionKernel.invokeSingleArgByName(gpuTexture, profile.gpuTextureLoadMethod(), imageResource);
         OwViewerSessionKernel.invokeRequired(
                 gpuTexture, profile.gpuTextureReinitMethod(), new Class<?>[0], new Object[0]);
+    }
+
+    private Object createImageResource(final Object writableImage) {
+        final ClassLoader loader = hostLoader != null ? hostLoader : NativeOwModelSettingsBridge.class.getClassLoader();
+        final HostTableHandleBinder binder =
+                profile.version() != null && !profile.version().isBlank()
+                        ? HostTableHandleBinder.forVersion(TEXTURE_HOST_BINDINGS, profile.version(), loader)
+                        : HostTableHandleBinder.forLoader(TEXTURE_HOST_BINDINGS, loader);
+        try {
+            final MethodHandle ctor = binder.construct(
+                    "imageResourceInit",
+                    MethodType.methodType(
+                            Object.class, Object.class, Object.class, boolean.class, int.class, Object.class));
+            return ctor.invoke(writableImage, null, false, IMAGE_RESOURCE_INIT_DEFAULT_MASK, null);
+        } catch (HostHandles.HostMemberRefused refused) {
+            throw new IllegalStateException(
+                    "Unable to bind " + profile.imageResourceClass() + ".<init>: " + refused.getMessage(), refused);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            if (failure instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IllegalStateException("Unable to instantiate " + profile.imageResourceClass(), failure);
+        }
     }
 
     private void invokeNativeEdgeColorExtension(final BufferedImage image, final int extendPixels) {

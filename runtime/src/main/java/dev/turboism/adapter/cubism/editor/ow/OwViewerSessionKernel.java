@@ -1,7 +1,5 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
-import dev.turboism.core.reflect.HostHandleBinder;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Objects;
 import java.util.Optional;
@@ -316,77 +314,6 @@ public final class OwViewerSessionKernel {
         } catch (InvocationTargetException failure) {
             throw unwrapInvocationTarget(owner.getSimpleName() + "#" + fieldName, failure);
         }
-    }
-
-    static Object newInstanceMatching(final Class<?> type, final Object... args) {
-        Objects.requireNonNull(type, "type");
-        final Object[] invocationArgs = args == null ? NO_ARGS : args;
-        for (final Constructor<?> ctor : HostHandleBinder.publicConstructors(type)) {
-            final Class<?>[] params = ctor.getParameterTypes();
-            if (params.length != invocationArgs.length) {
-                continue;
-            }
-            if (!parametersMatch(params, invocationArgs)) {
-                continue;
-            }
-            try {
-                return HostHandleBinder.newInstance(ctor, invocationArgs);
-            } catch (InvocationTargetException failure) {
-                throw unwrapInvocationTarget(type.getSimpleName() + ".<init>", failure);
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException("Unable to instantiate " + type.getName(), failure);
-            }
-        }
-        throw unavailableType(type, "(" + invocationArgs.length + " args)");
-    }
-
-    private static boolean parametersMatch(final Class<?>[] params, final Object[] args) {
-        for (int i = 0; i < params.length; i++) {
-            final Class<?> param = params[i];
-            final Object arg = args[i];
-            if (arg == null) {
-                if (param.isPrimitive()) {
-                    return false;
-                }
-                continue;
-            }
-            if (param.isPrimitive()) {
-                if (!matchesPrimitive(param, arg.getClass())) {
-                    return false;
-                }
-            } else if (!param.isInstance(arg)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean matchesPrimitive(final Class<?> primitive, final Class<?> wrapper) {
-        if (primitive == boolean.class) {
-            return wrapper == Boolean.class;
-        }
-        if (primitive == int.class) {
-            return wrapper == Integer.class;
-        }
-        if (primitive == float.class) {
-            return wrapper == Float.class;
-        }
-        if (primitive == double.class) {
-            return wrapper == Double.class;
-        }
-        if (primitive == long.class) {
-            return wrapper == Long.class;
-        }
-        if (primitive == short.class) {
-            return wrapper == Short.class;
-        }
-        if (primitive == byte.class) {
-            return wrapper == Byte.class;
-        }
-        if (primitive == char.class) {
-            return wrapper == Character.class;
-        }
-        return false;
     }
 
     static Class<?> loadHostClass(final ClassLoader hostLoader, final String className) {

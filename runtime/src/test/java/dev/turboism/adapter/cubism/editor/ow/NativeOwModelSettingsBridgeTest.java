@@ -37,6 +37,10 @@ import java.util.Set;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.FieldVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 final class NativeOwModelSettingsBridgeTest {
 
@@ -524,8 +528,7 @@ final class NativeOwModelSettingsBridgeTest {
     }
 
     private static void resetTextureHostFakes(final List<String> events) {
-        FakeWritableImageCompanion.events = events;
-        FakeImageResource.events = events;
+        TextureHostEventSink.events = events;
         FakeEdgeColorHelper.events = events;
         FakeEdgeColorHelper.lastExtendPixels = -1;
         FakeEdgeColorHelper.lastDefaultMask = -1;
@@ -533,12 +536,17 @@ final class NativeOwModelSettingsBridgeTest {
 
     private static ClassLoader textureHostClassLoader(final OwModelSettingsHostProfile profile) {
         final Map<String, Class<?>> mapping = new LinkedHashMap<>();
-        mapping.put(profile.writableImageClass(), FakeWritableImage.class);
-        mapping.put(profile.writableImageCompanionClass(), FakeWritableImageCompanion.class);
-        mapping.put(profile.imageResourceClass(), FakeImageResource.class);
         if (profile.edgeColorHelperClass() != null) {
             mapping.put(profile.edgeColorHelperClass(), FakeEdgeColorHelper.class);
         }
+        final Map<String, byte[]> bytecode = new LinkedHashMap<>();
+        bytecode.put("com.live2d.graphics.n", syntheticEmptyClassBytes("com/live2d/graphics/n"));
+        bytecode.put(
+                "kotlin.jvm.internal.DefaultConstructorMarker",
+                syntheticEmptyClassBytes("kotlin/jvm/internal/DefaultConstructorMarker"));
+        bytecode.put("com.live2d.graphics.CWritableImage", syntheticWritableImageBytes());
+        bytecode.put("com.live2d.graphics.CWritableImage$b", syntheticWritableImageCompanionBytes());
+        bytecode.put("com.live2d.graphics.CImageResource", syntheticImageResourceBytes());
         return new ClassLoader(NativeOwModelSettingsBridgeTest.class.getClassLoader()) {
             @Override
             protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
@@ -546,9 +554,149 @@ final class NativeOwModelSettingsBridgeTest {
                 if (mapped != null) {
                     return mapped;
                 }
+                if (bytecode.containsKey(name)) {
+                    synchronized (getClassLoadingLock(name)) {
+                        Class<?> loaded = findLoadedClass(name);
+                        if (loaded == null) {
+                            final byte[] bytes = bytecode.get(name);
+                            loaded = defineClass(name, bytes, 0, bytes.length);
+                        }
+                        if (resolve) {
+                            resolveClass(loaded);
+                        }
+                        return loaded;
+                    }
+                }
                 return super.loadClass(name, resolve);
             }
         };
+    }
+
+    private static byte[] syntheticEmptyClassBytes(final String internalName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null);
+        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticWritableImageBytes() {
+        final String owner = "com/live2d/graphics/CWritableImage";
+        final String companion = "com/live2d/graphics/CWritableImage$b";
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, owner, null, "java/lang/Object", null);
+        final FieldVisitor fv = cw.visitField(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
+                "Companion",
+                "L" + companion + ";",
+                null,
+                null);
+        fv.visitEnd();
+        final MethodVisitor clinit = cw.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+        clinit.visitCode();
+        clinit.visitTypeInsn(Opcodes.NEW, companion);
+        clinit.visitInsn(Opcodes.DUP);
+        clinit.visitMethodInsn(Opcodes.INVOKESPECIAL, companion, "<init>", "()V", false);
+        clinit.visitFieldInsn(Opcodes.PUTSTATIC, owner, "Companion", "L" + companion + ";");
+        clinit.visitInsn(Opcodes.RETURN);
+        clinit.visitMaxs(0, 0);
+        clinit.visitEnd();
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticWritableImageCompanionBytes() {
+        final String owner = "com/live2d/graphics/CWritableImage$b";
+        final String image = "com/live2d/graphics/CWritableImage";
+        final String sink = TextureHostEventSink.class.getName().replace('.', '/');
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, owner, null, "java/lang/Object", null);
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        final MethodVisitor load = cw.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "a",
+                "(L" + owner + ";Ljava/io/File;Lcom/live2d/graphics/n;ILjava/lang/Object;)L" + image + ";",
+                null,
+                null);
+        load.visitCode();
+        load.visitVarInsn(Opcodes.ALOAD, 0);
+        load.visitVarInsn(Opcodes.ALOAD, 1);
+        load.visitVarInsn(Opcodes.ILOAD, 3);
+        load.visitMethodInsn(
+                Opcodes.INVOKESTATIC, sink, "onWritableImageLoad", "(Ljava/lang/Object;Ljava/io/File;I)V", false);
+        load.visitTypeInsn(Opcodes.NEW, image);
+        load.visitInsn(Opcodes.DUP);
+        load.visitMethodInsn(Opcodes.INVOKESPECIAL, image, "<init>", "()V", false);
+        load.visitInsn(Opcodes.ARETURN);
+        load.visitMaxs(0, 0);
+        load.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticImageResourceBytes() {
+        final String owner = "com/live2d/graphics/CImageResource";
+        final String sink = TextureHostEventSink.class.getName().replace('.', '/');
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, owner, null, "java/lang/Object", null);
+        final MethodVisitor init = cw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "<init>",
+                "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/graphics/n;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+                null,
+                null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitVarInsn(Opcodes.ALOAD, 1);
+        init.visitVarInsn(Opcodes.ILOAD, 3);
+        init.visitVarInsn(Opcodes.ILOAD, 4);
+        init.visitMethodInsn(Opcodes.INVOKESTATIC, sink, "onImageResourceInit", "(Ljava/lang/Object;ZI)V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    public static final class TextureHostEventSink {
+        static List<String> events;
+
+        public static void onWritableImageLoad(final Object companion, final File file, final int defaultMask) {
+            assertNotNull(companion);
+            assertEquals(2, defaultMask);
+            if (events != null) {
+                events.add(
+                        "writableImage.load:" + file.toPath().toAbsolutePath().normalize());
+            }
+        }
+
+        public static void onImageResourceInit(final Object image, final boolean unmanaged, final int defaultMask) {
+            assertNotNull(image);
+            assertFalse(unmanaged);
+            if (events != null) {
+                events.add("imageResource.init:mask=" + defaultMask);
+            }
+        }
     }
 
     private static OwModelSettingsHostProfile latestV1Profile() {
@@ -634,53 +782,6 @@ final class NativeOwModelSettingsBridgeTest {
             this.reinitCount++;
             if (events != null) {
                 events.add("gpuTexture.reinitTexture");
-            }
-        }
-    }
-
-    public static final class FakeWritableImage {
-        public static final FakeWritableImageCompanion Companion = new FakeWritableImageCompanion();
-        final File sourceFile;
-
-        FakeWritableImage(final File sourceFile) {
-            this.sourceFile = sourceFile;
-        }
-    }
-
-    public static final class FakeWritableImageCompanion {
-        static List<String> events;
-
-        public static FakeWritableImage a(
-                final FakeWritableImageCompanion companion,
-                final File file,
-                final Object colorType,
-                final int defaultMask,
-                final Object marker) {
-            assertNotNull(companion);
-            assertEquals(2, defaultMask);
-            if (events != null) {
-                events.add(
-                        "writableImage.load:" + file.toPath().toAbsolutePath().normalize());
-            }
-            return new FakeWritableImage(file);
-        }
-    }
-
-    public static final class FakeImageResource {
-        static List<String> events;
-        final FakeWritableImage image;
-
-        public FakeImageResource(
-                final FakeWritableImage image,
-                final Object colorType,
-                final boolean unmanaged,
-                final int defaultMask,
-                final Object marker) {
-            assertNotNull(image);
-            assertFalse(unmanaged);
-            this.image = image;
-            if (events != null) {
-                events.add("imageResource.init:mask=" + defaultMask);
             }
         }
     }
