@@ -45,6 +45,8 @@ final class NativeDeformerDeleteAndReflectBridge {
 
     private static final String UNSUPPORTED_MESSAGE =
             "Deformer delete and reflect to children is unavailable on this Cubism Editor build.";
+    private static final int COPY_DEFAULT_ARG_MASK = 1;
+    private static final int REINIT_DEFAULT_ARG_MASK = 2;
 
     private NativeDeformerDeleteAndReflectBridge() {}
 
@@ -65,7 +67,9 @@ final class NativeDeformerDeleteAndReflectBridge {
             throw new IllegalArgumentException("deformerId must not be blank");
         }
         NativeDeformerLifecycleBridge.requireLifecycleAliases(
-                lifecycleResolver, DeformerLifecycleVerificationManifest.DELETE_AND_REFLECT_ALIASES, UNSUPPORTED_MESSAGE);
+                lifecycleResolver,
+                DeformerLifecycleVerificationManifest.DELETE_AND_REFLECT_ALIASES,
+                UNSUPPORTED_MESSAGE);
         final boolean useKeyformUtilsV52 = hasAllAliases(
                 lifecycleResolver, DeformerLifecycleVerificationManifest.DELETE_AND_REFLECT_KEYFORM_V52_ALIASES);
         final boolean useKeyformAddKeyV50 = hasAllAliases(
@@ -83,8 +87,8 @@ final class NativeDeformerDeleteAndReflectBridge {
                 "Delete deformer and reflect to children",
                 () -> EditorDeformerEvaluationSupport.withWarpSites(
                         editorResolver,
-                        editorSites -> NativeDeformerLifecycleBridge.withLifecycleSites(
-                                lifecycleResolver, lifecycleSites -> {
+                        editorSites ->
+                                NativeDeformerLifecycleBridge.withLifecycleSites(lifecycleResolver, lifecycleSites -> {
                                     currentGuard.requireCurrent(identity, model);
                                     final String targetGuidValue =
                                             NativeDeformerLifecycleBridge.readGuidValue(editorResolver, deformerSource);
@@ -106,7 +110,9 @@ final class NativeDeformerDeleteAndReflectBridge {
                                     final Object modelHandler =
                                             editorSites.modelSourceHandler().invoke(modelSource);
                                     if (modelHandler == null
-                                            || !lifecycleSites.modelHandlerClass().isInstance(modelHandler)) {
+                                            || !lifecycleSites
+                                                    .modelHandlerClass()
+                                                    .isInstance(modelHandler)) {
                                         throw new IllegalStateException(
                                                 "Editor ModelHandler is unavailable for deformer delete and reflect.");
                                     }
@@ -219,9 +225,7 @@ final class NativeDeformerDeleteAndReflectBridge {
         final Object guard = lifecycleSites.formAnimationGuardInstance().readStatic();
         final Object allowed = guard == null
                 ? Boolean.FALSE
-                : lifecycleSites
-                        .formAnimationGuardCanDelete()
-                        .invoke(guard, modelSource, List.of(deformerSource));
+                : lifecycleSites.formAnimationGuardCanDelete().invoke(guard, modelSource, List.of(deformerSource));
         if (!Boolean.TRUE.equals(allowed)) {
             throw new IllegalStateException(
                     "Deformer is protected by form animation and cannot be deleted and reflected: " + deformerId);
@@ -264,7 +268,8 @@ final class NativeDeformerDeleteAndReflectBridge {
                 continue;
             }
             final Object guidObj = editorSites.parameterSourceGuid().invoke(paramSource);
-            final Object guidText = guidObj == null ? null : editorSites.guidValue().invoke(guidObj);
+            final Object guidText =
+                    guidObj == null ? null : editorSites.guidValue().invoke(guidObj);
             final Object idObj = editorSites.parameterSourceId().invoke(paramSource);
             final Object idText = idObj == null ? null : editorSites.idValue().invoke(idObj);
             if (guidText instanceof String g && !g.isBlank() && idText instanceof String id && !id.isBlank()) {
@@ -278,9 +283,8 @@ final class NativeDeformerDeleteAndReflectBridge {
             final GeneratedEditorWarpCallSites editorSites,
             final GeneratedDeformerLifecycleCallSites lifecycleSites,
             final Object deformerSource) {
-        final Object grid = lifecycleSites
-                .parameterControllableSourceKeyformGridSource()
-                .invoke(deformerSource);
+        final Object grid =
+                lifecycleSites.parameterControllableSourceKeyformGridSource().invoke(deformerSource);
         if (grid == null) {
             return List.of();
         }
@@ -318,9 +322,8 @@ final class NativeDeformerDeleteAndReflectBridge {
             final GeneratedEditorWarpCallSites editorSites,
             final GeneratedDeformerLifecycleCallSites lifecycleSites,
             final Object deformerSource) {
-        final Object morphSet = lifecycleSites
-                .parameterControllableSourceMorphTargetSet()
-                .invoke(deformerSource);
+        final Object morphSet =
+                lifecycleSites.parameterControllableSourceMorphTargetSet().invoke(deformerSource);
         if (morphSet == null) {
             return List.of();
         }
@@ -346,16 +349,13 @@ final class NativeDeformerDeleteAndReflectBridge {
             final GeneratedEditorWarpCallSites editorSites,
             final GeneratedDeformerLifecycleCallSites lifecycleSites,
             final Object deformerSource) {
-        final Object morphSet = lifecycleSites
-                .parameterControllableSourceMorphTargetSet()
-                .invoke(deformerSource);
+        final Object morphSet =
+                lifecycleSites.parameterControllableSourceMorphTargetSet().invoke(deformerSource);
         return morphSet == null ? null : editorSites.morphTargetSetConstraints().invoke(morphSet);
     }
 
     private static Map<?, ?> collectDescendantConstraintMap(
-            final GeneratedDeformerLifecycleCallSites lifecycleSites,
-            final Object model,
-            final Object deformerSource) {
+            final GeneratedDeformerLifecycleCallSites lifecycleSites, final Object model, final Object deformerSource) {
         final Object migrationHelper =
                 lifecycleSites.constraintMigrationHelperInstance().readStatic();
         if (migrationHelper == null) {
@@ -381,13 +381,15 @@ final class NativeDeformerDeleteAndReflectBridge {
         if (directChildSources.isEmpty() || parentKeyformSpecs.isEmpty()) {
             return;
         }
-        final Object keyformUtils = useKeyformUtilsV52
-                ? lifecycleSites.keyformUtilsInstance().readStatic()
-                : null;
-        final List<Object> keyformUtilsParams = useKeyformUtilsV52
-                ? buildKeyformUtilsParams(lifecycleSites, parentKeyformSpecs)
-                : List.of();
+        final Object keyformUtils =
+                useKeyformUtilsV52 ? lifecycleSites.keyformUtilsInstance().readStatic() : null;
+        if (useKeyformUtilsV52 && keyformUtils == null) {
+            return;
+        }
+        final List<Object> keyformUtilsParams =
+                useKeyformUtilsV52 ? buildKeyformUtilsParams(lifecycleSites, parentKeyformSpecs) : List.of();
 
+        boolean propagatedAny = false;
         for (final Object child : directChildSources) {
             final Object childHandler =
                     editorSites.parameterControllableSourceHandler().invoke(child);
@@ -400,9 +402,8 @@ final class NativeDeformerDeleteAndReflectBridge {
                 }
             }
             if (useKeyformUtilsV52) {
-                if (keyformUtils != null) {
-                    lifecycleSites.keyformUtilsAddKeys().invoke(keyformUtils, child, keyformUtilsParams);
-                }
+                lifecycleSites.keyformUtilsAddKeys().invoke(keyformUtils, child, keyformUtilsParams);
+                propagatedAny = true;
             } else {
                 final Object childGrid = lifecycleSites
                         .parameterControllableSourceKeyformGridSource()
@@ -410,16 +411,17 @@ final class NativeDeformerDeleteAndReflectBridge {
                 if (childGrid != null) {
                     for (final KeyformSpec spec : parentKeyformSpecs) {
                         for (final Float key : spec.keys()) {
-                            lifecycleSites
-                                    .keyformGridSourceAddKey()
-                                    .invoke(childGrid, key, spec.parameterGuid());
+                            lifecycleSites.keyformGridSourceAddKey().invoke(childGrid, key, spec.parameterGuid());
                         }
                     }
+                    propagatedAny = true;
                 }
             }
         }
-        for (final KeyformSpec spec : parentKeyformSpecs) {
-            recordPropagatedParameter(editorSites, spec.parameterGuid(), parameterIdsByGuid, propagatedParameters);
+        if (propagatedAny) {
+            for (final KeyformSpec spec : parentKeyformSpecs) {
+                recordPropagatedParameter(editorSites, spec.parameterGuid(), parameterIdsByGuid, propagatedParameters);
+            }
         }
     }
 
@@ -474,7 +476,7 @@ final class NativeDeformerDeleteAndReflectBridge {
         if (parentConstraintSet != null) {
             final Object constraintSnapshot = editorSites
                     .copyHelperCopy()
-                    .invokeStatic(parentConstraintSet, null, Integer.valueOf(1), null);
+                    .invokeStatic(parentConstraintSet, null, Integer.valueOf(COPY_DEFAULT_ARG_MASK), null);
             try {
                 lifecycleSites.morphConstraintSetClear().invoke(parentConstraintSet);
                 invokeModelHandlerDeleteAndReflect(
@@ -482,7 +484,12 @@ final class NativeDeformerDeleteAndReflectBridge {
             } finally {
                 lifecycleSites
                         .copyableHelperReinit()
-                        .invokeStatic(parentConstraintSet, constraintSnapshot, null, Integer.valueOf(2), null);
+                        .invokeStatic(
+                                parentConstraintSet,
+                                constraintSnapshot,
+                                null,
+                                Integer.valueOf(REINIT_DEFAULT_ARG_MASK),
+                                null);
             }
         } else {
             invokeModelHandlerDeleteAndReflect(

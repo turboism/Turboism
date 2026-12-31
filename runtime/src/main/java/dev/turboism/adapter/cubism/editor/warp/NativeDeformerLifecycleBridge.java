@@ -612,8 +612,7 @@ final class NativeDeformerLifecycleBridge {
             final Object modelSource,
             final Object model,
             final String deformerId,
-            final Object deformerSource,
-            final List<ParameterId> boundParameters) {
+            final Object deformerSource) {
         return deleteAndReflectToChildren(
                 editorResolver,
                 DeformerLifecycleSliceLoader.resolveFor(editorResolver).orElse(null),
@@ -624,8 +623,7 @@ final class NativeDeformerLifecycleBridge {
                 modelSource,
                 model,
                 deformerId,
-                deformerSource,
-                boundParameters);
+                deformerSource);
     }
 
     static DeformerDeleteAndReflectResult deleteAndReflectToChildren(
@@ -638,8 +636,7 @@ final class NativeDeformerLifecycleBridge {
             final Object modelSource,
             final Object model,
             final String deformerId,
-            final Object deformerSource,
-            final List<ParameterId> boundParameters) {
+            final Object deformerSource) {
         return NativeDeformerDeleteAndReflectBridge.deleteAndReflectToChildren(
                 editorResolver,
                 lifecycleResolver,

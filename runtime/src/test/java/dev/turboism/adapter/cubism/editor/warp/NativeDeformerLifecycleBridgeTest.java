@@ -403,8 +403,7 @@ final class NativeDeformerLifecycleBridgeTest {
                         new Object(),
                         new Object(),
                         "   ",
-                        new Object(),
-                        List.of()));
+                        new Object()));
     }
 
     @Test
@@ -424,8 +423,7 @@ final class NativeDeformerLifecycleBridgeTest {
                         f.modelSource,
                         f.model,
                         "WarpMissing",
-                        missing,
-                        List.of(new ParameterId("ParamAngleX"))));
+                        missing));
         assertEquals(0, f.beginEditCalls.get());
         assertEquals(0, f.modelHandler.deleteCalls.get());
 
@@ -443,8 +441,7 @@ final class NativeDeformerLifecycleBridgeTest {
                         f.modelSource,
                         f.model,
                         "WarpParent",
-                        f.targetDeformer,
-                        List.of(new ParameterId("ParamAngleX"))));
+                        f.targetDeformer));
         assertEquals(0, f.beginEditCalls.get());
         assertEquals(0, f.modelHandler.deleteCalls.get());
     }
@@ -465,8 +462,7 @@ final class NativeDeformerLifecycleBridgeTest {
                 f.modelSource,
                 f.model,
                 "WarpParent",
-                f.targetDeformer,
-                List.of(new ParameterId("ParamIgnoredCallerInput")));
+                f.targetDeformer);
 
         assertEquals(new DeformerId("WarpParent"), result.deletedDeformerId());
         assertEquals(
@@ -506,8 +502,7 @@ final class NativeDeformerLifecycleBridgeTest {
                 f.modelSource,
                 f.model,
                 "WarpParent",
-                f.targetDeformer,
-                List.of());
+                f.targetDeformer);
 
         assertEquals(
                 List.of(new ParameterId("ParamAngleX"), new ParameterId("ParamAngleY")), result.reflectedParameters());
@@ -538,8 +533,7 @@ final class NativeDeformerLifecycleBridgeTest {
                 f.modelSource,
                 f.model,
                 "WarpParent",
-                f.targetDeformer,
-                List.of());
+                f.targetDeformer);
 
         assertEquals(
                 List.of(new ParameterId("ParamAngleX"), new ParameterId("ParamAngleY")), result.reflectedParameters());
@@ -570,8 +564,7 @@ final class NativeDeformerLifecycleBridgeTest {
                 f.modelSource,
                 f.model,
                 "WarpParent",
-                f.targetDeformer,
-                List.of());
+                f.targetDeformer);
 
         assertEquals(
                 List.of(new ParameterId("ParamAngleX"), new ParameterId("ParamBlendSmile")),
@@ -611,8 +604,7 @@ final class NativeDeformerLifecycleBridgeTest {
                         f.modelSource,
                         f.model,
                         "WarpParent",
-                        f.targetDeformer,
-                        List.of(new ParameterId("ParamAngleX"))));
+                        f.targetDeformer));
         assertTrue(ex.getMessage().contains("form animation"));
         assertEquals(0, f.beginEditCalls.get());
         assertEquals(0, f.modelHandler.deleteCalls.get());
@@ -628,8 +620,10 @@ final class NativeDeformerLifecycleBridgeTest {
         final DeleteAndReflectFixture emptyChildrenFixture = new DeleteAndReflectFixture(DeleteAndReflectTier.V5304);
         emptyChildrenFixture.targetDeformer.keyformGrid.putKeys("guid-param-x", List.of(-30f, 30f));
         emptyChildrenFixture.targetDeformer.directChildren.clear();
-        emptyChildrenFixture.modelSource.allObjects.removeIf(o -> o.parentDeformer == emptyChildrenFixture.targetDeformer);
-        emptyChildrenFixture.modelSource.deformers.removeIf(d -> d.parentDeformer == emptyChildrenFixture.targetDeformer);
+        emptyChildrenFixture.modelSource.allObjects.removeIf(
+                o -> o.parentDeformer == emptyChildrenFixture.targetDeformer);
+        emptyChildrenFixture.modelSource.deformers.removeIf(
+                d -> d.parentDeformer == emptyChildrenFixture.targetDeformer);
 
         final DeformerDeleteAndReflectResult emptyChildrenResult =
                 NativeDeformerLifecycleBridge.deleteAndReflectToChildren(
@@ -642,8 +636,7 @@ final class NativeDeformerLifecycleBridgeTest {
                         emptyChildrenFixture.modelSource,
                         emptyChildrenFixture.model,
                         "WarpParent",
-                        emptyChildrenFixture.targetDeformer,
-                        List.of(new ParameterId("ParamAngleX")));
+                        emptyChildrenFixture.targetDeformer);
         assertEquals(List.of(), emptyChildrenResult.affectedChildren());
         assertEquals(List.of(), emptyChildrenResult.reflectedParameters());
         assertEquals(1, emptyChildrenFixture.beginEditCalls.get());
@@ -662,8 +655,7 @@ final class NativeDeformerLifecycleBridgeTest {
                         noBindingsFixture.modelSource,
                         noBindingsFixture.model,
                         "WarpParent",
-                        noBindingsFixture.targetDeformer,
-                        List.of(new ParameterId("ParamAngleX")));
+                        noBindingsFixture.targetDeformer);
         assertEquals(3, noBindingsResult.affectedChildren().size());
         assertEquals(List.of(), noBindingsResult.reflectedParameters());
     }
@@ -686,8 +678,7 @@ final class NativeDeformerLifecycleBridgeTest {
                         f.modelSource,
                         f.model,
                         "WarpParent",
-                        f.targetDeformer,
-                        List.of()));
+                        f.targetDeformer));
         assertTrue(f.modelHandler.parentConstraintsEmptyDuringDelete.get());
         assertEquals(List.of("constraint:bs->x"), f.targetDeformer.morphTargetSet.constraints.entries);
     }
@@ -916,7 +907,8 @@ final class NativeDeformerLifecycleBridgeTest {
                 for (final Object rawAncestor : ancestors) {
                     final FakeDeformer ancestor = (FakeDeformer) rawAncestor;
                     if (!ancestor.morphTargetSet.constraints.entries.isEmpty()) {
-                        descendant.morphTargetSet.constraints.entries.addAll(ancestor.morphTargetSet.constraints.entries);
+                        descendant.morphTargetSet.constraints.entries.addAll(
+                                ancestor.morphTargetSet.constraints.entries);
                         edit.addUndoable("constraint-undo:" + descendant.id.value, true);
                     }
                 }
@@ -1380,8 +1372,7 @@ final class NativeDeformerLifecycleBridgeTest {
                                 FakeObject.class,
                                 "getMorphTargetSet",
                                 "()" + morphSetDesc),
-                        StaticSelector.classSelector(
-                                "cubism.deformer-lifecycle.morph-target-utils.class", mtuInternal),
+                        StaticSelector.classSelector("cubism.deformer-lifecycle.morph-target-utils.class", mtuInternal),
                         StaticSelector.field(
                                 "cubism.deformer-lifecycle.morph-target-utils.instance",
                                 mtuInternal,
