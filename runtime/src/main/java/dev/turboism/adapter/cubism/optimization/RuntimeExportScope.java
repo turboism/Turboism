@@ -44,6 +44,19 @@ public final class RuntimeExportScope {
     private static final int RADIX_TEN = 10;
     private static final byte[] FAST_CLONE_MARKER = new byte[0];
 
+    private static final MethodType MT_GET_INT = MethodType.methodType(int.class, Object.class);
+    private static final MethodType MT_SET_INT = MethodType.methodType(void.class, Object.class, int.class);
+    private static final MethodType MT_GET_BOOL = MethodType.methodType(boolean.class, Object.class);
+    private static final MethodType MT_SET_BOOL = MethodType.methodType(void.class, Object.class, boolean.class);
+    private static final MethodType MT_GET_OBJ = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType MT_SET_OBJ = MethodType.methodType(void.class, Object.class, Object.class);
+    private static final MethodType MT_GET_BYTES = MethodType.methodType(byte[].class, Object.class);
+    private static final MethodType MT_SET_BYTES = MethodType.methodType(void.class, Object.class, byte[].class);
+    private static final MethodType MT_GET_INTEGER = MethodType.methodType(Integer.class, Object.class);
+    private static final MethodType MT_SET_INTEGER = MethodType.methodType(void.class, Object.class, Integer.class);
+    private static final MethodType MT_GET_STRING = MethodType.methodType(String.class, Object.class);
+    private static final MethodType MT_GET_BUFFERED = MethodType.methodType(BufferedImage.class, Object.class);
+
     private static final ThreadLocal<ScopeState> ACTIVE_SCOPE = new ThreadLocal<>();
     private static final ThreadLocal<Object> PENDING_ATLAS = new ThreadLocal<>();
     private static final ThreadLocal<int[]> THROWAWAY_EDIT_DEPTH = new ThreadLocal<>();
@@ -430,13 +443,13 @@ public final class RuntimeExportScope {
                 return false;
             }
             final ResourceHandles res = resolveResourceHandles(resource.getClass());
-            res.widthSet.invokeExact(resource, snap.width);
-            res.heightSet.invokeExact(resource, snap.height);
-            res.typeSet.invokeExact(resource, snap.type);
-            res.imageSet.invokeExact(resource, snap.image);
-            res.imageFileBufSet.invokeExact(resource, snap.imageBuf);
-            res.previewImageSet.invokeExact(resource, snap.previewImage);
-            res.previewImageFileBufSet.invokeExact(resource, snap.previewBuf);
+            res.widthSet.invokeExact(resource, snap.width());
+            res.heightSet.invokeExact(resource, snap.height());
+            res.typeSet.invokeExact(resource, snap.type());
+            res.imageSet.invokeExact(resource, snap.image());
+            res.imageFileBufSet.invokeExact(resource, snap.imageBuf());
+            res.previewImageSet.invokeExact(resource, snap.previewImage());
+            res.previewImageFileBufSet.invokeExact(resource, snap.previewBuf());
             return true;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -499,11 +512,11 @@ public final class RuntimeExportScope {
                 return false;
             }
             final WritableHandles wi = resolveWritableHandles(writable.getClass());
-            wi.jImageSet.invokeExact(writable, (Object) snap.bufferedImage);
-            wi.preloadedBytesSet.invokeExact(writable, snap.preloadedBytes);
-            wi.preloadedTypeSet.invokeExact(writable, snap.preloadedType);
-            wi.preloadedWidthSet.invokeExact(writable, snap.preloadedWidth);
-            wi.preloadedHeightSet.invokeExact(writable, snap.preloadedHeight);
+            wi.jImageSet.invokeExact(writable, (Object) snap.bufferedImage());
+            wi.preloadedBytesSet.invokeExact(writable, snap.preloadedBytes());
+            wi.preloadedTypeSet.invokeExact(writable, snap.preloadedType());
+            wi.preloadedWidthSet.invokeExact(writable, snap.preloadedWidth());
+            wi.preloadedHeightSet.invokeExact(writable, snap.preloadedHeight());
             return true;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -851,62 +864,23 @@ public final class RuntimeExportScope {
         private final Set<String> cleanAtlasGuids = new HashSet<>();
     }
 
-    private static final class ResourceSnapshot {
-        private final int width;
-        private final int height;
-        private final Object type;
-        private final Object image;
-        private final byte[] imageBuf;
-        private final Object previewImage;
-        private final byte[] previewBuf;
+    private record ResourceSnapshot(
+            int width,
+            int height,
+            Object type,
+            Object image,
+            byte[] imageBuf,
+            Object previewImage,
+            byte[] previewBuf) {}
 
-        ResourceSnapshot(
-                final int width,
-                final int height,
-                final Object type,
-                final Object image,
-                final byte[] imageBuf,
-                final Object previewImage,
-                final byte[] previewBuf) {
-            this.width = width;
-            this.height = height;
-            this.type = type;
-            this.image = image;
-            this.imageBuf = imageBuf;
-            this.previewImage = previewImage;
-            this.previewBuf = previewBuf;
-        }
-    }
-
-    private static final class WritableSnapshot {
-        private final BufferedImage bufferedImage;
-        private final byte[] preloadedBytes;
-        private final Object preloadedType;
-        private final Integer preloadedWidth;
-        private final Integer preloadedHeight;
-
-        WritableSnapshot(
-                final BufferedImage bufferedImage,
-                final byte[] preloadedBytes,
-                final Object preloadedType,
-                final Integer preloadedWidth,
-                final Integer preloadedHeight) {
-            this.bufferedImage = bufferedImage;
-            this.preloadedBytes = preloadedBytes;
-            this.preloadedType = preloadedType;
-            this.preloadedWidth = preloadedWidth;
-            this.preloadedHeight = preloadedHeight;
-        }
-    }
+    private record WritableSnapshot(
+            BufferedImage bufferedImage,
+            byte[] preloadedBytes,
+            Object preloadedType,
+            Integer preloadedWidth,
+            Integer preloadedHeight) {}
 
     private static final class ResourceHandles {
-        private static final MethodType GET_INT = MethodType.methodType(int.class, Object.class);
-        private static final MethodType SET_INT = MethodType.methodType(void.class, Object.class, int.class);
-        private static final MethodType GET_OBJ = MethodType.methodType(Object.class, Object.class);
-        private static final MethodType SET_OBJ = MethodType.methodType(void.class, Object.class, Object.class);
-        private static final MethodType GET_BYTES = MethodType.methodType(byte[].class, Object.class);
-        private static final MethodType SET_BYTES = MethodType.methodType(void.class, Object.class, byte[].class);
-
         private final Class<?> owner;
         private final MethodHandle widthGet;
         private final MethodHandle widthSet;
@@ -926,32 +900,24 @@ public final class RuntimeExportScope {
         ResourceHandles(final Class<?> owner) throws HostHandles.HostMemberRefused {
             this.owner = owner;
             final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, owner.getClassLoader());
-            this.widthGet = binder.getter(owner, "imageResource.width.get", GET_INT);
-            this.widthSet = binder.setter(owner, "imageResource.width.set", SET_INT);
-            this.heightGet = binder.getter(owner, "imageResource.height.get", GET_INT);
-            this.heightSet = binder.setter(owner, "imageResource.height.set", SET_INT);
-            this.typeGet = binder.getter(owner, "imageResource.type.get", GET_OBJ);
-            this.typeSet = binder.setter(owner, "imageResource.type.set", SET_OBJ);
-            this.imageGet = binder.getter(owner, "imageResource.image.get", GET_OBJ);
-            this.imageSet = binder.setter(owner, "imageResource.image.set", SET_OBJ);
-            this.imageFileBufGet = binder.getter(owner, "imageResource.imageFileBuf.get", GET_BYTES);
-            this.imageFileBufSet = binder.setter(owner, "imageResource.imageFileBuf.set", SET_BYTES);
-            this.previewImageGet = binder.getter(owner, "imageResource.previewImage.get", GET_OBJ);
-            this.previewImageSet = binder.setter(owner, "imageResource.previewImage.set", SET_OBJ);
-            this.previewImageFileBufGet = binder.getter(owner, "imageResource.previewImageFileBuf.get", GET_BYTES);
-            this.previewImageFileBufSet = binder.setter(owner, "imageResource.previewImageFileBuf.set", SET_BYTES);
+            this.widthGet = binder.getter(owner, "imageResource.width.get", MT_GET_INT);
+            this.widthSet = binder.setter(owner, "imageResource.width.set", MT_SET_INT);
+            this.heightGet = binder.getter(owner, "imageResource.height.get", MT_GET_INT);
+            this.heightSet = binder.setter(owner, "imageResource.height.set", MT_SET_INT);
+            this.typeGet = binder.getter(owner, "imageResource.type.get", MT_GET_OBJ);
+            this.typeSet = binder.setter(owner, "imageResource.type.set", MT_SET_OBJ);
+            this.imageGet = binder.getter(owner, "imageResource.image.get", MT_GET_OBJ);
+            this.imageSet = binder.setter(owner, "imageResource.image.set", MT_SET_OBJ);
+            this.imageFileBufGet = binder.getter(owner, "imageResource.imageFileBuf.get", MT_GET_BYTES);
+            this.imageFileBufSet = binder.setter(owner, "imageResource.imageFileBuf.set", MT_SET_BYTES);
+            this.previewImageGet = binder.getter(owner, "imageResource.previewImage.get", MT_GET_OBJ);
+            this.previewImageSet = binder.setter(owner, "imageResource.previewImage.set", MT_SET_OBJ);
+            this.previewImageFileBufGet = binder.getter(owner, "imageResource.previewImageFileBuf.get", MT_GET_BYTES);
+            this.previewImageFileBufSet = binder.setter(owner, "imageResource.previewImageFileBuf.set", MT_SET_BYTES);
         }
     }
 
     private static final class WritableHandles {
-        private static final MethodType GET_BUFFERED = MethodType.methodType(BufferedImage.class, Object.class);
-        private static final MethodType GET_BYTES = MethodType.methodType(byte[].class, Object.class);
-        private static final MethodType SET_BYTES = MethodType.methodType(void.class, Object.class, byte[].class);
-        private static final MethodType GET_OBJ = MethodType.methodType(Object.class, Object.class);
-        private static final MethodType SET_OBJ = MethodType.methodType(void.class, Object.class, Object.class);
-        private static final MethodType GET_INTEGER = MethodType.methodType(Integer.class, Object.class);
-        private static final MethodType SET_INTEGER = MethodType.methodType(void.class, Object.class, Integer.class);
-
         private final Class<?> owner;
         private final MethodHandle getJBufferedImage;
         private final MethodHandle jImageSet;
@@ -967,16 +933,16 @@ public final class RuntimeExportScope {
         WritableHandles(final Class<?> owner) throws HostHandles.HostMemberRefused {
             this.owner = owner;
             final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, owner.getClassLoader());
-            this.getJBufferedImage = binder.virtual(owner, "writableImage.getJBufferedImage", GET_BUFFERED);
-            this.jImageSet = binder.setter("cImage.jImage.set", SET_OBJ);
-            this.preloadedBytesGet = binder.getter(owner, "writableImage.preloadedBytes.get", GET_BYTES);
-            this.preloadedBytesSet = binder.setter(owner, "writableImage.preloadedBytes.set", SET_BYTES);
-            this.preloadedTypeGet = binder.getter(owner, "writableImage.preloadedType.get", GET_OBJ);
-            this.preloadedTypeSet = binder.setter(owner, "writableImage.preloadedType.set", SET_OBJ);
-            this.preloadedWidthGet = binder.getter(owner, "writableImage.preloadedWidth.get", GET_INTEGER);
-            this.preloadedWidthSet = binder.setter(owner, "writableImage.preloadedWidth.set", SET_INTEGER);
-            this.preloadedHeightGet = binder.getter(owner, "writableImage.preloadedHeight.get", GET_INTEGER);
-            this.preloadedHeightSet = binder.setter(owner, "writableImage.preloadedHeight.set", SET_INTEGER);
+            this.getJBufferedImage = binder.virtual(owner, "writableImage.getJBufferedImage", MT_GET_BUFFERED);
+            this.jImageSet = binder.setter("cImage.jImage.set", MT_SET_OBJ);
+            this.preloadedBytesGet = binder.getter(owner, "writableImage.preloadedBytes.get", MT_GET_BYTES);
+            this.preloadedBytesSet = binder.setter(owner, "writableImage.preloadedBytes.set", MT_SET_BYTES);
+            this.preloadedTypeGet = binder.getter(owner, "writableImage.preloadedType.get", MT_GET_OBJ);
+            this.preloadedTypeSet = binder.setter(owner, "writableImage.preloadedType.set", MT_SET_OBJ);
+            this.preloadedWidthGet = binder.getter(owner, "writableImage.preloadedWidth.get", MT_GET_INTEGER);
+            this.preloadedWidthSet = binder.setter(owner, "writableImage.preloadedWidth.set", MT_SET_INTEGER);
+            this.preloadedHeightGet = binder.getter(owner, "writableImage.preloadedHeight.get", MT_GET_INTEGER);
+            this.preloadedHeightSet = binder.setter(owner, "writableImage.preloadedHeight.set", MT_SET_INTEGER);
         }
     }
 
@@ -1013,25 +979,18 @@ public final class RuntimeExportScope {
         AtlasHandles(final Class<?> owner) throws HostHandles.HostMemberRefused {
             this.owner = owner;
             final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, owner.getClassLoader());
-            this.width = binder.getter(owner, "textureAtlas.width", MethodType.methodType(int.class, Object.class));
-            this.height = binder.getter(owner, "textureAtlas.height", MethodType.methodType(int.class, Object.class));
-            this.cachedAtlasImage = binder.getter(
-                    owner, "textureAtlas.cachedAtlasImage", MethodType.methodType(Object.class, Object.class));
-            this.lockCachedAtlasImage = binder.getter(
-                    owner, "textureAtlas.lockCachedAtlasImage", MethodType.methodType(boolean.class, Object.class));
-            this.isDirtyGet = binder.getter(
-                    owner, "textureAtlas.isDirty.get", MethodType.methodType(boolean.class, Object.class));
-            this.isDirtySet = binder.setter(
-                    owner, "textureAtlas.isDirty.set", MethodType.methodType(void.class, Object.class, boolean.class));
-            this.guid = binder.getter(owner, "textureAtlas.guid", MethodType.methodType(Object.class, Object.class));
-            this.getUuidString =
-                    binder.virtual("guid.getUuidString", MethodType.methodType(String.class, Object.class));
+            this.width = binder.getter(owner, "textureAtlas.width", MT_GET_INT);
+            this.height = binder.getter(owner, "textureAtlas.height", MT_GET_INT);
+            this.cachedAtlasImage = binder.getter(owner, "textureAtlas.cachedAtlasImage", MT_GET_OBJ);
+            this.lockCachedAtlasImage = binder.getter(owner, "textureAtlas.lockCachedAtlasImage", MT_GET_BOOL);
+            this.isDirtyGet = binder.getter(owner, "textureAtlas.isDirty.get", MT_GET_BOOL);
+            this.isDirtySet = binder.setter(owner, "textureAtlas.isDirty.set", MT_SET_BOOL);
+            this.guid = binder.getter(owner, "textureAtlas.guid", MT_GET_OBJ);
+            this.getUuidString = binder.virtual("guid.getUuidString", MT_GET_STRING);
         }
     }
 
     private static final class ModelSourceHandles {
-        private static final MethodType GET_OBJ = MethodType.methodType(Object.class, Object.class);
-
         private final Class<?> owner;
         private final MethodHandle getTextureManager;
         private final MethodHandle getTextureAtlases;
@@ -1041,16 +1000,14 @@ public final class RuntimeExportScope {
         ModelSourceHandles(final Class<?> owner) throws HostHandles.HostMemberRefused {
             this.owner = owner;
             final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, owner.getClassLoader());
-            this.getTextureManager = binder.virtual(owner, "modelSource.getTextureManager", GET_OBJ);
-            this.getTextureAtlases = binder.virtual("textureManager.getTextureAtlases", GET_OBJ);
-            this.getAllObjects = binder.virtual(owner, "modelSource.getAllObjects", GET_OBJ);
-            this.getExtensions = binder.virtual("controllableSource.getExtensions", GET_OBJ);
+            this.getTextureManager = binder.virtual(owner, "modelSource.getTextureManager", MT_GET_OBJ);
+            this.getTextureAtlases = binder.virtual("textureManager.getTextureAtlases", MT_GET_OBJ);
+            this.getAllObjects = binder.virtual(owner, "modelSource.getAllObjects", MT_GET_OBJ);
+            this.getExtensions = binder.virtual("controllableSource.getExtensions", MT_GET_OBJ);
         }
     }
 
     private static final class ArchiveWriterHandles {
-        private static final MethodType GET_OBJ = MethodType.methodType(Object.class, Object.class);
-
         private final Class<?> owner;
         private final MethodHandle getFileWriter;
         private final MethodHandle fileNameSet;
@@ -1059,8 +1016,8 @@ public final class RuntimeExportScope {
             this.owner = xmlWriterClass;
             final HostTableHandleBinder binder =
                     HostTableHandleBinder.forLoader(TABLE, xmlWriterClass.getClassLoader());
-            this.getFileWriter = binder.virtual(xmlWriterClass, "xmlWriter.getFileWriter", GET_OBJ);
-            this.fileNameSet = binder.getter("archiveWriter.fileNameSet", GET_OBJ);
+            this.getFileWriter = binder.virtual(xmlWriterClass, "xmlWriter.getFileWriter", MT_GET_OBJ);
+            this.fileNameSet = binder.getter("archiveWriter.fileNameSet", MT_GET_OBJ);
         }
     }
 }
