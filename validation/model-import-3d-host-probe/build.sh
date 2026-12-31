@@ -58,7 +58,13 @@ mkdir -p -- "$OUT_ROOT/runs"
 fresh_run_path "$RUN" "$OUT_ROOT" >/dev/null || exit 3
 mkdir -- "$RUN" || { echo 'refused: could not exclusively claim run' >&2; exit 3; }
 # Only failed builds seal here; a successful standalone build permits Main runs.
-trap 'code=$?; if [ "$code" -ne 0 ]; then seal_run "$RUN" "$code" || exit 3; fi' EXIT
+on_exit() {
+    local code=$?
+    if [ "$code" -ne 0 ]; then
+        seal_run "$RUN" "$code" || exit 3
+    fi
+}
+trap on_exit EXIT
 (set -o noclobber; printf 't006-offline-run-v1\n' > "$RUN/.offline-run")
 mkdir -- "$CANON"
 python3 "$SCRIPT_DIR/selfcheck/capture_build.py" snapshot "$RUN"

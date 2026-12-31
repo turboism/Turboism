@@ -205,4 +205,49 @@ final class FrameworkUpdateHealthTest {
         assertThrows(IOException.class, applier::recover);
         assertEquals("user config", Files.readString(base.resolve("home/config.json")));
     }
+
+    /** Cross-platform child process that stays alive until stdin closes or it is destroyed. */
+    public static final class Sleeper {
+        public static void main(final String[] args) throws Exception {
+            System.in.read();
+        }
+    }
+
+    @Test
+    void waitForExitUsesProcessExitEventsForMissingExitedLiveAndTimeoutCases() throws Exception {
+        // Missing PID returns true immediately.
+        assertTrue(FrameworkUpdateHelper.waitForExit(999_999_999L, 1_000L, pid -> java.util.Optional.empty()));
+
+        final String javaExe =
+                Path.of(System.getProperty("java.home"), "bin", "java").toString();
+
+        // Short-lived child process wakes waitForExit promptly when it exits.
+        final Process shortLived = new ProcessBuilder(javaExe, "-version")
+                .redirectErrorStream(true)
+                .start();
+        try {
+            assertTrue(FrameworkUpdateHelper.waitForExit(
+                    shortLived.pid(), 10_000L, pid -> java.util.Optional.of(shortLived.toHandle())));
+        } finally {
+            shortLived.destroyForcibly();
+        }
+
+        // Long-lived child process times out cleanly and returns false without polling.
+        final Process longLived = new ProcessBuilder(
+                        javaExe, "-cp", System.getProperty("java.class.path"), Sleeper.class.getName())
+                .start();
+        try {
+            assertFalse(FrameworkUpdateHelper.waitForExit(
+                    longLived.pid(), 50L, pid -> java.util.Optional.of(longLived.toHandle())));
+            assertFalse(FrameworkUpdateHelper.waitForExit(
+                    longLived.pid(), 0L, pid -> java.util.Optional.of(longLived.toHandle())));
+        } finally {
+            longLived.destroyForcibly();
+            longLived.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+
+        // Current JVM handle fails safely (cannot exit while waiting on itself).
+        final ProcessHandle self = ProcessHandle.current();
+        assertFalse(FrameworkUpdateHelper.waitForExit(self.pid(), 50L, pid -> java.util.Optional.of(self)));
+    }
 }

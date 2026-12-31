@@ -33,8 +33,6 @@ public final class McpKeyformWriteDomain {
     /** Cross-package constant or field for write. */
     public static final String WRITE = "turboism.authoring.keyforms.write";
 
-    static final String PREVIEW = "turboism.authoring.keyforms.preview";
-    static final String RESULT = "turboism.authoring.keyforms.result";
     /** Cross-package constant or field for manage. */
     public static final String MANAGE = McpDomainConstants.KEYFORM_MANAGE_TOOL;
 

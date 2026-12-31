@@ -1,13 +1,5 @@
 {
   "_comment": "Ratcheted per-file ceiling for `shellcheck -S warning` findings across all tracked shell scripts. Counts may only decrease (burn down toward 0) and never increase; new files default to ceiling 0.",
   "schemaVersion": 1,
-  "maxWarningsByFile": {
-    "validation/model-import-3d-host-probe/build.sh": 1,
-    "validation/model-import-3d-host-probe/selfcheck.sh": 1,
-    "validation/model-update-skip-host-probe/build.sh": 1,
-    "validation/settings-page-probe/build.sh": 1,
-    "validation/status-bar-host-probe/build.sh": 1,
-    "validation/triangulation-tlindex/run.sh": 1,
-    "validation/update-check-host-probe/build.sh": 1
-  }
+  "maxWarningsByFile": { }
 }

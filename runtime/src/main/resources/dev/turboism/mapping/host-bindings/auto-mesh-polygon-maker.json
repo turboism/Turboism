@@ -1,0 +1,110 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "distanceMap": "@graphics.image.polygonMaker2.z",
+    "polygonMaker": "@graphics.image.polygonMaker2.t",
+    "labelMap": "@graphics.image.polygonMaker2.y",
+    "regionMap": "@graphics.image.polygonMaker2.q",
+    "intPoint": "@jp.live2d.type_editor.f"
+  },
+  "bindings": {
+    "distanceMap.flag": {
+      "owner": "@class:distanceMap",
+      "kind": "getter",
+      "member": "b",
+      "descriptor": "Z"
+    },
+    "distanceMap.labels": {
+      "owner": "@class:distanceMap",
+      "kind": "getter",
+      "member": "c",
+      "descriptor": "[S"
+    },
+    "distanceMap.values": {
+      "owner": "@class:distanceMap",
+      "kind": "getter",
+      "member": "d",
+      "descriptor": "[B"
+    },
+    "distanceMap.width": {
+      "owner": "@class:distanceMap",
+      "kind": "getter",
+      "member": "e",
+      "descriptor": "I"
+    },
+    "distanceMap.height": {
+      "owner": "@class:distanceMap",
+      "kind": "getter",
+      "member": "f",
+      "descriptor": "I"
+    },
+    "distanceMap.maxDistance": {
+      "owner": "@class:distanceMap",
+      "kind": "getter",
+      "member": "i",
+      "descriptor": "I"
+    },
+    "polygonMaker.labelMap": {
+      "owner": "@class:polygonMaker",
+      "kind": "getter",
+      "member": "j",
+      "descriptor": "Lcom/live2d/graphics/image/polygonMaker2/y;"
+    },
+    "labelMap.data": {
+      "owner": "@class:labelMap",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "[S"
+    },
+    "labelMap.width": {
+      "owner": "@class:labelMap",
+      "kind": "getter",
+      "member": "b",
+      "descriptor": "I"
+    },
+    "labelMap.height": {
+      "owner": "@class:labelMap",
+      "kind": "getter",
+      "member": "c",
+      "descriptor": "I"
+    },
+    "labelMap.dirty": {
+      "owner": "@class:labelMap",
+      "kind": "setter",
+      "member": "h",
+      "descriptor": "Z"
+    },
+    "regionMap.width": {
+      "owner": "@class:regionMap",
+      "kind": "virtual",
+      "member": "j",
+      "descriptor": "()I"
+    },
+    "regionMap.height": {
+      "owner": "@class:regionMap",
+      "kind": "virtual",
+      "member": "k",
+      "descriptor": "()I"
+    },
+    "regionMap.pixelAt": {
+      "owner": "@class:regionMap",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(II)I"
+    },
+    "regionMap.maker": {
+      "owner": "@class:regionMap",
+      "kind": "getter",
+      "member": "b",
+      "descriptor": "Lcom/live2d/graphics/image/polygonMaker2/t;"
+    },
+    "intPoint.ctor": {
+      "owner": "@class:intPoint",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(II)V"
+    }
+  }
+}

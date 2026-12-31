@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import static dev.turboism.adapter.cubism.editor.history.EditorHistoryCallSiteHelper.*;
+
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecodeResult;
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
 import dev.turboism.core.event.PluginEventOwnerKey;
@@ -827,9 +829,8 @@ public final class NativeEditIngressSession implements AutoCloseable {
     private static Optional<Object> resolveCurrentTipEntry(
             final VerifiedMemberResolver resolver, final Object undoManager) {
         try {
-            final Object raw = resolver.invoke("cubism.editor-history.manager.entries", undoManager);
-            final Object pos = resolver.invoke("cubism.editor-history.manager.position", undoManager);
-            if (raw instanceof List<?> values && pos instanceof Number number) {
+            if (invokeManagerEntries(resolver, undoManager) instanceof List<?> values
+                    && invokeManagerPosition(resolver, undoManager) instanceof Number number) {
                 final int index = number.intValue();
                 if (index > 0 && index <= values.size()) {
                     return Optional.ofNullable(values.get(index - 1));
@@ -846,7 +847,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             return Optional.empty();
         }
         try {
-            final Object raw = resolver.invoke("cubism.editor-history.entry.presentation-name", entry);
+            final Object raw = invokeEntryPresentationName(resolver, entry);
             return raw instanceof String text && !text.isBlank() ? Optional.of(text.strip()) : Optional.empty();
         } catch (RuntimeException unavailable) {
             return Optional.empty();
@@ -906,9 +907,8 @@ public final class NativeEditIngressSession implements AutoCloseable {
             return Optional.empty();
         }
         try {
-            final Object raw = resolver.invoke(
-                    "cubism.editor-history.entry.presentation-name",
-                    event.edit().orElseThrow());
+            final Object raw =
+                    invokeEntryPresentationName(resolver, event.edit().orElseThrow());
             return raw instanceof String text && !text.isBlank() ? Optional.of(text) : Optional.empty();
         } catch (RuntimeException unavailable) {
             return Optional.empty();

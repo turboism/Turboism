@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build an isolated validation companion without changing the production premain."""
+
 import argparse
 import hashlib
 import json
@@ -42,22 +43,42 @@ def main():
     shadow = pinned(args.shadow, args.shadow_sha256) if args.shadow else None
     with zipfile.ZipFile(base) as jar:
         manifest = jar.read("META-INF/MANIFEST.MF").decode().replace("\r\n", "\n")
-        if "Premain-Class: dev.turboism.bootstrap.TurboismAgent\n" not in manifest or "Boot-Class-Path: turboism-agent.jar\n" not in manifest:
+        if (
+            "Premain-Class: dev.turboism.bootstrap.TurboismAgent\n" not in manifest
+            or "Boot-Class-Path: turboism-agent.jar\n" not in manifest
+        ):
             raise ValueError("base Agent entry or canonical boot path rejected")
-        if "dev/turboism/adapter/cubism/optimization/triangulation/LazyTriangulationEdgeBridge.class" not in jar.namelist():
+        if (
+            "dev/turboism/adapter/cubism/optimization/triangulation/LazyTriangulationEdgeBridge.class"
+            not in jar.namelist()
+        ):
             raise ValueError("base Agent lacks the production lazy bridge")
     src = Path(__file__).resolve().parent
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     classes = out / "classes"
     classes.mkdir()
-    argv = ["javac", "--release", "17", "-proc:none", "-Xlint:all", "-Werror", "-cp", str(base),
-            "-d", str(classes), str(src / "TriangulationSingleAgentValidationHook.java"),
-            str(src / "TriangulationSingleAgentShadowPreHook.java"), str(src / "SingleAgentPremainSelfCheck.java"),
-            str(src / "SingleAgentShadowPremainSelfCheck.java")]
+    argv = [
+        "javac",
+        "--release",
+        "17",
+        "-proc:none",
+        "-Xlint:all",
+        "-Werror",
+        "-cp",
+        str(base),
+        "-d",
+        str(classes),
+        str(src / "TriangulationSingleAgentValidationHook.java"),
+        str(src / "TriangulationSingleAgentShadowPreHook.java"),
+        str(src / "SingleAgentPremainSelfCheck.java"),
+        str(src / "SingleAgentShadowPremainSelfCheck.java"),
+    ]
     result = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     (out / "compile.log").write_text(result.stdout)
-    (out / "compile-command.json").write_text(json.dumps({"argv": argv, "exitCode": result.returncode}, indent=2) + "\n")
+    (out / "compile-command.json").write_text(
+        json.dumps({"argv": argv, "exitCode": result.returncode}, indent=2) + "\n"
+    )
     if result.returncode:
         raise RuntimeError(result.stdout)
     target = out / "turboism-agent.jar"
@@ -79,12 +100,21 @@ def main():
         for file in sorted((classes / "dev/turboism/bootstrap").rglob("*.class")):
             destination.write(file, str(file.relative_to(classes)))
     with zipfile.ZipFile(base) as source, zipfile.ZipFile(target) as destination:
-        changed = [name for name in source.namelist() if source.read(name) != destination.read(name)]
+        changed = [
+            name for name in source.namelist() if source.read(name) != destination.read(name)
+        ]
         if changed != [resource]:
             raise ValueError("unexpected production entry mutation: " + repr(changed))
         added = set(destination.namelist()) - set(source.namelist())
-        if not added or any(not name.startswith(("dev/turboism/bootstrap/TriangulationSingleAgentValidationHook",
-                                                 "dev/turboism/bootstrap/TriangulationSingleAgentShadowPreHook")) for name in added):
+        if not added or any(
+            not name.startswith(
+                (
+                    "dev/turboism/bootstrap/TriangulationSingleAgentValidationHook",
+                    "dev/turboism/bootstrap/TriangulationSingleAgentShadowPreHook",
+                )
+            )
+            for name in added
+        ):
             raise ValueError("unexpected companion entries")
     sidecars = out / "sidecars"
     sidecars.mkdir()
@@ -93,14 +123,24 @@ def main():
         shutil.copy2(scene, sidecars / "atlas-image-shadow-scene-driver.jar")
     if shadow:
         shutil.copy2(shadow, sidecars / "t039-shadow-agent.jar")
-    receipt = {"format": "turboism.triangulation.single-agent-candidate", "schemaVersion": 1,
-               "agentSha256": digest(target), "baseAgentSha256": digest(base), "probeSha256": digest(probe),
-               "sceneSha256": digest(scene) if scene else None, "premain": "dev.turboism.bootstrap.TurboismAgent",
-               "shadowSha256": digest(shadow) if shadow else None,
-               "changedBaseEntries": changed, "addedValidationEntries": sorted(added),
-               "probeLoading": "pinned sidecar appended to system loader through owned Instrumentation",
-               "sourceInputs": [{"path": str(file), "sha256": digest(file)} for file in sorted(src.glob("*.java"))],
-               "hostJobsSubmitted": 0, "hostAcceptance": "NOT_VERIFIED"}
+    receipt = {
+        "format": "turboism.triangulation.single-agent-candidate",
+        "schemaVersion": 1,
+        "agentSha256": digest(target),
+        "baseAgentSha256": digest(base),
+        "probeSha256": digest(probe),
+        "sceneSha256": digest(scene) if scene else None,
+        "premain": "dev.turboism.bootstrap.TurboismAgent",
+        "shadowSha256": digest(shadow) if shadow else None,
+        "changedBaseEntries": changed,
+        "addedValidationEntries": sorted(added),
+        "probeLoading": "pinned sidecar appended to system loader through owned Instrumentation",
+        "sourceInputs": [
+            {"path": str(file), "sha256": digest(file)} for file in sorted(src.glob("*.java"))
+        ],
+        "hostJobsSubmitted": 0,
+        "hostAcceptance": "NOT_VERIFIED",
+    }
     (out / "candidate.json").write_text(json.dumps(receipt, indent=2) + "\n")
     print(json.dumps(receipt, indent=2))
 

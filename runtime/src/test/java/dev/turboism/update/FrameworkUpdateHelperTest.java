@@ -151,12 +151,41 @@ final class FrameworkUpdateHelperTest {
     @Test
     void proceedsOnceTheProcessExits() throws Exception {
         final Fixture f = new Fixture("1.0.0", "1.1.0");
-        final var calls = new java.util.concurrent.atomic.AtomicInteger();
-        final ProcessHandle self = ProcessHandle.current();
-        final var lookup =
-                new ProcessLookupHolder(pid -> calls.incrementAndGet() < 3 ? Optional.of(self) : Optional.empty());
-        assertEquals(FrameworkUpdateHelper.EXIT_APPLIED, f.run(f, lookup, "--wait-pid", "1", "--wait-seconds", "30"));
-        assertTrue(calls.get() >= 3);
+        final Process live = new ProcessBuilder(
+                        Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                        "-cp",
+                        System.getProperty("java.class.path"),
+                        "dev.turboism.update.FrameworkUpdateHelperTest$Sleep")
+                .redirectErrorStream(true)
+                .start();
+        final var lookupCalled = new java.util.concurrent.CountDownLatch(1);
+        final Thread killer = new Thread(
+                () -> {
+                    try {
+                        if (lookupCalled.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                            live.destroyForcibly();
+                        }
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                },
+                "test-process-killer");
+        killer.setDaemon(true);
+        killer.start();
+        try {
+            final var lookup = new ProcessLookupHolder(pid -> {
+                lookupCalled.countDown();
+                return Optional.of(live.toHandle());
+            });
+            assertEquals(
+                    FrameworkUpdateHelper.EXIT_APPLIED,
+                    f.run(f, lookup, "--wait-pid", Long.toString(live.pid()), "--wait-seconds", "30"));
+            assertFalse(live.isAlive());
+        } finally {
+            live.destroyForcibly();
+            live.waitFor();
+            killer.join(5_000);
+        }
     }
 
     @Test

@@ -1,0 +1,16 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "completePack": "@cubism.pack.CECompletePack"
+  },
+  "bindings": {
+    "completePack.getCurrentEditMode": {
+      "owner": "@class:completePack",
+      "kind": "virtual",
+      "member": "getCurrentEditMode",
+      "descriptor": "()Lcom/live2d/doc/IEditMode;"
+    }
+  }
+}

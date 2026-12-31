@@ -974,6 +974,7 @@ public class EditorDocumentReadAccessTest {
                 live2dTrack.lipSyncEffect().orElseThrow().volumeType());
 
         // 2) Bake onto LIVE2D_MODEL track from standard SoundTrack with TRACK_OUTPUT (-6 dB => 0.8 * 0.5 = 0.4)
+        //    Default fitCurve = true fits constant [0..10] down to 2 Bezier endpoints (0 and 10).
         final LipSyncEffect live2dHostLipSync = ((MotionExportableTrack)
                         hostSceneSource.rootTrack().childTracks().get(0))
                 .lipSync();
@@ -986,7 +987,9 @@ public class EditorDocumentReadAccessTest {
                 java.util.OptionalInt.of(0),
                 java.util.OptionalInt.of(10),
                 2);
-        assertEquals(6, bakedLive2dCount); // frames 0, 2, 4, 6, 8, 10
+        assertEquals(2, bakedLive2dCount); // fitted constant curve -> Bezier endpoints 0 and 10
+        assertEquals(1, live2dHostLipSync.soundLevelAttr.valueData.optimizeCurveCount);
+        assertEquals(CurveType.BEZIER, live2dHostLipSync.soundLevelAttr.valueData.curveType(0));
         assertEquals(undoBeforeLive2dBake + 1, editMode.began);
         assertEquals(undoBeforeLive2dBake + 1, editMode.ended);
         assertFalse(live2dHostLipSync.soundLevelAttr.valueData.doubleValues.containsKey(3));
@@ -998,6 +1001,63 @@ public class EditorDocumentReadAccessTest {
         assertEquals(
                 java.util.Optional.of(soundUuid),
                 live2dTrack.lipSyncEffect().orElseThrow().syncTrackGuid());
+
+        // 2b) Raw mode (fitCurve = false) preserves all 6 raw sampled frames without invoking optimizeCurve.
+        final int rawBakedCount = live2dTrack.bakeLipSyncKeyframes(
+                soundUuid,
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT,
+                java.util.OptionalInt.of(0),
+                java.util.OptionalInt.of(10),
+                2,
+                false);
+        assertEquals(6, rawBakedCount); // raw frames 0, 2, 4, 6, 8, 10
+        assertEquals(1, live2dHostLipSync.soundLevelAttr.valueData.optimizeCurveCount);
+        for (int f = 0; f <= 10; f += 2) {
+            assertEquals(0.4, live2dHostLipSync.soundLevelAttr.valueData.getDoubleValue(f), 1e-4);
+        }
+
+        // 2c) Partial-range fitted bake [2, 10] preserves out-of-range keyframes (0 and 20) AND exterior boundary
+        // Bezier handles.
+        live2dHostLipSync.soundLevelAttr.valueData.clear();
+        live2dHostLipSync.soundLevelAttr.valueData.setDoubleValueAuto(0, 0.15);
+        live2dHostLipSync.soundLevelAttr.valueData.setDoubleValueAuto(2, 0.2);
+        live2dHostLipSync.soundLevelAttr.valueData.setDoubleValueAuto(4, 0.9);
+        live2dHostLipSync.soundLevelAttr.valueData.setDoubleValueAuto(10, 0.3);
+        live2dHostLipSync.soundLevelAttr.valueData.setDoubleValueAuto(20, 0.77);
+        live2dHostLipSync.soundLevelAttr.valueData.setCurveType(10, CurveType.BEZIER);
+        live2dHostLipSync.soundLevelAttr.valueData.point(2).prev().setPos(0.5F);
+        live2dHostLipSync.soundLevelAttr.valueData.point(2).prev().setValue(0.11);
+        live2dHostLipSync.soundLevelAttr.valueData.point(2).prev().setCorner(true);
+        live2dHostLipSync.soundLevelAttr.valueData.point(10).next().setPos(13.5F);
+        live2dHostLipSync.soundLevelAttr.valueData.point(10).next().setValue(0.88);
+        live2dHostLipSync.soundLevelAttr.valueData.point(10).next().setCorner(true);
+        final int partialFittedCount = live2dTrack.bakeLipSyncKeyframes(
+                soundUuid,
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT,
+                java.util.OptionalInt.of(2),
+                java.util.OptionalInt.of(10),
+                2,
+                true);
+        assertEquals(2, partialFittedCount);
+        assertEquals(0.15, live2dHostLipSync.soundLevelAttr.valueData.getDoubleValue(0), 1e-6);
+        assertEquals(0.77, live2dHostLipSync.soundLevelAttr.valueData.getDoubleValue(20), 1e-6);
+        assertFalse(live2dHostLipSync.soundLevelAttr.valueData.doubleValues.containsKey(4));
+        assertEquals(CurveType.BEZIER, live2dHostLipSync.soundLevelAttr.valueData.curveType(2));
+        assertEquals(CurveType.BEZIER, live2dHostLipSync.soundLevelAttr.valueData.curveType(10));
+        assertEquals(
+                0.5F, live2dHostLipSync.soundLevelAttr.valueData.point(2).prev().posF(), 1e-5F);
+        assertEquals(
+                0.11, live2dHostLipSync.soundLevelAttr.valueData.point(2).prev().doubleValue(), 1e-6);
+        assertTrue(live2dHostLipSync.soundLevelAttr.valueData.point(2).prev().corner());
+        assertEquals(
+                13.5F,
+                live2dHostLipSync.soundLevelAttr.valueData.point(10).next().posF(),
+                1e-5F);
+        assertEquals(
+                0.88,
+                live2dHostLipSync.soundLevelAttr.valueData.point(10).next().doubleValue(),
+                1e-6);
+        assertTrue(live2dHostLipSync.soundLevelAttr.valueData.point(10).next().corner());
 
         // 3) Bake onto MOC3 track from muted nested SceneTrack:
         //    - TRACK_OUTPUT produces 0.0 (muted)
@@ -1013,7 +1073,7 @@ public class EditorDocumentReadAccessTest {
                 java.util.OptionalInt.empty(),
                 java.util.OptionalInt.empty(),
                 2);
-        assertEquals(4, bakedMoc3Muted); // frames 0, 2, 4, 6
+        assertEquals(2, bakedMoc3Muted); // fitted constant 0.0 across [0..6] -> endpoints 0 and 6
         assertEquals(0.0, moc3HostTrack.lipSync().soundLevelAttr.valueData.getDoubleValue(0), 1e-6);
 
         final int bakedMoc3Raw = moc3Track.bakeLipSyncKeyframes(
@@ -1021,8 +1081,9 @@ public class EditorDocumentReadAccessTest {
                 dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.SOUND_SOURCE,
                 java.util.OptionalInt.empty(),
                 java.util.OptionalInt.empty(),
-                2);
-        assertEquals(4, bakedMoc3Raw);
+                2,
+                false);
+        assertEquals(4, bakedMoc3Raw); // raw mode -> frames 0, 2, 4, 6
         assertEquals(0.6, moc3HostTrack.lipSync().soundLevelAttr.valueData.getDoubleValue(0), 1e-5);
         assertEquals(0.6, moc3HostTrack.lipSync().soundLevelAttr.valueData.getDoubleValue(6), 1e-5);
         assertEquals(
@@ -4058,6 +4119,28 @@ public class EditorDocumentReadAccessTest {
         values.add(method("cubism.editor-model.pt-tns.corner", PtTns.class, "isCorner", "()Z"));
         values.add(StaticSelector.classSelector(
                 "cubism.editor-model.mutable-sequence.class", internal(MutableSequence.class)));
+        values.add(StaticSelector.field(
+                "cubism.editor-model.mutable-sequence.companion",
+                internal(MutableSequence.class),
+                "Companion",
+                "L" + internal(MutableSequenceCompanion.class) + ";",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+        values.add(method(
+                "cubism.editor-model.mutable-sequence.optimize-curve",
+                MutableSequenceCompanion.class,
+                "optimizeCurve",
+                "(L" + internal(MutableSequence.class) + ";Ljava/lang/Object;)V"));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.mutable-sequence.create",
+                internal(MutableSequence.class),
+                "(Ljava/lang/Object;D)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(method("cubism.editor-model.mutable-sequence.clear", MutableSequence.class, "clear", "()V"));
+        values.add(method(
+                "cubism.editor-model.mutable-sequence.points",
+                MutableSequence.class,
+                "points",
+                "()[L" + internal(BezierPt.class) + ";"));
         values.add(method(
                 "cubism.editor-model.mutable-sequence.curve-type",
                 MutableSequence.class,
@@ -4069,6 +4152,8 @@ public class EditorDocumentReadAccessTest {
                 "point",
                 "(I)L" + internal(BezierPt.class) + ";"));
         values.add(StaticSelector.classSelector("cubism.editor-model.bezier-point.class", internal(BezierPt.class)));
+        values.add(method("cubism.editor-model.bezier-point.pos", BezierPt.class, "pos", "()I"));
+        values.add(method("cubism.editor-model.bezier-point.value", BezierPt.class, "doubleValue", "()D"));
         values.add(method(
                 "cubism.editor-model.bezier-point.prev", BezierPt.class, "prev", "()L" + internal(CtrlPt.class) + ";"));
         values.add(method(

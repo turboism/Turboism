@@ -2,9 +2,22 @@ package dev.turboism.adapter.cubism.optimization;
 
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.MethodHandleCache;
+import dev.turboism.mapping.verification.ArtifactJarSession;
+import dev.turboism.mapping.verification.StaticSelectorVerifier;
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.jar.JarFile;
 
 /**
  * Proves that a reviewed host member still exists with its exact JVM descriptor before a weave
@@ -65,6 +78,285 @@ public final class HostMemberVerifier {
         final HostHandles.HostField field = HostHandles.field(owner, name);
         if (!field.type().descriptorString().equals(descriptor)) {
             throw new NoSuchFieldException(owner.getName() + MEMBER_SEPARATOR + name + FIELD_SEPARATOR + descriptor);
+        }
+    }
+
+    /**
+     * Creates a static bytecode member inspector backed by {@code jar} and an optional resource
+     * fallback loader. The inspector reads raw {@code .class} bytes via {@link ArtifactJarSession}
+     * without defining or loading any {@link Class} objects into the JVM.
+     *
+     * @param jar the admitted host JAR opened for this verification pass
+     * @param fallbackLoader optional class loader used only via {@code getResourceAsStream} for
+     *     superclasses or dependencies outside {@code jar} (such as JDK or secondary host JARs)
+     * @return a reusable bytecode member inspector caching parsed class headers for this pass
+     */
+    public static BytecodeInspector bytecodeInspector(final JarFile jar, final ClassLoader fallbackLoader) {
+        return new BytecodeInspector(jar, fallbackLoader);
+    }
+
+    /**
+     * Requires {@code ownerInternalName.name+descriptor} to exist in the static bytecode hierarchy
+     * of {@code ownerInternalName} without loading any {@link Class} object.
+     *
+     * @param jar the admitted host JAR
+     * @param fallbackLoader optional resource fallback loader for JDK or secondary-JAR dependencies
+     * @param ownerInternalName JVM internal name of the declaring or inheriting owner class
+     * @param name the exact method name
+     * @param descriptor the exact JVM method descriptor
+     * @throws IOException when reading class bytes fails
+     * @throws NoSuchMethodException when no accessible method in the hierarchy matches the exact
+     *     name and descriptor
+     */
+    public static void requireMethod(
+            final JarFile jar,
+            final ClassLoader fallbackLoader,
+            final String ownerInternalName,
+            final String name,
+            final String descriptor)
+            throws IOException, NoSuchMethodException {
+        bytecodeInspector(jar, fallbackLoader).requireMethod(ownerInternalName, name, descriptor);
+    }
+
+    /**
+     * Requires {@code ownerInternalName.name:descriptor} to exist in the static bytecode hierarchy
+     * of {@code ownerInternalName} without loading any {@link Class} object.
+     *
+     * @param jar the admitted host JAR
+     * @param fallbackLoader optional resource fallback loader for JDK or secondary-JAR dependencies
+     * @param ownerInternalName JVM internal name of the declaring or inheriting owner class
+     * @param name the exact field name
+     * @param descriptor the exact JVM field type descriptor
+     * @throws IOException when reading class bytes fails
+     * @throws NoSuchFieldException when no field with that exact name and descriptor exists
+     */
+    public static void requireField(
+            final JarFile jar,
+            final ClassLoader fallbackLoader,
+            final String ownerInternalName,
+            final String name,
+            final String descriptor)
+            throws IOException, NoSuchFieldException {
+        bytecodeInspector(jar, fallbackLoader).requireField(ownerInternalName, name, descriptor);
+    }
+
+    /**
+     * Static bytecode member verifier backed by {@link ArtifactJarSession} and
+     * {@link StaticSelectorVerifier#parseClassMetadata(byte[])}.
+     *
+     * <p>Parses only class headers, field declarations, and method descriptors directly from raw
+     * classfile bytes, caching each inspected class for the lifetime of one preparation pass so
+     * multi-member checks never re-parse the same class bytes and never trigger JVM class loading
+     * or reflective constant-pool resolution.</p>
+     */
+    public static final class BytecodeInspector {
+
+        private static final String CLASS_SUFFIX = ".class";
+        private static final String INIT_METHOD = "<init>";
+        private static final String CLINIT_METHOD = "<clinit>";
+
+        private final JarFile jar;
+        private final ClassLoader fallbackLoader;
+        private final Map<String, StaticSelectorVerifier.ClassMetadata> cache = new HashMap<>();
+
+        private BytecodeInspector(final JarFile jar, final ClassLoader fallbackLoader) {
+            this.jar = Objects.requireNonNull(jar, "jar");
+            this.fallbackLoader = fallbackLoader;
+        }
+
+        /**
+         * Verifies that {@code ownerInternalName} or one of its superclasses/interfaces declares a
+         * method with exact {@code name} and {@code descriptor}.
+         *
+         * @param ownerInternalName JVM internal name of the owner class
+         * @param name exact method name
+         * @param descriptor exact JVM method descriptor
+         * @throws IOException when reading class bytes fails
+         * @throws NoSuchMethodException when no matching accessible method is found
+         */
+        public void requireMethod(final String ownerInternalName, final String name, final String descriptor)
+                throws IOException, NoSuchMethodException {
+            Objects.requireNonNull(ownerInternalName, "ownerInternalName");
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(descriptor, "descriptor");
+            final StaticSelectorVerifier.ClassMetadata root = inspect(ownerInternalName);
+            if (root == null) {
+                throw new NoSuchMethodException(toBinaryName(ownerInternalName) + MEMBER_SEPARATOR + name + descriptor);
+            }
+            final Set<String> visitedInterfaces = new HashSet<>();
+            final Deque<String> interfaceQueue = new ArrayDeque<>();
+            String currentName = ownerInternalName;
+            final Set<String> visitedClasses = new HashSet<>();
+            while (currentName != null && visitedClasses.add(currentName)) {
+                final StaticSelectorVerifier.ClassMetadata members =
+                        currentName.equals(ownerInternalName) ? root : inspect(currentName);
+                if (members == null) {
+                    break;
+                }
+                if (hasMethod(members, name, descriptor, isJdkInternalName(currentName))) {
+                    return;
+                }
+                for (final String iface : members.interfaces()) {
+                    if (visitedInterfaces.add(iface)) {
+                        interfaceQueue.addLast(iface);
+                    }
+                }
+                currentName = members.superName();
+            }
+            while (!interfaceQueue.isEmpty()) {
+                final String ifaceName = interfaceQueue.removeFirst();
+                final StaticSelectorVerifier.ClassMetadata ifaceMembers = inspect(ifaceName);
+                if (ifaceMembers == null) {
+                    continue;
+                }
+                if (hasMethod(ifaceMembers, name, descriptor, isJdkInternalName(ifaceName))) {
+                    return;
+                }
+                for (final String superIface : ifaceMembers.interfaces()) {
+                    if (visitedInterfaces.add(superIface)) {
+                        interfaceQueue.addLast(superIface);
+                    }
+                }
+            }
+            throw new NoSuchMethodException(toBinaryName(ownerInternalName) + MEMBER_SEPARATOR + name + descriptor);
+        }
+
+        /**
+         * Verifies that {@code ownerInternalName} or one of its superclasses declares a field with
+         * exact {@code name} and {@code descriptor}.
+         *
+         * @param ownerInternalName JVM internal name of the owner class
+         * @param name exact field name
+         * @param descriptor exact JVM field type descriptor
+         * @throws IOException when reading class bytes fails
+         * @throws NoSuchFieldException when the field is absent or carries a different descriptor
+         */
+        public void requireField(final String ownerInternalName, final String name, final String descriptor)
+                throws IOException, NoSuchFieldException {
+            Objects.requireNonNull(ownerInternalName, "ownerInternalName");
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(descriptor, "descriptor");
+            final StaticSelectorVerifier.ClassMetadata root = inspect(ownerInternalName);
+            if (root == null) {
+                throw new NoSuchFieldException(
+                        toBinaryName(ownerInternalName) + MEMBER_SEPARATOR + name + FIELD_SEPARATOR + descriptor);
+            }
+            String currentName = ownerInternalName;
+            final Set<String> visitedClasses = new HashSet<>();
+            while (currentName != null && visitedClasses.add(currentName)) {
+                final StaticSelectorVerifier.ClassMetadata members =
+                        currentName.equals(ownerInternalName) ? root : inspect(currentName);
+                if (members == null) {
+                    break;
+                }
+                final List<StaticSelectorVerifier.MemberMetadata> declaredFields =
+                        members.fieldsByName().get(name);
+                if (declaredFields != null && !declaredFields.isEmpty()) {
+                    for (final StaticSelectorVerifier.MemberMetadata field : declaredFields) {
+                        if (descriptor.equals(field.descriptor())) {
+                            return;
+                        }
+                    }
+                    throw new NoSuchFieldException(
+                            toBinaryName(ownerInternalName) + MEMBER_SEPARATOR + name + FIELD_SEPARATOR + descriptor);
+                }
+                currentName = members.superName();
+            }
+            throw new NoSuchFieldException(
+                    toBinaryName(ownerInternalName) + MEMBER_SEPARATOR + name + FIELD_SEPARATOR + descriptor);
+        }
+
+        /**
+         * Verifies that {@code subclassInternalName} is a {@code final} direct subclass of
+         * {@code expectedSuperInternalName}.
+         *
+         * @param subclassInternalName JVM internal name of the subclass
+         * @param expectedSuperInternalName JVM internal name of the expected direct superclass
+         * @param errorPrefix prefix for the exception message when the invariant fails
+         * @throws IOException when reading class bytes fails
+         * @throws IllegalStateException when the class is missing, not final, or has another superclass
+         */
+        public void requireFinalSubclass(
+                final String subclassInternalName, final String expectedSuperInternalName, final String errorPrefix)
+                throws IOException {
+            Objects.requireNonNull(subclassInternalName, "subclassInternalName");
+            Objects.requireNonNull(expectedSuperInternalName, "expectedSuperInternalName");
+            Objects.requireNonNull(errorPrefix, "errorPrefix");
+            final StaticSelectorVerifier.ClassMetadata members = inspect(subclassInternalName);
+            if (members == null
+                    || !expectedSuperInternalName.equals(members.superName())
+                    || (members.accessFlags() & Modifier.FINAL) == 0) {
+                throw new IllegalStateException(errorPrefix + toBinaryName(subclassInternalName));
+            }
+        }
+
+        private StaticSelectorVerifier.ClassMetadata inspect(final String internalName) throws IOException {
+            if (cache.containsKey(internalName)) {
+                return cache.get(internalName);
+            }
+            final byte[] bytes = readBytes(internalName);
+            if (bytes == null) {
+                cache.put(internalName, null);
+                return null;
+            }
+            final StaticSelectorVerifier.ClassMetadata parsed = StaticSelectorVerifier.parseClassMetadata(bytes);
+            cache.put(internalName, parsed);
+            return parsed;
+        }
+
+        private byte[] readBytes(final String internalName) throws IOException {
+            final String entryName = internalName + CLASS_SUFFIX;
+            final byte[] fromJar = ArtifactJarSession.readClassBytes(jar, entryName);
+            if (fromJar != null) {
+                return fromJar;
+            }
+            if (fallbackLoader != null) {
+                try (InputStream stream = fallbackLoader.getResourceAsStream(entryName)) {
+                    if (stream != null) {
+                        return stream.readAllBytes();
+                    }
+                }
+            }
+            try (InputStream systemStream = ClassLoader.getSystemResourceAsStream(entryName)) {
+                if (systemStream != null) {
+                    return systemStream.readAllBytes();
+                }
+            }
+            return null;
+        }
+
+        private static boolean hasMethod(
+                final StaticSelectorVerifier.ClassMetadata members,
+                final String name,
+                final String descriptor,
+                final boolean jdkOwner) {
+            if (INIT_METHOD.equals(name) || CLINIT_METHOD.equals(name)) {
+                return false;
+            }
+            final List<StaticSelectorVerifier.MemberMetadata> candidates =
+                    members.methodsByName().get(name);
+            if (candidates == null || candidates.isEmpty()) {
+                return false;
+            }
+            for (final StaticSelectorVerifier.MemberMetadata candidate : candidates) {
+                if (descriptor.equals(candidate.descriptor())
+                        && (!jdkOwner || (candidate.accessFlags() & Modifier.PUBLIC) != 0)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static boolean isJdkInternalName(final String internalName) {
+            return internalName.startsWith("java/")
+                    || internalName.startsWith("javax/")
+                    || internalName.startsWith("jdk/")
+                    || internalName.startsWith("sun/")
+                    || internalName.startsWith("com/sun/");
+        }
+
+        private static String toBinaryName(final String internalName) {
+            return internalName.replace('/', '.');
         }
     }
 

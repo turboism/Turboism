@@ -3777,6 +3777,14 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 self.assertIn("turboism/plugin_cli.py", names)
                 self.assertIn("turboism/_plugin_cli_data.py", names)
                 cli_data_text = zf.read("turboism/_plugin_cli_data.py").decode("utf-8")
+                self.assertIn("RETIRED_PLUGIN_IDS: frozenset[str]", cli_data_text)
+                for retired_id in (
+                    (ROOT / "packaging" / "retired-plugins.txt")
+                    .read_text(encoding="utf-8")
+                    .splitlines()
+                ):
+                    if retired_id.strip():
+                        self.assertIn(repr(retired_id.strip()), cli_data_text)
                 self.assertIn("REVIEWED_CUBISM_VERSIONS: tuple[str, ...]", cli_data_text)
                 reviewed = json.loads(
                     (ROOT / "compatibility" / "cubism" / "reviewed-releases.json").read_text(
@@ -3893,11 +3901,15 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 # schemaVersion >= 3 without turboismApi fails validate_directory directly.
                 missing_api_v3 = dict(legacy_v2)
                 missing_api_v3["schemaVersion"] = 3
+                missing_api_v3["category"] = "workflow"
                 (plugin_dir / "plugin.json").write_text(
                     json.dumps(missing_api_v3), encoding="utf-8"
                 )
-                v3_codes = {i.code for i in cli.validate_directory(plugin_dir)}
-                self.assertIn("PLUGIN_META_MISSING", v3_codes)
+                v3_issues = cli.validate_directory(plugin_dir)
+                self.assertIn(
+                    "PLUGIN_META_MISSING",
+                    {i.code for i in v3_issues if i.path == "turboismApi"},
+                )
         finally:
             sys.modules.pop(spec.name, None)
 
@@ -4326,6 +4338,56 @@ class PluginCliAndWheelTests(unittest.TestCase):
             # Fallback permission table and direct-source loader must both match permission-ids.txt 100%.
             self.assertEqual(cli._FALLBACK_PERMISSION_IDS, expected_perms)
             self.assertEqual(cli.KNOWN_PERMISSION_IDS, expected_perms)
+
+            # Fallback retired plugin ID table and direct-source loader must both match retired-plugins.txt 100%.
+            expected_retired = frozenset(
+                line.strip()
+                for line in (ROOT / "packaging" / "retired-plugins.txt")
+                .read_text(encoding="utf-8")
+                .splitlines()
+                if line.strip()
+            )
+            self.assertEqual(cli._FALLBACK_RETIRED_PLUGIN_IDS, expected_retired)
+            self.assertEqual(cli.RETIRED_PLUGIN_IDS, expected_retired)
+
+            from python_sdk_gen import packaging as sdk_packaging
+
+            with tempfile.TemporaryDirectory() as bad_retired_tmp:
+                bad_retired_dir = Path(bad_retired_tmp)
+                with self.assertRaises(FileNotFoundError):
+                    sdk_packaging._load_retired_plugin_ids(bad_retired_dir / "missing.txt")
+
+                empty_retired = bad_retired_dir / "empty.txt"
+                empty_retired.write_text("", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "empty"):
+                    sdk_packaging._load_retired_plugin_ids(empty_retired)
+
+                invalid_retired = bad_retired_dir / "invalid.txt"
+                invalid_retired.write_text("com.example.not-retired\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "invalid entry"):
+                    sdk_packaging._load_retired_plugin_ids(invalid_retired)
+
+                unsorted_retired = bad_retired_dir / "unsorted.txt"
+                unsorted_retired.write_text(
+                    "dev.turboism.plugin.zeta\ndev.turboism.plugin.alpha\n", encoding="utf-8"
+                )
+                with self.assertRaisesRegex(ValueError, "unique and ASCII-sorted"):
+                    sdk_packaging._load_retired_plugin_ids(unsorted_retired)
+
+                dup_retired = bad_retired_dir / "dup.txt"
+                dup_retired.write_text(
+                    "dev.turboism.plugin.alpha\ndev.turboism.plugin.alpha\n", encoding="utf-8"
+                )
+                with self.assertRaisesRegex(ValueError, "unique and ASCII-sorted"):
+                    sdk_packaging._load_retired_plugin_ids(dup_retired)
+
+            runtime_gradle = (ROOT / "runtime" / "build.gradle.kts").read_text(encoding="utf-8")
+            gen_task_start = runtime_gradle.index("val generatePythonSdkBindings by")
+            gen_task_end = runtime_gradle.index("outputs.cacheIf", gen_task_start)
+            self.assertIn(
+                'rootProject.file("packaging/retired-plugins.txt")',
+                runtime_gradle[gen_task_start:gen_task_end],
+            )
             for intercept_perm in (
                 "turboism.cubism.project.intercept",
                 "turboism.cubism.archive.intercept",
@@ -4372,6 +4434,7 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 ns: dict[str, object] = {}
                 exec(compile(cli_data_src, "_plugin_cli_data.py", "exec"), ns)
                 self.assertEqual(ns["KNOWN_PERMISSION_IDS"], expected_perms)
+                self.assertEqual(ns["RETIRED_PLUGIN_IDS"], expected_retired)
                 self.assertEqual(ns["MAX_MANIFEST_BYTES"], contract_py["maxDescriptorBytes"])
                 self.assertEqual(ns["MAX_PERMISSIONS"], contract_py["maxPermissions"])
                 self.assertEqual(ns["MAX_PERMISSIONS"], 100)
@@ -5740,11 +5803,13 @@ class PluginCliAndWheelTests(unittest.TestCase):
             self.assertIn("scripts/python_sdk_template/python-ast-rules.json", sync_wf_text)
             self.assertIn("workflow_dispatch:", sync_wf_text)
             self.assertNotIn("schedule:", sync_wf_text)
+            self.assertRegex(sync_wf_text, r"(?m)^permissions:\n  contents: read\n\n")
             self.assertIn('event_type="upstream-python-ast-rules-updated"', sync_wf_text)
-            self.assertIn("actions/create-github-app-token@", sync_wf_text)
+            self.assertRegex(sync_wf_text, r"actions/create-github-app-token@[0-9a-f]{40}\b")
             self.assertIn("PERMISSION_SYNC_APP_ID", sync_wf_text)
             self.assertIn("PERMISSION_SYNC_APP_PRIVATE_KEY", sync_wf_text)
-            self.assertIn("PLUGIN_DIRECTORY_DISPATCH_TOKEN", sync_wf_text)
+            self.assertIn("GH_TOKEN: ${{ steps.app_token.outputs.token }}", sync_wf_text)
+            self.assertNotIn("PLUGIN_DIRECTORY_DISPATCH_TOKEN", sync_wf_text)
 
             runtime_sets: dict[str, set[str]] = {}
             for runtime_file in sorted(
@@ -6560,6 +6625,214 @@ class PluginCliAndWheelTests(unittest.TestCase):
                                 expected_code,
                                 {i.code for i in api_issues},
                                 f"{label}: expected {expected_code}, got {api_issues}",
+                            )
+        finally:
+            sys.modules.pop(spec.name, None)
+
+    def test_plugin_cli_manifest_validation_parity_category_retired_id_and_sidecar_fallback(
+        self,
+    ) -> None:
+        import json
+        import zipfile
+
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_parity_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                plugin_dir = tmp_path / "parity-plugin"
+                plugin_dir.mkdir(parents=True)
+                entry_source = "def init(ctx):\n    pass\n"
+                (plugin_dir / "main.py").write_text(entry_source, encoding="utf-8")
+
+                # 1. category schema matrix (v2 optional, v3-v5 required official category)
+                category_cases: list[tuple[str, object]] = [
+                    ("omitted", ...),
+                    ("null", None),
+                    ("blank", "   "),
+                    ("non-string", 123),
+                    ("unknown", "custom-category"),
+                    ("valid", "workflow"),
+                ]
+                for schema_version in (2, 3, 4, 5):
+                    for case_name, cat_val in category_cases:
+                        manifest: dict[str, object] = {
+                            "schemaVersion": schema_version,
+                            "id": f"com.example.cat-v{schema_version}-{case_name}",
+                            "name": f"Category Matrix V{schema_version} {case_name}",
+                            "version": "1.0.0",
+                            "language": "py",
+                            "entry": "main.py",
+                            "turboismApi": "[0.70.17,)",
+                            "environment": {"requiresCubism": False},
+                        }
+                        if cat_val is not ...:
+                            manifest["category"] = cat_val
+                        (plugin_dir / "plugin.json").write_text(
+                            json.dumps(manifest), encoding="utf-8"
+                        )
+                        issues = cli.validate_directory(plugin_dir)
+                        label = f"v{schema_version}/{case_name}"
+                        if schema_version == 2:
+                            if case_name == "omitted":
+                                self.assertEqual(issues, [], f"{label}: unexpected {issues}")
+                            elif case_name == "null":
+                                # v2 rejects unknown top-level 'category' key but does not require it.
+                                self.assertNotIn(
+                                    "PLUGIN_META_MISSING",
+                                    {i.code for i in issues if i.path == "category"},
+                                    f"{label}: {issues}",
+                                )
+                            elif case_name == "valid":
+                                self.assertNotIn(
+                                    "PLUGIN_META_BAD_CATEGORY",
+                                    {i.code for i in issues},
+                                    f"{label}: {issues}",
+                                )
+                            else:
+                                self.assertIn(
+                                    "PLUGIN_META_BAD_CATEGORY",
+                                    {i.code for i in issues if i.path == "category"},
+                                    f"{label}: {issues}",
+                                )
+                        else:
+                            if case_name == "valid":
+                                self.assertEqual(issues, [], f"{label}: unexpected {issues}")
+                            else:
+                                expected_code = (
+                                    "PLUGIN_META_MISSING"
+                                    if case_name in ("omitted", "null")
+                                    else "PLUGIN_META_BAD_CATEGORY"
+                                )
+                                cat_issues = [i for i in issues if i.path == "category"]
+                                self.assertIn(
+                                    expected_code,
+                                    {i.code for i in cat_issues},
+                                    f"{label}: expected {expected_code}, got {issues}",
+                                )
+
+                # 2. Retired plugin IDs rejected with PLUGIN_RETIRED_ID (directory, zip, and facade monkeypatch)
+                retired_ids = [
+                    line.strip()
+                    for line in (ROOT / "packaging" / "retired-plugins.txt")
+                    .read_text(encoding="utf-8")
+                    .splitlines()
+                    if line.strip()
+                ]
+                self.assertTrue(retired_ids)
+                for retired_id in retired_ids:
+                    retired_manifest = {
+                        "schemaVersion": 3,
+                        "id": retired_id,
+                        "name": "Retired Plugin",
+                        "version": "1.0.0",
+                        "language": "py",
+                        "entry": "main.py",
+                        "turboismApi": "[0.70.17,)",
+                        "category": "workflow",
+                        "environment": {"requiresCubism": False},
+                    }
+                    retired_json = json.dumps(retired_manifest)
+                    (plugin_dir / "plugin.json").write_text(retired_json, encoding="utf-8")
+                    dir_issues = cli.validate_directory(plugin_dir)
+                    self.assertIn(
+                        "PLUGIN_RETIRED_ID",
+                        {i.code for i in dir_issues if i.path == "id"},
+                        f"{retired_id}: expected PLUGIN_RETIRED_ID in dir, got {dir_issues}",
+                    )
+                    retired_zip = tmp_path / f"{retired_id}.zip"
+                    with zipfile.ZipFile(retired_zip, "w") as zf:
+                        zf.writestr("plugin.json", retired_json)
+                        zf.writestr("main.py", entry_source)
+                    zip_issues = cli.validate_zip(retired_zip)
+                    self.assertIn(
+                        "PLUGIN_RETIRED_ID",
+                        {i.code for i in zip_issues if i.path == "id"},
+                        f"{retired_id}: expected PLUGIN_RETIRED_ID in zip, got {zip_issues}",
+                    )
+
+                orig_retired = cli.RETIRED_PLUGIN_IDS
+                try:
+                    cli.RETIRED_PLUGIN_IDS = frozenset({"com.example.synthetic-retired"})
+                    patched_manifest = {
+                        "schemaVersion": 3,
+                        "id": "com.example.synthetic-retired",
+                        "name": "Synthetic Retired",
+                        "version": "1.0.0",
+                        "language": "py",
+                        "entry": "main.py",
+                        "turboismApi": "[0.70.17,)",
+                        "category": "workflow",
+                        "environment": {"requiresCubism": False},
+                    }
+                    (plugin_dir / "plugin.json").write_text(
+                        json.dumps(patched_manifest), encoding="utf-8"
+                    )
+                    patched_issues = cli.validate_directory(plugin_dir)
+                    self.assertIn(
+                        "PLUGIN_RETIRED_ID",
+                        {i.code for i in patched_issues if i.path == "id"},
+                        f"Expected monkeypatched RETIRED_PLUGIN_IDS to trigger, got {patched_issues}",
+                    )
+                finally:
+                    cli.RETIRED_PLUGIN_IDS = orig_retired
+
+                # 3. requiresCubism sidecar fallback semantics (directory and zip, no cubism-versions.json)
+                sidecar_cases: list[tuple[str, int, object, bool]] = [
+                    ("v2-env-omitted", 2, ..., True),
+                    ("v2-env-null", 2, None, True),
+                    ("v2-env-empty-dict", 2, {}, True),
+                    ("v2-env-null-req", 2, {"requiresCubism": None}, True),
+                    ("v2-env-false", 2, {"requiresCubism": False}, False),
+                    ("v3-env-omitted", 3, ..., True),
+                    ("v3-env-null", 3, None, True),
+                    ("v3-env-non-dict", 3, "none", True),
+                    ("v3-env-empty-dict", 3, {}, False),
+                    ("v3-env-str-req", 3, {"requiresCubism": "true"}, False),
+                    ("v4-env-empty-dict", 4, {}, False),
+                    ("v5-env-empty-dict", 5, {}, False),
+                    ("v3-env-false", 3, {"requiresCubism": False}, False),
+                ]
+                for case_label, schema_version, env_val, expect_sidecar_missing in sidecar_cases:
+                    sidecar_manifest: dict[str, object] = {
+                        "schemaVersion": schema_version,
+                        "id": f"com.example.{case_label}",
+                        "name": f"Sidecar Fallback {case_label}",
+                        "version": "1.0.0",
+                        "language": "py",
+                        "entry": "main.py",
+                        "turboismApi": "[0.70.17,)",
+                    }
+                    if schema_version >= 3:
+                        sidecar_manifest["category"] = "workflow"
+                    if env_val is not ...:
+                        sidecar_manifest["environment"] = env_val
+                    manifest_json = json.dumps(sidecar_manifest)
+                    (plugin_dir / "plugin.json").write_text(manifest_json, encoding="utf-8")
+
+                    dir_codes = {i.code for i in cli.validate_directory(plugin_dir)}
+                    case_zip = tmp_path / f"{case_label}.zip"
+                    with zipfile.ZipFile(case_zip, "w") as zf:
+                        zf.writestr("plugin.json", manifest_json)
+                        zf.writestr("main.py", entry_source)
+                    zip_codes = {i.code for i in cli.validate_zip(case_zip)}
+
+                    for surface, codes in (("dir", dir_codes), ("zip", zip_codes)):
+                        if expect_sidecar_missing:
+                            self.assertIn(
+                                "CUBISM_SIDECAR_MISSING",
+                                codes,
+                                f"{case_label} ({surface}): expected CUBISM_SIDECAR_MISSING, got {codes}",
+                            )
+                        else:
+                            self.assertNotIn(
+                                "CUBISM_SIDECAR_MISSING",
+                                codes,
+                                f"{case_label} ({surface}): unexpected CUBISM_SIDECAR_MISSING in {codes}",
                             )
         finally:
             sys.modules.pop(spec.name, None)
@@ -7974,6 +8247,7 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
         pyi_doc = ast.get_docstring(pyi_tree) or ""
         self.assertEqual(py_doc, pyi_doc)
         self.assertIn("Python SDK", py_doc)
+        self.assertIn("ScriptCancelledError", py_doc)
         self.assertNotIn("dev.turboism.sdk.", py_doc)
         self.assertNotIn("sdk/plugin-author-guide.md", py_doc)
 
@@ -7986,6 +8260,7 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
         expected_public_symbols = {
             "ClosableSdkObject",
             "DeferredAuthoringTransaction",
+            "ScriptCancelledError",
             "SdkEnum",
             "SdkEnumValue",
             "SdkException",
@@ -8028,6 +8303,14 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
         self.assertEqual(set(py_all), expected_public_symbols | {"plugin", "ui"})
         self.assertTrue(set(py_all).isdisjoint(excluded_internal_symbols))
         self.assertNotIn("DemoPlugin", py_all)
+
+        # Root __init__.py must actually import every public runtime/base symbol from turboism._runtime.
+        imported_from_runtime: set[str] = set()
+        for node in py_tree.body:
+            if isinstance(node, ast.ImportFrom) and node.module == "turboism._runtime":
+                imported_from_runtime.update(alias.name for alias in node.names)
+        self.assertTrue(expected_public_symbols.issubset(imported_from_runtime))
+        self.assertIn("ScriptCancelledError", imported_from_runtime)
 
         # Root __init__.pyi must explicitly re-export all public symbols with `X as X`.
         for symbol in sorted(expected_public_symbols):

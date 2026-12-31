@@ -1,0 +1,38 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "exportManager": "@cubism.doc.model.exporter.b",
+    "dialogSetting": "@cubism.doc.model.exporter.CModelExportSettingDialogData",
+    "mocSetting": "@cubism.doc.model.exporter.CMocExportSetting"
+  },
+  "bindings": {
+    "exportManager.getSetting": {
+      "owner": "@class:exportManager",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;"
+    },
+    "dialogSetting.getExportTextureScale": {
+      "owner": "@class:dialogSetting",
+      "kind": "virtual",
+      "member": "getExportTextureScale",
+      "descriptor": "()I"
+    },
+    "dialogSetting.toMocSetting": {
+      "owner": "@class:dialogSetting",
+      "kind": "virtual",
+      "member": "toMocSetting",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/exporter/CMocExportSetting;"
+    },
+    "mocSetting.getEnableExtendEdgeColor": {
+      "owner": "@class:mocSetting",
+      "kind": "virtual",
+      "member": "getEnableExtendEdgeColor",
+      "descriptor": "()Z",
+      "optional": true,
+      "supportedSince": "5.0.03"
+    }
+  }
+}

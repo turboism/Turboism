@@ -1,4 +1,5 @@
 """Small deterministic checks for measurement accounting, without launching a host."""
+
 import csv
 import datetime
 import importlib.util
@@ -7,7 +8,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-spec = importlib.util.spec_from_file_location("windows", Path(__file__).with_name("analyze-resource-windows.py"))
+spec = importlib.util.spec_from_file_location(
+    "windows", Path(__file__).with_name("analyze-resource-windows.py")
+)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
@@ -21,28 +24,61 @@ class WindowAccountingTest(unittest.TestCase):
         self.rows = []
         seconds = 0
         for phase, operation, duration in [("baseline", 0, 30)] + [
-                item for n in range(1, 4) for item in (("operation", n, 5), ("retained", n, 30))]:
+            item for n in range(1, 4) for item in (("operation", n, 5), ("retained", n, 30))
+        ]:
             for suffix, elapsed in (("start", seconds), ("end", seconds + duration)):
                 # Distinct monotonic boundaries even when wall-clock milliseconds coincide.
-                self.rows.append([phase + "-" + suffix, operation, 100000 + elapsed * 1000,
-                                  1000000000 + elapsed * 1000000000 + len(self.rows), 1024])
+                self.rows.append(
+                    [
+                        phase + "-" + suffix,
+                        operation,
+                        100000 + elapsed * 1000,
+                        1000000000 + elapsed * 1000000000 + len(self.rows),
+                        1024,
+                    ]
+                )
             seconds += duration
         self.observations = []
         for t in range(seconds + 1):
-            records = [{"pid": 1, "startTicks": "10", "role": "host-java",
-                        "userTicks": t * 80, "systemTicks": t * 20,
-                        "rssBytes": 1000 + t, "pssBytes": 800 + t}]
+            records = [
+                {
+                    "pid": 1,
+                    "startTicks": "10",
+                    "role": "host-java",
+                    "userTicks": t * 80,
+                    "systemTicks": t * 20,
+                    "rssBytes": 1000 + t,
+                    "pssBytes": 800 + t,
+                }
+            ]
             if 10 <= t <= 20:
-                records.append({"pid": 2, "startTicks": "20", "role": "task-auxiliary",
-                                "userTicks": (t - 10) * 100, "systemTicks": 0,
-                                "rssBytes": 50, "pssBytes": 40})
-            self.observations.append({"epochMs": 100000 + t * 1000, "cgroup": "/test",
-                                      "cgroupInode": 10, "ticksPerSecond": 100, "records": records})
+                records.append(
+                    {
+                        "pid": 2,
+                        "startTicks": "20",
+                        "role": "task-auxiliary",
+                        "userTicks": (t - 10) * 100,
+                        "systemTicks": 0,
+                        "rssBytes": 50,
+                        "pssBytes": 40,
+                    }
+                )
+            self.observations.append(
+                {
+                    "epochMs": 100000 + t * 1000,
+                    "cgroup": "/test",
+                    "cgroupInode": 10,
+                    "ticksPerSecond": 100,
+                    "records": records,
+                }
+            )
 
     def analyze(self, jfr=None):
         with self.markers.open("w") as stream:
             writer = csv.writer(stream, delimiter="\t")
-            writer.writerow(["phase", "operation", "epochMillis", "monotonicNanos", "heapUsedBytes"])
+            writer.writerow(
+                ["phase", "operation", "epochMillis", "monotonicNanos", "heapUsedBytes"]
+            )
             writer.writerows(self.rows)
         self.samples.write_text("".join(json.dumps(r) + "\n" for r in self.observations))
         return module.analyze(self.markers, self.samples, jfr)
@@ -88,30 +124,75 @@ class WindowAccountingTest(unittest.TestCase):
         # One target sample in operation 1, one outside all driver windows.
         events = []
         for epoch in (132, 1000):
-            events.append({"type": "jdk.ExecutionSample", "values": {
-                "startTime": datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc).isoformat(),
-                "stackTrace": {"frames": [{"method": {"type": {"name": name}}} for name in (
-                    "dev/turboism/adapter/cubism/optimization/triangulation/TriangulationEdgeIndex",
-                    "com/live2d/graphics3d/editableMesh/triangulation/TriangleList")]}}})
+            events.append(
+                {
+                    "type": "jdk.ExecutionSample",
+                    "values": {
+                        "startTime": datetime.datetime.fromtimestamp(
+                            epoch, datetime.timezone.utc
+                        ).isoformat(),
+                        "stackTrace": {
+                            "frames": [
+                                {"method": {"type": {"name": name}}}
+                                for name in (
+                                    "dev/turboism/adapter/cubism/optimization/triangulation/TriangulationEdgeIndex",
+                                    "com/live2d/graphics3d/editableMesh/triangulation/TriangleList",
+                                )
+                            ]
+                        },
+                    },
+                }
+            )
         jfr.write_text(json.dumps({"recording": {"events": events}}))
         operations = [w for w in self.analyze(jfr)["windows"] if w["phase"] == "operation"]
-        self.assertEqual(operations[0]["targetExecution"], {
-            "status": "OBSERVED", "triangulationSamples": 1, "productionIndexSamples": 1,
-            "unknownFrames": 0, "samplesWithUnknownFrames": 0})
-        self.assertEqual([w["targetExecution"]["status"] for w in operations[1:]],
-                         ["NOT_OBSERVED", "NOT_OBSERVED"])
+        self.assertEqual(
+            operations[0]["targetExecution"],
+            {
+                "status": "OBSERVED",
+                "triangulationSamples": 1,
+                "productionIndexSamples": 1,
+                "unknownFrames": 0,
+                "samplesWithUnknownFrames": 0,
+            },
+        )
+        self.assertEqual(
+            [w["targetExecution"]["status"] for w in operations[1:]],
+            ["NOT_OBSERVED", "NOT_OBSERVED"],
+        )
 
     def test_unknown_method_frames_are_reported_without_inventing_execution(self):
         jfr = Path(self.temp.name) / "unknown.json"
-        events = [{"type": "jdk.ExecutionSample", "values": {
-            "startTime": datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc).isoformat(),
-            "stackTrace": {"frames": frames}}} for epoch, frames in (
-                (132, [{"method": None}, {"method": {"type": {"name":
-                    "com/live2d/graphics3d/editableMesh/triangulation/h"}}}]),
-                (167, [{"method": None}, {"method": {"type": None}}]))]
+        events = [
+            {
+                "type": "jdk.ExecutionSample",
+                "values": {
+                    "startTime": datetime.datetime.fromtimestamp(
+                        epoch, datetime.timezone.utc
+                    ).isoformat(),
+                    "stackTrace": {"frames": frames},
+                },
+            }
+            for epoch, frames in (
+                (
+                    132,
+                    [
+                        {"method": None},
+                        {
+                            "method": {
+                                "type": {
+                                    "name": "com/live2d/graphics3d/editableMesh/triangulation/h"
+                                }
+                            }
+                        },
+                    ],
+                ),
+                (167, [{"method": None}, {"method": {"type": None}}]),
+            )
+        ]
         jfr.write_text(json.dumps({"recording": {"events": events}}))
-        operations = [w["targetExecution"] for w in self.analyze(jfr)["windows"]
-                      if w["phase"] == "operation"]
+        operations = [
+            w["targetExecution"] for w in self.analyze(jfr)["windows"] if w["phase"] == "operation"
+        ]
         self.assertEqual(operations[0]["status"], "OBSERVED")
         self.assertEqual(operations[0]["unknownFrames"], 1)
         self.assertEqual(operations[1]["status"], "NOT_OBSERVED")
@@ -126,8 +207,10 @@ class WindowAccountingTest(unittest.TestCase):
 
     def test_streaming_jfr_rejects_truncation_and_trailing_data(self):
         path = Path(self.temp.name) / "invalid.json"
-        for value in ('{"recording":{"events":[{"unfinished":',
-                      '{"recording":{"events":[]}} trailing'):
+        for value in (
+            '{"recording":{"events":[{"unfinished":',
+            '{"recording":{"events":[]}} trailing',
+        ):
             path.write_text(value)
             with self.assertRaises(ValueError):
                 list(module.jfr_events(path))

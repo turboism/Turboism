@@ -26,7 +26,6 @@ final class AcpConfigCatalog {
     private static final String DESCRIPTION_KEY = "description";
     private static final String VALUE_KEY = "value";
     private static final String TYPE_KEY = "type";
-    private static final String CATEGORY_KEY = "category";
     private static final String CONFIG_ID_KEY = "configId";
     private static final String ID_KEY = "id";
     private static final String SELECT_TYPE = "select";

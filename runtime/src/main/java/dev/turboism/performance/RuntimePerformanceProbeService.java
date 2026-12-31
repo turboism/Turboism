@@ -110,7 +110,6 @@ public final class RuntimePerformanceProbeService implements PerformanceProbeSer
     private PerformanceFpsHook hook;
     private long lastTickNanos = -1L;
     private long lastRenderCalls = -1L;
-    private long lastGcCollections = -1L;
     private long lastGcPauseMillis = -1L;
     private final OperatingSystemMXBean osBean;
     private boolean cpuLoadApiInvalid;
@@ -205,7 +204,6 @@ public final class RuntimePerformanceProbeService implements PerformanceProbeSer
             throw new IllegalStateException("Previous performance hook cleanup is incomplete");
         }
         final long[] gc = gcCounters();
-        lastGcCollections = gc[0];
         lastGcPauseMillis = gc[1];
         captureCpuBaseline();
         final PerformanceFpsHook published =
@@ -261,7 +259,6 @@ public final class RuntimePerformanceProbeService implements PerformanceProbeSer
         final PerformanceFpsHook mounted = hook;
         lastTickNanos = -1L;
         lastRenderCalls = -1L;
-        lastGcCollections = -1L;
         lastGcPauseMillis = -1L;
         lastCpuTimeNanos = -1L;
         lastCpuSampleNanos = -1L;
@@ -309,7 +306,6 @@ public final class RuntimePerformanceProbeService implements PerformanceProbeSer
             gcPauseWindowMillis = lastGcPauseMillis < 0L
                     ? 0.0
                     : Math.max(0.0, (double) (snapshot.gcPauseMillis() - lastGcPauseMillis));
-            lastGcCollections = snapshot.gcCollections();
             lastGcPauseMillis = snapshot.gcPauseMillis();
             // Publication belongs to the same generation as collection and cannot race close.
             appendBuffers(snapshot, gcPauseWindowMillis);

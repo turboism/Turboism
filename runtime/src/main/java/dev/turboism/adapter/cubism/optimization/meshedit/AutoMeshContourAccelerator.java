@@ -1,10 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.image.BufferedImage;
 import java.awt.image.ComponentSampleModel;
 import java.awt.image.DataBuffer;
@@ -13,9 +11,7 @@ import java.awt.image.DataBufferInt;
 import java.awt.image.SampleModel;
 import java.awt.image.SinglePixelPackedSampleModel;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Field;
 
 /**
  * Accelerates {@code com.live2d.graphics.image.polygonMaker2.o} Auto-Mesh contour mask creation
@@ -31,15 +27,14 @@ public final class AutoMeshContourAccelerator {
     private static final int UNIT_PIXEL_STRIDE = 1;
     private static final int ZERO_OFFSET = 0;
 
-    private static final String INT_POINT_CLASS = OptimizationMeshHostNames.INT_POINT_CLASS;
-    private static final String REGION_WIDTH_METHOD = OptimizationMeshHostNames.REGION_WIDTH_METHOD;
-    private static final String REGION_HEIGHT_METHOD = OptimizationMeshHostNames.REGION_HEIGHT_METHOD;
-    private static final String REGION_PIXEL_METHOD = OptimizationMeshHostNames.REGION_PIXEL_METHOD;
-    private static final String REGION_MAKER_FIELD = OptimizationMeshHostNames.REGION_MAKER_FIELD;
-    private static final String MAKER_LABEL_MAP_FIELD = OptimizationMeshHostNames.MAKER_LABEL_MAP_FIELD;
-    private static final String LABEL_DATA_FIELD = OptimizationMeshHostNames.LABEL_DATA_FIELD;
-    private static final String LABEL_WIDTH_FIELD = OptimizationMeshHostNames.LABEL_WIDTH_FIELD;
+    private static final String TABLE = "auto-mesh-polygon-maker";
     private static final int MAX_UNSIGNED_SHORT = 0xFFFF;
+    private static final MethodType OBJ_TO_OBJ = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType OBJ_TO_INT = MethodType.methodType(int.class, Object.class);
+    private static final MethodType OBJ_TO_SHORTS = MethodType.methodType(short[].class, Object.class);
+    private static final MethodType PIXEL_AT_SHAPE =
+            MethodType.methodType(int.class, Object.class, int.class, int.class);
+    private static final MethodType POINT_CTOR_SHAPE = MethodType.methodType(Object.class, int.class, int.class);
 
     private static final ReflectCaches.PerClassCache<PointBindings> POINT_BINDINGS =
             ReflectCaches.perClass(hostClass -> {
@@ -70,8 +65,8 @@ public final class AutoMeshContourAccelerator {
             return null;
         }
         try {
-            final int width = (int) bindings.width.invoke(regionMap);
-            final int height = (int) bindings.height.invoke(regionMap);
+            final int width = (int) bindings.width.invokeExact(regionMap);
+            final int height = (int) bindings.height.invokeExact(regionMap);
             if (width <= 0 || height <= 0) {
                 return null;
             }
@@ -87,7 +82,7 @@ public final class AutoMeshContourAccelerator {
             int rowBase = 0;
             for (int y = 0; y < height; y++) {
                 for (int x = 0; x < width; x++) {
-                    if ((int) bindings.pixelAt.invoke(regionMap, x, y) == regionId) {
+                    if ((int) bindings.pixelAt.invokeExact(regionMap, x, y) == regionId) {
                         pixels[rowBase + x] = WHITE_BYTE;
                     }
                 }
@@ -128,7 +123,7 @@ public final class AutoMeshContourAccelerator {
         final int x = (int) (packed >>> 32);
         final int y = (int) packed;
         try {
-            return bindings.ctor.invoke(x, y);
+            return bindings.ctor.invokeExact(x, y);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
@@ -243,9 +238,8 @@ public final class AutoMeshContourAccelerator {
 
     private static PointBindings resolvePointBindings(final Class<?> hostClass) {
         try {
-            final Class<?> pointClass = HostClassCache.load(hostClass.getClassLoader(), INT_POINT_CLASS, false);
-            final MethodHandle ctor = MethodHandles.publicLookup()
-                    .findConstructor(pointClass, MethodType.methodType(void.class, int.class, int.class));
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, hostClass.getClassLoader());
+            final MethodHandle ctor = binder.construct("intPoint.ctor", POINT_CTOR_SHAPE);
             return new PointBindings(ctor);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -260,23 +254,23 @@ public final class AutoMeshContourAccelerator {
             final int width,
             final int height,
             final byte[] pixels) {
-        if (bindings.makerField == null
-                || bindings.labelMapField == null
-                || bindings.labelDataField == null
-                || bindings.labelWidthField == null) {
+        if (bindings.maker == null
+                || bindings.labelMap == null
+                || bindings.labelData == null
+                || bindings.labelWidth == null) {
             return false;
         }
         try {
-            final Object maker = bindings.makerField.get(regionMap);
+            final Object maker = bindings.maker.invokeExact(regionMap);
             if (maker == null) {
                 return false;
             }
-            final Object labelMap = bindings.labelMapField.get(maker);
+            final Object labelMap = bindings.labelMap.invokeExact(maker);
             if (labelMap == null) {
                 return false;
             }
-            final short[] labels = (short[]) bindings.labelDataField.get(labelMap);
-            final int labelStride = bindings.labelWidthField.getInt(labelMap);
+            final short[] labels = (short[]) bindings.labelData.invokeExact(labelMap);
+            final int labelStride = (int) bindings.labelWidth.invokeExact(labelMap);
             if (labels == null || labelStride < width) {
                 return false;
             }
@@ -315,36 +309,33 @@ public final class AutoMeshContourAccelerator {
 
     private static RegionBindings resolveRegionBindings(final Class<?> regionClass) {
         try {
-            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-            final MethodHandle width =
-                    lookup.findVirtual(regionClass, REGION_WIDTH_METHOD, MethodType.methodType(int.class));
-            final MethodHandle height =
-                    lookup.findVirtual(regionClass, REGION_HEIGHT_METHOD, MethodType.methodType(int.class));
-            final MethodHandle pixelAt = lookup.findVirtual(
-                    regionClass, REGION_PIXEL_METHOD, MethodType.methodType(int.class, int.class, int.class));
-            Field makerField = null;
-            Field labelMapField = null;
-            Field labelDataField = null;
-            Field labelWidthField = null;
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, regionClass.getClassLoader());
+            final MethodHandle width = binder.virtual(regionClass, "regionMap.width", OBJ_TO_INT);
+            final MethodHandle height = binder.virtual(regionClass, "regionMap.height", OBJ_TO_INT);
+            final MethodHandle pixelAt = binder.virtual(regionClass, "regionMap.pixelAt", PIXEL_AT_SHAPE);
+            MethodHandle maker = null;
+            MethodHandle labelMap = null;
+            MethodHandle labelData = null;
+            MethodHandle labelWidth = null;
             try {
-                final Field candidateMaker = HostHandleBinder.declaredField(regionClass, REGION_MAKER_FIELD);
-                final Field candidateLabelMap =
-                        HostHandleBinder.declaredField(candidateMaker.getType(), MAKER_LABEL_MAP_FIELD);
-                final Field candidateData =
-                        HostHandleBinder.declaredField(candidateLabelMap.getType(), LABEL_DATA_FIELD);
-                final Field candidateWidth =
-                        HostHandleBinder.declaredField(candidateLabelMap.getType(), LABEL_WIDTH_FIELD);
-                if (candidateData.getType() == short[].class && candidateWidth.getType() == int.class) {
-                    makerField = candidateMaker;
-                    labelMapField = candidateLabelMap;
-                    labelDataField = candidateData;
-                    labelWidthField = candidateWidth;
+                final MethodHandle candidateMaker = binder.optionalGetter(regionClass, "regionMap.maker", OBJ_TO_OBJ);
+                final MethodHandle candidateLabelMap =
+                        candidateMaker == null ? null : binder.optionalGetter("polygonMaker.labelMap", OBJ_TO_OBJ);
+                final MethodHandle candidateData =
+                        candidateLabelMap == null ? null : binder.optionalGetter("labelMap.data", OBJ_TO_SHORTS);
+                final MethodHandle candidateWidth =
+                        candidateData == null ? null : binder.optionalGetter("labelMap.width", OBJ_TO_INT);
+                if (candidateWidth != null) {
+                    maker = candidateMaker;
+                    labelMap = candidateLabelMap;
+                    labelData = candidateData;
+                    labelWidth = candidateWidth;
                 }
-            } catch (final ReflectiveOperationException ignored) {
+            } catch (final Throwable ignored) {
+                FatalErrors.rethrowIfFatal(ignored);
                 // Fall back to virtual pixelAt invocation when host backing fields are absent.
             }
-            return new RegionBindings(
-                    width, height, pixelAt, makerField, labelMapField, labelDataField, labelWidthField);
+            return new RegionBindings(width, height, pixelAt, maker, labelMap, labelData, labelWidth);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
@@ -357,8 +348,8 @@ public final class AutoMeshContourAccelerator {
             MethodHandle width,
             MethodHandle height,
             MethodHandle pixelAt,
-            Field makerField,
-            Field labelMapField,
-            Field labelDataField,
-            Field labelWidthField) {}
+            MethodHandle maker,
+            MethodHandle labelMap,
+            MethodHandle labelData,
+            MethodHandle labelWidth) {}
 }

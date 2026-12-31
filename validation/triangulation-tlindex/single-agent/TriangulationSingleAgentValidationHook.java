@@ -233,6 +233,8 @@ public final class TriangulationSingleAgentValidationHook implements HookContrib
                 from.invoke(null);
                 if (System.getProperty("turboism.validation.atlasImageShadow.version", "")
                         .equals("5303")) {
+                    final String shadowBinary = TriangulationSingleAgentShadowPreHook.SHADOW_CLASS;
+                    final String shadowInternal = shadowBinary.replace('.', '/');
                     ClassFileTransformer observer = new ClassFileTransformer() {
                         @Override
                         public byte[] transform(
@@ -241,7 +243,7 @@ public final class TriangulationSingleAgentValidationHook implements HookContrib
                                 Class<?> type,
                                 java.security.ProtectionDomain domain,
                                 byte[] bytes) {
-                            if (name != null && name.equals("com/live2d/util/f/g") && type == null) {
+                            if (name != null && name.equals(shadowInternal) && type == null) {
                                 INITIAL.put(name.replace('/', '.'), bytes.clone());
                             }
                             return null;
@@ -250,7 +252,7 @@ public final class TriangulationSingleAgentValidationHook implements HookContrib
                     instrumentation.addTransformer(observer, true);
                     transforms.add(observer);
                     TriangulationSingleAgentShadowPreHook.completeAfterProductionRegistration();
-                    byte[] composed = INITIAL.get("com.live2d.util.f.g");
+                    byte[] composed = INITIAL.get(shadowBinary);
                     // The shadow snapshot already proves it wove exactly one candidate with zero
                     // rejections, so admission reads that live receipt plus the observed initial
                     // definition instead of a stored digest of the composed bytes.

@@ -211,7 +211,8 @@ final class KernelRuntimeLauncher {
                 extractContract(home, resolution, SLICE_EDITOR_COMMAND_EXTENDED),
                 extractContract(home, resolution, CompatibilityResolution.SHAPE_COPY_PASTE_SLICE),
                 extractContract(home, resolution, CompatibilityResolution.CANVAS_OVERLAY_SLICE),
-                extractContract(home, resolution, CompatibilityResolution.DEFORM_BRUSH_SLICE));
+                extractContract(home, resolution, CompatibilityResolution.DEFORM_BRUSH_SLICE),
+                extractContract(home, resolution, CompatibilityResolution.TEMP_SNAPSHOT_SLICE));
         return KernelRuntime.start(
                 home,
                 extractContract(home, resolution, SLICE_PROJECT_WORKSPACE),

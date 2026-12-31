@@ -239,6 +239,23 @@ class NativePhysicsSimulatorBridgeTest {
     }
 
     @Test
+    void exportPhysicsJsonPassesInvertedIncludeFpsAsIgnoreFpsToCubism() {
+        final StubHostModel model = StubHostModel.create(1, 1, 2, 60);
+
+        final PhysicsSimulatorService.PhysicsJsonExportResult withFps =
+                NativePhysicsSimulationEngine.exportPhysicsJson(model.context(), true);
+        assertTrue(withFps.available());
+        assertEquals(Boolean.FALSE, model.settingsSet.lastIgnoreFps.get());
+        assertTrue(withFps.jsonContent().contains("\"Fps\":60"));
+
+        final PhysicsSimulatorService.PhysicsJsonExportResult withoutFps =
+                NativePhysicsSimulationEngine.exportPhysicsJson(model.context(), false);
+        assertTrue(withoutFps.available());
+        assertEquals(Boolean.TRUE, model.settingsSet.lastIgnoreFps.get());
+        assertFalse(withoutFps.jsonContent().contains("\"Fps\""));
+    }
+
+    @Test
     void operationsFailClosedWhileNoHostLoaderIsConnected() throws Exception {
         final Object previous = hostLoaderField().get(null);
         hostLoaderField().set(null, new WeakReference<ClassLoader>(null));
@@ -1505,6 +1522,7 @@ class NativePhysicsSimulatorBridgeTest {
         final StubVector2Base gravity;
         final StubVector2Base wind;
         final AtomicInteger getSourcesCalls = new AtomicInteger();
+        final AtomicReference<Boolean> lastIgnoreFps = new AtomicReference<>();
 
         StubSettingsSet(
                 final int settingFps,
@@ -1532,6 +1550,33 @@ class NativePhysicsSimulatorBridgeTest {
 
         public StubVector2Base getWind() {
             return wind;
+        }
+
+        public StubVerifiedSettingSet createVerifiedSettingSet(final StubModelSource source, final boolean ignoreFps) {
+            lastIgnoreFps.set(ignoreFps);
+            return new StubVerifiedSettingSet(ignoreFps, settingFps);
+        }
+    }
+
+    public static final class StubVerifiedSettingSet {
+        final boolean ignoreFps;
+        final int settingFps;
+
+        StubVerifiedSettingSet(final boolean ignoreFps, final int settingFps) {
+            this.ignoreFps = ignoreFps;
+            this.settingFps = settingFps;
+        }
+
+        public List<Object> a() {
+            return List.of();
+        }
+    }
+
+    public static class StubPhysicsJsonExporterBase {
+        public String a(final StubModelSource source, final StubVerifiedSettingSet verified) {
+            return verified.ignoreFps
+                    ? "{\"Version\":3,\"Meta\":{\"PhysicsSettingCount\":1}}"
+                    : "{\"Version\":3,\"Meta\":{\"Fps\":" + verified.settingFps + ",\"PhysicsSettingCount\":1}}";
         }
     }
 
@@ -1655,6 +1700,7 @@ class NativePhysicsSimulatorBridgeTest {
         private static final String UNIT = "kotlin.Unit";
         private static final String VECTOR2 = "com.live2d.graphics3d.type.GVector2";
         private static final String EVALUATOR = "com.live2d.cubism.doc.gameData.physics.b";
+        private static final String JSON_EXPORTER = "com.live2d.cubism.doc.gameData.a.a";
 
         StubHostClassLoader() {
             super(NativePhysicsSimulatorBridgeTest.class.getClassLoader());
@@ -1667,6 +1713,7 @@ class NativePhysicsSimulatorBridgeTest {
                 case UNIT -> define(name, generateUnit());
                 case VECTOR2 -> define(name, generateVector2());
                 case EVALUATOR -> define(name, generateEvaluator());
+                case JSON_EXPORTER -> define(name, generateJsonExporter());
                 default -> throw new ClassNotFoundException(name);
             };
         }
@@ -1753,6 +1800,22 @@ class NativePhysicsSimulatorBridgeTest {
                     null,
                     superInternal,
                     null);
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, superInternal, "<init>", "()V", false);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] generateJsonExporter() {
+            final String superInternal =
+                    StubPhysicsJsonExporterBase.class.getName().replace('.', '/');
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/cubism/doc/gameData/a/a", null, superInternal, null);
             final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
             init.visitCode();
             init.visitVarInsn(Opcodes.ALOAD, 0);

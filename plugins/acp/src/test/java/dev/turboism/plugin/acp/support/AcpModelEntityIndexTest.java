@@ -278,6 +278,49 @@ final class AcpModelEntityIndexTest {
         }
     }
 
+    @Test
+    void snapshotFindByIdPreservesFirstHitSemanticsHandlesNullAndScalesToLargeEntitySets() {
+        final AcpModelEntityIndex.ModelEntity firstDup = new AcpModelEntityIndex.ModelEntity(
+                "DupId", "First Hair", AcpModelEntityIndex.EntityKind.ART_MESH, "PartHead");
+        final AcpModelEntityIndex.ModelEntity secondDup = new AcpModelEntityIndex.ModelEntity(
+                "DupId", "Second Hair", AcpModelEntityIndex.EntityKind.PARAMETER, "PartBody");
+        final AcpModelEntityIndex.ModelEntitySnapshot dupSnapshot = new AcpModelEntityIndex.ModelEntitySnapshot(
+                List.of(firstDup, secondDup), AcpModelEntityIndex.ModelEntityStatus.AVAILABLE);
+
+        assertEquals(Optional.of(firstDup), dupSnapshot.findById("DupId"));
+        assertEquals(Optional.empty(), dupSnapshot.findById(null));
+        assertEquals(Optional.empty(), dupSnapshot.findById("   "));
+        assertEquals(Optional.empty(), dupSnapshot.findById("MissingId"));
+
+        final AcpModelEntityIndex.ModelEntitySnapshot nullEntities = new AcpModelEntityIndex.ModelEntitySnapshot(
+                null, AcpModelEntityIndex.ModelEntityStatus.NO_ACTIVE_MODEL);
+        assertEquals(AcpModelEntityIndex.ModelEntitySnapshot.NO_MODEL, nullEntities);
+        assertEquals(AcpModelEntityIndex.ModelEntitySnapshot.NO_MODEL.hashCode(), nullEntities.hashCode());
+        assertEquals(AcpModelEntityIndex.ModelEntitySnapshot.NO_MODEL.toString(), nullEntities.toString());
+        assertEquals(Optional.empty(), nullEntities.findById("DupId"));
+
+        final var largeEntities = new java.util.ArrayList<AcpModelEntityIndex.ModelEntity>(4_000);
+        for (int i = 0; i < 4_000; i++) {
+            largeEntities.add(new AcpModelEntityIndex.ModelEntity(
+                    "Entity_" + i,
+                    "Display " + i,
+                    i % 2 == 0 ? AcpModelEntityIndex.EntityKind.ART_MESH : AcpModelEntityIndex.EntityKind.PARAMETER,
+                    "Part_" + (i / 100)));
+        }
+        final AcpModelEntityIndex.ModelEntitySnapshot largeSnapshot = new AcpModelEntityIndex.ModelEntitySnapshot(
+                largeEntities, AcpModelEntityIndex.ModelEntityStatus.AVAILABLE);
+        assertEquals(4_000, largeSnapshot.entities().size());
+        assertEquals(
+                "Display 0", largeSnapshot.findById("Entity_0").orElseThrow().name());
+        assertEquals(
+                "Display 1999",
+                largeSnapshot.findById("Entity_1999").orElseThrow().name());
+        assertEquals(
+                "Display 3999",
+                largeSnapshot.findById("Entity_3999").orElseThrow().name());
+        assertEquals(Optional.empty(), largeSnapshot.findById("Entity_4000"));
+    }
+
     private static FakePluginContext contextWith(
             final ModelHierarchyQueryService hierarchyService,
             final CubismReadCapabilityService readService,

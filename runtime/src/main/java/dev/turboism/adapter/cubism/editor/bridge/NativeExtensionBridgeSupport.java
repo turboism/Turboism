@@ -1,31 +1,6 @@
 package dev.turboism.adapter.cubism.editor.bridge;
 
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_ALL_DEFORMERS;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_APP_INSTANCE;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_CURRENT_DOCUMENT;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_DEFORMER_SOURCE;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_EXTENSIONS;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_GUID_VALUE;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_HANDLER;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_ID_VALUE;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_KEYFORM_UNDO;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_MODELING_DOCUMENT_CLASS;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_MODELING_EDIT_MODE;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_MODELING_LAST_ACTIVE_VIEW;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_PARAMETERS;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_PARAMETER_CLASS;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_PARAMETER_ID;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_PARAMETER_SET;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_PARAMETER_SOURCE;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_PARAM_GUID;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_SOURCE_ID;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_UNDO_ADD;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_UNDO_ADD_LISTENER;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_UNDO_ADD_REMOVE_EXTENSION;
 import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_UNDO_LISTENER_CLASS;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_UPDATE_INSTANCES;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_VIEW_COMPLETE_PACK;
-import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_WARP_SOURCE_CLASS;
 
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -46,19 +21,33 @@ final class NativeExtensionBridgeSupport {
 
     private NativeExtensionBridgeSupport() {}
 
+    static <T> T withHandles(
+            final VerifiedMemberResolver resolver,
+            final java.util.function.Function<GeneratedEditorBridgeExtensionsCallSites, T> operation) {
+        try (GeneratedEditorBridgeExtensionsCallSites handles =
+                GeneratedEditorBridgeExtensionsCallSites.bind(resolver)) {
+            return operation.apply(handles);
+        }
+    }
+
     static void admitKeyformUndo(
             final VerifiedMemberResolver resolver,
             final Object edit,
             final String transactionLabel,
             final Object targetSource,
             final String unavailableMessage) {
-        final Object handler = resolver.invoke(ALIAS_HANDLER, targetSource);
+        final Object handler = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.parameterControllableSourceHandler().invoke(targetSource));
         if (handler == null) {
             throw new IllegalStateException(unavailableMessage);
         }
-        final Object keyformUndo = resolver.invoke(ALIAS_KEYFORM_UNDO, handler, transactionLabel);
+        final Object keyformUndo = NativeExtensionBridgeSupport.withHandles(
+                resolver,
+                h -> h.parameterControllableHandlerCreateUndoForKeyformEdit().invoke(handler, transactionLabel));
         EditorAuthoringWrite.requireUndoAccepted(
-                resolver.invoke(ALIAS_UNDO_ADD, edit, keyformUndo, Boolean.TRUE), transactionLabel);
+                NativeExtensionBridgeSupport.withHandles(
+                        resolver, h -> h.undoAdd().invoke(edit, keyformUndo, Boolean.TRUE)),
+                transactionLabel);
     }
 
     static void admitExtensionUndo(
@@ -70,58 +59,76 @@ final class NativeExtensionBridgeSupport {
             final int index,
             final boolean isAdd,
             final Runnable onUndoReplay) {
-        final Object undo = resolver.construct(
-                ALIAS_UNDO_ADD_REMOVE_EXTENSION,
-                targetSource,
-                extension,
-                Integer.valueOf(index),
-                Boolean.valueOf(isAdd));
+        final Object undo = NativeExtensionBridgeSupport.withHandles(
+                resolver,
+                h -> h.undoAddRemoveExtensionCreate()
+                        .construct(targetSource, extension, Integer.valueOf(index), Boolean.valueOf(isAdd)));
         EditorAuthoringWrite.requireUndoAccepted(
-                resolver.invoke(ALIAS_UNDO_ADD, edit, undo, Boolean.TRUE), transactionLabel);
+                NativeExtensionBridgeSupport.withHandles(
+                        resolver, h -> h.undoAdd().invoke(edit, undo, Boolean.TRUE)),
+                transactionLabel);
         final Object listener = resolver.createFunctionalProxy(ALIAS_UNDO_LISTENER_CLASS, ignored -> {
             onUndoReplay.run();
             return null;
         });
-        resolver.invoke(ALIAS_UNDO_ADD_LISTENER, undo, listener);
+        NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.undoAddListener().invoke(undo, listener));
     }
 
     static ExtensionMatch findExtension(
-            final VerifiedMemberResolver resolver, final Object source, final String extensionClassAlias) {
-        final Object rawExtensions = resolver.invoke(ALIAS_EXTENSIONS, source);
-        if (!(rawExtensions instanceof List<?> extensions)) {
-            return null;
-        }
-        for (int i = 0; i < extensions.size(); i++) {
-            final Object extension = extensions.get(i);
-            if (extension != null && resolver.isInstance(extensionClassAlias, extension)) {
-                return new ExtensionMatch(extension, i);
+            final VerifiedMemberResolver resolver,
+            final Object source,
+            final java.util.function.Function<
+                            GeneratedEditorBridgeExtensionsCallSites,
+                            dev.turboism.mapping.verification.VerifiedClassCheck>
+                    extensionClass) {
+        return withHandles(resolver, handles -> {
+            final Object rawExtensions =
+                    handles.parameterControllableSourceExtensions().invoke(source);
+            if (!(rawExtensions instanceof List<?> extensions)) {
+                return null;
             }
-        }
-        return null;
+            final dev.turboism.mapping.verification.VerifiedClassCheck check = extensionClass.apply(handles);
+            for (int i = 0; i < extensions.size(); i++) {
+                final Object extension = extensions.get(i);
+                if (extension != null && check.isInstance(extension)) {
+                    return new ExtensionMatch(extension, i);
+                }
+            }
+            return null;
+        });
     }
 
     static void refreshModel(final VerifiedMemberResolver resolver, final Object modelSource) {
-        resolver.invoke(ALIAS_UPDATE_INSTANCES, modelSource);
+        NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.modelSourceUpdateInstances().invoke(modelSource));
     }
 
     static String idValue(final VerifiedMemberResolver resolver, final Object idObject) {
         if (idObject == null) return null;
-        final Object raw = resolver.invoke(ALIAS_ID_VALUE, idObject);
+        final Object raw = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.idValue().invoke(idObject));
         return raw instanceof String s && !s.isBlank() ? s : null;
     }
 
     static String guidValue(final VerifiedMemberResolver resolver, final Object guidObject) {
         if (guidObject == null) return null;
-        final Object raw = resolver.invoke(ALIAS_GUID_VALUE, guidObject);
+        final Object raw = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.guidValue().invoke(guidObject));
         return raw instanceof String s && !s.isBlank() ? s : null;
     }
 
     static ModelingContext resolveModelingContext(
             final VerifiedMemberResolver resolver, final String unavailableMessage) {
         final Object document = resolveModelingDocument(resolver);
-        final Object editMode = resolver.invoke(ALIAS_MODELING_EDIT_MODE, document);
-        final Object view = resolver.invoke(ALIAS_MODELING_LAST_ACTIVE_VIEW, document);
-        final Object completePack = view == null ? null : resolver.invoke(ALIAS_VIEW_COMPLETE_PACK, view);
+        final Object editMode = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.modelingDocumentEditMode().invoke(document));
+        final Object view = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.modelingDocumentLastActiveView().invoke(document));
+        final Object completePack = view == null
+                ? null
+                : NativeExtensionBridgeSupport.withHandles(
+                        resolver, h -> h.viewCompletePack().invoke(view));
         if (editMode == null || completePack == null) {
             throw new IllegalStateException(unavailableMessage);
         }
@@ -130,8 +137,12 @@ final class NativeExtensionBridgeSupport {
 
     static Object resolveCompletePack(final VerifiedMemberResolver resolver, final String unavailableMessage) {
         final Object document = resolveModelingDocument(resolver);
-        final Object view = resolver.invoke(ALIAS_MODELING_LAST_ACTIVE_VIEW, document);
-        final Object completePack = view == null ? null : resolver.invoke(ALIAS_VIEW_COMPLETE_PACK, view);
+        final Object view = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.modelingDocumentLastActiveView().invoke(document));
+        final Object completePack = view == null
+                ? null
+                : NativeExtensionBridgeSupport.withHandles(
+                        resolver, h -> h.viewCompletePack().invoke(view));
         if (completePack == null) {
             throw new IllegalStateException(unavailableMessage);
         }
@@ -145,8 +156,13 @@ final class NativeExtensionBridgeSupport {
             throw new IllegalStateException("Editor model parameter list is unavailable.");
         }
         for (final Object parameter : parameters) {
-            if (parameter == null || !resolver.isInstance(ALIAS_PARAMETER_CLASS, parameter)) continue;
-            final String id = idValue(resolver, resolver.invoke(ALIAS_PARAMETER_ID, parameter));
+            if (parameter == null
+                    || !NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.parameterClass().isInstance(parameter))) continue;
+            final String id = idValue(
+                    resolver,
+                    NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.parameterId().invoke(parameter)));
             if (parameterId.value().equals(id)) {
                 return parameter;
             }
@@ -157,11 +173,13 @@ final class NativeExtensionBridgeSupport {
     static ParameterTarget resolveParameterTarget(
             final VerifiedMemberResolver resolver, final Object model, final ParameterId parameterId) {
         final Object parameter = resolveParameter(resolver, model, parameterId);
-        final Object source = resolver.invoke(ALIAS_PARAMETER_SOURCE, parameter);
+        final Object source = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.parameterSource().invoke(parameter));
         if (source == null) {
             throw new IllegalStateException("Editor parameter source is unavailable for: " + parameterId.value());
         }
-        final Object guid = resolver.invoke(ALIAS_PARAM_GUID, source);
+        final Object guid = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.parameterSourceGuid().invoke(source));
         final String guidValue = guidValue(resolver, guid);
         if (guidValue == null) {
             throw new IllegalStateException("Editor parameter GUID is unavailable for: " + parameterId.value());
@@ -172,8 +190,12 @@ final class NativeExtensionBridgeSupport {
     static Object resolveParameterGuid(
             final VerifiedMemberResolver resolver, final Object model, final ParameterId parameterId) {
         final Object parameter = resolveParameter(resolver, model, parameterId);
-        final Object source = resolver.invoke(ALIAS_PARAMETER_SOURCE, parameter);
-        final Object guid = source == null ? null : resolver.invoke(ALIAS_PARAM_GUID, source);
+        final Object source = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.parameterSource().invoke(parameter));
+        final Object guid = source == null
+                ? null
+                : NativeExtensionBridgeSupport.withHandles(
+                        resolver, h -> h.parameterSourceGuid().invoke(source));
         if (guid == null) {
             throw new IllegalStateException("Editor parameter GUID is unavailable for: " + parameterId.value());
         }
@@ -187,10 +209,21 @@ final class NativeExtensionBridgeSupport {
             return map;
         }
         for (final Object parameter : parameters) {
-            if (parameter == null || !resolver.isInstance(ALIAS_PARAMETER_CLASS, parameter)) continue;
-            final String id = idValue(resolver, resolver.invoke(ALIAS_PARAMETER_ID, parameter));
-            final Object source = resolver.invoke(ALIAS_PARAMETER_SOURCE, parameter);
-            final String guid = source == null ? null : guidValue(resolver, resolver.invoke(ALIAS_PARAM_GUID, source));
+            if (parameter == null
+                    || !NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.parameterClass().isInstance(parameter))) continue;
+            final String id = idValue(
+                    resolver,
+                    NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.parameterId().invoke(parameter)));
+            final Object source = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.parameterSource().invoke(parameter));
+            final String guid = source == null
+                    ? null
+                    : guidValue(
+                            resolver,
+                            NativeExtensionBridgeSupport.withHandles(
+                                    resolver, h -> h.parameterSourceGuid().invoke(source)));
             if (id != null && guid != null) {
                 map.put(guid, new ParameterId(id));
             }
@@ -202,21 +235,28 @@ final class NativeExtensionBridgeSupport {
             final VerifiedMemberResolver resolver,
             final Object model,
             final DeformerId deformerId,
-            final String requiredDeformerClassAlias,
+            final java.util.function.Function<
+                            GeneratedEditorBridgeExtensionsCallSites,
+                            dev.turboism.mapping.verification.VerifiedClassCheck>
+                    requiredDeformerClass,
             final String notWarpMessage) {
-        final Object rawDeformers = resolver.invoke(ALIAS_ALL_DEFORMERS, model);
+        final Object rawDeformers =
+                withHandles(resolver, h -> h.modelAllDeformers().invoke(model));
         if (!(rawDeformers instanceof List<?> deformers)) {
             throw new IllegalStateException("Editor model deformer list is unavailable.");
         }
         for (final Object deformer : deformers) {
             if (deformer == null) continue;
-            final Object source = resolver.invoke(ALIAS_DEFORMER_SOURCE, deformer);
+            final Object source = withHandles(resolver, h -> h.deformerSource().invoke(deformer));
             if (source == null) continue;
-            final String id = idValue(resolver, resolver.invoke(ALIAS_SOURCE_ID, source));
+            final String id = idValue(
+                    resolver,
+                    withHandles(resolver, h -> h.parameterControllableSourceId().invoke(source)));
             if (!deformerId.value().equals(id)) continue;
-            final boolean matchesDeformerClass =
-                    requiredDeformerClassAlias == null || resolver.isInstance(requiredDeformerClassAlias, deformer);
-            if (!matchesDeformerClass || !resolver.isInstance(ALIAS_WARP_SOURCE_CLASS, source)) {
+            final boolean matchesDeformerClass = requiredDeformerClass == null
+                    || withHandles(resolver, h -> requiredDeformerClass.apply(h).isInstance(deformer));
+            if (!matchesDeformerClass
+                    || !withHandles(resolver, h -> h.warpSourceClass().isInstance(source))) {
                 throw new IllegalArgumentException(notWarpMessage);
             }
             return new WarpDeformerMatch(deformer, source);
@@ -225,17 +265,27 @@ final class NativeExtensionBridgeSupport {
     }
 
     private static Object resolveModelingDocument(final VerifiedMemberResolver resolver) {
-        final Object app = resolver.invokeStatic(ALIAS_APP_INSTANCE);
-        final Object document = app == null ? null : resolver.invoke(ALIAS_CURRENT_DOCUMENT, app);
-        if (document == null || !resolver.isInstance(ALIAS_MODELING_DOCUMENT_CLASS, document)) {
+        final Object app = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.appControllerInstance().invokeStatic());
+        final Object document = app == null
+                ? null
+                : NativeExtensionBridgeSupport.withHandles(
+                        resolver, h -> h.appControllerCurrentDocument().invoke(app));
+        if (document == null
+                || !NativeExtensionBridgeSupport.withHandles(
+                        resolver, h -> h.modelingDocumentClass().isInstance(document))) {
             throw new IllegalStateException("The active Cubism document is not a modeling document.");
         }
         return document;
     }
 
     private static List<?> readParametersOrNull(final VerifiedMemberResolver resolver, final Object model) {
-        final Object parameterSet = resolver.invoke(ALIAS_PARAMETER_SET, model);
-        final Object rawParameters = parameterSet == null ? null : resolver.invoke(ALIAS_PARAMETERS, parameterSet);
+        final Object parameterSet = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.modelParameterSet().invoke(model));
+        final Object rawParameters = parameterSet == null
+                ? null
+                : NativeExtensionBridgeSupport.withHandles(
+                        resolver, h -> h.parameterSetParameters().invoke(parameterSet));
         return rawParameters instanceof List<?> parameters ? parameters : null;
     }
 

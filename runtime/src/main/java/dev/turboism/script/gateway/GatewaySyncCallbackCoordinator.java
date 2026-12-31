@@ -1,5 +1,6 @@
 package dev.turboism.script.gateway;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeEventContractCatalog;
@@ -436,7 +437,7 @@ final class GatewaySyncCallbackCoordinator {
         session.components().invocationPermissions.clearCapabilityScope();
         session.components().callbackLifecycle.clearContext();
         try {
-            rpcTask.run();
+            DeferredSemanticLifecycleScope.runWithSnapshot(DeferredSemanticLifecycleScope.emptySnapshot(), rpcTask);
         } finally {
             if (Boolean.TRUE.equals(previousUiTurn)) {
                 activeUiTurn.set(Boolean.TRUE);
@@ -479,20 +480,39 @@ final class GatewaySyncCallbackCoordinator {
                 "Nested EDT-bound host RPC is not permitted during an active Swing EDT Python callback: " + memberName);
     }
 
+    boolean checkOffEdtMethodPolicy(final SdkDispatchTable dispatcher, final int methodId) {
+        if (!dispatcher.forbidsUiThread(methodId)) {
+            return false;
+        }
+        rejectIfUiThreadActiveForOffEdtMethod(dispatcher.memberName(methodId));
+        return true;
+    }
+
+    void rejectOffEdtMethodInUiBoundContext(final SdkDispatchTable dispatcher, final int methodId) {
+        if (dispatcher.forbidsUiThread(methodId)) {
+            throw offEdtMethodOnUiThreadException(dispatcher.memberName(methodId));
+        }
+    }
+
     void rejectIfUiThreadActiveForOffEdtMethod(final String memberName) {
         if (hasActiveEdtCallbacks()
                 || Boolean.TRUE.equals(activeUiTurn.get())
                 || SwingUtilities.isEventDispatchThread()) {
-            final String asyncMember = memberName + "Async";
-            final String pythonAsyncMember = GatewayCallbackLifecycle.camelToSnake(memberName) + "_async";
-            throw new IllegalStateException("Synchronous "
-                    + memberName
-                    + " cannot be invoked on the Swing EDT or during an active Swing EDT Python callback; use "
-                    + asyncMember
-                    + " ("
-                    + pythonAsyncMember
-                    + ") instead.");
+            throw offEdtMethodOnUiThreadException(memberName);
         }
+    }
+
+    private static IllegalStateException offEdtMethodOnUiThreadException(final String memberName) {
+        final String asyncMember = memberName + "Async";
+        final String pythonAsyncMember = GatewayCallbackLifecycle.camelToSnake(memberName) + "_async";
+        return new IllegalStateException("Synchronous "
+                + memberName
+                + " cannot be invoked on the Swing EDT, during an active Swing EDT Python callback, or inside an"
+                + " authoring transaction; use "
+                + asyncMember
+                + " ("
+                + pythonAsyncMember
+                + ") instead.");
     }
 
     private static boolean isSynchronousVoidInvocation(final Method method, final Object[] methodArgs) {
@@ -610,7 +630,8 @@ final class GatewaySyncCallbackCoordinator {
                         new TimeoutException("Callback deadline exceeded"));
             }
             if (Thread.currentThread() == ownerThread) {
-                return task.call();
+                return DeferredSemanticLifecycleScope.callWithSnapshot(
+                        DeferredSemanticLifecycleScope.emptySnapshot(), task);
             }
             final PumpedTask pumped = new PumpedTask(task);
             final boolean accepted;
@@ -731,7 +752,8 @@ final class GatewaySyncCallbackCoordinator {
             @Override
             public void run() {
                 try {
-                    result.complete(task.call());
+                    result.complete(DeferredSemanticLifecycleScope.callWithSnapshot(
+                            DeferredSemanticLifecycleScope.emptySnapshot(), task));
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
                     result.completeExceptionally(failure);

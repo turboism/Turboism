@@ -290,6 +290,7 @@ class PermissionCheckedSemanticCoverageTest {
             runAndAwait(lifecycle, () -> drawable.setParent(parentPart, 0));
             runAndAwait(lifecycle, () -> drawable.setParent(warp, 0));
             runAndAwait(lifecycle, () -> drawable.setTargetDeformer(Optional.of(new DeformerId("WarpA"))));
+            runAndAwait(lifecycle, () -> drawable.setClippingMaskIds(List.of(new ArtMeshId("MeshMask"))));
             runAndAwait(lifecycle, () -> drawable.setName("MeshRenamed"));
             assertTrue(drawable.autoGenerateMesh("standard"));
             lifecycle.semantic().awaitIdle();
@@ -313,6 +314,9 @@ class PermissionCheckedSemanticCoverageTest {
                             "before:SET_HIERARCHY_PARENT:MeshA",
                             "on:SET_HIERARCHY_PARENT:MeshA",
                             "after:SET_HIERARCHY_PARENT:MeshA",
+                            "before:REPLACE_CLIP_MASKS:MeshA",
+                            "on:REPLACE_CLIP_MASKS:MeshA",
+                            "after:REPLACE_CLIP_MASKS:MeshA",
                             "before:UPDATE_DRAWABLE_PROPERTIES:MeshA",
                             "on:UPDATE_DRAWABLE_PROPERTIES:MeshA",
                             "after:UPDATE_DRAWABLE_PROPERTIES:MeshA",

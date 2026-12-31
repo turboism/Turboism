@@ -35,22 +35,6 @@ abstract class EditorObjectReadSnapshotSupport {
 
     static final String DIAGNOSTIC_COMPONENT = "EditorTexturePixels";
 
-    static final String CACHED_IMAGE_PARAM_COMPANION_ALIAS = "cubism.editor-model.cached-image-param.companion";
-
-    static final String CACHED_IMAGE_PARAM_DEFAULT_ALIAS = "cubism.editor-model.cached-image-param.default";
-
-    static final String CACHED_IMAGE_RESOURCE_ALIAS = "cubism.editor-model.cached-image.resource";
-
-    static final String IMAGE_RESOURCE_IMAGE_ALIAS = "cubism.editor-model.image-resource.image";
-
-    static final String WRITABLE_IMAGE_WIDTH_ALIAS = "cubism.editor-model.writable-image.width";
-
-    static final String WRITABLE_IMAGE_HEIGHT_ALIAS = "cubism.editor-model.writable-image.height";
-
-    static final String WRITABLE_IMAGE_INT_BUFFER_ALIAS = "cubism.editor-model.writable-image.int-buffer";
-
-    static final String WRITABLE_IMAGE_BUFFERED_ALIAS = "cubism.editor-model.writable-image.jbuffered";
-
     /** Affine components the host's {@code CAffine.getMatrix()} returns, in x/y interleaved order. */
     static final int AFFINE_COMPONENT_COUNT = 6;
 

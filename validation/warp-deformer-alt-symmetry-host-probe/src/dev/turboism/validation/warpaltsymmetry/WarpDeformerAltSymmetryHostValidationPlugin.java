@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.model.WarpGrid;
 import dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
 import java.awt.Robot;
@@ -576,8 +577,9 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
             final var frameLines = new java.util.concurrent.atomic.AtomicInteger(-1);
             final var frameCount = new java.util.concurrent.atomic.AtomicInteger();
             final var frameFailure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
-            final Class<?> componentType =
-                    Class.forName("com.live2d.cubism.view.context.bH", true, handles.hostClassLoader());
+            final ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
+            final Class<?> componentType = Class.forName(
+                    hostMappings.resolveClassOrThrow("warpSymmetry.contextComponent"), true, handles.hostClassLoader());
             final Object frameObserver = java.lang.reflect.Proxy.newProxyInstance(
                     handles.hostClassLoader(), new Class<?>[] {componentType}, (proxy, method, arguments) -> {
                         if (method.getDeclaringClass() == Object.class)
@@ -2093,8 +2095,14 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
         try {
             SwingUtilities.invokeAndWait(() -> {
                 try {
-                    final Class<?> dType = Class.forName("com.live2d.doc.selection.d", true, handles.hostClassLoader());
-                    final Object companion = dType.getDeclaredField("b").get(null);
+                    final ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
+                    final Class<?> dType = Class.forName(
+                            hostMappings.resolveClassOrThrow("warpSymmetry.selectionSpace"),
+                            true,
+                            handles.hostClassLoader());
+                    final Object companion = dType.getDeclaredField(
+                                    hostMappings.resolveFieldOrThrow("warpSymmetry.selectionSpace", "companion"))
+                            .get(null);
                     final Object space = companion.getClass().getMethod("a").invoke(companion);
                     @SuppressWarnings("unchecked")
                     final java.util.List<Object> refs = (java.util.List<Object>) grid.getClass()
@@ -2294,8 +2302,12 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
         try {
             SwingUtilities.invokeAndWait(() -> {
                 try {
+                    final ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
                     final Class<?> gv2 = (Class<?>) handles.gv2Class();
-                    final Class<?> dType = Class.forName("com.live2d.doc.selection.d", true, handles.hostClassLoader());
+                    final Class<?> dType = Class.forName(
+                            hostMappings.resolveClassOrThrow("warpSymmetry.selectionSpace"),
+                            true,
+                            handles.hostClassLoader());
                     final Class<?> cpointType =
                             Class.forName("com.live2d.type.CPoint", true, handles.hostClassLoader());
                     java.lang.reflect.Constructor<?> cpointCtor = null;
@@ -2308,7 +2320,9 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                     if (cpointCtor == null) {
                         throw new IllegalStateException("CPoint has no 2-arg ctor");
                     }
-                    final Object companion = dType.getDeclaredField("b").get(null);
+                    final Object companion = dType.getDeclaredField(
+                                    hostMappings.resolveFieldOrThrow("warpSymmetry.selectionSpace", "companion"))
+                            .get(null);
                     final Object space = companion.getClass().getMethod("a").invoke(companion);
                     final java.awt.Point origin = handles.viewport().getLocationOnScreen();
                     final java.awt.Rectangle view =

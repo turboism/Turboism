@@ -1,5 +1,6 @@
 package dev.turboism.validation.atlasimage;
 
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.io.ByteArrayInputStream;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Files;
@@ -117,17 +118,25 @@ public final class AtlasImageLoadProbeSelfCheck {
         check(
                 loaded.snapshot().getProperty("event.0").contains("runtimeByteHash=NOT_OBSERVED"),
                 "already loaded byte hash not invented");
+        final ProbeHostMappingResolver mappings = ProbeHostMappingResolver.loadDefault();
+        final String target5000 = mappings.resolveClassInternalOrThrow("atlasImage.tiledDrawWorkaround", "5.0.00");
+        final String target5002 = mappings.resolveClassInternalOrThrow("atlasImage.tiledDrawWorkaround", "5.0.02");
+        final String target5003 = mappings.resolveClassInternalOrThrow("atlasImage.tiledDrawWorkaround", "5.0.03");
+        final String target5203 = mappings.resolveClassInternalOrThrow("atlasImage.tiledDrawWorkaround", "5.2.03");
+        final String target5300 = mappings.resolveClassInternalOrThrow("atlasImage.tiledDrawWorkaround", "5.3.00");
+        final String target5303 = mappings.resolveClassInternalOrThrow("atlasImage.tiledDrawWorkaround", "5.3.03");
+        final String target5304 = mappings.resolveClassInternalOrThrow("atlasImage.tiledDrawWorkaround", "5.3.04");
         check(
                 AtlasImageLoadProbeAgent.REVIEWED.size() == 20
-                        && AtlasImageLoadProbeAgent.targets("5000").contains("com/live2d/util/d/g")
-                        && AtlasImageLoadProbeAgent.targets("5002").contains("com/live2d/util/d/g")
-                        && AtlasImageLoadProbeAgent.targets("5003").contains("com/live2d/util/e/g")
-                        && AtlasImageLoadProbeAgent.targets("5203").contains("com/live2d/util/e/g"),
+                        && AtlasImageLoadProbeAgent.targets("5000").contains(target5000)
+                        && AtlasImageLoadProbeAgent.targets("5002").contains(target5002)
+                        && AtlasImageLoadProbeAgent.targets("5003").contains(target5003)
+                        && AtlasImageLoadProbeAgent.targets("5203").contains(target5203),
                 "5000-5203 targets");
         check(
-                AtlasImageLoadProbeAgent.targets("5300").contains("com/live2d/util/f/g")
-                        && AtlasImageLoadProbeAgent.targets("5303").contains("com/live2d/util/f/g")
-                        && AtlasImageLoadProbeAgent.targets("5304").contains("com/live2d/util/f/g"),
+                AtlasImageLoadProbeAgent.targets("5300").contains(target5300)
+                        && AtlasImageLoadProbeAgent.targets("5303").contains(target5303)
+                        && AtlasImageLoadProbeAgent.targets("5304").contains(target5304),
                 "5300-5304 targets");
         Files.delete(output);
         Files.delete(run);

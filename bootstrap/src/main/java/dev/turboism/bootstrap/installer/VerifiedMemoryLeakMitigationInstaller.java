@@ -136,16 +136,15 @@ public final class VerifiedMemoryLeakMitigationInstaller implements VerifiedHook
     private static List<WeaveTarget> targets(final MemoryLeakMitigationTarget target, final WeaveSource source)
             throws Exception {
         for (final String dependency : target.targetClasses()) {
-            source.load(dependency);
+            source.verifyClass(dependency);
         }
         final MemoryLeakMitigationTransformer transformer =
                 new MemoryLeakMitigationTransformer(source.loader(), source.artifact(), target);
         final List<String> owners = target.rewrittenOwners();
         final List<WeaveTarget> weaveTargets = new ArrayList<>(owners.size());
         for (final String owner : owners) {
-            final Class<?> loaded = source.load(owner);
             weaveTargets.add(
-                    new WeaveTarget(loaded, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+                    source.target(owner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
         }
         return weaveTargets;
     }

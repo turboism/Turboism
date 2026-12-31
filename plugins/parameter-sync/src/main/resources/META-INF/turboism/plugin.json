@@ -3,10 +3,10 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.parameter-sync",
   "name": "Parameter Sync Plugin",
-  "version": "0.68.8",
+  "version": "0.68.9",
   "description": "Synchronize parameter values in real time with normalized range mapping across checked parameters.",
   "entrypoints": [ "dev.turboism.plugin.parametersync.ParameterSyncPlugin" ],
-  "turboismApi": "[0.67.0,)",
+  "turboismApi": "[0.70.19,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fail packaging before launch if a staged probe/production dependency cannot resolve."""
+
 import json
 import re
 import sys
