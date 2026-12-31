@@ -182,6 +182,50 @@ class ApngEncoderTest {
         assertFramesMatch(file, List.of(onlyFrame));
     }
 
+    @Test
+    void writeFramesPreservesTrueColorRgbaGradientsBitExactWithoutGifQuantization(final @TempDir Path directory)
+            throws Exception {
+        final BufferedImage frame0 = PngSequenceExporterTest.gradientRgbaFrame(32, 24, 0);
+        final BufferedImage frame1 = PngSequenceExporterTest.gradientRgbaFrame(32, 24, 55);
+        final Path png0 = directory.resolve("frame_000001.png");
+        final Path png1 = directory.resolve("frame_000002.png");
+        javax.imageio.ImageIO.write(frame0, "png", png0.toFile());
+        javax.imageio.ImageIO.write(frame1, "png", png1.toFile());
+
+        final Path output = directory.resolve("truecolor.png");
+        ApngEncoder.writeFrames(List.of(png0, png1), output, DELAY_MILLIS, 32, 24, true, java.awt.Color.WHITE);
+
+        assertFramesMatch(output, List.of(frame0, frame1));
+    }
+
+    @Test
+    void writeFramesSupportsScalingAndSolidBackgroundCompositing(final @TempDir Path directory) throws Exception {
+        final BufferedImage source = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                source.setRGB(x, y, x < 8 ? 0x00000000 : 0xFF00AAFF);
+            }
+        }
+        final Path png0 = directory.resolve("frame_000001.png");
+        javax.imageio.ImageIO.write(source, "png", png0.toFile());
+
+        final Path output = directory.resolve("flattened.png");
+        final java.awt.Color matte = new java.awt.Color(0x22, 0x33, 0x44);
+        ApngEncoder.writeFrames(List.of(png0), output, DELAY_MILLIS, 8, 8, false, matte);
+
+        final List<Chunk> chunks = chunks(Files.readAllBytes(output));
+        assertEquals(8, readInt(chunks.get(0).data(), 0));
+        assertEquals(8, readInt(chunks.get(0).data(), 4));
+        assertEquals(1, readInt(chunks.get(1).data(), 0));
+        final byte[] scanlines = inflate(chunks.get(3).data());
+        // Pixel (0, 4): row 4 starts at 4 * (8 * 4 + 1), +1 filter byte.
+        final int pixelOffset = 4 * (8 * 4 + 1) + 1;
+        assertEquals((byte) 0x22, scanlines[pixelOffset]);
+        assertEquals((byte) 0x33, scanlines[pixelOffset + 1]);
+        assertEquals((byte) 0x44, scanlines[pixelOffset + 2]);
+        assertEquals((byte) 0xFF, scanlines[pixelOffset + 3]);
+    }
+
     private static void assertFramesMatch(final Path file, final List<BufferedImage> expectedFrames) throws Exception {
         final List<Chunk> chunks = chunks(Files.readAllBytes(file));
         for (Chunk chunk : chunks) {
