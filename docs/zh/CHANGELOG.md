@@ -8,7 +8,7 @@ Turboism 的所有重要变更都记录在本文件中。
 
 ## [Unreleased]
 
-## [0.70.20] - 2026-12-29
+## [0.70.20] - 2027-01-01
 
 ### 新增
 
@@ -16,18 +16,23 @@ Turboism 的所有重要变更都记录在本文件中。
 - 新增宿主画布覆盖层渲染与指针/取消分发桥接、原生 CAFF 文档归档扩展 API 与生命周期钩子、`ModelSelectionService`（支持全部对象类型、多选与清空选择）、单 ArtMesh 纹素密度指标与独立**纹理图集统计**窗口，以及绑定图像替换与 PSD 重载 UV Alpha 覆盖诊断。
 - 扩展 SDK、时间轴与 MCP 能力：新增二维点关键帧空间拐角、纯选区变速与贝塞尔段偏移粘贴、无缝循环闭合与 `exactLoop` 导出、`AnimationParameterGroup` 投影与无损 `attrFrameStep`、跨版本 MOC3 能力矩阵与保真度损失报告、跨 ArtMesh 蒙皮与 Glue 权重迁移、保留绑定的局部网格拓扑编辑、60 Hz 物理/VTS 面捕审计、无光栅区间扫描（`turboism.validation.interval_scan`）、事件驱动草稿会话、SSE 流与离线静态 MCP 帮助目录。
 - 新增启动器**安全模式**（崩溃恢复与批量禁用插件）、无损**受限模式**、`turboism://` URI 深链拉起、便携配置导出/导入、插件市场回滚/批量更新/变更日志预览、WebDAV 远程快照浏览器、**ACP** 会话搜索/重命名/置顶/Markdown 导出、**设置**默认值契约与跨页签搜索、**快捷键**按键搜索与 JSON 方案，以及**命令面板** `@` 实体提示与快捷键同步。
+- 支持从多条音轨烘焙口型关键帧并拟合贝塞尔曲线。新增阶跃响应图，方便查看物理效果。
+- 支持导出两种分辨率的 NIZIMA 资源包，并可为 PNG 和 PSD 导出指定背景色。
+- ACP 新增 Mistral Vibe 支持。MCP 支持设置工具访问权限和轮换访问令牌。
 
 ### 变更
 
 - **破坏性变更（Python SDK）**：将 50 个 Python SDK 接口族中与 `@dataclass(frozen=True)` `SdkRecord` 字段同名的零参数实例访问器统一为只读 `@property` 属性（共涉及 113 个接口属性、32 个非记录代理类如 `BeforeVeto`/`Before`，以及 3 个记录非组件覆写），使接口、非记录代理与记录变体具备一致的多态属性访问方式，并彻底移除生成的 `# pyright: ignore[reportIncompatibleMethodOverride]` 抑制注释（例如 `event.kind()` -> `event.kind`）。完整受影响符号清单与迁移示例请参阅 [Python SDK 接口属性迁移指南](../python-sdk-property-migration.md)。
 - 将运行时反射热路径迁移至声明式预绑定调用点表，引入加载会话代际隔离与统一模型打开内存预算，并优化物理瞬态热路径、渲染通道拓扑纪元、软引用图集 LRU 缓存、纯内存解析 `DRY_RUN` 姿势求解以及 PSD/PNG 加载性能。
 - 对齐 `EDIT_MULTIKEY`、`EDIT_MULTIKEY_FOR_ARTPATH`、网格绘制顺序命令与 `EditorMotionExportOptions` 的原生 Cubism Editor 语义，并在插件管理中展示结构化失败诊断与过滤日志跳转。
+- 批量重命名现支持多种对象类型，自动生成网格时可选用预设。
 
 ### 修复
 
 - 恢复 `main` 分支的 21-JAR 静态宿主表校验基线，打通文档格式检查引导与 CAFF 宿主映射，并在 SDK 写入服务上统一强制语义生命周期与否决护栏。
 - 修复 Python SDK 网关编解码（`OptionalLong`、`BigDecimal`/`BigInteger`、`SdkWritableStream`、重载关键字参数绑定）、每所有者 FIFO 回调派发、ZIP 扩展守卫以及 Python AST 扫描规则。
 - 修复动作导入 Undo 与无损叠加合并、历史面板 Swing 宿主 ID 解包与本地化目标词元，并统一全部 44 个官方内置插件的安装与分发说明文案。
+- 更新纹理时会重新加载 GPU 纹理，并以相对路径保存纹理引用。
 
 ## [0.70.19-beta.1] - 2026-12-25
 

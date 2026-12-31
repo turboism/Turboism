@@ -11875,7 +11875,19 @@
         "template": 5
       }
     ],
+    "cubism.editor-history.semantic.morph-target-param.new-parameter-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
     "cubism.editor-history.semantic.morph-target-param.new-value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.morph-target-param.old-parameter-guid": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 6
