@@ -385,15 +385,9 @@ public final class JavadocPublicApiScan {
                     }
                     String parentSince = deprecatedSince(parentDeprecated);
                     if (!parentSince.isEmpty() && !parentSince.equals(childSince)) {
-                        addFinding(
-                                method,
-                                "deprecated-since",
-                                methodName
-                                        + " (expected since=\""
-                                        + parentSince
-                                        + "\", found \""
-                                        + childSince
-                                        + "\")");
+                        String detail =
+                                methodName + " (expected since=\"" + parentSince + "\", found \"" + childSince + "\")";
+                        addFinding(method, "deprecated-since", detail);
                         return;
                     }
                 }
