@@ -21,13 +21,7 @@ final class AnimationMethodEmitters {
 
     static final String METHOD_HANDLE_OWNER = "java/lang/invoke/MethodHandle";
     static final String INVOKE_EXACT = "invokeExact";
-    static final String THROWABLE_OWNER = "java/lang/Throwable";
-    static final String INTRINSICS_OWNER = "kotlin/jvm/internal/Intrinsics";
-    static final String CHECK_NOT_NULL_METHOD = "checkNotNull";
-    static final String CHECK_NOT_NULL_OBJ_DESC = "(Ljava/lang/Object;)V";
     static final String ARRAYS_KT_OWNER = "kotlin/collections/ArraysKt";
-    static final String GET_OR_NULL_METHOD = "getOrNull";
-    static final String GET_OR_NULL_DESC = "([Ljava/lang/Object;I)Ljava/lang/Object;";
     static final String LAST_OR_NULL_METHOD = "lastOrNull";
     static final String LAST_OR_NULL_DESC = "([Ljava/lang/Object;)Ljava/lang/Object;";
     static final String FLOAT_BOX_OWNER = "java/lang/Float";
@@ -51,7 +45,6 @@ final class AnimationMethodEmitters {
     static final String CUSTOM_PAINT_COMP_OWNER = "com/live2d/ui/control/CCustomPaintComponent";
     static final String TRACK_INSTANCE_BASE_OWNER = "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Instance";
     static final String MODEL_OWNER = "com/live2d/cubism/doc/model/CModel";
-    static final String PARAM_SET_OWNER = "com/live2d/cubism/doc/model/param/CParameterSet";
     static final String CURVE_TYPE_OWNER = AnimationAccelerationTarget.CURVE_TYPE_OWNER;
     static final String CURVE_TYPE_ARRAY_LIST_METHOD = "get";
     static final String FUNCTION1_OWNER = "kotlin/jvm/functions/Function1";

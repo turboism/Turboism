@@ -67,18 +67,12 @@ final class EditorTextureRegistrationBindingAccess {
 
     private static final String ALL_ART_MESHES = "cubism.editor-model.model-source.all-art-meshes";
 
-    static final String MESH_TEXTURE = "cubism.editor-model.art-mesh-source.texture";
-    static final String MESH_TEXTURE_STATE = "cubism.editor-model.art-mesh-source.texture-state";
-    static final String TEXTURE_STATE_MODEL_IMAGE = "cubism.editor-model.texture-state.model-image";
-
     private static final String IMAGE_RESOURCE_WIDTH = "cubism.editor-model.image-resource.width";
     private static final String IMAGE_RESOURCE_HEIGHT = "cubism.editor-model.image-resource.height";
     private static final String GROUP_IMAGES = "cubism.editor-model.model-image-group.model-images";
 
     private static final String UU_UNDO_CREATE = "cubism.editor-model.uu-undo.local-simple-create";
 
-    static final String INPUT_CREATE = "cubism.editor-model.texture-input-model-image.create";
-    static final String EXTENSION_CURRENT_INPUT = "cubism.editor-model.texture-input-extension.current-input";
     static final String EXTENSION_INPUTS = "cubism.editor-model.texture-input-extension.inputs";
 
     static final String REGISTER_PLUGIN_ID = "runtime.editor-model";
