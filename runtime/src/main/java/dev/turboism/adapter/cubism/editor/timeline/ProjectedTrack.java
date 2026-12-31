@@ -5,6 +5,7 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSu
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.ow.MotionSyncBakeCommitTarget;
+import dev.turboism.adapter.cubism.editor.timeline.shift.ProjectedTrackShiftSupport;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -319,22 +320,49 @@ final class ProjectedTrack
 
     @Override
     public void shiftBy(final int deltaFrames) {
-        ProjectedTrackShiftSupport.shiftBy(this, deltaFrames, true);
+        ProjectedTrackShiftSupport.shiftBy(shiftContext(), deltaFrames, true);
     }
 
     @Override
     public void shiftBy(final int deltaFrames, final boolean includeChildren) {
-        ProjectedTrackShiftSupport.shiftBy(this, deltaFrames, includeChildren);
+        ProjectedTrackShiftSupport.shiftBy(shiftContext(), deltaFrames, includeChildren);
     }
 
     @Override
     public void shiftStartFrame(final int newStartFrame) {
-        ProjectedTrackShiftSupport.shiftStartFrame(this, newStartFrame, true);
+        ProjectedTrackShiftSupport.shiftStartFrame(shiftContext(), newStartFrame, true);
     }
 
     @Override
     public void shiftStartFrame(final int newStartFrame, final boolean includeChildren) {
-        ProjectedTrackShiftSupport.shiftStartFrame(this, newStartFrame, includeChildren);
+        ProjectedTrackShiftSupport.shiftStartFrame(shiftContext(), newStartFrame, includeChildren);
+    }
+
+    private ProjectedTrackShiftSupport.ShiftContext shiftContext() {
+        final GeneratedTimelineTrackCurveCallSites tc = core.handles().trackCurve();
+        return new ProjectedTrackShiftSupport.ShiftContext(
+                core::requireWriteAuthorization,
+                core::requireCurrent,
+                trackSource,
+                guid,
+                () -> core.sceneDocument(fileContent, sceneSource),
+                () -> tc.timelineTrackShiftUtilsInstance().readStatic(),
+                (utils, target, delta, children) ->
+                        tc.timelineTrackShiftUtilsShiftTrack().invoke(utils, target, delta, children),
+                target -> tc.trackSourceHandler().invoke(target),
+                (handler, label) -> tc.trackHandlerCreateSequenceUndo().invoke(handler, label),
+                (handler, label) -> tc.trackHandlerCreateBasicDataUndo().invoke(handler, label),
+                target -> tc.trackModelClass().isInstance(target),
+                target -> tc.trackModelFormAnimationSet().invoke(target),
+                formSet -> tc.formAnimationSetPrepareUndo().invoke(formSet),
+                target -> tc.trackGroupClass().isInstance(target),
+                target -> core.list(
+                        tc.trackGroupLinkValidChildren().invoke(target),
+                        "Editor animation group link-valid child tracks"),
+                target -> core.flag(tc.trackSourceEditable().invoke(target), "Editor animation track editability"),
+                target -> tc.trackSourceParent().invoke(target),
+                target -> core.intValue(tc.trackSourceStart().invoke(target), "Editor animation track start frame"),
+                core::writeWithUndos);
     }
 
     @Override
