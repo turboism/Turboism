@@ -1,6 +1,5 @@
 package dev.turboism.plugin.historypanel.service;
 
-import dev.turboism.plugin.historypanel.service.HistoryEntryPresentationFormatter.RowPresentation;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
@@ -61,12 +60,12 @@ public final class HistoryPanelService {
     private final UiHostCapabilityService uiHost;
     private final PluginLogger logger;
     private final PluginLocalization localization;
-    private final HistoryEntryPresentationFormatter presentationFormatter;
+    private final HistoryRowPresentationFormatter rowFormatter;
     private final Runnable onRefresh;
 
     private final AtomicBoolean closed = new AtomicBoolean();
     private final Object presentationCacheLock = new Object();
-    private Map<RowPresentationKey, HistoryEntryPresentationFormatter.RowPresentation> rowPresentationCache =
+    private Map<RowPresentationKey, HistoryRowPresentationFormatter.RowPresentation> rowPresentationCache =
             new HashMap<>();
     private volatile Registration panel;
     private volatile String fingerprint = "";
@@ -112,7 +111,7 @@ public final class HistoryPanelService {
         this.uiHost = Objects.requireNonNull(uiHost, "uiHost");
         this.logger = Objects.requireNonNull(logger, "logger");
         this.localization = Objects.requireNonNull(localization, "localization");
-        this.presentationFormatter = new HistoryEntryPresentationFormatter(this.localization);
+        this.rowFormatter = new HistoryRowPresentationFormatter(this.localization);
         this.onRefresh = Objects.requireNonNull(onRefresh, "onRefresh");
     }
 
@@ -286,11 +285,12 @@ public final class HistoryPanelService {
         final PanelView status = PanelView.spaceBetween(
                 PanelView.text(localization.text(PANEL_TITLE_KEY)),
                 PanelView.text(localization.format(PANEL_COUNT_KEY, totalEntries)));
-        final Map<RowPresentationKey, RowPresentation> previousCache;
+        final Map<RowPresentationKey, HistoryRowPresentationFormatter.RowPresentation> previousCache;
         synchronized (presentationCacheLock) {
             previousCache = rowPresentationCache;
         }
-        final Map<RowPresentationKey, RowPresentation> nextCache = new HashMap<>(Math.max(16, totalEntries * 2));
+        final Map<RowPresentationKey, HistoryRowPresentationFormatter.RowPresentation> nextCache =
+                new HashMap<>(Math.max(16, totalEntries * 2));
         final PanelView rows = renderRows(snapshot, subSnapshots, previousCache, nextCache);
         synchronized (presentationCacheLock) {
             rowPresentationCache = nextCache;
@@ -301,8 +301,8 @@ public final class HistoryPanelService {
     private PanelView renderRows(
             final HistorySnapshot snapshot,
             final List<HistorySnapshot> subSnapshots,
-            final Map<RowPresentationKey, RowPresentation> previousCache,
-            final Map<RowPresentationKey, RowPresentation> nextCache) {
+            final Map<RowPresentationKey, HistoryRowPresentationFormatter.RowPresentation> previousCache,
+            final Map<RowPresentationKey, HistoryRowPresentationFormatter.RowPresentation> nextCache) {
         final List<HistorySnapshot> activeSubs = subSnapshots.stream()
                 .filter(s -> s != null
                         && s.availability() == HistorySnapshot.Availability.AVAILABLE
@@ -384,7 +384,7 @@ public final class HistoryPanelService {
             return fromSummary;
         }
         HistoryVocabulary.SubEditorDomainEntry inferred = null;
-        for (final HistoryTarget target : HistoryEntryPresentationFormatter.collectUniqueTargets(entry.detail())) {
+        for (final HistoryTarget target : HistoryRowPresentationFormatter.collectUniqueTargets(entry.detail())) {
             final Optional<HistoryVocabulary.SubEditorDomainEntry> candidate =
                     VOCABULARY.subEditorDomain(target.type());
             if (candidate.isEmpty()) {
@@ -402,10 +402,10 @@ public final class HistoryPanelService {
     private PanelView renderSubEditorEntry(
             final int cursor,
             final HistoryEntry entry,
-            final Map<RowPresentationKey, RowPresentation> previousCache,
-            final Map<RowPresentationKey, RowPresentation> nextCache) {
+            final Map<RowPresentationKey, HistoryRowPresentationFormatter.RowPresentation> previousCache,
+            final Map<RowPresentationKey, HistoryRowPresentationFormatter.RowPresentation> nextCache) {
         final String entryId = entry.entryId().map(id -> id.value()).orElse(null);
-        final RowPresentation presentation =
+        final HistoryRowPresentationFormatter.RowPresentation presentation =
                 cachedRowPresentation(entryId, entry.detail(), "", previousCache, nextCache);
         final boolean applied = entry.index() < cursor;
         if (presentation.inlineLabel().isPresent()) {
@@ -423,16 +423,16 @@ public final class HistoryPanelService {
     public String entryActionLabel(final HistoryEntry entry) {
         Objects.requireNonNull(entry, "entry");
         final Optional<String> stableId = entry.entryId().map(id -> id.value());
-        final HistoryEntryPresentationFormatter.RowPresentation presentation;
+        final HistoryRowPresentationFormatter.RowPresentation presentation;
         if (stableId.isPresent()) {
             final RowPresentationKey key = new RowPresentationKey(stableId.orElseThrow(), entry.detail(), false);
-            HistoryEntryPresentationFormatter.RowPresentation cached;
+            HistoryRowPresentationFormatter.RowPresentation cached;
             synchronized (presentationCacheLock) {
                 cached = rowPresentationCache.get(key);
             }
-            presentation = cached != null ? cached : presentationFormatter.format(entry.detail(), "");
+            presentation = cached != null ? cached : rowFormatter.format(entry.detail(), "");
         } else {
-            presentation = presentationFormatter.format(entry.detail(), "");
+            presentation = rowFormatter.format(entry.detail(), "");
         }
         return presentation.inlineLabel().map(UiInlineLabel::fallbackText).orElse(presentation.plainLabel());
     }
@@ -440,8 +440,8 @@ public final class HistoryPanelService {
     private PanelView renderEntry(
             final int cursor,
             final HistoryEntry entry,
-            final Map<RowPresentationKey, HistoryEntryPresentationFormatter.RowPresentation> previousCache,
-            final Map<RowPresentationKey, HistoryEntryPresentationFormatter.RowPresentation> nextCache) {
+            final Map<RowPresentationKey, HistoryRowPresentationFormatter.RowPresentation> previousCache,
+            final Map<RowPresentationKey, HistoryRowPresentationFormatter.RowPresentation> nextCache) {
         final HistoryEntryDetail semantic = entry.detail();
         final Optional<String> stableId = entry.entryId().map(id -> id.value());
         final String identity =
@@ -451,7 +451,7 @@ public final class HistoryPanelService {
         final boolean applied = entry.index() < cursor;
         final boolean grayed = !applied || stableId.isEmpty();
         final String actionId = stableId.isPresent() ? MOVE_ACTION_ID : "history.entry.unavailable." + entry.index();
-        final HistoryEntryPresentationFormatter.RowPresentation presentation =
+        final HistoryRowPresentationFormatter.RowPresentation presentation =
                 cachedRowPresentation(stableId.orElse(null), semantic, unavailable, previousCache, nextCache);
         if (presentation.inlineLabel().isPresent()) {
             return PanelView.toggle(
@@ -460,21 +460,21 @@ public final class HistoryPanelService {
         return PanelView.toggle(TOGGLE_ID_PREFIX + identity, presentation.plainLabel(), applied, grayed, actionId);
     }
 
-    private HistoryEntryPresentationFormatter.RowPresentation cachedRowPresentation(
+    private HistoryRowPresentationFormatter.RowPresentation cachedRowPresentation(
             final String entryId,
             final HistoryEntryDetail semantic,
             final String unavailable,
-            final Map<RowPresentationKey, HistoryEntryPresentationFormatter.RowPresentation> previousCache,
-            final Map<RowPresentationKey, HistoryEntryPresentationFormatter.RowPresentation> nextCache) {
+            final Map<RowPresentationKey, HistoryRowPresentationFormatter.RowPresentation> previousCache,
+            final Map<RowPresentationKey, HistoryRowPresentationFormatter.RowPresentation> nextCache) {
         if (entryId == null) {
-            return presentationFormatter.format(semantic, unavailable);
+            return rowFormatter.format(semantic, unavailable);
         }
         final RowPresentationKey key = new RowPresentationKey(entryId, semantic, !unavailable.isEmpty());
-        HistoryEntryPresentationFormatter.RowPresentation presentation = nextCache.get(key);
+        HistoryRowPresentationFormatter.RowPresentation presentation = nextCache.get(key);
         if (presentation == null) {
             presentation = previousCache.get(key);
             if (presentation == null) {
-                presentation = presentationFormatter.format(semantic, unavailable);
+                presentation = rowFormatter.format(semantic, unavailable);
             }
             nextCache.put(key, presentation);
         }
@@ -484,39 +484,23 @@ public final class HistoryPanelService {
     private record RowPresentationKey(String entryId, HistoryEntryDetail detail, boolean unavailable) {}
 
     static void appendBoundedTextRuns(final List<UiInlineLabel.Run> runs, final String text) {
-        int start = 0;
-        while (start < text.length()) {
-            int end = Math.min(start + UiInlineLabel.MAX_RUN_TEXT_LENGTH, text.length());
-            if (end < text.length()
-                    && Character.isHighSurrogate(text.charAt(end - 1))
-                    && Character.isLowSurrogate(text.charAt(end))) {
-                end--;
-            }
-            if (end == start) {
-                end = text.offsetByCodePoints(start, 1);
-            }
-            runs.add(UiInlineLabel.textRun(text.substring(start, end)));
-            start = end;
-        }
+        HistoryRowPresentationFormatter.appendBoundedTextRuns(runs, text);
     }
 
-    /** Delimits a literal name span for the native history renderer. */
     static void appendObjectName(final List<UiInlineLabel.Run> runs, final String name) {
-        runs.add(UiInlineLabel.textRun(""));
-        appendBoundedTextRuns(runs, name);
-        runs.add(UiInlineLabel.textRun(""));
+        HistoryRowPresentationFormatter.appendObjectName(runs, name);
     }
 
     String fallbackHeadline(final HistoryEntryDetail detail) {
-        return presentationFormatter.fallbackHeadline(detail);
+        return rowFormatter.fallbackHeadline(detail);
     }
 
     Optional<String> property(final String property) {
-        return presentationFormatter.property(property);
+        return rowFormatter.property(property);
     }
 
     Optional<String> target(final HistoryTarget target) {
-        return presentationFormatter.target(target);
+        return rowFormatter.target(target);
     }
 
     /**
