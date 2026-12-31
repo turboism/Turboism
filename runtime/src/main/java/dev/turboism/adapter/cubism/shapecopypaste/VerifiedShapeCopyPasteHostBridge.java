@@ -224,6 +224,7 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
 
     private final VerifiedMemberResolver resolver;
     private final ModelingSessionAccess session;
+    private final GeneratedShapeCopyPasteOptionsCallSites pasteOptionHandles;
     private final boolean v52Authorized;
     private final boolean v53Authorized;
     private final boolean v52PasteOptionsAuthorized;
@@ -240,6 +241,7 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
             final VerifiedMemberResolver resolver, final ModelingSessionAccess session) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.session = Objects.requireNonNull(session, "session");
+        this.pasteOptionHandles = GeneratedShapeCopyPasteOptionsCallSites.bind(resolver);
         this.v53Authorized = resolver.authorizesFeature(
                 ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_3, CAPABILITY_ID, V53_CAPABILITY_ALIASES);
         this.v52Authorized = resolver.authorizesFeature(
@@ -430,11 +432,9 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
             if (overwriteKeyform) {
                 for (final TargetFormSnapshot snapshot : snapshotsByHost.values()) {
                     if (snapshot.currentKeyform() != null) {
-                        resolver.invoke(
-                                ALIAS_V52_FORM_INTERPOLATE,
-                                snapshot.currentKeyform(),
-                                snapshot.currentKeyformClone(),
-                                1.0f);
+                        pasteOptionHandles
+                                .formInterpolate()
+                                .invoke(snapshot.currentKeyform(), snapshot.currentKeyformClone(), 1.0f);
                     }
                 }
             }
@@ -467,35 +467,38 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
             final Object targetHost = target.hostObject();
             final TargetFormSnapshot snapshot = snapshotsByHost.get(targetHost);
             final Object optionDescriptor = buildPasteOptionDescriptor(target.kind(), attributeFilter, mirrorConfig);
-            if (Boolean.TRUE.equals(resolver.invoke(ALIAS_V52_COPY_DATA_IS_MORPH_TARGET, copyData))) {
-                resolver.invoke(ALIAS_V52_PASTE_OPTION_DISABLE_NON_MORPH, optionDescriptor);
+            if (Boolean.TRUE.equals(pasteOptionHandles.copyDataIsMorphTarget().invoke(copyData))) {
+                pasteOptionHandles.pasteOptionDisableNonMorph().invoke(optionDescriptor);
             }
-            final boolean hasMirror =
-                    Boolean.TRUE.equals(resolver.invoke(ALIAS_V52_PASTE_OPTION_HAS_MIRROR, optionDescriptor));
+            final boolean hasMirror = Boolean.TRUE.equals(
+                    pasteOptionHandles.pasteOptionHasMirror().invoke(optionDescriptor));
             final Object sourceForm = hasMirror
-                    ? resolver.invoke(ALIAS_V52_COPY_DATA_GET_MIRRORED_FORM, copyData, optionDescriptor, targetHost)
-                    : resolver.invoke(ALIAS_V52_COPY_DATA_GET_FORM, copyData);
+                    ? pasteOptionHandles.copyDataGetMirroredForm().invoke(copyData, optionDescriptor, targetHost)
+                    : pasteOptionHandles.copyDataGetForm().invoke(copyData);
             if (sourceForm == null) {
                 throw new IllegalStateException("Host returned null source form for " + target.objectId());
             }
             final Object weights =
-                    resolver.invoke(ALIAS_V52_COPY_DATA_GET_WEIGHTS_FOR_OPTION, copyData, optionDescriptor);
+                    pasteOptionHandles.copyDataGetWeightsForOption().invoke(copyData, optionDescriptor);
             if (snapshot.currentKeyform() != null) {
-                resolver.invoke(
-                        ALIAS_V52_FORM_APPLY_BLENDING,
-                        snapshot.currentKeyform(),
-                        sourceForm,
-                        blendWeight,
-                        weights,
-                        optionDescriptor,
-                        snapshot.interpolatedFormClone());
+                pasteOptionHandles
+                        .formApplyBlending()
+                        .invoke(
+                                snapshot.currentKeyform(),
+                                sourceForm,
+                                blendWeight,
+                                weights,
+                                optionDescriptor,
+                                snapshot.interpolatedFormClone());
             }
             if (updateModelInstancesAfterEach) {
-                final Object source = resolver.invoke(ALIAS_CONTROLLABLE_GET_SOURCE, targetHost);
+                final Object source = pasteOptionHandles.controllableGetSource().invoke(targetHost);
                 if (source != null) {
-                    final Object modelSource = resolver.invoke(ALIAS_V52_CONTROLLABLE_SOURCE_GET_MODEL_SOURCE, source);
+                    final Object modelSource = pasteOptionHandles
+                            .controllableSourceGetModelSource()
+                            .invoke(source);
                     if (modelSource != null) {
-                        resolver.invoke(ALIAS_V52_MODEL_SOURCE_UPDATE_INSTANCES, modelSource);
+                        pasteOptionHandles.modelSourceUpdateInstances().invoke(modelSource);
                     }
                 }
             }
@@ -552,34 +555,35 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
                 items.add(constructPlainItem(PROP_COLOR_SCREEN, filter.screenColor(), false));
             }
         }
-        return resolver.construct(ALIAS_V52_PASTE_OPTION_CTOR, items);
+        return pasteOptionHandles.pasteOptionCtor().construct(items);
     }
 
     private Object resolveMirrorAxis(final ShapeMirrorPasteConfig mirror) {
         if (!mirror.isActive()) {
-            return resolver.readStaticField(ALIAS_V52_MIRROR_AXIS_NONE);
+            return pasteOptionHandles.mirrorAxisNone().readStatic();
         }
         return switch (mirror.axis()) {
-            case NONE -> resolver.readStaticField(ALIAS_V52_MIRROR_AXIS_NONE);
-            case VERTICAL -> resolver.readStaticField(ALIAS_V52_MIRROR_AXIS_VERTICAL);
-            case HORIZONTAL -> resolver.readStaticField(ALIAS_V52_MIRROR_AXIS_HORIZONTAL);
+            case NONE -> pasteOptionHandles.mirrorAxisNone().readStatic();
+            case VERTICAL -> pasteOptionHandles.mirrorAxisVertical().readStatic();
+            case HORIZONTAL -> pasteOptionHandles.mirrorAxisHorizontal().readStatic();
         };
     }
 
     private Object constructPlainItem(final String name, final boolean enabled, final boolean isPointProperty) {
         if (v53PasteOptionsAuthorized) {
-            return resolver.construct(ALIAS_V53_PASTE_OPTION_ITEM_PLAIN_CTOR, name, enabled, isPointProperty);
+            return pasteOptionHandles.v53PasteOptionItemPlainCtor().construct(name, enabled, isPointProperty);
         }
-        return resolver.construct(ALIAS_V52_PASTE_OPTION_ITEM_PLAIN_CTOR, name, enabled);
+        return pasteOptionHandles.v52PasteOptionItemPlainCtor().construct(name, enabled);
     }
 
     private Object constructAngleItem(
             final String name, final boolean enabled, final boolean isPointProperty, final boolean reflectAngle) {
         if (v53PasteOptionsAuthorized) {
-            return resolver.construct(
-                    ALIAS_V53_PASTE_OPTION_ITEM_ANGLE_CTOR, name, enabled, isPointProperty, reflectAngle);
+            return pasteOptionHandles
+                    .v53PasteOptionItemAngleCtor()
+                    .construct(name, enabled, isPointProperty, reflectAngle);
         }
-        return resolver.construct(ALIAS_V52_PASTE_OPTION_ITEM_ANGLE_CTOR, name, enabled, reflectAngle);
+        return pasteOptionHandles.v52PasteOptionItemAngleCtor().construct(name, enabled, reflectAngle);
     }
 
     private Object constructPositionItem(
@@ -590,24 +594,21 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
             final float axisPosition,
             final boolean adjustOrder) {
         if (v53PasteOptionsAuthorized) {
-            return resolver.construct(
-                    ALIAS_V53_PASTE_OPTION_ITEM_POSITION_CTOR,
-                    name,
-                    enabled,
-                    isPointProperty,
-                    hostAxis,
-                    axisPosition,
-                    adjustOrder);
+            return pasteOptionHandles
+                    .v53PasteOptionItemPositionCtor()
+                    .construct(name, enabled, isPointProperty, hostAxis, axisPosition, adjustOrder);
         }
-        return resolver.construct(
-                ALIAS_V52_PASTE_OPTION_ITEM_POSITION_CTOR, name, enabled, hostAxis, axisPosition, adjustOrder);
+        return pasteOptionHandles
+                .v52PasteOptionItemPositionCtor()
+                .construct(name, enabled, hostAxis, axisPosition, adjustOrder);
     }
 
     private TargetFormSnapshot captureTargetFormSnapshot(final Object hostObject, final String objectId) {
-        final Object currentKeyform = resolver.invoke(ALIAS_CONTROLLABLE_GET_CURRENT_KEYFORM, hostObject);
+        final Object currentKeyform =
+                pasteOptionHandles.controllableGetCurrentKeyform().invoke(hostObject);
         final Object currentKeyformClone;
         if (currentKeyform != null) {
-            currentKeyformClone = resolver.invokeStatic(ALIAS_COPYABLE_COPY_DEFAULT, currentKeyform, null, 1, null);
+            currentKeyformClone = pasteOptionHandles.copyableCopyDefault().invokeStatic(currentKeyform, null, 1, null);
             if (currentKeyformClone == null) {
                 throw new IllegalStateException("Host keyform clone returned null for " + objectId);
             }
