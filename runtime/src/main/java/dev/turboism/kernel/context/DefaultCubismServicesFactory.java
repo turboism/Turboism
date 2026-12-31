@@ -444,16 +444,16 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 appearanceSource,
                 paletteAppearanceCoordinator,
                 capabilities.labelColorAuthoring());
+        final dev.turboism.core.event.PluginEventOwnerKey pluginEventOwner =
+                dependencies.eventBus() instanceof dev.turboism.core.event.PluginEventBus pluginEventBus
+                        ? pluginEventBus.owner()
+                        : dependencies
+                                .eventBroker()
+                                .pluginOwner(dependencies.descriptor().id());
         final RuntimePsdExportService psdExportService;
         if (pluginTasks == null) {
             psdExportService = null;
         } else {
-            final dev.turboism.core.event.PluginEventOwnerKey pluginEventOwner =
-                    dependencies.eventBus() instanceof dev.turboism.core.event.PluginEventBus pluginEventBus
-                            ? pluginEventBus.owner()
-                            : dependencies
-                                    .eventBroker()
-                                    .pluginOwner(dependencies.descriptor().id());
             psdExportService = new RuntimePsdExportService(
                     dependencies.descriptor().id(),
                     permissionChecker,
@@ -502,6 +502,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 .psdExportService(psdExportService)
                 .psdReplaceService(psdReplaceService)
                 .pluginScope(dependencies.disposableScope())
+                .pluginEventOwner(pluginEventOwner)
                 .pluginSealed(dependencies.disposableScope()::isSealed)
                 .editSessions(capabilities.editSessions())
                 .warpMirror(capabilities.warpMirror())
@@ -594,10 +595,12 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                         ? physicsEditorCoordinator.asPhysicsEditorService()
                         : dev.turboism.sdk.cubism.physics.PhysicsEditorService.unavailable(),
                 hasModelWritePermission
-                        ? physicsEditorCoordinator
+                        ? PluginScopedHostSurfaceServices.tableService(
+                                physicsEditorCoordinator, pluginEventOwner, dependencies.disposableScope())
                         : dev.turboism.sdk.ui.table.HostTableSurfaceService.unavailable(),
                 hasModelWritePermission
-                        ? physicsEditorCoordinator
+                        ? PluginScopedHostSurfaceServices.panelService(
+                                physicsEditorCoordinator, pluginEventOwner, dependencies.disposableScope())
                         : dev.turboism.sdk.ui.surface.HostPanelSurfaceService.unavailable(),
                 new CubismClipMaskServiceImpl(readCapabilityService, pluginModelAccess),
                 editorCommandService,

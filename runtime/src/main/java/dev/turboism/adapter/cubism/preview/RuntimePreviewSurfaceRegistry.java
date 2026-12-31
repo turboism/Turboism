@@ -64,8 +64,14 @@ import javax.swing.SwingUtilities;
 public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
 
     private static final String INTERNAL_OWNER_ID = "turboism.runtime.preview-surface-registry";
+    static final String FOCUS_OPERATION_ID = "cubism.preview.focus.observe";
 
-    private record FocusListenerBinding(long id, Consumer<PreviewFocusEvent> listener, Registration registration) {}
+    private record FocusListenerBinding(
+            long id,
+            PluginEventOwnerKey owner,
+            String operationId,
+            Consumer<PreviewFocusEvent> listener,
+            Registration registration) {}
 
     private final Object lock = new Object();
     private final List<Entry> entries = new ArrayList<>();
@@ -147,7 +153,8 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
             focusListenerBindings.clear();
             for (FocusListenerBinding binding : existing) {
                 previousRegistrations.add(binding.registration());
-                focusListenerBindings.add(bindFocusListenerLocked(binding.id(), binding.listener()));
+                focusListenerBindings.add(bindFocusListenerLocked(
+                        binding.id(), binding.owner(), binding.operationId(), binding.listener()));
             }
         }
         for (Registration previous : previousRegistrations) {
@@ -193,22 +200,56 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
      * @return registration removing the subscription when closed
      */
     Registration subscribeFocusEvents(final Consumer<PreviewFocusEvent> listener) {
+        return subscribeFocusEventsInternal(null, listener);
+    }
+
+    Registration subscribeFocusEvents(final PluginEventOwnerKey owner, final Consumer<PreviewFocusEvent> listener) {
+        return subscribeFocusEventsInternal(Objects.requireNonNull(owner, "owner"), listener);
+    }
+
+    private Registration subscribeFocusEventsInternal(
+            final PluginEventOwnerKey owner, final Consumer<PreviewFocusEvent> listener) {
         final Consumer<PreviewFocusEvent> target = Objects.requireNonNull(listener, "listener");
+        final String operationId = owner != null ? FOCUS_OPERATION_ID : null;
         final long id;
         synchronized (lock) {
             if (closed) {
                 return () -> {};
             }
             id = ++nextFocusListenerId;
-            focusListenerBindings.add(bindFocusListenerLocked(id, target));
+            focusListenerBindings.add(bindFocusListenerLocked(id, owner, operationId, target));
         }
         return () -> removeFocusListener(id);
     }
 
-    private FocusListenerBinding bindFocusListenerLocked(final long id, final Consumer<PreviewFocusEvent> listener) {
-        final Registration registration =
-                eventBroker.subscribeInternal(internalOwner, PreviewFocusEvent.class, EventPriority.NORMAL, listener);
-        return new FocusListenerBinding(id, listener, registration);
+    private FocusListenerBinding bindFocusListenerLocked(
+            final long id,
+            final PluginEventOwnerKey owner,
+            final String operationId,
+            final Consumer<PreviewFocusEvent> listener) {
+        final Registration registration;
+        if (owner == null) {
+            registration = eventBroker.subscribeInternal(
+                    internalOwner, PreviewFocusEvent.class, EventPriority.NORMAL, listener);
+        } else if (eventBroker.isSynchronousOnly()) {
+            Registration bound;
+            try {
+                bound = eventBroker.subscribeInternal(
+                        owner, PreviewFocusEvent.class, EventPriority.NORMAL, operationId, listener);
+            } catch (IllegalStateException unknownOnFallback) {
+                bound = eventBroker.subscribeInternal(
+                        eventBroker.pluginOwner(owner.pluginId()),
+                        PreviewFocusEvent.class,
+                        EventPriority.NORMAL,
+                        operationId,
+                        listener);
+            }
+            registration = bound;
+        } else {
+            registration = eventBroker.subscribeInternal(
+                    owner, PreviewFocusEvent.class, EventPriority.NORMAL, operationId, listener);
+        }
+        return new FocusListenerBinding(id, owner, operationId, listener, registration);
     }
 
     private void removeFocusListener(final long id) {

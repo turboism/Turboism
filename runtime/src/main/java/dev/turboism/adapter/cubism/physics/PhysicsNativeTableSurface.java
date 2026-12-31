@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.physics;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.event.EventPriority;
@@ -173,11 +174,21 @@ final class PhysicsNativeTableSurface extends MouseAdapter
 
     @Override
     public Registration subscribeRowChanges(final Consumer<List<HostTableRow>> listener) {
+        return subscribeRowChangesInternal(null, listener);
+    }
+
+    Registration subscribeRowChanges(final PluginEventOwnerKey owner, final Consumer<List<HostTableRow>> listener) {
+        return subscribeRowChangesInternal(Objects.requireNonNull(owner, "owner"), listener);
+    }
+
+    private Registration subscribeRowChangesInternal(
+            final PluginEventOwnerKey owner, final Consumer<List<HostTableRow>> listener) {
         Objects.requireNonNull(listener, "listener");
+        final String operationId = owner != null ? PhysicsEditorCoordinator.TABLE_ROWS_OPERATION_ID : null;
         final PhysicsEditorCoordinator.RowSubscription subscription;
         synchronized (coordinator.lock) {
             if (closed || coordinator.closed) return () -> {};
-            subscription = bindRowSubscriptionLocked(listener);
+            subscription = bindRowSubscriptionLocked(owner, operationId, listener);
             rowSubscriptions.add(subscription);
         }
         PhysicsEditorCoordinator.runOnEdt(this::ensureRowListening);
@@ -193,17 +204,46 @@ final class PhysicsNativeTableSurface extends MouseAdapter
     }
 
     private PhysicsEditorCoordinator.RowSubscription bindRowSubscriptionLocked(
-            final Consumer<List<HostTableRow>> listener) {
-        final Registration registration = coordinator.eventBroker.subscribeInternal(
-                coordinator.internalOwner,
-                PhysicsEditorCoordinator.TableRowChangeEvent.class,
-                EventPriority.NORMAL,
-                event -> {
-                    if (event.surface() == PhysicsNativeTableSurface.this) {
-                        listener.accept(event.rows());
-                    }
-                });
-        return new PhysicsEditorCoordinator.RowSubscription(listener, registration);
+            final PluginEventOwnerKey owner, final String operationId, final Consumer<List<HostTableRow>> listener) {
+        final Consumer<PhysicsEditorCoordinator.TableRowChangeEvent> callback = event -> {
+            if (event.surface() == PhysicsNativeTableSurface.this) {
+                listener.accept(event.rows());
+            }
+        };
+        final Registration registration;
+        if (owner == null) {
+            registration = coordinator.eventBroker.subscribeInternal(
+                    coordinator.internalOwner,
+                    PhysicsEditorCoordinator.TableRowChangeEvent.class,
+                    EventPriority.NORMAL,
+                    callback);
+        } else if (coordinator.eventBroker.isSynchronousOnly()) {
+            Registration bound;
+            try {
+                bound = coordinator.eventBroker.subscribeInternal(
+                        owner,
+                        PhysicsEditorCoordinator.TableRowChangeEvent.class,
+                        EventPriority.NORMAL,
+                        operationId,
+                        callback);
+            } catch (IllegalStateException unknownOnFallback) {
+                bound = coordinator.eventBroker.subscribeInternal(
+                        coordinator.eventBroker.pluginOwner(owner.pluginId()),
+                        PhysicsEditorCoordinator.TableRowChangeEvent.class,
+                        EventPriority.NORMAL,
+                        operationId,
+                        callback);
+            }
+            registration = bound;
+        } else {
+            registration = coordinator.eventBroker.subscribeInternal(
+                    owner,
+                    PhysicsEditorCoordinator.TableRowChangeEvent.class,
+                    EventPriority.NORMAL,
+                    operationId,
+                    callback);
+        }
+        return new PhysicsEditorCoordinator.RowSubscription(owner, operationId, listener, registration);
     }
 
     void migrateRowListenersLocked(final List<Registration> previousRegistrations) {
@@ -211,7 +251,8 @@ final class PhysicsNativeTableSurface extends MouseAdapter
         rowSubscriptions.clear();
         for (PhysicsEditorCoordinator.RowSubscription subscription : existing) {
             previousRegistrations.add(subscription.registration());
-            rowSubscriptions.add(bindRowSubscriptionLocked(subscription.listener()));
+            rowSubscriptions.add(bindRowSubscriptionLocked(
+                    subscription.owner(), subscription.operationId(), subscription.listener()));
         }
     }
 
@@ -387,7 +428,7 @@ final class PhysicsNativeTableSurface extends MouseAdapter
             broker = coordinator.eventBroker;
         }
         if (broker != null) {
-            broker.publishRuntimeSync(new PhysicsEditorCoordinator.TableRowChangeEvent(this, current));
+            broker.publishRuntime(new PhysicsEditorCoordinator.TableRowChangeEvent(this, current));
         }
     }
 
