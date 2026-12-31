@@ -190,12 +190,23 @@ public final class WeightCleanupPanel extends JPanel {
         }
     }
 
-    /** Returns the ArtMesh selector (for UI tests). */
+    /**
+     * Returns the ArtMesh selector (for UI tests).
+     *
+     * @return the target ArtMesh selector component
+     */
     public SearchableArtMeshSelector artMeshSelectorForTest() {
         return artMeshSelector;
     }
 
-    /** Sets cleanup parameters programmatically (for UI tests). */
+    /**
+     * Sets cleanup parameters programmatically (for UI tests).
+     *
+     * @param maxInfluences maximum influences input text
+     * @param cutoff weight cutoff threshold input text
+     * @param policy empty-vertex handling policy
+     * @param vertexIndices vertex index filter text, or {@code null} for all vertices
+     */
     public void setParametersForTest(
             final String maxInfluences,
             final String cutoff,
@@ -207,7 +218,11 @@ public final class WeightCleanupPanel extends JPanel {
         vertexIndicesField.setText(vertexIndices == null ? "" : vertexIndices);
     }
 
-    /** Returns the result/diagnostic summary text currently shown (for UI tests). */
+    /**
+     * Returns the result/diagnostic summary text currently shown (for UI tests).
+     *
+     * @return current text in the result summary area
+     */
     public String resultTextForTest() {
         return resultSummaryArea.getText();
     }

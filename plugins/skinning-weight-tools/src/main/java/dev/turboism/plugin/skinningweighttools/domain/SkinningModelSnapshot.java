@@ -39,7 +39,13 @@ public record SkinningModelSnapshot(
      * @param vertexCount vertex count, or {@code -1} if geometry was unavailable
      */
     public record ArtMeshItem(String id, String name, int vertexCount) {
-        /** Validates fields. */
+        /**
+         * Validates fields and normalizes a blank name to the ArtMesh ID.
+         *
+         * @param id ArtMesh ID
+         * @param name display name
+         * @param vertexCount vertex count, or {@code -1} if geometry was unavailable
+         */
         public ArtMeshItem {
             id = Objects.requireNonNull(id, "id");
             name = name == null || name.isBlank() ? id : name;
@@ -66,7 +72,15 @@ public record SkinningModelSnapshot(
      * @param bindingCount vertex binding count, or {@code -1} when unavailable
      */
     public record GlueItem(String id, String name, String drawableAId, String drawableBId, int bindingCount) {
-        /** Validates fields. */
+        /**
+         * Validates fields and normalizes null or blank values.
+         *
+         * @param id Glue ID
+         * @param name display name
+         * @param drawableAId first bound ArtMesh ID, or empty when unavailable
+         * @param drawableBId second bound ArtMesh ID, or empty when unavailable
+         * @param bindingCount vertex binding count, or {@code -1} when unavailable
+         */
         public GlueItem {
             id = Objects.requireNonNull(id, "id");
             name = name == null || name.isBlank() ? id : name;
@@ -102,7 +116,16 @@ public record SkinningModelSnapshot(
         }
     }
 
-    /** Defensively copies all collections. */
+    /**
+     * Defensively copies all collections and normalizes a blank model name.
+     *
+     * @param modelId stable Cubism model ID string
+     * @param modelName display name of the model
+     * @param artMeshes ordered ArtMesh summaries
+     * @param glues ordered Glue summaries
+     * @param sourcePositionsByMeshId cached source-space vertex positions keyed by ArtMesh ID
+     * @param keyformPositionsByMeshId cached current-keyform vertex positions keyed by ArtMesh ID
+     */
     public SkinningModelSnapshot {
         modelId = Objects.requireNonNull(modelId, "modelId");
         modelName = modelName == null || modelName.isBlank() ? modelId : modelName;

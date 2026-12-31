@@ -257,17 +257,34 @@ public final class WeightTransferPanel extends JPanel {
         }
     }
 
-    /** Returns the source ArtMesh selector (for UI tests). */
+    /**
+     * Returns the source ArtMesh selector (for UI tests).
+     *
+     * @return the source ArtMesh selector component
+     */
     public SearchableArtMeshSelector sourceSelectorForTest() {
         return sourceSelector;
     }
 
-    /** Returns the target ArtMesh selector (for UI tests). */
+    /**
+     * Returns the target ArtMesh selector (for UI tests).
+     *
+     * @return the target ArtMesh selector component
+     */
     public SearchableArtMeshSelector targetSelectorForTest() {
         return targetSelector;
     }
 
-    /** Configures transfer mode, geometry space, tolerance, and optional mirror axis (for UI tests). */
+    /**
+     * Configures transfer mode, geometry space, tolerance, and optional mirror axis (for UI tests).
+     *
+     * @param mode weight transfer sampling mode
+     * @param space geometry coordinate space
+     * @param tolerance distance tolerance input text
+     * @param useMirror whether X-axis mirroring is enabled
+     * @param mirrorAxis mirror X-axis coordinate text, or {@code null}
+     * @param createMissingGlues whether missing target Glues should be created
+     */
     public void setTransferOptionsForTest(
             final TransferMode mode,
             final GeometrySpace space,
@@ -284,7 +301,15 @@ public final class WeightTransferPanel extends JPanel {
         createMissingGluesCheck.setSelected(createMissingGlues);
     }
 
-    /** Configures optional post-transfer cleanup controls (for UI tests). */
+    /**
+     * Configures optional post-transfer cleanup controls (for UI tests).
+     *
+     * @param enabled whether post-transfer cleanup is enabled
+     * @param maxInfluences maximum influences input text
+     * @param cutoff weight cutoff threshold input text
+     * @param policy empty-vertex handling policy
+     * @param restrictGlues comma-separated Glue ID filter text, or {@code null}
+     */
     public void setPostCleanupForTest(
             final boolean enabled,
             final String maxInfluences,
@@ -299,12 +324,20 @@ public final class WeightTransferPanel extends JPanel {
         updatePostCleanupEnabled();
     }
 
-    /** Returns the preview/diagnostic text currently shown (for UI tests). */
+    /**
+     * Returns the preview/diagnostic text currently shown (for UI tests).
+     *
+     * @return current text in the preview summary area
+     */
     public String previewTextForTest() {
         return previewSummaryArea.getText();
     }
 
-    /** Returns the last computed preview, if any (for UI tests). */
+    /**
+     * Returns the last computed preview, if any (for UI tests).
+     *
+     * @return the most recent {@link WeightTransferPreview}, or {@code null} if none
+     */
     public WeightTransferPreview lastPreviewForTest() {
         return lastPreview;
     }
