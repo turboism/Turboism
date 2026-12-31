@@ -271,7 +271,7 @@ public final class VerifiedModelInstanceCoalesceInstaller implements AutoCloseab
         try {
             final List<Class<?>> targets = prepareAndRegister();
             if (!targets.isEmpty()) {
-                instrumentation.retransformClasses(targets.toArray(Class<?>[]::new));
+                VerifiedHookInstallerSupport.retransformAll(instrumentation, targets);
             }
             finishAfterRetransform();
         } catch (Exception | Error failure) {

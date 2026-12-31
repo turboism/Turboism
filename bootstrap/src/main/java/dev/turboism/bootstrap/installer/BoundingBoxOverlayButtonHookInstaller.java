@@ -1,19 +1,25 @@
 package dev.turboism.bootstrap.installer;
 
 import dev.turboism.adapter.cubism.bytecode.ui.BoundingBoxOverlayButtonUpdateTransformer;
-import dev.turboism.adapter.cubism.optimization.BatchRetransform;
-import dev.turboism.bootstrap.HookInstrumentation;
+import dev.turboism.bootstrap.Admission;
+import dev.turboism.bootstrap.BridgeLayer;
+import dev.turboism.bootstrap.InstallContext;
+import dev.turboism.bootstrap.JvmCheck;
+import dev.turboism.bootstrap.PolicyCheck;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveEffects;
+import dev.turboism.bootstrap.WeavePlan;
+import dev.turboism.bootstrap.WeaveSpec;
+import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.overlay.NativeBoundingBoxOverlayButtonBridge;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
-import java.security.ProtectionDomain;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -27,6 +33,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * inert before any of that runs.</p>
  */
 public final class BoundingBoxOverlayButtonHookInstaller {
+
+    private static final Admission ADMISSION =
+            new Admission("cubism.ui-bounding-box-overlay", PolicyCheck.SKIP, JvmCheck.ANY);
 
     /** Alias of the verified bounding-box update selector. */
     public static final String UPDATE_ALIAS = "cubism.ui-bounding-box-overlay.bounding-box.update";
@@ -78,137 +87,78 @@ public final class BoundingBoxOverlayButtonHookInstaller {
         Objects.requireNonNull(setupButtonSelector, "setupButtonSelector");
         Objects.requireNonNull(vectorTimesSelector, "vectorTimesSelector");
         Objects.requireNonNull(vectorPlusSelector, "vectorPlusSelector");
-        final AtomicBoolean emittedForOwner = new AtomicBoolean();
-        final ClassFileTransformer transformer =
-                new BoundingBoxOverlayButtonUpdateTransformer(
-                        hostClassLoader, updateSelector, setupButtonSelector, vectorTimesSelector, vectorPlusSelector) {
-                    @Override
-                    public byte[] transform(
-                            final Module module,
-                            final ClassLoader loader,
-                            final String className,
-                            final Class<?> classBeingRedefined,
-                            final ProtectionDomain protectionDomain,
-                            final byte[] classfileBuffer) {
-                        final byte[] candidate = super.transform(
-                                module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
-                        if (candidate != null
-                                && updateSelector.ownerInternalName().equals(className)) {
-                            emittedForOwner.set(true);
-                        }
-                        return candidate;
-                    }
-                };
+
+        final String ownerInternalName = updateSelector.ownerInternalName();
+        final ClassFileTransformer transformer = new BoundingBoxOverlayButtonUpdateTransformer(
+                hostClassLoader, updateSelector, setupButtonSelector, vectorTimesSelector, vectorPlusSelector);
         final AtomicReference<Registration> stableSlotsRef = new AtomicReference<>();
-        final BatchRetransform.Participant participant = new BatchRetransform.Participant() {
-            @Override
-            public Instrumentation instrumentation() {
-                return instrumentation;
-            }
 
-            @Override
-            public List<Class<?>> prepareAndRegister() {
-                final Class<?> target = exactClass(hostClassLoader, updateSelector.ownerInternalName());
-                stableSlotsRef.set(NativeBoundingBoxOverlayButtonBridge.installStableSlots());
-                HookInstrumentation.addTargetedTransformer(
-                        instrumentation, transformer, true, Set.of(updateSelector.ownerInternalName()));
-                return target != null ? List.of(target) : List.of();
-            }
-
-            @Override
-            public void finishAfterRetransform() {}
-
-            @Override
-            public void weave() {
-                final List<Class<?>> targets = prepareAndRegister();
-                try {
-                    if (!targets.isEmpty()) {
-                        instrumentation.retransformClasses(targets.toArray(Class<?>[]::new));
+        final WeaveSpec<String> spec = new WeaveSpec<>(
+                ADMISSION,
+                "bounding-box overlay",
+                ctx -> Optional.of(ownerInternalName),
+                new WeavePlan<>(
+                        (owner, source) -> {
+                            final Class<?> target = exactClass(hostClassLoader, owner);
+                            final WeaveTarget weaveTarget = target != null
+                                    ? WeaveTarget.single(target, transformer, -1, () -> 0, () -> null)
+                                    : WeaveTarget.onLoad(owner, transformer, -1, () -> 0, () -> null);
+                            return List.of(weaveTarget);
+                        },
+                        WeavePlan.PostCheck.NONE),
+                (owner, ctx) -> new BridgeLayer() {
+                    @Override
+                    public void install() {
+                        stableSlotsRef.set(NativeBoundingBoxOverlayButtonBridge.installStableSlots());
                     }
-                } catch (Exception failure) {
-                    instrumentation.removeTransformer(transformer);
-                    final Registration slots = stableSlotsRef.getAndSet(null);
-                    if (slots != null) {
-                        slots.close();
-                    }
-                    throw new IllegalStateException("bounding-box overlay hook installation failed", failure);
-                }
-            }
 
-            @Override
-            public void resetAfterBatchRollback() {
-                instrumentation.removeTransformer(transformer);
-                final Registration slots = stableSlotsRef.getAndSet(null);
-                if (slots != null) {
-                    slots.close();
-                }
-                emittedForOwner.set(false);
-            }
-        };
+                    @Override
+                    public void close() {
+                        final Registration slots = stableSlotsRef.getAndSet(null);
+                        if (slots != null) {
+                            slots.close();
+                        }
+                    }
+                },
+                new WeaveEffects<>() {
+                    @Override
+                    public void withdrawn(final VerifiedInstall<String> hook) {
+                        NativeBoundingBoxOverlayButtonBridge.deactivateCallbacks();
+                    }
+                });
+
+        final VerifiedInstall<String> hook;
         try {
-            BatchRetransform.deferOrWeave(participant);
+            final VerifiedInstall.Attempt<String> attempt =
+                    VerifiedInstall.install(spec, InstallContext.withoutArtifact(instrumentation, hostClassLoader));
+            if (attempt instanceof VerifiedInstall.Attempt.Installed<String> installed) {
+                hook = installed.hook();
+            } else {
+                throw new IllegalStateException(VerifiedInstall.refusedMessage("bounding-box overlay"));
+            }
         } catch (RuntimeException runtime) {
             throw runtime;
         } catch (Exception failure) {
             throw new IllegalStateException("bounding-box overlay hook installation failed", failure);
         }
+
         return () -> {
             // Make callbacks inert before restoring the exact original owner bytes.
             NativeBoundingBoxOverlayButtonBridge.deactivateCallbacks();
-            final Runnable closeSlots = () -> {
-                final Registration slots = stableSlotsRef.getAndSet(null);
-                if (slots != null) {
-                    slots.close();
-                }
-            };
             try {
-                if (!instrumentation.removeTransformer(transformer)) {
-                    closeSlots.run();
-                    throw new IllegalStateException("bounding-box overlay hook was not installed");
+                hook.close();
+            } catch (RuntimeException failure) {
+                final String message = failure.getMessage();
+                if (message != null
+                        && (message.contains("not modifiable")
+                                || message.contains("could not be removed")
+                                || message.contains("was not installed"))) {
+                    throw failure;
                 }
-                restoreOwner(hostClassLoader, updateSelector.ownerInternalName(), emittedForOwner, closeSlots);
-            } catch (RuntimeException | Error failure) {
-                closeSlots.run();
-                throw failure;
+                throw new IllegalStateException(
+                        "bounding-box overlay hook cleanup failed to restore exact original bytes", failure);
             }
         };
-    }
-
-    /**
-     * Retransforms the exact owner to its original bytes when transformed bytecode was
-     * emitted for it. The owner is fresh-discovered by binary name through the verified
-     * host loader after transformer removal, covering owners that loaded after
-     * installation; a discovery, loader-identity, modifiability or retransform failure is
-     * a structured cleanup failure.
-     */
-    private void restoreOwner(
-            final ClassLoader hostClassLoader,
-            final String ownerInternalName,
-            final AtomicBoolean emittedForOwner,
-            final Runnable closeSlots) {
-        if (!emittedForOwner.get()) {
-            closeSlots.run();
-            return;
-        }
-        final Class<?> owner = exactClass(hostClassLoader, ownerInternalName);
-        if (owner == null) {
-            throw new IllegalStateException(
-                    "bounding-box overlay owner was transformed but can no longer be discovered; "
-                            + "exact original bytes cannot be proven restored");
-        }
-        if (!instrumentation.isModifiableClass(owner)) {
-            throw new IllegalStateException("bounding-box overlay owner is not modifiable; transformed bytes cannot be "
-                    + "restored to the exact original");
-        }
-        BatchRetransform.restoreOrDefer(
-                instrumentation,
-                List.of(owner),
-                closeSlots,
-                failure -> new IllegalStateException(
-                        "bounding-box overlay hook cleanup failed to restore exact original bytes", failure));
-        if (BatchRetransform.isRestoreBatchActive()) {
-            BatchRetransform.afterRestore(closeSlots);
-        }
     }
 
     private static Class<?> exactClass(final ClassLoader hostClassLoader, final String ownerInternalName) {

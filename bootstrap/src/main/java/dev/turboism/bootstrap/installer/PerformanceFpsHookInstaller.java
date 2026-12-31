@@ -6,9 +6,16 @@ import dev.turboism.adapter.cubism.performance.PerformanceProbeMethodTransformer
 import dev.turboism.adapter.cubism.performance.PerformanceProbeMetric;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeRecorder;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeTargets;
-import dev.turboism.bootstrap.HookInstrumentation;
-import dev.turboism.bootstrap.LoadedClassIndex;
-import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.Admission;
+import dev.turboism.bootstrap.BridgeLayer;
+import dev.turboism.bootstrap.InstallContext;
+import dev.turboism.bootstrap.JvmCheck;
+import dev.turboism.bootstrap.PolicyCheck;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveEffects;
+import dev.turboism.bootstrap.WeavePlan;
+import dev.turboism.bootstrap.WeaveSpec;
+import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.bootstrap.carrier.PerformanceProbeCallback;
 import dev.turboism.bootstrap.carrier.PerformanceProbeCarrier;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -20,11 +27,10 @@ import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Collectors;
 import javax.swing.UIDefaults;
 import javax.swing.UIManager;
 
@@ -33,13 +39,15 @@ import javax.swing.UIManager;
  * renderScene entry (unified with the validation probe — same carrier,
  * transformer, bridge, and recorder, mounted with the plugin lifecycle).
  *
- * <p>Install mounts the transformer and enables RENDER_SCENE counting for the
- * whole host session; classes loaded later are instrumented on load. Close
- * removes the transformer and retransforms every instrumented class, which
- * restores the original JVM definition. Unsupported host artifacts are rejected
- * in the constructor.
+ * <p>Install mounts the transformer via {@link VerifiedInstall} and enables
+ * RENDER_SCENE counting for the whole host session; classes loaded later are
+ * instrumented on load. Close removes the transformer and retransforms every
+ * instrumented class, which restores the original JVM definition. Unsupported
+ * host artifacts are rejected in the constructor.
  */
 public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
+
+    private static final Admission ADMISSION = new Admission("cubism.performance-fps", PolicyCheck.SKIP, JvmCheck.ANY);
 
     /**
      * How long the deferred loaded-target retransform waits for the host
@@ -56,9 +64,7 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
     private final PerformanceProbeRecorder recorder = new PerformanceProbeRecorder();
     private final AtomicBoolean installed = new AtomicBoolean();
     private final Object lifecycleLock = new Object();
-    private PerformanceProbeMethodTransformer transformer;
-    private PerformanceProbeCallback callback;
-    private boolean carrierOwned;
+    private VerifiedInstall<List<PerformanceProbeMethodTransformer.Target>> hook;
     private long lifecycleGeneration;
     private Thread deferredRetransformThread;
     private final long lafReadyTimeoutMillis;
@@ -188,43 +194,71 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
             };
             final PerformanceProbeMethodTransformer activeTransformer =
                     new PerformanceProbeMethodTransformer(hostClassLoader, hostArtifact, targets);
+            final AtomicBoolean carrierOwned = new AtomicBoolean();
+            final WeaveSpec<List<PerformanceProbeMethodTransformer.Target>> spec = new WeaveSpec<>(
+                    ADMISSION,
+                    "performance FPS",
+                    ctx -> Optional.of(targets),
+                    new WeavePlan<>(
+                            (resolvedTargets, source) -> resolvedTargets.stream()
+                                    .map(PerformanceProbeMethodTransformer.Target::ownerInternalName)
+                                    .distinct()
+                                    .map(owner -> WeaveTarget.onLoad(owner, activeTransformer, -1, () -> 0, () -> null))
+                                    .toList(),
+                            WeavePlan.PostCheck.NONE),
+                    (resolvedTargets, ctx) -> new BridgeLayer() {
+                        @Override
+                        public void install() {
+                            PerformanceProbeCarrier.install(mounted);
+                            carrierOwned.set(true);
+                            PerformanceProbeCarrier.enable(PerformanceProbeMetric.RENDER_SCENE.mask());
+                        }
+
+                        @Override
+                        public void close() {
+                            if (carrierOwned.compareAndSet(true, false)) {
+                                PerformanceProbeCarrier.clear(mounted);
+                            }
+                        }
+                    },
+                    new WeaveEffects<>() {
+                        @Override
+                        public void withdrawn(
+                                final VerifiedInstall<List<PerformanceProbeMethodTransformer.Target>> closingHook) {
+                            if (carrierOwned.get()) {
+                                PerformanceProbeCarrier.disable();
+                            }
+                        }
+                    });
+            final InstallContext context = hostArtifact != null
+                    ? InstallContext.of(instrumentation, hostArtifact, hostClassLoader)
+                    : InstallContext.withoutArtifact(instrumentation, hostClassLoader);
             boolean completed = false;
-            boolean carrierInstalled = false;
-            boolean transformerAdded = false;
             try {
-                PerformanceProbeCarrier.install(mounted);
-                carrierInstalled = true;
-                PerformanceProbeCarrier.enable(PerformanceProbeMetric.RENDER_SCENE.mask());
-                HookInstrumentation.addTargetedTransformer(
-                        instrumentation,
-                        activeTransformer,
-                        true,
-                        targets.stream()
-                                .map(PerformanceProbeMethodTransformer.Target::ownerInternalName)
-                                .collect(Collectors.toUnmodifiableSet()));
-                transformerAdded = true;
-                callback = mounted;
-                carrierOwned = true;
-                transformer = activeTransformer;
+                final VerifiedInstall.Attempt<List<PerformanceProbeMethodTransformer.Target>> attempt =
+                        VerifiedInstall.install(spec, context);
+                if (!(attempt
+                        instanceof
+                        VerifiedInstall.Attempt.Installed<List<PerformanceProbeMethodTransformer.Target>>
+                                installedAttempt)) {
+                    throw new IllegalStateException(VerifiedInstall.refusedMessage("performance FPS"));
+                }
+                final VerifiedInstall<List<PerformanceProbeMethodTransformer.Target>> activeHook =
+                        installedAttempt.hook();
+                activeHook.restoreLoadedLazyTargetsOnClose();
+                hook = activeHook;
                 final long generation = ++lifecycleGeneration;
-                deferredRetransformThread = deferLoadedTargetRetransform(generation, activeTransformer);
+                deferredRetransformThread = deferLoadedTargetRetransform(generation, activeHook, activeTransformer);
                 completed = true;
+            } catch (RuntimeException runtime) {
+                throw runtime;
+            } catch (Exception failure) {
+                throw new IllegalStateException("performance FPS hook installation failed", failure);
             } finally {
                 if (!completed) {
-                    try {
-                        if (transformerAdded) {
-                            instrumentation.removeTransformer(activeTransformer);
-                        }
-                    } finally {
-                        if (carrierInstalled) {
-                            PerformanceProbeCarrier.clear(mounted);
-                        }
-                        callback = null;
-                        carrierOwned = false;
-                        transformer = null;
-                        deferredRetransformThread = null;
-                        installed.set(false);
-                    }
+                    hook = null;
+                    deferredRetransformThread = null;
+                    installed.set(false);
                 }
             }
         }
@@ -244,16 +278,18 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
      * preferable to a lost count.
      */
     private Thread deferLoadedTargetRetransform(
-            final long generation, final PerformanceProbeMethodTransformer activeTransformer) {
+            final long generation,
+            final VerifiedInstall<List<PerformanceProbeMethodTransformer.Target>> activeHook,
+            final PerformanceProbeMethodTransformer activeTransformer) {
         final Thread thread = new Thread(
                 () -> {
                     waitForHostLafReady(lafReadyTimeoutMillis);
                     synchronized (lifecycleLock) {
-                        if (!installed.get() || lifecycleGeneration != generation || transformer != activeTransformer) {
+                        if (!installed.get() || lifecycleGeneration != generation || hook != activeHook) {
                             return; // closed or superseded before the deferred pass ran
                         }
                         try {
-                            retransformLoadedTargets(activeTransformer);
+                            activeHook.retransformLoadedLazyTargets(activeTransformer.wovenOwners());
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
                             // Fail-open diagnostic: on-load instrumentation keeps
@@ -319,37 +355,6 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
         }
     }
 
-    /**
-     * Retransforms already-loaded target classes that were not instrumented
-     * on load; classes loaded later are handled on load. Owners the
-     * transformer already instrumented (loaded after registration) are
-     * skipped so the deferred pass can never double-instrument and double
-     * count.
-     */
-    private void retransformLoadedTargets(final PerformanceProbeMethodTransformer activeTransformer) {
-        try {
-            // Already-instrumented owners are skipped so the deferred pass cannot double-count.
-            final Set<String> woven = activeTransformer.wovenOwners();
-            VerifiedHookInstallerSupport.retransformAll(
-                    instrumentation,
-                    loadedTargetClasses().stream()
-                            .filter(loaded -> !woven.contains(loaded.getName().replace('.', '/')))
-                            .toList());
-        } catch (Exception failure) {
-            throw new IllegalStateException("performance FPS hook target retransformation failed", failure);
-        }
-    }
-
-    private List<Class<?>> loadedTargetClasses() {
-        final List<String> targetNames = targets.stream()
-                .map(target -> VerifiedHookInstallerSupport.toBinaryName(target.ownerInternalName()))
-                .distinct()
-                .toList();
-        return LoadedClassIndex.captureFresh(instrumentation).select(targetNames, hostClassLoader).stream()
-                .filter(instrumentation::isModifiableClass)
-                .toList();
-    }
-
     @Override
     public boolean isInstalled() {
         return installed.get();
@@ -365,38 +370,19 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
         synchronized (lifecycleLock) {
             if (!installed.compareAndSet(true, false)) return;
             lifecycleGeneration++;
-            final PerformanceProbeCallback mounted = callback;
-            final boolean owned = carrierOwned;
-            final PerformanceProbeMethodTransformer activeTransformer = transformer;
+            final VerifiedInstall<List<PerformanceProbeMethodTransformer.Target>> activeHook = hook;
             final Thread deferred = deferredRetransformThread;
             if (deferred != null) {
                 deferred.interrupt();
             }
-            Throwable cleanupFailure = null;
-            try {
-                if (owned) {
-                    PerformanceProbeCarrier.disable();
-                }
-                if (activeTransformer != null) {
-                    instrumentation.removeTransformer(activeTransformer);
-                }
+            hook = null;
+            deferredRetransformThread = null;
+            if (activeHook != null) {
                 try {
-                    VerifiedHookInstallerSupport.retransformAll(instrumentation, loadedTargetClasses());
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    cleanupFailure = failure;
+                    activeHook.close();
+                } catch (RuntimeException failure) {
+                    throw new IllegalStateException("performance FPS hook bytecode restoration failed", failure);
                 }
-            } finally {
-                if (owned) {
-                    PerformanceProbeCarrier.clear(mounted);
-                }
-                carrierOwned = false;
-                callback = null;
-                transformer = null;
-                deferredRetransformThread = null;
-            }
-            if (cleanupFailure != null) {
-                throw new IllegalStateException("performance FPS hook bytecode restoration failed", cleanupFailure);
             }
         }
     }

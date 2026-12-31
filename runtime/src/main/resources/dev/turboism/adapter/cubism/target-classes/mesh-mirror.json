@@ -10,7 +10,9 @@
     "default": {
       "guideContextOwner": "@cubism.view.context.K",
       "legacyAxisDraw": "false",
-      "linkedDeletion": "false"
+      "linkedDeletion": "false",
+      "nativeDiscriminatorMethod": "setupTool",
+      "nativeDiscriminatorDescriptor": "(Lcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolMode_MeshEdit_Manual$a;)V"
     },
     "overrides": {
       "5.0.00..5.0.06": {
@@ -24,6 +26,10 @@
       },
       "5.2.00..5.2.03": {
         "linkedDeletion": "true"
+      },
+      "5.3.04..5.3.05": {
+        "nativeDiscriminatorMethod": "getBtn_deform_brush",
+        "nativeDiscriminatorDescriptor": "()Lcom/live2d/ui/control/CIconButton;"
       }
     }
   }

@@ -224,6 +224,12 @@ public record MeshMirrorHostProfile(
     /** Table flag id reporting whether the generation needs the linked-deletion backport. */
     private static final String LINKED_DELETION_BACKPORT_FLAG = "linkedDeletion";
 
+    /** Table value id naming the native 5.3.x discriminator method on {@link #MIRROR_WIDGET_OWNER}. */
+    private static final String NATIVE_DISCRIMINATOR_METHOD_VALUE = "nativeDiscriminatorMethod";
+
+    /** Table value id naming the descriptor of {@link #NATIVE_DISCRIMINATOR_METHOD_VALUE}. */
+    private static final String NATIVE_DISCRIMINATOR_DESCRIPTOR_VALUE = "nativeDiscriminatorDescriptor";
+
     /**
      * Returns the exact reviewed selector profile for the artifact, if it is supported.
      *
@@ -270,7 +276,7 @@ public record MeshMirrorHostProfile(
      */
     public static List<ReviewedHostContract.MethodSignatureSpec> requiredMethodsForVersion(final String version) {
         return forReviewedVersion(version)
-                .map(MeshMirrorHostProfile::requiredMethods)
+                .map(profile -> profile.requiredMethods(version))
                 .orElse(List.of());
     }
 
@@ -280,6 +286,10 @@ public record MeshMirrorHostProfile(
      * @return the required methods
      */
     public List<ReviewedHostContract.MethodSignatureSpec> requiredMethods() {
+        return requiredMethods(null);
+    }
+
+    private List<ReviewedHostContract.MethodSignatureSpec> requiredMethods(final String version) {
         final List<ReviewedHostContract.MethodSignatureSpec> methods = new ArrayList<>();
         methods.add(new ReviewedHostContract.MethodSignatureSpec(
                 meshEditorOwner, mirrorPointMethod, mirrorPointDescriptor));
@@ -324,8 +334,14 @@ public record MeshMirrorHostProfile(
                     linkedDeletion.eraserActionMethod(),
                     linkedDeletion.eraserActionDescriptor()));
         } else {
+            final String discriminatorMethod = version != null
+                    ? TargetClassTable.value(TABLE, version, NATIVE_DISCRIMINATOR_METHOD_VALUE)
+                    : TargetClassTable.baselineValue(TABLE, NATIVE_DISCRIMINATOR_METHOD_VALUE);
+            final String discriminatorDescriptor = version != null
+                    ? TargetClassTable.value(TABLE, version, NATIVE_DISCRIMINATOR_DESCRIPTOR_VALUE)
+                    : TargetClassTable.baselineValue(TABLE, NATIVE_DISCRIMINATOR_DESCRIPTOR_VALUE);
             methods.add(new ReviewedHostContract.MethodSignatureSpec(
-                    mirrorWidgetOwner, NATIVE_DEFORM_BRUSH_GETTER, ICON_BUTTON_GETTER_DESCRIPTOR));
+                    mirrorWidgetOwner, discriminatorMethod, discriminatorDescriptor));
         }
         return List.copyOf(methods);
     }
@@ -334,8 +350,6 @@ public record MeshMirrorHostProfile(
     private static final String LEGACY_51_GUIDE_CONTEXT_OWNER = hostSymbol("legacy51GuideContextOwner");
     private static final String LEGACY_51_GUIDE_PREDICATE_METHOD = hostSymbol("legacy51GuidePredicateMethod");
     private static final String BOOLEAN_GETTER_DESCRIPTOR = "()Z";
-    private static final String NATIVE_DEFORM_BRUSH_GETTER = "getBtn_deform_brush";
-    private static final String ICON_BUTTON_GETTER_DESCRIPTOR = "()Lcom/live2d/ui/control/CIconButton;";
 
     /** Palette mirror-edit target of the reviewed mesh-editor tool mode. */
     private static final String MIRROR_POINT_OWNER = hostSymbol("mirrorPointOwner");
