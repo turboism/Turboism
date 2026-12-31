@@ -172,6 +172,66 @@ def load_contract_gates(root: Path) -> dict[str, list[dict]]:
                     gates.setdefault(cap, []).append(
                         {"source": f"{rel}:{symbol}", "versions": versions}
                     )
+    sc_dir = root / "scripts/verification-sources/selector-contracts"
+    if sc_dir.is_dir():
+        reviewed_set = set(reviewed)
+        for path in sorted(sc_dir.glob("*.json")):
+            doc = read_json(path)
+            rel = path.relative_to(root).as_posix()
+            for contract in doc.get("contracts") or ():
+                if not isinstance(contract, dict):
+                    continue
+                class_name = contract.get("className", "")
+                constants = contract.get("constants") or ()
+                cap_ids = {
+                    c["value"]
+                    for c in constants
+                    if isinstance(c, dict)
+                    and c.get("type") == "String"
+                    and isinstance(c.get("value"), str)
+                    and re.fullmatch(r"(?:[A-Z0-9_]*_)?CAPABILITY_ID", c.get("name", ""))
+                }
+                if not cap_ids:
+                    continue
+                for c in constants:
+                    if not isinstance(c, dict) or c.get("type") != "Set<String>":
+                        continue
+                    cname = c.get("name", "")
+                    if not re.fullmatch(r"(?:[A-Z0-9_]*_)?SUPPORTED_VERSIONS", cname):
+                        continue
+                    versions: list[str] = []
+                    if isinstance(c.get("reviewedVersions"), dict):
+                        rv = c["reviewedVersions"]
+                        op = rv.get("op")
+                        if op == "since" and isinstance(rv.get("from"), str):
+                            body = f'ReviewedVersions.since("{rv["from"]}")'
+                            versions = sorted(
+                                reviewed_range_versions(body, reviewed_set), key=version_key
+                            )
+                        elif (
+                            op == "between"
+                            and isinstance(rv.get("from"), str)
+                            and isinstance(rv.get("to"), str)
+                        ):
+                            body = f'ReviewedVersions.between("{rv["from"]}", "{rv["to"]}")'
+                            versions = sorted(
+                                reviewed_range_versions(body, reviewed_set), key=version_key
+                            )
+                    elif isinstance(c.get("values"), list):
+                        versions = sorted(
+                            {
+                                v
+                                for v in c["values"]
+                                if isinstance(v, str) and VERSION_RE.fullmatch(v)
+                            },
+                            key=version_key,
+                        )
+                    if not versions:
+                        continue
+                    for cap in cap_ids:
+                        gates.setdefault(cap, []).append(
+                            {"source": f"{rel}:{class_name}.{cname}", "versions": versions}
+                        )
     return gates
 
 

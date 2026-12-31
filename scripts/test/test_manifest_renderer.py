@@ -13,8 +13,15 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import generate_verification_sources as gen  # noqa: E402
 from turboism_dev.manifest_renderer import (  # noqa: E402
     ManifestRenderError,
+    manifest_relpaths,
+    manifest_specs,
     render_manifest,
     render_slice_catalog,
+)
+from turboism_dev.selector_contract_renderer import (  # noqa: E402
+    load_selector_contracts,
+    render_selector_contract,
+    selector_contract_relpath,
 )
 from turboism_dev.version_sets import shared_version_sets, version_set_methods  # noqa: E402
 
@@ -265,6 +272,182 @@ class ManifestRendererTest(unittest.TestCase):
         self.assertIn("private static Set<String> cubism5_0_00Capabilities()", em_src)
         self.assertIn("private static Set<String> cubism5_3_05Aliases()", em_src)
         self.assertNotIn("ObjectContextMenuVerificationManifest", copy.deepcopy(em_src))
+
+    def test_live_tree_has_zero_templates_and_renders_all_manifests_and_contracts(self) -> None:
+        self.assertFalse(
+            (ROOT / gen.TEMPLATE_ROOT).exists(),
+            "scripts/verification-sources/templates/ must be deleted after migration",
+        )
+        rendered = gen.render_all(ROOT)
+        manifests = [k for k in rendered if k.endswith("VerificationManifest.java")]
+        contracts = [k for k in rendered if k.endswith("SelectorContract.java")]
+        self.assertGreaterEqual(len(manifests), 41)
+        self.assertGreaterEqual(len(contracts), 106)
+        for relpath, content in rendered.items():
+            self.assertNotIn("${record:", content, f"unresolved placeholder in {relpath}")
+            self.assertNotIn("<version-matrix:", content, f"unresolved matrix tag in {relpath}")
+
+    def test_manifests_array_dispatch_returns_multiple_relpaths(self) -> None:
+        family = {
+            "path": "multi.json",
+            "records": [],
+            "manifests": [
+                {"style": "record", "className": "AlphaVerificationManifest"},
+                {"style": "record", "className": "BetaVerificationManifest"},
+            ],
+        }
+        self.assertEqual(len(manifest_specs(family)), 2)
+        self.assertEqual(
+            list(manifest_relpaths(family)),
+            [
+                "dev/turboism/mapping/verification/AlphaVerificationManifest.java",
+                "dev/turboism/mapping/verification/BetaVerificationManifest.java",
+            ],
+        )
+
+    def test_tiered_record_manifest_renders_tiers_and_for_artifact(self) -> None:
+        fn0, rec0 = _fake_record(
+            "5.0.00",
+            "sample",
+            adapter_slice_id="adapter.sample.v50",
+            caps=("cubism.sample.read",),
+            aliases=("cubism.sample.a",),
+        )
+        fn1, rec1 = _fake_record(
+            "5.3.00",
+            "sample",
+            adapter_slice_id="adapter.sample.v53",
+            caps=("cubism.sample.read", "cubism.sample.write"),
+            aliases=("cubism.sample.a", "cubism.sample.b"),
+        )
+        family = {
+            "path": "sample.json",
+            "records": [fn0, fn1],
+            "manifest": {
+                "style": "tiered-record",
+                "className": "SampleTieredVerificationManifest",
+                "recordSlug": "sample",
+                "label": "sample",
+                "sliceIdConstants": [
+                    {"name": "SLICE_5_0", "fromVersion": "5.0.00"},
+                    {"name": "SLICE_5_3", "fromVersion": "5.3.00"},
+                ],
+                "capabilitySets": [
+                    {"name": "CUBISM_5_0_CAPABILITIES", "fromVersion": "5.0.00"},
+                    {"name": "CUBISM_5_3_CAPABILITIES", "fromVersion": "5.3.00"},
+                ],
+                "aliasSets": [
+                    {"name": "CUBISM_5_0_ALIASES", "fromVersion": "5.0.00"},
+                    {"name": "CUBISM_5_3_ALIASES", "fromVersion": "5.3.00"},
+                ],
+                "tiers": [
+                    {
+                        "maxVersion": "5.2.99",
+                        "sliceId": "SLICE_5_0",
+                        "capabilities": "CUBISM_5_0_CAPABILITIES",
+                        "aliases": "CUBISM_5_0_ALIASES",
+                    },
+                    {
+                        "sliceId": "SLICE_5_3",
+                        "capabilities": "CUBISM_5_3_CAPABILITIES",
+                        "aliases": "CUBISM_5_3_ALIASES",
+                    },
+                ],
+            },
+        }
+        rendered = render_manifest(family, {fn0: rec0, fn1: rec1})
+        self.assertIn("public final class SampleTieredVerificationManifest", rendered)
+        self.assertIn("CUBISM_5_0_CAPABILITIES", rendered)
+        self.assertIn("CUBISM_5_3_ALIASES", rendered)
+        self.assertIn("RECORD_5_0_00", rendered)
+        self.assertIn("RECORD_5_3_00", rendered)
+        self.assertIn("forArtifact(", rendered)
+
+    def test_simulated_new_cubism_version_auto_generates_manifest_constants(self) -> None:
+        fn0, rec0 = _fake_record("5.3.05", "clipmask", caps=("cubism.clipmask.read",))
+        fn1, rec1 = _fake_record("5.3.06", "clipmask", caps=("cubism.clipmask.read",))
+        family = {
+            "path": "clipmask.json",
+            "records": [fn0, fn1],
+            "manifest": {
+                "style": "record",
+                "className": "ClipMaskVerificationManifest",
+                "recordSlug": "clipmask",
+                "label": "clip-mask",
+                "reviewedVersionsSince": "5.3.05",
+            },
+        }
+        rendered = render_manifest(family, {fn0: rec0, fn1: rec1})
+        self.assertIn('CUBISM_VERSION_5_3_06 = "5.3.06"', rendered)
+        self.assertIn("RECORD_5_3_06", rendered)
+        self.assertIn('"5.3.06"', rendered)
+
+
+class SelectorContractRendererTest(unittest.TestCase):
+    def test_renders_string_and_set_expressions_including_reviewed_versions(self) -> None:
+        contract_spec = {
+            "className": "SampleSelectorContract",
+            "constants": [
+                {"name": "ADAPTER_SLICE_ID", "type": "String", "value": "adapter.sample"},
+                {"name": "BASE_ALIAS", "type": "String", "value": "cubism.sample.base"},
+                {"name": "ALIAS_REF", "type": "String", "ref": "BASE_ALIAS"},
+                {
+                    "name": "SUPPORTED_VERSIONS",
+                    "type": "Set<String>",
+                    "reviewedVersions": {"op": "since", "from": "5.3.00"},
+                },
+                {
+                    "name": "BASE_SET",
+                    "type": "Set<String>",
+                    "values": ["a", "b"],
+                },
+                {
+                    "name": "EXTRA_SET",
+                    "type": "Set<String>",
+                    "items": [{"ref": "BASE_ALIAS"}, {"value": "c"}],
+                },
+                {
+                    "name": "COMBINED_SET",
+                    "type": "Set<String>",
+                    "union": [{"ref": "BASE_SET"}, {"ref": "EXTRA_SET"}],
+                },
+                {
+                    "name": "FILTERED_SET",
+                    "type": "Set<String>",
+                    "difference": {"base": {"ref": "BASE_SET"}, "exclude": {"values": ["b"]}},
+                },
+            ],
+        }
+        self.assertEqual(
+            selector_contract_relpath(contract_spec),
+            "dev/turboism/mapping/verification/selector/SampleSelectorContract.java",
+        )
+        rendered = render_selector_contract(contract_spec)
+        self.assertIn("public final class SampleSelectorContract", rendered)
+        self.assertIn('ADAPTER_SLICE_ID = "adapter.sample"', rendered)
+        self.assertIn("ALIAS_REF = BASE_ALIAS;", rendered)
+        self.assertIn('ReviewedVersions.since("5.3.00")', rendered)
+        self.assertIn("unionAll(", rendered)
+        self.assertIn("difference(", rendered)
+
+    def test_live_selector_contract_descriptors_load_all_106_contracts(self) -> None:
+        core_contracts = load_selector_contracts(
+            ROOT / "scripts/verification-sources/selector-contracts/core.json"
+        )
+        editor_contracts = load_selector_contracts(
+            ROOT / "scripts/verification-sources/selector-contracts/editor-model.json"
+        )
+        self.assertEqual(len(core_contracts), 2)
+        self.assertEqual(len(editor_contracts), 104)
+
+    def test_fails_closed_on_missing_constant_name(self) -> None:
+        with self.assertRaises(ManifestRenderError):
+            render_selector_contract(
+                {
+                    "className": "BrokenSelectorContract",
+                    "constants": [{"type": "String", "value": "x"}],
+                }
+            )
 
 
 if __name__ == "__main__":

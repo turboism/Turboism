@@ -13,5 +13,19 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "record",
+    "className": "EditorModelTemplateVerificationManifest",
+    "recordSlug": "editor-model-template",
+    "label": "editor-model-template",
+    "capabilityConstants": [ {
+      "name": "READ_CAPABILITY_ID",
+      "value": "cubism.editor-model.template.read"
+    }, {
+      "name": "WRITE_CAPABILITY_ID",
+      "value": "cubism.editor-model.template.write"
+    } ],
+    "admissionEvidence": true
   }
 }

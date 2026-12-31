@@ -13,5 +13,66 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "tiered-record",
+    "className": "DeformBrushVerificationManifest",
+    "recordSlug": "deform-brush",
+    "label": "deform-brush",
+    "sliceIdConstants": [ {
+      "name": "ADAPTER_SLICE_ID_V5_0",
+      "fromVersion": "5.0.00"
+    }, {
+      "name": "ADAPTER_SLICE_ID_V5_3_00",
+      "fromVersion": "5.3.00"
+    }, {
+      "name": "ADAPTER_SLICE_ID_V5_3_04",
+      "fromVersion": "5.3.04"
+    } ],
+    "capabilityConstants": [ {
+      "name": "CAPABILITY_SETTINGS",
+      "value": "cubism.deform-brush.settings"
+    }, {
+      "name": "CAPABILITY_EXPANSION_AND_SHAPES",
+      "value": "cubism.deform-brush.expansion-and-shapes"
+    }, {
+      "name": "CAPABILITY_MESH_EDITOR",
+      "value": "cubism.deform-brush.mesh-editor"
+    } ],
+    "capabilitySets": [ {
+      "name": "CAPABILITY_IDS_V5_0",
+      "fromVersion": "5.0.00"
+    }, {
+      "name": "CAPABILITY_IDS_V5_3_00",
+      "fromVersion": "5.3.00"
+    }, {
+      "name": "CAPABILITY_IDS_V5_3_04",
+      "fromVersion": "5.3.04"
+    } ],
+    "aliasSets": [ {
+      "name": "REQUIRED_ALIASES_V5_0",
+      "fromVersion": "5.0.00"
+    }, {
+      "name": "REQUIRED_ALIASES_V5_3_00",
+      "fromVersion": "5.3.00"
+    }, {
+      "name": "REQUIRED_ALIASES_V5_3_04",
+      "fromVersion": "5.3.04"
+    } ],
+    "tiers": [ {
+      "maxVersion": "5.2.03",
+      "sliceId": "ADAPTER_SLICE_ID_V5_0",
+      "capabilities": "CAPABILITY_IDS_V5_0",
+      "aliases": "REQUIRED_ALIASES_V5_0"
+    }, {
+      "maxVersion": "5.3.03",
+      "sliceId": "ADAPTER_SLICE_ID_V5_3_00",
+      "capabilities": "CAPABILITY_IDS_V5_3_00",
+      "aliases": "REQUIRED_ALIASES_V5_3_00"
+    }, {
+      "sliceId": "ADAPTER_SLICE_ID_V5_3_04",
+      "capabilities": "CAPABILITY_IDS_V5_3_04",
+      "aliases": "REQUIRED_ALIASES_V5_3_04"
+    } ]
   }
 }
