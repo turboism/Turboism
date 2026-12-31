@@ -628,7 +628,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ### 0.68.51
 
-- `turboism.ow.model_settings.mutate`에 `extend_texture_edge_color` 액션(Cubism 5.0.03–5.3.05, 기본 8 px)을 추가하여 원자적 PNG 다시 쓰기 및 동기 GPU 텍스처 재로드를 지원하고, `update_texture_settings`의 상대 경로 저장 및 동기 GPU 텍스처 재로드를 수정했습니다.
+- `turboism.ow.model_settings`에 `extend_texture_edge_color` 액션(Cubism 5.0.03–5.3.05, 기본 8 px)을 추가하여 원자적 PNG 다시 쓰기 및 동기 GPU 텍스처 재로드를 지원하고, `update_texture_settings`의 상대 경로 저장 및 동기 GPU 텍스처 재로드를 수정했습니다.
 
 ### 0.68.50
 

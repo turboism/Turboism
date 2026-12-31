@@ -233,7 +233,7 @@ final class McpOwModelSettingsToolsTest {
         @Override
         public ModelSettingsCapabilities capabilities() {
             return new ModelSettingsCapabilities(
-                    true, true, true, true, edgeColorSupported, edgeColorSupported ? "" : "unsupported");
+                    true, true, true, true, edgeColorSupported ? "" : "unsupported", edgeColorSupported);
         }
 
         @Override

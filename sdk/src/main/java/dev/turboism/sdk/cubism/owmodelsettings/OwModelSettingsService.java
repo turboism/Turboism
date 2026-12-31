@@ -118,16 +118,16 @@ public interface OwModelSettingsService {
      * @param partSettingsSupported whether part settings are supported
      * @param physicsSettingsSupported whether physics settings are supported
      * @param textureSettingsSupported whether {@code OWTextureSettingWidget} is present
-     * @param edgeColorExtensionSupported whether native texture edge-color extension is supported
      * @param unavailableReason human-readable reason when a capability is degraded, or empty string
+     * @param edgeColorExtensionSupported whether native texture edge-color extension is supported
      */
     record ModelSettingsCapabilities(
             boolean modelSettingsSupported,
             boolean partSettingsSupported,
             boolean physicsSettingsSupported,
             boolean textureSettingsSupported,
-            boolean edgeColorExtensionSupported,
-            String unavailableReason) {
+            String unavailableReason,
+            boolean edgeColorExtensionSupported) {
 
         /**
          * Normalizes optional reason string.
@@ -136,8 +136,8 @@ public interface OwModelSettingsService {
          * @param partSettingsSupported part settings support
          * @param physicsSettingsSupported physics settings support
          * @param textureSettingsSupported texture settings support
-         * @param edgeColorExtensionSupported edge-color extension support
          * @param unavailableReason degradation reason
+         * @param edgeColorExtensionSupported edge-color extension support
          */
         public ModelSettingsCapabilities {
             unavailableReason = unavailableReason == null ? "" : unavailableReason;
@@ -164,8 +164,8 @@ public interface OwModelSettingsService {
                     partSettingsSupported,
                     physicsSettingsSupported,
                     textureSettingsSupported,
-                    textureSettingsSupported,
-                    unavailableReason);
+                    unavailableReason,
+                    textureSettingsSupported);
         }
     }
 

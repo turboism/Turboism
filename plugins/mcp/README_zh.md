@@ -665,7 +665,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 
 ### 0.68.51
 
-- 为 `turboism.ow.model_settings.mutate` 新增 `extend_texture_edge_color` 动作（Cubism 5.0.03–5.3.05，默认 8 px），支持原子 PNG 回写与同步 GPU 贴图重载；修复 `update_texture_settings` 的相对路径写入与同步 GPU 贴图重载。
+- 为 `turboism.ow.model_settings` 新增 `extend_texture_edge_color` 动作（Cubism 5.0.03–5.3.05，默认 8 px），支持原子 PNG 回写与同步 GPU 贴图重载；修复 `update_texture_settings` 的相对路径写入与同步 GPU 贴图重载。
 
 ### 0.68.50
 

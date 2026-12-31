@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
+import dev.turboism.core.io.AtomicMoves;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService;
 import java.awt.AlphaComposite;
 import java.awt.Graphics2D;
@@ -8,10 +9,8 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -198,7 +197,7 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
             } else {
                 reason = "";
             }
-            return new ModelSettingsCapabilities(true, true, true, texSupported, edgeColorSupported, reason);
+            return new ModelSettingsCapabilities(true, true, true, texSupported, reason, edgeColorSupported);
         });
     }
 
@@ -558,11 +557,11 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
             if (!ImageIO.write(image, "png", tempFile.toFile())) {
                 throw new IllegalStateException("No PNG ImageIO writer available for texture write-back.");
             }
-            try {
-                Files.move(tempFile, targetFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException fallback) {
-                Files.move(tempFile, targetFile, StandardCopyOption.REPLACE_EXISTING);
-            }
+            AtomicMoves.move(
+                    tempFile,
+                    targetFile,
+                    AtomicMoves.Atomicity.FALLBACK_NON_ATOMIC,
+                    AtomicMoves.ExistingTarget.REPLACE_EXISTING);
             tempFile = null;
         } catch (IOException failure) {
             throw new IllegalStateException("Failed to atomically write extended texture PNG: " + targetFile, failure);
