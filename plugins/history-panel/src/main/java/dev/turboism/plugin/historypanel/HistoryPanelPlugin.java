@@ -46,7 +46,6 @@ import javax.swing.SwingUtilities;
 public final class HistoryPanelPlugin implements TurboismPlugin {
 
     static final String TOGGLE_ACTION_ID = "history.panel.toggle";
-    static final String PANEL_ID = "history.panel";
     static final String NAVIGATION_STATUS_ID = "history.panel.navigation";
     private static final String SEVERITY_WARNING = "WARNING";
     private static final String SEVERITY_ERROR = "ERROR";

@@ -22,9 +22,6 @@ abstract class NativeAgentProvider implements AutoCloseable {
     volatile boolean cancelled;
     static final String MODEL_OPTION = "model";
     private static final String INVALID_MODEL_ID = "Invalid native model ID";
-    private static final String CHOICE_VALUE = "value";
-    private static final String CHOICE_NAME = "name";
-    private static final String CHOICE_DESCRIPTION = "description";
     final Object configLock = new Object();
     final Map<String, String> selected = new LinkedHashMap<>();
     final Map<String, List<Map<String, String>>> choices = new LinkedHashMap<>();
