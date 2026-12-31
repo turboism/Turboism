@@ -44,6 +44,7 @@ final class ProtectedExportPageExecutor {
     private static final int MAX_SHARED_WORKERS = 8;
     private static final int SHARED_QUEUE_CAPACITY = 256;
     private static final Duration WORKER_IDLE_KEEP_ALIVE = Duration.ofSeconds(30L);
+    private static final String PAGE_FAILURE_PREFIX = "Protected export page processing failed";
     private static final long MIN_BUDGET_BYTES = 32L * 1024L * 1024L;
     private static final long MAX_BUDGET_BYTES = 192L * 1024L * 1024L;
     private static final long FALLBACK_MAX_HEAP_BYTES = 2L * 1024L * 1024L * 1024L;
@@ -179,11 +180,8 @@ final class ProtectedExportPageExecutor {
                             final InterruptedIOException cancelled = new InterruptedIOException(
                                     "Protected export page worker wait interrupted: page " + pageIndex);
                             cancelled.initCause(interrupted);
-                            if (firstFailure.compareAndSet(null, cancelled)) {
-                                batchFailed.set(true);
-                                drain.markAborted();
-                                cancelAll(futures, submittedTasks);
-                            }
+                            recordFirstFailureAndCancel(
+                                    firstFailure, batchFailed, drain, futures, submittedTasks, cancelled);
                             completion.completeExceptionally(cancelled);
                             return;
                         }
@@ -196,11 +194,7 @@ final class ProtectedExportPageExecutor {
                         completion.complete(result);
                     } catch (final Throwable failure) {
                         // @containment-exempt: cancel sibling tasks and unblock awaiting future before rethrowing fatal
-                        if (firstFailure.compareAndSet(null, failure)) {
-                            batchFailed.set(true);
-                            drain.markAborted();
-                            cancelAll(futures, submittedTasks);
-                        }
+                        recordFirstFailureAndCancel(firstFailure, batchFailed, drain, futures, submittedTasks, failure);
                         completion.completeExceptionally(failure);
                         FatalErrors.rethrowIfFatal(failure);
                     } finally {
@@ -236,11 +230,7 @@ final class ProtectedExportPageExecutor {
                         completion.complete(result);
                     } catch (final Throwable failure) {
                         // @containment-exempt: cancel sibling tasks and complete batch future before rethrowing fatal
-                        if (firstFailure.compareAndSet(null, failure)) {
-                            batchFailed.set(true);
-                            drain.markAborted();
-                            cancelAll(futures, submittedTasks);
-                        }
+                        recordFirstFailureAndCancel(firstFailure, batchFailed, drain, futures, submittedTasks, failure);
                         completion.completeExceptionally(failure);
                         FatalErrors.rethrowIfFatal(failure);
                     } finally {
@@ -298,11 +288,7 @@ final class ProtectedExportPageExecutor {
         if (cause != null) {
             cancelled.initCause(cause);
         }
-        if (firstFailure.compareAndSet(null, cancelled)) {
-            batchFailed.set(true);
-            drain.markAborted();
-            cancelAll(futures, submittedTasks);
-        }
+        recordFirstFailureAndCancel(firstFailure, batchFailed, drain, futures, submittedTasks, cancelled);
         Thread.currentThread().interrupt();
     }
 
@@ -348,7 +334,23 @@ final class ProtectedExportPageExecutor {
         }
     }
 
-    private static <R> void cancelAll(final List<CompletableFuture<R>> futures, final Future<?>[] submittedTasks) {
+    static <R> boolean recordFirstFailureAndCancel(
+            final AtomicReference<Throwable> firstFailure,
+            final AtomicBoolean batchFailed,
+            final BatchDrain drain,
+            final List<CompletableFuture<R>> futures,
+            final Future<?>[] submittedTasks,
+            final Throwable failure) {
+        if (firstFailure.compareAndSet(null, failure)) {
+            batchFailed.set(true);
+            drain.markAborted();
+            cancelAll(futures, submittedTasks);
+            return true;
+        }
+        return false;
+    }
+
+    static <R> void cancelAll(final List<CompletableFuture<R>> futures, final Future<?>[] submittedTasks) {
         for (CompletableFuture<R> future : futures) {
             future.cancel(true);
         }
@@ -360,8 +362,12 @@ final class ProtectedExportPageExecutor {
     }
 
     private static IOException unwrapFailure(final Throwable cause) {
+        return unwrapFailure(cause, PAGE_FAILURE_PREFIX);
+    }
+
+    static IOException unwrapFailure(final Throwable cause, final String defaultMessagePrefix) {
         if (cause == null) {
-            return new IOException("Protected export page processing failed");
+            return new IOException(defaultMessagePrefix);
         }
         FatalErrors.rethrowIfFatal(cause);
         if (cause instanceof IOException io) {
@@ -370,14 +376,14 @@ final class ProtectedExportPageExecutor {
         if (cause instanceof RuntimeException runtime) {
             throw runtime;
         }
-        return new IOException("Protected export page processing failed: " + cause.getMessage(), cause);
+        return new IOException(defaultMessagePrefix + ": " + cause.getMessage(), cause);
     }
 
     /**
      * Event-driven quiescence gate ensuring started batch workers exit before a failed or
      * cancelled batch unwinds to rollback cleanup.
      */
-    private static final class BatchDrain {
+    static final class BatchDrain {
         private final Object lock = new Object();
         private boolean aborted;
         private int activeWorkers;
@@ -426,30 +432,35 @@ final class ProtectedExportPageExecutor {
     }
 
     /**
-     * Event-driven byte-budget admission controller bounding concurrent per-page working sets
-     * across multi-page protected exports.
+     * Shared fair-lock byte-budget admission core with heap-proportional default sizing,
+     * oversized-page starvation prevention, and optional exclusive-admission tracking.
      */
-    static final class PageByteBudget {
+    static final class ByteBudgetCore {
         private final ReentrantLock lock = new ReentrantLock(true);
         private final Condition budgetChanged = lock.newCondition();
         private final long limitBytes;
+        private final long exclusiveBudgetDivisor;
         private long inFlightBytes;
         private long peakInFlightBytes;
         private int exclusiveWaiters;
+        private int exclusiveInFlight;
 
-        PageByteBudget(final long limitBytes) {
+        ByteBudgetCore(final long limitBytes, final long exclusiveBudgetDivisor) {
             if (limitBytes <= 0L) {
                 throw new IllegalArgumentException("limitBytes must be positive: " + limitBytes);
             }
+            if (exclusiveBudgetDivisor < 0L) {
+                throw new IllegalArgumentException(
+                        "exclusiveBudgetDivisor must be non-negative: " + exclusiveBudgetDivisor);
+            }
             this.limitBytes = limitBytes;
+            this.exclusiveBudgetDivisor = exclusiveBudgetDivisor;
         }
 
-        static PageByteBudget createDefault() {
+        static long defaultLimitBytes() {
             final long maxHeap = Runtime.getRuntime().maxMemory();
             final long effectiveHeap = (maxHeap <= 0L || maxHeap == Long.MAX_VALUE) ? FALLBACK_MAX_HEAP_BYTES : maxHeap;
-            final long limit =
-                    Math.max(MIN_BUDGET_BYTES, Math.min(MAX_BUDGET_BYTES, effectiveHeap / BUDGET_HEAP_DIVISOR));
-            return new PageByteBudget(limit);
+            return Math.max(MIN_BUDGET_BYTES, Math.min(MAX_BUDGET_BYTES, effectiveHeap / BUDGET_HEAP_DIVISOR));
         }
 
         long limitBytes() {
@@ -471,12 +482,18 @@ final class ProtectedExportPageExecutor {
                 while (!canAdmitLocked(bytes, countedExclusive)) {
                     budgetChanged.await();
                 }
+                final boolean exclusive = exclusiveBudgetDivisor > 0L
+                        && exclusiveInFlight == 0
+                        && bytes > (limitBytes / exclusiveBudgetDivisor);
+                if (exclusive) {
+                    exclusiveInFlight++;
+                }
                 inFlightBytes += bytes;
                 if (inFlightBytes > peakInFlightBytes) {
                     peakInFlightBytes = inFlightBytes;
                 }
                 acquired = true;
-                return new Permit(this, bytes);
+                return new Permit(this, bytes, exclusive);
             } finally {
                 if (countedExclusive) {
                     exclusiveWaiters--;
@@ -516,9 +533,12 @@ final class ProtectedExportPageExecutor {
             return inFlightBytes + bytes <= limitBytes;
         }
 
-        private void release(final long bytes) {
+        private void release(final long bytes, final boolean exclusive) {
             lock.lock();
             try {
+                if (exclusive) {
+                    exclusiveInFlight = Math.max(0, exclusiveInFlight - 1);
+                }
                 inFlightBytes = Math.max(0L, inFlightBytes - bytes);
                 budgetChanged.signalAll();
             } finally {
@@ -527,15 +547,21 @@ final class ProtectedExportPageExecutor {
         }
 
         static final class Permit {
-            static final Permit NOOP = new Permit(null, 0L);
+            static final Permit NOOP = new Permit(null, 0L, false);
 
-            private final PageByteBudget owner;
+            private final ByteBudgetCore owner;
             private final long bytes;
+            private final boolean exclusive;
             private boolean released;
 
-            private Permit(final PageByteBudget owner, final long bytes) {
+            private Permit(final ByteBudgetCore owner, final long bytes, final boolean exclusive) {
                 this.owner = owner;
                 this.bytes = bytes;
+                this.exclusive = exclusive;
+            }
+
+            boolean isExclusive() {
+                return exclusive;
             }
 
             void release() {
@@ -543,7 +569,54 @@ final class ProtectedExportPageExecutor {
                     return;
                 }
                 released = true;
-                owner.release(bytes);
+                owner.release(bytes, exclusive);
+            }
+        }
+    }
+
+    /**
+     * Event-driven byte-budget admission controller bounding concurrent per-page working sets
+     * across multi-page protected exports.
+     */
+    static final class PageByteBudget {
+        private final ByteBudgetCore core;
+
+        PageByteBudget(final long limitBytes) {
+            this.core = new ByteBudgetCore(limitBytes, 0L);
+        }
+
+        static PageByteBudget createDefault() {
+            return new PageByteBudget(ByteBudgetCore.defaultLimitBytes());
+        }
+
+        long limitBytes() {
+            return core.limitBytes();
+        }
+
+        Permit acquireInterruptibly(final long bytes) throws InterruptedException {
+            final ByteBudgetCore.Permit permit = core.acquireInterruptibly(bytes);
+            return permit == ByteBudgetCore.Permit.NOOP ? Permit.NOOP : new Permit(permit);
+        }
+
+        long inFlightBytes() {
+            return core.inFlightBytes();
+        }
+
+        long peakInFlightBytes() {
+            return core.peakInFlightBytes();
+        }
+
+        static final class Permit {
+            static final Permit NOOP = new Permit(ByteBudgetCore.Permit.NOOP);
+
+            private final ByteBudgetCore.Permit delegate;
+
+            private Permit(final ByteBudgetCore.Permit delegate) {
+                this.delegate = delegate;
+            }
+
+            void release() {
+                delegate.release();
             }
         }
     }

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.50
+version: 0.68.51
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.50` |
+| 버전 | `0.68.51` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 244 도구 · 27 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -626,9 +626,13 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ## 변경 이력
 
-### 0.68.50
+### 0.68.51
 
 - 파라미터화된 `lipsync` 명령 계약에 선택적 `fitCurve`(기본값 `true`) 및 베이크 옵션을 공개하여 네이티브 베지에 곡선 피팅과 프레임 단위 원본 베이크 모드를 지원합니다.
+
+### 0.68.50
+
+- `turboism.motion_sync.apply`(`operation="bake"`) 입력 스키마에 `options`(`makingCurve`, `adjustTrackLength`, `audioLevelLimit`, `audioLevelEffectRatio`)와 `target`(`animationName`, `sceneGuid`, `trackGuid`)을 명시하여 네이티브 커브 피팅, 선형 단순화 및 트랙/씬/작업 영역 경계 동기화 동작과 일치시켰습니다.
 
 ### 0.68.49
 

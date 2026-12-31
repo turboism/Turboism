@@ -10,7 +10,7 @@
       "dev/turboism/adapter/cubism/editor/deformer/NativeDeformPathBridge": 1,
       "dev/turboism/adapter/cubism/editor/deformer/NativeSkinningBridge": 7,
       "dev/turboism/adapter/cubism/editor/history/decoder/NativeHistoryClosureRuleCatalog": 1,
-      "dev/turboism/adapter/cubism/editor/model/NativeModelTemplateBridge": 4,
+      "dev/turboism/adapter/cubism/editor/model/NativeModelTemplateBridge": 3,
       "dev/turboism/adapter/cubism/editor/model/NativeModelTemplateResolver": 8,
       "dev/turboism/adapter/cubism/editor/object/EditorHostConflictPolygonAccess": 1,
       "dev/turboism/adapter/cubism/editor/ow/NativeExpressionPoseBridge": 1,
