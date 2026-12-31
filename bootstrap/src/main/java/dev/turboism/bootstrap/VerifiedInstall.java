@@ -199,11 +199,13 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         HookInstallCostProbe.recordStep("bindMs", System.nanoTime() - bindStartedAt);
         if (attempt instanceof Attempt.Installed<T> installed) {
             final long protocolStartedAt = System.nanoTime();
-            if (WeaveDeferral.current() == null) {
-                installed.hook().weave();
-            } else {
+            if (WeaveDeferral.current() != null) {
                 // A binding pass collects the weave so the phase can retransform in hook order.
                 WeaveDeferral.defer(installed.hook());
+            } else if (BatchRetransform.isWeaveBatchActive()) {
+                BatchRetransform.deferOrWeave(DeferredWeave.asParticipant(installed.hook()));
+            } else {
+                installed.hook().weave();
             }
             HookInstallCostProbe.recordStep("protocolTotalMs", System.nanoTime() - protocolStartedAt);
         }
@@ -594,20 +596,20 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         pendingLazyOwners.clear();
         RuntimeDiagnostics.error(
                 "bootstrap", spec.feature() + " lazy load-time weave failed for " + className + ": " + detail, cause);
-        try {
-            spec.effects().withdrawn(this);
-        } catch (Throwable withdrawalFailure) {
+        attempt(this::removeEveryTransformer);
+        final Throwable withdrawalFailure = attempt(() -> spec.effects().withdrawn(this));
+        if (withdrawalFailure != null) {
             FatalErrors.rethrowIfFatal(withdrawalFailure);
             RuntimeDiagnostics.error(
                     "bootstrap",
                     spec.feature() + " lazy failure effect withdrawal failed for " + className,
                     withdrawalFailure);
         }
+        attempt(bridge::close);
         final Runnable callback = lazyFailureCallback;
         if (callback != null) {
-            try {
-                callback.run();
-            } catch (Throwable callbackFailure) {
+            final Throwable callbackFailure = attempt(callback::run);
+            if (callbackFailure != null) {
                 FatalErrors.rethrowIfFatal(callbackFailure);
                 RuntimeDiagnostics.error(
                         "bootstrap",
@@ -660,7 +662,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
                 return null;
             }
             final WeaveTarget lazyTarget = className == null ? null : lazyTargetsByOwner.get(className);
-            if (lazyTarget == null) {
+            if (lazyTarget == null || classBeingRedefined != null || loader != context.hostLoader()) {
                 return invokeDelegate(
                         module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
             }

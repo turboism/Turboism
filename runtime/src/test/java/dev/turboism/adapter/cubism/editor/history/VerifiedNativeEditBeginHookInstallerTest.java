@@ -259,6 +259,12 @@ class VerifiedNativeEditBeginHookInstallerTest {
             original.put("com/live2d/undo/GroupUndo", classBytes("com/live2d/undo/GroupUndo", null));
             applied.putAll(original);
             hostLoader = loader(original);
+            try {
+                Class.forName(MODELING_OWNER.replace('/', '.'), false, hostLoader);
+                Class.forName(INHERITED_OWNER.replace('/', '.'), false, hostLoader);
+            } catch (final ClassNotFoundException e) {
+                throw new AssertionError(e);
+            }
             instrumentation = (Instrumentation) java.lang.reflect.Proxy.newProxyInstance(
                     LOADER, new Class<?>[] {Instrumentation.class}, (proxy, method, args) -> switch (method.getName()) {
                         case "isRetransformClassesSupported", "isModifiableClass" -> true;

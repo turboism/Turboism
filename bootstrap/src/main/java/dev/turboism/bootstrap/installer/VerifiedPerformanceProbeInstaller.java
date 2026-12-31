@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap.installer;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.performance.NativePerformanceProbeBridge;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeMethodTransformer;
@@ -360,6 +361,43 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
                 rollbackOutput == null ? null : rollbackOutput.toAbsolutePath().normalize();
         this.variant = capture ? "on" : "off";
         this.scenario = scenario;
+        try {
+            BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+                @Override
+                public Instrumentation instrumentation() {
+                    return instrumentation;
+                }
+
+                @Override
+                public List<Class<?>> prepareAndRegister() {
+                    return prepareAndRegisterProbe();
+                }
+
+                @Override
+                public void finishAfterRetransform() throws Exception {
+                    finishProbeAfterRetransform(capture, scenario, delay, duration, output);
+                }
+
+                @Override
+                public void weave() throws Exception {
+                    final List<Class<?>> loadedTargets = prepareAndRegisterProbe();
+                    VerifiedHookInstallerSupport.retransformAll(instrumentation, loadedTargets);
+                    finishProbeAfterRetransform(capture, scenario, delay, duration, output);
+                }
+
+                @Override
+                public void resetAfterBatchRollback() {
+                    close();
+                }
+            });
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            close();
+            throw failure;
+        }
+    }
+
+    private List<Class<?>> prepareAndRegisterProbe() {
         PerformanceProbeCarrier.install(callback);
         HookInstrumentation.addTargetedTransformer(
                 instrumentation,
@@ -368,27 +406,29 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
                 targets.stream()
                         .map(PerformanceProbeMethodTransformer.Target::ownerInternalName)
                         .collect(Collectors.toUnmodifiableSet()));
-        try {
-            final List<String> targetNames = targets.stream()
-                    .map(target -> target.ownerInternalName().replace('/', '.'))
-                    .distinct()
-                    .toList();
-            final List<Class<?>> loadedTargets = loadedClasses()
-                    .select(
-                            hostClassLoader,
-                            loaded -> targetNames.contains(loaded.getName())
-                                    && instrumentation.isModifiableClass(loaded));
-            transformed.addAll(loadedTargets);
-            VerifiedHookInstallerSupport.retransformAll(instrumentation, loadedTargets);
-            awaitAdmission();
-            admitted.set(true);
-            if (capture) scheduleCapture(scenario, delay, duration, output);
-            startTriggerWatch();
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            close();
-            throw failure;
-        }
+        final List<String> targetNames = targets.stream()
+                .map(target -> target.ownerInternalName().replace('/', '.'))
+                .distinct()
+                .toList();
+        final List<Class<?>> loadedTargets = loadedClasses()
+                .select(
+                        hostClassLoader,
+                        loaded -> targetNames.contains(loaded.getName()) && instrumentation.isModifiableClass(loaded));
+        transformed.addAll(loadedTargets);
+        return loadedTargets;
+    }
+
+    private void finishProbeAfterRetransform(
+            final boolean capture,
+            final String scenario,
+            final Duration delay,
+            final Duration duration,
+            final Path output)
+            throws InterruptedException {
+        awaitAdmission();
+        admitted.set(true);
+        if (capture) scheduleCapture(scenario, delay, duration, output);
+        startTriggerWatch();
     }
 
     /**
@@ -549,7 +589,7 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
      */
     private List<Class<?>> currentlyLoadedTargets() {
         final Set<String> instrumentedOwners = transformer.wovenOwners();
-        return LoadedClassIndex.snapshot(instrumentation)
+        return VerifiedHookInstallerSupport.captureFreshLoadedClasses(instrumentation)
                 .select(
                         hostClassLoader,
                         candidate ->

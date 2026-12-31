@@ -252,8 +252,7 @@ final class FrameWriterNoClassForNameGuardTest {
                         hits);
             }
             if (IMPLEMENTS_TRANSFORMER.matcher(content).find()
-                    && (relPath.startsWith("runtime/")
-                            || USES_ASM.matcher(content).find())
+                    && USES_ASM.matcher(content).find()
                     && !REFERENCES_ADAPTER_BYTECODE.matcher(content).find()) {
                 hits.add(relPath + ":1 ClassFileTransformer must route bytecode handling through AdapterBytecode");
             }

@@ -115,9 +115,23 @@ public record InstallContext(
      * @return a context with no startup policy and no host artifact JAR
      */
     public static InstallContext withoutArtifact(final Instrumentation instrumentation, final ClassLoader hostLoader) {
+        return withOptionalArtifact(instrumentation, hostLoader, null);
+    }
+
+    /**
+     * Facts for a hook whose selectors were already verified upstream and which optionally validates
+     * unloaded targets against {@code artifact} when supplied.
+     *
+     * @param instrumentation the instrumentation the hook registers through
+     * @param hostLoader the host class loader
+     * @param artifact optional located host artifact JAR, or {@code null}
+     * @return a context with no startup policy and the supplied optional host artifact
+     */
+    public static InstallContext withOptionalArtifact(
+            final Instrumentation instrumentation, final ClassLoader hostLoader, final Path artifact) {
         return new InstallContext(
                 instrumentation,
-                null,
+                artifact,
                 hostLoader,
                 null,
                 Runtime.version().feature(),

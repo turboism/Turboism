@@ -471,4 +471,15 @@ public final class VerifiedHookInstallerSupport {
         instrumentation.retransformClasses(targets.toArray(Class<?>[]::new));
         return targets.size();
     }
+
+    /**
+     * Captures a fresh {@link LoadedClassIndex} snapshot directly from {@code instrumentation} for
+     * close-time restoration after lazy load-time weaving.
+     *
+     * @param instrumentation active instrumentation gateway
+     * @return fresh loaded-class index
+     */
+    public static LoadedClassIndex captureFreshLoadedClasses(final Instrumentation instrumentation) {
+        return LoadedClassIndex.captureFresh(Objects.requireNonNull(instrumentation, "instrumentation"));
+    }
 }

@@ -5,21 +5,24 @@ import dev.turboism.bootstrap.Admission;
 import dev.turboism.bootstrap.BridgeLayer;
 import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.JvmCheck;
+import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.PolicyCheck;
 import dev.turboism.bootstrap.VerifiedInstall;
 import dev.turboism.bootstrap.WeaveEffects;
 import dev.turboism.bootstrap.WeavePlan;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.overlay.NativeBoundingBoxOverlayButtonBridge;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
+import java.nio.file.Path;
+import java.security.ProtectionDomain;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -79,6 +82,29 @@ public final class BoundingBoxOverlayButtonHookInstaller {
             final StaticSelector setupButtonSelector,
             final StaticSelector vectorTimesSelector,
             final StaticSelector vectorPlusSelector) {
+        return install(
+                hostClassLoader, null, updateSelector, setupButtonSelector, vectorTimesSelector, vectorPlusSelector);
+    }
+
+    /**
+     * Installs the exact verified update transformer, statically verifying an unloaded target
+     * against {@code hostArtifact} when supplied, and returns reversible cleanup.
+     *
+     * @param hostClassLoader loader that owns the host classes
+     * @param hostArtifact optional Cubism JAR path for static verification of an unloaded target
+     * @param updateSelector verified bounding-box update selector
+     * @param setupButtonSelector verified private static setup-helper selector
+     * @param vectorTimesSelector verified offset-scaling selector
+     * @param vectorPlusSelector verified offset-addition selector
+     * @return registration that deactivates callbacks, removes the transformer, and restores the owner
+     */
+    public Registration install(
+            final ClassLoader hostClassLoader,
+            final Path hostArtifact,
+            final StaticSelector updateSelector,
+            final StaticSelector setupButtonSelector,
+            final StaticSelector vectorTimesSelector,
+            final StaticSelector vectorPlusSelector) {
         if (!instrumentation.isRetransformClassesSupported()) {
             throw new IllegalStateException("class retransformation is unavailable");
         }
@@ -89,8 +115,26 @@ public final class BoundingBoxOverlayButtonHookInstaller {
         Objects.requireNonNull(vectorPlusSelector, "vectorPlusSelector");
 
         final String ownerInternalName = updateSelector.ownerInternalName();
-        final ClassFileTransformer transformer = new BoundingBoxOverlayButtonUpdateTransformer(
-                hostClassLoader, updateSelector, setupButtonSelector, vectorTimesSelector, vectorPlusSelector);
+        final AtomicInteger lazyMatches = new AtomicInteger();
+        final ClassFileTransformer transformer =
+                new BoundingBoxOverlayButtonUpdateTransformer(
+                        hostClassLoader, updateSelector, setupButtonSelector, vectorTimesSelector, vectorPlusSelector) {
+                    @Override
+                    public byte[] transform(
+                            final Module module,
+                            final ClassLoader loader,
+                            final String className,
+                            final Class<?> classBeingRedefined,
+                            final ProtectionDomain protectionDomain,
+                            final byte[] classfileBuffer) {
+                        final byte[] candidate = super.transform(
+                                module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+                        if (candidate != null && ownerInternalName.equals(className)) {
+                            lazyMatches.incrementAndGet();
+                        }
+                        return candidate;
+                    }
+                };
         final AtomicReference<Registration> stableSlotsRef = new AtomicReference<>();
 
         final WeaveSpec<String> spec = new WeaveSpec<>(
@@ -99,11 +143,13 @@ public final class BoundingBoxOverlayButtonHookInstaller {
                 ctx -> Optional.of(ownerInternalName),
                 new WeavePlan<>(
                         (owner, source) -> {
-                            final Class<?> target = exactClass(hostClassLoader, owner);
-                            final WeaveTarget weaveTarget = target != null
-                                    ? WeaveTarget.single(target, transformer, -1, () -> 0, () -> null)
-                                    : WeaveTarget.onLoad(owner, transformer, -1, () -> 0, () -> null);
-                            return List.of(weaveTarget);
+                            final Class<?> target = findLoadedOwner(source.loadedClassIndex(), hostClassLoader, owner);
+                            if (target != null) {
+                                return List.of(WeaveTarget.single(target, transformer, -1, () -> 0, () -> null));
+                            }
+                            source.verifyStaticEntryIfArtifactPresent(
+                                    owner, "bounding-box overlay target class is absent from host artifact: " + owner);
+                            return List.of(WeaveTarget.onLoad(owner, transformer, 1, lazyMatches::get, () -> null));
                         },
                         WeavePlan.PostCheck.NONE),
                 (owner, ctx) -> new BridgeLayer() {
@@ -129,8 +175,8 @@ public final class BoundingBoxOverlayButtonHookInstaller {
 
         final VerifiedInstall<String> hook;
         try {
-            final VerifiedInstall.Attempt<String> attempt =
-                    VerifiedInstall.install(spec, InstallContext.withoutArtifact(instrumentation, hostClassLoader));
+            final VerifiedInstall.Attempt<String> attempt = VerifiedInstall.install(
+                    spec, InstallContext.withOptionalArtifact(instrumentation, hostClassLoader, hostArtifact));
             if (attempt instanceof VerifiedInstall.Attempt.Installed<String> installed) {
                 hook = installed.hook();
             } else {
@@ -152,6 +198,7 @@ public final class BoundingBoxOverlayButtonHookInstaller {
                 if (message != null
                         && (message.contains("not modifiable")
                                 || message.contains("could not be removed")
+                                || message.contains("removal not proven")
                                 || message.contains("was not installed"))) {
                     throw failure;
                 }
@@ -161,15 +208,18 @@ public final class BoundingBoxOverlayButtonHookInstaller {
         };
     }
 
-    private static Class<?> exactClass(final ClassLoader hostClassLoader, final String ownerInternalName) {
-        try {
-            final Class<?> target = HostClassCache.load(hostClassLoader, ownerInternalName.replace('/', '.'), false);
-            if (target.getClassLoader() != hostClassLoader) {
+    private static Class<?> findLoadedOwner(
+            final LoadedClassIndex loadedIndex, final ClassLoader hostClassLoader, final String ownerInternalName) {
+        final String binaryName = ownerInternalName.replace('/', '.');
+        final List<Class<?>> onHostLoader = loadedIndex.select(List.of(binaryName), hostClassLoader);
+        if (!onHostLoader.isEmpty()) {
+            return onHostLoader.get(0);
+        }
+        for (final Class<?> candidate : loadedIndex.named(binaryName)) {
+            if (candidate != null && candidate.getClassLoader() != hostClassLoader) {
                 throw new IllegalStateException("bounding-box classloader identity is stale");
             }
-            return target;
-        } catch (ClassNotFoundException ignored) {
-            return null;
         }
+        return null;
     }
 }

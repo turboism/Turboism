@@ -93,6 +93,48 @@ interface DeferredWeave {
         return new ParticipantWeave(participant);
     }
 
+    /**
+     * Exposes a {@link VerifiedInstall} as a {@link BatchRetransform.Participant} when a caller
+     * opens a {@link BatchRetransform#openWeaveSink(BatchRetransform.WeaveSink)} directly outside
+     * {@link WeaveDeferral}.
+     *
+     * @param hook bound verified install handle
+     * @return participant delegating weave lifecycle and lazy-failure callbacks to {@code hook}
+     */
+    static BatchRetransform.Participant asParticipant(final VerifiedInstall<?> hook) {
+        return new BatchRetransform.Participant() {
+            @Override
+            public Instrumentation instrumentation() {
+                return hook.context().instrumentation();
+            }
+
+            @Override
+            public List<Class<?>> prepareAndRegister() throws Exception {
+                return hook.prepareAndRegister();
+            }
+
+            @Override
+            public void finishAfterRetransform() throws Exception {
+                hook.finishAfterRetransform();
+            }
+
+            @Override
+            public void weave() throws Exception {
+                hook.weave();
+            }
+
+            @Override
+            public void resetAfterBatchRollback() {
+                hook.resetAfterBatchRollback();
+            }
+
+            @Override
+            public void setLazyFailureCallback(final Runnable callback) {
+                hook.setLazyFailureCallback(callback);
+            }
+        };
+    }
+
     /** Runtime installer weave participant behind the scheduling contract. */
     record ParticipantWeave(BatchRetransform.Participant participant) implements DeferredWeave {
 
@@ -119,6 +161,11 @@ interface DeferredWeave {
         @Override
         public void resetAfterBatchRollback() {
             participant.resetAfterBatchRollback();
+        }
+
+        @Override
+        public void setLazyFailureCallback(final Runnable callback) {
+            participant.setLazyFailureCallback(callback);
         }
     }
 

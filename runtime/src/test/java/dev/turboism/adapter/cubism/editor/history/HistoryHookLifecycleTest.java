@@ -10,22 +10,29 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.core.reflect.HostSlotRegistry;
+import java.io.IOException;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 
@@ -477,6 +484,7 @@ final class HistoryHookLifecycleTest {
     private static final class CountingTransformer implements ClassFileTransformer {
         private final AtomicLong total = new AtomicLong();
         private final Map<String, AtomicLong> byOwner = new ConcurrentHashMap<>();
+        private final AtomicBoolean incrementOnTransform = new AtomicBoolean(true);
 
         @Override
         public byte[] transform(
@@ -486,6 +494,9 @@ final class HistoryHookLifecycleTest {
                 final Class<?> classBeingRedefined,
                 final ProtectionDomain protectionDomain,
                 final byte[] classfileBuffer) {
+            if (!incrementOnTransform.get()) {
+                return null;
+            }
             total.incrementAndGet();
             byOwner.computeIfAbsent(className, k -> new AtomicLong()).incrementAndGet();
             return classfileBuffer;
@@ -522,6 +533,7 @@ final class HistoryHookLifecycleTest {
                     new Class<?>[] {Instrumentation.class},
                     (proxy, method, args) -> switch (method.getName()) {
                         case "isRetransformClassesSupported" -> retransformSupported.get();
+                        case "getAllLoadedClasses" -> loader.loadedClasses();
                         case "isModifiableClass" -> modifiablePredicate.test((Class<?>) args[0]);
                         case "addTransformer" -> {
                             addCalls.incrementAndGet();
@@ -562,27 +574,184 @@ final class HistoryHookLifecycleTest {
         }
     }
 
+    @Test
+    void unloadedTargetIsStaticallyVerifiedWithoutLoadingWovenLazilyAndRestoredOnClose(@TempDir final Path tempDir)
+            throws Exception {
+        final Path jar = writeSyntheticHostJar(tempDir.resolve("host.jar"), List.of(PRIMARY_INTERNAL));
+        final TestLoader loader = new TestLoader();
+        final CountingTransformer transformer = new CountingTransformer();
+        final RecordingInstrumentation inst = new RecordingInstrumentation(loader, List.of(transformer));
+
+        final HistoryHookLifecycle<Object> lifecycle = new HistoryHookLifecycle<>(
+                inst.proxy(),
+                loader,
+                jar,
+                CALLBACK_KEY,
+                List.of(transformer),
+                List.of(new HistoryHookLifecycle.Target(PRIMARY_INTERNAL, true, transformer::count)),
+                HistoryHookLifecycle.RestoreMode.FILTERED_FALLBACK,
+                HistoryHookLifecycle.InlineFailureFormat.FIRST_TARGET,
+                MESSAGES);
+
+        lifecycle.install(new Object());
+        assertTrue(lifecycle.isInstalled());
+        assertTrue(loader.loadClassCalls.isEmpty(), "unloaded target must not trigger ClassLoader.loadClass");
+        assertTrue(inst.retransformBatches.isEmpty(), "unloaded target must not be eagerly retransformed");
+        assertEquals(1, inst.active.size(), "lazy transformer must stay registered");
+
+        // Simulate first-time class load triggering the registered transformer.
+        final Class<?> lazyLoaded = loader.defineEmptyWithTransform(PRIMARY_INTERNAL, inst.active);
+        assertEquals(1, transformer.count());
+
+        lifecycle.close();
+        assertFalse(lifecycle.isInstalled());
+        assertTrue(inst.active.isEmpty(), "close must remove registered transformer");
+        assertEquals(
+                List.of(List.of(lazyLoaded)),
+                inst.retransformBatches,
+                "close must fresh-discover and restore lazily woven target");
+    }
+
+    @Test
+    void unloadedTargetMissingFromHostArtifactFailsClosedForRequiredAndSkipsOptional(@TempDir final Path tempDir)
+            throws Exception {
+        final Path jar = writeSyntheticHostJar(tempDir.resolve("host-missing.jar"), List.of(PRIMARY_INTERNAL));
+        final TestLoader loader = new TestLoader();
+        final CountingTransformer transformer = new CountingTransformer();
+        final RecordingInstrumentation inst = new RecordingInstrumentation(loader, List.of(transformer));
+
+        final HistoryHookLifecycle<Object> requiredMissing = new HistoryHookLifecycle<>(
+                inst.proxy(),
+                loader,
+                jar,
+                CALLBACK_KEY,
+                List.of(transformer),
+                List.of(new HistoryHookLifecycle.Target(SECONDARY_INTERNAL, true, transformer::count)),
+                HistoryHookLifecycle.RestoreMode.FILTERED_FALLBACK,
+                HistoryHookLifecycle.InlineFailureFormat.FIRST_TARGET,
+                MESSAGES);
+
+        final IllegalStateException error =
+                assertThrows(IllegalStateException.class, () -> requiredMissing.install(new Object()));
+        assertTrue(error.getMessage().contains(SECONDARY_INTERNAL.replace('/', '.')));
+        assertFalse(requiredMissing.isInstalled());
+        assertTrue(inst.active.isEmpty(), "failed required target must roll back transformers");
+        assertNull(System.getProperties().get(CALLBACK_KEY));
+
+        final HistoryHookLifecycle<Object> optionalMissing = new HistoryHookLifecycle<>(
+                inst.proxy(),
+                loader,
+                jar,
+                CALLBACK_KEY,
+                List.of(transformer),
+                List.of(
+                        new HistoryHookLifecycle.Target(PRIMARY_INTERNAL, true, transformer::count),
+                        new HistoryHookLifecycle.Target(SECONDARY_INTERNAL, false, transformer::count)),
+                HistoryHookLifecycle.RestoreMode.FILTERED_FALLBACK,
+                HistoryHookLifecycle.InlineFailureFormat.FIRST_TARGET,
+                MESSAGES);
+
+        optionalMissing.install(new Object());
+        assertTrue(optionalMissing.isInstalled());
+        optionalMissing.close();
+    }
+
+    @Test
+    void lazyVerificationFailureTriggersFailClosedCloseAndCallback(@TempDir final Path tempDir) throws Exception {
+        final Path jar = writeSyntheticHostJar(tempDir.resolve("host-fail.jar"), List.of(PRIMARY_INTERNAL));
+        final TestLoader loader = new TestLoader();
+        final CountingTransformer nonMatching = new CountingTransformer();
+        nonMatching.incrementOnTransform.set(false);
+        final RecordingInstrumentation inst = new RecordingInstrumentation(loader, List.of(nonMatching));
+        final AtomicInteger failureCallbackCount = new AtomicInteger();
+
+        final HistoryHookLifecycle<Object> lifecycle = new HistoryHookLifecycle<>(
+                inst.proxy(),
+                loader,
+                jar,
+                CALLBACK_KEY,
+                List.of(nonMatching),
+                List.of(new HistoryHookLifecycle.Target(PRIMARY_INTERNAL, true, nonMatching::count)),
+                HistoryHookLifecycle.RestoreMode.FILTERED_FALLBACK,
+                HistoryHookLifecycle.InlineFailureFormat.FIRST_TARGET,
+                MESSAGES);
+        lifecycle.setLazyFailureCallback(failureCallbackCount::incrementAndGet);
+
+        lifecycle.install(new Object());
+        assertTrue(lifecycle.isInstalled());
+
+        loader.defineEmptyWithTransform(PRIMARY_INTERNAL, inst.active);
+        assertFalse(lifecycle.isInstalled(), "lazy verification failure must close lifecycle");
+        assertTrue(inst.active.isEmpty(), "lazy verification failure must remove transformers");
+        assertNull(System.getProperties().get(CALLBACK_KEY), "lazy verification failure must clear callback slot");
+        assertEquals(1, failureCallbackCount.get(), "lazy failure callback must fire once");
+    }
+
+    private static Path writeSyntheticHostJar(final Path jarPath, final List<String> internalNames) throws IOException {
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jarPath))) {
+            for (final String internalName : internalNames) {
+                out.putNextEntry(new JarEntry(internalName + ".class"));
+                out.write(emptyClassBytes(internalName));
+                out.closeEntry();
+            }
+        }
+        return jarPath;
+    }
+
+    private static byte[] emptyClassBytes(final String internalName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        final var init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
     private static final class TestLoader extends ClassLoader {
         private final Map<String, byte[]> bytesByInternal = new LinkedHashMap<>();
+        private final List<Class<?>> definedClasses = new ArrayList<>();
+        private final Set<String> loadClassCalls = ConcurrentHashMap.newKeySet();
 
         private TestLoader() {
             super(HistoryHookLifecycleTest.class.getClassLoader());
         }
 
+        @Override
+        protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+            loadClassCalls.add(name);
+            return super.loadClass(name, resolve);
+        }
+
+        private Class<?>[] loadedClasses() {
+            return definedClasses.toArray(Class<?>[]::new);
+        }
+
         private Class<?> defineEmpty(final String internalName) {
-            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
-            final var init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
-            init.visitCode();
-            init.visitVarInsn(Opcodes.ALOAD, 0);
-            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
-            init.visitInsn(Opcodes.RETURN);
-            init.visitMaxs(0, 0);
-            init.visitEnd();
-            cw.visitEnd();
-            final byte[] bytes = cw.toByteArray();
+            final byte[] bytes = emptyClassBytes(internalName);
             bytesByInternal.put(internalName, bytes);
-            return defineClass(internalName.replace('/', '.'), bytes, 0, bytes.length);
+            final Class<?> defined = defineClass(internalName.replace('/', '.'), bytes, 0, bytes.length);
+            definedClasses.add(defined);
+            return defined;
+        }
+
+        private Class<?> defineEmptyWithTransform(
+                final String internalName, final List<ClassFileTransformer> transformers) throws Exception {
+            byte[] bytes = emptyClassBytes(internalName);
+            bytesByInternal.put(internalName, bytes);
+            for (final ClassFileTransformer tx : List.copyOf(transformers)) {
+                final byte[] next = tx.transform(null, this, internalName, null, null, bytes);
+                if (next != null) {
+                    bytes = next;
+                }
+            }
+            final Class<?> defined = defineClass(internalName.replace('/', '.'), bytes, 0, bytes.length);
+            definedClasses.add(defined);
+            return defined;
         }
     }
 }

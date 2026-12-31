@@ -255,6 +255,27 @@ public final class WeaveSource {
         }
     }
 
+    /**
+     * @return the phase {@link LoadedClassIndex} snapshot without triggering eager class loading
+     */
+    public LoadedClassIndex loadedClassIndex() {
+        return loadedIndex();
+    }
+
+    /**
+     * Verifies that {@code internalName + ".class"} exists in the opened host artifact when an
+     * artifact JAR was supplied to this install attempt.
+     *
+     * @param internalName exact JVM internal class name
+     * @param missingMessage failure message when the entry is absent from the JAR
+     */
+    public void verifyStaticEntryIfArtifactPresent(final String internalName, final String missingMessage) {
+        Objects.requireNonNull(internalName, "internalName");
+        if (jar != null && jar.getJarEntry(internalName + ".class") == null) {
+            throw new IllegalStateException(missingMessage);
+        }
+    }
+
     private LoadedClassIndex loadedIndex() {
         if (loadedIndex == null) {
             loadedIndex = loadedIndexSupplier.get();

@@ -3,11 +3,14 @@ package dev.turboism.adapter.cubism.editor.history;
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryEntryId;
+import dev.turboism.sdk.cubism.history.HistoryGroup;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicLong;
+import javax.swing.undo.UndoableEdit;
 
 /** Process-local, weakly held metadata for native Undo entries. */
 public final class EditorHistoryMetadataRegistry {
@@ -67,7 +71,9 @@ public final class EditorHistoryMetadataRegistry {
                         current.detail(),
                         current.observedDetail(),
                         current.observedNativeGroupCount(),
-                        current.observedSwing()));
+                        current.observedSwing(),
+                        current.observedSwingUndoGeneration(),
+                        current.observedSwingCapabilities()));
         METADATA_EPOCH.incrementAndGet();
     }
 
@@ -89,7 +95,9 @@ public final class EditorHistoryMetadataRegistry {
                         Optional.of(Objects.requireNonNull(detail, "detail")),
                         current.observedDetail(),
                         current.observedNativeGroupCount(),
-                        current.observedSwing()));
+                        current.observedSwing(),
+                        current.observedSwingUndoGeneration(),
+                        current.observedSwingCapabilities()));
         METADATA_EPOCH.incrementAndGet();
     }
 
@@ -120,7 +128,9 @@ public final class EditorHistoryMetadataRegistry {
                         Optional.of(trustedDetail),
                         current.observedDetail(),
                         current.observedNativeGroupCount(),
-                        current.observedSwing()));
+                        current.observedSwing(),
+                        current.observedSwingUndoGeneration(),
+                        current.observedSwingCapabilities()));
         METADATA_EPOCH.incrementAndGet();
     }
 
@@ -166,7 +176,9 @@ public final class EditorHistoryMetadataRegistry {
                         current.detail(),
                         Optional.of(observedDetail),
                         nativeGroupCount,
-                        current.observedSwing()));
+                        current.observedSwing(),
+                        current.observedSwingUndoGeneration(),
+                        current.observedSwingCapabilities()));
         METADATA_EPOCH.incrementAndGet();
     }
 
@@ -190,6 +202,7 @@ public final class EditorHistoryMetadataRegistry {
         }
         final SwingUndoDecoderRegistry.SwingDecodeResult effective =
                 mergeComplementaryPartial(current.observedSwing(), result);
+        final SwingUndoCapabilities observedCapabilities = SwingUndoCapabilities.capture(entry);
         ENTRIES.put(
                 new IdentityReference(entry, null),
                 new EntryMetadata(
@@ -200,7 +213,8 @@ public final class EditorHistoryMetadataRegistry {
                         Optional.of(effective.detail()),
                         current.observedNativeGroupCount(),
                         Optional.of(effective),
-                        SWING_UNDO_GENERATION.get()));
+                        SWING_UNDO_GENERATION.get(),
+                        observedCapabilities));
         METADATA_EPOCH.incrementAndGet();
     }
 
@@ -210,10 +224,24 @@ public final class EditorHistoryMetadataRegistry {
      * observed details and never downgrading an already-cached {@link HistoryAction.DetailLevel#FULL}
      * result to {@link HistoryAction.DetailLevel#PARTIAL}.
      */
+    static void cacheSwingDecode(final Object swingEdit, final SwingUndoDecoderRegistry.SwingDecodeResult decoded) {
+        final Object entry = Objects.requireNonNull(swingEdit, "swingEdit");
+        cacheSwingDecode(entry, decoded, SwingUndoCapabilities.capture(entry));
+    }
+
+    /**
+     * Caches a Swing decode result along with the observed {@link UndoableEdit} capability
+     * watermark. When the merged result and observed detail are semantically unchanged, updates the
+     * entry's generation and capability watermarks in place without incrementing
+     * {@code METADATA_EPOCH}.
+     */
     static synchronized void cacheSwingDecode(
-            final Object swingEdit, final SwingUndoDecoderRegistry.SwingDecodeResult decoded) {
+            final Object swingEdit,
+            final SwingUndoDecoderRegistry.SwingDecodeResult decoded,
+            final SwingUndoCapabilities observedCapabilities) {
         final Object entry = Objects.requireNonNull(swingEdit, "swingEdit");
         final SwingUndoDecoderRegistry.SwingDecodeResult result = Objects.requireNonNull(decoded, "decoded");
+        final SwingUndoCapabilities capabilities = Objects.requireNonNull(observedCapabilities, "observedCapabilities");
         final EntryMetadata current = metadataLocked(entry);
         if (shouldPreserveExistingFull(current.observedSwing(), result)) {
             return;
@@ -227,6 +255,9 @@ public final class EditorHistoryMetadataRegistry {
                         .isPresent()
                 ? Optional.of(effective.detail())
                 : current.observedDetail();
+        final Optional<SwingUndoDecoderRegistry.SwingDecodeResult> updatedObservedSwing = Optional.of(effective);
+        final boolean semanticallyUnchanged = current.observedSwing().equals(updatedObservedSwing)
+                && current.observedDetail().equals(updatedObservedDetail);
         ENTRIES.put(
                 new IdentityReference(entry, null),
                 new EntryMetadata(
@@ -236,10 +267,18 @@ public final class EditorHistoryMetadataRegistry {
                         current.detail(),
                         updatedObservedDetail,
                         current.observedNativeGroupCount(),
-                        Optional.of(effective),
-                        SWING_UNDO_GENERATION.get()));
-        METADATA_EPOCH.incrementAndGet();
+                        updatedObservedSwing,
+                        SWING_UNDO_GENERATION.get(),
+                        capabilities));
+        if (!semanticallyUnchanged) {
+            METADATA_EPOCH.incrementAndGet();
+        }
     }
+
+    private static final int MAX_GROUP_MERGE_DEPTH = 4;
+    private static final String COMPOUND_PARTIAL_CODE = "history.swing.compound-partial";
+    private static final String POST_STATE_UNAVAILABLE_CODE = "history.detail.post-state-unavailable";
+    private static final String TIER1_PROJECTED_CODE = "history.swing.tier1-projected";
 
     private static SwingUndoDecoderRegistry.SwingDecodeResult mergeComplementaryPartial(
             final Optional<SwingUndoDecoderRegistry.SwingDecodeResult> existing,
@@ -248,28 +287,195 @@ public final class EditorHistoryMetadataRegistry {
             return candidate;
         }
         final SwingUndoDecoderRegistry.SwingDecodeResult previous = existing.orElseThrow();
+        if (!previous.domain().equals(candidate.domain())) {
+            return candidate;
+        }
         final HistoryEntryDetail previousDetail = previous.detail();
         final HistoryEntryDetail candidateDetail = candidate.detail();
+        final HistoryEntryDetail mergedDetail = mergeDetail(previousDetail, candidateDetail, 0);
+        final boolean mergedPending =
+                recomputeLazyPostStatePending(mergedDetail, previous, candidate, previousDetail, candidateDetail);
+        if (mergedDetail.equals(candidateDetail) && mergedPending == candidate.lazyPostStatePending()) {
+            return candidate;
+        }
+        return new SwingUndoDecoderRegistry.SwingDecodeResult(
+                candidate.label(),
+                candidate.significant(),
+                candidate.domain(),
+                mergedDetail,
+                candidate.tier2() || previous.tier2(),
+                mergedPending);
+    }
+
+    private static HistoryEntryDetail mergeDetail(
+            final HistoryEntryDetail previousDetail, final HistoryEntryDetail candidateDetail, final int depth) {
+        if (depth > MAX_GROUP_MERGE_DEPTH) {
+            return candidateDetail;
+        }
+        if (previousDetail.detailLevel() == HistoryAction.DetailLevel.FULL
+                && candidateDetail.detailLevel() != HistoryAction.DetailLevel.FULL) {
+            return previousDetail;
+        }
+        if (candidateDetail.detailLevel() == HistoryAction.DetailLevel.FULL) {
+            return candidateDetail;
+        }
+        final Optional<HistoryGroup> prevGroupOpt = previousDetail.group();
+        final Optional<HistoryGroup> candGroupOpt = candidateDetail.group();
+        if (prevGroupOpt.isEmpty() && candGroupOpt.isEmpty()) {
+            return mergeLeafDetail(previousDetail, candidateDetail);
+        }
+        if (prevGroupOpt.isEmpty() || candGroupOpt.isEmpty()) {
+            return candidateDetail;
+        }
+        return mergeGroupedDetail(
+                previousDetail, candidateDetail, prevGroupOpt.orElseThrow(), candGroupOpt.orElseThrow(), depth);
+    }
+
+    private static HistoryEntryDetail mergeLeafDetail(
+            final HistoryEntryDetail previousDetail, final HistoryEntryDetail candidateDetail) {
+        final Optional<HistoryChange> mergedChange = tryMergeComplementarySetChange(previousDetail, candidateDetail);
+        if (mergedChange.isEmpty()) {
+            return preferUnmergedDetail(previousDetail, candidateDetail);
+        }
+        return new HistoryEntryDetail(
+                candidateDetail.summary(),
+                HistoryAction.DetailLevel.FULL,
+                candidateDetail.origin(),
+                candidateDetail.targets(),
+                List.of(mergedChange.orElseThrow()),
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    private static HistoryEntryDetail mergeGroupedDetail(
+            final HistoryEntryDetail previousDetail,
+            final HistoryEntryDetail candidateDetail,
+            final HistoryGroup prevGroup,
+            final HistoryGroup candGroup,
+            final int depth) {
+        if (prevGroup.truncated()
+                || candGroup.truncated()
+                || prevGroup.observedChildCount() != candGroup.observedChildCount()
+                || prevGroup.children().size() != candGroup.children().size()
+                || prevGroup.children().size() != prevGroup.observedChildCount()
+                || prevGroup.children().isEmpty()
+                || !prevGroup.groupId().equals(candGroup.groupId())) {
+            return candidateDetail;
+        }
+        final int childCount = candGroup.children().size();
+        final boolean prevHoisted = childCount == 1
+                && !previousDetail.targets().isEmpty()
+                && previousDetail.changes().size() == 1;
+        final boolean candHoisted = childCount == 1
+                && !candidateDetail.targets().isEmpty()
+                && candidateDetail.changes().size() == 1;
+        if (prevHoisted && candHoisted) {
+            final HistoryEntryDetail mergedChild = mergeDetail(
+                    prevGroup.children().get(0), candGroup.children().get(0), depth + 1);
+            final Optional<HistoryChange> mergedChange =
+                    tryMergeComplementarySetChange(previousDetail, candidateDetail);
+            final boolean nestedTruncated =
+                    mergedChild.group().map(HistoryGroup::truncated).orElse(false);
+            final HistoryGroup mergedGroup = new HistoryGroup(
+                    candGroup.groupId(), candGroup.observedChildCount(), List.of(mergedChild), nestedTruncated);
+            if (mergedChange.isPresent()
+                    && mergedChild.detailLevel() == HistoryAction.DetailLevel.FULL
+                    && !nestedTruncated) {
+                return new HistoryEntryDetail(
+                        candidateDetail.summary(),
+                        HistoryAction.DetailLevel.FULL,
+                        candidateDetail.origin(),
+                        candidateDetail.targets(),
+                        List.of(mergedChange.orElseThrow()),
+                        Optional.of(mergedGroup),
+                        Optional.empty());
+            }
+            if (mergedChange.isPresent()
+                    || !mergedChild.equals(candGroup.children().get(0))) {
+                final Optional<String> degradationCode = candidateDetail
+                        .degradationCode()
+                        .or(previousDetail::degradationCode)
+                        .or(() -> Optional.of(COMPOUND_PARTIAL_CODE));
+                return new HistoryEntryDetail(
+                        candidateDetail.summary(),
+                        HistoryAction.DetailLevel.PARTIAL,
+                        candidateDetail.origin(),
+                        candidateDetail.targets(),
+                        mergedChange.map(List::of).orElse(candidateDetail.changes()),
+                        Optional.of(mergedGroup),
+                        degradationCode);
+            }
+            return preferUnmergedDetail(previousDetail, candidateDetail);
+        }
+        if (!previousDetail.targets().isEmpty()
+                || !candidateDetail.targets().isEmpty()
+                || !previousDetail.changes().isEmpty()
+                || !candidateDetail.changes().isEmpty()) {
+            return preferUnmergedDetail(previousDetail, candidateDetail);
+        }
+        final List<HistoryEntryDetail> mergedChildren = new ArrayList<>(childCount);
+        boolean allChildrenFull = true;
+        boolean anyNestedTruncated = false;
+        for (int index = 0; index < childCount; index++) {
+            final HistoryEntryDetail mergedChild = mergeDetail(
+                    prevGroup.children().get(index), candGroup.children().get(index), depth + 1);
+            mergedChildren.add(mergedChild);
+            if (mergedChild.detailLevel() != HistoryAction.DetailLevel.FULL) {
+                allChildrenFull = false;
+            }
+            if (mergedChild.group().map(HistoryGroup::truncated).orElse(false)) {
+                anyNestedTruncated = true;
+            }
+        }
+        final HistoryGroup mergedGroup = new HistoryGroup(
+                candGroup.groupId(), candGroup.observedChildCount(), mergedChildren, anyNestedTruncated);
+        if (allChildrenFull && !anyNestedTruncated) {
+            return new HistoryEntryDetail(
+                    candidateDetail.summary(),
+                    HistoryAction.DetailLevel.FULL,
+                    candidateDetail.origin(),
+                    List.of(),
+                    List.of(),
+                    Optional.of(mergedGroup),
+                    Optional.empty());
+        }
+        final Optional<String> degradationCode = candidateDetail
+                .degradationCode()
+                .or(previousDetail::degradationCode)
+                .or(() -> Optional.of(COMPOUND_PARTIAL_CODE));
+        return new HistoryEntryDetail(
+                candidateDetail.summary(),
+                HistoryAction.DetailLevel.PARTIAL,
+                candidateDetail.origin(),
+                List.of(),
+                List.of(),
+                Optional.of(mergedGroup),
+                degradationCode);
+    }
+
+    private static Optional<HistoryChange> tryMergeComplementarySetChange(
+            final HistoryEntryDetail previousDetail, final HistoryEntryDetail candidateDetail) {
         if (previousDetail.detailLevel() != HistoryAction.DetailLevel.PARTIAL
                 || candidateDetail.detailLevel() != HistoryAction.DetailLevel.PARTIAL
-                || previousDetail.group().isPresent()
-                || candidateDetail.group().isPresent()
-                || !previous.domain().equals(candidate.domain())
                 || previousDetail.targets().isEmpty()
                 || !previousDetail.targets().equals(candidateDetail.targets())
                 || previousDetail.changes().size() != 1
                 || candidateDetail.changes().size() != 1) {
-            return candidate;
+            return Optional.empty();
         }
         final HistoryChange prevChange = previousDetail.changes().get(0);
         final HistoryChange candChange = candidateDetail.changes().get(0);
         if (prevChange.operation() != HistoryChange.Operation.SET
                 || candChange.operation() != HistoryChange.Operation.SET
+                || prevChange.relation().isPresent()
+                || candChange.relation().isPresent()
+                || candChange.targetIndex().isEmpty()
                 || !prevChange.targetIndex().equals(candChange.targetIndex())
                 || prevChange.property().isEmpty()
                 || !prevChange.property().equals(candChange.property())
-                || !prevChange.context().equals(candChange.context())) {
-            return candidate;
+                || !prevChange.context().equals(candChange.context())
+                || !isValidFullContext(candChange.context())) {
+            return Optional.empty();
         }
         final Optional<String> mergedBefore;
         final Optional<String> mergedAfter;
@@ -286,30 +492,111 @@ public final class EditorHistoryMetadataRegistry {
             mergedBefore = candChange.before();
             mergedAfter = prevChange.after();
         } else {
-            return candidate;
+            return Optional.empty();
         }
-        final HistoryChange mergedChange = new HistoryChange(
+        return Optional.of(new HistoryChange(
                 HistoryChange.Operation.SET,
                 candChange.targetIndex(),
                 candChange.property(),
                 mergedBefore,
                 mergedAfter,
-                candChange.context());
-        final HistoryEntryDetail mergedDetail = new HistoryEntryDetail(
-                candidateDetail.summary(),
-                HistoryAction.DetailLevel.FULL,
-                candidateDetail.origin(),
-                candidateDetail.targets(),
-                List.of(mergedChange),
-                Optional.empty(),
-                Optional.empty());
-        return new SwingUndoDecoderRegistry.SwingDecodeResult(
-                candidate.label(),
-                candidate.significant(),
-                candidate.domain(),
-                mergedDetail,
-                candidate.tier2() || previous.tier2(),
-                false);
+                candChange.context()));
+    }
+
+    private static boolean isValidFullContext(final HistoryEditContext context) {
+        if (context.kind() == HistoryEditContext.Kind.UNKNOWN) {
+            return false;
+        }
+        if ((context.kind() == HistoryEditContext.Kind.KEYFORM
+                        || context.kind() == HistoryEditContext.Kind.MORPH_KEYFORM)
+                && context.coordinates().isEmpty()) {
+            return false;
+        }
+        return true;
+    }
+
+    private static HistoryEntryDetail preferUnmergedDetail(
+            final HistoryEntryDetail previousDetail, final HistoryEntryDetail candidateDetail) {
+        if (previousDetail.detailLevel() == HistoryAction.DetailLevel.PARTIAL
+                && candidateDetail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY) {
+            return previousDetail;
+        }
+        if (previousDetail.detailLevel() == HistoryAction.DetailLevel.PARTIAL
+                && candidateDetail.detailLevel() == HistoryAction.DetailLevel.PARTIAL
+                && !previousDetail.changes().isEmpty()
+                && candidateDetail.changes().isEmpty()) {
+            return previousDetail;
+        }
+        return candidateDetail;
+    }
+
+    private static boolean recomputeLazyPostStatePending(
+            final HistoryEntryDetail mergedDetail,
+            final SwingUndoDecoderRegistry.SwingDecodeResult previous,
+            final SwingUndoDecoderRegistry.SwingDecodeResult candidate,
+            final HistoryEntryDetail previousDetail,
+            final HistoryEntryDetail candidateDetail) {
+        if (mergedDetail.detailLevel() == HistoryAction.DetailLevel.FULL) {
+            return false;
+        }
+        if (mergedDetail.group().isEmpty()) {
+            return !mergedDetail.equals(candidateDetail) && mergedDetail.equals(previousDetail)
+                    ? previous.lazyPostStatePending()
+                    : candidate.lazyPostStatePending();
+        }
+        if (containsSingleSidedSetOrPendingPostState(mergedDetail, 0)) {
+            return true;
+        }
+        if (candidate.lazyPostStatePending() || previous.lazyPostStatePending()) {
+            return containsPotentiallyLazyPartialLeaf(mergedDetail, 0);
+        }
+        return false;
+    }
+
+    private static boolean containsSingleSidedSetOrPendingPostState(final HistoryEntryDetail detail, final int depth) {
+        if (detail == null || depth > MAX_GROUP_MERGE_DEPTH) {
+            return false;
+        }
+        if (detail.degradationCode().filter(POST_STATE_UNAVAILABLE_CODE::equals).isPresent()) {
+            return true;
+        }
+        if (detail.changes().size() == 1) {
+            final HistoryChange change = detail.changes().get(0);
+            if (change.operation() == HistoryChange.Operation.SET
+                    && change.before().isPresent() != change.after().isPresent()) {
+                return true;
+            }
+        }
+        final Optional<HistoryGroup> group = detail.group();
+        if (group.isEmpty()) {
+            return false;
+        }
+        for (final HistoryEntryDetail child : group.orElseThrow().children()) {
+            if (containsSingleSidedSetOrPendingPostState(child, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsPotentiallyLazyPartialLeaf(final HistoryEntryDetail detail, final int depth) {
+        if (detail == null || depth > MAX_GROUP_MERGE_DEPTH) {
+            return false;
+        }
+        if (detail.detailLevel() == HistoryAction.DetailLevel.FULL
+                || detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY) {
+            return false;
+        }
+        final Optional<HistoryGroup> group = detail.group();
+        if (group.isEmpty()) {
+            return detail.degradationCode().filter(TIER1_PROJECTED_CODE::equals).isEmpty();
+        }
+        for (final HistoryEntryDetail child : group.orElseThrow().children()) {
+            if (containsPotentiallyLazyPartialLeaf(child, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean shouldPreserveExistingFull(
@@ -342,7 +629,9 @@ public final class EditorHistoryMetadataRegistry {
                         current.detail(),
                         current.observedDetail(),
                         current.observedNativeGroupCount(),
-                        current.observedSwing()));
+                        current.observedSwing(),
+                        current.observedSwingUndoGeneration(),
+                        current.observedSwingCapabilities()));
         METADATA_EPOCH.incrementAndGet();
     }
 
@@ -377,7 +666,9 @@ public final class EditorHistoryMetadataRegistry {
                         Optional.of(trustedDetail),
                         current.observedDetail(),
                         current.observedNativeGroupCount(),
-                        current.observedSwing()));
+                        current.observedSwing(),
+                        current.observedSwingUndoGeneration(),
+                        current.observedSwingCapabilities()));
         METADATA_EPOCH.incrementAndGet();
     }
 
@@ -510,6 +801,18 @@ public final class EditorHistoryMetadataRegistry {
         return metadata(swingEdit).observedSwing();
     }
 
+    /**
+     * Returns the {@link UndoableEdit} capability watermark recorded when {@code swingEdit} was
+     * last cached, without creating a metadata entry if none exists.
+     */
+    static synchronized SwingUndoCapabilities observedSwingCapabilities(final Object swingEdit) {
+        if (swingEdit == null) {
+            return SwingUndoCapabilities.UNKNOWN;
+        }
+        final EntryMetadata existing = ENTRIES.get(new IdentityReference(swingEdit, null));
+        return existing != null ? existing.observedSwingCapabilities() : SwingUndoCapabilities.UNKNOWN;
+    }
+
     private static Optional<Object> appended(final List<?> before, final List<?> after) {
         final List<?> oldEntries = List.copyOf(Objects.requireNonNull(before, "before"));
         final List<?> newEntries = List.copyOf(Objects.requireNonNull(after, "after"));
@@ -553,6 +856,36 @@ public final class EditorHistoryMetadataRegistry {
         return normalized;
     }
 
+    enum SwingUndoCapabilities {
+        UNKNOWN,
+        NONE,
+        CAN_UNDO,
+        CAN_REDO,
+        CAN_UNDO_AND_REDO;
+
+        static SwingUndoCapabilities capture(final Object edit) {
+            if (!(edit instanceof UndoableEdit undoable)) {
+                return UNKNOWN;
+            }
+            try {
+                final boolean canUndo = undoable.canUndo();
+                final boolean canRedo = undoable.canRedo();
+                if (canUndo && canRedo) {
+                    return CAN_UNDO_AND_REDO;
+                }
+                if (canUndo) {
+                    return CAN_UNDO;
+                }
+                if (canRedo) {
+                    return CAN_REDO;
+                }
+                return NONE;
+            } catch (RuntimeException unavailable) {
+                return UNKNOWN;
+            }
+        }
+    }
+
     record EntryMetadata(
             HistoryEntryId entryId,
             Optional<String> transactionId,
@@ -561,7 +894,8 @@ public final class EditorHistoryMetadataRegistry {
             Optional<HistoryEntryDetail> observedDetail,
             OptionalInt observedNativeGroupCount,
             Optional<SwingUndoDecoderRegistry.SwingDecodeResult> observedSwing,
-            long observedSwingUndoGeneration) {
+            long observedSwingUndoGeneration,
+            SwingUndoCapabilities observedSwingCapabilities) {
         EntryMetadata {
             Objects.requireNonNull(entryId, "entryId");
             transactionId = Objects.requireNonNull(transactionId, "transactionId");
@@ -570,6 +904,7 @@ public final class EditorHistoryMetadataRegistry {
             observedDetail = Objects.requireNonNull(observedDetail, "observedDetail");
             observedNativeGroupCount = Objects.requireNonNull(observedNativeGroupCount, "observedNativeGroupCount");
             observedSwing = Objects.requireNonNull(observedSwing, "observedSwing");
+            observedSwingCapabilities = Objects.requireNonNull(observedSwingCapabilities, "observedSwingCapabilities");
         }
 
         EntryMetadata(
@@ -580,7 +915,16 @@ public final class EditorHistoryMetadataRegistry {
                 final Optional<HistoryEntryDetail> observedDetail,
                 final OptionalInt observedNativeGroupCount,
                 final Optional<SwingUndoDecoderRegistry.SwingDecodeResult> observedSwing) {
-            this(entryId, transactionId, action, detail, observedDetail, observedNativeGroupCount, observedSwing, 0L);
+            this(
+                    entryId,
+                    transactionId,
+                    action,
+                    detail,
+                    observedDetail,
+                    observedNativeGroupCount,
+                    observedSwing,
+                    0L,
+                    SwingUndoCapabilities.UNKNOWN);
         }
     }
 

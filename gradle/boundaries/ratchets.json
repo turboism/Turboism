@@ -603,7 +603,7 @@
         "cubism/editor/timeline/ProjectedScene.java": 1110,
         "cubism/editor/timeline/TimelineAnimationCallSites.java": 1404,
         "cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java": 1103,
-        "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1735,
+        "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1730,
         "cubism/editor/warp/EditorWarpMirrorAccess.java": 1523,
         "cubism/integration/EditApiRouter.java": 1137,
         "cubism/mesh/NativeMeshMirrorBridge.java": 1645,
@@ -906,7 +906,8 @@
     ":plugins:warp-deformer-alt-symmetry": 1000,
     ":plugins:warp-row-column-deform": 1000,
     ":plugins:webdav-backup": 1000,
-    ":plugins:canvas-breadcrumb-bar": 1000
+    ":plugins:canvas-breadcrumb-bar": 1000,
+    ":plugins:viewport-solo-bar": 1000
   },
   "sharedPluginLibraries": {
     ":plugins:shared:declarative-mesh": 1000,
