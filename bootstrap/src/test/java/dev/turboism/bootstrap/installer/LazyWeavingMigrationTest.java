@@ -74,6 +74,18 @@ final class LazyWeavingMigrationTest {
             assertNull(lazyJdk.type());
             assertEquals("java/lang/String", lazyJdk.targetInternalName());
 
+            // Non-java.base JDK modules (java.desktop) must also resolve via jdkTarget without loading.
+            final WeaveTarget lazyContainer = lazySource.jdkTarget("java/awt/Container", noop, 1, () -> 0, () -> null);
+            assertTrue(lazyContainer.isLazyLoadTarget(), "unloaded java.desktop class must produce WeaveTarget.onLoad");
+            assertNull(lazyContainer.type());
+            assertEquals("java/awt/Container", lazyContainer.targetInternalName());
+
+            final WeaveTarget lazyJComponent =
+                    lazySource.jdkTarget("javax/swing/JComponent", noop, 1, () -> 0, () -> null);
+            assertTrue(lazyJComponent.isLazyLoadTarget(), "unloaded javax.swing class must produce WeaveTarget.onLoad");
+            assertNull(lazyJComponent.type());
+            assertEquals("javax/swing/JComponent", lazyJComponent.targetInternalName());
+
             final String finalInternal = FinalSample.class.getName().replace('.', '/');
             final WeaveTarget lazyExternal =
                     lazySource.target(finalInternal, externalJar, noop, 1, () -> 0, () -> null);

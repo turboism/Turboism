@@ -90,8 +90,8 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
     private MatrixScratchBridge bridge;
     private final AtomicBoolean admission = new AtomicBoolean();
     private final AtomicReference<Throwable> dependencyRejection = new AtomicReference<>();
-    private final Map<String, List<Body>> dependenciesByOwner = new LinkedHashMap<>();
-    private final Map<String, byte[]> verifiedBytesByOwner = new LinkedHashMap<>();
+    private volatile Map<String, List<Body>> dependenciesByOwner = Map.of();
+    private volatile Map<String, byte[]> verifiedBytesByOwner = Map.of();
     private Properties properties;
     private boolean closed;
     private final VerifiedHookHandle<ReviewedHostContract.Bound<String>> handle =
@@ -235,8 +235,8 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                         "matrix inspection observer removal failed");
 
         final Map<String, byte[]> referenceBytesByOwner = new LinkedHashMap<>(requirementsByOwner.size() + 2);
-        dependenciesByOwner.clear();
-        verifiedBytesByOwner.clear();
+        final Map<String, List<Body>> preparedDependencies = new LinkedHashMap<>(requirementsByOwner.size());
+        final Map<String, byte[]> preparedVerifiedBytes = new LinkedHashMap<>(requirementsByOwner.size());
         for (final var entry : requirementsByOwner.entrySet()) {
             final String owner = entry.getKey();
             final byte[] referenceBytes = readReferenceBytesOnce(source, referenceBytesByOwner, owner);
@@ -248,8 +248,11 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
             if (loadedType != null && actual == null) {
                 throw new IllegalStateException("matrix class capture missing: " + loadedType.getName());
             }
-            requireAll(owner, referenceBytes, ownerRequirements, actual);
+            requireAll(owner, referenceBytes, ownerRequirements, actual, preparedDependencies, preparedVerifiedBytes);
         }
+        final Map<String, List<Body>> guardedDependencies = Map.copyOf(preparedDependencies);
+        this.dependenciesByOwner = guardedDependencies;
+        this.verifiedBytesByOwner = Map.copyOf(preparedVerifiedBytes);
 
         final byte[] targetReferenceBytes =
                 readReferenceBytesOnce(source, referenceBytesByOwner, MatrixScratchTransformer.OWNER);
@@ -277,7 +280,7 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                 if (name == null) {
                     return null;
                 }
-                final List<Body> bodies = dependenciesByOwner.get(name);
+                final List<Body> bodies = guardedDependencies.get(name);
                 if (bodies == null) {
                     return null;
                 }
@@ -302,7 +305,7 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
 
         contract.requireUnchanged(artifact);
         return List.of(
-                WeaveTarget.registeredOnlyInternalNames(dependencyGuard, dependenciesByOwner.keySet()),
+                WeaveTarget.registeredOnlyInternalNames(dependencyGuard, guardedDependencies.keySet()),
                 source.target(
                         MatrixScratchTransformer.OWNER,
                         transformer,
@@ -358,11 +361,13 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         return bytes;
     }
 
-    private void requireAll(
+    private static void requireAll(
             final String owner,
             final byte[] referenceBytes,
             final List<Requirement> ownerRequirements,
-            final byte[] actual) {
+            final byte[] actual,
+            final Map<String, List<Body>> preparedDependencies,
+            final Map<String, byte[]> preparedVerifiedBytes) {
         final ReviewedMethodShape.ClassShapes referenceShapes = ReviewedMethodShape.inspectClass(referenceBytes, owner);
         final ReviewedMethodShape.ClassShapes actualShapes =
                 actual == null ? null : ReviewedMethodShape.inspectClass(actual, owner);
@@ -378,9 +383,9 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
             bodies.add(new Body(requirement.name(), requirement.descriptor(), expected));
         }
         if (actual != null) {
-            verifiedBytesByOwner.put(owner, actual);
+            preparedVerifiedBytes.put(owner, actual);
         }
-        dependenciesByOwner.computeIfAbsent(owner, ignored -> new ArrayList<>()).addAll(bodies);
+        preparedDependencies.put(owner, List.copyOf(bodies));
     }
 
     private static void verifyBodies(final String owner, final byte[] actual, final List<Body> bodies) {
@@ -419,9 +424,12 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                     properties, MatrixScratchBridge.SORT_BATCH_END_PROPERTY, bridge.sortBatchEndCallback());
             HostSlotRegistry.put(properties, MatrixScratchBridge.STATS_PROPERTY, bridge.statistics());
         }
-        final LoadedClassIndex index = context.loadedClassIndex();
+        // Re-sample loaded classes freshly to close any TOCTOU window between prepareTargets() and guard registration.
+        final LoadedClassIndex index = LoadedClassIndex.captureFresh(context.instrumentation());
+        final Map<String, List<Body>> currentDependencies = dependenciesByOwner;
+        final Map<String, byte[]> currentVerifiedBytes = verifiedBytesByOwner;
         final Map<Class<?>, String> loadedOwners = new LinkedHashMap<>();
-        for (final String owner : dependenciesByOwner.keySet()) {
+        for (final String owner : currentDependencies.keySet()) {
             final String binaryName = VerifiedHookInstallerSupport.toBinaryName(owner);
             for (final Class<?> candidate : index.named(binaryName)) {
                 if (candidate.getClassLoader() == context.hostLoader()) {
@@ -446,8 +454,8 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
             if (current == null) {
                 throw new IllegalStateException("matrix class capture missing: " + type.getName());
             }
-            if (!Arrays.equals(verifiedBytesByOwner.get(owner), current)) {
-                verifyBodies(owner, current, dependenciesByOwner.get(owner));
+            if (!Arrays.equals(currentVerifiedBytes.get(owner), current)) {
+                verifyBodies(owner, current, currentDependencies.get(owner));
             }
         }
     }

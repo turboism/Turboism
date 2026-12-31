@@ -405,11 +405,11 @@ public final class WeaveSource {
      */
     public byte[] jdkReferenceBytes(final String internalName) throws Exception {
         Objects.requireNonNull(internalName, "internalName");
-        final String resourcePath = "/" + internalName + ".class";
+        final String resourcePath = internalName + ".class";
         final long startedAt = System.nanoTime();
-        try (var stream = Object.class.getResourceAsStream(resourcePath)) {
+        try (var stream = ClassLoader.getPlatformClassLoader().getResourceAsStream(resourcePath)) {
             if (stream == null) {
-                throw new NullPointerException("missing JDK class resource: " + resourcePath);
+                throw new NullPointerException("missing JDK class resource: /" + resourcePath);
             }
             return stream.readAllBytes();
         } finally {
