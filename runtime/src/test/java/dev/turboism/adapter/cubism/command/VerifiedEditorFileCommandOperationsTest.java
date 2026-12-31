@@ -1751,21 +1751,22 @@ class VerifiedEditorFileCommandOperationsTest {
                 failDir.resolve("avatar.moc3"),
                 EditorOverwritePolicy.REPLACE_EXISTING,
                 Optional.of(new EditorEmbeddedModelExportOptions(nizimaSettings)));
-        EditorCommandResult failedResult = VerifiedSnapshotCommandExecutor.writeNizimaThreeBundleZips(
-                failCmd,
-                failDir,
-                failDir.resolve("export.zip"),
-                failDir.resolve("preview.zip"),
-                failDir.resolve("original.zip"),
-                Map.of("avatar.moc3", new byte[] {1, 2, 3}),
-                Map.of("avatar.moc3", new byte[] {1, 2, 3}),
-                Map.of("guard_source.cmo3", new byte[] {4, 5, 6}),
-                path -> EditorFileUsePointGuard.admitBundleWrite(failDir, path, failCmd.overwritePolicy())
-                        .allowed(),
-                (source, target) -> {
-                    throw new IOException("simulated move failure");
-                });
-        assertEquals(EditorCommandResult.Status.FAILED, failedResult.status());
+        var failedOutcome =
+                dev.turboism.adapter.cubism.command.export.NizimaThreeBundleZipExporter.writeThreeBundleZips(
+                        failDir,
+                        failDir.resolve("export.zip"),
+                        failDir.resolve("preview.zip"),
+                        failDir.resolve("original.zip"),
+                        Map.of("avatar.moc3", new byte[] {1, 2, 3}),
+                        Map.of("avatar.moc3", new byte[] {1, 2, 3}),
+                        Map.of("guard_source.cmo3", new byte[] {4, 5, 6}),
+                        path -> EditorFileUsePointGuard.admitBundleWrite(failDir, path, failCmd.overwritePolicy())
+                                .allowed(),
+                        (source, target) -> {
+                            throw new IOException("simulated move failure");
+                        });
+        assertEquals(
+                dev.turboism.adapter.cubism.command.export.NizimaThreeBundleZipExporter.Outcome.FAILED, failedOutcome);
         try (var stream = Files.list(failDir)) {
             assertEquals(0L, stream.count(), "all temporary ZIPs must be cleaned up on move failure");
         }

@@ -2513,25 +2513,33 @@ class RuntimeEditorCommandServiceTest {
         final EditorCommandAdapter vetoGuardedAdapter = new VetoGuardedTestAdapter(
                 resolved -> {
                     adapterCalls.incrementAndGet();
-                    return VerifiedSnapshotCommandExecutor.writeNizimaThreeBundleZips(
-                            resolved,
-                            bundleDir,
-                            exportZip,
-                            previewZip,
-                            originalZip,
-                            Map.of("model.moc3", new byte[] {1, 2, 3}),
-                            Map.of("model.moc3", new byte[] {1, 2, 3}),
-                            Map.of("model.cmo3", new byte[] {4, 5, 6}),
-                            path -> EditorFileUsePointGuard.admitBundleWrite(
-                                            bundleDir, path, resolved.overwritePolicy())
-                                    .allowed(),
-                            (source, target) -> {
-                                if (throwArchiveVeto.get()) {
-                                    throw new dev.turboism.core.event.DocumentArchiveExportVetoedException(
-                                            "nizima-archive-veto");
-                                }
-                                Files.move(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                            });
+                    return switch (dev.turboism.adapter.cubism.command.export.NizimaThreeBundleZipExporter
+                            .writeThreeBundleZips(
+                                    bundleDir,
+                                    exportZip,
+                                    previewZip,
+                                    originalZip,
+                                    Map.of("model.moc3", new byte[] {1, 2, 3}),
+                                    Map.of("model.moc3", new byte[] {1, 2, 3}),
+                                    Map.of("model.cmo3", new byte[] {4, 5, 6}),
+                                    path -> EditorFileUsePointGuard.admitBundleWrite(
+                                                    bundleDir, path, resolved.overwritePolicy())
+                                            .allowed(),
+                                    (source, target) -> {
+                                        if (throwArchiveVeto.get()) {
+                                            throw new dev.turboism.core.event.DocumentArchiveExportVetoedException(
+                                                    "nizima-archive-veto");
+                                        }
+                                        Files.move(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                                    })) {
+                        case EXECUTED ->
+                            new EditorCommandResult(EditorCommandResult.Status.EXECUTED, resolved.commandId());
+                        case REJECTED ->
+                            new EditorCommandResult(EditorCommandResult.Status.REJECTED, resolved.commandId());
+                        case INVALID_STATE ->
+                            new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, resolved.commandId());
+                        case FAILED -> new EditorCommandResult(EditorCommandResult.Status.FAILED, resolved.commandId());
+                    };
                 },
                 req -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, req.commandId()));
 
