@@ -14611,6 +14611,12 @@
             "slots": false
           },
           "fields": {
+            "empty_guid": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
             "encoding": {
               "annotation": "EditorCsvEncoding",
               "has_default": true,
@@ -14663,6 +14669,12 @@
               "annotation": "EditorCsvEncoding",
               "has_default": true,
               "order": 0,
+              "value": null
+            },
+            "replace_existing": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
               "value": null
             }
           },

@@ -728,9 +728,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
         @Override
         public Drawable find(final ArtMeshId id) {
             Objects.requireNonNull(id, "id");
-            return core.artMeshes(identity, source, model).stream()
-                    .filter(ref -> ref.id().equals(id.value()))
-                    .findFirst()
+            return core.findArtMeshRefById(identity, source, model, id.value())
                     .map(ref -> (Drawable) new EditorDrawable(identity, source, model, ref))
                     .orElseThrow(() -> new NoSuchElementException("Cubism ArtMesh is absent: " + id.value()));
         }
@@ -750,14 +748,36 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             if (new java.util.HashSet<>(checked).size() != checked.size()) {
                 throw new IllegalArgumentException("Duplicate ArtMesh selection ID.");
             }
-            final var meshes = core.artMeshes(identity, source, model);
-            final List<Object> sources = checked.stream()
-                    .map(id -> meshes.stream()
-                            .filter(ref -> ref.id().equals(id.value()))
-                            .findFirst()
-                            .orElseThrow(() -> new NoSuchElementException("Cubism ArtMesh is absent: " + id.value()))
-                            .source())
-                    .toList();
+            final List<Object> sources;
+            if (checked.isEmpty()) {
+                core.artMeshes(identity, source, model);
+                sources = List.of();
+            } else if ((core.activeReadSnapshot(identity, source, model) != null && !core.sourceBatchActive())
+                    || checked.size() == 1) {
+                final java.util.ArrayList<Object> resolved = new java.util.ArrayList<>(checked.size());
+                for (ArtMeshId id : checked) {
+                    final ObjectRef ref = core.findArtMeshRefById(identity, source, model, id.value())
+                            .orElseThrow(() -> new NoSuchElementException("Cubism ArtMesh is absent: " + id.value()));
+                    resolved.add(ref.source());
+                }
+                sources = List.copyOf(resolved);
+            } else {
+                final var meshes = core.artMeshes(identity, source, model);
+                final java.util.HashMap<String, ObjectRef> byId =
+                        new java.util.HashMap<>(Math.max(16, (int) (meshes.size() / 0.75F) + 1));
+                for (ObjectRef mesh : meshes) {
+                    byId.putIfAbsent(mesh.id(), mesh);
+                }
+                final java.util.ArrayList<Object> resolved = new java.util.ArrayList<>(checked.size());
+                for (ArtMeshId id : checked) {
+                    final ObjectRef ref = byId.get(id.value());
+                    if (ref == null) {
+                        throw new NoSuchElementException("Cubism ArtMesh is absent: " + id.value());
+                    }
+                    resolved.add(ref.source());
+                }
+                sources = List.copyOf(resolved);
+            }
             hierarchyEditAccess.selectArtMeshSources(identity, model, sources);
         }
 
@@ -779,7 +799,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
                 final ArtMeshGeometry geometry,
                 final List<dev.turboism.sdk.cubism.model.Point2> defaultPositions) {
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
-            core.requireCurrentPartSource(source, parentSource);
+            core.requireCurrentPartSource(identity, source, model, parentSource);
             return EditorModelObjectLifecycleSupport.runCreate(
                     modelObjectLifecycleEvents,
                     ModelObjectKind.ART_MESH,
