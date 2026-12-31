@@ -3634,7 +3634,8 @@ class HistoryPanelServiceTest {
 
     @Test
     void emptyAndBlankChangeValuesRenderWithoutDanglingArrowsInEnglishAndChinese() {
-        final HistoryEditContext objectContext = new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        final HistoryEditContext objectContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
         final HistoryTarget namedMesh = new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.of("Face"));
         final HistoryTarget unnamedMesh = new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.empty());
 
@@ -3774,13 +3775,18 @@ class HistoryPanelServiceTest {
 
         final HistorySnapshot snapshot = available(1, entries.size(), entries.size(), entries, true, false);
 
-        final List<PanelView.Toggle> enRows = toggles(service(
-                        new FakeHistory(snapshot), new RecordingUiHost(), bundleLocalization("messages"))
-                .render(snapshot));
+        final List<PanelView.Toggle> enRows =
+                toggles(service(new FakeHistory(snapshot), new RecordingUiHost(), bundleLocalization("messages"))
+                        .render(snapshot));
         assertEquals(6, enRows.size());
-        assertEquals("Artmesh icon Face Set parent deformer (from warp-1)", enRows.get(0).label());
-        assertEquals("Artmesh icon Face Set parent deformer (from warp-1)", enRows.get(1).label());
-        assertEquals("Artmesh icon Face Set parent deformer (warp-2)", enRows.get(2).label());
+        assertEquals(
+                "Artmesh icon Face Set parent deformer (from warp-1)",
+                enRows.get(0).label());
+        assertEquals(
+                "Artmesh icon Face Set parent deformer (from warp-1)",
+                enRows.get(1).label());
+        assertEquals(
+                "Artmesh icon Face Set parent deformer (warp-2)", enRows.get(2).label());
         assertEquals("Artmesh icon Face Set parent deformer", enRows.get(3).label());
         assertTrue(
                 enRows.get(4).label().contains("Artmesh(mesh-1) parent deformer changed from warp-1"),
@@ -3792,9 +3798,9 @@ class HistoryPanelServiceTest {
             assertFalse(row.label().contains("(\u2192"), row.label());
         }
 
-        final List<PanelView.Toggle> zhRows = toggles(service(
-                        new FakeHistory(snapshot), new RecordingUiHost(), bundleLocalization("zh_Hans"))
-                .render(snapshot));
+        final List<PanelView.Toggle> zhRows =
+                toggles(service(new FakeHistory(snapshot), new RecordingUiHost(), bundleLocalization("zh_Hans"))
+                        .render(snapshot));
         assertEquals(6, zhRows.size());
         assertEquals("图形网格图标 Face 设置父级变形器（由 warp-1 变更）", zhRows.get(0).label());
         assertEquals("图形网格图标 Face 设置父级变形器（由 warp-1 变更）", zhRows.get(1).label());

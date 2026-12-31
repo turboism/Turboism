@@ -468,9 +468,7 @@ final class HistoryRowPresentationFormatter {
     }
 
     private Optional<String> nonBlankLocalizedValue(final Optional<String> raw) {
-        return raw.filter(value -> !value.isBlank())
-                .map(this::localizeValue)
-                .filter(localized -> !localized.isBlank());
+        return raw.filter(value -> !value.isBlank()).map(this::localizeValue).filter(localized -> !localized.isBlank());
     }
 
     private Optional<String> actionContext(final HistoryEditContext context) {
