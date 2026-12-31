@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import ast
 import json
+import time
 from typing import Any
 
 from ._plugin_cli_contracts import (
+    _AST_SCAN_FILE_TIMEOUT_SECONDS,
     _MISPLACED_JAVA_CUBISM_SIDECAR_PATH,
     ALL_KNOWN_FIELDS,
     ALLOWED_ENV_UI,
@@ -30,8 +33,9 @@ from ._plugin_cli_contracts import (
     _is_strict_int,
     _is_valid_semver,
     _normalize_relative_path,
+    _parse_ast_with_deadline,
+    _PythonAstTimeoutError,
     _split_entry,
-    _top_level_ast_symbols,
     is_valid_version_range,
 )
 from ._plugin_cli_manifest_fields import (
@@ -43,6 +47,41 @@ from ._plugin_cli_manifest_fields import (
     _validate_manifest_permissions,
     _validate_manifest_python_section,
 )
+
+
+def _top_level_ast_symbols(
+    source_text: str, filename: str
+) -> tuple[set[str] | None, str | None, bool]:
+    try:
+        tree = _parse_ast_with_deadline(
+            source_text,
+            filename,
+            time.monotonic() + _AST_SCAN_FILE_TIMEOUT_SECONDS,
+        )
+    except (RecursionError, MemoryError, OverflowError, _PythonAstTimeoutError):
+        return None, None, True
+    except SyntaxError as exc:
+        return None, f"SyntaxError in {filename} (line {exc.lineno}): {exc.msg}", False
+
+    symbols: set[str] = set()
+    if not isinstance(tree, ast.Module):
+        return symbols, None, False
+    for node in tree.body:
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            symbols.add(node.name)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    symbols.add(target.id)
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            symbols.add(node.target.id)
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                symbols.add(alias.asname or alias.name)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                symbols.add(alias.asname or alias.name.split(".", 1)[0])
+    return symbols, None, False
 
 
 def _validate_manifest_core_metadata(
