@@ -186,21 +186,33 @@ class VerifiedEditorFileCommandOperationsTest {
                 EditorCommandResult.Status.EXECUTED,
                 ops.execute(resolved(EditorFileCommand.EXPORT_PHYSICS_SETTINGS, physicsFile))
                         .status());
+        assertEquals(Boolean.FALSE, host.modelSource.physicsSet.lastIgnorePhysicsFps);
         assertTrue(Files.readString(physicsFile).contains("PhysicsSettingCount"));
-        assertEquals(Boolean.FALSE, host.modelSource.physicsSet().lastIgnorePhysicsFps);
 
-        Path physicsIgnoreFpsFile = tempDir.resolve("model-ignore-fps.physics3.json");
+        Path physicsIgnoreFpsFile = tempDir.resolve("model-no-fps.physics3.json");
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 ops.execute(
                                 resolved(
                                         EditorFileCommand.EXPORT_PHYSICS_SETTINGS,
                                         physicsIgnoreFpsFile,
-                                        Optional.of(new dev.turboism.sdk.cubism.command.EditorFileCommandOptions
-                                                .PhysicsSettingsExportOptions(true))))
+                                        java.util.Optional.of(new dev.turboism.sdk.cubism.command
+                                                .EditorFileCommandOptions.PhysicsSettingsExportOptions(true))))
                         .status());
+        assertEquals(Boolean.TRUE, host.modelSource.physicsSet.lastIgnorePhysicsFps);
         assertTrue(Files.readString(physicsIgnoreFpsFile).contains("PhysicsSettingCount"));
-        assertEquals(Boolean.TRUE, host.modelSource.physicsSet().lastIgnorePhysicsFps);
+
+        Path physicsKeepFpsFile = tempDir.resolve("model-keep-fps.physics3.json");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(
+                                resolved(
+                                        EditorFileCommand.EXPORT_PHYSICS_SETTINGS,
+                                        physicsKeepFpsFile,
+                                        java.util.Optional.of(new dev.turboism.sdk.cubism.command
+                                                .EditorFileCommandOptions.PhysicsSettingsExportOptions(false))))
+                        .status());
+        assertEquals(Boolean.FALSE, host.modelSource.physicsSet.lastIgnorePhysicsFps);
 
         Path mocFile = tempDir.resolve("model.moc3");
         assertEquals(

@@ -99,7 +99,6 @@ class VerifiedExportCommandExecutorTest {
             assertTrue(settled.await());
             assertEquals(1, host.pngWriteCalls.get());
             assertEquals(pngTarget.toFile(), host.lastPngTarget.get());
-            assertEquals(new FakeExportHost.FakeColor(0.0f, 0.0f, 0.0f, 0.0f), host.lastPngBackground.get());
             assertEquals(List.of("BeforeVeto:MODEL_PNG:character.png", "Before", "On", "After:true"), phases);
 
             // 3. Allowed PSD publishes all four phases.
@@ -110,53 +109,88 @@ class VerifiedExportCommandExecutorTest {
                     executor.execute(psdRequest, psdTarget).status());
             assertTrue(settled.await());
             assertEquals(1, host.psdWriteCalls.get());
-            assertEquals(new FakeExportHost.FakeColor(0.0f, 0.0f, 0.0f, 0.0f), host.lastPsdBackground.get());
             assertEquals(List.of("BeforeVeto:MODEL_PSD:character.psd", "Before", "On", "After:true"), phases);
-
-            // 3b. Explicit backgroundColor propagates exact RGBA floats to host CColor for PNG and PSD.
-            final Color pngBg = new Color(0.25f, 0.5f, 0.75f, 1.0f);
-            final Color psdBg = new Color(1.0f, 0.2f, 0.4f, 0.8f);
-            phases.clear();
-            settled.reset();
-            assertEquals(
-                    EditorCommandResult.Status.EXECUTED,
-                    executor.execute(
-                                    new EditorExportModelAsPngRequest(
-                                            writeHandle("character.png"),
-                                            EditorOverwritePolicy.REPLACE_EXISTING,
-                                            512,
-                                            512,
-                                            Optional.of(pngBg)),
-                                    pngTarget)
-                            .status());
-            assertTrue(settled.await());
-            assertEquals(new FakeExportHost.FakeColor(0.25f, 0.5f, 0.75f, 1.0f), host.lastPngBackground.get());
-            phases.clear();
-            settled.reset();
-            assertEquals(
-                    EditorCommandResult.Status.EXECUTED,
-                    executor.execute(
-                                    new EditorExportModelAsPsdRequest(
-                                            writeHandle("character.psd"),
-                                            EditorOverwritePolicy.REPLACE_EXISTING,
-                                            512,
-                                            512,
-                                            Optional.of(psdBg)),
-                                    psdTarget)
-                            .status());
-            assertTrue(settled.await());
-            assertEquals(new FakeExportHost.FakeColor(1.0f, 0.2f, 0.4f, 0.8f), host.lastPsdBackground.get());
 
             // 4. Inside an already-active outer export scope, executor does not double-publish.
             phases.clear();
             final EditorCommandResult nested =
                     coordinator.runWithinActiveScope(() -> executor.execute(pngRequest, pngTarget));
             assertEquals(EditorCommandResult.Status.EXECUTED, nested.status());
-            assertEquals(3, host.pngWriteCalls.get());
+            assertEquals(2, host.pngWriteCalls.get());
             assertTrue(phases.isEmpty(), "nested execution inside active scope must not double-publish");
         } finally {
             scheduler.shutdown();
         }
+    }
+
+    @Test
+    void pngAndPsdExportsForwardBackgroundColorAndDefaultToTransparent() {
+        final FakeExportHost host = new FakeExportHost();
+        final VerifiedExportCommandExecutor executor = host.executor(null);
+
+        final Path pngDefaultTarget = tempDir.resolve("default.png");
+        final Path psdDefaultTarget = tempDir.resolve("default.psd");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                executor.execute(
+                                new EditorExportModelAsPngRequest(
+                                        writeHandle("default.png"), EditorOverwritePolicy.REPLACE_EXISTING, 256, 256),
+                                pngDefaultTarget)
+                        .status());
+        final FakeExportHost.FakeColor pngDefaultColor = (FakeExportHost.FakeColor) host.lastPngBackground.get();
+        assertEquals(0.0f, pngDefaultColor.r);
+        assertEquals(0.0f, pngDefaultColor.g);
+        assertEquals(0.0f, pngDefaultColor.b);
+        assertEquals(0.0f, pngDefaultColor.a);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                executor.execute(
+                                new EditorExportModelAsPsdRequest(
+                                        writeHandle("default.psd"), EditorOverwritePolicy.REPLACE_EXISTING, 256, 256),
+                                psdDefaultTarget)
+                        .status());
+        final FakeExportHost.FakeColor psdDefaultColor = (FakeExportHost.FakeColor) host.lastPsdBackground.get();
+        assertEquals(0.0f, psdDefaultColor.r);
+        assertEquals(0.0f, psdDefaultColor.g);
+        assertEquals(0.0f, psdDefaultColor.b);
+        assertEquals(0.0f, psdDefaultColor.a);
+
+        final Color customPng = new Color(0.2f, 0.4f, 0.6f, 0.8f);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                executor.execute(
+                                new EditorExportModelAsPngRequest(
+                                        writeHandle("custom.png"),
+                                        EditorOverwritePolicy.REPLACE_EXISTING,
+                                        256,
+                                        256,
+                                        Optional.of(customPng)),
+                                tempDir.resolve("custom.png"))
+                        .status());
+        final FakeExportHost.FakeColor pngCustomColor = (FakeExportHost.FakeColor) host.lastPngBackground.get();
+        assertEquals(0.2f, pngCustomColor.r);
+        assertEquals(0.4f, pngCustomColor.g);
+        assertEquals(0.6f, pngCustomColor.b);
+        assertEquals(0.8f, pngCustomColor.a);
+
+        final Color customPsd = new Color(1.0f, 0.5f, 0.25f, 1.0f);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                executor.execute(
+                                new EditorExportModelAsPsdRequest(
+                                        writeHandle("custom.psd"),
+                                        EditorOverwritePolicy.REPLACE_EXISTING,
+                                        256,
+                                        256,
+                                        Optional.of(customPsd)),
+                                tempDir.resolve("custom.psd"))
+                        .status());
+        final FakeExportHost.FakeColor psdCustomColor = (FakeExportHost.FakeColor) host.lastPsdBackground.get();
+        assertEquals(1.0f, psdCustomColor.r);
+        assertEquals(0.5f, psdCustomColor.g);
+        assertEquals(0.25f, psdCustomColor.b);
+        assertEquals(1.0f, psdCustomColor.a);
     }
 
     private static final class AtomicReferenceLatch {
@@ -181,9 +215,9 @@ class VerifiedExportCommandExecutorTest {
 
         final AtomicInteger pngWriteCalls = new AtomicInteger();
         final AtomicReference<File> lastPngTarget = new AtomicReference<>();
+        final AtomicReference<Object> lastPngBackground = new AtomicReference<>();
         final AtomicInteger psdWriteCalls = new AtomicInteger();
-        final AtomicReference<FakeColor> lastPngBackground = new AtomicReference<>();
-        final AtomicReference<FakeColor> lastPsdBackground = new AtomicReference<>();
+        final AtomicReference<Object> lastPsdBackground = new AtomicReference<>();
         final FakeApp app = new FakeApp();
         final FakeViewContext viewContext = new FakeViewContext();
         final FakeDocument document = new FakeDocument();
@@ -290,7 +324,7 @@ class VerifiedExportCommandExecutorTest {
                 final Object unused1,
                 final int flags,
                 final Object unused2) {
-            current.lastPngBackground.set((FakeColor) background);
+            current.lastPngBackground.set(background);
             return new FakeImage();
         }
 
@@ -324,7 +358,7 @@ class VerifiedExportCommandExecutorTest {
                     final Object background,
                     final Object unused1,
                     final Object unused2) {
-                current.lastPsdBackground.set((FakeColor) background);
+                current.lastPsdBackground.set(background);
                 return new FakePsd();
             }
         }
@@ -337,7 +371,19 @@ class VerifiedExportCommandExecutorTest {
 
         public static final class FakeParameterSet {}
 
-        public record FakeColor(float r, float g, float b, float a) {}
+        public static final class FakeColor {
+            final float r;
+            final float g;
+            final float b;
+            final float a;
+
+            public FakeColor(final float r, final float g, final float b, final float a) {
+                this.r = r;
+                this.g = g;
+                this.b = b;
+                this.a = a;
+            }
+        }
 
         public static final class FakeImage {
             public void write(final File target) {

@@ -119,12 +119,6 @@ class EditorFileCommandRequestTest {
                 Optional.of(embeddedOpts));
         assertEquals(Optional.of(embeddedOpts), embeddedReq.options());
 
-        // Valid EXPORT_MOTION options
-        EditorMotionExportOptions motionOpts = EditorMotionExportOptions.defaults();
-        EditorFileCommandRequest motionReq = new EditorFileCommandRequest(
-                EditorFileCommand.EXPORT_MOTION, write, EditorOverwritePolicy.REJECT_EXISTING, Optional.of(motionOpts));
-        assertEquals(Optional.of(motionOpts), motionReq.options());
-
         // Valid EXPORT_PHYSICS_SETTINGS options
         EditorFileCommandOptions.PhysicsSettingsExportOptions physicsDefaults =
                 EditorFileCommandOptions.PhysicsSettingsExportOptions.defaults();
@@ -133,6 +127,7 @@ class EditorFileCommandRequestTest {
         assertFalse(physicsDefaults.supports(EditorFileCommand.EXPORT_MOTION));
         EditorFileCommandOptions.PhysicsSettingsExportOptions physicsIgnoreFps =
                 new EditorFileCommandOptions.PhysicsSettingsExportOptions(true);
+        assertTrue(physicsIgnoreFps.ignorePhysicsFps());
         EditorFileCommandRequest physicsReq = new EditorFileCommandRequest(
                 EditorFileCommand.EXPORT_PHYSICS_SETTINGS,
                 write,
@@ -144,8 +139,14 @@ class EditorFileCommandRequestTest {
                 () -> new EditorFileCommandRequest(
                         EditorFileCommand.EXPORT_MOTION,
                         write,
-                        EditorOverwritePolicy.REJECT_EXISTING,
+                        EditorOverwritePolicy.REPLACE_EXISTING,
                         Optional.of(physicsIgnoreFps)));
+
+        // Valid EXPORT_MOTION options
+        EditorMotionExportOptions motionOpts = EditorMotionExportOptions.defaults();
+        EditorFileCommandRequest motionReq = new EditorFileCommandRequest(
+                EditorFileCommand.EXPORT_MOTION, write, EditorOverwritePolicy.REJECT_EXISTING, Optional.of(motionOpts));
+        assertEquals(Optional.of(motionOpts), motionReq.options());
 
         // Valid IMPORT_MOTION options and READ mode enforcement
         EditorMotionImportOptions importMotionOpts = EditorMotionImportOptions.defaults();

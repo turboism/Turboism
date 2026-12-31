@@ -38,19 +38,19 @@ public sealed interface EditorFileCommandOptions
     boolean supports(EditorFileCommand command);
 
     /**
-     * Typed options for {@link EditorFileCommand#EXPORT_PHYSICS_SETTINGS}.
+     * Typed options for {@link EditorFileCommand#EXPORT_PHYSICS_SETTINGS}, controlling whether
+     * model physics FPS settings are omitted from the exported {@code .physics3.json}.
      *
-     * @param ignorePhysicsFps whether to omit/ignore physics FPS settings during standalone
-     *     {@code .physics3.json} verification and export (matching
-     *     {@code CubismMocExportSettings.ignorePhysicsFps()} semantics); defaults to {@code false}
+     * @param ignorePhysicsFps whether {@code .physics3.json} export omits model physics FPS
+     *     settings (defaults to {@code false}, retaining FPS settings)
      */
     @CubismEditor
     record PhysicsSettingsExportOptions(boolean ignorePhysicsFps) implements EditorFileCommandOptions {
 
         /**
-         * Returns the default standalone physics export options ({@code ignorePhysicsFps = false}).
+         * Returns default physics settings export options ({@code ignorePhysicsFps = false}).
          *
-         * @return default physics export options
+         * @return default physics settings export options
          */
         public static PhysicsSettingsExportOptions defaults() {
             return new PhysicsSettingsExportOptions(false);

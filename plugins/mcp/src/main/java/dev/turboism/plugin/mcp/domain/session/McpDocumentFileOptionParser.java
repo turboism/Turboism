@@ -30,6 +30,13 @@ final class McpDocumentFileOptionParser {
                 var raw = (Map<String, Object>) args.get("settings");
                 yield Optional.of(new EditorEmbeddedModelExportOptions(parseMocExportSettings(raw)));
             }
+            case EXPORT_PHYSICS_SETTINGS -> {
+                if (!args.containsKey("ignorePhysicsFps") || args.get("ignorePhysicsFps") == null) {
+                    yield Optional.empty();
+                }
+                yield Optional.of(new EditorFileCommandOptions.PhysicsSettingsExportOptions(
+                        booleanArg(args, "ignorePhysicsFps", false)));
+            }
             case EXPORT_MOTION -> {
                 boolean hasAny = args.containsKey("targetTrack")
                         || args.containsKey("outputWorkArea")
@@ -163,16 +170,6 @@ final class McpDocumentFileOptionParser {
                                 (String) args.get("conflictPolicy"))
                         : EditorModelPartPackageImportOptions.ConflictPolicy.MERGE_COMPATIBLE;
                 yield Optional.of(new EditorModelPartPackageImportOptions(targetParentPartId, policy));
-            }
-            case EXPORT_PHYSICS_SETTINGS -> {
-                if (!args.containsKey("ignorePhysicsFps") || args.get("ignorePhysicsFps") == null) {
-                    yield Optional.empty();
-                }
-                Object raw = args.get("ignorePhysicsFps");
-                if (!(raw instanceof Boolean ignorePhysicsFps)) {
-                    throw new IllegalArgumentException("ignorePhysicsFps must be a boolean");
-                }
-                yield Optional.of(new EditorFileCommandOptions.PhysicsSettingsExportOptions(ignorePhysicsFps));
             }
             case IMPORT_SCENE_FROM_ANIMATION -> {
                 boolean hasSceneNames = args.containsKey("sceneNames") && args.get("sceneNames") != null;

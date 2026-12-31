@@ -221,13 +221,23 @@ final class VerifiedExportCommandExecutor implements VerifiedParameterizedComman
     }
 
     private Object resolveBackground(final VerifiedMemberResolver export, final Optional<Color> backgroundColor) {
-        if (backgroundColor.isPresent()) {
+        if (backgroundColor != null && backgroundColor.isPresent()) {
             final Color color = backgroundColor.get();
+            validateChannel("red", color.red());
+            validateChannel("green", color.green());
+            validateChannel("blue", color.blue());
+            validateChannel("alpha", color.alpha());
             return support.domainCallSites(export)
                     .exportColorCtor()
                     .construct(color.red(), color.green(), color.blue(), color.alpha());
         }
         return support.domainCallSites(export).exportColorCtor().construct(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
+    private static void validateChannel(final String name, final float value) {
+        if (!Float.isFinite(value) || value < 0.0f || value > 1.0f) {
+            throw new IllegalArgumentException("backgroundColor " + name + " must be finite and within [0.0, 1.0]");
+        }
     }
 
     private static boolean targetAdmitted(final Path resolvedFile, final EditorOverwritePolicy overwritePolicy) {

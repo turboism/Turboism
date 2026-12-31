@@ -15,8 +15,8 @@ import java.util.Optional;
  * @param overwritePolicy overwrite policy applied when the target file already exists
  * @param widthPixels output image width in pixels ({@code 16..30000})
  * @param heightPixels output image height in pixels ({@code 16..30000})
- * @param backgroundColor optional normalized RGBA background color with each channel in
- *     {@code [0.0, 1.0]}; when empty, exports with a transparent background {@code (0, 0, 0, 0)}
+ * @param backgroundColor optional RGBA background color with each channel in {@code [0.0, 1.0]};
+ *     when empty, defaults to a fully transparent canvas {@code (0, 0, 0, 0)}
  */
 @CubismEditor
 public record EditorExportModelAsPngRequest(
@@ -33,44 +33,8 @@ public record EditorExportModelAsPngRequest(
     public static final int MAX_DIMENSION_PIXELS = 30_000;
 
     /**
-     * Validates the write grant, overwrite policy, output dimensions, and optional background color.
-     *
-     * @param file active non-bundle {@link UserFileMode#WRITE} grant for the target PNG file
-     * @param overwritePolicy overwrite policy applied when the target file already exists
-     * @param widthPixels output image width in pixels ({@code 16..30000})
-     * @param heightPixels output image height in pixels ({@code 16..30000})
-     * @param backgroundColor optional normalized RGBA background color with channels in {@code [0.0, 1.0]}
-     */
-    public EditorExportModelAsPngRequest {
-        file = Objects.requireNonNull(file, "file");
-        overwritePolicy = Objects.requireNonNull(overwritePolicy, "overwritePolicy");
-        if (file.state() != UserFileHandleState.ACTIVE) {
-            throw new IllegalArgumentException("file grant must be active");
-        }
-        if (file.mode() != UserFileMode.WRITE) {
-            throw new IllegalArgumentException("file grant mode must be WRITE");
-        }
-        if (file.isBundleGrant()) {
-            throw new IllegalArgumentException("bundle-scoped write grant is not valid for PNG export");
-        }
-        if (widthPixels < MIN_DIMENSION_PIXELS
-                || heightPixels < MIN_DIMENSION_PIXELS
-                || widthPixels > MAX_DIMENSION_PIXELS
-                || heightPixels > MAX_DIMENSION_PIXELS) {
-            throw new IllegalArgumentException("export dimensions must be between 16 and 30000 pixels");
-        }
-        backgroundColor = backgroundColor == null ? Optional.empty() : backgroundColor;
-        if (backgroundColor.isPresent()) {
-            final Color color = backgroundColor.get();
-            requireUnit(color.red(), "backgroundColor.red");
-            requireUnit(color.green(), "backgroundColor.green");
-            requireUnit(color.blue(), "backgroundColor.blue");
-            requireUnit(color.alpha(), "backgroundColor.alpha");
-        }
-    }
-
-    /**
-     * Backward-compatible constructor exporting with a transparent background {@code (0, 0, 0, 0)}.
+     * Creates a PNG export request with the default fully transparent background
+     * {@code (0, 0, 0, 0)}.
      *
      * @param file active non-bundle {@link UserFileMode#WRITE} grant for the target PNG file
      * @param overwritePolicy overwrite policy applied when the target file already exists
@@ -86,16 +50,54 @@ public record EditorExportModelAsPngRequest(
     }
 
     /**
+     * Validates the write grant, overwrite policy, output dimensions, and optional background color.
+     *
+     * @param file active non-bundle {@link UserFileMode#WRITE} grant for the target PNG file
+     * @param overwritePolicy overwrite policy applied when the target file already exists
+     * @param widthPixels output image width in pixels ({@code 16..30000})
+     * @param heightPixels output image height in pixels ({@code 16..30000})
+     * @param backgroundColor optional RGBA background color with channels in {@code [0.0, 1.0]}
+     */
+    public EditorExportModelAsPngRequest {
+        file = Objects.requireNonNull(file, "file");
+        overwritePolicy = Objects.requireNonNull(overwritePolicy, "overwritePolicy");
+        backgroundColor = Objects.requireNonNull(backgroundColor, "backgroundColor");
+        if (file.state() != UserFileHandleState.ACTIVE) {
+            throw new IllegalArgumentException("file grant must be active");
+        }
+        if (file.mode() != UserFileMode.WRITE) {
+            throw new IllegalArgumentException("file grant mode must be WRITE");
+        }
+        if (file.isBundleGrant()) {
+            throw new IllegalArgumentException("bundle-scoped write grant is not valid for PNG export");
+        }
+        if (widthPixels < MIN_DIMENSION_PIXELS
+                || heightPixels < MIN_DIMENSION_PIXELS
+                || widthPixels > MAX_DIMENSION_PIXELS
+                || heightPixels > MAX_DIMENSION_PIXELS) {
+            throw new IllegalArgumentException("export dimensions must be between 16 and 30000 pixels");
+        }
+        backgroundColor.ifPresent(EditorExportModelAsPngRequest::validateBackgroundColor);
+    }
+
+    private static void validateBackgroundColor(final Color color) {
+        validateChannel("red", color.red());
+        validateChannel("green", color.green());
+        validateChannel("blue", color.blue());
+        validateChannel("alpha", color.alpha());
+    }
+
+    private static void validateChannel(final String name, final float value) {
+        if (!Float.isFinite(value) || value < 0.0f || value > 1.0f) {
+            throw new IllegalArgumentException("backgroundColor " + name + " must be finite and within [0.0, 1.0]");
+        }
+    }
+
+    /**
      * @return the parameterized command this request drives: export model as PNG
      */
     @Override
     public EditorParameterizedCommand command() {
         return EditorParameterizedCommand.EXPORT_MODEL_AS_PNG;
-    }
-
-    private static void requireUnit(final float value, final String name) {
-        if (value < 0.0f || value > 1.0f) {
-            throw new IllegalArgumentException(name + " must be between 0 and 1");
-        }
     }
 }

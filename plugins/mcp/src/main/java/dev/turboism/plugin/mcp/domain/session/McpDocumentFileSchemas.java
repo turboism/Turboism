@@ -306,7 +306,7 @@ public final class McpDocumentFileSchemas {
                 required.addAll(List.of("grantId", "expectedState", "overwritePolicy"));
                 title = "Export physics3.json from active model";
                 description =
-                        "Invokes typed EXPORT_PHYSICS_SETTINGS on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[json]. Optional ignorePhysicsFps (default false) ignores model FPS settings matching CubismMocExportSettings.ignorePhysicsFps semantics. Validates expectedState before grant consumption and dispatch. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
+                        "Invokes typed EXPORT_PHYSICS_SETTINGS on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[json]. Optional ignorePhysicsFps (boolean, default false) omits model physics FPS settings from the exported .physics3.json when true. Validates expectedState before grant consumption and dispatch. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
             }
             case McpDocumentFileDomain.EXPORT_MODEL_AS_PNG -> {
                 input.put("grantId", text(128));

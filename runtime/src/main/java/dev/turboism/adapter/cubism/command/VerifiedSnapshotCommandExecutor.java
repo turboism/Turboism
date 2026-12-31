@@ -1223,17 +1223,18 @@ final class VerifiedSnapshotCommandExecutor {
                 PHYSICS_EXPORT_JSON)) return unavailable(command);
         final Object source = ops.activeModelSource();
         if (source == null) return invalidState(command);
-        final var sites = ops.callSites(ops.resolver);
-        final Object physicsSet = sites.filePhysicsSettingsSet().invoke(source);
+        final var calls = ops.callSites(ops.resolver);
+        final Object physicsSet = calls.filePhysicsSettingsSet().invoke(source);
         if (physicsSet == null) return invalidState(command);
         final boolean ignorePhysicsFps =
                 command.options().orElse(null) instanceof EditorFileCommandOptions.PhysicsSettingsExportOptions o
                         && o.ignorePhysicsFps();
-        final Object verified = sites.filePhysicsVerifiedSet().invoke(physicsSet, source, ignorePhysicsFps);
+        final Object verified = calls.filePhysicsVerifiedSet().invoke(physicsSet, source, ignorePhysicsFps);
         if (verified == null) return failed(command);
-        final Object rawJson = sites.filePhysicsExportJson()
-                .invoke(sites.newFilePhysicsExporterCreate().construct(), source, verified);
-        return (rawJson instanceof String json && !json.isBlank()) ? writeUtf8(command, json) : failed(command);
+        final Object rawJson = calls.filePhysicsExportJson()
+                .invoke(calls.newFilePhysicsExporterCreate().construct(), source, verified);
+        if (!(rawJson instanceof String json) || json.isBlank()) return failed(command);
+        return writeUtf8(command, json);
     }
 
     EditorCommandResult modelingTemplate(final ResolvedEditorFileCommand command) {
