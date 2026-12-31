@@ -334,12 +334,11 @@ public record MeshMirrorHostProfile(
                     linkedDeletion.eraserActionMethod(),
                     linkedDeletion.eraserActionDescriptor()));
         } else {
-            final String discriminatorMethod = version != null
-                    ? TargetClassTable.value(TABLE, version, NATIVE_DISCRIMINATOR_METHOD_VALUE)
-                    : TargetClassTable.baselineValue(TABLE, NATIVE_DISCRIMINATOR_METHOD_VALUE);
-            final String discriminatorDescriptor = version != null
-                    ? TargetClassTable.value(TABLE, version, NATIVE_DISCRIMINATOR_DESCRIPTOR_VALUE)
-                    : TargetClassTable.baselineValue(TABLE, NATIVE_DISCRIMINATOR_DESCRIPTOR_VALUE);
+            final String resolvedVersion = version != null ? version : latestReviewedVersion();
+            final String discriminatorMethod =
+                    TargetClassTable.value(TABLE, resolvedVersion, NATIVE_DISCRIMINATOR_METHOD_VALUE);
+            final String discriminatorDescriptor =
+                    TargetClassTable.value(TABLE, resolvedVersion, NATIVE_DISCRIMINATOR_DESCRIPTOR_VALUE);
             methods.add(new ReviewedHostContract.MethodSignatureSpec(
                     mirrorWidgetOwner, discriminatorMethod, discriminatorDescriptor));
         }
@@ -525,8 +524,12 @@ public record MeshMirrorHostProfile(
      * fixtures need one admitted profile without a host artifact.</p>
      */
     static MeshMirrorHostProfile reviewed52And53() {
+        return reviewedProfile(latestReviewedVersion());
+    }
+
+    private static String latestReviewedVersion() {
         final List<String> versions = List.copyOf(TargetClassTable.load(TABLE).keySet());
-        return reviewedProfile(versions.get(versions.size() - 1));
+        return versions.get(versions.size() - 1);
     }
 
     /**

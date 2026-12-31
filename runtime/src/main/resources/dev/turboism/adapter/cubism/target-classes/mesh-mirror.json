@@ -12,7 +12,7 @@
       "legacyAxisDraw": "false",
       "linkedDeletion": "false",
       "nativeDiscriminatorMethod": "setupTool",
-      "nativeDiscriminatorDescriptor": "(Lcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolMode_MeshEdit_Manual$a;)V"
+      "nativeDiscriminatorDescriptor": "(Lcom/live2d/cubism/pack/CECompletePack;L@{cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual.a};)V"
     },
     "overrides": {
       "5.0.00..5.0.06": {
