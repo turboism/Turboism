@@ -18,11 +18,14 @@ import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryMoveResult;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -2015,6 +2018,135 @@ class EditorHistorySnapshotProviderTest {
         EditorHistoryMetadataRegistry.registerTransaction(appended, "tx-22");
         final HistorySnapshot afterMetadata = provider.snapshot();
         assertEquals("tx-22", afterMetadata.entries().get(200).transactionId().orElseThrow());
+    }
+
+    @Test
+    void undoneLazyPostStateSwingEditPreservesPrimaryNativeFastPathAndSettledPrefix() throws Exception {
+        final String prevDir = configureVerificationDirForSwingTest();
+        try {
+            final class SwingLoader extends ClassLoader {
+                SwingLoader() {
+                    super(EditorHistorySnapshotProviderTest.class.getClassLoader());
+                }
+
+                Class<?> define(final String name, final byte[] bytes) {
+                    return defineClass(name, bytes, 0, bytes.length);
+                }
+            }
+            final SwingLoader loader = new SwingLoader();
+            final VerifiedMemberResolver swingResolver = EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader)
+                    .orElseThrow();
+            final String managerInternal = swingResolver
+                    .verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                    .ownerInternalName();
+            final Class<?> managerClass = loader.define(
+                    managerInternal.replace('/', '.'),
+                    SwingUndoTransformerTest.generateSwingUndoManagerClass(managerInternal));
+            final UndoManager swingManager =
+                    (UndoManager) managerClass.getDeclaredConstructor().newInstance();
+
+            final UndoableEdit lazyEdit = new AbstractUndoableEdit() {
+                @Override
+                public String getPresentationName() {
+                    return "Null Clear Table Edit";
+                }
+            };
+            final HistoryEntryDetail lazyPartialDetail = new HistoryEntryDetail(
+                    "Clear cell to null",
+                    HistoryAction.DetailLevel.PARTIAL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(new HistoryTarget("TABLE_CELL", Optional.of("R0C0"), Optional.empty())),
+                    List.of(new HistoryChange(
+                            HistoryChange.Operation.SET,
+                            Optional.of(0),
+                            Optional.of("value"),
+                            Optional.of("old"),
+                            Optional.empty(),
+                            new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                    Optional.empty(),
+                    Optional.of("history.swing.ui-core.table-cell-partial"));
+            final SwingUndoDecoderRegistry.SwingDecodeResult lazyPartial =
+                    new SwingUndoDecoderRegistry.SwingDecodeResult(
+                            "SWING.UI_CORE", true, "SWING.UI_CORE", lazyPartialDetail, true, true);
+            swingManager.addEdit(lazyEdit);
+
+            // Set up primary native history with 50 settled group entries
+            final Manager nativeManager = new Manager();
+            final List<GroupEntry> settledGroups = new ArrayList<>();
+            for (int index = 0; index < 50; index++) {
+                final GroupEntry group = groupedEntry("Native Group " + index);
+                settledGroups.add(group);
+                nativeManager.entries.add(group);
+            }
+            nativeManager.position = 50;
+            Host.document = new Document(nativeManager);
+            final VerifiedMemberResolver nativeResolver = groupDecodingResolver();
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(() -> Optional.of(nativeResolver), () -> 23L);
+
+            // Cache PARTIAL(lazyPostStatePending=true) at CAN_UNDO, undo() to CAN_REDO, and record the post-undo
+            // unchanged PARTIAL watermark (mirroring a null-clear edit that retains lazyPostStatePending=true)
+            EditorHistoryMetadataRegistry.cacheSwingDecode(lazyEdit, lazyPartial);
+            swingManager.undo();
+            final long epochBeforePostUndoNoOp = EditorHistoryMetadataRegistry.metadataEpoch();
+            EditorHistoryMetadataRegistry.cacheSwingDecode(lazyEdit, lazyPartial);
+            assertEquals(
+                    epochBeforePostUndoNoOp,
+                    EditorHistoryMetadataRegistry.metadataEpoch(),
+                    "unchanged post-undo write-back must not increment METADATA_EPOCH");
+
+            // Prime primary native snapshot once
+            final HistorySnapshot primaryInitial = provider.snapshot();
+            assertEquals(50, primaryInitial.entries().size());
+            assertEquals(1L, provider.nativeProjectCount());
+            final long epochAfterPrime = EditorHistoryMetadataRegistry.metadataEpoch();
+
+            // Repeated interleaved Swing + primary native projections must reuse caches without bumping epoch or count
+            for (int i = 0; i < 10; i++) {
+                provider.swingSnapshot(swingManager, swingResolver);
+                final HistorySnapshot repeatedNative = provider.snapshot();
+                assertSame(
+                        primaryInitial,
+                        repeatedNative,
+                        "cleanPrimarySnapshotIfUnchanged must stay hot alongside undone lazy Swing edit");
+            }
+            assertEquals(
+                    0L,
+                    provider.swingDecodeCount(),
+                    "undone lazy Swing edit must not re-decode on repeated projections");
+            assertEquals(
+                    epochAfterPrime,
+                    EditorHistoryMetadataRegistry.metadataEpoch(),
+                    "METADATA_EPOCH must remain stable across repeated projections");
+            assertEquals(
+                    1L,
+                    provider.nativeProjectCount(),
+                    "nativeProjectCount must not grow when primary native history is unchanged");
+
+            // Appending one native edit after interleaved Swing projection must still hit canReuseSettledPrefix
+            final GroupEntry appended = groupedEntry("Appended Native Group");
+            nativeManager.entries.add(appended);
+            nativeManager.position = 51;
+            provider.markPrimaryDirty();
+            provider.swingSnapshot(swingManager, swingResolver);
+            final HistorySnapshot primaryAppended = provider.snapshot();
+            assertEquals(51, primaryAppended.entries().size());
+            assertEquals(2L, provider.nativeProjectCount());
+            for (int index = 0; index < 49; index++) {
+                assertSame(
+                        primaryInitial.entries().get(index),
+                        primaryAppended.entries().get(index),
+                        "settled prefix entry " + index + " must be reused by reference");
+                assertEquals(1, settledGroups.get(index).labelReads());
+                assertEquals(1, settledGroups.get(index).decodeReads());
+            }
+        } finally {
+            if (prevDir == null) {
+                System.clearProperty("turboism.test.verificationDir");
+            } else {
+                System.setProperty("turboism.test.verificationDir", prevDir);
+            }
+        }
     }
 
     /** Exact-class CompoundEdit stand-in with mutable child edits list. */

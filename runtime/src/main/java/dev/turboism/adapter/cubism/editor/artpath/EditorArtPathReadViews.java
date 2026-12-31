@@ -449,7 +449,7 @@ public final class EditorArtPathReadViews {
         public void setParent(final Part parent, final int index) {
             final ArtPathRef value = current();
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
-            core.requireCurrentPartSource(modelSource, parentSource);
+            core.requireCurrentPartSource(identity, modelSource, model, parentSource);
             requireHierarchyEditAccess();
             EditorModelObjectLifecycleSupport.runReparent(
                     modelObjectLifecycleEvents,

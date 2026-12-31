@@ -87029,7 +87029,7 @@
     "op": "csv_import_parameters",
     "familyTool": "turboism.family.documents",
     "title": "Import parameter definitions from CSV",
-    "description": "Invokes typed CSV_IMPORT_MODEL_IDS_PARAMETER on the expected active modeling document using a same-session one-use READ grant restricted to allowedExtensions=[csv]. Validates expectedState before grant consumption and immediately before dispatch. EXTERNAL_SIDE_EFFECT; query documents.file_result on timeout. No raw paths/handles.",
+    "description": "Invokes typed CSV_IMPORT_MODEL_IDS_PARAMETER on the expected active modeling document using a same-session one-use READ grant restricted to allowedExtensions=[csv]. Optional replaceExisting (boolean, default false) ignores CSV GUIDs and atomically replaces all existing parameters and non-root parameter groups in a single native Undo group when true, or performs incremental GUID merge when false. Validates expectedState before grant consumption and immediately before dispatch. EXTERNAL_SIDE_EFFECT; query documents.file_result on timeout. No raw paths/handles.",
     "effect": "EXTERNAL_SIDE_EFFECT",
     "readOnly": false,
     "scopes": [ "all", "modeling", "animation", "authoring" ],
@@ -87077,6 +87077,11 @@
       "name": "operationId",
       "type": "string",
       "required": true,
+      "description": ""
+    }, {
+      "name": "replaceExisting",
+      "type": "boolean",
+      "required": false,
       "description": ""
     } ],
     "outputFields": [ ],
@@ -87127,6 +87132,9 @@
           "maxLength": 128,
           "minLength": 1,
           "type": "string"
+        },
+        "replaceExisting": {
+          "type": "boolean"
         }
       },
       "required": [ "expectedState", "grantId", "operationId" ],
@@ -87441,11 +87449,16 @@
     "op": "csv_export_parameters",
     "familyTool": "turboism.family.documents",
     "title": "Export parameter definitions to CSV",
-    "description": "Invokes typed CSV_EXPORT_MODEL_IDS_PARAMETER on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[csv]. Validates expectedState before grant consumption and immediately before dispatch. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.",
+    "description": "Invokes typed CSV_EXPORT_MODEL_IDS_PARAMETER on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[csv]. Optional emptyGuid (boolean, default false) writes an empty GUID column across all parameter and parameter-group rows to produce a cross-model reusable template CSV when true. Validates expectedState before grant consumption and immediately before dispatch. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.",
     "effect": "EXTERNAL_SIDE_EFFECT",
     "readOnly": false,
     "scopes": [ "all", "modeling", "animation", "authoring" ],
     "inputFields": [ {
+      "name": "emptyGuid",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
       "name": "expectedState",
       "type": "object",
       "required": true,
@@ -87500,6 +87513,9 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "emptyGuid": {
+          "type": "boolean"
+        },
         "expectedState": {
           "additionalProperties": false,
           "properties": {

@@ -1,5 +1,6 @@
 package dev.turboism.plugin.acp.ui.controls;
 
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -182,7 +183,6 @@ public final class AcpPopupPositioner {
         inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, 0), actionPrefix + ".down");
         inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_UP, 0), actionPrefix + ".up");
         inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), actionPrefix + ".commit");
-        inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), actionPrefix + ".close");
         final var actions = target.getActionMap();
         actions.put(actionPrefix + ".down", new AbstractAction() {
             @Override
@@ -202,12 +202,7 @@ public final class AcpPopupPositioner {
                 commitHighlighted.run();
             }
         });
-        actions.put(actionPrefix + ".close", new AbstractAction() {
-            @Override
-            public void actionPerformed(final java.awt.event.ActionEvent event) {
-                closePopup.run();
-            }
-        });
+        SwingDialogShortcuts.installEscapeKey(target, JComponent.WHEN_FOCUSED, actionPrefix + ".close", closePopup);
     }
 
     private static JPopupMenu activePopupFor(final JComponent invoker) {

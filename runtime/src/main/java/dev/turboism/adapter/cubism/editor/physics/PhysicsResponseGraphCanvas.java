@@ -68,7 +68,7 @@ final class PhysicsResponseGraphCanvas extends JComponent {
         new Color(0x00695C)
     };
 
-    private final HostPanelItem.ResponseGraph graph;
+    private HostPanelItem.ResponseGraph graph;
     private boolean dark;
     private CachedGeometry cachedGeometry;
     private int pathRebuildCount;
@@ -81,6 +81,32 @@ final class PhysicsResponseGraphCanvas extends JComponent {
             setToolTipText(graph.tooltip());
         }
         updatePreferredSizes();
+    }
+
+    boolean updateGraph(final HostPanelItem.ResponseGraph nextGraph, final boolean nextDark) {
+        Objects.requireNonNull(nextGraph, "nextGraph");
+        final boolean graphChanged = !this.graph.equals(nextGraph);
+        final boolean themeChanged = this.dark != nextDark;
+        if (!graphChanged && !themeChanged) {
+            return false;
+        }
+        final int oldSeriesCount = this.graph.outputSeries().size();
+        final int oldPreferredHeight = this.graph.preferredHeightPx();
+        this.graph = nextGraph;
+        this.dark = nextDark;
+        if (graphChanged) {
+            cachedGeometry = null;
+            final String tooltip = nextGraph.tooltip();
+            setToolTipText(tooltip != null && !tooltip.isBlank() ? tooltip : null);
+        }
+        final boolean sizeChanged = oldSeriesCount != nextGraph.outputSeries().size()
+                || oldPreferredHeight != nextGraph.preferredHeightPx();
+        if (sizeChanged) {
+            updatePreferredSizes();
+            revalidate();
+        }
+        repaint();
+        return sizeChanged;
     }
 
     void setDarkTheme(final boolean dark) {

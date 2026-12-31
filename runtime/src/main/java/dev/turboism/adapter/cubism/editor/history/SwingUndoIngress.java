@@ -429,24 +429,48 @@ public final class SwingUndoIngress implements AutoCloseable {
         }
         CubismOperation combined = null;
         Optional<String> sharedSubject = null;
+        String sharedTargetType = null;
         boolean sameSubject = true;
+        boolean sameTargetType = true;
+        boolean mergedHierarchyParentWithProperties = false;
         for (final HistoryEntryDetail leaf : leaves) {
             final Optional<NativeHistoryOperations.Resolution> resolved = resolveCompoundLeaf(leaf);
             if (resolved.isEmpty()) {
                 return Optional.empty();
             }
             final NativeHistoryOperations.Resolution value = resolved.orElseThrow();
-            combined = combineCompoundOperations(combined, value.operation());
+            final String leafTargetType = singleTargetType(leaf);
+            if (sharedSubject == null) {
+                sharedSubject = value.subjectId();
+                sharedTargetType = leafTargetType;
+            } else {
+                if (!sharedSubject.equals(value.subjectId())) {
+                    sameSubject = false;
+                }
+                if (sharedTargetType == null || !sharedTargetType.equals(leafTargetType)) {
+                    sameTargetType = false;
+                }
+            }
+            final String confirmedSingleTargetType =
+                    sameSubject && sameTargetType && sharedSubject.isPresent() ? sharedTargetType : null;
+            final CubismOperation previous = combined;
+            combined = NativeHistoryOperations.combineCompoundOperations(
+                    previous, value.operation(), confirmedSingleTargetType);
             if (combined == null) {
                 return Optional.empty();
             }
-            if (sharedSubject == null) {
-                sharedSubject = value.subjectId();
-            } else if (!sharedSubject.equals(value.subjectId())) {
-                sameSubject = false;
+            if (previous != null
+                    && previous != value.operation()
+                    && (NativeHistoryOperations.isHierarchyParentOperation(previous)
+                            || NativeHistoryOperations.isHierarchyParentOperation(value.operation()))) {
+                mergedHierarchyParentWithProperties = true;
             }
         }
         if (combined == null || combined == CubismOperation.EXECUTE_EDITOR_COMMAND) {
+            return Optional.empty();
+        }
+        if (mergedHierarchyParentWithProperties
+                && (!sameSubject || !sameTargetType || sharedSubject == null || sharedSubject.isEmpty())) {
             return Optional.empty();
         }
         return Optional.of(new NativeHistoryOperations.Resolution(
@@ -520,18 +544,8 @@ public final class SwingUndoIngress implements AutoCloseable {
         return leaf.targets().get(0).id();
     }
 
-    private static CubismOperation combineCompoundOperations(
-            final CubismOperation current, final CubismOperation next) {
-        if (current == null || current == next) {
-            return next;
-        }
-        if ((current == CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE
-                        && next == CubismOperation.REPLACE_ROTATION_DEFORMER_FORM)
-                || (current == CubismOperation.REPLACE_ROTATION_DEFORMER_FORM
-                        && next == CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE)) {
-            return CubismOperation.REPLACE_ROTATION_DEFORMER_FORM;
-        }
-        return null;
+    private static String singleTargetType(final HistoryEntryDetail leaf) {
+        return leaf.targets().size() == 1 ? leaf.targets().get(0).type() : null;
     }
 
     private static CubismOperation operationForTargetType(final String type) {

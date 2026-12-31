@@ -205,31 +205,25 @@ public final class NativeHistoryOperations {
     }
 
     /**
-     * Combines two proven operations within one leaf or uniform group, allowing
-     * {@link CubismOperation#SET_HIERARCHY_PARENT} or {@link CubismOperation#DETACH_HIERARCHY_PARENT}
-     * to fold into the matching ordinary property update operation only when
-     * {@code confirmedSingleTargetType} proves all combined edits target the same single object
-     * type (and, for groups, the same single subject).
+     * Combines two proven operations within one leaf or uniform group using the compiled
+     * declarative rules from {@code editor-history-operations.json}.
      */
-    private static CubismOperation combineOperations(
+    static CubismOperation combineOperations(
             final CubismOperation current, final CubismOperation next, final String confirmedSingleTargetType) {
-        final CubismOperation direct = combineOperations(current, next);
-        if (direct != null) {
-            return direct;
-        }
-        if (confirmedSingleTargetType == null) {
-            return null;
-        }
-        final CubismOperation propertyUpdate = propertyUpdateOperationForTargetType(confirmedSingleTargetType);
-        if (propertyUpdate != null
-                && (matchesPair(current, next, CubismOperation.SET_HIERARCHY_PARENT, propertyUpdate)
-                        || matchesPair(current, next, CubismOperation.DETACH_HIERARCHY_PARENT, propertyUpdate))) {
-            return propertyUpdate;
-        }
-        return null;
+        return NativeHistoryOperationCatalog.instance().combineOperations(current, next, confirmedSingleTargetType);
     }
 
-    private static boolean isHierarchyParentOperation(final CubismOperation operation) {
+    /**
+     * Combines two proven operations within a Swing compound edit using the compiled declarative
+     * rules from {@code editor-history-operations.json}, excluding native-leaf-guarded rules.
+     */
+    static CubismOperation combineCompoundOperations(
+            final CubismOperation current, final CubismOperation next, final String confirmedSingleTargetType) {
+        return NativeHistoryOperationCatalog.instance()
+                .combineCompoundOperations(current, next, confirmedSingleTargetType);
+    }
+
+    static boolean isHierarchyParentOperation(final CubismOperation operation) {
         return operation == CubismOperation.SET_HIERARCHY_PARENT
                 || operation == CubismOperation.DETACH_HIERARCHY_PARENT;
     }
@@ -238,187 +232,12 @@ public final class NativeHistoryOperations {
         return detail.targets().size() == 1 ? detail.targets().get(0).type() : null;
     }
 
-    private static CubismOperation propertyUpdateOperationForTargetType(final String targetType) {
-        return switch (targetType) {
-            case "ART_MESH", "ART_PATH" -> CubismOperation.UPDATE_DRAWABLE_PROPERTIES;
-            case "ALIAS" -> CubismOperation.UPDATE_ALIAS_PROPERTIES;
-            case "PART" -> CubismOperation.UPDATE_PART_PROPERTIES;
-            case "GLUE" -> CubismOperation.UPDATE_GLUE_PROPERTIES;
-            case "WARP_DEFORMER", "ROTATION_DEFORMER" -> CubismOperation.UPDATE_DEFORMER_PROPERTIES;
-            default -> null;
-        };
-    }
-
-    /**
-     * Combines two proven operations within one leaf or uniform group.
-     *
-     * <p>Identical operations stay unchanged. Combining a rotation deformer's {@code angle} with
-     * any other rotation-deformer form field ({@code origin}, {@code scale}, {@code reflectX},
-     * {@code reflectY}) promotes to {@link CubismOperation#REPLACE_ROTATION_DEFORMER_FORM}.
-     * Combining texture-input removal ({@link CubismOperation#UPDATE_MODEL_TEXTURES}) with
-     * texture-input binding ({@link CubismOperation#BIND_MODEL_IMAGE}) promotes to
-     * {@link CubismOperation#REBIND_ARTMESH_TEXTURE_INPUT}. Any other mismatch returns
-     * {@code null} so the entry stays generic.</p>
-     */
-    private static CubismOperation combineOperations(final CubismOperation current, final CubismOperation next) {
-        if (current == null || current == next) {
-            return next;
-        }
-        if (matchesPair(
-                current,
-                next,
-                CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE,
-                CubismOperation.REPLACE_ROTATION_DEFORMER_FORM)) {
-            return CubismOperation.REPLACE_ROTATION_DEFORMER_FORM;
-        }
-        if (matchesPair(
-                current,
-                next,
-                CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE,
-                CubismOperation.UPDATE_DEFORMER_PROPERTIES)) {
-            return CubismOperation.UPDATE_DEFORMER_PROPERTIES;
-        }
-        if (matchesPair(
-                current, next, CubismOperation.UPDATE_PART_COMPOSITING, CubismOperation.UPDATE_PART_PROPERTIES)) {
-            return CubismOperation.UPDATE_PART_PROPERTIES;
-        }
-        if (matchesPair(
-                current, next, CubismOperation.REPLACE_CLIP_MASKS, CubismOperation.UPDATE_DRAWABLE_PROPERTIES)) {
-            return CubismOperation.UPDATE_DRAWABLE_PROPERTIES;
-        }
-        if (matchesPair(
-                current, next, CubismOperation.REPLACE_DRAWABLE_GEOMETRY, CubismOperation.UPDATE_DRAWABLE_PROPERTIES)) {
-            return CubismOperation.REPLACE_DRAWABLE_GEOMETRY;
-        }
-        if (matchesPair(current, next, CubismOperation.REPLACE_CLIP_MASKS, CubismOperation.UPDATE_ALIAS_PROPERTIES)) {
-            return CubismOperation.UPDATE_ALIAS_PROPERTIES;
-        }
-        if (matchesPair(
-                current, next, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, CubismOperation.UPDATE_ANIMATION_TRACK)) {
-            return CubismOperation.UPDATE_ANIMATION_ATTRIBUTE;
-        }
-        if (PARAMETER_DEFINITION_FAMILY.contains(current) && PARAMETER_DEFINITION_FAMILY.contains(next)) {
-            return CubismOperation.UPDATE_PARAMETER_DEFINITION;
-        }
-        if (PARAMETER_GROUP_FAMILY.contains(current) && PARAMETER_GROUP_FAMILY.contains(next)) {
-            return CubismOperation.MANAGE_PARAMETER_GROUPS;
-        }
-        if (DEFORM_PATH_FAMILY.contains(current) && DEFORM_PATH_FAMILY.contains(next)) {
-            return CubismOperation.UPDATE_DEFORM_PATH;
-        }
-        if ((DEFORM_PATH_FAMILY.contains(current) && next == CubismOperation.UPDATE_DEFORMER_PROPERTIES)
-                || (current == CubismOperation.UPDATE_DEFORMER_PROPERTIES && DEFORM_PATH_FAMILY.contains(next))) {
-            return CubismOperation.UPDATE_DEFORMER_PROPERTIES;
-        }
-        if (matchesPair(
-                current,
-                next,
-                CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS,
-                CubismOperation.UPDATE_ANIMATION_SCENE)) {
-            return CubismOperation.UPDATE_ANIMATION_SCENE;
-        }
-        if (PARAMETER_BOOKMARK_FAMILY.contains(current) && next == CubismOperation.UPDATE_ANIMATION_TRACK) {
-            return current;
-        }
-        if (current == CubismOperation.UPDATE_ANIMATION_TRACK && PARAMETER_BOOKMARK_FAMILY.contains(next)) {
-            return next;
-        }
-        if (matchesPair(
-                        current,
-                        next,
-                        CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS,
-                        CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK)
-                || matchesPair(
-                        current,
-                        next,
-                        CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS,
-                        CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_PARAMETERS)) {
-            return CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS;
-        }
-        if (matchesPair(
-                current,
-                next,
-                CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK_TRACK,
-                CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK)) {
-            return CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK;
-        }
-        if (matchesPair(
-                current,
-                next,
-                CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK_TRACK,
-                CubismOperation.DELETE_ANIMATION_PARAMETER_BOOKMARK)) {
-            return CubismOperation.DELETE_ANIMATION_PARAMETER_BOOKMARK;
-        }
-        if (matchesPair(
-                current,
-                next,
-                CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK_TRACK,
-                CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS)) {
-            return CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS;
-        }
-        if (matchesPair(
-                current,
-                next,
-                CubismOperation.CREATE_WARP_MORPH_KEYFORM,
-                CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM)) {
-            return CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM;
-        }
-        if (matchesPair(
-                current,
-                next,
-                CubismOperation.CREATE_ROTATION_MORPH_KEYFORM,
-                CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM)) {
-            return CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM;
-        }
-        if (matchesPair(
-                current, next, CubismOperation.CREATE_WARP_MORPH_KEYFORM, CubismOperation.SET_DEFORMER_OPACITY)) {
-            return CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM;
-        }
-        if (matchesPair(
-                current, next, CubismOperation.CREATE_ROTATION_MORPH_KEYFORM, CubismOperation.SET_DEFORMER_OPACITY)) {
-            return CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM;
-        }
-        if (MORPH_KEYFORM_FAMILY.contains(current) && MORPH_KEYFORM_FAMILY.contains(next)) {
-            return CubismOperation.UPDATE_BLEND_SHAPE_BINDING;
-        }
-        if ((current == CubismOperation.UPDATE_MODEL_TEXTURES && next == CubismOperation.BIND_MODEL_IMAGE)
-                || (current == CubismOperation.BIND_MODEL_IMAGE && next == CubismOperation.UPDATE_MODEL_TEXTURES)) {
-            return CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT;
-        }
-        return null;
-    }
-
-    private static final Set<CubismOperation> PARAMETER_DEFINITION_FAMILY = EnumSet.of(
-            CubismOperation.UPDATE_PARAMETER_DEFINITION,
-            CubismOperation.SET_PARAMETER_DESCRIPTION,
-            CubismOperation.SET_PARAMETER_DECIMAL_PLACES,
-            CubismOperation.COMBINE_PARAMETER,
-            CubismOperation.UNCOMBINE_PARAMETER);
-
-    private static final Set<CubismOperation> PARAMETER_GROUP_FAMILY = EnumSet.of(
-            CubismOperation.MANAGE_PARAMETER_GROUPS,
-            CubismOperation.SET_PARAMETER_GROUP_DESCRIPTION,
-            CubismOperation.RENAME_PARAMETER_GROUP);
-
-    private static final Set<CubismOperation> DEFORM_PATH_FAMILY = EnumSet.of(
-            CubismOperation.CREATE_DEFORM_PATH, CubismOperation.UPDATE_DEFORM_PATH, CubismOperation.DELETE_DEFORM_PATH);
-
     private static final Set<CubismOperation> MORPH_KEYFORM_CREATION_OPERATIONS = EnumSet.of(
             CubismOperation.CREATE_DRAWABLE_MORPH_KEYFORM,
             CubismOperation.CREATE_WARP_MORPH_KEYFORM,
             CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM,
             CubismOperation.CREATE_ROTATION_MORPH_KEYFORM,
             CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM);
-
-    private static final Set<CubismOperation> MORPH_KEYFORM_FAMILY = EnumSet.of(
-            CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
-            CubismOperation.CREATE_DRAWABLE_MORPH_KEYFORM,
-            CubismOperation.CREATE_WARP_MORPH_KEYFORM,
-            CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM,
-            CubismOperation.CREATE_ROTATION_MORPH_KEYFORM,
-            CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM,
-            CubismOperation.SET_DRAWABLE_MORPH_KEYFORM_POSITIONS,
-            CubismOperation.SET_DRAWABLE_MORPH_KEYFORM_DRAW_ORDER);
 
     /**
      * Preserves a single-subject morph-keyform creation operation when a {@code GroupUndo} pairs
@@ -473,16 +292,6 @@ public final class NativeHistoryOperations {
         }
         return false;
     }
-
-    private static final Set<CubismOperation> PARAMETER_BOOKMARK_FAMILY = EnumSet.of(
-            CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK,
-            CubismOperation.RENAME_ANIMATION_PARAMETER_BOOKMARK,
-            CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_PARAMETERS,
-            CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_POSITION,
-            CubismOperation.DELETE_ANIMATION_PARAMETER_BOOKMARK,
-            CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK,
-            CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK_TRACK,
-            CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS);
 
     private static boolean matchesPair(
             final CubismOperation left,
@@ -558,6 +367,14 @@ public final class NativeHistoryOperations {
                 }
                 if ("ROTATION_DEFORMER".equals(targetType)) {
                     return Optional.of(CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM);
+                }
+            }
+            if (change.property().isPresent()) {
+                final Optional<CubismOperation> propertyOp = NativeHistoryOperationCatalog.instance()
+                        .operationForProperty(
+                                targetType, changeOp, change.property().orElseThrow(), contextKind);
+                if (propertyOp.isPresent()) {
+                    return propertyOp;
                 }
             }
             return NativeHistoryOperationCatalog.instance().operationForTarget(targetType, changeOp, contextKind);

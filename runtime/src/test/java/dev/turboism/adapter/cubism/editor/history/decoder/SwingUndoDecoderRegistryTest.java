@@ -4571,6 +4571,440 @@ final class SwingUndoDecoderRegistryTest {
                 partialResult.detail().changes().get(0).property());
     }
 
+    @Test
+    void coreStateDecoderFormatsCoreStateFamiliesAndRecursiveDefaultSummary() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final SwingUndoDecoderRegistry registry = new SwingUndoDecoderRegistry();
+
+        final StaticSelector stateClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.class");
+        final StaticSelector stateTargetSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.target");
+        final StaticSelector stateBeforeSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.before");
+        final StaticSelector stateAfterSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.after");
+        final String coreIfaceName = internalFromDescriptor(stateTargetSel.descriptor());
+        defineInterface(loader, coreIfaceName);
+        final Class<?> stateEditClass = defineUndoEditWithFields(
+                loader,
+                stateClassSel.ownerInternalName(),
+                "Core State",
+                List.of(stateTargetSel, stateBeforeSel, stateAfterSel));
+
+        // 1) IDrawData (DDMorph/DDImage style concrete impl) + nested IDa$DrawData & IDa$BaseData
+        final StaticSelector drawDataIdSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.draw-data.draw-data-id");
+        final StaticSelector drawOrderSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.draw-data.draw-order");
+        final StaticSelector targetBaseIdSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.draw-data.target-base-data-id");
+        final Class<?> drawDataIdType = defineThrowingToStringHostIdSubclass(
+                loader, resolver, internalFromDescriptor(returnDescriptor(drawDataIdSel.descriptor())));
+        final Class<?> baseDataIdType = defineThrowingToStringHostIdSubclass(
+                loader, resolver, internalFromDescriptor(returnDescriptor(targetBaseIdSel.descriptor())));
+        defineInterfaceWithMethods(
+                loader,
+                drawDataIdSel.ownerInternalName(),
+                Map.of(
+                        drawDataIdSel.memberName(),
+                        drawDataIdSel.descriptor(),
+                        drawOrderSel.memberName(),
+                        drawOrderSel.descriptor(),
+                        targetBaseIdSel.memberName(),
+                        targetBaseIdSel.descriptor()));
+        final Class<?> concreteDrawDataType = defineThrowingToStringBeanImplementingWithGetters(
+                loader,
+                "dev/turboism/test/ConcreteDrawDataStub",
+                new String[] {drawDataIdSel.ownerInternalName(), coreIfaceName},
+                Map.of(
+                        drawDataIdSel.memberName(),
+                        drawDataIdSel.descriptor(),
+                        drawOrderSel.memberName(),
+                        drawOrderSel.descriptor(),
+                        targetBaseIdSel.memberName(),
+                        targetBaseIdSel.descriptor()));
+
+        final Object ddTarget = concreteDrawDataType.getDeclaredConstructor().newInstance();
+        setField(ddTarget, "f_" + drawDataIdSel.memberName(), instantiateHostId(drawDataIdType, resolver, "ArtMesh_1"));
+        setField(ddTarget, "f_" + drawOrderSel.memberName(), 500);
+        setField(
+                ddTarget,
+                "f_" + targetBaseIdSel.memberName(),
+                instantiateHostId(baseDataIdType, resolver, "Deformer_Root"));
+        final Object ddBefore = concreteDrawDataType.getDeclaredConstructor().newInstance();
+        setField(ddBefore, "f_" + drawDataIdSel.memberName(), instantiateHostId(drawDataIdType, resolver, "ArtMesh_1"));
+        setField(ddBefore, "f_" + drawOrderSel.memberName(), 450);
+        setField(
+                ddBefore,
+                "f_" + targetBaseIdSel.memberName(),
+                instantiateHostId(baseDataIdType, resolver, "Deformer_Root"));
+        final Object ddAfter = concreteDrawDataType.getDeclaredConstructor().newInstance();
+        setField(ddAfter, "f_" + drawDataIdSel.memberName(), instantiateHostId(drawDataIdType, resolver, "ArtMesh_1"));
+        setField(ddAfter, "f_" + drawOrderSel.memberName(), 500);
+        setField(
+                ddAfter,
+                "f_" + targetBaseIdSel.memberName(),
+                instantiateHostId(baseDataIdType, resolver, "Deformer_Face"));
+
+        final Object ddEdit = stateEditClass.getDeclaredConstructor().newInstance();
+        setField(ddEdit, stateTargetSel.memberName(), ddTarget);
+        setField(ddEdit, stateBeforeSel.memberName(), ddBefore);
+        setField(ddEdit, stateAfterSel.memberName(), ddAfter);
+        final SwingUndoDecoderRegistry.SwingDecodeResult ddRes = registry.decode(resolver, ddEdit);
+        assertTrue(ddRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, ddRes.detail().detailLevel());
+        assertEquals(Optional.empty(), ddRes.detail().degradationCode());
+        assertEquals(
+                Optional.of(
+                        HistoryVocabulary.encodeValueToken("DRAW_DATA_SUMMARY", "ArtMesh_1", "500", "Deformer_Root")),
+                ddRes.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of(
+                        HistoryVocabulary.encodeValueToken("DRAW_DATA_SUMMARY", "ArtMesh_1", "450", "Deformer_Root")),
+                ddRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(
+                        HistoryVocabulary.encodeValueToken("DRAW_DATA_SUMMARY", "ArtMesh_1", "500", "Deformer_Face")),
+                ddRes.detail().changes().get(0).after());
+
+        // Specific subclass DDPointShapeFill implementing IDrawData must still prioritize point-shape-fill
+        final StaticSelector fillStrokeOpacitySel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.point-shape-fill.stroke-opacity");
+        final Class<?> fillSubclassType = defineThrowingToStringBeanImplementingWithGetters(
+                loader,
+                fillStrokeOpacitySel.ownerInternalName(),
+                new String[] {drawDataIdSel.ownerInternalName(), coreIfaceName},
+                Map.of(
+                        fillStrokeOpacitySel.memberName(),
+                        fillStrokeOpacitySel.descriptor(),
+                        drawDataIdSel.memberName(),
+                        drawDataIdSel.descriptor(),
+                        drawOrderSel.memberName(),
+                        drawOrderSel.descriptor(),
+                        targetBaseIdSel.memberName(),
+                        targetBaseIdSel.descriptor()));
+        final Object fillObj = fillSubclassType.getDeclaredConstructor().newInstance();
+        setField(fillObj, "f_" + fillStrokeOpacitySel.memberName(), 0.75f);
+        setField(fillObj, "f_" + drawDataIdSel.memberName(), instantiateHostId(drawDataIdType, resolver, "ArtPath_1"));
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("STROKE_OPACITY_VALUE", "0.75")),
+                SwingUndoDecoderSupport.formatValue(resolver, fillObj));
+
+        // 2) IMvAttr + nested AttrID, and specific subclass MvAttrF still prioritizes mv-attr-f
+        final StaticSelector attrIdSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr.id");
+        final StaticSelector attrNameSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr.name");
+        final StaticSelector attrKeysSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr.key-frames");
+        final Class<?> attrIdType = defineThrowingToStringHostIdSubclass(
+                loader, resolver, internalFromDescriptor(returnDescriptor(attrIdSel.descriptor())));
+        defineThrowingToStringBeanImplementingWithGetters(
+                loader,
+                attrIdSel.ownerInternalName(),
+                new String[] {coreIfaceName},
+                Map.of(
+                        attrIdSel.memberName(),
+                        attrIdSel.descriptor(),
+                        attrNameSel.memberName(),
+                        attrNameSel.descriptor(),
+                        attrKeysSel.memberName(),
+                        attrKeysSel.descriptor()));
+        final Class<?> concreteAttrType =
+                defineSubclassBean(loader, "dev/turboism/test/ConcreteMvAttrStub", attrIdSel.ownerInternalName());
+        final Object attrTarget = concreteAttrType.getDeclaredConstructor().newInstance();
+        setDeclaredFieldInHierarchy(
+                attrTarget, "f_" + attrIdSel.memberName(), instantiateHostId(attrIdType, resolver, "Attr_Opacity"));
+        setDeclaredFieldInHierarchy(attrTarget, "f_" + attrNameSel.memberName(), "Opacity");
+        setDeclaredFieldInHierarchy(attrTarget, "f_" + attrKeysSel.memberName(), new int[] {0, 15, 30});
+        final Object attrBefore = concreteAttrType.getDeclaredConstructor().newInstance();
+        setDeclaredFieldInHierarchy(
+                attrBefore, "f_" + attrIdSel.memberName(), instantiateHostId(attrIdType, resolver, "Attr_Opacity"));
+        setDeclaredFieldInHierarchy(attrBefore, "f_" + attrNameSel.memberName(), "Opacity");
+        setDeclaredFieldInHierarchy(attrBefore, "f_" + attrKeysSel.memberName(), new int[] {0, 15});
+
+        final Object attrEdit = stateEditClass.getDeclaredConstructor().newInstance();
+        setField(attrEdit, stateTargetSel.memberName(), attrTarget);
+        setField(attrEdit, stateBeforeSel.memberName(), attrBefore);
+        setField(attrEdit, stateAfterSel.memberName(), attrTarget);
+        final SwingUndoDecoderRegistry.SwingDecodeResult attrRes = registry.decode(resolver, attrEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, attrRes.detail().detailLevel());
+        assertEquals(Optional.empty(), attrRes.detail().degradationCode());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MV_ATTR_SUMMARY", "Opacity", "Attr_Opacity", "3")),
+                attrRes.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MV_ATTR_SUMMARY", "Opacity", "Attr_Opacity", "2")),
+                attrRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MV_ATTR_SUMMARY", "Opacity", "Attr_Opacity", "3")),
+                attrRes.detail().changes().get(0).after());
+
+        final StaticSelector mvAttrFMinSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-min");
+        final StaticSelector mvAttrFMaxSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-max");
+        final StaticSelector mvAttrFKeysSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.key-frames");
+        final Class<?> mvAttrFType = defineSubclassBeanWithGetters(
+                loader,
+                mvAttrFMinSel.ownerInternalName(),
+                attrIdSel.ownerInternalName(),
+                Map.of(
+                        mvAttrFMinSel.memberName(),
+                        mvAttrFMinSel.descriptor(),
+                        mvAttrFMaxSel.memberName(),
+                        mvAttrFMaxSel.descriptor(),
+                        mvAttrFKeysSel.memberName(),
+                        mvAttrFKeysSel.descriptor()));
+        final Object mvAttrFObj = mvAttrFType.getDeclaredConstructor().newInstance();
+        setDeclaredFieldInHierarchy(mvAttrFObj, "f_" + mvAttrFMinSel.memberName(), 0.25d);
+        setDeclaredFieldInHierarchy(mvAttrFObj, "f_" + mvAttrFMaxSel.memberName(), 0.75d);
+        setDeclaredFieldInHierarchy(mvAttrFObj, "f_" + mvAttrFKeysSel.memberName(), new int[] {0, 20});
+        assertEquals(Optional.of("0.25..0.75 [2]"), SwingUndoDecoderSupport.formatValue(resolver, mvAttrFObj));
+
+        // 3) IMvTrack + nested TrackID
+        final StaticSelector trackIdSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-track.id");
+        final StaticSelector trackNameSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-track.name");
+        final StaticSelector trackStartSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-track.start");
+        final StaticSelector trackDurationSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-track.duration");
+        final Class<?> trackIdType = defineThrowingToStringHostIdSubclass(
+                loader, resolver, internalFromDescriptor(returnDescriptor(trackIdSel.descriptor())));
+        defineThrowingToStringBeanImplementingWithGetters(
+                loader,
+                trackIdSel.ownerInternalName(),
+                new String[] {coreIfaceName},
+                Map.of(
+                        trackIdSel.memberName(),
+                        trackIdSel.descriptor(),
+                        trackNameSel.memberName(),
+                        trackNameSel.descriptor(),
+                        trackStartSel.memberName(),
+                        trackStartSel.descriptor(),
+                        trackDurationSel.memberName(),
+                        trackDurationSel.descriptor()));
+        final Class<?> concreteTrackType =
+                defineSubclassBean(loader, "dev/turboism/test/ConcreteMvTrackStub", trackIdSel.ownerInternalName());
+        final Object trackBefore = concreteTrackType.getDeclaredConstructor().newInstance();
+        setDeclaredFieldInHierarchy(
+                trackBefore, "f_" + trackIdSel.memberName(), instantiateHostId(trackIdType, resolver, "Track_7"));
+        setDeclaredFieldInHierarchy(trackBefore, "f_" + trackNameSel.memberName(), "Main Track");
+        setDeclaredFieldInHierarchy(trackBefore, "f_" + trackStartSel.memberName(), 10);
+        setDeclaredFieldInHierarchy(trackBefore, "f_" + trackDurationSel.memberName(), 60);
+        final Object trackAfter = concreteTrackType.getDeclaredConstructor().newInstance();
+        setDeclaredFieldInHierarchy(
+                trackAfter, "f_" + trackIdSel.memberName(), instantiateHostId(trackIdType, resolver, "Track_7"));
+        setDeclaredFieldInHierarchy(trackAfter, "f_" + trackNameSel.memberName(), "Main Track");
+        setDeclaredFieldInHierarchy(trackAfter, "f_" + trackStartSel.memberName(), 20);
+        setDeclaredFieldInHierarchy(trackAfter, "f_" + trackDurationSel.memberName(), 90);
+
+        final Object trackEdit = stateEditClass.getDeclaredConstructor().newInstance();
+        setField(trackEdit, stateTargetSel.memberName(), trackAfter);
+        setField(trackEdit, stateBeforeSel.memberName(), trackBefore);
+        setField(trackEdit, stateAfterSel.memberName(), trackAfter);
+        final SwingUndoDecoderRegistry.SwingDecodeResult trackRes = registry.decode(resolver, trackEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, trackRes.detail().detailLevel());
+        assertEquals(Optional.empty(), trackRes.detail().degradationCode());
+        assertEquals(
+                Optional.of(
+                        HistoryVocabulary.encodeValueToken("MV_TRACK_SUMMARY", "Main Track", "Track_7", "20", "90")),
+                trackRes.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of(
+                        HistoryVocabulary.encodeValueToken("MV_TRACK_SUMMARY", "Main Track", "Track_7", "10", "60")),
+                trackRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(
+                        HistoryVocabulary.encodeValueToken("MV_TRACK_SUMMARY", "Main Track", "Track_7", "20", "90")),
+                trackRes.detail().changes().get(0).after());
+
+        // 4) BasicMorph
+        final StaticSelector morphPointsSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.basic-morph.point-count");
+        final Class<?> morphType = defineThrowingToStringBeanImplementingWithGetters(
+                loader,
+                morphPointsSel.ownerInternalName(),
+                new String[] {coreIfaceName},
+                Map.of(morphPointsSel.memberName(), morphPointsSel.descriptor()));
+        final Object morphBefore = morphType.getDeclaredConstructor().newInstance();
+        setField(morphBefore, "f_" + morphPointsSel.memberName(), 12);
+        final Object morphAfter = morphType.getDeclaredConstructor().newInstance();
+        setField(morphAfter, "f_" + morphPointsSel.memberName(), 16);
+
+        final Object morphEdit = stateEditClass.getDeclaredConstructor().newInstance();
+        setField(morphEdit, stateTargetSel.memberName(), morphAfter);
+        setField(morphEdit, stateBeforeSel.memberName(), morphBefore);
+        setField(morphEdit, stateAfterSel.memberName(), morphAfter);
+        final SwingUndoDecoderRegistry.SwingDecodeResult morphRes = registry.decode(resolver, morphEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, morphRes.detail().detailLevel());
+        assertEquals(Optional.empty(), morphRes.detail().degradationCode());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("BASIC_MORPH_SUMMARY", "16")),
+                morphRes.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("BASIC_MORPH_SUMMARY", "12")),
+                morphRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("BASIC_MORPH_SUMMARY", "16")),
+                morphRes.detail().changes().get(0).after());
+
+        // 5) Unknown unregistered host state remains fail-closed PARTIAL without calling toString()
+        final Class<?> unknownStateType = defineThrowingToStringBeanImplementingWithGetters(
+                loader, "dev/turboism/test/UnmappedCoreStateStub", new String[] {coreIfaceName}, Map.of());
+        final Object unknownEdit = stateEditClass.getDeclaredConstructor().newInstance();
+        setField(
+                unknownEdit,
+                stateTargetSel.memberName(),
+                unknownStateType.getDeclaredConstructor().newInstance());
+        setField(
+                unknownEdit,
+                stateBeforeSel.memberName(),
+                unknownStateType.getDeclaredConstructor().newInstance());
+        setField(
+                unknownEdit,
+                stateAfterSel.memberName(),
+                unknownStateType.getDeclaredConstructor().newInstance());
+        final SwingUndoDecoderRegistry.SwingDecodeResult unknownRes = registry.decode(resolver, unknownEdit);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, unknownRes.detail().detailLevel());
+        assertFalse(unknownRes.lazyPostStatePending());
+        assertEquals(Optional.empty(), unknownRes.detail().targets().get(0).id());
+        assertEquals(Optional.empty(), unknownRes.detail().changes().get(0).before());
+        assertEquals(Optional.empty(), unknownRes.detail().changes().get(0).after());
+        assertEquals(
+                Optional.of("history.swing.swing-core.state-partial"),
+                unknownRes.detail().degradationCode());
+
+        // 6) Default branch recursive formatting for JSON-only nested summary members + cycle depth cap
+        final StaticSelector idValueSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.SUMMARY_ID_VALUE_ALIAS);
+        final String customNestedInternal = "dev/turboism/test/CustomNestedSummaryStub";
+        final String customCycleInternal = "dev/turboism/test/CustomCycleSummaryStub";
+        final Class<?> customNestedType = defineThrowingToStringBeanImplementingWithGetters(
+                loader,
+                customNestedInternal,
+                new String[] {},
+                Map.of("getNestedId", "()L" + idValueSel.ownerInternalName() + ";"));
+        final Class<?> customCycleType = defineThrowingToStringBeanImplementingWithGetters(
+                loader, customCycleInternal, new String[] {}, Map.of("getSelf", "()L" + customCycleInternal + ";"));
+        final VerifiedMemberResolver customResolver = dev.turboism.mapping.verification.TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                Set.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ),
+                List.of(
+                        idValueSel,
+                        StaticSelector.method(
+                                EditorSwingHistorySliceLoader.SUMMARY_ALIAS_PREFIX + "custom-nested.nested-id",
+                                customNestedInternal,
+                                "getNestedId",
+                                "()L" + idValueSel.ownerInternalName() + ";"),
+                        StaticSelector.method(
+                                EditorSwingHistorySliceLoader.SUMMARY_ALIAS_PREFIX + "custom-cycle.self",
+                                customCycleInternal,
+                                "getSelf",
+                                "()L" + customCycleInternal + ";")),
+                loader);
+        final Object nestedHost = customNestedType.getDeclaredConstructor().newInstance();
+        final Class<?> baseIdType = loadDefinedClass(loader, idValueSel.ownerInternalName());
+        setField(nestedHost, "f_getNestedId", instantiateHostId(baseIdType, resolver, "Nested_ID_7"));
+        assertEquals(Optional.of("Nested_ID_7"), SwingUndoDecoderSupport.formatValue(customResolver, nestedHost));
+
+        final Object cycleHost = customCycleType.getDeclaredConstructor().newInstance();
+        setField(cycleHost, "f_getSelf", cycleHost);
+        assertEquals(Optional.empty(), SwingUndoDecoderSupport.formatValue(customResolver, cycleHost));
+    }
+
+    private static Class<?> defineInterfaceWithMethods(
+            final DynamicClassLoader loader, final String internalName, final Map<String, String> methods) {
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE,
+                internalName,
+                null,
+                "java/lang/Object",
+                null);
+        for (final Map.Entry<String, String> entry : methods.entrySet()) {
+            cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, entry.getKey(), entry.getValue(), null, null)
+                    .visitEnd();
+        }
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineThrowingToStringBeanImplementingWithGetters(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final String[] interfaces,
+            final Map<String, String> methods) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC,
+                internalName,
+                null,
+                "java/lang/Object",
+                interfaces.length == 0 ? null : interfaces);
+        emitDefaultCtor(cw, "java/lang/Object");
+        emitThrowingToString(cw);
+        for (final Map.Entry<String, String> entry : methods.entrySet()) {
+            final String methodName = entry.getKey();
+            final String desc = entry.getValue();
+            final String retDesc = returnDescriptor(desc);
+            final String fieldName = "f_" + methodName;
+            cw.visitField(Opcodes.ACC_PUBLIC, fieldName, retDesc, null, null).visitEnd();
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, desc, null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, internalName, fieldName, retDesc);
+            mv.visitInsn(returnOpcodeFor(retDesc));
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineSubclassBeanWithGetters(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final String superInternalName,
+            final Map<String, String> methods) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, superInternalName, null);
+        emitDefaultCtor(cw, superInternalName);
+        for (final Map.Entry<String, String> entry : methods.entrySet()) {
+            final String methodName = entry.getKey();
+            final String desc = entry.getValue();
+            final String retDesc = returnDescriptor(desc);
+            final String fieldName = "f_" + methodName;
+            cw.visitField(Opcodes.ACC_PUBLIC, fieldName, retDesc, null, null).visitEnd();
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, desc, null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, internalName, fieldName, retDesc);
+            mv.visitInsn(returnOpcodeFor(retDesc));
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static int returnOpcodeFor(final String retDesc) {
+        return switch (retDesc) {
+            case "I", "Z", "B", "S", "C" -> Opcodes.IRETURN;
+            case "J" -> Opcodes.LRETURN;
+            case "F" -> Opcodes.FRETURN;
+            case "D" -> Opcodes.DRETURN;
+            default -> Opcodes.ARETURN;
+        };
+    }
+
     private static Class<?> defineThrowingToStringHostGuidSubclass(
             final DynamicClassLoader loader, final VerifiedMemberResolver resolver, final String subclassInternalName) {
         final StaticSelector guidUuidSel =

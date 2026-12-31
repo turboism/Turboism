@@ -168,6 +168,82 @@ final class PhysicsStepResponseDiagnosticsPluginTest {
     }
 
     @Test
+    void parameterChangesMinimizeRenderCallsAcrossCollapsedUnchangedAndCompletedStates() throws Exception {
+        final RecordingPersistence persistence = new RecordingPersistence(true);
+        final List<Consumer<HostPanelSurfaceEvent>> surfaceListeners = new ArrayList<>();
+        final HostPanelSurfaceService surfaceService = (surfaceId, listener) -> {
+            surfaceListeners.add(listener);
+            return () -> surfaceListeners.remove(listener);
+        };
+
+        final List<PhysicsSimulatorService.TransientSimulationRequest> requests = new ArrayList<>();
+        final List<CompletableFuture<PhysicsSimulatorService.TransientSimulationResult>> futures = new ArrayList<>();
+        final PhysicsSimulatorService simulatorService = fakeSimulatorService(requests, futures);
+
+        final PhysicsStepResponseDiagnosticsPlugin plugin = new PhysicsStepResponseDiagnosticsPlugin(persistence);
+        plugin.init(contextWith(surfaceService, simulatorService));
+        plugin.enable();
+
+        final FakePanelSurface surface = new FakePanelSurface(new PhysicsSimulatorParameterState(
+                "Hair", List.of("ParamAngleX"), List.of("ParamHairFront"), "PhysicsSetting1", "rev-1"));
+        surfaceListeners.forEach(l -> l.accept(new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.OPENED, surface)));
+
+        // Collapsed state: parameter revision change on same group must trigger zero redundant renders.
+        final int updatesBeforeCollapsedChange = surface.updateCount.get();
+        surface.pushState(new PhysicsSimulatorParameterState(
+                "Hair", List.of("ParamAngleX"), List.of("ParamHairFront"), "PhysicsSetting1", "rev-2"));
+        assertEquals(
+                updatesBeforeCollapsedChange,
+                surface.updateCount.get(),
+                "collapsed revision change with unchanged header must not re-render");
+        assertTrue(requests.isEmpty());
+
+        // Expand section and complete initial simulation -> renders once for simulating, once for graph.
+        surface.clickSection(PhysicsStepResponseDiagnosticsPlugin.SECTION_DIAGNOSTICS);
+        assertEquals(1, requests.size());
+        futures.get(0).complete(sampleResult(0.85F, 0.0F, 1.10F));
+        assertInstanceOf(
+                HostPanelItem.ResponseGraph.class,
+                surface.sections.get(0).items().get(0));
+
+        // Unchanged state while expanded must trigger zero renders and zero new simulations.
+        final int updatesBeforeNoOp = surface.updateCount.get();
+        surface.pushState(new PhysicsSimulatorParameterState(
+                "Hair", List.of("ParamAngleX"), List.of("ParamHairFront"), "PhysicsSetting1", "rev-2"));
+        assertEquals(
+                updatesBeforeNoOp,
+                surface.updateCount.get(),
+                "unchanged expanded state must not call updateSectionedContent");
+        assertEquals(1, requests.size());
+
+        // Same-group revision change with existing graph: starting simulation retains current graph (0 renders),
+        // and completion renders the updated graph once (total = 1 render for the full cycle).
+        final int updatesBeforeParamEdit = surface.updateCount.get();
+        surface.pushState(new PhysicsSimulatorParameterState(
+                "Hair", List.of("ParamAngleX"), List.of("ParamHairFront"), "PhysicsSetting1", "rev-3"));
+        assertEquals(2, requests.size());
+        assertEquals(
+                updatesBeforeParamEdit,
+                surface.updateCount.get(),
+                "starting simulation while current group graph exists must not destroy and rebuild subtree");
+        assertInstanceOf(
+                HostPanelItem.ResponseGraph.class,
+                surface.sections.get(0).items().get(0));
+
+        futures.get(1).complete(sampleResult(1.12F, 0.04F, 1.35F));
+        assertEquals(
+                updatesBeforeParamEdit + 1,
+                surface.updateCount.get(),
+                "completing simulation must trigger exactly one updateSectionedContent call");
+        final HostPanelItem.ResponseGraph updatedGraph = assertInstanceOf(
+                HostPanelItem.ResponseGraph.class,
+                surface.sections.get(0).items().get(0));
+        assertEquals("PhysicsSetting1:rev-3", updatedGraph.revisionKey());
+
+        plugin.disable();
+    }
+
+    @Test
     void declaresNoTimerOrSchedulerFields() {
         for (final Field field : PhysicsStepResponseDiagnosticsPlugin.class.getDeclaredFields()) {
             assertFalse(javax.swing.Timer.class.isAssignableFrom(field.getType()));
@@ -276,6 +352,7 @@ final class PhysicsStepResponseDiagnosticsPluginTest {
         private Consumer<String> headerClick;
         private final List<Consumer<PhysicsSimulatorParameterState>> stateListeners = new ArrayList<>();
         private final AtomicBoolean detached = new AtomicBoolean();
+        private final AtomicInteger updateCount = new AtomicInteger();
 
         private FakePanelSurface(final PhysicsSimulatorParameterState state) {
             this.state = state;
@@ -310,6 +387,7 @@ final class PhysicsStepResponseDiagnosticsPluginTest {
 
         @Override
         public void updateSectionedContent(final Registration handle, final List<HostPanelSection> sections) {
+            updateCount.incrementAndGet();
             this.sections = List.copyOf(sections);
         }
 

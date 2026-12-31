@@ -14,12 +14,19 @@ import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Executable coverage for {@link BoundingBoxOverlayButtonHookInstaller} close restoration,
@@ -76,11 +83,11 @@ class BoundingBoxOverlayButtonHookInstallerTest {
         final FakeInstrumentation fake = new FakeInstrumentation();
         final HostFixtureLoader loader = new HostFixtureLoader(fake, original);
         loader.allowOwner(true);
+        final Class<?> owner = loader.loadClass(OWNER_DOT);
         final Registration registration =
                 install(new BoundingBoxOverlayButtonHookInstaller(fake.instrumentation()), loader);
         assertEquals(List.of("add", "retransform"), fake.calls, "install retransforms the loaded owner");
 
-        final Class<?> owner = loader.loadClass(OWNER_DOT);
         registration.close();
         assertTrue(
                 Arrays.equals(original, fake.currentBytes.get(owner)), "close must restore the exact original bytes");
@@ -196,6 +203,7 @@ class BoundingBoxOverlayButtonHookInstallerTest {
                     new Class<?>[] {Instrumentation.class},
                     (proxy, method, arguments) -> switch (method.getName()) {
                         case "isRetransformClassesSupported" -> true;
+                        case "getAllLoadedClasses" -> originalBytes.keySet().toArray(Class<?>[]::new);
                         case "addTransformer" -> {
                             transformers.add((ClassFileTransformer) arguments[0]);
                             calls.add("add");
@@ -239,7 +247,7 @@ class BoundingBoxOverlayButtonHookInstallerTest {
         private byte[] instrumentInitial(final ClassLoader loader, final String internalName, final byte[] bytes)
                 throws java.lang.instrument.IllegalClassFormatException {
             byte[] result = bytes;
-            for (ClassFileTransformer transformer : transformers) {
+            for (ClassFileTransformer transformer : List.copyOf(transformers)) {
                 final byte[] next = transformer.transform(null, loader, internalName, null, null, result);
                 if (next != null) {
                     result = next;
@@ -253,10 +261,111 @@ class BoundingBoxOverlayButtonHookInstallerTest {
         }
     }
 
+    @Test
+    void unloadedOwnerWithHostArtifactDoesNotInvokeLoadClassAndRestoresAfterLazyWeave(@TempDir final Path tempDir)
+            throws Exception {
+        final byte[] original = fixtureBytes();
+        final Path jar = writeOwnerJar(tempDir.resolve("bbox-host.jar"), original);
+        final FakeInstrumentation fake = new FakeInstrumentation();
+        final HostFixtureLoader hostLoader = new HostFixtureLoader(fake, original);
+        final var installer = new BoundingBoxOverlayButtonHookInstaller(fake.instrumentation());
+
+        final Registration registration = install(installer, hostLoader, jar, HELPER_NAME);
+        assertEquals(0, hostLoader.ownerLoadAttempts.get(), "install must not eagerly load unloaded owner");
+        assertEquals(List.of("add"), fake.calls, "unloaded owner must not trigger eager retransform");
+
+        hostLoader.allowOwner(true);
+        final Class<?> owner = Class.forName(OWNER_DOT, false, hostLoader);
+        assertFalse(Arrays.equals(original, fake.currentBytes.get(owner)), "lazy load must weave owner");
+
+        registration.close();
+        assertTrue(Arrays.equals(original, fake.currentBytes.get(owner)), "close must restore lazily woven owner");
+    }
+
+    @Test
+    void lazyLoadTimeTransformMismatchRevokesHookAndFiresFailureCallback(@TempDir final Path tempDir) throws Exception {
+        final byte[] original = fixtureBytes();
+        final Path jar = writeOwnerJar(tempDir.resolve("bbox-mismatch.jar"), original);
+        final FakeInstrumentation fake = new FakeInstrumentation();
+        final HostFixtureLoader hostLoader = new HostFixtureLoader(fake, original);
+        final var installer = new BoundingBoxOverlayButtonHookInstaller(fake.instrumentation());
+        final AtomicBoolean callbackFired = new AtomicBoolean();
+        final List<dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant> captured = new ArrayList<>();
+        final Registration registration;
+        try (AutoCloseable ignored = dev.turboism.adapter.cubism.optimization.BatchRetransform.openWeaveSink(
+                new dev.turboism.adapter.cubism.optimization.BatchRetransform.WeaveSink() {
+                    @Override
+                    public void defer(
+                            final dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant participant) {
+                        captured.add(participant);
+                    }
+
+                    @Override
+                    public void afterWeave(final Runnable action) {}
+                })) {
+            registration = install(installer, hostLoader, jar, "nonExistentHelper");
+        }
+        assertEquals(1, captured.size());
+        final var participant = captured.get(0);
+        participant.setLazyFailureCallback(() -> callbackFired.set(true));
+        participant.weave();
+
+        hostLoader.allowOwner(true);
+        final Class<?> owner = Class.forName(OWNER_DOT, false, hostLoader);
+        assertTrue(Arrays.equals(original, fake.currentBytes.get(owner)), "mismatched class must stay unpatched");
+        assertTrue(callbackFired.get(), "lazy load-time mismatch must fire failure callback");
+        assertTrue(fake.transformers.isEmpty(), "lazy failure must remove transformer");
+        registration.close();
+    }
+
+    private static Registration install(
+            final BoundingBoxOverlayButtonHookInstaller installer,
+            final ClassLoader loader,
+            final Path hostArtifact,
+            final String helperName) {
+        return installer.install(
+                loader,
+                hostArtifact,
+                StaticSelector.method(
+                        BoundingBoxOverlayButtonHookInstaller.UPDATE_ALIAS,
+                        OWNER,
+                        "update",
+                        UPDATE_DESCRIPTOR,
+                        StaticSelector.ACCESS_PUBLIC | ACCESS_FINAL),
+                StaticSelector.staticMethod(
+                        BoundingBoxOverlayButtonHookInstaller.SETUP_BUTTON_ALIAS,
+                        OWNER,
+                        helperName,
+                        HELPER_DESCRIPTOR,
+                        ACCESS_PRIVATE | ACCESS_FINAL),
+                StaticSelector.method(
+                        BoundingBoxOverlayButtonHookInstaller.VECTOR_TIMES_ALIAS,
+                        OFFSET,
+                        "times",
+                        "(F)L" + OFFSET + ";",
+                        StaticSelector.ACCESS_PUBLIC | ACCESS_FINAL),
+                StaticSelector.method(
+                        BoundingBoxOverlayButtonHookInstaller.VECTOR_PLUS_ALIAS,
+                        OFFSET,
+                        "plus",
+                        "(L" + OFFSET + ";)L" + OFFSET + ";",
+                        StaticSelector.ACCESS_PUBLIC | ACCESS_FINAL));
+    }
+
+    private static Path writeOwnerJar(final Path jarPath, final byte[] bytes) throws IOException {
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jarPath))) {
+            out.putNextEntry(new JarEntry(OWNER + ".class"));
+            out.write(bytes);
+            out.closeEntry();
+        }
+        return jarPath;
+    }
+
     /** Host-style loader: the owner is absent until {@link #allowOwner(boolean)}. */
     private static final class HostFixtureLoader extends ClassLoader {
         private final FakeInstrumentation fake;
         private final byte[] originalBytes;
+        private final AtomicInteger ownerLoadAttempts = new AtomicInteger();
         private boolean allowOwner;
 
         private HostFixtureLoader(final FakeInstrumentation fake, final byte[] originalBytes) {
@@ -271,6 +380,9 @@ class BoundingBoxOverlayButtonHookInstallerTest {
 
         @Override
         protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+            if (OWNER_DOT.equals(name)) {
+                ownerLoadAttempts.incrementAndGet();
+            }
             try {
                 return loadClassInternal(name);
             } catch (java.lang.instrument.IllegalClassFormatException exception) {

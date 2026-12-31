@@ -389,4 +389,38 @@ final class ConversationHistoryTest {
         assertEquals(secondId, reopened.id(), "reading another session's messages must not change selection");
         assertEquals("Second chat", reopened.messages().get(0).text());
     }
+
+    @Test
+    void deleteRemovesReadOnlyFilesAndDoesNotFollowSymbolicLinks() throws Exception {
+        final ConversationHistory history = history();
+        history.useAgent(scope("claude", "claude"), "Claude Code");
+        history.bind(new AcpSession("native-a", List.of(), DURABLE), false, "model.cmo3");
+        final String id = history.id();
+        history.append(List.of(message(USER, "Claude Code", "2026-01-01T00:00:00Z", "Cleanup test")), true);
+
+        final Path conversationDir = state.resolve("conversations").resolve(id);
+        final Path readOnlyFile = conversationDir.resolve("readonly.txt");
+        Files.writeString(readOnlyFile, "locked", StandardCharsets.UTF_8);
+        assertTrue(readOnlyFile.toFile().setReadOnly());
+
+        final Path externalDir = temporaryDirectory.resolve("external-target");
+        Files.createDirectories(externalDir);
+        final Path externalSentinel = externalDir.resolve("keep.txt");
+        Files.writeString(externalSentinel, "must-survive", StandardCharsets.UTF_8);
+        final Path symlink = conversationDir.resolve("external-link");
+        boolean symlinkCreated = false;
+        try {
+            Files.createSymbolicLink(symlink, externalDir);
+            symlinkCreated = true;
+        } catch (UnsupportedOperationException | java.io.IOException ignored) {
+            // Symlinks may require elevated privileges on some Windows environments.
+        }
+
+        assertTrue(history.delete(id));
+        assertFalse(Files.exists(conversationDir), "conversation directory must be deleted");
+        if (symlinkCreated) {
+            assertTrue(Files.exists(externalSentinel), "delete must not follow symbolic links into external targets");
+            assertEquals("must-survive", Files.readString(externalSentinel, StandardCharsets.UTF_8));
+        }
+    }
 }
