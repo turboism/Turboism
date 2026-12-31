@@ -1,0 +1,42 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "psdReader": "@graphics.psd.b",
+    "dataReader": "@graphics.psd.d.a",
+    "rleResult": "@graphics.psd.d.c.a"
+  },
+  "bindings": {
+    "wrapperDataReader": {
+      "owner": "@class:psdReader",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics/psd/d/a;"
+    },
+    "streamBytes": {
+      "owner": "@class:dataReader",
+      "kind": "getter",
+      "member": "b",
+      "descriptor": "[B"
+    },
+    "streamPosGet": {
+      "owner": "@class:dataReader",
+      "kind": "getter",
+      "member": "c",
+      "descriptor": "I"
+    },
+    "streamPosSet": {
+      "owner": "@class:dataReader",
+      "kind": "setter",
+      "member": "c",
+      "descriptor": "I"
+    },
+    "newResult": {
+      "owner": "@class:rleResult",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "([I[I)V"
+    }
+  }
+}
