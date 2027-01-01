@@ -1122,9 +1122,12 @@ final class MediaExportBytecodeSemanticVerificationTest {
 
         final String entryOwner = entryTrackSel.path("ownerInternalName").asText("");
         if (!entryOwner.equals(entryParentSel.path("ownerInternalName").asText(""))
-                || !entryOwner.equals(entryStartFrameSel.path("ownerInternalName").asText(""))
-                || !entryOwner.equals(entryClippedStartSel.path("ownerInternalName").asText(""))
-                || !entryOwner.equals(entryClippedEndSel.path("ownerInternalName").asText(""))) {
+                || !entryOwner.equals(
+                        entryStartFrameSel.path("ownerInternalName").asText(""))
+                || !entryOwner.equals(
+                        entryClippedStartSel.path("ownerInternalName").asText(""))
+                || !entryOwner.equals(
+                        entryClippedEndSel.path("ownerInternalName").asText(""))) {
             failures.add(version + ": sound-track-entry aliases must share a single ownerInternalName (track="
                     + entryOwner + ", parent="
                     + entryParentSel.path("ownerInternalName").asText("")
@@ -1240,8 +1243,10 @@ final class MediaExportBytecodeSemanticVerificationTest {
             }
 
             // 5d-bis. Verify entry.clipped-start-frame() computes max(effectiveStartFrame(), boundStart()).
-            final String clippedStartName = entryClippedStartSel.path("memberName").asText("");
-            final String clippedStartDesc = entryClippedStartSel.path("descriptor").asText("");
+            final String clippedStartName =
+                    entryClippedStartSel.path("memberName").asText("");
+            final String clippedStartDesc =
+                    entryClippedStartSel.path("descriptor").asText("");
             if (!INT_RETURN_DESC.equals(clippedStartDesc)) {
                 failures.add(version + " [" + SOUND_TRACK_ENTRY_CLIPPED_START_FRAME_ALIAS + "]: expected descriptor "
                         + INT_RETURN_DESC + ", got " + clippedStartDesc);
@@ -1259,8 +1264,7 @@ final class MediaExportBytecodeSemanticVerificationTest {
                         .distinct()
                         .toList();
                 final boolean callsEffectiveStart = selfIntCalls.contains(startMethodName);
-                final boolean hasMaxBranch =
-                        clippedStartInsns.stream().anyMatch(e -> e.opcode() == Opcodes.IF_ICMPLE);
+                final boolean hasMaxBranch = clippedStartInsns.stream().anyMatch(e -> e.opcode() == Opcodes.IF_ICMPLE);
                 final boolean returnsInt = !clippedStartInsns.isEmpty()
                         && clippedStartInsns.get(clippedStartInsns.size() - 1).opcode() == Opcodes.IRETURN;
                 if (!callsEffectiveStart || selfIntCalls.size() < 2 || !hasMaxBranch || !returnsInt) {
@@ -1291,7 +1295,8 @@ final class MediaExportBytecodeSemanticVerificationTest {
                         .distinct()
                         .toList();
                 final boolean callsUnclippedEnd = selfIntCalls.stream().anyMatch(m -> {
-                    final List<InsnEvent> calleeInsns = entryClass.methodInsnsByKey().get(m + ":" + INT_RETURN_DESC);
+                    final List<InsnEvent> calleeInsns =
+                            entryClass.methodInsnsByKey().get(m + ":" + INT_RETURN_DESC);
                     if (calleeInsns == null) {
                         return false;
                     }
@@ -1305,8 +1310,7 @@ final class MediaExportBytecodeSemanticVerificationTest {
                                     && GET_RESOURCE_DURATION_DEFAULT_METHOD.equals(e.name()));
                     return callsStart && callsResourceDuration;
                 });
-                final boolean hasMinBranch =
-                        clippedEndInsns.stream().anyMatch(e -> e.opcode() == Opcodes.IF_ICMPGE);
+                final boolean hasMinBranch = clippedEndInsns.stream().anyMatch(e -> e.opcode() == Opcodes.IF_ICMPGE);
                 final boolean returnsInt = !clippedEndInsns.isEmpty()
                         && clippedEndInsns.get(clippedEndInsns.size() - 1).opcode() == Opcodes.IRETURN;
                 if (selfIntCalls.size() < 2 || !callsUnclippedEnd || !hasMinBranch || !returnsInt) {
@@ -1320,9 +1324,12 @@ final class MediaExportBytecodeSemanticVerificationTest {
         }
 
         // 5e. Verify CMvEffect_SoundDefault.getAttrVolume$cubism() reads attrVolume and returns CMvAttrF.
-        final String soundEffectOwner = soundEffectAttrVolumeSel.path("ownerInternalName").asText("");
-        final String soundEffectMethodName = soundEffectAttrVolumeSel.path("memberName").asText("");
-        final String soundEffectMethodDesc = soundEffectAttrVolumeSel.path("descriptor").asText("");
+        final String soundEffectOwner =
+                soundEffectAttrVolumeSel.path("ownerInternalName").asText("");
+        final String soundEffectMethodName =
+                soundEffectAttrVolumeSel.path("memberName").asText("");
+        final String soundEffectMethodDesc =
+                soundEffectAttrVolumeSel.path("descriptor").asText("");
         if (!ATTR_F_RETURN_DESC.equals(soundEffectMethodDesc)) {
             failures.add(version + " [" + SOUND_EFFECT_ATTR_VOLUME_ALIAS + "]: expected descriptor "
                     + ATTR_F_RETURN_DESC + ", got " + soundEffectMethodDesc);
@@ -1337,8 +1344,8 @@ final class MediaExportBytecodeSemanticVerificationTest {
                                     && soundEffectOwner.equals(e.owner())
                                     && ATTR_VOLUME_FIELD_NAME.equals(e.name())
                                     && ATTR_F_FIELD_DESC.equals(e.desc()));
-            final boolean returnsAttrVolume = attrVolumeInsns != null
-                    && attrVolumeInsns.stream().anyMatch(e -> e.opcode() == Opcodes.ARETURN);
+            final boolean returnsAttrVolume =
+                    attrVolumeInsns != null && attrVolumeInsns.stream().anyMatch(e -> e.opcode() == Opcodes.ARETURN);
             if (!readsAttrVolumeField || !returnsAttrVolume) {
                 failures.add(version + " [" + SOUND_EFFECT_ATTR_VOLUME_ALIAS + "]: " + soundEffectOwner + "."
                         + soundEffectMethodName + soundEffectMethodDesc

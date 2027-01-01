@@ -2795,7 +2795,17 @@ class VerifiedEditorFileCommandOperationsTest {
         final var rampTrack = new VideoExportFakeHost.FakeSoundTrack(
                 true, false, true, true, 0, 0, 0, 60, false, -10.0f, rampAttr, rampWav.toFile());
         final var nullEffectTrack = new VideoExportFakeHost.FakeSoundTrack(
-                true, false, true, true, 0, 0, 0, 60, false, -10.0f, (VideoExportFakeHost.FakeVolumeAttr) null,
+                true,
+                false,
+                true,
+                true,
+                0,
+                0,
+                0,
+                60,
+                false,
+                -10.0f,
+                (VideoExportFakeHost.FakeVolumeAttr) null,
                 nullEffectWav.toFile());
 
         final VideoExportFakeHost host =

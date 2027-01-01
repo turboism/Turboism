@@ -537,19 +537,24 @@ final class VerifiedMediaExportCommandExecutor {
             if (!Boolean.TRUE.equals(cs.fileMediaTrackIsSoundTrack().invoke(track))) continue;
             if (!isTrackAudible(track)) continue;
 
-            final Object parentSceneTrack = cs.fileMediaSoundTrackEntryParentSceneTrack().invoke(entry);
+            final Object parentSceneTrack =
+                    cs.fileMediaSoundTrackEntryParentSceneTrack().invoke(entry);
             if (parentSceneTrack != null && !isTrackAudible(parentSceneTrack)) continue;
 
             final int durationFrames = asInt(cs.fileMediaTrackDuration().invoke(track), 0);
             if (durationFrames <= 0) continue;
 
-            final int trackStartFrame = asInt(cs.fileMediaSoundTrackEntryEffectiveStartFrame().invoke(entry), 0);
+            final int trackStartFrame =
+                    asInt(cs.fileMediaSoundTrackEntryEffectiveStartFrame().invoke(entry), 0);
             final int rawLocalStart = asInt(cs.fileMediaTrackStart().invoke(track), 0);
-            final int trackLocalStart =
-                    rawLocalStart != 0 ? rawLocalStart : asInt(cs.fileMediaSoundTrackStartFrame().invoke(track), 0);
+            final int trackLocalStart = rawLocalStart != 0
+                    ? rawLocalStart
+                    : asInt(cs.fileMediaSoundTrackStartFrame().invoke(track), 0);
             final int nestedFrameShift = trackStartFrame - trackLocalStart;
-            final int internalOffsetFrames = Math.max(0, asInt(cs.fileMediaTrackInternalOffset().invoke(track), 0));
-            final boolean repeat = Boolean.TRUE.equals(cs.fileMediaTrackIsRepeat().invoke(track));
+            final int internalOffsetFrames =
+                    Math.max(0, asInt(cs.fileMediaTrackInternalOffset().invoke(track), 0));
+            final boolean repeat =
+                    Boolean.TRUE.equals(cs.fileMediaTrackIsRepeat().invoke(track));
             final int clippedStartFrame = Math.max(
                     trackStartFrame,
                     asInt(cs.fileMediaSoundTrackEntryClippedStartFrame().invoke(entry), trackStartFrame));
@@ -564,7 +569,9 @@ final class VerifiedMediaExportCommandExecutor {
             if (activeEndFrame < activeStartFrame) continue;
 
             final Object resourceRef = cs.fileMediaLinkedTrackResourceRef().invoke(track);
-            final Object rawFile = resourceRef == null ? null : cs.fileMediaResourceRefSrcFile().invoke(resourceRef);
+            final Object rawFile = resourceRef == null
+                    ? null
+                    : cs.fileMediaResourceRefSrcFile().invoke(resourceRef);
             if (!(rawFile instanceof File srcFile)) {
                 return null;
             }
