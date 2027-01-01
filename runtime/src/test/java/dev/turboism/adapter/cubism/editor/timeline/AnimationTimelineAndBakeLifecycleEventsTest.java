@@ -18,7 +18,6 @@ import dev.turboism.testkit.RuntimeTestKit;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -28,10 +27,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 final class AnimationTimelineAndBakeLifecycleEventsTest {
 
@@ -470,49 +471,77 @@ final class AnimationTimelineAndBakeLifecycleEventsTest {
     @Test
     void productionCallersOfAnimationTimelineLifecycleEventsMustUseExecuteToPreserveCompletePhaseSequence()
             throws Exception {
-        final Path mainJavaRoot = Path.of("src/main/java");
-        assertTrue(Files.isDirectory(mainJavaRoot), "Expected runtime/src/main/java directory");
-
-        final Pattern typedIdentifier = Pattern.compile("\\bAnimationTimelineLifecycleEvents\\s+([A-Za-z_][A-Za-z0-9_]*)");
-        final Pattern directMethodReceiver = Pattern.compile(
-                "\\b(?:timelineEvents|animationTimelineLifecycleEvents)\\s*\\(\\s*\\)\\s*\\.\\s*(veto|before|on|after)\\s*\\(");
-        final List<String> violations = new ArrayList<>();
-
-        try (Stream<Path> walk = Files.walk(mainJavaRoot)) {
-            final List<Path> javaFiles = walk.filter(path -> path.toString().endsWith(".java"))
-                    .filter(path -> !path.getFileName().toString().equals("AnimationTimelineLifecycleEvents.java"))
-                    .toList();
-            for (final Path file : javaFiles) {
-                final String source = Files.readString(file);
-                if (!source.contains("AnimationTimelineLifecycleEvents") && !source.contains("timelineEvents(")) {
-                    continue;
-                }
-                final Matcher directMatcher = directMethodReceiver.matcher(source);
-                if (directMatcher.find()) {
-                    violations.add(mainJavaRoot.relativize(file) + " calls raw phase method ." + directMatcher.group(1)
-                            + "() directly instead of execute()");
-                }
-                final Set<String> identifiers = new LinkedHashSet<>();
-                final Matcher idMatcher = typedIdentifier.matcher(source);
-                while (idMatcher.find()) {
-                    identifiers.add(idMatcher.group(1));
-                }
-                for (final String id : identifiers) {
-                    final Pattern rawPhaseCall =
-                            Pattern.compile("\\b" + Pattern.quote(id) + "\\s*\\.\\s*(veto|before|on|after)\\s*\\(");
-                    final Matcher callMatcher = rawPhaseCall.matcher(source);
-                    if (callMatcher.find()) {
-                        violations.add(mainJavaRoot.relativize(file) + " calls raw phase method " + id + "."
-                                + callMatcher.group(1) + "() instead of execute()");
-                    }
-                }
-            }
-        }
-
+        final String ownerInternalName =
+                AnimationTimelineLifecycleEvents.class.getName().replace('.', '/');
+        final List<String> violations =
+                findProductionRawPhaseInvocations(ownerInternalName, Set.of("veto", "before", "on", "after"));
         assertEquals(
                 List.of(),
                 violations,
                 "Production callers of AnimationTimelineLifecycleEvents must use execute() so the complete "
                         + "BeforeVeto -> Before -> [On] -> After phase sequence invariant is preserved");
+    }
+
+    @Test
+    void productionCallersOfAnimationBakeLifecycleEventsMustNotCallRawVetoOrBeforeDirectly() throws Exception {
+        final String ownerInternalName =
+                AnimationBakeLifecycleEvents.class.getName().replace('.', '/');
+        final List<String> violations = findProductionRawPhaseInvocations(ownerInternalName, Set.of("veto", "before"));
+        assertEquals(
+                List.of(),
+                violations,
+                "Production callers of AnimationBakeLifecycleEvents must use execute() or "
+                        + "checkBeforeVetoAndPublishBefore() so BeforeVeto -> Before atomicity is preserved");
+    }
+
+    private static List<String> findProductionRawPhaseInvocations(
+            final String targetOwnerInternalName, final Set<String> forbiddenMethods) throws Exception {
+        final Path classesRoot = Path.of(AnimationTimelineLifecycleEvents.class
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI());
+        assertTrue(Files.isDirectory(classesRoot), "Expected runtime main classes directory: " + classesRoot);
+
+        final List<String> violations = new ArrayList<>();
+        try (Stream<Path> walk = Files.walk(classesRoot)) {
+            final List<Path> classFiles = walk.filter(path -> path.toString().endsWith(".class"))
+                    .toList();
+            for (final Path classFile : classFiles) {
+                final ClassReader reader = new ClassReader(Files.readAllBytes(classFile));
+                final String currentClassName = reader.getClassName();
+                if (currentClassName.equals(targetOwnerInternalName)
+                        || currentClassName.startsWith(targetOwnerInternalName + "$")) {
+                    continue;
+                }
+                reader.accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String methodName,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitMethodInsn(
+                                            final int opcode,
+                                            final String owner,
+                                            final String name,
+                                            final String desc,
+                                            final boolean isInterface) {
+                                        if (targetOwnerInternalName.equals(owner) && forbiddenMethods.contains(name)) {
+                                            violations.add(currentClassName + "#" + methodName + " invokes " + owner
+                                                    + "#" + name + desc);
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            }
+        }
+        return violations;
     }
 }
