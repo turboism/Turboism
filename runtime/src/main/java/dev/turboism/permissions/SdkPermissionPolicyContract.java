@@ -503,22 +503,23 @@ public final class SdkPermissionPolicyContract {
     }
 
     private static Class<?> resolveClass(final String binaryName, final ClassLoader classLoader) {
+        final ClassLoader effectiveLoader =
+                classLoader != null ? classLoader : SdkPermissionPolicyContract.class.getClassLoader();
         try {
-            return Class.forName(binaryName, false, classLoader);
+            return effectiveLoader.loadClass(binaryName);
         } catch (ClassNotFoundException missing) {
             throw new IllegalStateException(
                     "SDK permission policy contract references unknown class: " + binaryName, missing);
         }
     }
 
-    @SuppressWarnings("unchecked")
     private static Class<? extends EventBus.TurboismEvent> resolveEventClass(
             final String binaryName, final ClassLoader classLoader) {
         final Class<?> resolved = resolveClass(binaryName, classLoader);
         if (!EventBus.TurboismEvent.class.isAssignableFrom(resolved)) {
             throw new IllegalStateException("SDK permission policy event type is not a TurboismEvent: " + binaryName);
         }
-        return (Class<? extends EventBus.TurboismEvent>) resolved;
+        return resolved.asSubclass(EventBus.TurboismEvent.class);
     }
 
     /** Evaluation phase for gateway-enforced domain policies relative to {@code CubismFacade}. */
