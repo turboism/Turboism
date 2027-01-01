@@ -37,6 +37,7 @@ on:
       - 'scripts/dev/worktree-id.sh'
       - 'scripts/dev/worktree-id-lib.sh'
       - 'scripts/test/test_*release*.py'
+      - 'scripts/test/prepare_market_release_tests/**'
       - 'scripts/test/test_build_channels.py'
       - 'scripts/test/test_nightly.py'
       - 'scripts/test/test_prerelease.py'
@@ -79,6 +80,7 @@ on:
       - 'scripts/dev/worktree-id.sh'
       - 'scripts/dev/worktree-id-lib.sh'
       - 'scripts/test/test_*release*.py'
+      - 'scripts/test/prepare_market_release_tests/**'
       - 'scripts/test/test_build_channels.py'
       - 'scripts/test/test_nightly.py'
       - 'scripts/test/test_prerelease.py'
@@ -137,6 +139,7 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts/release -p 'test_*.py'
           python3 -m unittest scripts.test.test_build_channels scripts.test.test_nightly scripts.test.test_prerelease scripts.test.test_product_cli scripts.test.test_release_details
+          python3 scripts/release/prepare-market-release.py --plan
           node --test distribution/test/*.test.mjs
           git diff --check
           npx --yes wrangler@4.127.0 deploy --dry-run --config distribution/wrangler.json --outdir build/worker-dry-run

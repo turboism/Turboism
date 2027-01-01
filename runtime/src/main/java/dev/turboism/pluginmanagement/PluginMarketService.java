@@ -18,6 +18,7 @@ import dev.turboism.pluginmanagement.PluginCatalogClient.DownloadControl;
 import dev.turboism.pluginmanagement.PluginCatalogClient.DownloadFailure;
 import dev.turboism.pluginmanagement.PluginCatalogClient.DownloadProgress;
 import dev.turboism.pluginmanagement.PluginCatalogVerifier.PluginCatalogVerificationException;
+import dev.turboism.pluginmanagement.lifecycle.PluginMarketExecutorShutdown;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.update.UpdateFileSupport;
 import java.io.IOException;
@@ -1350,23 +1351,22 @@ public final class PluginMarketService implements AutoCloseable {
         }
     }
 
+    /**
+     * Cancels queued tasks, interrupts active downloads, and drains all market executors.
+     *
+     * <p><strong>Threading:</strong> Blocks up to ~3s (2s graceful + 1s forced) awaiting worker termination;
+     * must be called off the Swing EDT.
+     */
     @Override
     public void close() {
         final List<MarketTask<?>> tasksToCancel = new ArrayList<>();
         final DownloadControl activeDownload;
-
         synchronized (lifecycleLock) {
             if (closed) {
                 return;
             }
             closed = true;
-
-            if (runningTask != null) {
-                activeDownload = runningTask.downloadControl;
-            } else {
-                activeDownload = null;
-            }
-
+            activeDownload = runningTask != null ? runningTask.downloadControl : null;
             final List<Runnable> queued = new ArrayList<>();
             taskQueue.drainTo(queued);
             readQueue.drainTo(queued);
@@ -1387,9 +1387,7 @@ public final class PluginMarketService implements AutoCloseable {
                     new CancellationException("PluginMarketService closed before task could execute"));
         }
 
-        marketExecutor.shutdown();
-        readExecutor.shutdown();
-        metricsExecutor.shutdown();
+        PluginMarketExecutorShutdown.shutdownAndAwait(marketExecutor, readExecutor, metricsExecutor);
     }
 
     private final class MarketTask<T> implements Runnable {

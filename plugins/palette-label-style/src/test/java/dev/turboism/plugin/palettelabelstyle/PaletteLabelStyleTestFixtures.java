@@ -615,6 +615,8 @@ final class PaletteLabelStyleTestFixtures {
 
     static final class FakePaletteEntry implements dev.turboism.sdk.ui.appearance.PaletteEntry {
         final List<String> events = new java.util.concurrent.CopyOnWriteArrayList<>();
+        private final Object eventLock = new Object();
+        private final List<Runnable> eventListeners = new ArrayList<>();
 
         List<String> events() {
             return List.copyOf(events);
@@ -629,18 +631,40 @@ final class PaletteLabelStyleTestFixtures {
         }
 
         void awaitEvents(final int minCount) {
-            final long deadline =
-                    System.nanoTime() + java.time.Duration.ofSeconds(5).toNanos();
-            while (events.size() < minCount && System.nanoTime() < deadline) {
-                Thread.onSpinWait();
-            }
+            awaitCondition(
+                    () -> events.size() >= minCount, "expected at least " + minCount + " palette entry event(s)");
         }
 
         void awaitTextEvents(final int minCount) {
-            final long deadline =
-                    System.nanoTime() + java.time.Duration.ofSeconds(5).toNanos();
-            while (textEvents().size() < minCount && System.nanoTime() < deadline) {
-                Thread.onSpinWait();
+            awaitCondition(
+                    () -> textEvents().size() >= minCount,
+                    "expected at least " + minCount + " palette entry text event(s)");
+        }
+
+        private void awaitCondition(final java.util.function.BooleanSupplier condition, final String failureMessage) {
+            final java.util.concurrent.CountDownLatch reached = new java.util.concurrent.CountDownLatch(1);
+            final Runnable listener = () -> {
+                if (condition.getAsBoolean()) {
+                    reached.countDown();
+                }
+            };
+            synchronized (eventLock) {
+                if (condition.getAsBoolean()) {
+                    return;
+                }
+                eventListeners.add(listener);
+            }
+            try {
+                if (!reached.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                    throw new AssertionError("Timed out waiting: " + failureMessage + "; observed=" + events());
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError("Interrupted while waiting: " + failureMessage, interrupted);
+            } finally {
+                synchronized (eventLock) {
+                    eventListeners.remove(listener);
+                }
             }
         }
 
@@ -655,8 +679,19 @@ final class PaletteLabelStyleTestFixtures {
         }
 
         private Registration override(final String property, final dev.turboism.sdk.ui.appearance.UiColor color) {
-            events.add(property + ":" + LabelStylePresets.toHex(color));
-            return () -> events.add(property + ":closed");
+            recordEvent(property + ":" + LabelStylePresets.toHex(color));
+            return () -> recordEvent(property + ":closed");
+        }
+
+        private void recordEvent(final String event) {
+            final List<Runnable> snapshot;
+            synchronized (eventLock) {
+                events.add(event);
+                snapshot = List.copyOf(eventListeners);
+            }
+            for (final Runnable listener : snapshot) {
+                listener.run();
+            }
         }
 
         @Override
