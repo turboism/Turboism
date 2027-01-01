@@ -47,7 +47,7 @@ interface: swing
 - 直接接入原版 `claude`、`codex`、`pi`，无需另装 ACP 适配器；Gemini CLI、OpenCode、Devin CLI 使用各自 ACP 模式，Antigravity 使用 `agy-acp`。已有 ACP 适配器和自定义 ACP 命令继续兼容。
 - 按 ACP v1 契约驱动 `initialize`、`authenticate`、`session/new`、`session/load`、`session/resume`、`session/prompt`、`session/cancel`、`session/close`、`session/list`、`session/update`、`session/request_permission`、`session/set_config_option` 与 `logout`。
 - 将 Turboism MCP 服务器作为 ACP stdio MCP 服务器接入，使 Agent 可以使用 Cubism 工具。HTTP 端点保留为只读回退，用于仅声明 HTTP MCP 支持的 Agent。
-- 提供可编辑的快捷指令，包括 **创建新插件**、**安装并启用插件** 与 **提交插件**，覆盖 Java 插件、Python 插件和 Python 脚本，并链接官方插件文档、Python SDK、打包、本地启用及插件目录提交向导。
+- 提供内嵌的可编辑快捷指令界面，包括 **创建新插件**、**安装并启用插件** 与 **提交插件**，覆盖 Java 插件、Python 插件和 Python 脚本，并链接官方插件文档、Python SDK、打包、本地启用及插件目录提交向导；编辑区支持未保存修改离开确认弹窗、按 `Esc` 键返回对话视图以及空列表创建引导。
 - 在 PATH 与常见安装目录中检测 Agent 可执行文件，未配置时自动选择首个可用 ACP Agent；持久化插件自有状态（已选 Agent、自定义命令、持久会话 ID、初始指令）并保留用户自定义配置。
 - 区分原生协议与 ACP：Claude Code 使用 stream-json、Codex 使用 app-server、Pi 使用 RPC；检测时检查原生模式或 ACP 握手，harness 选择菜单只显示可用项。
 - 支持安全命令启动探测（验证 OS 级可执行性并兼容 Windows `.cmd`/`.bat` shim），并在窗口打开及连接失败时提供明确的不可用原因与日志输出。
@@ -80,7 +80,7 @@ interface: swing
 4. 点击 **＋** 选择文件或图片，也可用 Ctrl/Cmd+V 粘贴剪贴板图片与文件。普通文字复制、剪切与粘贴保持原有行为。附件先显示为可移除的草稿标签，也支持不输入文字、直接发送附件。
 5. 在输入框中输入 `@` 可按名称、精确 ID 或父级分组模糊搜索并插入当前模型实体（`ArtMesh`、`Warp Deformer`、`Rotation Deformer`、`Part`、`Parameter`），最多展示 50 条候选，并与 `/` 斜杠补全互斥。在 Cubism Editor 中选中对象后，点击输入框上方的选区标签即可在“随下一轮发送附带选区上下文”与“暂停附加”之间切换（单轮最多附带 20 个已选对象与 20 个已解析 `@` 实体）。
 6. 在读写按钮右侧的菜单中选择 Agent 审批方式。点击右上角齿轮可登录和设置初始提示词。首次打开 Agent 窗口时会显示新手教程。点击状态栏或设置页底部的 **新手教程** 可重新打开，第 2 页介绍界面操作与工程读写权限。
-7. 使用 **快捷指令** 处理常见建模任务。**创建新插件** 会为 Java 插件、Python 插件或 Python 脚本发起 Turboism 扩展开发请求。**安装并启用插件** 负责打包并指导本地安装与启用。**提交插件** 运行提交前检查并准备上传到插件目录。
+7. 使用 **快捷指令** 处理常见建模任务。**创建新插件** 会为 Java 插件、Python 插件或 Python 脚本发起 Turboism 扩展开发请求。**安装并启用插件** 负责打包并指导本地安装与启用。**提交插件** 运行提交前检查并准备上传到插件目录。快捷指令列表为空时，内嵌编辑器会引导点击 **添加指令** 创建；存在未保存编辑内容时离开会弹出确认对话框（**放弃未保存的更改？**），按 `Esc` 键可快速返回对话视图。
 
 ### Mistral Vibe
 
@@ -183,6 +183,7 @@ OpenCode 1.15.13 在模型接口返回鉴权错误时，可能只返回 `end_tur
 - 新增 Mistral Vibe ACP Agent，自动检测 `vibe-acp`，支持登录配置并自动挂载 MCP。
 - Agent 设置新增 **工具调用使用卡片外观**；关闭后以纯文本显示工具调用并保留展开详情。
 - 快捷指令嵌入 Agent 主窗口并提供 **返回 ACP** 按钮；插入或发送后自动返回对话。
+- 为内嵌快捷指令编辑器新增未保存修改离开确认弹窗（**放弃未保存的更改？**）、按 `Esc` 键返回对话视图的键盘导航，以及列表为空时的创建引导（**添加指令**）。
 - 修复多行工具卡片的边框与状态重复绘制，并移除提问窗口选项标题的白色背景。
 - 新增选区监听权限，保持输入框的选区上下文最新。
 
