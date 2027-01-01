@@ -6,7 +6,6 @@ import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
-import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
@@ -41,15 +40,11 @@ final class ParameterBookmarkUndoDecoder {
     private static final String PROP_COPY = "bookmarkCopy";
     private static final String PROP_TRACK_ORDER = "bookmarkTrackOrder";
 
-    private static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
     private static final String VALUE_UNSUPPORTED = "history.detail.value-unsupported";
     private static final String VALUE_CODEC_UNAVAILABLE = "history.value-codec-unavailable";
     private static final String UNCHANGED_BASIC_DATA = "history.detail.unchanged-basic-data";
     private static final String NODE_OR_DEPTH_LIMIT = "history.detail.node-or-depth-limit";
     private static final String UNMAPPED = "history.semantic-operation-unmapped";
-
-    private static final HistoryEditContext OBJECT_CONTEXT =
-            new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
 
     private ParameterBookmarkUndoDecoder() {}
 
@@ -105,9 +100,10 @@ final class ParameterBookmarkUndoDecoder {
             final NativeHistoryDecodeContext context) {
         final HistoryDecoderRuntime handles = context.handles();
         final Optional<String> ownerTrackGuid = readLabelSetOwnerGuid(handles, target);
-        final Object post = resolvePostState(entry, target, redo, context);
+        final Object post = HistoryDecoderRuntime.resolvePostState(target, redo, context.mayReadLiveTarget(entry));
         if (post == null) {
-            return targetWithoutPostState(label, new HistoryTarget(TARGET_BOOKMARK, ownerTrackGuid, Optional.empty()));
+            return HistoryDecoderRuntime.targetWithoutPostState(
+                    label, new HistoryTarget(TARGET_BOOKMARK, ownerTrackGuid, Optional.empty()));
         }
         if (!isExactInstance(
                 (handles.core().hasParameterBookmarkLabelSetClass()
@@ -149,7 +145,7 @@ final class ParameterBookmarkUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final HistoryDecoderRuntime handles = context.handles();
-        final Object post = resolvePostState(entry, target, redo, context);
+        final Object post = HistoryDecoderRuntime.resolvePostState(target, redo, context.mayReadLiveTarget(entry));
         if (post == null) {
             final GuidListResult liveTracks = readGuidList(
                     handles,
@@ -163,7 +159,8 @@ final class ParameterBookmarkUndoDecoder {
                     liveTracks.invalid() || liveTracks.values().size() != 1
                             ? Optional.empty()
                             : Optional.of(liveTracks.values().get(0));
-            return targetWithoutPostState(label, new HistoryTarget(TARGET_BOOKMARK_TRACK, targetId, Optional.empty()));
+            return HistoryDecoderRuntime.targetWithoutPostState(
+                    label, new HistoryTarget(TARGET_BOOKMARK_TRACK, targetId, Optional.empty()));
         }
         if (!isExactInstance(
                 (handles.core().hasParameterBookmarkCarrierTrackSetClass()
@@ -223,7 +220,7 @@ final class ParameterBookmarkUndoDecoder {
                     new HistoryTarget(TARGET_BOOKMARK_TRACK, movedTrackId, Optional.empty());
             final String beforeValue = boundJoined(beforeTracks.values());
             final String afterValue = boundJoined(afterTracks.values());
-            final HistoryChange change = setChange(PROP_TRACK_ORDER, beforeValue, afterValue);
+            final HistoryChange change = HistoryDecoderRuntime.setChange(PROP_TRACK_ORDER, beforeValue, afterValue);
             return finalizeResult(label, historyTarget, change, truncated);
         }
         return diffBookmarkLists(label, beforeLabels.items(), afterLabels.items(), Optional.empty(), true, truncated);
@@ -254,7 +251,7 @@ final class ParameterBookmarkUndoDecoder {
             final boolean crossTrackCopy =
                     allowCrossTrackCopyDetection && added.size() == 1 && isCrossTrackCopy(added.get(0), before);
             if (added.size() > 1 || crossTrackCopy) {
-                final HistoryChange change = setChange(
+                final HistoryChange change = HistoryDecoderRuntime.setChange(
                         PROP_COPY,
                         HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(before.size())),
                         HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(after.size())));
@@ -267,7 +264,7 @@ final class ParameterBookmarkUndoDecoder {
                     Optional.empty(),
                     Optional.empty(),
                     Optional.of(bookmarkSummary(created)),
-                    OBJECT_CONTEXT);
+                    HistoryDecoderRuntime.OBJECT_CONTEXT);
             return finalizeResult(label, historyTarget, change, truncated);
         }
 
@@ -283,7 +280,7 @@ final class ParameterBookmarkUndoDecoder {
                     Optional.empty(),
                     Optional.of(bookmarkSummary(removed.get(0))),
                     Optional.empty(),
-                    OBJECT_CONTEXT);
+                    HistoryDecoderRuntime.OBJECT_CONTEXT);
             return finalizeResult(label, historyTarget, change, truncated);
         }
 
@@ -292,7 +289,8 @@ final class ParameterBookmarkUndoDecoder {
             final List<BookmarkItem> movedItems = collectOrderChangedItems(before, after);
             final Optional<String> targetId = resolveAffectedTrackId(defaultTrackId, movedItems);
             final HistoryTarget historyTarget = new HistoryTarget(TARGET_BOOKMARK, targetId, Optional.empty());
-            final HistoryChange change = setChange(PROP_ORDER, titleSequence(before), titleSequence(after));
+            final HistoryChange change =
+                    HistoryDecoderRuntime.setChange(PROP_ORDER, titleSequence(before), titleSequence(after));
             return finalizeResult(label, historyTarget, change, truncated);
         }
 
@@ -342,14 +340,14 @@ final class ParameterBookmarkUndoDecoder {
                         return finalizeResult(
                                 label,
                                 historyTarget,
-                                setChange(PROP_TITLE, firstBefore.title(), firstAfter.title()),
+                                HistoryDecoderRuntime.setChange(PROP_TITLE, firstBefore.title(), firstAfter.title()),
                                 truncated);
                     }
                     if (paramsChanged) {
                         return finalizeResult(
                                 label,
                                 historyTarget,
-                                setChange(
+                                HistoryDecoderRuntime.setChange(
                                         PROP_PARAMETERS,
                                         boundJoined(firstBefore.paramIds()),
                                         boundJoined(firstAfter.paramIds())),
@@ -359,14 +357,16 @@ final class ParameterBookmarkUndoDecoder {
                         return finalizeResult(
                                 label,
                                 historyTarget,
-                                setChange(PROP_POSITION, firstBefore.position(), firstAfter.position()),
+                                HistoryDecoderRuntime.setChange(
+                                        PROP_POSITION, firstBefore.position(), firstAfter.position()),
                                 truncated);
                     }
                     if (ownerTrackChanged) {
                         return finalizeResult(
                                 label,
                                 historyTarget,
-                                setChange(PROP_ORDER, firstBefore.ownerTrackGuid(), firstAfter.ownerTrackGuid()),
+                                HistoryDecoderRuntime.setChange(
+                                        PROP_ORDER, firstBefore.ownerTrackGuid(), firstAfter.ownerTrackGuid()),
                                 truncated);
                     }
                 }
@@ -388,7 +388,7 @@ final class ParameterBookmarkUndoDecoder {
                 return finalizeResult(
                         label,
                         historyTarget,
-                        setChange(PROP_ORDER, left.ownerTrackGuid(), right.ownerTrackGuid()),
+                        HistoryDecoderRuntime.setChange(PROP_ORDER, left.ownerTrackGuid(), right.ownerTrackGuid()),
                         truncated);
             }
         }
@@ -541,7 +541,9 @@ final class ParameterBookmarkUndoDecoder {
                 (handles.core().hasGuidValue() ? handles.core().guidValue() : null),
                 "cubism.editor-model.guid.value",
                 guid);
-        return raw instanceof String text ? nonEmpty(boundText(text).value()) : Optional.empty();
+        return raw instanceof String text
+                ? nonEmpty(HistoryDecoderRuntime.boundText(text).value())
+                : Optional.empty();
     }
 
     private static BookmarkListResult readLabelCollection(
@@ -582,7 +584,7 @@ final class ParameterBookmarkUndoDecoder {
     }
 
     private static BookmarkItemResult readBookmarkItem(final HistoryDecoderRuntime handles, final Object bookmark) {
-        final BoundedString title = readBoundedString(invokeRequired(
+        final HistoryDecoderRuntime.BoundedString title = HistoryDecoderRuntime.readBoundedString(invokeRequired(
                 (handles.core().hasParameterBookmarkLabelTitle()
                         ? handles.core().parameterBookmarkLabelTitle()
                         : null),
@@ -597,7 +599,7 @@ final class ParameterBookmarkUndoDecoder {
                         : null),
                 "cubism.editor-model.parameter-bookmark-label.owner-track-guid",
                 bookmark);
-        final BoundedString ownerGuid = readGuid(handles, rawOwnerGuid);
+        final HistoryDecoderRuntime.BoundedString ownerGuid = handles.readGuid(rawOwnerGuid);
         if (ownerGuid.invalid()) {
             return BookmarkItemResult.INVALID;
         }
@@ -612,7 +614,7 @@ final class ParameterBookmarkUndoDecoder {
         if (paramIds.invalid()) {
             return BookmarkItemResult.INVALID;
         }
-        final BoundedString trackPos = readVector2(
+        final HistoryDecoderRuntime.BoundedString trackPos = readVector2(
                 handles,
                 invokeRequired(
                         (handles.core().hasParameterBookmarkLabelTrackPosition()
@@ -620,7 +622,7 @@ final class ParameterBookmarkUndoDecoder {
                                 : null),
                         "cubism.editor-model.parameter-bookmark-label.track-position",
                         bookmark));
-        final BoundedString canvasPos = readVector2(
+        final HistoryDecoderRuntime.BoundedString canvasPos = readVector2(
                 handles,
                 invokeRequired(
                         (handles.core().hasParameterBookmarkLabelCanvasPosition()
@@ -628,7 +630,7 @@ final class ParameterBookmarkUndoDecoder {
                                 : null),
                         "cubism.editor-model.parameter-bookmark-label.canvas-position",
                         bookmark));
-        final BoundedString viewPos = readVector2(
+        final HistoryDecoderRuntime.BoundedString viewPos = readVector2(
                 handles,
                 invokeRequired(
                         (handles.core().hasParameterBookmarkLabelViewPosition()
@@ -636,7 +638,7 @@ final class ParameterBookmarkUndoDecoder {
                                 : null),
                         "cubism.editor-model.parameter-bookmark-label.view-position",
                         bookmark));
-        final BoundedString windowPos = readPoint(
+        final HistoryDecoderRuntime.BoundedString windowPos = readPoint(
                 handles,
                 invokeRequired(
                         (handles.core().hasParameterBookmarkLabelWindowPosition()
@@ -647,8 +649,8 @@ final class ParameterBookmarkUndoDecoder {
         if (trackPos.invalid() || canvasPos.invalid() || viewPos.invalid() || windowPos.invalid()) {
             return BookmarkItemResult.INVALID;
         }
-        final BoundedString position =
-                boundText(trackPos.value() + "|" + canvasPos.value() + "|" + viewPos.value() + "|" + windowPos.value());
+        final HistoryDecoderRuntime.BoundedString position = HistoryDecoderRuntime.boundText(
+                trackPos.value() + "|" + canvasPos.value() + "|" + viewPos.value() + "|" + windowPos.value());
         final boolean truncated =
                 title.truncated() || ownerGuid.truncated() || paramIds.truncated() || position.truncated();
         return new BookmarkItemResult(
@@ -683,7 +685,7 @@ final class ParameterBookmarkUndoDecoder {
             if (!(raw instanceof String text)) {
                 return IdListResult.INVALID;
             }
-            final BoundedString bounded = boundText(text);
+            final HistoryDecoderRuntime.BoundedString bounded = HistoryDecoderRuntime.boundText(text);
             truncated |= bounded.truncated();
             if (!bounded.value().isEmpty()) {
                 ids.add(bounded.value());
@@ -711,7 +713,7 @@ final class ParameterBookmarkUndoDecoder {
             if (item == null) {
                 continue;
             }
-            final BoundedString bounded = readGuid(handles, item);
+            final HistoryDecoderRuntime.BoundedString bounded = handles.readGuid(item);
             if (bounded.invalid()) {
                 return GuidListResult.INVALID;
             }
@@ -723,23 +725,10 @@ final class ParameterBookmarkUndoDecoder {
         return new GuidListResult(List.copyOf(guids), truncated, false);
     }
 
-    private static BoundedString readGuid(final HistoryDecoderRuntime handles, final Object guid) {
-        if (guid == null) {
-            return BoundedString.EMPTY;
-        }
-        final Object raw = invokeRequired(
-                (handles.core().hasGuidValue() ? handles.core().guidValue() : null),
-                "cubism.editor-model.guid.value",
-                guid);
-        if (!(raw instanceof String text)) {
-            return BoundedString.INVALID;
-        }
-        return boundText(text);
-    }
-
-    private static BoundedString readVector2(final HistoryDecoderRuntime handles, final Object vector) {
+    private static HistoryDecoderRuntime.BoundedString readVector2(
+            final HistoryDecoderRuntime handles, final Object vector) {
         if (vector == null) {
-            return new BoundedString("(0.0,0.0)", false, false);
+            return new HistoryDecoderRuntime.BoundedString("(0.0,0.0)", false, false);
         }
         final Object rawX = invokeRequired(
                 (handles.core().hasVectorX() ? handles.core().vectorX() : null),
@@ -753,24 +742,25 @@ final class ParameterBookmarkUndoDecoder {
                 || !(rawY instanceof Number y)
                 || !Float.isFinite(x.floatValue())
                 || !Float.isFinite(y.floatValue())) {
-            return BoundedString.INVALID;
+            return HistoryDecoderRuntime.BoundedString.INVALID;
         }
-        return new BoundedString(
+        return new HistoryDecoderRuntime.BoundedString(
                 "(" + Float.toString(x.floatValue()) + "," + Float.toString(y.floatValue()) + ")", false, false);
     }
 
-    private static BoundedString readPoint(final HistoryDecoderRuntime handles, final Object point) {
+    private static HistoryDecoderRuntime.BoundedString readPoint(
+            final HistoryDecoderRuntime handles, final Object point) {
         if (point == null) {
-            return new BoundedString("(0,0)", false, false);
+            return new HistoryDecoderRuntime.BoundedString("(0,0)", false, false);
         }
         final Object rawX = invokeRequired(
                 (handles.core().hasPointX() ? handles.core().pointX() : null), "cubism.editor-model.point.x", point);
         final Object rawY = invokeRequired(
                 (handles.core().hasPointY() ? handles.core().pointY() : null), "cubism.editor-model.point.y", point);
         if (!(rawX instanceof Number x) || !(rawY instanceof Number y)) {
-            return BoundedString.INVALID;
+            return HistoryDecoderRuntime.BoundedString.INVALID;
         }
-        return new BoundedString("(" + x.intValue() + "," + y.intValue() + ")", false, false);
+        return new HistoryDecoderRuntime.BoundedString("(" + x.intValue() + "," + y.intValue() + ")", false, false);
     }
 
     private static boolean isExactInstance(final VerifiedClassCheck check, final Object value) {
@@ -783,28 +773,6 @@ final class ParameterBookmarkUndoDecoder {
             throw HistoryDecoderRuntime.missing(alias);
         }
         return callSite.invoke(target);
-    }
-
-    private static Object resolvePostState(
-            final Object entry, final Object target, final Object redo, final NativeHistoryDecodeContext context) {
-        if (redo != null) {
-            return redo;
-        }
-        if (context.mayReadLiveTarget(entry)) {
-            return target;
-        }
-        return null;
-    }
-
-    private static NativeHistoryDecodeResult targetWithoutPostState(final String label, final HistoryTarget target) {
-        return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
-                label,
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(target),
-                List.of(),
-                Optional.empty(),
-                Optional.of(POST_STATE_UNAVAILABLE)));
     }
 
     private static NativeHistoryDecodeResult partialLimitResult(final String label, final HistoryTarget target) {
@@ -832,19 +800,9 @@ final class ParameterBookmarkUndoDecoder {
                 truncated ? Optional.of(NODE_OR_DEPTH_LIMIT) : Optional.empty()));
     }
 
-    private static HistoryChange setChange(final String property, final String before, final String after) {
-        return new HistoryChange(
-                HistoryChange.Operation.SET,
-                Optional.of(0),
-                Optional.of(property),
-                Optional.of(before),
-                Optional.of(after),
-                OBJECT_CONTEXT);
-    }
-
     private static String bookmarkSummary(final BookmarkItem item) {
         final String text = item.title().isEmpty() ? boundJoined(item.paramIds()) : item.title();
-        return boundText(text).value();
+        return HistoryDecoderRuntime.boundText(text).value();
     }
 
     private static String titleSequence(final List<BookmarkItem> items) {
@@ -857,25 +815,7 @@ final class ParameterBookmarkUndoDecoder {
 
     private static String boundJoined(final List<String> values) {
         final String joined = String.join(",", values);
-        return boundText(joined).value();
-    }
-
-    private static BoundedString readBoundedString(final Object value) {
-        if (value == null) {
-            return BoundedString.EMPTY;
-        }
-        if (!(value instanceof String text)) {
-            return BoundedString.INVALID;
-        }
-        return boundText(text);
-    }
-
-    private static BoundedString boundText(final String text) {
-        final String trimmed = text.trim();
-        if (trimmed.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
-            return new BoundedString(trimmed, false, false);
-        }
-        return new BoundedString(trimmed.substring(0, NativeHistoryDecodeContext.MAX_STRING_LENGTH), true, false);
+        return HistoryDecoderRuntime.boundText(joined).value();
     }
 
     private static Optional<String> nonEmpty(final String value) {
@@ -898,11 +838,6 @@ final class ParameterBookmarkUndoDecoder {
 
     private record GuidListResult(List<String> values, boolean truncated, boolean invalid) {
         private static final GuidListResult INVALID = new GuidListResult(List.of(), false, true);
-    }
-
-    private record BoundedString(String value, boolean truncated, boolean invalid) {
-        private static final BoundedString EMPTY = new BoundedString("", false, false);
-        private static final BoundedString INVALID = new BoundedString("", false, true);
     }
 
     private record MatchResult(List<BookmarkItem> removed, List<BookmarkItem> added) {}
