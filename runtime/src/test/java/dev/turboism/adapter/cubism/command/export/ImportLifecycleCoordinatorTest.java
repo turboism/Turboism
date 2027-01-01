@@ -278,4 +278,27 @@ class ImportLifecycleCoordinatorTest {
             scheduler.shutdown();
         }
     }
+
+    @Test
+    void activeScopeRemainsIsolatedFromOtherLifecycleScopesOnSameThread() {
+        final ImportLifecycleCoordinator coordinator = new ImportLifecycleCoordinator();
+        final FourPhaseLifecycleSupport.ActiveScope siblingScope = new FourPhaseLifecycleSupport.ActiveScope();
+
+        assertFalse(coordinator.isActiveOnCurrentThread());
+        assertFalse(siblingScope.isActiveOnCurrentThread());
+
+        final String result = coordinator.runWithinActiveScope(() -> {
+            assertTrue(coordinator.isActiveOnCurrentThread());
+            assertFalse(siblingScope.isActiveOnCurrentThread());
+            return siblingScope.runWithinActiveScope(() -> {
+                assertTrue(coordinator.isActiveOnCurrentThread());
+                assertTrue(siblingScope.isActiveOnCurrentThread());
+                return "isolated";
+            });
+        });
+
+        assertEquals("isolated", result);
+        assertFalse(coordinator.isActiveOnCurrentThread());
+        assertFalse(siblingScope.isActiveOnCurrentThread());
+    }
 }

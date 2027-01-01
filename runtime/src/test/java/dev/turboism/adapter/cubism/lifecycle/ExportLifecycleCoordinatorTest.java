@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.command.export.ImportLifecycleCoordinator;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
@@ -166,5 +167,124 @@ class ExportLifecycleCoordinatorTest {
                         Optional.empty(),
                         Optional.of("/tmp/leak.png"),
                         Optional.empty()));
+    }
+
+    @Test
+    void importAndExportActiveScopesRemainIsolatedOnSameThread() {
+        final ExportLifecycleCoordinator exportCoordinator = new ExportLifecycleCoordinator();
+        final ImportLifecycleCoordinator importCoordinator = new ImportLifecycleCoordinator();
+
+        assertFalse(exportCoordinator.isActiveOnCurrentThread());
+        assertFalse(importCoordinator.isActiveOnCurrentThread());
+
+        final String exportOuter = exportCoordinator.runWithinActiveScope(() -> {
+            assertTrue(exportCoordinator.isActiveOnCurrentThread());
+            assertFalse(importCoordinator.isActiveOnCurrentThread());
+            final String importInner = importCoordinator.runWithinActiveScope(() -> {
+                assertTrue(exportCoordinator.isActiveOnCurrentThread());
+                assertTrue(importCoordinator.isActiveOnCurrentThread());
+                return "both-active";
+            });
+            assertEquals("both-active", importInner);
+            assertTrue(exportCoordinator.isActiveOnCurrentThread());
+            assertFalse(importCoordinator.isActiveOnCurrentThread());
+            return "export-outer";
+        });
+
+        assertEquals("export-outer", exportOuter);
+        assertFalse(exportCoordinator.isActiveOnCurrentThread());
+        assertFalse(importCoordinator.isActiveOnCurrentThread());
+
+        final String importOuter = importCoordinator.runWithinActiveScope(() -> {
+            assertTrue(importCoordinator.isActiveOnCurrentThread());
+            assertFalse(exportCoordinator.isActiveOnCurrentThread());
+            final String exportInner = exportCoordinator.runWithinActiveScope(() -> {
+                assertTrue(importCoordinator.isActiveOnCurrentThread());
+                assertTrue(exportCoordinator.isActiveOnCurrentThread());
+                return "nested-export";
+            });
+            assertEquals("nested-export", exportInner);
+            assertTrue(importCoordinator.isActiveOnCurrentThread());
+            assertFalse(exportCoordinator.isActiveOnCurrentThread());
+            return "import-outer";
+        });
+
+        assertEquals("import-outer", importOuter);
+        assertFalse(exportCoordinator.isActiveOnCurrentThread());
+        assertFalse(importCoordinator.isActiveOnCurrentThread());
+    }
+
+    @Test
+    void detachedBeginMarksBeforePublishedWhileBeginDeferredDoesNot() {
+        final ExportLifecycleCoordinator coordinator = new ExportLifecycleCoordinator();
+        final ExportLifecycleEvent.Descriptor descriptor = new ExportLifecycleEvent.Descriptor(
+                ExportLifecycleEvent.Kind.EMBEDDED_MODEL,
+                ExportLifecycleEvent.Origin.SDK_FILE_COMMAND,
+                Optional.of("doc-detached"),
+                Optional.of("model-detached"),
+                Optional.of("detached.moc3"),
+                Optional.of("file.exportEmbeddedModel"));
+
+        final ExportLifecycleCoordinator.Invocation eager = coordinator.begin(descriptor);
+        assertFalse(eager.isCancelled());
+        assertTrue(eager.isBeforePublished());
+        assertFalse(coordinator.activateBefore(eager));
+
+        final ExportLifecycleCoordinator.Invocation deferred = coordinator.beginDeferred(descriptor);
+        assertFalse(deferred.isCancelled());
+        assertFalse(deferred.isBeforePublished());
+        assertTrue(coordinator.activateBefore(deferred));
+        assertTrue(deferred.isBeforePublished());
+        assertFalse(coordinator.activateBefore(deferred));
+        assertFalse(coordinator.activateBefore(null));
+    }
+
+    @Test
+    void beginDeferredAndActivateBeforeIsIdempotentAndGatesSettlement() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ExportLifecycleCoordinator coordinator = new ExportLifecycleCoordinator(broker);
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final CountDownLatch settled = new CountDownLatch(1);
+            final var owner = broker.pluginOwner("test.export.deferred");
+
+            broker.subscribe(owner, ExportLifecycleEvent.BeforeVeto.class, e -> phases.add("BeforeVeto"));
+            broker.subscribe(owner, ExportLifecycleEvent.Before.class, e -> phases.add("Before"));
+            broker.subscribe(owner, ExportLifecycleEvent.On.class, e -> phases.add("On"));
+            broker.subscribe(owner, ExportLifecycleEvent.After.class, e -> {
+                phases.add("After:" + e.succeeded());
+                settled.countDown();
+            });
+
+            final ExportLifecycleEvent.Descriptor descriptor = new ExportLifecycleEvent.Descriptor(
+                    ExportLifecycleEvent.Kind.EMBEDDED_MODEL,
+                    ExportLifecycleEvent.Origin.NATIVE_EMBEDDED_DIALOG,
+                    Optional.of("doc-deferred"),
+                    Optional.of("model-deferred"),
+                    Optional.of("deferred.moc3"),
+                    Optional.empty());
+
+            final ExportLifecycleCoordinator.Invocation deferred = coordinator.beginDeferred(descriptor);
+            assertFalse(deferred.isCancelled());
+            assertFalse(deferred.isBeforePublished());
+            assertEquals(List.of("BeforeVeto"), phases);
+
+            // Completing before activation must remain a no-op.
+            coordinator.complete(deferred, true, Optional.empty());
+            assertEquals(List.of("BeforeVeto"), phases);
+
+            assertTrue(coordinator.activateBefore(deferred));
+            assertTrue(deferred.isBeforePublished());
+            assertFalse(coordinator.activateBefore(deferred));
+            assertEquals(List.of("BeforeVeto", "Before"), phases);
+
+            coordinator.complete(deferred, true, Optional.empty());
+            assertTrue(settled.await(2, TimeUnit.SECONDS));
+            assertEquals(List.of("BeforeVeto", "Before", "On", "After:true"), phases);
+            assertFalse(coordinator.activateBefore(deferred));
+        } finally {
+            scheduler.shutdown();
+        }
     }
 }
