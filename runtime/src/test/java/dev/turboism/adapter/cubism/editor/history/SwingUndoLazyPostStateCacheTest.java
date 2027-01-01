@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.history;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
@@ -15,6 +16,7 @@ import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.lang.reflect.Field;
@@ -26,6 +28,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.swing.undo.AbstractUndoableEdit;
 import javax.swing.undo.CompoundEdit;
+import javax.swing.undo.UndoManager;
 import javax.swing.undo.UndoableEdit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -1525,6 +1528,116 @@ final class SwingUndoLazyPostStateCacheTest {
         assertEquals(
                 HistoryAction.DetailLevel.PARTIAL,
                 grownStored.detail().group().orElseThrow().children().get(0).detailLevel());
+    }
+
+    @Test
+    void swingSnapshotInvalidatesCachedPartialOnUndoTransitionAndUpgradesToFullWithoutStackPointerChange()
+            throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion(VERSION, loader).orElseThrow();
+        final SwingUndoDecoderRegistry registry = new SwingUndoDecoderRegistry();
+
+        final StaticSelector colorClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.class");
+        final StaticSelector colorAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-0.after");
+        final StaticSelector colorBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-1.before");
+        final StaticSelector colorTargetSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-2.target");
+        final StaticSelector idValueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.id.value");
+        final StaticSelector redSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.red");
+        final StaticSelector greenSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.green");
+        final StaticSelector blueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.blue");
+        final StaticSelector alphaSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.alpha");
+
+        defineBeanWithFields(loader, idValueSel.ownerInternalName(), List.of(idValueSel));
+        final Class<?> paramIdClass = defineSubclassBean(
+                loader,
+                colorTargetSel
+                        .descriptor()
+                        .substring(1, colorTargetSel.descriptor().length() - 1),
+                idValueSel.ownerInternalName());
+        final Object paramId = paramIdClass.getDeclaredConstructor().newInstance();
+        paramIdClass.getSuperclass().getField(idValueSel.memberName()).set(paramId, "ParamEpochUpgrade");
+
+        final Class<?> colorType = defineBeanWithMethods(
+                loader,
+                redSel.ownerInternalName(),
+                Map.of(
+                        redSel.memberName(), redSel.descriptor(),
+                        greenSel.memberName(), greenSel.descriptor(),
+                        blueSel.memberName(), blueSel.descriptor(),
+                        alphaSel.memberName(), alphaSel.descriptor()));
+        final Object beforeColor = colorType.getDeclaredConstructor().newInstance();
+        setField(beforeColor, redSel.memberName() + "_val", 1.0f);
+        setField(beforeColor, greenSel.memberName() + "_val", 0.25f);
+        setField(beforeColor, blueSel.memberName() + "_val", 0.0f);
+        setField(beforeColor, alphaSel.memberName() + "_val", 1.0f);
+        final Object afterColor = colorType.getDeclaredConstructor().newInstance();
+        setField(afterColor, redSel.memberName() + "_val", 0.0f);
+        setField(afterColor, greenSel.memberName() + "_val", 0.5f);
+        setField(afterColor, blueSel.memberName() + "_val", 1.0f);
+        setField(afterColor, alphaSel.memberName() + "_val", 1.0f);
+
+        final Class<?> colorEditClass = defineUndoEditWithFields(
+                loader,
+                colorClassSel.ownerInternalName(),
+                "Legacy Color Edit",
+                List.of(colorAfterSel, colorBeforeSel, colorTargetSel));
+
+        final Object edit = colorEditClass.getDeclaredConstructor().newInstance();
+        final UndoableEdit undoable = (UndoableEdit) edit;
+        setField(edit, colorTargetSel.memberName(), paramId);
+        setField(edit, colorBeforeSel.memberName(), beforeColor);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult beforeOnly =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, beforeOnly.detail().detailLevel());
+        assertTrue(beforeOnly.lazyPostStatePending());
+        EditorHistoryMetadataRegistry.registerObservedSwing(edit, beforeOnly);
+
+        final UndoManager manager = new UndoManager();
+        manager.addEdit(undoable);
+
+        final EditorHistorySnapshotProvider provider = new EditorHistorySnapshotProvider(Optional::empty, () -> 51L);
+        provider.recordShadowSwingAddEdit(manager, undoable);
+
+        final HistorySnapshot initial = provider.swingSnapshot(manager, resolver);
+        assertEquals(HistorySnapshot.Availability.AVAILABLE, initial.availability());
+        assertEquals(1L, provider.swingProjectCount());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, initial.entries().get(0).detailLevel());
+
+        // Stable metadataEpoch hits clean cache
+        final HistorySnapshot cachedHit = provider.swingSnapshot(manager, resolver);
+        assertSame(initial, cachedHit);
+        assertEquals(1L, provider.swingProjectCount());
+
+        // Populate lazy after-state and bump metadataEpoch via recordSwingUndoTransition() without moving stack cursor
+        setField(edit, colorBeforeSel.memberName(), null);
+        setField(edit, colorAfterSel.memberName(), afterColor);
+        EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+
+        final HistorySnapshot upgraded = provider.swingSnapshot(manager, resolver);
+        assertEquals(2L, provider.swingProjectCount());
+        assertEquals(initial.revision() + 1, upgraded.revision());
+        assertEquals(HistoryAction.DetailLevel.FULL, upgraded.entries().get(0).detailLevel());
+        assertEquals(
+                Optional.of("rgba(1.0,0.25,0.0,1.0)"),
+                upgraded.entries().get(0).detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("rgba(0.0,0.5,1.0,1.0)"),
+                upgraded.entries().get(0).detail().changes().get(0).after());
+
+        // Next read re-syncs metadataEpoch bumped by cacheSwingDecode during upgrade without advancing revision,
+        // and the following read hits the clean cache in O(1)
+        final HistorySnapshot synced = provider.swingSnapshot(manager, resolver);
+        assertSame(upgraded, synced);
+        final long countAfterSync = provider.swingProjectCount();
+        final HistorySnapshot cleanHitAfterUpgrade = provider.swingSnapshot(manager, resolver);
+        assertSame(upgraded, cleanHitAfterUpgrade);
+        assertEquals(countAfterSync, provider.swingProjectCount());
     }
 
     private static HistoryEntryDetail hoistedSingleChildDetail(final HistoryEntryDetail child) {
