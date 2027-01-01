@@ -2,8 +2,11 @@ package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ArtifactJarSession;
+import java.io.IOException;
 import java.lang.instrument.ClassFileTransformer;
+import java.lang.instrument.IllegalClassFormatException;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -17,6 +20,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.jar.JarFile;
 
 /** Shared admission, capture and restoration primitives for the verified hook installers. */
@@ -563,5 +570,223 @@ public final class VerifiedHookInstallerSupport {
         }
         instrumentation.retransformClasses(targets.toArray(Class<?>[]::new));
         return targets.size();
+    }
+
+    /**
+     * Wraps a mirror hook {@link ClassFileTransformer} to detect first-time lazy loads of required
+     * targets on the admitted or expected host class loader and quietly close the owning installer
+     * if transformation fails or returns {@code null} while still open.
+     *
+     * @param featurePrefix diagnostic prefix for wrapped non-runtime failures
+     * @param delegate the underlying class file transformer
+     * @param requiredInternalNames JVM internal names of required lazy targets
+     * @param admittedClassLoader supplier for the class loader already admitted by the transformer
+     * @param expectedHostLoader supplier for the expected host class loader
+     * @param isClosed supplier reporting whether the owning installer is already closed
+     * @param closeAction callback invoked quietly on lazy transformation failure
+     * @return the wrapped {@link ClassFileTransformer}
+     */
+    public static ClassFileTransformer wrapLazyMirrorTransformer(
+            final String featurePrefix,
+            final ClassFileTransformer delegate,
+            final Set<String> requiredInternalNames,
+            final Supplier<ClassLoader> admittedClassLoader,
+            final Supplier<ClassLoader> expectedHostLoader,
+            final BooleanSupplier isClosed,
+            final Runnable closeAction) {
+        Objects.requireNonNull(featurePrefix, "featurePrefix");
+        Objects.requireNonNull(delegate, "delegate");
+        final Set<String> required = Set.copyOf(Objects.requireNonNull(requiredInternalNames, "requiredInternalNames"));
+        Objects.requireNonNull(admittedClassLoader, "admittedClassLoader");
+        Objects.requireNonNull(expectedHostLoader, "expectedHostLoader");
+        Objects.requireNonNull(isClosed, "isClosed");
+        Objects.requireNonNull(closeAction, "closeAction");
+        return new ClassFileTransformer() {
+            @Override
+            public byte[] transform(
+                    final Module module,
+                    final ClassLoader loader,
+                    final String className,
+                    final Class<?> classBeingRedefined,
+                    final ProtectionDomain protectionDomain,
+                    final byte[] classfileBuffer)
+                    throws IllegalClassFormatException {
+                final boolean isLazyTargetLoad = classBeingRedefined == null
+                        && className != null
+                        && required.contains(className)
+                        && loader != null
+                        && isAdmittedOrExpectedLoader(loader, admittedClassLoader.get(), expectedHostLoader.get());
+                final byte[] result;
+                try {
+                    result = delegate.transform(
+                            module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+                } catch (final Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    if (isLazyTargetLoad) {
+                        closeQuietlyOnLazyFailure(closeAction);
+                    }
+                    if (failure instanceof IllegalClassFormatException icfe) {
+                        throw icfe;
+                    }
+                    if (failure instanceof RuntimeException runtime) {
+                        throw runtime;
+                    }
+                    throw new IllegalStateException(featurePrefix + " lazy transform failed for " + className, failure);
+                }
+                if (isLazyTargetLoad && result == null && !isClosed.getAsBoolean()) {
+                    closeQuietlyOnLazyFailure(closeAction);
+                }
+                return result;
+            }
+        };
+    }
+
+    /**
+     * Checks whether {@code loader} matches the admitted class loader (when present) or the
+     * expected host class loader.
+     *
+     * @param loader the class loader loading a candidate target class
+     * @param admittedLoader the class loader already admitted by the transformer, or {@code null}
+     * @param expectedHostLoader the expected host class loader, or {@code null}
+     * @return {@code true} if {@code loader} is non-null and matches the admitted or expected loader
+     */
+    public static boolean isAdmittedOrExpectedLoader(
+            final ClassLoader loader, final ClassLoader admittedLoader, final ClassLoader expectedHostLoader) {
+        if (loader == null) {
+            return false;
+        }
+        if (admittedLoader != null) {
+            return loader == admittedLoader;
+        }
+        return expectedHostLoader == null || loader == expectedHostLoader;
+    }
+
+    /**
+     * Invokes {@code closeAction} after a lazy transformation failure, suppressing non-fatal
+     * failures while rethrowing fatal JVM errors.
+     *
+     * @param closeAction the cleanup callback to invoke
+     */
+    public static void closeQuietlyOnLazyFailure(final Runnable closeAction) {
+        Objects.requireNonNull(closeAction, "closeAction");
+        try {
+            closeAction.run();
+        } catch (final Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
+        }
+    }
+
+    /**
+     * Verifies already-loaded lazy targets were transformed on the resolved host loader and
+     * statically verifies unloaded targets against {@code hostArtifact} or class loader resources.
+     *
+     * <p>Callers must hold their own lifecycle lock while invoking this method.</p>
+     *
+     * @param featurePrefix diagnostic prefix used for host-loader and artifact verification errors
+     * @param instrumentation the instrumentation used to snapshot loaded classes
+     * @param admittedLoader the class loader already admitted by the transformer, or {@code null}
+     * @param locatedHostLoader the host class loader located at runtime, or {@code null}
+     * @param hostArtifact optional host JAR path for static verification of unloaded targets
+     * @param targetClassNames binary names of all required lazy target classes
+     * @param transformedOwners JVM internal names of owners already transformed
+     * @param expectedHostLoaderSink callback receiving the resolved host loader before verification
+     * @param missingTransformMessage factory producing the error message when a loaded target was not transformed
+     * @param missingStaticDefinitionMessage factory producing the error message when an unloaded target is missing
+     * @return the resolved host class loader
+     */
+    public static ClassLoader verifyLazyTargets(
+            final String featurePrefix,
+            final Instrumentation instrumentation,
+            final ClassLoader admittedLoader,
+            final ClassLoader locatedHostLoader,
+            final Path hostArtifact,
+            final Collection<String> targetClassNames,
+            final Set<String> transformedOwners,
+            final Consumer<ClassLoader> expectedHostLoaderSink,
+            final Function<String, String> missingTransformMessage,
+            final Function<String, String> missingStaticDefinitionMessage) {
+        Objects.requireNonNull(featurePrefix, "featurePrefix");
+        Objects.requireNonNull(instrumentation, "instrumentation");
+        Objects.requireNonNull(targetClassNames, "targetClassNames");
+        Objects.requireNonNull(transformedOwners, "transformedOwners");
+        Objects.requireNonNull(expectedHostLoaderSink, "expectedHostLoaderSink");
+        Objects.requireNonNull(missingTransformMessage, "missingTransformMessage");
+        Objects.requireNonNull(missingStaticDefinitionMessage, "missingStaticDefinitionMessage");
+        if (admittedLoader != null && locatedHostLoader != null && admittedLoader != locatedHostLoader) {
+            throw new IllegalStateException(featurePrefix + " runtime loader differs from the transformed host");
+        }
+        final ClassLoader loader = admittedLoader != null ? admittedLoader : locatedHostLoader;
+        if (loader == null) {
+            throw new IllegalStateException(featurePrefix + " host loader is not admitted");
+        }
+        expectedHostLoaderSink.accept(loader);
+        final LoadedClassIndex loadedIndex = LoadedClassIndex.snapshot(instrumentation);
+        for (final String target : targetClassNames) {
+            final String internalName = target.replace('.', '/');
+            final Class<?> loaded = findLoadedTarget(loadedIndex, loader, target);
+            if (loaded != null) {
+                if (loaded.getClassLoader() != loader) {
+                    throw new IllegalStateException(featurePrefix + " lazy target loader mismatch: " + target);
+                }
+                if (!transformedOwners.contains(internalName)) {
+                    throw new IllegalStateException(missingTransformMessage.apply(target));
+                }
+            } else if (!staticTargetExists(loader, hostArtifact, internalName, featurePrefix)) {
+                throw new IllegalStateException(missingStaticDefinitionMessage.apply(target));
+            }
+        }
+        return loader;
+    }
+
+    /**
+     * Looks up a loaded class by binary name in {@code loadedIndex}, preferring a definition on
+     * {@code expectedLoader} before falling back to any other loaded definition.
+     *
+     * @param loadedIndex the loaded-class snapshot to search
+     * @param expectedLoader the preferred defining class loader
+     * @param binaryName the binary class name to locate
+     * @return the loaded class if present, or {@code null} otherwise
+     */
+    public static Class<?> findLoadedTarget(
+            final LoadedClassIndex loadedIndex, final ClassLoader expectedLoader, final String binaryName) {
+        Objects.requireNonNull(loadedIndex, "loadedIndex");
+        Objects.requireNonNull(binaryName, "binaryName");
+        final List<Class<?>> onExpected = loadedIndex.select(List.of(binaryName), expectedLoader);
+        if (!onExpected.isEmpty()) {
+            return onExpected.get(0);
+        }
+        for (final Class<?> candidate : loadedIndex.all()) {
+            if (candidate != null && binaryName.equals(candidate.getName())) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Checks whether the bytecode entry for {@code internalName} exists either inside
+     * {@code hostArtifact} (when provided) or as a resource on {@code loader}.
+     *
+     * @param loader the host class loader used when {@code hostArtifact} is {@code null}
+     * @param hostArtifact optional JAR path to inspect statically
+     * @param internalName JVM internal name of the target class
+     * @param featurePrefix diagnostic prefix for {@link IOException} failures
+     * @return {@code true} if the class entry or resource exists
+     */
+    public static boolean staticTargetExists(
+            final ClassLoader loader, final Path hostArtifact, final String internalName, final String featurePrefix) {
+        Objects.requireNonNull(loader, "loader");
+        Objects.requireNonNull(internalName, "internalName");
+        Objects.requireNonNull(featurePrefix, "featurePrefix");
+        final String entryName = internalName + ".class";
+        if (hostArtifact != null) {
+            try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(hostArtifact)) {
+                return handle.jar().getJarEntry(entryName) != null;
+            } catch (final IOException failure) {
+                throw new IllegalStateException(
+                        featurePrefix + " static artifact verification failed for " + internalName, failure);
+            }
+        }
+        return loader.getResource(entryName) != null;
     }
 }
