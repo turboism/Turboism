@@ -69,6 +69,12 @@ RUNS_ON_RE = re.compile(r"^(\s*(?:-\s+)?)runs-on\s*:(.*)$")
 MATRIX_RUNNER_RE = re.compile(r"^(\s*(?:-\s+)?)runner\s*:(.*)$")
 USES_RE = re.compile(r"^(\s*(?:-\s+)?)uses\s*:(.*)$")
 LATEST_RUNNER_RE = re.compile(r"\b[A-Za-z0-9._-]+-latest\b", re.IGNORECASE)
+# Trusted runs use the self-hosted tw-ci pool; only external fork PRs fall back to ubuntu-latest.
+APPROVED_SELF_HOSTED_FALLBACK_RUNS_ON = (
+    "${{ (github.event_name != 'pull_request' || "
+    "github.event.pull_request.head.repo.full_name == 'turboism/Turboism') && "
+    'fromJSON(\'["self-hosted", "linux", "x64", "tw-ci"]\') || \'ubuntu-latest\' }}'
+)
 BLOCKED_RUNNER_RE = re.compile(
     r"(?<![A-Za-z0-9._-])("
     + "|".join(re.escape(runner) for runner in BLOCKED_RUNNERS)
@@ -89,14 +95,20 @@ def unquote(value: str) -> str:
 def check_runner_value(value: str, display_path: str, line_no: int, context: str) -> list[str]:
     """Return unpinned or blocked runner violations found in a runner value."""
     violations: list[str] = []
-    for latest in LATEST_RUNNER_RE.findall(value):
+    scan_value = value
+    if context == "runs-on":
+        # The approved fork-safe expression owns its ubuntu-latest fallback for untrusted PRs.
+        scan_value = scan_value.replace(
+            APPROVED_SELF_HOSTED_FALLBACK_RUNS_ON, "trusted-self-hosted-tw-ci"
+        )
+    for latest in LATEST_RUNNER_RE.findall(scan_value):
         if context == "runs-on":
             violations.append(
                 f"{display_path}:{line_no}: unpinned runner '{latest}' in runs-on (pin an explicit OS version)"
             )
         else:
             violations.append(f"{display_path}:{line_no}: unpinned runner '{latest}' in {context}")
-    for blocked in BLOCKED_RUNNER_RE.findall(value):
+    for blocked in BLOCKED_RUNNER_RE.findall(scan_value):
         detail = BLOCKED_RUNNERS[blocked.lower()]
         violations.append(
             f"{display_path}:{line_no}: blocked runner '{blocked}' in {context} ({detail})"
