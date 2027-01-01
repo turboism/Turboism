@@ -67,6 +67,7 @@ import re
 import stat
 import subprocess
 import sys
+import threading
 from pathlib import Path, PurePosixPath
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
@@ -385,29 +386,119 @@ def scan_staged(repo):
     return violations
 
 
-def scan_commits(repo, shas):
-    """Scan commits."""
-    violations = []
-    reader = BlobReader(repo)
+DIFF_TREE_BATCH_ARGS = (
+    "git",
+    "diff-tree",
+    "--stdin",
+    "-m",
+    "--no-commit-id",
+    "--root",
+    "--no-renames",
+    "--raw",
+    "-r",
+    "-z",
+)
+CAT_FILE_BATCH_ARGS = ("git", "-C")
+CAT_FILE_BATCH_SUFFIX = ("cat-file", "--batch")
+SUBPROCESS_WAIT_TIMEOUT_SECONDS = 10
+
+
+def _iter_git_objects(repo, shas):
+    """Stream (sha, objtype, data) tuples through one batched git cat-file process."""
+    if not shas:
+        return
+    proc = subprocess.Popen(
+        [*CAT_FILE_BATCH_ARGS, repo, *CAT_FILE_BATCH_SUFFIX],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+    )
+    assert proc.stdin is not None and proc.stdout is not None
+    feed_errors = []
+
+    def _feed():
+        try:
+            proc.stdin.write(("\n".join(shas) + "\n").encode("ascii"))
+            proc.stdin.close()
+        except OSError as exc:
+            feed_errors.append(exc)
+
+    feeder = threading.Thread(target=_feed, daemon=True)
+    feeder.start()
     try:
         for sha in shas:
-            objtype, data = reader.read_object(sha)
-            if objtype == b"commit":
-                header_bytes, _sep, message_bytes = data.partition(b"\n\n")
-                header_text = header_bytes.decode("utf-8", errors="replace")
-                message = message_bytes.decode("utf-8", errors="replace")
-                for rule in scan_commit_headers(header_text):
-                    violations.append((sha, rule))
-                for rule in scan_commit_message(message):
-                    violations.append((sha, rule))
-            for p in changed_paths(repo, sha):
-                rule = classify_path(p)
-                if rule:
-                    violations.append((p, rule))
-            for p, rule in changed_blobs(repo, sha, reader.read):
-                violations.append((p, rule))
+            header = proc.stdout.readline()
+            parts = header.split()
+            if len(parts) < 3:
+                yield sha, b"", b""
+            else:
+                size = int(parts[2])
+                yield sha, parts[1], proc.stdout.read(size + 1)[:-1]
     finally:
-        reader.close()
+        proc.stdout.close()
+        feeder.join(timeout=SUBPROCESS_WAIT_TIMEOUT_SECONDS)
+        try:
+            proc.wait(timeout=SUBPROCESS_WAIT_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+    if proc.returncode != 0:
+        raise subprocess.CalledProcessError(proc.returncode, proc.args)
+    if feed_errors:
+        raise feed_errors[0]
+
+
+def scan_commits(repo, shas):
+    """Scan commit headers, messages, changed paths, and unique added or modified blobs."""
+    unique_shas = list(dict.fromkeys(shas))
+    if not unique_shas:
+        return []
+    violations = []
+    for sha, objtype, data in _iter_git_objects(repo, unique_shas):
+        if objtype == b"commit":
+            header_bytes, _sep, message_bytes = data.partition(b"\n\n")
+            header_text = header_bytes.decode("utf-8", errors="replace")
+            message = message_bytes.decode("utf-8", errors="replace")
+            for rule in scan_commit_headers(header_text):
+                violations.append((sha, rule))
+            for rule in scan_commit_message(message):
+                violations.append((sha, rule))
+    diff_proc = subprocess.run(
+        DIFF_TREE_BATCH_ARGS,
+        cwd=repo,
+        input=("\n".join(unique_shas) + "\n").encode("ascii"),
+        capture_output=True,
+        check=True,
+    )
+    toks = [t for t in diff_proc.stdout.split(b"\x00") if t]
+    seen_paths = set()
+    blob_to_paths = {}
+    i = 0
+    while i + 1 < len(toks):
+        meta, path = toks[i], _unquote(toks[i + 1])
+        i += 2
+        if not meta.startswith(b":") or meta.startswith(b"::"):
+            continue
+        fields = meta.split()
+        if len(fields) < 5 or fields[4] not in (b"A", b"M") or not path:
+            continue
+        decoded_path = path.decode("utf-8", errors="replace")
+        if decoded_path not in seen_paths:
+            seen_paths.add(decoded_path)
+            rule = classify_path(decoded_path)
+            if rule:
+                violations.append((decoded_path, rule))
+        new_sha = fields[3].decode("ascii")
+        if new_sha != ZERO_SHA:
+            blob_to_paths.setdefault(new_sha, set()).add(decoded_path)
+    for new_sha, objtype, data in _iter_git_objects(repo, list(blob_to_paths)):
+        if objtype != b"blob":
+            continue
+        content_rules = scan_repository_content("", data)
+        if not content_rules:
+            continue
+        for decoded_path in blob_to_paths[new_sha]:
+            for rule in content_rules:
+                violations.append((decoded_path, "value-signature=" + rule))
     return violations
 
 
