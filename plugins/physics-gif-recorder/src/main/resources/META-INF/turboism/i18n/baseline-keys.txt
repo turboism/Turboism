@@ -7,7 +7,9 @@ gif.control.pause
 gif.control.resume
 gif.control.stop
 gif.discard
+gif.discard-confirm
 gif.encoding
+gif.encoding.progress
 gif.executable
 gif.executable-hint
 gif.export
@@ -23,6 +25,7 @@ gif.no-preview
 gif.optimization-hint
 gif.optimize
 gif.optimizing
+gif.optimizing.progress
 gif.overwrite
 gif.overwrite-directory
 gif.pause

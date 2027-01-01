@@ -38,7 +38,7 @@ class HostWeaverSlotGuardTest {
      */
     private static final Set<String> SYNTHETIC_CLASS_EMITTERS = Set.of(
             "cubism/optimization/camera/CameraMatrixCacheBridge.java",
-            "cubism/optimization/geometry/MatrixScratchBridge.java",
+            "cubism/optimization/geometry/MatrixScratchAccessorEmitter.java",
             "cubism/optimization/renderpass/RenderPassTraversalBridge.java",
             "cubism/optimization/scenehandler/SceneHandlerCacheBridge.java",
             "cubism/optimization/warpdeform/EditSubtreeCompiledAccessors.java",

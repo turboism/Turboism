@@ -920,5 +920,77 @@ class HandwrittenCallSitesRatchetTest(unittest.TestCase):
         self.assertTrue(any("file count dropped below ratchet" in e for e in errors), errors)
 
 
+class DeadAliasConstantsGateTest(unittest.TestCase):
+    def setUp(self):
+        if str(SCRIPTS_DIR) not in sys.path:
+            sys.path.insert(0, str(SCRIPTS_DIR))
+        import check_ast_grep
+
+        self.mod = check_ast_grep
+        self.tempdir = Path(tempfile.mkdtemp(prefix="ast-grep-dead-alias-"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.tempdir, ignore_errors=True))
+
+    def _write(self, rel: str, content: str) -> None:
+        target = self.tempdir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+    def _write_rule(self, files: list[str]) -> None:
+        body = "id: no-string-alias-dispatch-in-migrated-adapters\nfiles:\n" + "".join(
+            f"  - {rel}\n" for rel in files
+        )
+        self._write(self.mod.MIGRATED_ADAPTERS_RULE_PATH, body)
+
+    def test_referenced_constants_pass_and_dead_alias_or_host_symbol_fail(self):
+        live = "runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/Live.java"
+        dead = "runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/Dead.java"
+        atlas_live = f"{self.mod.OPTIMIZATION_ATLAS_JAVA_ROOT}/LiveAtlas.java"
+        atlas_dead = f"{self.mod.OPTIMIZATION_ATLAS_JAVA_ROOT}/DeadAtlas.java"
+        self._write_rule([live])
+        self._write(
+            live,
+            "class Live {\n"
+            '    private static final String ALIAS_LIVE = "cubism.editor-model.live";\n'
+            "    private static final String CONTRACT_LIVE = SampleSelectorContract.LIVE_ALIAS;\n"
+            '    private static final String UNRELATED_UNUSED = "not-a-cubism-alias";\n'
+            "    String use() { return ALIAS_LIVE + CONTRACT_LIVE; }\n"
+            "}\n",
+        )
+        self._write(
+            atlas_live,
+            "class LiveAtlas {\n"
+            '    private static final String METHOD_LIVE = hostSymbol("model.live");\n'
+            "    String use() { return METHOD_LIVE; }\n"
+            "}\n",
+        )
+        self.assertEqual(self.mod.check_dead_alias_constants(self.tempdir), [])
+
+        self._write_rule([live, dead])
+        self._write(
+            dead,
+            "class Dead {\n"
+            '    private static final String ALIAS_DEAD = "cubism.editor-model.dead";\n'
+            "    private static final String CONTRACT_DEAD =\n"
+            "            EditorMocExportSelectorContract.HIT_AREAS_OBJECT_ID_ALIAS;\n"
+            "    // ALIAS_DEAD in comment\n"
+            '    String lit = "CONTRACT_DEAD";\n'
+            "}\n",
+        )
+        self._write(
+            atlas_dead,
+            'class DeadAtlas { private static final String METHOD_DEAD = hostSymbol("a.b"); }\n',
+        )
+        errors = self.mod.check_dead_alias_constants(self.tempdir)
+        self.assertEqual(len(errors), 3, errors)
+        self.assertTrue(any("ALIAS_DEAD" in e and f"{dead}:2" in e for e in errors), errors)
+        self.assertTrue(any("CONTRACT_DEAD" in e and f"{dead}:3" in e for e in errors), errors)
+        self.assertTrue(any("METHOD_DEAD" in e and f"{atlas_dead}:1" in e for e in errors), errors)
+
+    def test_missing_migrated_adapters_rule_fails_closed(self):
+        errors = self.mod.check_dead_alias_constants(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("missing migrated-adapters ast-grep rule", errors[0])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
