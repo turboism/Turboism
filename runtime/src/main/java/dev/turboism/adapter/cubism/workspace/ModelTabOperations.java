@@ -18,10 +18,10 @@ final class ModelTabOperations {
     private static final String DOCUMENT = "document";
     private static final String CURRENT_VIEW = ReviewedResourceTable.hostSymbol("cEAppCtrl.getCurrentViewContext");
 
-    private static final String VIEWS = "getViewContexts";
+    private static final String VIEWS = ReviewedResourceTable.hostSymbol("iDocument.getViewContexts");
     private static final String OWNER = ReviewedResourceTable.hostSymbol("cEViewContext.getDoc");
-    private static final String CONTENT_DOCS = "getFileContentDocs";
-    private static final String DIRTY = "isModifiedAfterSaving";
+    private static final String CONTENT_DOCS = ReviewedResourceTable.hostSymbol("iFileContent.getFileContentDocs");
+    private static final String DIRTY = ReviewedResourceTable.hostSymbol("iFileContent.isModifiedAfterSaving");
     private static final String SELECT = ReviewedResourceTable.hostSymbol("cEAppCtrl.setCurrentViewContext");
     private static final String FRONT =
             ReviewedResourceTable.hostSymbol("cEAppCtrl.commandBringCurrentViewContextToFront");
