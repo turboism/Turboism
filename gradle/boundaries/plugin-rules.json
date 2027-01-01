@@ -272,6 +272,16 @@
         "message": "modeltemplateworkbench.domain must not import ui"
       } ]
     },
+    ":plugins:shape-paste-workbench": {
+      "rootPackage": "dev.turboism.plugin.shapepasteworkbench",
+      "allowedRootFiles": [ "ShapePasteWorkbenchPlugin.java" ],
+      "classifiedSubPackages": [ "domain", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "domain/",
+        "forbiddenPrefixes": [ "ui/" ],
+        "message": "shapepasteworkbench.domain must not import ui"
+      } ]
+    },
     ":plugins:atlas-dalsoo-polygon": {
       "rootPackage": "dev.turboism.plugin.atlasdalsoo",
       "allowedRootFiles": [ "PolygonLayoutSettingsBinding.java", "TextureAtlasDalsooPlugin.java", "TextureAtlasPolygonAutoLayoutService.java" ],
