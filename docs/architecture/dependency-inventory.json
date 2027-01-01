@@ -1661,6 +1661,10 @@
         "dev.turboism.internal"
       ],
       [
+        "dev.turboism.permissions",
+        "dev.turboism.runtime"
+      ],
+      [
         "dev.turboism.pluginmanagement",
         "dev.turboism.config"
       ],
@@ -1967,10 +1971,6 @@
       [
         "dev.turboism.worktime",
         "dev.turboism.hostread"
-      ],
-      [
-        "dev.turboism.worktime",
-        "dev.turboism.permissions"
       ],
       [
         "dev.turboism.worktime",

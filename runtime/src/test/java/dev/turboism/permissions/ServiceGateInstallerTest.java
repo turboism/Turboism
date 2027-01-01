@@ -212,15 +212,14 @@ final class ServiceGateInstallerTest {
     @MethodSource("registeredApis")
     void deniedRowsNeverReachTheDelegate(final Class<?> api) {
         for (final ServiceGate row : ServiceGateInstaller.rowsFor(api)) {
-            final RecordingDelegate delegate = new RecordingDelegate(api);
-            final List<String> checks = new ArrayList<>();
-            final PermissionChecker deny = (permissionId, operation) -> {
-                checks.add(permissionId + " " + operation);
-                throw new CubismPermissionException("denied for the test");
-            };
-            final Object service = install(api, delegate.proxy(), deny, new DisposableScope(), null);
-
             for (final Method method : methodsNamed(api, row.method())) {
+                final RecordingDelegate delegate = new RecordingDelegate(api);
+                final List<String> checks = new ArrayList<>();
+                final PermissionChecker deny = (permissionId, operation) -> {
+                    checks.add(permissionId + " " + operation);
+                    throw new CubismPermissionException("denied for the test");
+                };
+                final Object service = install(api, delegate.proxy(), deny, new DisposableScope(), null);
                 final String subject = api.getName() + "." + row.method() + print(method);
                 checks.clear();
                 if (row.permissionId() == null) {
@@ -250,12 +249,11 @@ final class ServiceGateInstallerTest {
     @MethodSource("registeredApis")
     void fencedWriteRowsAreRefusedBeforeThePermissionCheckAndReadRowsAreNot(final Class<?> api) {
         for (final ServiceGate row : ServiceGateInstaller.rowsFor(api)) {
-            final RecordingDelegate delegate = new RecordingDelegate(api);
-            final List<String> checks = new ArrayList<>();
-            final PermissionChecker allow = (permissionId, operation) -> checks.add(permissionId);
-            final Object service = install(api, delegate.proxy(), allow, new DisposableScope(), () -> false);
-
             for (final Method method : methodsNamed(api, row.method())) {
+                final RecordingDelegate delegate = new RecordingDelegate(api);
+                final List<String> checks = new ArrayList<>();
+                final PermissionChecker allow = (permissionId, operation) -> checks.add(permissionId);
+                final Object service = install(api, delegate.proxy(), allow, new DisposableScope(), () -> false);
                 final String subject = api.getName() + "." + row.method();
                 if (row.access() == ServiceGate.Access.WRITE) {
                     final IllegalStateException refused = assertThrows(

@@ -148,6 +148,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             "dev.turboism.sdk.cubism.tempsnapshot",
             "dev.turboism.sdk.cubism.textureatlas");
     private static final Set<String> SKIPPED_STANDARD_GATEWAY_SIMPLE_NAMES = Set.of(
+            "OwnedModel",
             "PhysicsEditorService",
             "TextureAtlasLayoutAlgorithmRegistry",
             "TextureAtlasLayoutService",

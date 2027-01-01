@@ -3,43 +3,11 @@ package dev.turboism.script.gateway;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.CubismFacadeNarrowable;
 import dev.turboism.sdk.cubism.CubismFacade;
-import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
-import dev.turboism.sdk.cubism.backup.BackupArtifactHandle;
-import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
-import dev.turboism.sdk.cubism.command.EditorCommandService;
-import dev.turboism.sdk.cubism.deformbrush.DeformBrushService;
-import dev.turboism.sdk.cubism.deformpath.DeformPathService;
-import dev.turboism.sdk.cubism.export.ExportSettingsContributionService;
-import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService;
-import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
-import dev.turboism.sdk.cubism.guide.ModelingGuideService;
-import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
-import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
-import dev.turboism.sdk.cubism.mesh.MeshEditService;
-import dev.turboism.sdk.cubism.mesh.MeshMirrorControl;
-import dev.turboism.sdk.cubism.mesh.MeshToolRegistry;
-import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
-import dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService;
 import dev.turboism.sdk.cubism.model.ModelObjectService;
-import dev.turboism.sdk.cubism.model.ModelSelectionService;
-import dev.turboism.sdk.cubism.modeling.ModelingToolRegistry;
 import dev.turboism.sdk.cubism.owproject.OwProjectService;
-import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
-import dev.turboism.sdk.cubism.preview.PreviewFrameService;
-import dev.turboism.sdk.cubism.recentfile.RecentFileService;
-import dev.turboism.sdk.cubism.recentpreview.RecentPreviewCacheService;
-import dev.turboism.sdk.cubism.recentpreview.RecentPreviewContributionService;
-import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureService;
-import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService;
 import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
 import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
 import dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService;
-import dev.turboism.sdk.cubism.skinning.SkinningService;
-import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry;
-import dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService;
-import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
-import dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation;
-import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
@@ -59,33 +27,15 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Cubism model, editing, command, transaction, history, and {@link CubismFacade} narrowing
- * permission rules for {@link GatewayPermissionPolicy}.
+ * Cubism model fallback enforcement, {@code dev.turboism.sdk.cubism.edit.*} package-prefix
+ * domain enforcement, and {@link CubismFacade} narrowing for {@link GatewayPermissionPolicy}.
  */
 final class GatewayCubismDomainPolicy {
 
-    private static final Set<String> EXTERNAL_APP_LINK_READ_METHODS =
-            Set.of("isAvailable", "status", "activeSessions", "getAuth", "listAuthorizedClients");
-    private static final Set<String> DEFORM_PATH_READ_METHODS = Set.of("inspect", "inspectTarget");
-    private static final Set<String> DEFORM_BRUSH_READ_METHODS =
-            Set.of("isAvailable", "capabilities", "read", "readAll");
-    private static final Set<String> TEMP_SNAPSHOT_READ_METHODS = Set.of("isAvailable", "state");
-    private static final Set<String> OW_PROJECT_READ_METHODS = Set.of("capabilities", "readState");
-
     static final HandleCapabilityScope SCOPE_CUBISM_MODEL_WRITE =
             HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-    static final HandleCapabilityScope SCOPE_CUBISM_MODEL_OBSERVE_READ = HandleCapabilityScope.readOnlyAny(
-            Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE));
-    static final HandleCapabilityScope SCOPE_CUBISM_MODEL_READ =
-            HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_CUBISM_MODEL_READ);
     static final HandleCapabilityScope SCOPE_CUBISM_ANY_READ =
             HandleCapabilityScope.readOnlyAny(GatewayPermissionPrimitives.CUBISM_ANY_READ_PERMISSIONS);
-    static final HandleCapabilityScope SCOPE_PROJECT_READ =
-            HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
-    static final HandleCapabilityScope SCOPE_RECENT_FILE_READ =
-            HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_CUBISM_RECENT_FILE_READ);
-    static final HandleCapabilityScope SCOPE_CUBISM_BACKUP_OBSERVE =
-            HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE);
     static final HandleCapabilityScope SCOPE_CUBISM_EDIT =
             HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_EDIT);
     static final HandleCapabilityScope SCOPE_DEFORM_BRUSH_ACCESS = HandleCapabilityScope.full(
@@ -94,245 +44,28 @@ final class GatewayCubismDomainPolicy {
             Set.of(), Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_EDIT));
     static final HandleCapabilityScope SCOPE_NETWORK_READ =
             HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_NETWORK);
-    static final HandleCapabilityScope SCOPE_NETWORK_PROCESS = HandleCapabilityScope.full(
-            Set.of(PermissionIds.TURBOISM_NETWORK, PermissionIds.TURBOISM_PROCESS), Set.of());
-    static final HandleCapabilityScope SCOPE_CUBISM_MODEL_WRITE_AND_EDIT = HandleCapabilityScope.full(
-            Set.of(
-                    PermissionIds.TURBOISM_CUBISM_MODEL_READ,
-                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
-                    PermissionIds.TURBOISM_CUBISM_EDIT),
-            Set.of());
-    static final HandleCapabilityScope SCOPE_UI_FILE_CHOOSER_READ =
-            HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST);
-    static final HandleCapabilityScope SCOPE_AUTOMESH_CONTRIBUTE =
-            HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE);
 
     private GatewayCubismDomainPolicy() {}
-
-    static GatewayPermissionPrimitives.ExplicitDomain resolvePreFacadeCubismDomain(final Class<?> concreteClass) {
-        if (ModelingToolRegistry.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.MAIN_TOOLBAR;
-        }
-        if (MeshToolRegistry.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.MESH_TOOL;
-        }
-        if (ExportSettingsContributionService.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.EXPORT_SETTINGS_CONTRIBUTION;
-        }
-        if (RecentFileService.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.RECENT_FILE;
-        }
-        if (ScreenshotCaptureService.class.isAssignableFrom(concreteClass)
-                || PreviewFrameService.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.SCREENSHOT_OR_PREVIEW;
-        }
-        if (RecentPreviewContributionService.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.RECENT_PREVIEW_CONTRIBUTION;
-        }
-        if (RecentPreviewCacheService.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.RECENT_PREVIEW_CACHE;
-        }
-        if (ProjectWorkTimeService.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.PROJECT_WORK_TIME;
-        }
-        if (EditorAutoBackupService.class.isAssignableFrom(concreteClass)
-                || BackupArtifactHandle.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.EDITOR_AUTO_BACKUP;
-        }
-        return GatewayPermissionPrimitives.ExplicitDomain.NONE;
-    }
-
-    static GatewayPermissionPrimitives.ExplicitDomain resolvePostFacadeCubismDomain(
-            final Class<?> concreteClass, final boolean isRecord, final boolean cubismEditType) {
-        if (!isRecord && cubismEditType) {
-            return GatewayPermissionPrimitives.ExplicitDomain.CUBISM_EDIT;
-        }
-        if (FileChooserHistoryService.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.FILE_CHOOSER_HISTORY;
-        }
-        if (AutoMeshAlgorithmRegistry.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.AUTO_MESH_ALGORITHM;
-        }
-        if (TemporaryDeformToolRegistry.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.TEMPORARY_DEFORM_TOOL;
-        }
-        if (EditorCommandService.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.EDITOR_COMMAND;
-        }
-        if (AuthoringTransactionService.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.AUTHORING_TRANSACTION;
-        }
-        if (ExternalAppLinkService.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.EXTERNAL_APP_LINK;
-        }
-        if (SkinningService.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.SKINNING;
-        }
-        if (DeformPathService.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.DEFORM_PATH;
-        }
-        if (DeformBrushService.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.DEFORM_BRUSH;
-        }
-        if (ModelingTempSnapshotService.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.TEMP_SNAPSHOT;
-        }
-        if (OwProjectService.class.isAssignableFrom(concreteClass)) {
-            return GatewayPermissionPrimitives.ExplicitDomain.OW_PROJECT;
-        }
-        return GatewayPermissionPrimitives.ExplicitDomain.NONE;
-    }
 
     static HandleCapabilityScope enforceCubismExplicitDomain(
             final GatewayPermissionPolicy.ClassPermissionMetadata metadata,
             final String memberName,
             final int argCount,
             final Set<String> grantedPermissionIds) {
-        return switch (metadata.explicitDomain()) {
-            case RECENT_FILE -> {
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_RECENT_FILE_READ);
-                yield SCOPE_RECENT_FILE_READ;
+        if (metadata.explicitDomain() == GatewayPermissionPrimitives.ExplicitDomain.CUBISM_EDIT) {
+            if (argCount == 0
+                    && GatewayPermissionPrimitives.isZeroArgTerminal(
+                            metadata.publicSdkZeroArgTerminals(), memberName)) {
+                return null;
             }
-            case PROJECT_WORK_TIME -> {
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
-                yield SCOPE_PROJECT_READ;
-            }
-            case EDITOR_AUTO_BACKUP -> {
-                if (argCount == 0 && GatewayPermissionPrimitives.isTerminalVerb(memberName)) {
-                    yield null;
-                }
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE);
-                yield SCOPE_CUBISM_BACKUP_OBSERVE;
-            }
-            case CUBISM_EDIT -> {
-                if (argCount == 0
-                        && GatewayPermissionPrimitives.isZeroArgTerminal(
-                                metadata.publicSdkZeroArgTerminals(), memberName)) {
-                    yield null;
-                }
-                GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
-                yield SCOPE_CUBISM_EDIT;
-            }
-            case FILE_CHOOSER_HISTORY -> {
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST);
-                yield SCOPE_UI_FILE_CHOOSER_READ;
-            }
-            case AUTO_MESH_ALGORITHM -> {
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE);
-                yield SCOPE_AUTOMESH_CONTRIBUTE;
-            }
-            case TEMPORARY_DEFORM_TOOL -> {
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-                yield SCOPE_CUBISM_MODEL_WRITE;
-            }
-            case EDITOR_COMMAND -> {
-                if ("available".equals(memberName)) {
-                    GatewayPermissionPrimitives.requirePermission(
-                            grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
-                    yield SCOPE_CUBISM_MODEL_READ;
-                }
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-                yield SCOPE_CUBISM_MODEL_WRITE;
-            }
-            case AUTHORING_TRANSACTION -> {
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-                yield SCOPE_CUBISM_MODEL_WRITE;
-            }
-            case EXTERNAL_APP_LINK -> {
-                GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_NETWORK);
-                if (EXTERNAL_APP_LINK_READ_METHODS.contains(memberName)
-                        || GatewayPermissionPrimitives.isObjectReadMethod(memberName, argCount)) {
-                    yield SCOPE_NETWORK_READ;
-                }
-                GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_PROCESS);
-                yield SCOPE_NETWORK_PROCESS;
-            }
-            case SKINNING -> {
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
-                if ("inspect".equals(memberName)
-                        || GatewayPermissionPrimitives.isObjectReadMethod(memberName, argCount)) {
-                    yield SCOPE_CUBISM_MODEL_READ;
-                }
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-                GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
-                yield SCOPE_CUBISM_MODEL_WRITE_AND_EDIT;
-            }
-            case DEFORM_PATH -> {
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
-                if (DEFORM_PATH_READ_METHODS.contains(memberName)
-                        || GatewayPermissionPrimitives.isObjectReadMethod(memberName, argCount)) {
-                    yield SCOPE_CUBISM_MODEL_READ;
-                }
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-                GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
-                yield SCOPE_CUBISM_MODEL_WRITE_AND_EDIT;
-            }
-            case DEFORM_BRUSH -> {
-                if (DEFORM_BRUSH_READ_METHODS.contains(memberName)
-                        || GatewayPermissionPrimitives.isObjectReadMethod(memberName, argCount)) {
-                    GatewayPermissionPrimitives.requirePermission(
-                            grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
-                    yield SCOPE_CUBISM_MODEL_READ;
-                }
-                GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
-                yield SCOPE_CUBISM_EDIT;
-            }
-            case TEMP_SNAPSHOT -> {
-                if (TEMP_SNAPSHOT_READ_METHODS.contains(memberName)
-                        || GatewayPermissionPrimitives.isObjectReadMethod(memberName, argCount)) {
-                    GatewayPermissionPrimitives.requirePermission(
-                            grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
-                    yield SCOPE_CUBISM_MODEL_READ;
-                }
-                GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
-                yield SCOPE_CUBISM_EDIT;
-            }
-            case OW_PROJECT -> {
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
-                if (OW_PROJECT_READ_METHODS.contains(memberName)
-                        || GatewayPermissionPrimitives.isObjectReadMethod(memberName, argCount)) {
-                    yield SCOPE_CUBISM_MODEL_READ;
-                }
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-                yield SCOPE_CUBISM_MODEL_WRITE;
-            }
-            default -> throw new IllegalStateException("Unexpected Cubism domain: " + metadata.explicitDomain());
-        };
+            GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
+            return SCOPE_CUBISM_EDIT;
+        }
+        throw new IllegalStateException("Unexpected Cubism domain: " + metadata.explicitDomain());
     }
 
     static boolean isCubismExplicitDomain(final GatewayPermissionPrimitives.ExplicitDomain domain) {
-        return switch (domain) {
-            case RECENT_FILE,
-                    PROJECT_WORK_TIME,
-                    EDITOR_AUTO_BACKUP,
-                    CUBISM_EDIT,
-                    FILE_CHOOSER_HISTORY,
-                    AUTO_MESH_ALGORITHM,
-                    TEMPORARY_DEFORM_TOOL,
-                    EDITOR_COMMAND,
-                    AUTHORING_TRANSACTION,
-                    EXTERNAL_APP_LINK,
-                    SKINNING,
-                    DEFORM_PATH,
-                    DEFORM_BRUSH,
-                    TEMP_SNAPSHOT,
-                    OW_PROJECT -> true;
-            default -> false;
-        };
+        return domain == GatewayPermissionPrimitives.ExplicitDomain.CUBISM_EDIT;
     }
 
     static HandleCapabilityScope enforceCubismDomain(
@@ -355,100 +88,26 @@ final class GatewayCubismDomainPolicy {
     static Object unavailableCubismContextAccessor(final String methodName, final Set<String> scriptPermissions) {
         return switch (methodName) {
             case "selectionQuery" ->
-                GatewayPermissionPrimitives.hasAnyCubismReadPermission(scriptPermissions)
+                GatewayPermissionPolicy.isServicePermittedInNarrowedSession(
+                                SelectionQueryService.class, scriptPermissions)
                         ? null
                         : SelectionQueryService.unavailable();
             case "modelHierarchyQuery" ->
-                GatewayPermissionPrimitives.hasAnyCubismReadPermission(scriptPermissions)
+                GatewayPermissionPolicy.isServicePermittedInNarrowedSession(
+                                ModelHierarchyQueryService.class, scriptPermissions)
                         ? null
                         : ModelHierarchyQueryService.unavailable();
             case "cubismRead" ->
-                GatewayPermissionPrimitives.hasAnyCubismReadPermission(scriptPermissions)
+                GatewayPermissionPolicy.isServicePermittedInNarrowedSession(
+                                CubismReadCapabilityService.class, scriptPermissions)
                         ? null
                         : CubismReadCapabilityService.unavailable();
             case "modelObjects" ->
-                GatewayPermissionPrimitives.hasAnyPermission(
-                                scriptPermissions,
-                                PermissionIds.TURBOISM_CUBISM_MODEL_READ,
-                                PermissionIds.TURBOISM_CUBISM_MODEL_WRITE)
+                GatewayPermissionPolicy.isServicePermittedInNarrowedSession(ModelObjectService.class, scriptPermissions)
                         ? null
                         : ModelObjectService.unavailable();
             default -> null;
         };
-    }
-
-    @SuppressWarnings(
-            "deprecation") // Retains deprecated PhysicsEditorService permission policy for plugin compatibility
-    static Boolean isCubismServicePermitted(final Class<?> serviceType, final Set<String> granted) {
-        if (serviceType == PhysicsEditorService.class) {
-            return granted.contains(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-        }
-        if (serviceType == MeshEditService.class
-                || serviceType == MeshMirrorControl.class
-                || serviceType == ModelingGuideService.class
-                || serviceType == ArtMeshMirrorService.class
-                || serviceType == WarpAltMirrorParticipation.class
-                || serviceType == ObjectMirrorRelationService.class
-                || serviceType == ModelObjectService.class
-                || serviceType == ModelSelectionService.class
-                || serviceType == EditorCommandService.class) {
-            return GatewayPermissionPrimitives.hasAnyPermission(
-                    granted, PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-        }
-        if (serviceType == MeshEditContributionSurface.class) {
-            return GatewayPermissionPrimitives.hasAnyPermission(
-                    granted, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE);
-        }
-        if (serviceType == SelectionQueryService.class
-                || serviceType == ModelHierarchyQueryService.class
-                || serviceType == CubismReadCapabilityService.class
-                || serviceType == CubismClipMaskService.class) {
-            return GatewayPermissionPrimitives.hasAnyCubismReadPermission(granted);
-        }
-        if (serviceType == AuthoringTransactionService.class || serviceType == TemporaryDeformToolRegistry.class) {
-            return granted.contains(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-        }
-        if (serviceType == ProjectWorkTimeService.class) {
-            return granted.contains(PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
-        }
-        if (serviceType == ModelingToolRegistry.class) {
-            return granted.contains(PermissionIds.TURBOISM_UI_TOOLBAR_MAIN_CONTRIBUTE);
-        }
-        if (serviceType == MeshToolRegistry.class) {
-            return granted.contains(PermissionIds.TURBOISM_UI_TOOLBAR_MESH_CONTRIBUTE);
-        }
-        if (serviceType == ExportSettingsContributionService.class) {
-            return granted.contains(PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE);
-        }
-        if (serviceType == RecentFileService.class) {
-            return granted.contains(PermissionIds.TURBOISM_CUBISM_RECENT_FILE_READ);
-        }
-        if (serviceType == ScreenshotCaptureService.class || serviceType == PreviewFrameService.class) {
-            return granted.contains(PermissionIds.TURBOISM_UI_VIEWPORT_READ);
-        }
-        if (serviceType == RecentPreviewContributionService.class) {
-            return granted.contains(PermissionIds.TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE);
-        }
-        if (serviceType == RecentPreviewCacheService.class) {
-            return GatewayPermissionPrimitives.hasAnyPermission(
-                    granted,
-                    PermissionIds.TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE,
-                    PermissionIds.TURBOISM_UI_RECENT_PREVIEW_MANAGE);
-        }
-        if (serviceType == EditorAutoBackupService.class) {
-            return granted.contains(PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE);
-        }
-        if (serviceType == FileChooserHistoryService.class) {
-            return granted.contains(PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST);
-        }
-        if (serviceType == AutoMeshAlgorithmRegistry.class) {
-            return granted.contains(PermissionIds.TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE);
-        }
-        if (serviceType == DocumentArchiveExtensionService.class) {
-            return GatewayPermissionPrimitives.hasAnyPermission(
-                    granted, PermissionIds.TURBOISM_CUBISM_ARCHIVE_READ, PermissionIds.TURBOISM_CUBISM_ARCHIVE_WRITE);
-        }
-        return null;
     }
 
     static CubismFacade narrowCubismFacadeCached(

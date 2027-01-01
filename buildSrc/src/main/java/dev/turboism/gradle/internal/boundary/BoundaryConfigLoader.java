@@ -81,6 +81,7 @@ public final class BoundaryConfigLoader {
                 "moduleRatchets",
                 "packageCycleBaselines",
                 "packageEdgeRatchets",
+                "permissionConvergence",
                 "deployablePlugins",
                 "sharedPluginLibraries");
         for (String key : requiredKeys) {
@@ -222,6 +223,27 @@ public final class BoundaryConfigLoader {
                 knownProjects,
                 source + ".sharedPluginLibraries");
 
+        PermissionConvergenceRatchetEvaluator.PermissionConvergenceRatchet permissionConvergence = null;
+        if (root.containsKey("permissionConvergence")) {
+            String pcSource = source + ".permissionConvergence";
+            Map<String, Object> pc = requireMap(root, "permissionConvergence", source);
+            requireExactKeys(
+                    pc,
+                    Set.of(
+                            "permissionCheckedRoot",
+                            "maxPermissionCheckedFiles",
+                            "maxPermissionCheckedFileLines",
+                            "explicitDomainSourceFile",
+                            "maxExplicitDomainBranches"),
+                    pcSource);
+            permissionConvergence = new PermissionConvergenceRatchetEvaluator.PermissionConvergenceRatchet(
+                    requireNonBlankString(pc, "permissionCheckedRoot", pcSource),
+                    requirePositiveInt(pc, "maxPermissionCheckedFiles", pcSource),
+                    requirePositiveInt(pc, "maxPermissionCheckedFileLines", pcSource),
+                    requireNonBlankString(pc, "explicitDomainSourceFile", pcSource),
+                    requirePositiveInt(pc, "maxExplicitDomainBranches", pcSource));
+        }
+
         return new RatchetsConfig(
                 SUPPORTED_SCHEMA_VERSION,
                 defaultMaxFileLines,
@@ -231,7 +253,8 @@ public final class BoundaryConfigLoader {
                 Collections.unmodifiableMap(packageCycleBaselines),
                 Collections.unmodifiableMap(packageEdgeRatchets),
                 Collections.unmodifiableMap(deployablePlugins),
-                Collections.unmodifiableMap(sharedPluginLibraries));
+                Collections.unmodifiableMap(sharedPluginLibraries),
+                permissionConvergence);
     }
 
     /**
@@ -502,6 +525,7 @@ public final class BoundaryConfigLoader {
      * @param packageEdgeRatchets per-package cross-package edge-count ratchets per core module
      * @param deployablePlugins per-file line ratchets per deployable plugin project path
      * @param sharedPluginLibraries per-file line ratchets per shared plugin library project path
+     * @param permissionConvergence optional architectural convergence ratchet for the permission subsystem
      */
     public record RatchetsConfig(
             int schemaVersion,
@@ -512,7 +536,45 @@ public final class BoundaryConfigLoader {
             Map<String, List<List<String>>> packageCycleBaselines,
             Map<String, Map<String, PackageCouplingRatchetChecker.PackageEdgeLimit>> packageEdgeRatchets,
             Map<String, SourceRatchetEvaluator.PluginLineRatchet> deployablePlugins,
-            Map<String, SourceRatchetEvaluator.PluginLineRatchet> sharedPluginLibraries) {}
+            Map<String, SourceRatchetEvaluator.PluginLineRatchet> sharedPluginLibraries,
+            PermissionConvergenceRatchetEvaluator.PermissionConvergenceRatchet permissionConvergence) {
+
+        /**
+         * Convenience constructor without {@code permissionConvergence}.
+         *
+         * @param schemaVersion configuration schema version
+         * @param defaultMaxFileLines default single-file line ceiling
+         * @param directoryRatchets explicit directory-level ratchets
+         * @param runtimeTopPackages line-count ratchets per {@code :runtime} top-level package
+         * @param moduleRatchets line-count ratchets per production module
+         * @param packageCycleBaselines strongly connected component baselines per core module
+         * @param packageEdgeRatchets per-package cross-package edge-count ratchets
+         * @param deployablePlugins per-file line ratchets per deployable plugin
+         * @param sharedPluginLibraries per-file line ratchets per shared plugin library
+         */
+        public RatchetsConfig(
+                int schemaVersion,
+                int defaultMaxFileLines,
+                List<SourceRatchetEvaluator.DirectoryRatchet> directoryRatchets,
+                Map<String, SourceRatchetEvaluator.LineRatchet> runtimeTopPackages,
+                Map<String, SourceRatchetEvaluator.LineRatchet> moduleRatchets,
+                Map<String, List<List<String>>> packageCycleBaselines,
+                Map<String, Map<String, PackageCouplingRatchetChecker.PackageEdgeLimit>> packageEdgeRatchets,
+                Map<String, SourceRatchetEvaluator.PluginLineRatchet> deployablePlugins,
+                Map<String, SourceRatchetEvaluator.PluginLineRatchet> sharedPluginLibraries) {
+            this(
+                    schemaVersion,
+                    defaultMaxFileLines,
+                    directoryRatchets,
+                    runtimeTopPackages,
+                    moduleRatchets,
+                    packageCycleBaselines,
+                    packageEdgeRatchets,
+                    deployablePlugins,
+                    sharedPluginLibraries,
+                    null);
+        }
+    }
 
     /**
      * Top-level {@code :runtime} package direction rule.
