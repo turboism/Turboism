@@ -446,6 +446,95 @@ class EditorParameterBindingTransactionTest {
     }
 
     @Test
+    void movePointAcrossExistingKeyPreservesKeyformShapesThroughUndoAndRedo() {
+        EditorHostThread.dispatch("cross-key movePoint", () -> {
+            var f = new Fixture();
+            var bindResult = f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("bind"), () -> {
+                f.access.bind(TARGET, points(-1f, 0f, 0.5f));
+                return null;
+            });
+            assertEquals(AuthoringTransactionOutcome.COMMITTED, bindResult.outcome());
+            assertEquals("shape@-1.0", f.grid.keyShapes.get(-1f));
+            assertEquals("shape@0.0", f.grid.keyShapes.get(0f));
+            assertEquals("shape@0.5", f.grid.keyShapes.get(0.5f));
+
+            var moveForward = f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("move forward"), () -> {
+                f.access.movePoint(TARGET, new ParameterBindingPointId("p0.0"), 1f);
+                return null;
+            });
+            assertEquals(AuthoringTransactionOutcome.COMMITTED, moveForward.outcome());
+            assertEquals(List.of(-1f, 0.5f, 1f), f.read().axes().get(0).keys());
+            assertEquals("shape@-1.0", f.grid.keyShapes.get(-1f));
+            assertEquals("shape@0.5", f.grid.keyShapes.get(0.5f));
+            assertEquals("shape@0.0", f.grid.keyShapes.get(1f));
+
+            f.edit.undo();
+            assertEquals(List.of(-1f, 0f, 0.5f), f.read().axes().get(0).keys());
+            assertEquals("shape@-1.0", f.grid.keyShapes.get(-1f));
+            assertEquals("shape@0.0", f.grid.keyShapes.get(0f));
+            assertEquals("shape@0.5", f.grid.keyShapes.get(0.5f));
+
+            f.edit.redo();
+            assertEquals(List.of(-1f, 0.5f, 1f), f.read().axes().get(0).keys());
+            assertEquals("shape@0.0", f.grid.keyShapes.get(1f));
+
+            var moveReverse = f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("move reverse"), () -> {
+                f.access.movePoint(TARGET, new ParameterBindingPointId("p1.0"), -0.5f);
+                return null;
+            });
+            assertEquals(AuthoringTransactionOutcome.COMMITTED, moveReverse.outcome());
+            assertEquals(List.of(-1f, -0.5f, 0.5f), f.read().axes().get(0).keys());
+            assertEquals("shape@-1.0", f.grid.keyShapes.get(-1f));
+            assertEquals("shape@0.0", f.grid.keyShapes.get(-0.5f));
+            assertEquals("shape@0.5", f.grid.keyShapes.get(0.5f));
+            return null;
+        });
+    }
+
+    @Test
+    void bindingMutationsSyncExtendedInterpolationAcrossCommitRollbackAndUndoRedo() {
+        EditorHostThread.dispatch("extended interpolation sync", () -> {
+            var f = new Fixture();
+            var ext = new FakeExtendedInterpolationExt();
+            f.source.extensions.add(ext);
+
+            var committed = f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("bind with ext"), () -> {
+                f.access.bind(TARGET, points(-1f, 0f, 1f));
+                f.access.movePoint(TARGET, new ParameterBindingPointId("p0.0"), 0.25f);
+                return null;
+            });
+            assertEquals(AuthoringTransactionOutcome.COMMITTED, committed.outcome());
+            assertTrue(ext.setupCalls >= 2, "extended interpolation must rebuild after each binding mutation");
+            assertTrue(ext.updateCalls >= 2);
+            assertTrue(
+                    f.edit.undos.stream().anyMatch(ExtUndo.class::isInstance),
+                    "extended interpolation Undo entry must be recorded into the root edit");
+
+            int setupsBeforeUndo = ext.setupCalls;
+            f.edit.undo();
+            assertTrue(ext.setupCalls > setupsBeforeUndo, "Undo replay must rebuild extended interpolation");
+
+            int setupsBeforeRedo = ext.setupCalls;
+            f.edit.redo();
+            assertTrue(ext.setupCalls > setupsBeforeRedo, "Redo replay must rebuild extended interpolation");
+
+            // Compensation path (nativeAbort=false forces compensating restore):
+            var fComp = new Fixture();
+            var extComp = new FakeExtendedInterpolationExt();
+            fComp.source.extensions.add(extComp);
+            fComp.nativeAbort = false;
+            var rolledBack = fComp.coordinator.execute(fComp.binding, AuthoringTransactionOptions.of("abort"), () -> {
+                fComp.access.bind(TARGET, points(-1f, 0f, 1f));
+                throw new IllegalStateException("force compensation");
+            });
+            assertEquals(AuthoringTransactionOutcome.ROLLED_BACK, rolledBack.outcome());
+            assertTrue(extComp.setupCalls >= 2, "compensation must also rebuild extended interpolation");
+            assertTrue(extComp.updateCalls >= 2);
+            return null;
+        });
+    }
+
+    @Test
     void rejectsListenerAndIncorrectNativeKeysWithoutFalseCommit() {
         EditorHostThread.dispatch("binding negative controls", () -> {
             for (boolean listenerFailure : List.of(false, true)) {
@@ -535,6 +624,7 @@ class EditorParameterBindingTransactionTest {
 
     public static class NativeGrid {
         final Source data;
+        final Map<Float, String> keyShapes = new LinkedHashMap<>();
         int failAt, adds;
         boolean ignoreKeys;
 
@@ -562,31 +652,70 @@ class EditorParameterBindingTransactionTest {
             }
             bindings().get(0).keys.add(value);
             bindings().get(0).keys.sort(Float::compare);
+            keyShapes.putIfAbsent(value, "shape@" + value);
             if (++adds == failAt) throw new IllegalStateException("partial native key insertion");
         }
 
         public void remove(float value, Guid guid) {
             bindings().get(0).keys.remove(Float.valueOf(value));
+            keyShapes.remove(value);
         }
 
         public void rearrange(Guid guid, List<Float> before, List<Float> after) {
+            var current = new ArrayList<>(bindings().get(0).keys);
+            var nextKeys = new ArrayList<Float>(current.size());
+            var nextShapes = new LinkedHashMap<Float, String>();
+            for (float existing : current) {
+                int idx = before.indexOf(existing);
+                float mapped = idx >= 0 ? after.get(idx) : existing;
+                nextKeys.add(mapped);
+                nextShapes.put(mapped, keyShapes.getOrDefault(existing, "shape@" + existing));
+            }
+            nextKeys.sort(Float::compare);
             bindings().get(0).keys.clear();
-            bindings().get(0).keys.addAll(after);
+            bindings().get(0).keys.addAll(nextKeys);
+            keyShapes.clear();
+            keyShapes.putAll(nextShapes);
         }
 
         public void clear(Object parameterSet, Guid guid) {
             bindings().clear();
+            keyShapes.clear();
             data.grid.rows.replaceAll((id, rows) ->
                     rows.stream().map(row -> new Row(new AccessKey(List.of()))).toList());
+        }
+    }
+
+    public static class FakeExtendedInterpolationExt {
+        int setupCalls;
+        int updateCalls;
+
+        public void setupForms(boolean a, boolean b) {
+            setupCalls++;
+        }
+
+        public void updateForms(boolean a) {
+            updateCalls++;
+        }
+    }
+
+    public static class ExtUndo extends Undo {
+        public ExtUndo(String label, Object target, Object extra) {
+            super(CURRENT);
         }
     }
 
     public static class NativeSource {
         final Source data = new Source();
         final NativeGrid grid = new NativeGrid(data);
+        final List<Object> extensions = new ArrayList<>();
         int rows = 1, columns = 1;
         boolean quad = true;
         float baseAngle;
+
+        public List<Object> extensions() {
+            return extensions;
+        }
 
         public float baseAngle() {
             return baseAngle;
@@ -656,6 +785,7 @@ class EditorParameterBindingTransactionTest {
     record State(
             List<Binding> bindings,
             List<List<Float>> keys,
+            Map<Float, String> keyShapes,
             Map<String, List<Row>> rows,
             List<float[]> positions,
             List<Integer> orders,
@@ -668,6 +798,7 @@ class EditorParameterBindingTransactionTest {
             return new State(
                     List.copyOf(f.grid.bindings()),
                     f.grid.bindings().stream().map(b -> List.copyOf(b.keys)).toList(),
+                    new LinkedHashMap<>(f.grid.keyShapes),
                     new HashMap<>(f.source.data.grid.rows),
                     f.source.data.forms.stream()
                             .map(form -> form.positions.clone())
@@ -692,6 +823,8 @@ class EditorParameterBindingTransactionTest {
                 bindings.get(i).keys.clear();
                 bindings.get(i).keys.addAll(keys.get(i));
             }
+            f.grid.keyShapes.clear();
+            f.grid.keyShapes.putAll(keyShapes);
             f.source.data.grid.rows.clear();
             f.source.data.grid.rows.putAll(rows);
             for (int i = 0; i < positions.size(); i++) {
@@ -986,7 +1119,27 @@ class EditorParameterBindingTransactionTest {
                 method(M + "undo.execute-undo", Undo.class, "undo"),
                 method(M + "undo.group-undo", Undo.class, "undo"),
                 StaticSelector.classSelector(
-                        M + "undo-listener.class", Listener.class.getName().replace('.', '/')));
+                        M + "undo-listener.class", Listener.class.getName().replace('.', '/')),
+                method(M + "parameter-controllable-source.extensions", NativeSource.class, "extensions"),
+                StaticSelector.classSelector(
+                        M + "extended-interpolation.class",
+                        FakeExtendedInterpolationExt.class.getName().replace('.', '/')),
+                method(
+                        M + "extended-interpolation.setup-forms",
+                        FakeExtendedInterpolationExt.class,
+                        "setupForms",
+                        boolean.class,
+                        boolean.class),
+                method(
+                        M + "extended-interpolation.update-forms",
+                        FakeExtendedInterpolationExt.class,
+                        "updateForms",
+                        boolean.class),
+                StaticSelector.constructor(
+                        M + "simple-undo.create",
+                        ExtUndo.class.getName().replace('.', '/'),
+                        "(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V",
+                        StaticSelector.ACCESS_PUBLIC));
         wired.forEach(s -> aliases.put(s.alias(), s));
         if (warp) {
             for (var selector : List.of(
@@ -1000,6 +1153,7 @@ class EditorParameterBindingTransactionTest {
         }
         var capabilities = new HashSet<>(EditorArtMeshAuthoringReadSelectorContract.CAPABILITY_IDS);
         capabilities.add(EditorParameterBindingWriteSelectorContract.ART_MESH_CAPABILITY_ID);
+        capabilities.add(EditorParameterInterpolationSelectorContract.CAPABILITY_ID);
         capabilities.add(
                 dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract.EDIT_BEGIN_CAPABILITY_ID);
         if (warp) {

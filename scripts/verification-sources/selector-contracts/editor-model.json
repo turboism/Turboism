@@ -996,7 +996,54 @@
       "name": "OBJECT_KEYFORM_LOOKUP_ALIASES",
       "type": "Set<String>",
       "javadoc": "Members that resolve a model-object identity to its keyform grid and resolve a parameter identity to its binding: object enumeration, controllable-source identity, grid and binding navigation, and parameter identity lookup.",
-      "values": [ "cubism.editor-model.model-source.all-objects", "cubism.editor-model.parameter-controllable-source.id", "cubism.editor-model.parameter-controllable-source.guid", "cubism.editor-model.parameter-controllable.keyform-grid", "cubism.editor-model.keyform-grid.class", "cubism.editor-model.keyform-grid.bindings", "cubism.editor-model.keyform-grid.find-binding", "cubism.editor-model.keyform-binding.class", "cubism.editor-model.keyform-binding.parameter-id", "cubism.editor-model.keyform-binding.parameter-guid", "cubism.editor-model.keyform-binding.keys", "cubism.editor-model.guid.value", "cubism.editor-model.id.value", "cubism.editor-model.model.parameter-set", "cubism.editor-model.parameter-set.class", "cubism.editor-model.parameter-set.parameters", "cubism.editor-model.parameter.class", "cubism.editor-model.parameter.id", "cubism.editor-model.parameter.source", "cubism.editor-model.parameter-source.id", "cubism.editor-model.parameter-source.guid" ]
+      "values": [ "cubism.editor-model.model-source.all-objects", "cubism.editor-model.parameter-controllable-source.id", "cubism.editor-model.parameter-controllable-source.guid", "cubism.editor-model.parameter-controllable.keyform-grid", "cubism.editor-model.keyform-grid.class", "cubism.editor-model.keyform-grid.bindings", "cubism.editor-model.keyform-grid.find-binding", "cubism.editor-model.keyform-binding.class", "cubism.editor-model.keyform-binding.parameter-id", "cubism.editor-model.keyform-binding.parameter-guid", "cubism.editor-model.keyform-binding.keys", "cubism.editor-model.guid.value", "cubism.editor-model.id.value", "cubism.editor-model.model.parameter-set", "cubism.editor-model.parameter-set.class", "cubism.editor-model.parameter-set.parameters", "cubism.editor-model.parameter.class", "cubism.editor-model.parameter.id", "cubism.editor-model.parameter.source", "cubism.editor-model.parameter-source.id", "cubism.editor-model.parameter-source.guid", "cubism.editor-model.parameter-source.morph-target" ]
+    }, {
+      "name": "MORPH_TARGET_READ_ALIASES",
+      "type": "Set<String>",
+      "javadoc": "Members that inspect BlendShape ({@code KeyFormMorphTargetSet}) bindings on a controllable source.",
+      "values": [ "cubism.editor-model.parameter-controllable.morph-target-set", "cubism.editor-model.morph-target-set.class", "cubism.editor-model.morph-target-set.morph-targets", "cubism.editor-model.morph-target.parameter-guid", "cubism.editor-model.morph-target.key-value", "cubism.editor-model.morph-target.keyform-guid", "cubism.editor-model.form-guid.value" ]
+    }, {
+      "name": "MORPH_ORPHAN_FORM_CLEANUP_ALIASES",
+      "type": "Set<String>",
+      "visibility": "private",
+      "javadoc": "Members used to remove orphaned keyforms after removing a BlendShape morph target.",
+      "values": [ "cubism.editor-history.semantic.form.guid", "cubism.editor-model.art-mesh-source.keyforms", "cubism.editor-model.warp-source.keyforms", "cubism.editor-model.rotation-source.keyforms", "cubism.editor-model.glue-source.keyforms", "cubism.editor-model.part-source.keyforms", "cubism.editor-model.art-path-source.keyforms" ]
+    }, {
+      "name": "ADD_MORPH_PARAMETER_KEY_REQUIRED_ALIASES",
+      "type": "Set<String>",
+      "javadoc": "Additional members required by {@code AddParameterKey} when targeting a BlendShape ({@code MORPH_TARGET}) parameter.",
+      "union": [ {
+        "ref": "MORPH_TARGET_READ_ALIASES"
+      }, {
+        "values": [ "cubism.editor-model.morph-target-set.can-add-key", "cubism.editor-model.morph-target-set.create-undo", "cubism.editor-model.morph-authoring-utils.instance", "cubism.editor-model.morph-authoring-utils.create-key" ]
+      } ]
+    }, {
+      "name": "DELETE_MORPH_PARAMETER_KEY_REQUIRED_ALIASES",
+      "type": "Set<String>",
+      "javadoc": "Additional members required by {@code DeleteParameterKey} when targeting a BlendShape ({@code MORPH_TARGET}) parameter.",
+      "union": [ {
+        "ref": "MORPH_TARGET_READ_ALIASES"
+      }, {
+        "ref": "MORPH_ORPHAN_FORM_CLEANUP_ALIASES"
+      }, {
+        "values": [ "cubism.editor-model.morph-target-set.create-undo", "cubism.editor-model.morph-target-set.remove", "cubism.editor-model.morph-target-set.constraints" ]
+      } ]
+    }, {
+      "name": "MOVE_MORPH_PARAMETER_KEY_REQUIRED_ALIASES",
+      "type": "Set<String>",
+      "javadoc": "Additional members required by {@code MoveParameterKey} when targeting a BlendShape ({@code MORPH_TARGET}) parameter.",
+      "union": [ {
+        "ref": "MORPH_TARGET_READ_ALIASES"
+      }, {
+        "ref": "MORPH_ORPHAN_FORM_CLEANUP_ALIASES"
+      }, {
+        "values": [ "cubism.editor-model.morph-target-set.create-undo", "cubism.editor-model.morph-target-set.remove", "cubism.editor-model.morph-target-utils.instance", "cubism.editor-model.morph-target.change-parameter" ]
+      } ]
+    }, {
+      "name": "EXTENDED_INTERPOLATION_SYNC_ALIASES",
+      "type": "Set<String>",
+      "javadoc": "Members used to record {@code CExtendedInterpolationExtension} Undo entries and rebuild interpolated forms after parameter-key mutations or Undo replay.",
+      "values": [ "cubism.editor-model.parameter-controllable-source.extensions", "cubism.editor-model.extended-interpolation.class", "cubism.editor-model.extended-interpolation.setup-forms", "cubism.editor-model.extended-interpolation.update-forms", "cubism.editor-model.simple-undo.create", "cubism.editor-model.undo.add", "cubism.editor-model.undo.add-listener", "cubism.editor-model.undo-listener.class" ]
     }, {
       "name": "KEYFORM_WRITE_APPLY_ALIASES",
       "type": "Set<String>",

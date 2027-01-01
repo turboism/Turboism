@@ -169,6 +169,15 @@ final class EditSessionTestFixtures {
         EditSession open() throws EditSessionException {
             return manager.open(host.binding, DOCUMENT, EditSessionOptions.defaults());
         }
+
+        ParamSource addMorphParameter(final String id, final String guid) {
+            final ParamSource morph = new ParamSource(id, guid, id, 0.0, 0.0, 1.0);
+            morph.morphTarget = true;
+            rootGroup.children.add(morph);
+            access.paramSourcesByGuid.put(morph.guid, morph);
+            access.params.add(new Param(morph));
+            return morph;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -185,6 +194,8 @@ final class EditSessionTestFixtures {
         String name;
         Object handler = new Handler();
         Object grid = new KeyformGrid();
+        MorphTargetSet morphTargetSet = new MorphTargetSet();
+        final List<Object> keyforms = new ArrayList<>();
         Object targetDeformer;
         Object targetDeformerId;
         Object labelColor;
@@ -211,13 +222,56 @@ final class EditSessionTestFixtures {
     static final class KeyformBinding {
         final HostGuid paramGuid;
         final List<Float> keys = new ArrayList<>();
+        final Map<Float, String> keyShapes = new java.util.LinkedHashMap<>();
 
         KeyformBinding(final HostGuid paramGuid, final float... initialKeys) {
             this.paramGuid = paramGuid;
             for (final float k : initialKeys) {
                 this.keys.add(k);
+                this.keyShapes.put(k, "shape@" + k);
             }
         }
+    }
+
+    static final class FakeForm {
+        final HostGuid guid;
+        final String shapeTag;
+
+        FakeForm(final HostGuid guid, final String shapeTag) {
+            this.guid = guid;
+            this.shapeTag = shapeTag;
+        }
+    }
+
+    static final class MorphTarget {
+        HostGuid paramGuid;
+        float keyValue;
+        final HostGuid keyformGuid;
+
+        MorphTarget(final HostGuid paramGuid, final float keyValue, final HostGuid keyformGuid) {
+            this.paramGuid = paramGuid;
+            this.keyValue = keyValue;
+            this.keyformGuid = keyformGuid;
+        }
+    }
+
+    static final class MorphConstraintSet {
+        final List<HostGuid> removedParameters = new ArrayList<>();
+
+        public void removeByMorphTargetParameter(final HostGuid paramGuid) {
+            removedParameters.add(paramGuid);
+        }
+    }
+
+    static final class MorphTargetSet {
+        final List<MorphTarget> targets = new ArrayList<>();
+        final MorphConstraintSet constraintSet = new MorphConstraintSet();
+    }
+
+    static final class FakeExtendedInterpolationExt {
+        int setupCalls;
+        int updateCalls;
+        final List<String> events = new ArrayList<>();
     }
 
     static final class KeyformGrid {
@@ -241,18 +295,17 @@ final class EditSessionTestFixtures {
 
     static final class PartSource extends HostSource {
         final List<Object> children = new ArrayList<>();
-        final List<Object> keyforms = new ArrayList<>();
 
         PartSource(final String id, final String guid) {
             super(id, guid);
             handler = new PartHandler(this);
+            morphTargetSet = null;
         }
     }
 
     static final class WarpSource extends HostSource {
         int col;
         int row;
-        final List<Object> keyforms = new ArrayList<>();
 
         WarpSource(final String id, final String guid) {
             super(id, guid);
@@ -270,6 +323,7 @@ final class EditSessionTestFixtures {
     static final class GlueSource extends HostSource {
         GlueSource(final String id, final String guid) {
             super(id, guid);
+            morphTargetSet = null;
         }
     }
 
@@ -434,7 +488,12 @@ final class EditSessionTestFixtures {
     static final class LabelColor {}
 
     static final class Param {
+        final ParamSource source;
         float value;
+
+        Param(final ParamSource source) {
+            this.source = source;
+        }
     }
 
     static final class ParamSource {
@@ -444,6 +503,7 @@ final class EditSessionTestFixtures {
         final double minimum;
         final double defaultValue;
         final double maximum;
+        boolean morphTarget;
 
         ParamSource(
                 final String id,
@@ -503,8 +563,14 @@ final class EditSessionTestFixtures {
         final Object pack = new Object();
         final Object modelHandler = new Object();
         final Object paramSet = new Object();
-        final Param param = new Param();
+        Param param;
+        final List<Param> params = new ArrayList<>();
         final Object undo = new Object();
+        final Object morphAuthoringUtils = new Object();
+        final Object morphTargetUtils = new Object();
+        final Map<HostGuid, ParamSource> paramSourcesByGuid = new HashMap<>();
+        final List<Runnable> undoReplayListeners = new ArrayList<>();
+        int nextMorphFormId = 1;
         final List<Object> objects = new ArrayList<>();
         final List<Object> glues = new ArrayList<>();
         List<Object> deformers = List.of();
@@ -537,6 +603,9 @@ final class EditSessionTestFixtures {
             objects.addAll(deformerList);
             deformers = deformerList;
             glues.add(glue);
+            param = new Param(paramSource);
+            params.add(param);
+            paramSourcesByGuid.put(paramSource.guid, paramSource);
 
             final List<Object> partInstances = List.of(new PartInstance(rootPart), new PartInstance(subPart));
             final List<Object> meshInstances = List.of(new MeshInstance(mesh), new MeshInstance(other));
@@ -563,21 +632,34 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.model-source.handler", (t, a) -> modelHandler);
             on("cubism.editor-model.model-source.update-instances", (t, a) -> null);
             on("cubism.editor-model.model.parameter-set", (t, a) -> paramSet);
-            on("cubism.editor-model.parameter-set.parameters", (t, a) -> List.of(param));
-            on("cubism.editor-model.parameter.source", (t, a) -> paramSource);
+            on("cubism.editor-model.parameter-set.parameters", (t, a) -> params);
+            on("cubism.editor-model.parameter.source", (t, a) -> ((Param) t).source);
             on("cubism.editor-model.parameter.value", (t, a) -> Float.valueOf(((Param) t).value));
             on("cubism.editor-model.parameter-operation.set-value", (t, a) -> {
-                param.value = ((Number) a[1]).floatValue();
+                final float val = ((Number) a[1]).floatValue();
+                if (a[0] instanceof Param p) {
+                    p.value = val;
+                } else {
+                    for (final Param p : params) {
+                        if (p.source == a[0]) {
+                            p.value = val;
+                            return null;
+                        }
+                    }
+                    param.value = val;
+                }
                 return null;
             });
-            on("cubism.editor-model.parameter-source.id", (t, a) -> paramSource.id);
-            on("cubism.editor-model.parameter-source.guid", (t, a) -> paramSource.guid);
-            on("cubism.editor-model.parameter-source.name", (t, a) -> paramSource.name);
-            on("cubism.editor-model.parameter-source.minimum", (t, a) -> paramSource.minimum);
-            on("cubism.editor-model.parameter-source.default", (t, a) -> paramSource.defaultValue);
-            on("cubism.editor-model.parameter-source.maximum", (t, a) -> paramSource.maximum);
+            on("cubism.editor-model.parameter-source.id", (t, a) -> ((ParamSource) t).id);
+            on("cubism.editor-model.parameter-source.guid", (t, a) -> ((ParamSource) t).guid);
+            on("cubism.editor-model.parameter-source.name", (t, a) -> ((ParamSource) t).name);
+            on("cubism.editor-model.parameter-source.minimum", (t, a) -> ((ParamSource) t).minimum);
+            on("cubism.editor-model.parameter-source.default", (t, a) -> ((ParamSource) t).defaultValue);
+            on("cubism.editor-model.parameter-source.maximum", (t, a) -> ((ParamSource) t).maximum);
             on("cubism.editor-model.parameter-source.repeat", (t, a) -> Boolean.FALSE);
-            on("cubism.editor-model.parameter-source.morph-target", (t, a) -> Boolean.FALSE);
+            on(
+                    "cubism.editor-model.parameter-source.morph-target",
+                    (t, a) -> Boolean.valueOf(((ParamSource) t).morphTarget));
             on("cubism.editor-model.parameter-controllable-source.id", (t, a) -> ((HostSource) t).id);
             on("cubism.editor-model.parameter-controllable-source.guid", (t, a) -> ((HostSource) t).guid);
             on("cubism.editor-model.parameter-controllable-source.local-name", (t, a) -> ((HostSource) t).name);
@@ -781,6 +863,8 @@ final class EditSessionTestFixtures {
                         grid.bindings.add(b);
                     }
                     b.keys.add(value);
+                    b.keys.sort(Float::compare);
+                    b.keyShapes.putIfAbsent(value, "shape@" + value);
                 }
                 return null;
             });
@@ -791,6 +875,7 @@ final class EditSessionTestFixtures {
                     final KeyformBinding b = grid.find(guid);
                     if (b != null) {
                         b.keys.removeIf(k -> Math.abs(k - value) <= 1.0e-4f);
+                        b.keyShapes.keySet().removeIf(k -> Math.abs(k - value) <= 1.0e-4f);
                     }
                 }
                 return null;
@@ -800,10 +885,35 @@ final class EditSessionTestFixtures {
                     final HostGuid guid = (HostGuid) a[0];
                     final KeyformBinding b = grid.find(guid);
                     if (b != null) {
-                        b.keys.clear();
-                        for (final Object k : (List<?>) a[1]) {
-                            b.keys.add(((Number) k).floatValue());
+                        final List<?> rawBefore = (List<?>) a[1];
+                        final List<?> rawAfter = (List<?>) a[2];
+                        final List<Float> before = new ArrayList<>(rawBefore.size());
+                        for (final Object k : rawBefore) {
+                            before.add(((Number) k).floatValue());
                         }
+                        final List<Float> after = new ArrayList<>(rawAfter.size());
+                        for (final Object k : rawAfter) {
+                            after.add(((Number) k).floatValue());
+                        }
+                        final List<Float> nextKeys = new ArrayList<>(b.keys.size());
+                        final Map<Float, String> nextShapes = new java.util.LinkedHashMap<>();
+                        for (final float existing : b.keys) {
+                            int idx = -1;
+                            for (int i = 0; i < before.size(); i++) {
+                                if (Math.abs(before.get(i) - existing) <= 1.0e-4f) {
+                                    idx = i;
+                                    break;
+                                }
+                            }
+                            final float mapped = idx >= 0 ? after.get(idx) : existing;
+                            nextKeys.add(mapped);
+                            nextShapes.put(mapped, b.keyShapes.getOrDefault(existing, "shape@" + existing));
+                        }
+                        nextKeys.sort(Float::compare);
+                        b.keys.clear();
+                        b.keys.addAll(nextKeys);
+                        b.keyShapes.clear();
+                        b.keyShapes.putAll(nextShapes);
                     }
                 }
                 return null;
@@ -816,6 +926,70 @@ final class EditSessionTestFixtures {
                     (t, a) -> t instanceof KeyformGrid grid ? grid.find((HostGuid) a[0]) : null);
             on("cubism.editor-model.keyform-binding.keys", (t, a) -> ((KeyformBinding) t).keys);
             on("cubism.editor-model.keyform-binding.parameter-guid", (t, a) -> ((KeyformBinding) t).paramGuid);
+            on("cubism.editor-model.keyform-binding.parameter-id", (t, a) -> {
+                final ParamSource ps = paramSourcesByGuid.get(((KeyformBinding) t).paramGuid);
+                return ps != null ? ps.id : new HostId(((KeyformBinding) t).paramGuid.value());
+            });
+            on(
+                    "cubism.editor-model.parameter-controllable.morph-target-set",
+                    (t, a) -> ((HostSource) t).morphTargetSet);
+            on("cubism.editor-model.morph-target-set.morph-targets", (t, a) -> ((MorphTargetSet) t).targets);
+            on("cubism.editor-model.morph-target-set.can-add-key", (t, a) -> {
+                final MorphTargetSet set = (MorphTargetSet) t;
+                final ParamSource ps = (ParamSource) a[0];
+                final float key = ((Number) a[1]).floatValue();
+                for (final MorphTarget mt : set.targets) {
+                    if (mt.paramGuid.equals(ps.guid) && Math.abs(mt.keyValue - key) <= 1.0e-4f) {
+                        return Boolean.FALSE;
+                    }
+                }
+                return Boolean.TRUE;
+            });
+            on("cubism.editor-model.morph-target-set.create-undo", (t, a) -> undo);
+            on(
+                    "cubism.editor-model.morph-target-set.remove",
+                    (t, a) -> Boolean.valueOf(((MorphTargetSet) t).targets.remove(a[0])));
+            on("cubism.editor-model.morph-target-set.constraints", (t, a) -> ((MorphTargetSet) t).constraintSet);
+            on("cubism.editor-model.morph-target.parameter-guid", (t, a) -> ((MorphTarget) t).paramGuid);
+            on("cubism.editor-model.morph-target.key-value", (t, a) -> Float.valueOf(((MorphTarget) t).keyValue));
+            on("cubism.editor-model.morph-target.keyform-guid", (t, a) -> ((MorphTarget) t).keyformGuid);
+            on("cubism.editor-model.morph-authoring-utils.create-key", (t, a) -> {
+                final HostSource src = (HostSource) a[1];
+                final float key = ((Number) a[2]).floatValue();
+                final HostGuid pGuid = (HostGuid) a[3];
+                if (src.morphTargetSet == null) {
+                    return null;
+                }
+                final HostGuid formGuid = new HostGuid("morph-form-" + nextMorphFormId++);
+                src.keyforms.add(new FakeForm(formGuid, "morph@" + key));
+                final MorphTarget created = new MorphTarget(pGuid, key, formGuid);
+                src.morphTargetSet.targets.add(created);
+                return created;
+            });
+            on("cubism.editor-model.morph-target.change-parameter", (t, a) -> {
+                final MorphTarget mt = (MorphTarget) a[0];
+                mt.paramGuid = (HostGuid) a[1];
+                mt.keyValue = ((Number) a[2]).floatValue();
+                return undo;
+            });
+            on("cubism.editor-model.art-mesh-source.keyforms", (t, a) -> ((HostSource) t).keyforms);
+            on("cubism.editor-model.rotation-source.keyforms", (t, a) -> ((HostSource) t).keyforms);
+            on("cubism.editor-model.glue-source.keyforms", (t, a) -> ((HostSource) t).keyforms);
+            on("cubism.editor-model.art-path-source.keyforms", (t, a) -> ((HostSource) t).keyforms);
+            on("cubism.editor-history.semantic.form.guid", (t, a) -> ((FakeForm) t).guid);
+            on("cubism.editor-model.form-guid.value", (t, a) -> ((HostGuid) t).value());
+            on("cubism.editor-model.extended-interpolation.setup-forms", (t, a) -> {
+                final FakeExtendedInterpolationExt ext = (FakeExtendedInterpolationExt) t;
+                ext.setupCalls++;
+                ext.events.add("setup");
+                return null;
+            });
+            on("cubism.editor-model.extended-interpolation.update-forms", (t, a) -> {
+                final FakeExtendedInterpolationExt ext = (FakeExtendedInterpolationExt) t;
+                ext.updateCalls++;
+                ext.events.add("update");
+                return null;
+            });
             on("cubism.editor-model.keyform-grid-source.set-initial-keyform", (t, a) -> null);
             on("cubism.editor-model.keyform-grid-source.import-cubism21", (t, a) -> null);
             on("cubism.editor-model.parameter-controllable-source.set-keyform-grid-source", (t, a) -> {
@@ -945,6 +1119,8 @@ final class EditSessionTestFixtures {
             staticFields.put(
                     "cubism.editor-model.alpha-composition.disjoint",
                     ALPHA_BLEND_VALUES[EditAlphaBlend.DISJOINT.ordinal()]);
+            staticFields.put("cubism.editor-model.morph-authoring-utils.instance", morphAuthoringUtils);
+            staticFields.put("cubism.editor-model.morph-target-utils.instance", morphTargetUtils);
 
             onConstruct("cubism.editor-model.parameter-id.create", a -> new HostId((String) a[0]));
             onConstruct("cubism.editor-model.glue-id.create", a -> new HostId((String) a[0]));
@@ -990,6 +1166,8 @@ final class EditSessionTestFixtures {
             isInstanceOf("cubism.editor-model.part-handler.class", PartHandler.class);
             isInstanceOf("cubism.editor-model.label-color.class", LabelColor.class);
             isInstanceOf("cubism.editor-model.keyform-binding.class", KeyformBinding.class);
+            isInstanceOf("cubism.editor-model.morph-target-set.class", MorphTargetSet.class);
+            isInstanceOf("cubism.editor-model.extended-interpolation.class", FakeExtendedInterpolationExt.class);
         }
 
         void denyAll() {
@@ -1065,6 +1243,24 @@ final class EditSessionTestFixtures {
         public boolean isInstance(final String alias, final Object value) {
             final Predicate<Object> check = instanceChecks.get(alias);
             return check != null && check.test(value);
+        }
+
+        @Override
+        public void removeMorphConstraints(final Object constraintSet, final Object parameterGuid) {
+            if (constraintSet instanceof MorphConstraintSet set && parameterGuid instanceof HostGuid guid) {
+                set.removeByMorphTargetParameter(guid);
+            }
+        }
+
+        @Override
+        public void registerExtendedInterpolationUndoListener(final Object editToken, final Object controllableSource) {
+            undoReplayListeners.add(() -> rebuildExtendedInterpolation(controllableSource));
+        }
+
+        void replayUndoListeners() {
+            for (final Runnable listener : undoReplayListeners) {
+                listener.run();
+            }
         }
 
         void on(final String alias, final BiFunction<Object, Object[], Object> handler) {

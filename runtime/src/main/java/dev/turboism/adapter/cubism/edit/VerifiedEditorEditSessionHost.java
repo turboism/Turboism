@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.edit;
 
 import dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotProvider;
+import dev.turboism.adapter.cubism.editor.object.ExtendedInterpolationSync;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.VerifiedEditorAuthoringTransactionHost;
 import dev.turboism.mapping.callsite.CallSiteScope;
@@ -394,6 +395,7 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-history.document.undo-manager" -> h.documentUndoManager();
                                 case "cubism.editor-history.manager.move-to" -> h.managerMoveTo();
                                 case "cubism.editor-history.manager.revert" -> h.managerRevert();
+                                case "cubism.editor-history.semantic.form.guid" -> h.semanticFormGuid();
                                 case "cubism.editor-model.app-controller.complete-pack" ->
                                     h.appControllerCompletePack();
                                 case "cubism.editor-model.app-controller.main-frame" -> h.appControllerMainFrame();
@@ -409,6 +411,7 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.art-mesh-source.guid" -> h.artMeshSourceGuid();
                                 case "cubism.editor-model.art-mesh-source.inverted-mask" ->
                                     h.artMeshSourceInvertedMask();
+                                case "cubism.editor-model.art-mesh-source.keyforms" -> h.artMeshSourceKeyforms();
                                 case "cubism.editor-model.art-mesh-source.positions" -> h.artMeshSourcePositions();
                                 case "cubism.editor-model.art-mesh-source.set-alpha-composition" ->
                                     h.artMeshSourceSetAlphaComposition();
@@ -426,6 +429,7 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.art-path-source.default-key-form" ->
                                     h.artPathSourceDefaultKeyForm();
                                 case "cubism.editor-model.art-path-source.div-num" -> h.artPathSourceDivNum();
+                                case "cubism.editor-model.art-path-source.keyforms" -> h.artPathSourceKeyforms();
                                 case "cubism.editor-model.art-path-source.line-algorithm" ->
                                     h.artPathSourceLineAlgorithm();
                                 case "cubism.editor-model.art-path-source.line-alignment" ->
@@ -461,6 +465,10 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.edit-mode.begin" -> h.editModeBegin();
                                 case "cubism.editor-model.edit-mode.current-undo" -> h.editModeCurrentUndo();
                                 case "cubism.editor-model.edit-mode.end" -> h.editModeEnd();
+                                case "cubism.editor-model.extended-interpolation.setup-forms" ->
+                                    h.extendedInterpolationSetupForms();
+                                case "cubism.editor-model.extended-interpolation.update-forms" ->
+                                    h.extendedInterpolationUpdateForms();
                                 case "cubism.editor-model.float-color.alpha" -> h.floatColorAlpha();
                                 case "cubism.editor-model.float-color.blue" -> h.floatColorBlue();
                                 case "cubism.editor-model.float-color.green" -> h.floatColorGreen();
@@ -470,9 +478,11 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.float-color.set-blue" -> h.floatColorSetBlue();
                                 case "cubism.editor-model.float-color.set-green" -> h.floatColorSetGreen();
                                 case "cubism.editor-model.float-color.set-red" -> h.floatColorSetRed();
+                                case "cubism.editor-model.form-guid.value" -> h.formGuidValue();
                                 case "cubism.editor-model.form.set-guid" -> h.formSetGuid();
                                 case "cubism.editor-model.glue-form.intensity" -> h.glueFormIntensity();
                                 case "cubism.editor-model.glue-form.set-intensity" -> h.glueFormSetIntensity();
+                                case "cubism.editor-model.glue-source.keyforms" -> h.glueSourceKeyforms();
                                 case "cubism.editor-model.glue-source.local-name" -> h.glueSourceLocalName();
                                 case "cubism.editor-model.glue-source.set-id" -> h.glueSourceSetId();
                                 case "cubism.editor-model.glue-source.set-local-name" -> h.glueSourceSetLocalName();
@@ -535,6 +545,20 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.modeling-document.edit-mode" -> h.modelingDocumentEditMode();
                                 case "cubism.editor-model.modeling-document.mark-dirty" ->
                                     h.modelingDocumentMarkDirty();
+                                case "cubism.editor-model.morph-authoring-utils.create-key" ->
+                                    h.morphAuthoringUtilsCreateKey();
+                                case "cubism.editor-model.morph-target-set.can-add-key" -> h.morphTargetSetCanAddKey();
+                                case "cubism.editor-model.morph-target-set.constraints" ->
+                                    h.morphTargetSetConstraints();
+                                case "cubism.editor-model.morph-target-set.create-undo" -> h.morphTargetSetCreateUndo();
+                                case "cubism.editor-model.morph-target-set.morph-targets" ->
+                                    h.morphTargetSetMorphTargets();
+                                case "cubism.editor-model.morph-target-set.remove" -> h.morphTargetSetRemove();
+                                case "cubism.editor-model.morph-target.change-parameter" ->
+                                    h.morphTargetChangeParameter();
+                                case "cubism.editor-model.morph-target.key-value" -> h.morphTargetKeyValue();
+                                case "cubism.editor-model.morph-target.keyform-guid" -> h.morphTargetKeyformGuid();
+                                case "cubism.editor-model.morph-target.parameter-guid" -> h.morphTargetParameterGuid();
                                 case "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid" ->
                                     h.parameterControllableHandlerChangeTargetDeformerGuid();
                                 case "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit" ->
@@ -567,6 +591,8 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                     h.parameterControllableInterpolatedForm();
                                 case "cubism.editor-model.parameter-controllable.keyform-grid" ->
                                     h.parameterControllableKeyformGrid();
+                                case "cubism.editor-model.parameter-controllable.morph-target-set" ->
+                                    h.parameterControllableMorphTargetSet();
                                 case "cubism.editor-model.parameter-group-handler.add-group-child" ->
                                     h.parameterGroupHandlerAddGroupChild();
                                 case "cubism.editor-model.parameter-group-handler.add-parameter-child" ->
@@ -671,9 +697,11 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.rotation-form.set-reflect-y" -> h.rotationFormSetReflectY();
                                 case "cubism.editor-model.rotation-form.set-scale" -> h.rotationFormSetScale();
                                 case "cubism.editor-model.rotation-source.base-angle" -> h.rotationSourceBaseAngle();
+                                case "cubism.editor-model.rotation-source.keyforms" -> h.rotationSourceKeyforms();
                                 case "cubism.editor-model.rotation-source.set-base-angle" ->
                                     h.rotationSourceSetBaseAngle();
                                 case "cubism.editor-model.undo.add" -> h.undoAdd();
+                                case "cubism.editor-model.undo.add-listener" -> h.undoAddListener();
                                 case "cubism.editor-model.undo.group-undo" -> h.undoGroupUndo();
                                 case "cubism.editor-model.update-manager.selection-guid-list" ->
                                     h.updateManagerSelectionGuidList();
@@ -692,6 +720,7 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.warp-form.positions" -> h.warpFormPositions();
                                 case "cubism.editor-model.warp-form.set-positions" -> h.warpFormSetPositions();
                                 case "cubism.editor-model.warp-source.col" -> h.warpSourceCol();
+                                case "cubism.editor-model.warp-source.keyforms" -> h.warpSourceKeyforms();
                                 case "cubism.editor-model.warp-source.row" -> h.warpSourceRow();
                                 case "cubism.editor-model.warp-source.set-col" -> h.warpSourceSetCol();
                                 case "cubism.editor-model.warp-source.set-quad-transform" ->
@@ -770,6 +799,9 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                     resolver,
                     h -> (switch (alias) {
                                 case "cubism.editor-model.label-color-type.custom" -> h.labelColorTypeCustom();
+                                case "cubism.editor-model.morph-authoring-utils.instance" ->
+                                    h.morphAuthoringUtilsInstance();
+                                case "cubism.editor-model.morph-target-utils.instance" -> h.morphTargetUtilsInstance();
                                 default ->
                                     throw new VerifiedAccessException(
                                             alias,
@@ -791,8 +823,11 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.art-path-source.class" -> h.artPathSourceClass();
                                 case "cubism.editor-model.art-path.class" -> h.artPathClass();
                                 case "cubism.editor-model.deformer-source.class" -> h.deformerSourceClass();
+                                case "cubism.editor-model.extended-interpolation.class" ->
+                                    h.extendedInterpolationClass();
                                 case "cubism.editor-model.glue-source.class" -> h.glueSourceClass();
                                 case "cubism.editor-model.label-color.class" -> h.labelColorClass();
+                                case "cubism.editor-model.morph-target-set.class" -> h.morphTargetSetClass();
                                 case "cubism.editor-model.parameter-controllable-handler.class" ->
                                     h.parameterControllableHandlerClass();
                                 case "cubism.editor-model.parameter-group-handler.class" ->
@@ -812,6 +847,30 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                             null);
                             })
                             .isInstance(value));
+        }
+
+        @Override
+        public void recordExtendedInterpolationUndo(
+                final Object controllableSource, final Object editToken, final String label) {
+            ExtendedInterpolationSync.recordUndo(resolver, controllableSource, editToken, label);
+        }
+
+        @Override
+        public void rebuildExtendedInterpolation(final Object controllableSource) {
+            ExtendedInterpolationSync.rebuild(resolver, controllableSource);
+        }
+
+        @Override
+        public void registerExtendedInterpolationUndoListener(final Object editToken, final Object controllableSource) {
+            if (editToken == null || !ExtendedInterpolationSync.isSupported(resolver, controllableSource)) {
+                return;
+            }
+            final Object listener =
+                    resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
+                        ExtendedInterpolationSync.rebuild(resolver, controllableSource);
+                        return null;
+                    });
+            invoke("cubism.editor-model.undo.add-listener", editToken, listener);
         }
     }
 }

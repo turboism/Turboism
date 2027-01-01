@@ -82,6 +82,187 @@ final class SessionOpsContractTest {
         assertRefreshRan(fixture.access);
     }
 
+    @Test
+    void moveParameterKeyAcrossExistingKeyPreservesKeyformShapes() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final KeyformGrid grid = (KeyformGrid) fixture.mesh.grid;
+        final KeyformBinding binding = new KeyformBinding(fixture.paramSource.guid, 0.0f, 0.5f, 1.0f);
+        grid.bindings.add(binding);
+        final EditSession session = fixture.open();
+
+        assertTrue(session.parameterKeys()
+                .moveParameterKey(new ParameterKeyOps.MoveParameterKey(
+                        Optional.of(new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1")),
+                        Optional.of(new ParameterId("AngleZ")),
+                        0.0,
+                        2.0,
+                        false,
+                        false)));
+
+        final List<FakeOpsAccess.Call> calls =
+                fixture.access.callsOf("cubism.editor-model.keyform-grid.rearrange-keys");
+        assertEquals(1, calls.size());
+        assertEquals(List.of(0.0f, 0.5f, 1.0f), calls.get(0).arguments().get(1));
+        assertEquals(List.of(2.0f, 0.5f, 1.0f), calls.get(0).arguments().get(2));
+        assertEquals(List.of(0.5f, 1.0f, 2.0f), binding.keys);
+        assertEquals("shape@0.0", binding.keyShapes.get(2.0f));
+        assertEquals("shape@0.5", binding.keyShapes.get(0.5f));
+        assertEquals("shape@1.0", binding.keyShapes.get(1.0f));
+
+        assertTrue(session.parameterKeys()
+                .moveParameterKey(new ParameterKeyOps.MoveParameterKey(
+                        Optional.of(new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1")),
+                        Optional.of(new ParameterId("AngleZ")),
+                        2.0,
+                        -1.0,
+                        false,
+                        false)));
+
+        final List<FakeOpsAccess.Call> callsAfterReverse =
+                fixture.access.callsOf("cubism.editor-model.keyform-grid.rearrange-keys");
+        assertEquals(2, callsAfterReverse.size());
+        assertEquals(
+                List.of(0.5f, 1.0f, 2.0f), callsAfterReverse.get(1).arguments().get(1));
+        assertEquals(
+                List.of(0.5f, 1.0f, -1.0f), callsAfterReverse.get(1).arguments().get(2));
+        assertEquals(List.of(-1.0f, 0.5f, 1.0f), binding.keys);
+        assertEquals("shape@0.0", binding.keyShapes.get(-1.0f));
+        assertEquals("shape@0.5", binding.keyShapes.get(0.5f));
+        assertEquals("shape@1.0", binding.keyShapes.get(1.0f));
+    }
+
+    @Test
+    void blendShapeParameterKeysSupportAddReadQueryMoveAndDeleteWithCleanup() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final ParamSource morph = fixture.addMorphParameter("ParamBlend", "pg-morph");
+        final EditSession session = fixture.open();
+        final ModelObjectReference meshRef = new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1");
+        final ParameterId morphId = new ParameterId("ParamBlend");
+
+        assertTrue(session.parameterKeys().addParameterKey(new ParameterKeyOps.AddParameterKey(meshRef, morphId, 0.0)));
+        assertTrue(session.parameterKeys().addParameterKey(new ParameterKeyOps.AddParameterKey(meshRef, morphId, 1.0)));
+        assertFalse(
+                session.parameterKeys().addParameterKey(new ParameterKeyOps.AddParameterKey(meshRef, morphId, 1.0)),
+                "duplicate BlendShape key must return false");
+        assertFalse(
+                fixture.access.called("cubism.editor-model.keyform-grid.add-key"),
+                "BlendShape add must route to KeyFormMorphTargetSet, not KeyformGridSource");
+        assertEquals(2, fixture.mesh.morphTargetSet.targets.size());
+        assertEquals(2, fixture.mesh.keyforms.size());
+        final HostGuid originalZeroFormGuid = fixture.mesh.morphTargetSet.targets.get(0).keyformGuid;
+
+        final List<ParameterKeyOps.ParameterKeyValues> keys =
+                session.parameterKeys().parameterKeys(new ParameterKeyOps.GetParameterKeys(meshRef));
+        assertEquals(1, keys.size());
+        assertEquals(morphId, keys.get(0).parameter());
+        assertEquals(List.of(0.0, 1.0), keys.get(0).keyValues());
+
+        final List<ModelObjectId> matching = session.parameterKeys()
+                .objectsByParameterKeys(new ParameterKeyOps.GetObjectsByParameterKeys(morphId, 1.0));
+        assertEquals(List.of(new ModelObjectId("mesh1")), matching);
+
+        assertTrue(session.parameterKeys()
+                .moveParameterKey(new ParameterKeyOps.MoveParameterKey(
+                        Optional.of(meshRef), Optional.of(morphId), 0.0, 0.5, false, false)));
+        assertEquals(
+                originalZeroFormGuid,
+                fixture.mesh.morphTargetSet.targets.stream()
+                        .filter(t -> Math.abs(t.keyValue - 0.5f) < 1.0e-4f)
+                        .findFirst()
+                        .orElseThrow()
+                        .keyformGuid,
+                "moving a BlendShape key must preserve its backing keyform GUID");
+
+        assertTrue(session.parameterKeys()
+                .moveParameterKey(new ParameterKeyOps.MoveParameterKey(
+                        Optional.of(meshRef), Optional.of(morphId), 0.5, 1.0, false, true)));
+        assertEquals(1, fixture.mesh.morphTargetSet.targets.size());
+        assertEquals(1, fixture.mesh.keyforms.size(), "overwritten BlendShape keyform must be removed");
+        assertEquals(originalZeroFormGuid, fixture.mesh.morphTargetSet.targets.get(0).keyformGuid);
+
+        assertTrue(session.parameterKeys()
+                .deleteParameterKey(new ParameterKeyOps.DeleteParameterKey(
+                        Optional.of(meshRef), Optional.of(morphId), Optional.of(1.0), true)));
+        assertTrue(fixture.mesh.morphTargetSet.targets.isEmpty());
+        assertTrue(fixture.mesh.keyforms.isEmpty(), "deleted BlendShape keyform must be removed");
+        assertEquals(
+                List.of(morph.guid),
+                fixture.mesh.morphTargetSet.constraintSet.removedParameters,
+                "deleting the last BlendShape key must clean up weight constraints");
+    }
+
+    @Test
+    void blendShapeParameterKeysFailClosedWhenUnsupportedOrUnauthorized() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        fixture.addMorphParameter("ParamBlend", "pg-morph");
+        final EditSession session = fixture.open();
+        final ParameterId morphId = new ParameterId("ParamBlend");
+
+        assertThrows(
+                EditUnavailableException.class,
+                () -> session.parameterKeys()
+                        .addParameterKey(new ParameterKeyOps.AddParameterKey(
+                                new ModelObjectReference(ModelObjectKind.PART, "root-part"), morphId, 0.5)),
+                "targets without KeyFormMorphTargetSet must fail closed");
+
+        fixture.access.denyAlias("cubism.editor-model.morph-authoring-utils.create-key");
+        assertThrows(
+                EditUnavailableException.class,
+                () -> session.parameterKeys()
+                        .addParameterKey(new ParameterKeyOps.AddParameterKey(
+                                new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1"), morphId, 0.5)));
+        assertFalse(fixture.access.called("cubism.editor-model.morph-authoring-utils.create-key"));
+        assertFalse(fixture.access.called("cubism.editor-model.undo.add"));
+
+        fixture.access.denyAlias("cubism.editor-model.morph-target-set.morph-targets");
+        assertThrows(
+                EditUnavailableException.class,
+                () -> session.parameterKeys()
+                        .parameterKeys(new ParameterKeyOps.GetParameterKeys(
+                                new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1"))));
+        assertThrows(
+                EditUnavailableException.class,
+                () -> session.parameterKeys()
+                        .objectsByParameterKeys(new ParameterKeyOps.GetObjectsByParameterKeys(morphId, 0.5)));
+    }
+
+    @Test
+    void parameterKeyMutationsSyncExtendedInterpolationBeforeAfterAndOnUndoReplay() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final FakeExtendedInterpolationExt ext = new FakeExtendedInterpolationExt();
+        fixture.mesh.extensions = List.of(ext);
+        final EditSession session = fixture.open();
+        final ModelObjectReference meshRef = new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1");
+        final ParameterId paramId = new ParameterId("AngleZ");
+
+        assertTrue(session.parameterKeys().addParameterKey(new ParameterKeyOps.AddParameterKey(meshRef, paramId, 0.0)));
+        assertTrue(fixture.access.indexOf("cubism.editor-model.simple-undo.create")
+                < fixture.access.indexOf("cubism.editor-model.keyform-grid.add-key"));
+        assertTrue(fixture.access.indexOf("cubism.editor-model.keyform-grid.add-key")
+                < fixture.access.indexOf("cubism.editor-model.extended-interpolation.setup-forms"));
+        assertEquals(1, ext.setupCalls);
+        assertEquals(1, ext.updateCalls);
+
+        assertTrue(session.parameterKeys().addParameterKey(new ParameterKeyOps.AddParameterKey(meshRef, paramId, 1.0)));
+        assertTrue(session.parameterKeys()
+                .moveParameterKey(new ParameterKeyOps.MoveParameterKey(
+                        Optional.of(meshRef), Optional.of(paramId), 0.0, 0.5, false, false)));
+        assertTrue(session.parameterKeys()
+                .deleteParameterKey(new ParameterKeyOps.DeleteParameterKey(
+                        Optional.of(meshRef), Optional.of(paramId), Optional.of(1.0), true)));
+
+        assertEquals(4, ext.setupCalls);
+        assertEquals(4, ext.updateCalls);
+        assertEquals(
+                1,
+                fixture.access.undoReplayListeners.size(),
+                "undo listener should be registered once per source per session");
+
+        fixture.access.replayUndoListeners();
+        assertEquals(5, ext.setupCalls);
+        assertEquals(5, ext.updateCalls);
+    }
+
     // ------------------------------------------------------------------
     // parameter-structure family
     // ------------------------------------------------------------------

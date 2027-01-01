@@ -673,6 +673,13 @@ abstract class BlendShapeHostSupport {
     }
 
     /** Exact reviewed host methods cover weight constraints absent from the selector catalog. */
+    public static void removeConstraintsForParameter(final Object constraintSet, final Object parameterGuid) {
+        if (constraintSet == null || parameterGuid == null) {
+            return;
+        }
+        invoke(constraintSet, REMOVE, parameterGuid);
+    }
+
     static Object invoke(Object receiver, String name, Object... args) {
         String expectedType = name.equals(REMOVE) || name.equals(TRY_ADD) ? CONSTRAINT_SET_TYPE : CONSTRAINT_TYPE;
         if (!receiver.getClass().getName().equals(expectedType)) throw unavailable();

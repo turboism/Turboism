@@ -238,6 +238,16 @@ final class EditorEditSelectorContractTest {
             assertBound(aliases, EditorEditPartObjectSelectorContract.MOVE_OBJECT_REMOVE_CHILD_ALIASES);
         }
 
+        // Parameter-key BlendShape and extended-interpolation selector sets are bound on every
+        // supported host.
+        for (Set<String> aliases : List.of(aliases5203, aliases5302, aliases5303)) {
+            assertBound(aliases, EditorEditParameterKeySelectorContract.MORPH_TARGET_READ_ALIASES);
+            assertBound(aliases, EditorEditParameterKeySelectorContract.ADD_MORPH_PARAMETER_KEY_REQUIRED_ALIASES);
+            assertBound(aliases, EditorEditParameterKeySelectorContract.DELETE_MORPH_PARAMETER_KEY_REQUIRED_ALIASES);
+            assertBound(aliases, EditorEditParameterKeySelectorContract.MOVE_MORPH_PARAMETER_KEY_REQUIRED_ALIASES);
+            assertBound(aliases, EditorEditParameterKeySelectorContract.EXTENDED_INTERPOLATION_SYNC_ALIASES);
+        }
+
         // 5.3-only Part read fields for GetObject: the 5.2.03 host lacks the offscreen/clip/
         // blend part readers, the part-form visual reads, and the alpha-composition carrier.
         // part-form.class is the shared carrier bound on every record.
