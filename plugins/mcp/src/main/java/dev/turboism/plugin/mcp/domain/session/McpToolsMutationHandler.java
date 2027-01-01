@@ -7,7 +7,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.linked;
 
 import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
-import dev.turboism.plugin.mcp.geometry.McpBoundsUtils;
+import dev.turboism.plugin.mcp.geometry.quality.McpBoundsUtils;
 import dev.turboism.sdk.cubism.model.Alias;
 import dev.turboism.sdk.cubism.model.AliasId;
 import dev.turboism.sdk.cubism.model.CubismModel;

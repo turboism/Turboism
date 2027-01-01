@@ -3,9 +3,9 @@ package dev.turboism.plugin.mcp.domain.visual;
 import static dev.turboism.plugin.mcp.domain.visual.McpInterpolationSchemas.*;
 
 import dev.turboism.plugin.mcp.domain.common.McpDomainConstants;
-import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
-import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
+import dev.turboism.plugin.mcp.geometry.pose.McpSoftwarePoseEvaluator;
+import dev.turboism.plugin.mcp.geometry.raster.McpMeshRasterizer;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Rectangle;

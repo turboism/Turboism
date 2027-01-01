@@ -2,12 +2,12 @@ package dev.turboism.plugin.mcp.domain.visual;
 
 import static dev.turboism.plugin.mcp.domain.visual.McpVisualInspectDomain.*;
 
-import dev.turboism.plugin.mcp.geometry.McpBoundsUtils;
-import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
-import dev.turboism.plugin.mcp.geometry.McpPixelDiagnostics;
-import dev.turboism.plugin.mcp.geometry.McpRasterInspectTypes;
-import dev.turboism.plugin.mcp.geometry.McpRasterPickTypes;
-import dev.turboism.plugin.mcp.geometry.McpWeightOverlayRenderer;
+import dev.turboism.plugin.mcp.geometry.quality.McpBoundsUtils;
+import dev.turboism.plugin.mcp.geometry.raster.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.geometry.raster.McpPixelDiagnostics;
+import dev.turboism.plugin.mcp.geometry.raster.McpRasterInspectTypes;
+import dev.turboism.plugin.mcp.geometry.raster.McpRasterPickTypes;
+import dev.turboism.plugin.mcp.geometry.raster.McpWeightOverlayRenderer;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
 import dev.turboism.plugin.mcp.support.McpToolArgParsers;

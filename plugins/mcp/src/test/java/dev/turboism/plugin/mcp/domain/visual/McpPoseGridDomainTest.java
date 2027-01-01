@@ -4,11 +4,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.domain.common.McpHead3dLibrary;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
-import dev.turboism.plugin.mcp.geometry.McpHead3dMesh;
-import dev.turboism.plugin.mcp.geometry.McpHead3dRenderer;
-import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
-import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
+import dev.turboism.plugin.mcp.geometry.head3d.McpHead3dMesh;
+import dev.turboism.plugin.mcp.geometry.head3d.McpHead3dRenderer;
+import dev.turboism.plugin.mcp.geometry.pose.McpSoftwarePoseEvaluator;
+import dev.turboism.plugin.mcp.geometry.raster.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;

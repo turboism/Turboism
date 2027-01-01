@@ -2,7 +2,7 @@ package dev.turboism.plugin.mcp.domain.keyform;
 
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
-import dev.turboism.plugin.mcp.geometry.McpGeometryTransforms;
+import dev.turboism.plugin.mcp.geometry.quality.McpGeometryTransforms;
 import java.util.*;
 
 /** Schemas for read-only blend-shape observation and batched blend-shape authoring (geometry + opacity). */

@@ -2,7 +2,7 @@ package dev.turboism.plugin.mcp.domain.validation;
 
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
-import dev.turboism.plugin.mcp.geometry.McpUvAlphaCoverage;
+import dev.turboism.plugin.mcp.geometry.quality.McpUvAlphaCoverage;
 import java.util.*;
 
 final class McpGeometryValidationSchemas {

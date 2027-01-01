@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.domain.animation.McpMotionSyncDomain;
-import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
+import dev.turboism.plugin.mcp.geometry.pose.McpPreCommitGeometryGate;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
