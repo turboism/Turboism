@@ -107,7 +107,7 @@ public final class ViewportSoloBarViewBuilder {
                 ACTION_TOGGLE,
                 ACTION_UPDATE_TARGETS,
                 state.active(),
-                true);
+                state.active() || hasSelection);
 
         final List<HorizontalStripView.MenuItem> menuItems = new ArrayList<>();
         menuItems.add(new HorizontalStripView.MenuItem(

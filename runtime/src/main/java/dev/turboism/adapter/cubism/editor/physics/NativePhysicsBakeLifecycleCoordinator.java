@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.physics;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
+import dev.turboism.adapter.cubism.editor.physics.bake.PhysicsBakeSupport;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -94,7 +95,7 @@ final class NativePhysicsBakeLifecycleCoordinator {
                     NativePhysicsBakeBridge.BAKE_LABEL,
                     () -> NativePhysicsBakeBridge.captureBakeSnapshotOnEdt(
                             resolver, modelGuard, authoringCoordinator, identity, modelSource, model, request));
-            final Map<ParameterId, NativePhysicsBakeBridge.BakedTrackSamples> simulated =
+            final Map<ParameterId, PhysicsBakeSupport.BakedTrackSamples> simulated =
                     NativePhysicsBakeBridge.simulateOffEdt(resolver, snapshot);
             final NativePhysicsBakeBridge.BakeSnapshot capturedSnapshot = snapshot;
             final PhysicsSettings.PhysicsBakeResult result = EditorHostThread.dispatch(
@@ -161,7 +162,7 @@ final class NativePhysicsBakeLifecycleCoordinator {
                 publishAsyncAfterOnce(events, afterPublished, identity, targetScene, false, 0, 0);
             }
         }
-        final CompletableFuture<Map<ParameterId, NativePhysicsBakeBridge.BakedTrackSamples>> simFuture;
+        final CompletableFuture<Map<ParameterId, PhysicsBakeSupport.BakedTrackSamples>> simFuture;
         boolean stage2Submitted = false;
         try {
             simFuture = CompletableFuture.supplyAsync(

@@ -310,20 +310,6 @@ public final class McpPoseHierarchyVisuals {
         return List.copyOf(merged);
     }
 
-    static Color applyColorDelta(final Color base, final double[] rgbDelta, final float defaultChannel) {
-        if (Math.abs(rgbDelta[0]) <= 1.0e-9 && Math.abs(rgbDelta[1]) <= 1.0e-9 && Math.abs(rgbDelta[2]) <= 1.0e-9) {
-            return base;
-        }
-        final float br = base != null ? base.red() : defaultChannel;
-        final float bg = base != null ? base.green() : defaultChannel;
-        final float bb = base != null ? base.blue() : defaultChannel;
-        return new Color(
-                McpPoseStageEvaluators.clamp01((float) (br + rgbDelta[0])),
-                McpPoseStageEvaluators.clamp01((float) (bg + rgbDelta[1])),
-                McpPoseStageEvaluators.clamp01((float) (bb + rgbDelta[2])),
-                1.0F);
-    }
-
     static Color combineMultiply(final Color a, final Color b) {
         if (a == null) return b;
         if (b == null) return a;

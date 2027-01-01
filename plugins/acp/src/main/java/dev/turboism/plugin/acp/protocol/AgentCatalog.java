@@ -48,18 +48,6 @@ public final class AgentCatalog {
         return Optional.empty();
     }
 
-    /** Returns all catalog profiles currently discovered on this system. */
-    static List<AgentProfile> availableProfiles() {
-        final java.util.ArrayList<AgentProfile> available = new java.util.ArrayList<>();
-        for (AgentProfile profile : AgentProfileCatalog.profiles()) {
-            final Optional<java.nio.file.Path> located = AgentAvailability.locate(profile);
-            if (located.isPresent()) {
-                available.add(profile);
-            }
-        }
-        return List.copyOf(available);
-    }
-
     /**
      * Returns the catalog default fallback agent ID without performing background probes.
      * @return the result

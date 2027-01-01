@@ -676,7 +676,7 @@ class ParameterSyncDialogTest {
     }
 
     @Test
-    void escapeCancelsCellEditingFirstAndOtherwiseDisposesAndUnsubscribes() {
+    void escapeCancelsCellEditingFirstAndOtherwiseDisposesAndUnsubscribes() throws Exception {
         final DummyModel model = new DummyModel("m1");
         model.addParam("ParamAngleX", -30.0f, 30.0f);
 
@@ -700,44 +700,47 @@ class ParameterSyncDialogTest {
 
         final SyncRuleSet ruleSet = new SyncRuleSet();
         final AtomicBoolean disposed = new AtomicBoolean(false);
-        final ParameterSyncDialog dialog = new ParameterSyncDialog(model, null, ruleSet, null, localization, eventBus) {
-            @Override
-            public void dispose() {
-                disposed.set(true);
-                super.dispose();
+        SwingUtilities.invokeAndWait(() -> {
+            final ParameterSyncDialog dialog =
+                    new ParameterSyncDialog(model, null, ruleSet, null, localization, eventBus) {
+                        @Override
+                        public void dispose() {
+                            disposed.set(true);
+                            super.dispose();
+                        }
+                    };
+            try {
+                dialog.table().setValueAt(true, 0, ParameterSyncDialog.COL_SYNC);
+                dialog.table().setValueAt(SyncMode.RATIO, 0, ParameterSyncDialog.COL_MODE);
+
+                assertTrue(dialog.table().editCellAt(0, ParameterSyncDialog.COL_RATIO));
+                final Component editor = dialog.table().getEditorComponent();
+                assertTrue(editor instanceof JTextField);
+                ((JTextField) editor).setText("9.99");
+                assertTrue(dialog.table().isEditing());
+
+                // First Escape while editing: cancels cell edit only, does NOT dispose or change value
+                triggerEscape(dialog);
+                assertFalse(dialog.table().isEditing());
+                assertFalse(disposed.get(), "Escape during cell editing must not dispose dialog");
+                assertEquals(1, listeners.size(), "subscription must remain active while dialog is open");
+                assertEquals(
+                        1.0f,
+                        ruleSet.findRule(dialog.selectedGroupId())
+                                .orElseThrow()
+                                .member("ParamAngleX")
+                                .orElseThrow()
+                                .ratio(),
+                        1e-4f);
+
+                // Second Escape when not editing: disposes dialog and releases subscription
+                triggerEscape(dialog);
+                assertTrue(disposed.get(), "Escape when not editing must dispose dialog");
+                assertTrue(listeners.isEmpty(), "Escape dispose must close ParameterValueEvent.On subscription");
+            } finally {
+                dialog.dispose();
             }
-        };
-        try {
-            dialog.table().setValueAt(true, 0, ParameterSyncDialog.COL_SYNC);
-            dialog.table().setValueAt(SyncMode.RATIO, 0, ParameterSyncDialog.COL_MODE);
-
-            assertTrue(dialog.table().editCellAt(0, ParameterSyncDialog.COL_RATIO));
-            final Component editor = dialog.table().getEditorComponent();
-            assertTrue(editor instanceof JTextField);
-            ((JTextField) editor).setText("9.99");
-            assertTrue(dialog.table().isEditing());
-
-            // First Escape while editing: cancels cell edit only, does NOT dispose or change value
-            triggerEscape(dialog);
-            assertFalse(dialog.table().isEditing());
-            assertFalse(disposed.get(), "Escape during cell editing must not dispose dialog");
-            assertEquals(1, listeners.size(), "subscription must remain active while dialog is open");
-            assertEquals(
-                    1.0f,
-                    ruleSet.findRule(dialog.selectedGroupId())
-                            .orElseThrow()
-                            .member("ParamAngleX")
-                            .orElseThrow()
-                            .ratio(),
-                    1e-4f);
-
-            // Second Escape when not editing: disposes dialog and releases subscription
-            triggerEscape(dialog);
-            assertTrue(disposed.get(), "Escape when not editing must dispose dialog");
-            assertTrue(listeners.isEmpty(), "Escape dispose must close ParameterValueEvent.On subscription");
-        } finally {
-            dialog.dispose();
-        }
+        });
     }
 
     @Test

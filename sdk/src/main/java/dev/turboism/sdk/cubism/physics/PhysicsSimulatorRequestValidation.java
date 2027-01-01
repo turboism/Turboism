@@ -176,6 +176,16 @@ final class PhysicsSimulatorRequestValidation {
         return mode;
     }
 
+    static void validateReleaseResponseMetric(
+            final String scenario, final String groupId, final String inputParameterId, final int rampFrames) {
+        Objects.requireNonNull(scenario, "scenario");
+        Objects.requireNonNull(groupId, "groupId");
+        Objects.requireNonNull(inputParameterId, "inputParameterId");
+        if (rampFrames <= 0) {
+            throw new IllegalArgumentException("rampFrames must be positive.");
+        }
+    }
+
     static PhysicsSimulatorService.SimulatorWindowState closedWindowState(final boolean available) {
         return new PhysicsSimulatorService.SimulatorWindowState(
                 available,

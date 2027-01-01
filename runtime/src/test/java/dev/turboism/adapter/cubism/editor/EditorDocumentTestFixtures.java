@@ -1532,6 +1532,10 @@ public final class EditorDocumentTestFixtures {
             this.dirty = true;
         }
 
+        public TrackHandler getHandler() {
+            return new TrackHandler(this);
+        }
+
         Object snapshot() {
             return new Object[] {
                 name,
@@ -1590,6 +1594,10 @@ public final class EditorDocumentTestFixtures {
             return childTracks;
         }
 
+        public List<TrackSource> getLinkValidChildTracks() {
+            return childTracks;
+        }
+
         public void addChild(final TrackSource child, final int index, final boolean notify) {
             child.parent = this;
             childTracks.add(Math.min(index, childTracks.size()), child);
@@ -1601,6 +1609,43 @@ public final class EditorDocumentTestFixtures {
                 child.parent = null;
             }
             return removed;
+        }
+    }
+
+    public static final class TrackHandler {
+        private final TrackSource track;
+
+        TrackHandler(final TrackSource track) {
+            this.track = track;
+        }
+
+        public Undo createSequenceUndo(final String label) {
+            return new SimpleUndo(label, track, null);
+        }
+
+        public Undo createBasicDataUndo(final String label) {
+            return new SimpleUndo(label, track, null);
+        }
+    }
+
+    public static final class TrackShiftUtils {
+        public static final TrackShiftUtils INSTANCE = new TrackShiftUtils();
+
+        public void shiftTrack(final TrackSource track, final int delta, final boolean includeChildren) {
+            if (!track.editable) {
+                return;
+            }
+            for (TrackSource p = track.parent; p != null; p = p.parent) {
+                if (!p.editable) {
+                    return;
+                }
+            }
+            track.setStart(track.start() + delta);
+            if (includeChildren && track instanceof GroupTrack group) {
+                for (TrackSource child : group.childTracks()) {
+                    shiftTrack(child, delta, true);
+                }
+            }
         }
     }
 

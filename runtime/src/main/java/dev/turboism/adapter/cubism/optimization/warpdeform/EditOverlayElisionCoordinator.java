@@ -1,12 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.TopologyAndElisionSupport;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.LongAdder;
@@ -1428,58 +1428,27 @@ final class EditOverlayElisionCoordinator {
     }
 
     private static Set<Object> toIdentitySet(final Object rawList) {
-        if (!(rawList instanceof List<?> list) || list.isEmpty()) {
-            return Set.of();
-        }
-        final IdentityHashMap<Object, Boolean> map = new IdentityHashMap<>(list.size());
-        for (final Object item : list) {
-            if (item != null) {
-                map.put(item, Boolean.TRUE);
-            }
-        }
-        return map.keySet();
+        return TopologyAndElisionSupport.toIdentitySet(rawList);
     }
 
     private static long listIdentityHash(final Object raw) {
-        if (!(raw instanceof List<?> list)) {
-            return NULL_SENTINEL_HASH;
-        }
-        long hash = list.size();
-        for (int i = 0; i < list.size(); i++) {
-            hash = hash * HASH_PRIME + System.identityHashCode(list.get(i));
-        }
-        return hash;
+        return TopologyAndElisionSupport.listIdentityHash(raw);
     }
 
     static <T> T deref(final WeakReference<T> ref) {
-        return ref == null ? null : ref.get();
+        return TopologyAndElisionSupport.deref(ref);
     }
 
     static <T> WeakReference<T> updateWeakRef(final WeakReference<T> existing, final T target) {
-        if (target == null) {
-            return null;
-        }
-        if (existing != null && existing.get() == target) {
-            return existing;
-        }
-        return new WeakReference<>(target);
+        return TopologyAndElisionSupport.updateWeakRef(existing, target);
     }
 
     static boolean matchesWeakRef(final WeakReference<?> ref, final Object current) {
-        if (ref == null) {
-            return current == null;
-        }
-        final Object recorded = ref.get();
-        return recorded != null && recorded == current;
+        return TopologyAndElisionSupport.matchesWeakRef(ref, current);
     }
 
     static boolean allReferentsAlive(final WeakReference<Object>[] refs) {
-        for (final WeakReference<Object> ref : refs) {
-            if (ref == null || ref.get() == null) {
-                return false;
-            }
-        }
-        return true;
+        return TopologyAndElisionSupport.allReferentsAlive(refs);
     }
 
     private record FrameGlobalState(
@@ -1490,80 +1459,7 @@ final class EditOverlayElisionCoordinator {
             Set<Object> gDeformers,
             Set<Object> gDeformerGuids) {}
 
-    static final class SelectionDrawState {
-        final IdentityHashMap<Object, Boolean> preWillRender = new IdentityHashMap<>();
-        WeakReference<Object> lastModelRef;
-        WeakReference<Object> lastActionPackRef;
-        long lastSig;
-        WeakReference<Object>[] volatileEntityRefs;
-        boolean valid;
-        Object pendingModel;
-        Object pendingActionPack;
-        Object pendingSceneGraph;
-        Object pendingImmediateDrawer;
-        long preImmediateSig;
-        boolean preImmediateKnown;
-        long pendingSig;
-        boolean pendingRecord;
-
-        void clearPending() {
-            pendingRecord = false;
-            pendingSceneGraph = null;
-            pendingImmediateDrawer = null;
-            preImmediateKnown = false;
-            pendingModel = null;
-            pendingActionPack = null;
-        }
-
-        void invalidatePending() {
-            preWillRender.clear();
-            volatileEntityRefs = null;
-            lastModelRef = null;
-            lastActionPackRef = null;
-            valid = false;
-        }
-
-        void capturePreWillRender(final Object willRenderRaw) {
-            preWillRender.clear();
-            if (willRenderRaw instanceof Iterable<?> entities) {
-                for (final Object entity : entities) {
-                    if (entity != null) {
-                        preWillRender.put(entity, Boolean.TRUE);
-                    }
-                }
-            }
-        }
-
-        void recordAddedVolatiles(final Object willRenderRaw) {
-            if (!(willRenderRaw instanceof java.util.Collection<?> entities)) {
-                volatileEntityRefs = null;
-                lastModelRef = null;
-                lastActionPackRef = null;
-                valid = false;
-                preWillRender.clear();
-                return;
-            }
-            int count = 0;
-            for (final Object entity : entities) {
-                if (entity != null && !preWillRender.containsKey(entity)) {
-                    count++;
-                }
-            }
-            final WeakReference<Object>[] added = EditModelTopologyCache.newWeakArray(count);
-            int k = 0;
-            for (final Object entity : entities) {
-                if (entity != null && !preWillRender.containsKey(entity)) {
-                    added[k++] = new WeakReference<>(entity);
-                }
-            }
-            preWillRender.clear();
-            this.volatileEntityRefs = added;
-            this.lastModelRef = updateWeakRef(this.lastModelRef, pendingModel);
-            this.lastActionPackRef = updateWeakRef(this.lastActionPackRef, pendingActionPack);
-            this.lastSig = pendingSig;
-            this.valid = true;
-        }
-    }
+    static final class SelectionDrawState extends TopologyAndElisionSupport.SelectionDrawState {}
 
     private static final class ArtMeshSelectionState {
         boolean initialized;

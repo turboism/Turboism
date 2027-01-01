@@ -89,8 +89,10 @@ final class AsmVisitorContractCoverageTest {
             Map.entry("optimization/camera/CameraMatrixCacheBridge.java", Set.of("camera-matrix-cache")),
             Map.entry(
                     "optimization/export/ExportPatchSupport.java", Set.of("edge-and-downscale", "export-clone-bypass")),
+            Map.entry("optimization/geometry/MatrixScratchAccessorEmitter.java", Set.of("matrix-scratch")),
             Map.entry("optimization/geometry/MatrixScratchBridge.java", Set.of("matrix-scratch")),
             Map.entry("optimization/physics/PhysicsMethodEmitters.java", Set.of("physics-acceleration")),
+            Map.entry("optimization/physics/PhysicsMethodEmitterSupport.java", Set.of("physics-acceleration")),
             Map.entry("optimization/physicsviewer/PhysicsViewerEmitters.java", Set.of("physics-viewer")),
             Map.entry("optimization/psd/PsdAsmPatchSupport.java", Set.of("psd-optimization")),
             Map.entry("optimization/renderpass/RenderPassImplInspector.java", Set.of("render-pass-traversal")),
@@ -102,9 +104,6 @@ final class AsmVisitorContractCoverageTest {
                     Set.of("render-pass-traversal")),
             Map.entry("optimization/renderpass/RenderPassTraversalBridge.java", Set.of("render-pass-traversal")),
             Map.entry("optimization/scenehandler/SceneHandlerCacheBridge.java", Set.of("scene-handler-cache")),
-            Map.entry(
-                    "optimization/warpdeform/EditSubtreeCompiledAccessors.java",
-                    Set.of("warp-deform-edit-acceleration")),
             Map.entry(
                     "optimization/warpdeform/EditSubtreeHostOpsEmitter.java", Set.of("warp-deform-edit-acceleration")),
             Map.entry(

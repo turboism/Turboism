@@ -39,7 +39,6 @@ public final class AcpSlashCommands {
     private static final String SOURCE_ROTATION_DEFORMER = "composer.mention-kind.rotation-deformer";
     private static final String SOURCE_PART = "composer.mention-kind.part";
     private static final String SOURCE_PARAMETER = "composer.mention-kind.parameter";
-    private static final String SPACE = " ";
     private static final String DETAIL_SEPARATOR = " · ";
     private static final String DISABLE_HTML = "html.disable";
     private static final int FIRST = 0;
@@ -325,19 +324,6 @@ public final class AcpSlashCommands {
     }
 
     /**
-     * Replaces the slash-command catalog from raw command names.
-     *
-     * @param names slash command names
-     */
-    public void setCommands(final List<String> names) {
-        final List<CompletionItem> converted = normalize(names).stream()
-                .map(name -> new CompletionItem(
-                        SourceKind.AGENT, name, stripLeadingSlash(name), NO_HINT, NO_HINT, name + SPACE, false))
-                .toList();
-        setItems(converted);
-    }
-
-    /**
      * Replaces the indexed slash-command completion catalog and refreshes the popup.
      *
      * @param nextItems replacement slash-command items
@@ -397,10 +383,6 @@ public final class AcpSlashCommands {
      */
     public void setOnMentionTrigger(final Runnable trigger) {
         onMentionTrigger = trigger == null ? () -> {} : trigger;
-    }
-
-    private static String stripLeadingSlash(final String name) {
-        return name.startsWith("/") ? name.substring(1) : name;
     }
 
     /** Re-evaluates the token at the caret and updates popup visibility and results. */
