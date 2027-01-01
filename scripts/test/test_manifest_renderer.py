@@ -282,7 +282,7 @@ class ManifestRendererTest(unittest.TestCase):
         manifests = [k for k in rendered if k.endswith("VerificationManifest.java")]
         contracts = [k for k in rendered if k.endswith("SelectorContract.java")]
         self.assertGreaterEqual(len(manifests), 41)
-        self.assertGreaterEqual(len(contracts), 106)
+        self.assertGreaterEqual(len(contracts), 107)
         for relpath, content in rendered.items():
             self.assertNotIn("${record:", content, f"unresolved placeholder in {relpath}")
             self.assertNotIn("<version-matrix:", content, f"unresolved matrix tag in {relpath}")
@@ -437,7 +437,7 @@ class SelectorContractRendererTest(unittest.TestCase):
         self.assertIn("unionAll(", rendered)
         self.assertIn("difference(", rendered)
 
-    def test_live_selector_contract_descriptors_load_all_106_contracts(self) -> None:
+    def test_live_selector_contract_descriptors_load_all_107_contracts(self) -> None:
         core_contracts = load_selector_contracts(
             ROOT / "scripts/verification-sources/selector-contracts/core.json"
         )
@@ -445,7 +445,7 @@ class SelectorContractRendererTest(unittest.TestCase):
             ROOT / "scripts/verification-sources/selector-contracts/editor-model.json"
         )
         self.assertEqual(len(core_contracts), 2)
-        self.assertEqual(len(editor_contracts), 104)
+        self.assertEqual(len(editor_contracts), 105)
 
     def test_fails_closed_on_missing_constant_name(self) -> None:
         with self.assertRaises(ManifestRenderError):
