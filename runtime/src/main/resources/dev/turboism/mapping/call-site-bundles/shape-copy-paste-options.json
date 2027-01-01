@@ -116,6 +116,11 @@
       "kind": "method",
       "optional": true
     },
+    "controllableSourceGetAllParentDeformers": {
+      "alias": "shape.copypaste.v52.controllable-source.get-all-parent-deformers",
+      "kind": "method",
+      "optional": true
+    },
     "modelSourceUpdateInstances": {
       "alias": "shape.copypaste.v52.model-source.update-instances",
       "kind": "method",
