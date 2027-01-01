@@ -32,8 +32,8 @@ Shows model-image counts, page occupancy, RGBA VRAM budget alerts, and per-ArtMe
 
 - Attaches one localized statistics line (including total estimated RGBA VRAM and budget status) to the active texture-atlas editor UI through the framework host-view panel capability.
 - Refreshes model-image counts, per-page occupancy, RGBA VRAM usage, and texel density statistics via texture-atlas lifecycle events without background polling.
-- Provides configurable VRAM, page-count, and occupancy budget thresholds persisted via `PluginConfigStore`, with semantic warning/error highlighting and one-click reset.
-- Supports interactive page switching, ArtMesh viewport focusing, and quick atlas item scaling (`0.5x`, `1.0x`, `2.0x`) directly from the statistics window.
+- Provides configurable VRAM, page-count, and occupancy budget thresholds persisted via `PluginConfigStore`, with semantic warning/error highlighting, one-click reset, and an isolated summary panel (`TextureAtlasSummaryPanel`) that keeps VRAM budget status separate from texel-density feedback.
+- Supports interactive page switching, ArtMesh viewport focusing, and quick atlas item scaling (`0.5x`, `1.0x`, `2.0x`) directly from the statistics window, with a dedicated texel-density status row displaying applied scale confirmation, safe-limit scale clamping notices, and an empty-state notice when a search filter matches no ArtMesh.
 - Displays an unavailable state instead of propagating read failures to the host UI.
 
 ## Requirements and compatibility
@@ -57,8 +57,9 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 
 1. Open a model and launch Cubism's texture-atlas editor.
 2. Locate the statistics line contributed to the native editor window (showing model-image counts, estimated RGBA VRAM, and budget status), or open the standalone texture-atlas statistics window via its registered action.
-3. Configure optional VRAM, page-count, and occupancy budget thresholds (with semantic warning/error highlighting and one-click reset), and use the statistics window to switch atlas pages, focus ArtMesh targets in the modeling viewport, or apply quick atlas item scaling (`0.5x`, `1.0x`, `2.0x`).
-4. Metrics refresh automatically on texture-atlas lifecycle and plugin configuration change events without background polling.
+3. Configure optional VRAM, page-count, and occupancy budget thresholds (with semantic warning/error highlighting, one-click reset, and isolated VRAM budget status in the summary panel), and use the statistics window to switch atlas pages, filter or search ArtMeshes, focus ArtMesh targets in the modeling viewport, or apply quick atlas item scaling (`0.5x`, `1.0x`, `2.0x`).
+4. Check the dedicated texel-density status row for immediate scale-applied confirmation, safe-limit scale clamping notices, or empty-state feedback when no ArtMesh matches the current search filter.
+5. Metrics refresh automatically on texture-atlas lifecycle and plugin configuration change events without background polling.
 
 ## Capabilities
 
@@ -117,6 +118,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 ### 0.68.12
 
 - Add RGBA VRAM estimation, configurable VRAM/page/occupancy budget alerts persisted via `PluginConfigStore`, and interactive page switching, ArtMesh viewport focusing, and quick atlas item scaling (`0.5x`, `1.0x`, `2.0x`).
+- Isolate summary and VRAM budget status in `TextureAtlasSummaryPanel`, add a dedicated texel-density status row (`densityStatusLabel`), and surface quick-scale applied confirmation, safe-limit scale clamping notices, and a no-match empty-state prompt for ArtMesh search filtering.
 
 ### 0.68.11
 
