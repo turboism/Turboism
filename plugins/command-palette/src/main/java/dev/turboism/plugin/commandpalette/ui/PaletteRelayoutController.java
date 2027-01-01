@@ -38,6 +38,7 @@ final class PaletteRelayoutController {
     private boolean lastPackedErrorBannerVisible;
     private int lastPackedWidth = -1;
     private int packCountForTest;
+    private Runnable onRelayoutForTest;
 
     PaletteRelayoutController(
             final JDialog dialog,
@@ -105,6 +106,7 @@ final class PaletteRelayoutController {
                 && bannerVisible == lastPackedErrorBannerVisible
                 && currentWidth == lastPackedWidth) {
             centerPanel.revalidate();
+            notifyRelayoutForTest();
             return;
         }
         dialog.pack();
@@ -114,6 +116,7 @@ final class PaletteRelayoutController {
         lastPackedCenterHeight = centerHeight;
         lastPackedErrorBannerVisible = bannerVisible;
         lastPackedWidth = packedWidth;
+        notifyRelayoutForTest();
     }
 
     void cancelPending() {
@@ -129,5 +132,16 @@ final class PaletteRelayoutController {
 
     int packCountForTest() {
         return packCountForTest;
+    }
+
+    void setOnRelayoutForTest(final Runnable listener) {
+        onRelayoutForTest = listener;
+    }
+
+    private void notifyRelayoutForTest() {
+        final Runnable listener = onRelayoutForTest;
+        if (listener != null) {
+            listener.run();
+        }
     }
 }
