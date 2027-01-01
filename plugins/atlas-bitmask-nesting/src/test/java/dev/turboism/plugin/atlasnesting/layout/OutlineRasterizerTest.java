@@ -1,17 +1,50 @@
 package dev.turboism.plugin.atlasnesting.layout;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutline;
 import java.awt.BasicStroke;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Area;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
+import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 class OutlineRasterizerTest {
+    @Test
+    void singleRingShapeSkipsAreaUnionWhilePreservingGeometryAndMultiRingKeepsUnion() {
+        final double[][] ring = {{0, 0}, {40, 0}, {40, 12}, {12, 12}, {12, 40}, {0, 40}};
+        final TextureAtlasOutline single = TextureAtlasOutline.of(ring);
+        final Shape identityShape = OutlineRasterizer.shape(single, new AffineTransform());
+        assertInstanceOf(Path2D.class, identityShape);
+        assertEquals(new Rectangle2D.Double(0, 0, 40, 40), identityShape.getBounds2D());
+
+        final AffineTransform transform = AffineTransform.getTranslateInstance(15.5, -4.25);
+        transform.rotate(0.4);
+        final Shape transformed = OutlineRasterizer.shape(single, transform);
+        assertFalse(transformed instanceof Area);
+        final Area expected = new Area(identityShape).createTransformedArea(transform);
+        final var raster = OutlineRasterizer.raster(transformed, 4, 2);
+        final Area padded = new Area(expected);
+        padded.add(new Area(
+                new BasicStroke(4, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND).createStrokedShape(expected)));
+        assertCovered(raster, padded, 2);
+
+        // Two overlapping rings must still be unioned via Area so the overlap is not carved out as a hole.
+        final TextureAtlasOutline multi = new TextureAtlasOutline(List.of(
+                new double[][] {{0, 0}, {30, 0}, {30, 30}, {0, 30}},
+                new double[][] {{10, 10}, {40, 10}, {40, 40}, {10, 40}}));
+        final Shape unionShape = OutlineRasterizer.shape(multi, new AffineTransform());
+        assertInstanceOf(Area.class, unionShape);
+        assertTrue(unionShape.contains(20, 20), "Overlapping SDK rings must remain filled, never even-odd holes");
+    }
+
     @Test
     void directCapsulesCoverExactRoundPaddingAtEveryIntersectedCell() {
         final Random random = new Random(9417);
