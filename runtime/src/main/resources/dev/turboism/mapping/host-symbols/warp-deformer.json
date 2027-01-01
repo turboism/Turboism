@@ -1,28 +1,9 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "@cubism.doc.model.deformer.k",
-    "@cubism.doc.model.deformer.warp.a.b",
-    "@cubism.doc.model.deformer.warp.k",
-    "@cubism.doc.model.deformer.warp.r",
-    "@cubism.doc.model.extension.warpBezier.cacheKey",
-    "@cubism.view.context.action.deformBrushAction",
-    "@cubism.view.context.action.reshapeWarpBrushAction",
-    "@cubism.view.palette.deformer.b",
-    "@cubism.view.palette.tool.toolMode.deformBrush.DeformBrushSetting"
-  ],
+  "default": [ "@cubism.doc.model.deformer.k", "@cubism.doc.model.deformer.warp.a.b", "@cubism.doc.model.deformer.warp.k", "@cubism.doc.model.deformer.warp.r", "@cubism.doc.model.extension.warpBezier.cacheKey", "@cubism.view.context.action.deformBrushAction", "@cubism.view.context.action.reshapeWarpBrushAction", "@cubism.view.palette.deformer.b", "@cubism.view.palette.tool.toolMode.deformBrush.DeformBrushSetting" ],
   "overrides": {
-    "5.0.00..5.3.03": [
-      "@cubism.doc.model.deformer.k",
-      "@cubism.doc.model.deformer.warp.a.b",
-      "@cubism.doc.model.deformer.warp.k",
-      "@cubism.doc.model.deformer.warp.r",
-      "@cubism.doc.model.extension.warpBezier.cacheKey",
-      "@cubism.view.context.action.deformActionLegacy",
-      "@cubism.view.palette.deformer.b",
-      "@cubism.view.palette.tool.toolMode.deformBrush.DeformBrushSetting"
-    ]
+    "5.0.00..5.3.03": [ "@cubism.doc.model.deformer.k", "@cubism.doc.model.deformer.warp.a.b", "@cubism.doc.model.deformer.warp.k", "@cubism.doc.model.deformer.warp.r", "@cubism.doc.model.extension.warpBezier.cacheKey", "@cubism.view.context.action.deformActionLegacy", "@cubism.view.palette.deformer.b", "@cubism.view.palette.tool.toolMode.deformBrush.DeformBrushSetting" ]
   },
   "values": {
     "default": {

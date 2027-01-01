@@ -1,7 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [],
+  "default": [ ],
   "values": {
     "default": {
       "atlasEditLayer.setPreviewImgCubism": "setPreviewImg$cubism",

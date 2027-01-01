@@ -1,46 +1,11 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "@cubism.view.context.action.action_meshEditor.d",
-    "@cubism.doc.modeling.CModelingEditMode_MeshEditor.b",
-    "@cubism.view.context.action.action_meshEditor.b",
-    "@cubism.view.context.action.action_meshEditor.meshGeneratorBridge",
-    "@cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual.a",
-    "@cubism.view.palette.tool.toolMode.meshEditor.g"
-  ],
+  "default": [ "@cubism.view.context.action.action_meshEditor.d", "@cubism.doc.modeling.CModelingEditMode_MeshEditor.b", "@cubism.view.context.action.action_meshEditor.b", "@cubism.view.context.action.action_meshEditor.meshGeneratorBridge", "@cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual.a", "@cubism.view.palette.tool.toolMode.meshEditor.g" ],
   "overrides": {
-    "5.0.00..5.2.03": [
-      "@cubism.view.context.action.action_meshEditor.d",
-      "@cubism.view.context.action.action_meshEditor.d.f",
-      "@cubism.view.context.action.action_meshEditor.d.g",
-      "@cubism.doc.modeling.CModelingEditMode_MeshEditor.b",
-      "@cubism.view.context.action.action_meshEditor.b",
-      "@cubism.view.context.action.action_meshEditor.meshGeneratorBridge",
-      "@cubism.view.context.action.action_meshEditor.vertexHitTarget",
-      "@cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual.a",
-      "@cubism.view.palette.tool.toolMode.meshEditor.g"
-    ],
-    "5.3.00..5.3.01": [
-      "@cubism.view.context.action.action_meshEditor.d",
-      "@cubism.view.context.action.action_meshEditor.d.f",
-      "@cubism.view.context.action.action_meshEditor.d.g",
-      "@cubism.doc.modeling.CModelingEditMode_MeshEditor.b",
-      "@cubism.view.context.action.action_meshEditor.b",
-      "@cubism.view.context.action.action_meshEditor.vertexHitTarget",
-      "@cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual.a",
-      "@cubism.view.palette.tool.toolMode.meshEditor.g"
-    ],
-    "5.3.02..5.3.03": [
-      "@cubism.view.context.action.action_meshEditor.d",
-      "@cubism.view.context.action.action_meshEditor.d.f",
-      "@cubism.view.context.action.action_meshEditor.d.g",
-      "@cubism.doc.modeling.CModelingEditMode_MeshEditor.b",
-      "@cubism.view.context.action.action_meshEditor.b",
-      "@cubism.view.context.action.action_meshEditor.meshGeneratorBridge",
-      "@cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual.a",
-      "@cubism.view.palette.tool.toolMode.meshEditor.g"
-    ]
+    "5.0.00..5.2.03": [ "@cubism.view.context.action.action_meshEditor.d", "@cubism.view.context.action.action_meshEditor.d.f", "@cubism.view.context.action.action_meshEditor.d.g", "@cubism.doc.modeling.CModelingEditMode_MeshEditor.b", "@cubism.view.context.action.action_meshEditor.b", "@cubism.view.context.action.action_meshEditor.meshGeneratorBridge", "@cubism.view.context.action.action_meshEditor.vertexHitTarget", "@cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual.a", "@cubism.view.palette.tool.toolMode.meshEditor.g" ],
+    "5.3.00..5.3.01": [ "@cubism.view.context.action.action_meshEditor.d", "@cubism.view.context.action.action_meshEditor.d.f", "@cubism.view.context.action.action_meshEditor.d.g", "@cubism.doc.modeling.CModelingEditMode_MeshEditor.b", "@cubism.view.context.action.action_meshEditor.b", "@cubism.view.context.action.action_meshEditor.vertexHitTarget", "@cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual.a", "@cubism.view.palette.tool.toolMode.meshEditor.g" ],
+    "5.3.02..5.3.03": [ "@cubism.view.context.action.action_meshEditor.d", "@cubism.view.context.action.action_meshEditor.d.f", "@cubism.view.context.action.action_meshEditor.d.g", "@cubism.doc.modeling.CModelingEditMode_MeshEditor.b", "@cubism.view.context.action.action_meshEditor.b", "@cubism.view.context.action.action_meshEditor.meshGeneratorBridge", "@cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual.a", "@cubism.view.palette.tool.toolMode.meshEditor.g" ]
   },
   "values": {
     "default": {

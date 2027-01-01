@@ -590,4 +590,82 @@ class HostTableValidatorTest {
                 conflictErrors.stream().anyMatch(e -> e.code().equals("HOST_TABLE_CONFLICTING_INCLUDE_VALUE")),
                 "Expected cross-shard values key conflict error, got: " + conflictErrors);
     }
+
+    @Test
+    void allowEmptyGuardrailRemainsStrictForClassOnlyTablesAndPermitsIncludesOrValuesTables() throws Exception {
+        final HostTableValidator validator = new HostTableValidator(reviewedVersions(), Set.of("sym.a"));
+
+        final JsonNode emptyDefaultClassOnly = MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": []
+                }
+                """);
+        final List<SchemaValidationError> emptyDefaultErrors =
+                validator.validate(emptyDefaultClassOnly, "empty-default.json");
+        assertTrue(
+                emptyDefaultErrors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_TABLE_EMPTY_CLASSES")
+                                && e.path().equals("default")),
+                "Expected HOST_TABLE_EMPTY_CLASSES for class-only empty default, got: " + emptyDefaultErrors);
+
+        final JsonNode emptyOverrideClassOnly = MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["@sym.a"],
+                  "overrides": {
+                    "5.0.00": []
+                  }
+                }
+                """);
+        assertTrue(
+                validator
+                        .validate(emptyOverrideClassOnly, "empty-override.json")
+                        .isEmpty(),
+                "Empty override array should be permitted for version ranges where default classes do not exist");
+
+        final JsonNode valuesOnlyTable = MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "overrides": {
+                    "5.0.00": []
+                  },
+                  "values": {
+                    "default": {
+                      "k": "v"
+                    }
+                  }
+                }
+                """);
+        assertTrue(
+                validator.validate(valuesOnlyTable, "values-only.json").isEmpty(),
+                "Values-only table should allow empty default/override arrays");
+
+        final Map<String, JsonNode> includesTables = new LinkedHashMap<>();
+        includesTables.put("base-tables/base.json", MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["@sym.a"]
+                }
+                """));
+        includesTables.put("v3-consumer.json", MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v3",
+                  "schemaVersion": 3,
+                  "includes": ["base-tables/base.json"],
+                  "default": [],
+                  "overrides": {
+                    "5.0.00": []
+                  }
+                }
+                """));
+        assertTrue(
+                validator.validateAll(includesTables).isEmpty(),
+                "v3 table with includes should allow empty local default/override arrays");
+    }
 }

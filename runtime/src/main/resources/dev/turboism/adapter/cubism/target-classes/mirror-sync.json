@@ -1,13 +1,8 @@
 {
   "format": "turboism.host-table/v3",
   "schemaVersion": 3,
-  "includes": [
-    "base-tables/cubism-model-source.json",
-    "base-tables/cubism-edit-mode.json"
-  ],
-  "default": [
-    "@undo.CUndoManager"
-  ],
+  "includes": [ "base-tables/cubism-model-source.json", "base-tables/cubism-edit-mode.json" ],
+  "default": [ "@undo.CUndoManager" ],
   "values": {
     "default": {
       "modelSourceOwner": "@cubism.doc.model.CModelSource",

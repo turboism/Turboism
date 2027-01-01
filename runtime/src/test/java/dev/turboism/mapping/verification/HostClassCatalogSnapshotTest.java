@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import dev.turboism.core.io.Sha256;
+import dev.turboism.internal.HostTableVersions;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -207,6 +208,45 @@ class HostClassCatalogSnapshotTest {
         assertEquals(
                 ReviewedResourceTable.hostSymbolValues("sceneBlending.animationGetter"),
                 ReviewedResourceTable.domainHostSymbolValues("scene-blending", "sceneBlending.animationGetter"));
+    }
+
+    @Test
+    void v3ParentSupportedVersionsMatchGeneratedBindingsAndIncludedTablesDoNotNarrowParentRange() throws Exception {
+        final Set<String> runtimeHostSymbolsVersions = ReviewedResourceTable.supportedVersions("host-symbols");
+        assertEquals(
+                runtimeHostSymbolsVersions,
+                HostTableVersions.supportedVersions("host-symbols"),
+                "Generated HostTableVersions must include host-symbols matching ReviewedResourceTable");
+        assertFalse(
+                HostTableVersions.supportedVersions("host-symbols", "modelingSelection.supportedSince")
+                        .isEmpty(),
+                "Generated HostTableVersions must include modelingSelection.supportedSince from included shards");
+
+        final Path mappingDir = Path.of("src/main/resources/dev/turboism/mapping");
+        final List<Path> v3Parents = new ArrayList<>();
+        v3Parents.add(mappingDir.resolve("host-symbols.json"));
+        try (Stream<Path> files = Files.list(TARGET_CLASSES_DIR)) {
+            files.filter(p -> p.toString().endsWith(".json")).sorted().forEach(v3Parents::add);
+        }
+        for (final Path parentFile : v3Parents) {
+            final JsonNode parentDoc = MAPPER.readTree(Files.readString(parentFile));
+            final JsonNode includes = parentDoc.get("includes");
+            if (includes == null || !includes.isArray()) {
+                continue;
+            }
+            for (final JsonNode inc : includes) {
+                final Path includedFile = mappingDir.resolve(inc.asText());
+                final JsonNode includedDoc = MAPPER.readTree(Files.readString(includedFile));
+                assertFalse(
+                        includedDoc.has("supportedSince")
+                                && !includedDoc.get("supportedSince").isNull(),
+                        "Included table "
+                                + inc.asText()
+                                + " referenced by "
+                                + parentFile.getFileName()
+                                + " must not declare supportedSince (parent supportedVersions is not intersected)");
+            }
+        }
     }
 
     private static List<String> scanValuesForRawLive2dPaths(

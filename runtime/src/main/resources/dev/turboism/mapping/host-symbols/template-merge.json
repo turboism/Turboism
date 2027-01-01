@@ -1,20 +1,9 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "@cubism.doc.modeling.ui.template.chooser.H",
-    "@cubism.doc.modeling.ui.template.chooser.I",
-    "@cubism.doc.modeling.ui.template.merge.TemplateIdMergeType",
-    "@cubism.doc.modeling.ui.template.merge.a",
-    "@cubism.doc.modeling.ui.template.merge.b",
-    "@cubism.doc.modeling.ui.template.merge.c"
-  ],
+  "default": [ "@cubism.doc.modeling.ui.template.chooser.H", "@cubism.doc.modeling.ui.template.chooser.I", "@cubism.doc.modeling.ui.template.merge.TemplateIdMergeType", "@cubism.doc.modeling.ui.template.merge.a", "@cubism.doc.modeling.ui.template.merge.b", "@cubism.doc.modeling.ui.template.merge.c" ],
   "overrides": {
-    "5.0.00..5.0.06": [
-      "@cubism.doc.modeling.ui.template.legacyApplyEngine",
-      "@cubism.doc.modeling.ui.template.legacyModel",
-      "@cubism.doc.modeling.ui.template.legacySession"
-    ]
+    "5.0.00..5.0.06": [ "@cubism.doc.modeling.ui.template.legacyApplyEngine", "@cubism.doc.modeling.ui.template.legacyModel", "@cubism.doc.modeling.ui.template.legacySession" ]
   },
   "values": {
     "default": {

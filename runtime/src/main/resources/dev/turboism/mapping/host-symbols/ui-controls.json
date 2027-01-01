@@ -1,27 +1,9 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "@ui.control.CSlidableInt.b",
-    "@ui.control.a.a.b",
-    "@ui.control.a.a.mouseAdapter",
-    "@ui.control.a.a.mouseMotionListener",
-    "@ui.event.h",
-    "@ui.event.l",
-    "@ui.menu.k",
-    "@ui.swingImpl.m"
-  ],
+  "default": [ "@ui.control.CSlidableInt.b", "@ui.control.a.a.b", "@ui.control.a.a.mouseAdapter", "@ui.control.a.a.mouseMotionListener", "@ui.event.h", "@ui.event.l", "@ui.menu.k", "@ui.swingImpl.m" ],
   "overrides": {
-    "5.0.00..5.0.04": [
-      "@ui.control.CSlidableInt.b",
-      "@ui.control.a.a.b",
-      "@ui.control.a.a.mouseMotionListener",
-      "@ui.control.a.a.h",
-      "@ui.event.h",
-      "@ui.event.l",
-      "@ui.menu.k",
-      "@ui.swingImpl.m"
-    ]
+    "5.0.00..5.0.04": [ "@ui.control.CSlidableInt.b", "@ui.control.a.a.b", "@ui.control.a.a.mouseMotionListener", "@ui.control.a.a.h", "@ui.event.h", "@ui.event.l", "@ui.menu.k", "@ui.swingImpl.m" ]
   },
   "values": {
     "default": {

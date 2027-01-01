@@ -1,34 +1,10 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "@cubism.view.context.action.af.b",
-    "@cubism.view.context.actionManager.N",
-    "@cubism.view.context.actionManager.X",
-    "@cubism.view.context.actionManager.Z",
-    "@cubism.view.context.actionManager.a",
-    "@cubism.view.context.actionManager.aG",
-    "@cubism.view.context.temporaryHandler.a"
-  ],
+  "default": [ "@cubism.view.context.action.af.b", "@cubism.view.context.actionManager.N", "@cubism.view.context.actionManager.X", "@cubism.view.context.actionManager.Z", "@cubism.view.context.actionManager.a", "@cubism.view.context.actionManager.aG", "@cubism.view.context.temporaryHandler.a" ],
   "overrides": {
-    "5.0.00..5.2.03": [
-      "@cubism.view.context.action.p.b",
-      "@cubism.view.context.action.O.b",
-      "@cubism.view.context.actionManager.N",
-      "@cubism.view.context.actionManager.X",
-      "@cubism.view.context.actionManager.Z",
-      "@cubism.view.context.actionManager.a",
-      "@cubism.view.context.actionManager.aG",
-      "@cubism.view.context.temporaryHandler.a"
-    ],
-    "5.3.00..5.3.03": [
-      "@cubism.view.context.actionManager.N",
-      "@cubism.view.context.actionManager.X",
-      "@cubism.view.context.actionManager.Z",
-      "@cubism.view.context.actionManager.a",
-      "@cubism.view.context.actionManager.aG",
-      "@cubism.view.context.temporaryHandler.a"
-    ]
+    "5.0.00..5.2.03": [ "@cubism.view.context.action.p.b", "@cubism.view.context.action.O.b", "@cubism.view.context.actionManager.N", "@cubism.view.context.actionManager.X", "@cubism.view.context.actionManager.Z", "@cubism.view.context.actionManager.a", "@cubism.view.context.actionManager.aG", "@cubism.view.context.temporaryHandler.a" ],
+    "5.3.00..5.3.03": [ "@cubism.view.context.actionManager.N", "@cubism.view.context.actionManager.X", "@cubism.view.context.actionManager.Z", "@cubism.view.context.actionManager.a", "@cubism.view.context.actionManager.aG", "@cubism.view.context.temporaryHandler.a" ]
   },
   "values": {
     "default": {

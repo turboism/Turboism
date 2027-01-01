@@ -2,24 +2,6 @@
   "format": "turboism.host-table/v3",
   "schemaVersion": 3,
   "supportedSince": "5.0.00",
-  "includes": [
-    "host-symbols/modeling-guide.json",
-    "host-symbols/scene-blending.json",
-    "host-symbols/random-pose.json",
-    "host-symbols/native-skinning-bridge.json",
-    "host-symbols/texture-atlas.json",
-    "host-symbols/mesh-editor.json",
-    "host-symbols/physics-presets.json",
-    "host-symbols/template-merge.json",
-    "host-symbols/websocket.json",
-    "host-symbols/temp-snapshot.json",
-    "host-symbols/ui-controls.json",
-    "host-symbols/timeline-effect-bake.json",
-    "host-symbols/warp-deformer.json",
-    "host-symbols/temporary-deform.json",
-    "host-symbols/archive-serialization.json",
-    "host-symbols/graphics-rendering.json",
-    "host-symbols/editor-core.json"
-  ],
-  "default": []
+  "includes": [ "host-symbols/modeling-guide.json", "host-symbols/scene-blending.json", "host-symbols/random-pose.json", "host-symbols/native-skinning-bridge.json", "host-symbols/texture-atlas.json", "host-symbols/mesh-editor.json", "host-symbols/physics-presets.json", "host-symbols/template-merge.json", "host-symbols/websocket.json", "host-symbols/temp-snapshot.json", "host-symbols/ui-controls.json", "host-symbols/timeline-effect-bake.json", "host-symbols/warp-deformer.json", "host-symbols/temporary-deform.json", "host-symbols/archive-serialization.json", "host-symbols/graphics-rendering.json", "host-symbols/editor-core.json" ],
+  "default": [ ]
 }

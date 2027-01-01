@@ -1,18 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "@cubism.view.context.canvasController",
-    "@cubism.view.context.guiEntity.q",
-    "@graphics3d.a",
-    "@graphics3d.a.d",
-    "@graphics3d.component.AGRenderer",
-    "@graphics3d.component.a.c",
-    "@graphics3d.component.a.c.b",
-    "@graphics3d.component.a.c.c",
-    "@graphics3d.shader.a",
-    "@type.CRect"
-  ],
+  "default": [ "@cubism.view.context.canvasController", "@cubism.view.context.guiEntity.q", "@graphics3d.a", "@graphics3d.a.d", "@graphics3d.component.AGRenderer", "@graphics3d.component.a.c", "@graphics3d.component.a.c.b", "@graphics3d.component.a.c.c", "@graphics3d.shader.a", "@type.CRect" ],
   "values": {
     "default": {
       "aGRenderer.getMaterial": "getMaterial",

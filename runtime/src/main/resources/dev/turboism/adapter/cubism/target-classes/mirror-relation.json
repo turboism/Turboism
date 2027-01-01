@@ -1,34 +1,8 @@
 {
   "format": "turboism.host-table/v3",
   "schemaVersion": 3,
-  "includes": [
-    "base-tables/cubism-model-source.json",
-    "base-tables/cubism-app-ctrl.json",
-    "base-tables/cubism-gvector2.json",
-    "base-tables/cubism-edit-mode.json",
-    "base-tables/cubism-param-controllable.json",
-    "base-tables/cubism-core-classes.json",
-    "base-tables/cubism-deformer-classes.json",
-    "base-tables/cubism-keyform-grid-classes.json",
-    "base-tables/cubism-undo-guid-classes.json",
-    "base-tables/cubism-document-handler-classes.json",
-    "base-tables/cubism-drawable-classes.json"
-  ],
-  "default": [
-    "@core.a.c",
-    "@core.id.Id",
-    "@cubism.doc.model.ModelHandler",
-    "@cubism.doc.model.id.CDeformerId",
-    "@cubism.doc.model.id.CDrawableId",
-    "@cubism.doc.model.id.CPartId",
-    "@cubism.doc.model.interpolator.KeyOnParameter",
-    "@cubism.doc.model.interpolator.KeyformGridAccessKey",
-    "@cubism.doc.model.param.CParameterSourceSet",
-    "@cubism.doc.model.parts.PartHandler",
-    "@doc.selection.ITransformBetweenLocalAndCanvas",
-    "@graphics.CImageCanvas",
-    "@type.CModelGuid"
-  ],
+  "includes": [ "base-tables/cubism-model-source.json", "base-tables/cubism-app-ctrl.json", "base-tables/cubism-gvector2.json", "base-tables/cubism-edit-mode.json", "base-tables/cubism-param-controllable.json", "base-tables/cubism-core-classes.json", "base-tables/cubism-deformer-classes.json", "base-tables/cubism-keyform-grid-classes.json", "base-tables/cubism-undo-guid-classes.json", "base-tables/cubism-document-handler-classes.json", "base-tables/cubism-drawable-classes.json" ],
+  "default": [ "@core.a.c", "@core.id.Id", "@cubism.doc.model.ModelHandler", "@cubism.doc.model.id.CDeformerId", "@cubism.doc.model.id.CDrawableId", "@cubism.doc.model.id.CPartId", "@cubism.doc.model.interpolator.KeyOnParameter", "@cubism.doc.model.interpolator.KeyformGridAccessKey", "@cubism.doc.model.param.CParameterSourceSet", "@cubism.doc.model.parts.PartHandler", "@doc.selection.ITransformBetweenLocalAndCanvas", "@graphics.CImageCanvas", "@type.CModelGuid" ],
   "values": {
     "default": {
       "copyParamClass": "@core.a",

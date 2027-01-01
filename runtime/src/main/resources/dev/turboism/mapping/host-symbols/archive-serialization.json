@@ -1,22 +1,9 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "@cubism.partPackageConstants",
-    "@cubism.doc.model.exporter.b",
-    "@cubism.doc.selection.clipboard.PartExportData",
-    "@cubism.doc.selection.clipboard.PartExportData.a",
-    "@cubism.doc.selection.clipboard.b",
-    "@cubism.process.psd.CEPsdImport_Import.a"
-  ],
+  "default": [ "@cubism.partPackageConstants", "@cubism.doc.model.exporter.b", "@cubism.doc.selection.clipboard.PartExportData", "@cubism.doc.selection.clipboard.PartExportData.a", "@cubism.doc.selection.clipboard.b", "@cubism.process.psd.CEPsdImport_Import.a" ],
   "overrides": {
-    "5.0.00..5.3.00": [
-      "@cubism.partPackageConstants",
-      "@cubism.doc.model.exporter.b",
-      "@cubism.doc.selection.clipboard.PartExportData",
-      "@cubism.doc.selection.clipboard.PartExportData.a",
-      "@cubism.doc.selection.clipboard.b"
-    ]
+    "5.0.00..5.3.00": [ "@cubism.partPackageConstants", "@cubism.doc.model.exporter.b", "@cubism.doc.selection.clipboard.PartExportData", "@cubism.doc.selection.clipboard.PartExportData.a", "@cubism.doc.selection.clipboard.b" ]
   },
   "values": {
     "default": {

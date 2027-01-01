@@ -1,13 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "@cubism.appCtrlImpl.physicsPresetTarget",
-    "@cubism.appCtrlImpl.ui.physicsPreset.b",
-    "@cubism.appCtrlImpl.ui.physicsPreset.d",
-    "@cubism.doc.gameData.physics.b",
-    "@cubism.doc.modeling.ui.viewer.physics.overviewOwner"
-  ],
+  "default": [ "@cubism.appCtrlImpl.physicsPresetTarget", "@cubism.appCtrlImpl.ui.physicsPreset.b", "@cubism.appCtrlImpl.ui.physicsPreset.d", "@cubism.doc.gameData.physics.b", "@cubism.doc.modeling.ui.viewer.physics.overviewOwner" ],
   "values": {
     "default": {
       "angleInterpolationClass": "@binary:cubism.doc.gameData.physics.b",

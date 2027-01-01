@@ -1,12 +1,6 @@
 {
   "format": "turboism.host-table/v3",
   "schemaVersion": 3,
-  "includes": [
-    "base-tables/cubism-graphics3d-camera-classes.json"
-  ],
-  "default": [
-    "@graphics3d.component.GMeshContainer",
-    "@graphics3d.entity.GEntity",
-    "@graphics3d.type.a"
-  ]
+  "includes": [ "base-tables/cubism-graphics3d-camera-classes.json" ],
+  "default": [ "@graphics3d.component.GMeshContainer", "@graphics3d.entity.GEntity", "@graphics3d.type.a" ]
 }

@@ -1,12 +1,8 @@
 {
   "format": "turboism.host-table/v3",
   "schemaVersion": 3,
-  "includes": [
-    "base-tables/cubism-app-ctrl.json"
-  ],
-  "default": [
-    "@cubism.CECubismEditorApp"
-  ],
+  "includes": [ "base-tables/cubism-app-ctrl.json" ],
+  "default": [ "@cubism.CECubismEditorApp" ],
   "values": {
     "default": {
       "splashMethod": "e",

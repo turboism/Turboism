@@ -1,17 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "@core.ICopyable.b",
-    "@core.a",
-    "@cubism.appCtrlImpl.al",
-    "@cubism.doc.gameData.a.a",
-    "@cubism.doc.resources.g",
-    "@doc.selection.d",
-    "@undo.GroupUndo",
-    "@util.a.a",
-    "@util.verify.IVerifiable.a"
-  ],
+  "default": [ "@core.ICopyable.b", "@core.a", "@cubism.appCtrlImpl.al", "@cubism.doc.gameData.a.a", "@cubism.doc.resources.g", "@doc.selection.d", "@undo.GroupUndo", "@util.a.a", "@util.verify.IVerifiable.a" ],
   "values": {
     "default": {
       "aCForm.getCompatiblePointRefEx": "getCompatiblePointRefEx",

@@ -1,29 +1,8 @@
 {
   "format": "turboism.host-table/v3",
   "schemaVersion": 3,
-  "includes": [
-    "base-tables/cubism-model-source.json",
-    "base-tables/cubism-view-context.json",
-    "base-tables/cubism-gvector2.json",
-    "base-tables/cubism-edit-mode.json",
-    "base-tables/cubism-param-controllable.json",
-    "base-tables/cubism-core-classes.json",
-    "base-tables/cubism-deformer-classes.json",
-    "base-tables/cubism-art-path-classes.json",
-    "base-tables/cubism-drawable-classes.json"
-  ],
-  "default": [
-    "@cubism.doc.model.updateContext",
-    "@cubism.doc.model.deformer.ACDeformer",
-    "@cubism.doc.model.deformer.ACDeformerSource",
-    "@cubism.doc.model.deformer.rotation.CRotationDeformerForm",
-    "@cubism.doc.model.deformer.rotation.CRotationDeformerSource",
-    "@cubism.doc.model.drawable.ACDrawable",
-    "@cubism.doc.model.drawable.artMesh.CArtMesh",
-    "@cubism.view.updater",
-    "@cubism.view.context.incrementalUpdateOwner",
-    "@doc.selection.d"
-  ],
+  "includes": [ "base-tables/cubism-model-source.json", "base-tables/cubism-view-context.json", "base-tables/cubism-gvector2.json", "base-tables/cubism-edit-mode.json", "base-tables/cubism-param-controllable.json", "base-tables/cubism-core-classes.json", "base-tables/cubism-deformer-classes.json", "base-tables/cubism-art-path-classes.json", "base-tables/cubism-drawable-classes.json" ],
+  "default": [ "@cubism.doc.model.updateContext", "@cubism.doc.model.deformer.ACDeformer", "@cubism.doc.model.deformer.ACDeformerSource", "@cubism.doc.model.deformer.rotation.CRotationDeformerForm", "@cubism.doc.model.deformer.rotation.CRotationDeformerSource", "@cubism.doc.model.drawable.ACDrawable", "@cubism.doc.model.drawable.artMesh.CArtMesh", "@cubism.view.updater", "@cubism.view.context.incrementalUpdateOwner", "@doc.selection.d" ],
   "values": {
     "default": {
       "legacyUpdateArity": "false"

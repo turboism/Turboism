@@ -1,16 +1,8 @@
 {
   "format": "turboism.host-table/v3",
   "schemaVersion": 3,
-  "includes": [
-    "base-tables/cubism-view-context.json"
-  ],
-  "default": [
-    "@graphics3d.component.GClipping",
-    "@graphics3d.component.GGroupRenderer",
-    "@graphics3d.component.GRemovableClipping",
-    "@graphics3d.rendering.renderSystem",
-    "@graphics3d.texture.GRenderTexture"
-  ],
+  "includes": [ "base-tables/cubism-view-context.json" ],
+  "default": [ "@graphics3d.component.GClipping", "@graphics3d.component.GGroupRenderer", "@graphics3d.component.GRemovableClipping", "@graphics3d.rendering.renderSystem", "@graphics3d.texture.GRenderTexture" ],
   "values": {
     "default": {
       "renderSystemOwner": "@graphics3d.rendering.d"

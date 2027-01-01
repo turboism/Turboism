@@ -1,12 +1,8 @@
 {
   "format": "turboism.host-table/v3",
   "schemaVersion": 3,
-  "includes": [
-    "base-tables/cubism-param-controllable.json"
-  ],
-  "default": [
-    "@cubism.view.context.CEViewContext_ModelingView"
-  ],
+  "includes": [ "base-tables/cubism-param-controllable.json" ],
+  "default": [ "@cubism.view.context.CEViewContext_ModelingView" ],
   "values": {
     "default": {
       "supportsDisplayControls": "false",

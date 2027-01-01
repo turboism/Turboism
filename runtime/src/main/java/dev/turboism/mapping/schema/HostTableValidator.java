@@ -158,14 +158,14 @@ public final class HostTableValidator extends AbstractJsonValidator {
         if (!hasIncludes) {
             requireArrayField(node, "default", "HOST_TABLE_MISSING", errors, source);
         }
+        final boolean allowEmptyClasses = hasIncludes || hasValues;
         if (node.has("default") && !node.get("default").isNull()) {
             if (!node.get("default").isArray()) {
                 if (hasIncludes) {
                     errors.add(error("HOST_TABLE_MISSING", "Missing required array field: default", "default", source));
                 }
             } else {
-                defaultClasses =
-                        validateClassArray(node.get("default"), "default", hasIncludes || hasValues, errors, source);
+                defaultClasses = validateClassArray(node.get("default"), "default", allowEmptyClasses, errors, source);
             }
         }
 
@@ -435,6 +435,12 @@ public final class HostTableValidator extends AbstractJsonValidator {
         return errors;
     }
 
+    /**
+     * Validates a target-class array. For {@code default}, {@code allowEmpty} is true only when the table
+     * declares {@code includes} or {@code values} (plain class-only tables fail closed); for {@code overrides},
+     * {@code allowEmpty} is true to represent version ranges where default classes did not exist yet (e.g.
+     * {@code host-symbols/websocket.json} on {@code 5.0.00..5.0.06}) or zero extra local classes on top of {@code includes}.
+     */
     private List<String> validateClassArray(
             final JsonNode arrayNode,
             final String path,

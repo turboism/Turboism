@@ -637,11 +637,8 @@ public final class ReviewedResourceTable {
                 throw new IllegalStateException("missing or unsupported '" + SCHEMA_VERSION_KEY + "' '"
                         + document.schemaVersion() + "' in " + source);
             }
-            if (!isV3 && document.includes() != null) {
-                throw new IllegalStateException(
-                        "'" + INCLUDES_KEY + "' requires format '" + EXPECTED_V3_FORMAT + "' in " + source);
-            }
-        } else if (document.includes() != null) {
+        }
+        if (!isV3 && document.includes() != null) {
             throw new IllegalStateException(
                     "'" + INCLUDES_KEY + "' requires format '" + EXPECTED_V3_FORMAT + "' in " + source);
         }
@@ -670,7 +667,10 @@ public final class ReviewedResourceTable {
         return resolveCompact(document, source, visiting);
     }
 
-    /** Expands {@code includes}, {@code default}, and {@code overrides} across every reviewed version. */
+    /**
+     * Expands {@code includes}/{@code default}/{@code overrides} across reviewed versions. {@code supportedVersions}
+     * is owned solely by the declaring table's {@code supportedSince} (not intersected with includes).
+     */
     private static Table resolveCompact(final Document document, final String source, final Set<String> visiting) {
         final List<String> reviewed = reviewedVersionsInOrder();
         final Set<String> supported = document.supportedSince() != null

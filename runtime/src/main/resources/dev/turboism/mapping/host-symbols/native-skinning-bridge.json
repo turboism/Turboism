@@ -1,15 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "@cubism.doc.model.affecter.glue.a.a",
-    "@cubism.doc.model.affecter.glue.a.a.a",
-    "@cubism.doc.model.affecter.glue.a.b",
-    "@cubism.doc.model.affecter.glue.deformPathSkinning.CCurveForRotationDeformerExtension",
-    "@cubism.doc.model.affecter.glue.deformPathSkinning.CCurveForRotationDeformerExtension.CurveElement",
-    "@cubism.doc.model.affecter.glue.deformPathSkinning.b",
-    "@cubism.doc.model.affecter.glue.deformPathSkinning.c"
-  ],
+  "default": [ "@cubism.doc.model.affecter.glue.a.a", "@cubism.doc.model.affecter.glue.a.a.a", "@cubism.doc.model.affecter.glue.a.b", "@cubism.doc.model.affecter.glue.deformPathSkinning.CCurveForRotationDeformerExtension", "@cubism.doc.model.affecter.glue.deformPathSkinning.CCurveForRotationDeformerExtension.CurveElement", "@cubism.doc.model.affecter.glue.deformPathSkinning.b", "@cubism.doc.model.affecter.glue.deformPathSkinning.c" ],
   "values": {
     "default": {
       "cControllerCurve.addCurvePointAt": "addCurvePointAt",

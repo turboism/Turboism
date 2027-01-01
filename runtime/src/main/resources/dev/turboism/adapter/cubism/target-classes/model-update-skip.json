@@ -1,75 +1,12 @@
 {
   "format": "turboism.host-table/v3",
   "schemaVersion": 3,
-  "includes": [
-    "base-tables/cubism-model-source.json",
-    "base-tables/cubism-view-context.json",
-    "base-tables/cubism-gvector2.json",
-    "base-tables/cubism-edit-mode.json",
-    "base-tables/cubism-core-classes.json",
-    "base-tables/cubism-art-path-classes.json"
-  ],
-  "default": [
-    "@cubism.doc.animation.formAnimation.t",
-    "@cubism.doc.model.updateContext",
-    "@cubism.doc.model.drawable.ACDrawable",
-    "@cubism.setting.AppSetting",
-    "@cubism.setting.AppSetting.DrawSetting",
-    "@cubism.view.updater",
-    "@cubism.view.context.CEViewContext_ModelingView",
-    "@cubism.view.context.canvasDrawInnerA",
-    "@cubism.view.context.canvasDrawInnerB",
-    "@ui.window.colorChooser.CColorChooser"
-  ],
+  "includes": [ "base-tables/cubism-model-source.json", "base-tables/cubism-view-context.json", "base-tables/cubism-gvector2.json", "base-tables/cubism-edit-mode.json", "base-tables/cubism-core-classes.json", "base-tables/cubism-art-path-classes.json" ],
+  "default": [ "@cubism.doc.animation.formAnimation.t", "@cubism.doc.model.updateContext", "@cubism.doc.model.drawable.ACDrawable", "@cubism.setting.AppSetting", "@cubism.setting.AppSetting.DrawSetting", "@cubism.view.updater", "@cubism.view.context.CEViewContext_ModelingView", "@cubism.view.context.canvasDrawInnerA", "@cubism.view.context.canvasDrawInnerB", "@ui.window.colorChooser.CColorChooser" ],
   "overrides": {
-    "5.3.00..5.3.02": [
-      "@cubism.doc.animation.formAnimation.t",
-      "@cubism.doc.model.updateContext",
-      "@cubism.doc.model.drawable.ACDrawable",
-      "@cubism.setting.AppSetting",
-      "@cubism.setting.AppSetting.CanvasSetting",
-      "@cubism.setting.AppSetting.DeveloperSetting",
-      "@cubism.setting.AppSetting.DrawSetting",
-      "@cubism.setting.AppSetting.GuiSetting",
-      "@cubism.setting.AppSetting.Warning",
-      "@cubism.view.updater",
-      "@cubism.view.context.CEViewContext_ModelingView",
-      "@cubism.view.context.canvasDrawInnerA",
-      "@cubism.view.context.canvasDrawInnerB",
-      "@ui.window.colorChooser.CColorChooser"
-    ],
-    "5.3.03": [
-      "@cubism.doc.animation.formAnimation.t",
-      "@cubism.doc.model.updateContext",
-      "@cubism.doc.model.drawable.ACDrawable",
-      "@cubism.setting.AppSetting",
-      "@cubism.setting.AppSetting.CanvasSetting",
-      "@cubism.setting.AppSetting.DeveloperSetting",
-      "@cubism.setting.AppSetting.DrawSetting",
-      "@cubism.setting.AppSetting.GuiSetting",
-      "@cubism.setting.AppSetting.Warning",
-      "@cubism.view.updater",
-      "@cubism.view.context.CEViewContext_ModelingView",
-      "@cubism.view.context.canvasDrawInnerA",
-      "@cubism.view.context.canvasDrawInnerB",
-      "@ui.window.colorChooser.CColorChooser"
-    ],
-    "5.3.04..5.3.05": [
-      "@cubism.doc.animation.formAnimation.t",
-      "@cubism.doc.model.updateContext",
-      "@cubism.doc.model.drawable.ACDrawable",
-      "@cubism.setting.AppSetting",
-      "@cubism.setting.AppSetting.CanvasSetting",
-      "@cubism.setting.AppSetting.DeveloperSetting",
-      "@cubism.setting.AppSetting.DrawSetting",
-      "@cubism.setting.AppSetting.GuiSetting",
-      "@cubism.setting.AppSetting.Warning",
-      "@cubism.view.updater",
-      "@cubism.view.context.CEViewContext_ModelingView",
-      "@cubism.view.context.canvasDrawInnerA",
-      "@cubism.view.context.canvasDrawInnerB",
-      "@ui.window.colorChooser.CColorChooser"
-    ]
+    "5.3.00..5.3.02": [ "@cubism.doc.animation.formAnimation.t", "@cubism.doc.model.updateContext", "@cubism.doc.model.drawable.ACDrawable", "@cubism.setting.AppSetting", "@cubism.setting.AppSetting.CanvasSetting", "@cubism.setting.AppSetting.DeveloperSetting", "@cubism.setting.AppSetting.DrawSetting", "@cubism.setting.AppSetting.GuiSetting", "@cubism.setting.AppSetting.Warning", "@cubism.view.updater", "@cubism.view.context.CEViewContext_ModelingView", "@cubism.view.context.canvasDrawInnerA", "@cubism.view.context.canvasDrawInnerB", "@ui.window.colorChooser.CColorChooser" ],
+    "5.3.03": [ "@cubism.doc.animation.formAnimation.t", "@cubism.doc.model.updateContext", "@cubism.doc.model.drawable.ACDrawable", "@cubism.setting.AppSetting", "@cubism.setting.AppSetting.CanvasSetting", "@cubism.setting.AppSetting.DeveloperSetting", "@cubism.setting.AppSetting.DrawSetting", "@cubism.setting.AppSetting.GuiSetting", "@cubism.setting.AppSetting.Warning", "@cubism.view.updater", "@cubism.view.context.CEViewContext_ModelingView", "@cubism.view.context.canvasDrawInnerA", "@cubism.view.context.canvasDrawInnerB", "@ui.window.colorChooser.CColorChooser" ],
+    "5.3.04..5.3.05": [ "@cubism.doc.animation.formAnimation.t", "@cubism.doc.model.updateContext", "@cubism.doc.model.drawable.ACDrawable", "@cubism.setting.AppSetting", "@cubism.setting.AppSetting.CanvasSetting", "@cubism.setting.AppSetting.DeveloperSetting", "@cubism.setting.AppSetting.DrawSetting", "@cubism.setting.AppSetting.GuiSetting", "@cubism.setting.AppSetting.Warning", "@cubism.view.updater", "@cubism.view.context.CEViewContext_ModelingView", "@cubism.view.context.canvasDrawInnerA", "@cubism.view.context.canvasDrawInnerB", "@ui.window.colorChooser.CColorChooser" ]
   },
   "values": {
     "default": {

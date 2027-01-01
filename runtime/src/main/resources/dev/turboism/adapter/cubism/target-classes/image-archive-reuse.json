@@ -1,8 +1,6 @@
 {
   "format": "turboism.host-table/v3",
   "schemaVersion": 3,
-  "includes": [
-    "base-tables/cubism-image-resource-classes.json"
-  ],
-  "default": []
+  "includes": [ "base-tables/cubism-image-resource-classes.json" ],
+  "default": [ ]
 }
