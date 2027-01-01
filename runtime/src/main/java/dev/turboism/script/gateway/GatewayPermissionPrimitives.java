@@ -3,16 +3,12 @@ package dev.turboism.script.gateway;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.permissions.SdkPermissionPolicyContract;
 import dev.turboism.permissions.ServiceGate;
 import dev.turboism.permissions.ServiceGateInstaller;
 import dev.turboism.runtime.json.RuntimeJson;
-import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
-import dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
-import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
-import dev.turboism.sdk.ui.table.HostTableSurfaceService;
-import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
@@ -25,8 +21,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Shared permission primitives, static permission manifest loading, service-gate indexing,
- * and public SDK type discovery for {@link GatewayPermissionPolicy}.
+ * Shared permission primitives, static permission manifest loading, declarative policy evaluation,
+ * service-gate indexing, and public SDK type discovery for {@link GatewayPermissionPolicy}.
  */
 final class GatewayPermissionPrimitives {
 
@@ -44,6 +40,7 @@ final class GatewayPermissionPrimitives {
             PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
 
     static final String STATIC_PERMISSION_MANIFEST_RESOURCE = "python-sdk-static-permission-manifest.json";
+    static final SdkPermissionPolicyContract POLICY_CONTRACT = SdkPermissionPolicyContract.loadDefault();
     static final Map<Class<?>, Map<String, ServiceGate>> SERVICE_GATE_ROWS_BY_API = indexServiceGateRows();
     static final Map<Class<?>, ServiceGateBinding> SERVICE_GATE_BINDINGS_BY_API = buildServiceGateBindings();
     static final StaticPermissionManifest STATIC_PERMISSION_MANIFEST = loadStaticPermissionManifest();
@@ -101,20 +98,128 @@ final class GatewayPermissionPrimitives {
         return Map.copyOf(map);
     }
 
-    @SuppressWarnings(
-            "deprecation") // Retains deprecated PhysicsEditorService permission policy for plugin compatibility
     static String capabilityWritePermissionFor(final Class<?> api) {
-        if (api == ViewContextMenuRegistry.class) {
-            return PermissionIds.TURBOISM_UI_TOOLBAR_CONTRIBUTE;
-        }
-        if (api == PhysicsEditorService.class
-                || api == HostTableSurfaceService.class
-                || api == HostPanelSurfaceService.class
-                || api == WarpAltMirrorParticipation.class
-                || api.getName().startsWith(CUBISM_SDK_PACKAGE_PREFIX)) {
-            return PermissionIds.TURBOISM_CUBISM_MODEL_WRITE;
+        return POLICY_CONTRACT.capabilityWritePermissionFor(api);
+    }
+
+    static SdkPermissionPolicyContract.ServicePolicy resolvePreFacadeGatewayPolicy(final Class<?> concreteClass) {
+        for (final SdkPermissionPolicyContract.ServicePolicy policy : POLICY_CONTRACT.preFacadeGatewayPolicies()) {
+            if (policy.api().isAssignableFrom(concreteClass)) {
+                return policy;
+            }
         }
         return null;
+    }
+
+    static SdkPermissionPolicyContract.ServicePolicy resolvePostFacadeGatewayPolicy(final Class<?> concreteClass) {
+        for (final SdkPermissionPolicyContract.ServicePolicy policy : POLICY_CONTRACT.postFacadeGatewayPolicies()) {
+            if (policy.api().isAssignableFrom(concreteClass)) {
+                return policy;
+            }
+        }
+        return null;
+    }
+
+    static HandleCapabilityScope enforceGatewayServicePolicy(
+            final SdkPermissionPolicyContract.ServicePolicy servicePolicy,
+            final GatewayPermissionPolicy.ClassPermissionMetadata metadata,
+            final HandleCapabilityScope capabilityScope,
+            final String memberName,
+            final int argCount,
+            final Set<String> grantedPermissionIds,
+            final boolean narrowed) {
+        final SdkPermissionPolicyContract.GatewayPolicy gw = servicePolicy.gateway();
+        if (gw.requirePropagatedScope()) {
+            if (narrowed && capabilityScope == null) {
+                throw new CubismPermissionException("Narrowed script session denied unscoped access to "
+                        + metadata.primarySdkTypeName()
+                        + "#"
+                        + memberName);
+            }
+            if (capabilityScope != null && !capabilityScope.isSatisfiedBy(grantedPermissionIds)) {
+                throw new CubismPermissionException("Narrowed script session lacks propagated capability scope for "
+                        + metadata.primarySdkTypeName()
+                        + "#"
+                        + memberName);
+            }
+        }
+        if (gw.allowZeroArgTerminals() && argCount == 0 && isTerminalVerb(memberName)) {
+            return null;
+        }
+        SdkPermissionPolicyContract.MethodRule matched =
+                memberName == null ? null : gw.methods().get(memberName);
+        if (matched == null && gw.allowObjectReadMethods() && isObjectReadMethod(memberName, argCount)) {
+            matched = gw.objectReadRule();
+        }
+        if (matched == null && memberName != null && !gw.prefixRules().isEmpty()) {
+            for (final SdkPermissionPolicyContract.PrefixRule prefixRule : gw.prefixRules()) {
+                if (memberName.startsWith(prefixRule.prefix())) {
+                    matched = prefixRule.rule();
+                    break;
+                }
+            }
+        }
+        if (matched == null && gw.readQueryRule() != null && isReadQueryMethod(memberName)) {
+            matched = gw.readQueryRule();
+        }
+        if (matched == null) {
+            matched = gw.defaultRule();
+        }
+        return enforceMethodRule(
+                servicePolicy, gw, matched, metadata, capabilityScope, memberName, grantedPermissionIds, narrowed);
+    }
+
+    private static HandleCapabilityScope enforceMethodRule(
+            final SdkPermissionPolicyContract.ServicePolicy servicePolicy,
+            final SdkPermissionPolicyContract.GatewayPolicy gw,
+            final SdkPermissionPolicyContract.MethodRule rule,
+            final GatewayPermissionPolicy.ClassPermissionMetadata metadata,
+            final HandleCapabilityScope capabilityScope,
+            final String memberName,
+            final Set<String> grantedPermissionIds,
+            final boolean narrowed) {
+        if (gw.requirePropagatedScope()
+                && rule.access() == ServiceGate.Access.WRITE
+                && capabilityScope != null
+                && capabilityScope.readOnly()) {
+            throw new CubismPermissionException("Read-only capability scope denied write method "
+                    + metadata.primarySdkTypeName()
+                    + "#"
+                    + memberName);
+        }
+        if (rule.denyInNarrowed() && narrowed) {
+            throw new CubismPermissionException("Narrowed script session denied unmapped "
+                    + servicePolicy.api().getSimpleName()
+                    + " method: "
+                    + memberName);
+        }
+        if (rule.unprivileged()) {
+            return rule.access() == ServiceGate.Access.READ
+                    ? HandleCapabilityScope.unprivilegedReadOnly()
+                    : HandleCapabilityScope.unprivileged();
+        }
+        if (rule.unprivilegedWhenUnnarrowed() && !narrowed) {
+            return HandleCapabilityScope.unprivileged();
+        }
+        for (final String permissionId : rule.requiredAll()) {
+            requirePermission(grantedPermissionIds, permissionId);
+        }
+        if (!rule.requiredAny().isEmpty()) {
+            boolean matchedAny = false;
+            for (final String permissionId : rule.requiredAny()) {
+                if (grantedPermissionIds.contains(permissionId)) {
+                    matchedAny = true;
+                    break;
+                }
+            }
+            if (!matchedAny) {
+                throw new CubismPermissionException("Script or plugin did not declare required permission: "
+                        + rule.requiredAny().iterator().next());
+            }
+        }
+        return rule.access() == ServiceGate.Access.READ
+                ? HandleCapabilityScope.readOnly(rule.requiredAll(), rule.requiredAny())
+                : HandleCapabilityScope.full(rule.requiredAll(), rule.requiredAny());
     }
 
     static Set<String> collectZeroArgTerminals(final Class<?> type) {
@@ -304,52 +409,11 @@ final class GatewayPermissionPrimitives {
         return Set.copyOf(values);
     }
 
+    /** Package-prefix domains that match whole SDK subpackages rather than individual interfaces. */
     enum ExplicitDomain {
         NONE,
-        EVENT_BUS,
-        ACTION_REGISTRY,
-        MENU_REGISTRY,
-        USER_FILE_ACCESS,
-        PLUGIN_CONFIG_REGISTRY,
-        PLUGIN_CONFIG_STORE,
-        PLUGIN_STORAGE,
-        ASYNC_HOST_READ,
-        MAIN_TOOLBAR,
-        PALETTE_TOOLBAR,
-        MESH_TOOL,
-        CONTEXT_MENU,
-        HOST_VIEW_PANEL_OR_PARTS_TREE,
-        HOST_DIALOG_AUTOMATION,
-        EXPORT_SETTINGS_CONTRIBUTION,
-        APPEARANCE_SERVICE,
-        PALETTE_ENTRY,
         APPEARANCE_MODEL,
-        WORKSPACE,
-        SCENE_TABLE,
-        HOST_TABLE_SURFACE,
-        HOST_PANEL_SURFACE,
-        ACTION_CATALOG,
-        RECENT_FILE,
-        SCREENSHOT_OR_PREVIEW,
-        RECENT_PREVIEW_CONTRIBUTION,
-        RECENT_PREVIEW_CACHE,
-        CUBISM_LOG,
-        MCP_CONNECTION,
-        PERFORMANCE_PROBE,
-        PROJECT_WORK_TIME,
-        EDITOR_AUTO_BACKUP,
-        CUBISM_EDIT,
-        FILE_CHOOSER_HISTORY,
-        AUTO_MESH_ALGORITHM,
-        TEMPORARY_DEFORM_TOOL,
-        EDITOR_COMMAND,
-        AUTHORING_TRANSACTION,
-        UI_HOST_CAPABILITY,
-        EXTERNAL_APP_LINK,
-        SKINNING,
-        DEFORM_PATH,
-        DEFORM_BRUSH,
-        OW_PROJECT
+        CUBISM_EDIT
     }
 
     record ServiceGateBinding(Class<?> api, Map<String, PermissionDecision> decisions, Set<String> zeroArgTerminals) {}

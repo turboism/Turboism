@@ -1,0 +1,2175 @@
+{
+  "format": "turboism.sdk-permission-policy/v1",
+  "schemaVersion": 1,
+  "services": [ {
+    "api": "dev.turboism.sdk.cubism.guide.ModelingGuideService",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.model.read", "turboism.cubism.model.write" ]
+    },
+    "capabilityWritePermission": "turboism.cubism.model.write",
+    "methods": [ {
+      "method": "guides",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "cubism.modeling.guide.read",
+      "access": "READ"
+    }, {
+      "method": "setGuideAngle",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.modeling.guide.angle",
+      "access": "WRITE"
+    }, {
+      "method": "resetGuideAngles",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.modeling.guide.reset",
+      "access": "WRITE"
+    }, {
+      "method": "setDirectionConstraintEnabled",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.modeling.guide.constraint",
+      "access": "WRITE"
+    }, {
+      "method": "isDirectionConstraintEnabled",
+      "permissionId": null,
+      "operationId": "cubism.modeling.guide.constraint.state",
+      "access": "READ"
+    }, {
+      "method": "observe",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "cubism.modeling.guide.observe",
+      "access": "READ"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "cubism.modeling.guide.available",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.model.read", "turboism.cubism.model.write" ]
+    },
+    "capabilityWritePermission": "turboism.cubism.model.write",
+    "methods": [ {
+      "method": "participate",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.artmesh.mirror",
+      "access": "WRITE"
+    }, {
+      "method": "setEnabled",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.artmesh.mirror",
+      "access": "WRITE"
+    }, {
+      "method": "resetAxis",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.artmesh.mirror",
+      "access": "WRITE"
+    }, {
+      "method": "isEnabled",
+      "permissionId": null,
+      "operationId": "cubism.artmesh.mirror.state",
+      "access": "READ"
+    }, {
+      "method": "nativeMirrorActive",
+      "permissionId": null,
+      "operationId": "cubism.artmesh.mirror.native",
+      "access": "READ"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "cubism.artmesh.mirror.available",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.model.read", "turboism.cubism.model.write" ]
+    },
+    "capabilityWritePermission": "turboism.cubism.model.write",
+    "methods": [ {
+      "method": "participate",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.warp.alt-symmetry.participate",
+      "access": "WRITE"
+    }, {
+      "method": "setArmedAxis",
+      "permissionId": null,
+      "operationId": "cubism.warp.alt-symmetry.arm-axis",
+      "access": "WRITE"
+    }, {
+      "method": "nativeMirrorActive",
+      "permissionId": null,
+      "operationId": "cubism.warp.alt-symmetry.native",
+      "access": "READ"
+    }, {
+      "method": "weightMirrorAppliedCount",
+      "permissionId": null,
+      "operationId": "cubism.warp.alt-symmetry.weight-applied",
+      "access": "READ"
+    }, {
+      "method": "weightMirrorLastSourceIndex",
+      "permissionId": null,
+      "operationId": "cubism.warp.alt-symmetry.weight-source",
+      "access": "READ"
+    }, {
+      "method": "weightMirrorLastCounterpartIndex",
+      "permissionId": null,
+      "operationId": "cubism.warp.alt-symmetry.weight-counterpart",
+      "access": "READ"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "cubism.warp.alt-symmetry.available",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.toolbar.contribute" ]
+    },
+    "capabilityWritePermission": "turboism.ui.toolbar.contribute",
+    "methods": [ {
+      "method": "contributeStateButtons",
+      "permissionId": "turboism.ui.toolbar.contribute",
+      "operationId": "viewcontext.statebuttons.contribute",
+      "access": "WRITE"
+    }, {
+      "method": "updateButtonState",
+      "permissionId": null,
+      "operationId": "viewcontext.statebuttons.update",
+      "access": "WRITE"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "viewcontext.available",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.cubism.mesh.MeshEditService",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.model.read", "turboism.cubism.model.write" ]
+    },
+    "capabilityWritePermission": "turboism.cubism.model.write",
+    "methods": [ {
+      "method": "snapshot",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "cubism.mesh.edit.snapshot",
+      "access": "READ"
+    }, {
+      "method": "addPoints",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.mesh.edit.add-points",
+      "access": "WRITE"
+    }, {
+      "method": "deletePoints",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.mesh.edit.delete-points",
+      "access": "WRITE"
+    }, {
+      "method": "movePoints",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.mesh.edit.move-points",
+      "access": "WRITE"
+    }, {
+      "method": "addEdges",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.mesh.edit.add-edges",
+      "access": "WRITE"
+    }, {
+      "method": "deleteEdges",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.mesh.edit.delete-edges",
+      "access": "WRITE"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "cubism.mesh.edit.available",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.cubism.mesh.MeshMirrorControl",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.model.read", "turboism.cubism.model.write" ]
+    },
+    "capabilityWritePermission": "turboism.cubism.model.write",
+    "methods": [ {
+      "method": "currentAngleDegrees",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "cubism.mesh.mirror-axis.read",
+      "access": "READ"
+    }, {
+      "method": "setCurrentAngleDegrees",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.mesh.mirror-axis.write",
+      "access": "WRITE"
+    }, {
+      "method": "mirrorOf",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.mesh.mirror-counterparts.resolve",
+      "access": "READ"
+    }, {
+      "method": "overrideResolver",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.mesh.mirror-counterparts.override",
+      "access": "WRITE"
+    }, {
+      "method": "participate",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.mesh.mirror-move.participate",
+      "access": "WRITE"
+    }, {
+      "method": "extendEligibleTools",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.mesh.mirror-tool-eligibility.extend",
+      "access": "WRITE"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "cubism.mesh.mirror-control.available",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.model.write", "turboism.ui.panel.contribute" ]
+    },
+    "capabilityWritePermission": "turboism.cubism.model.write",
+    "methods": [ {
+      "method": "participate",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "cubism.mesh.edit.participate",
+      "access": "WRITE"
+    }, {
+      "method": "contributeMirrorAxisAngleControl",
+      "permissionId": "turboism.ui.panel.contribute",
+      "operationId": "ui.mesh-edit.mirror-axis-angle.contribute",
+      "access": "WRITE"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "cubism.mesh.edit.contribution.available",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.cubism.physics.PhysicsEditorService",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.cubism.model.write" ]
+    },
+    "capabilityWritePermission": "turboism.cubism.model.write",
+    "methods": [ {
+      "method": "contribute",
+      "permissionId": null,
+      "operationId": "cubism.physics.editor.contribute",
+      "access": "WRITE"
+    }, {
+      "method": "gifCommand",
+      "permissionId": null,
+      "operationId": "cubism.physics.editor.gif-command",
+      "access": "WRITE"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "cubism.physics.editor.available",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.ui.table.HostTableSurfaceService",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.cubism.model.write" ]
+    },
+    "capabilityWritePermission": "turboism.cubism.model.write",
+    "methods": [ {
+      "method": "subscribeTables",
+      "permissionId": null,
+      "operationId": "cubism.ui.table.surface.subscribe",
+      "access": "WRITE"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "cubism.ui.table.surface.available",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.ui.surface.HostPanelSurfaceService",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.cubism.model.write" ]
+    },
+    "capabilityWritePermission": "turboism.cubism.model.write",
+    "methods": [ {
+      "method": "subscribeSurfaces",
+      "permissionId": null,
+      "operationId": "cubism.ui.panel.surface.subscribe",
+      "access": "WRITE"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "cubism.ui.panel.surface.available",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.archive.read", "turboism.cubism.archive.write" ]
+    },
+    "capabilityWritePermission": "turboism.cubism.model.write",
+    "methods": [ {
+      "method": "readUtf8",
+      "permissionId": "turboism.cubism.archive.read",
+      "operationId": "cubism.archive.extension.read",
+      "access": "READ"
+    }, {
+      "method": "writeUtf8",
+      "permissionId": "turboism.cubism.archive.write",
+      "operationId": "cubism.archive.extension.write",
+      "access": "WRITE"
+    }, {
+      "method": "remove",
+      "permissionId": "turboism.cubism.archive.write",
+      "operationId": "cubism.archive.extension.remove",
+      "access": "WRITE"
+    }, {
+      "method": "settings",
+      "permissionId": null,
+      "operationId": "cubism.archive.extension.settings",
+      "access": "READ"
+    }, {
+      "method": "onSettingsChanged",
+      "permissionId": null,
+      "operationId": "cubism.archive.extension.settings.observe",
+      "access": "READ"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "cubism.archive.extension.available",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.runtime.PluginCatalogService",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.plugin.catalog.read", "turboism.plugin.package.inspect" ]
+    },
+    "methods": [ {
+      "method": "listPlugins",
+      "permissionId": "turboism.plugin.catalog.read",
+      "operationId": "plugin.catalog.list",
+      "access": "READ"
+    }, {
+      "method": "pluginDetails",
+      "permissionId": "turboism.plugin.catalog.read",
+      "operationId": "plugin.catalog.details",
+      "access": "READ"
+    }, {
+      "method": "devContract",
+      "permissionId": "turboism.plugin.catalog.read",
+      "operationId": "plugin.catalog.dev_contract",
+      "access": "READ"
+    }, {
+      "method": "inspectPackage",
+      "permissionId": "turboism.plugin.package.inspect",
+      "operationId": "plugin.package.inspect",
+      "access": "READ"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "plugin.catalog.available",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.runtime.PluginDevReloadService",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.plugin.dev.reload" ]
+    },
+    "methods": [ {
+      "method": "hotReload",
+      "permissionId": "turboism.plugin.dev.reload",
+      "operationId": "plugin.dev.hot_reload",
+      "access": "WRITE"
+    }, {
+      "method": "setEnabled",
+      "permissionId": "turboism.plugin.dev.reload",
+      "operationId": "plugin.dev.set_enabled",
+      "access": "WRITE"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "plugin.dev.available",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.runtime.CubismLogService",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.cubism.log.observe" ]
+    },
+    "methods": [ {
+      "method": "subscribe",
+      "permissionId": "turboism.cubism.log.observe",
+      "operationId": "cubism.log.observe",
+      "access": "READ"
+    }, {
+      "method": "filter",
+      "permissionId": "turboism.cubism.log.observe",
+      "operationId": "cubism.log.filter.read",
+      "access": "READ"
+    }, {
+      "method": "setFilter",
+      "permissionId": "turboism.cubism.log.observe",
+      "operationId": "cubism.log.filter.write",
+      "access": "WRITE"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "cubism.log.available",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.performance.PerformanceProbeService",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.performance.stats.read" ]
+    },
+    "methods": [ {
+      "method": "snapshot",
+      "permissionId": "turboism.performance.stats.read",
+      "operationId": "performance.probe.snapshot",
+      "access": "READ"
+    }, {
+      "method": "sample",
+      "permissionId": "turboism.performance.stats.read",
+      "operationId": "performance.probe.sample",
+      "access": "WRITE"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "performance.probe.available",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.cubism.project.read" ]
+    },
+    "methods": [ {
+      "method": "snapshot",
+      "permissionId": "turboism.cubism.project.read",
+      "operationId": "cubism.worktime.snapshot",
+      "access": "READ"
+    }, {
+      "method": "activeProject",
+      "permissionId": "turboism.cubism.project.read",
+      "operationId": "cubism.worktime.activeProject",
+      "access": "READ"
+    }, {
+      "method": "sessionForegroundTime",
+      "permissionId": "turboism.cubism.project.read",
+      "operationId": "cubism.worktime.sessionForegroundTime",
+      "access": "READ"
+    }, {
+      "method": "projects",
+      "permissionId": "turboism.cubism.project.read",
+      "operationId": "cubism.worktime.projects",
+      "access": "READ"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "cubism.worktime.available",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.ui.UiHostCapabilityService",
+    "serviceGate": true,
+    "topLevelService": true,
+    "discovery": {
+      "unprivileged": true
+    },
+    "methods": [ {
+      "method": "canvasOverlayCapabilities",
+      "permissionId": null,
+      "operationId": "ui.host.canvas-overlay-capabilities",
+      "access": "READ"
+    }, {
+      "method": "currentColorMode",
+      "permissionId": null,
+      "operationId": "ui.host.color-mode",
+      "access": "READ"
+    }, {
+      "method": "hostLocale",
+      "permissionId": null,
+      "operationId": "ui.host.locale",
+      "access": "READ"
+    }, {
+      "method": "onUiHostReady",
+      "permissionId": null,
+      "operationId": "ui.host.ready",
+      "access": "READ"
+    }, {
+      "method": "themeTokens",
+      "permissionId": null,
+      "operationId": "ui.host.theme-tokens",
+      "access": "READ"
+    }, {
+      "method": "isAvailable",
+      "permissionId": null,
+      "operationId": "ui.host.available",
+      "access": "READ"
+    }, {
+      "method": "contextSource",
+      "permissionId": "turboism.ui.context-source.read",
+      "operationId": "ui.host.context-source",
+      "access": "READ"
+    }, {
+      "method": "viewport",
+      "permissionId": "turboism.ui.viewport.read",
+      "operationId": "ui.host.viewport",
+      "access": "READ"
+    }, {
+      "method": "requestFile",
+      "permissionId": "turboism.ui.file-chooser.request",
+      "operationId": "ui.host.request-file",
+      "access": "WRITE"
+    }, {
+      "method": "createNewAnimationProject",
+      "permissionId": "turboism.cubism.model.write",
+      "operationId": "ui.host.create-animation-project",
+      "access": "WRITE"
+    }, {
+      "method": "contributeSettings",
+      "permissionId": "turboism.ui.settings.contribute",
+      "operationId": "ui.host.contribute-settings",
+      "access": "WRITE"
+    }, {
+      "method": "notifyStatus",
+      "permissionId": "turboism.ui.status.notify",
+      "operationId": "ui.host.notify-status",
+      "access": "WRITE"
+    }, {
+      "method": "notifyCanvasHint",
+      "permissionId": "turboism.ui.canvas.hint",
+      "operationId": "ui.host.notify-canvas-hint",
+      "access": "WRITE"
+    }, {
+      "method": "notifyDismissibleCanvasHint",
+      "permissionId": "turboism.ui.canvas.hint",
+      "operationId": "ui.host.notify-dismissible-canvas-hint",
+      "access": "WRITE"
+    }, {
+      "method": "showCanvasHintWhile",
+      "permissionId": "turboism.ui.canvas.hint",
+      "operationId": "ui.host.show-canvas-hint-while",
+      "access": "WRITE"
+    }, {
+      "method": "contributeOverlay",
+      "permissionId": "turboism.ui.overlay.contribute",
+      "operationId": "ui.host.contribute-overlay",
+      "access": "WRITE"
+    }, {
+      "method": "openCanvasOverlay",
+      "permissionId": "turboism.ui.overlay.contribute",
+      "operationId": "ui.host.open-canvas-overlay",
+      "access": "WRITE"
+    }, {
+      "method": "contributeBoundingBoxOverlayButton",
+      "permissionId": "turboism.ui.overlay.contribute",
+      "operationId": "ui.host.contribute-bounding-box-overlay-button",
+      "access": "WRITE"
+    }, {
+      "method": "openDialog",
+      "permissionId": "turboism.ui.dialog.contribute",
+      "operationId": "ui.host.open-dialog",
+      "access": "WRITE"
+    }, {
+      "method": "confirmDialog",
+      "permissionId": "turboism.ui.dialog.contribute",
+      "operationId": "ui.host.confirm-dialog",
+      "access": "WRITE"
+    }, {
+      "method": "choose",
+      "permissionId": "turboism.ui.dialog.contribute",
+      "operationId": "ui.host.choose",
+      "access": "WRITE"
+    }, {
+      "method": "openChoiceDialog",
+      "permissionId": "turboism.ui.dialog.contribute",
+      "operationId": "ui.host.open-choice-dialog",
+      "access": "WRITE"
+    }, {
+      "method": "openFormDialog",
+      "permissionId": "turboism.ui.dialog.contribute",
+      "operationId": "ui.host.open-form-dialog",
+      "access": "WRITE"
+    }, {
+      "method": "openSelectionTableDialog",
+      "permissionId": "turboism.ui.dialog.contribute",
+      "operationId": "ui.host.open-selection-table-dialog",
+      "access": "WRITE"
+    }, {
+      "method": "openColorPicker",
+      "permissionId": "turboism.ui.dialog.contribute",
+      "operationId": "ui.host.open-color-picker",
+      "access": "WRITE"
+    }, {
+      "method": "openDirectory",
+      "permissionId": "turboism.ui.dialog.contribute",
+      "operationId": "ui.host.open-directory",
+      "access": "WRITE"
+    }, {
+      "method": "openProgressDialog",
+      "permissionId": "turboism.ui.dialog.contribute",
+      "operationId": "ui.host.open-progress-dialog",
+      "access": "WRITE"
+    }, {
+      "method": "openCardWindow",
+      "permissionId": "turboism.ui.dialog.contribute",
+      "operationId": "ui.host.open-card-window",
+      "access": "WRITE"
+    }, {
+      "method": "contributeEmbeddedPanel",
+      "permissionId": "turboism.ui.panel.contribute",
+      "operationId": "ui.host.contribute-embedded-panel",
+      "access": "WRITE"
+    }, {
+      "method": "contributeRecentProjectBoard",
+      "permissionId": "turboism.ui.panel.contribute",
+      "operationId": "ui.host.contribute-recent-project-board",
+      "access": "WRITE"
+    }, {
+      "method": "contributeCollapsibleSection",
+      "permissionId": "turboism.ui.panel.contribute",
+      "operationId": "ui.host.contribute-collapsible-section",
+      "access": "WRITE"
+    }, {
+      "method": "activateEmbeddedPanel",
+      "permissionId": "turboism.ui.panel.contribute",
+      "operationId": "ui.host.activate-embedded-panel",
+      "access": "WRITE"
+    }, {
+      "method": "activateEmbeddedPanelFloating",
+      "permissionId": "turboism.ui.panel.contribute",
+      "operationId": "ui.host.activate-embedded-panel-floating",
+      "access": "WRITE"
+    }, {
+      "method": "listPaletteTabs",
+      "permissionId": "turboism.ui.panel.contribute",
+      "operationId": "ui.host.list-palette-tabs",
+      "access": "READ"
+    }, {
+      "method": "openPaletteFlyout",
+      "permissionId": "turboism.ui.panel.contribute",
+      "operationId": "ui.host.open-palette-flyout",
+      "access": "WRITE"
+    }, {
+      "method": "contributeContextMenu",
+      "permissionId": "turboism.ui.context-menu.contribute",
+      "operationId": "ui.host.contribute-context-menu",
+      "access": "WRITE"
+    }, {
+      "method": "contributeMainToolbar",
+      "permissionId": "turboism.ui.toolbar.main.contribute",
+      "operationId": "ui.host.contribute-main-toolbar",
+      "access": "WRITE"
+    }, {
+      "method": "contributeHorizontalToolbar",
+      "permissionId": "turboism.ui.toolbar.main.contribute",
+      "operationId": "ui.host.contribute-horizontal-toolbar",
+      "access": "WRITE"
+    }, {
+      "method": "contributeHorizontalPanel",
+      "permissionId": "turboism.ui.toolbar.main.contribute",
+      "operationId": "ui.host.contribute-horizontal-panel",
+      "access": "WRITE"
+    }, {
+      "method": "contributeVerticalToolbar",
+      "permissionId": "turboism.ui.toolbar.main.contribute",
+      "operationId": "ui.host.contribute-vertical-toolbar",
+      "access": "WRITE"
+    }, {
+      "method": "contributePaletteToolbar",
+      "permissionId": "turboism.ui.toolbar.palette.contribute",
+      "operationId": "ui.host.contribute-palette-toolbar",
+      "access": "WRITE"
+    }, {
+      "method": "contributePaletteFilter",
+      "permissionId": "turboism.ui.toolbar.palette.contribute",
+      "operationId": "ui.host.contribute-palette-filter",
+      "access": "WRITE"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.cubism.deformbrush.DeformBrushService",
+    "serviceGate": false,
+    "topLevelService": false,
+    "capabilityWritePermission": "turboism.cubism.edit",
+    "gateway": {
+      "phase": "POST_FACADE",
+      "allowObjectReadMethods": true,
+      "methods": [ {
+        "method": "isAvailable",
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      }, {
+        "method": "capabilities",
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      }, {
+        "method": "read",
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      }, {
+        "method": "readAll",
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      } ],
+      "objectReadRule": {
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      },
+      "defaultRule": {
+        "requiredAll": [ "turboism.cubism.edit" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.core.OwnedMoc",
+    "serviceGate": true,
+    "topLevelService": false,
+    "methods": [ {
+      "method": "version",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "coreRuntime.ownedMoc.version",
+      "access": "READ"
+    }, {
+      "method": "consistency",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "coreRuntime.ownedMoc.consistency",
+      "access": "READ"
+    }, {
+      "method": "nativeHandle",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "coreRuntime.ownedMoc.nativeHandle",
+      "access": "READ"
+    }, {
+      "method": "instantiateModel",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "coreRuntime.ownedMoc.instantiateModel",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.cubism.core.OwnedModel",
+    "serviceGate": true,
+    "topLevelService": false,
+    "methods": [ {
+      "method": "nativeHandle",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "coreRuntime.ownedModel.nativeHandle",
+      "access": "READ"
+    }, {
+      "method": "canvasInfo",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "coreRuntime.ownedModel.canvasInfo",
+      "access": "READ"
+    }, {
+      "method": "parameters",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "coreRuntime.ownedModel.parameters",
+      "access": "READ"
+    }, {
+      "method": "parts",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "coreRuntime.ownedModel.parts",
+      "access": "READ"
+    }, {
+      "method": "drawables",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "coreRuntime.ownedModel.drawables",
+      "access": "READ"
+    }, {
+      "method": "glues",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "coreRuntime.ownedModel.glues",
+      "access": "READ"
+    }, {
+      "method": "deformers",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "coreRuntime.ownedModel.deformers",
+      "access": "READ"
+    }, {
+      "method": "offscreenRenderings",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "coreRuntime.ownedModel.offscreenRenderings",
+      "access": "READ"
+    }, {
+      "method": "update",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "coreRuntime.ownedModel.update",
+      "access": "READ"
+    }, {
+      "method": "partialUpdate",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "coreRuntime.ownedModel.partialUpdate",
+      "access": "READ"
+    } ]
+  }, {
+    "api": "dev.turboism.sdk.i18n.PluginLocalization",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "unprivileged": true
+    }
+  }, {
+    "api": "dev.turboism.sdk.task.PluginTaskScheduler",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "unprivileged": true
+    }
+  }, {
+    "api": "dev.turboism.sdk.script.ScriptService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "unprivileged": true
+    }
+  }, {
+    "api": "dev.turboism.sdk.runtime.RuntimeSettingsService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "unprivileged": true
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.resource.UiResourceService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "unprivileged": true
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.service.query.SelectionQueryService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.model.read", "turboism.cubism.parameter.read", "turboism.cubism.mesh.read", "turboism.cubism.project.read" ]
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.model.read", "turboism.cubism.parameter.read", "turboism.cubism.mesh.read", "turboism.cubism.project.read" ]
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.model.read", "turboism.cubism.parameter.read", "turboism.cubism.mesh.read", "turboism.cubism.project.read" ]
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.model.read", "turboism.cubism.parameter.read", "turboism.cubism.mesh.read", "turboism.cubism.project.read" ]
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.model.ModelObjectService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.model.read", "turboism.cubism.model.write" ]
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.model.ModelSelectionService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.model.read", "turboism.cubism.model.write" ]
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.model.read", "turboism.cubism.model.write" ]
+    }
+  }, {
+    "api": "dev.turboism.sdk.event.EventBus",
+    "serviceGate": false,
+    "topLevelService": true,
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "methods": [ {
+        "method": "publish",
+        "requiredAll": [ "turboism.event.publish" ],
+        "access": "WRITE"
+      }, {
+        "method": "publishCustom",
+        "requiredAll": [ "turboism.event.publish" ],
+        "access": "WRITE"
+      }, {
+        "method": "subscribe",
+        "requiredAll": [ "turboism.event.subscribe" ],
+        "access": "WRITE"
+      }, {
+        "method": "subscribeCustom",
+        "requiredAll": [ "turboism.event.subscribe" ],
+        "access": "WRITE"
+      } ],
+      "defaultRule": {
+        "requiredAll": [ "turboism.event.subscribe" ],
+        "access": "WRITE",
+        "denyInNarrowed": true
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.action.ActionRegistry",
+    "serviceGate": false,
+    "topLevelService": true,
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "methods": [ {
+        "method": "invoke",
+        "requiredAll": [ "turboism.action.invoke" ],
+        "access": "WRITE"
+      } ],
+      "prefixRules": [ {
+        "prefix": "register",
+        "requiredAll": [ "turboism.action.register" ],
+        "access": "WRITE"
+      } ],
+      "readQueryRule": {
+        "requiredAny": [ "turboism.action.invoke", "turboism.action.register" ],
+        "access": "READ"
+      },
+      "defaultRule": {
+        "requiredAll": [ "turboism.action.register" ],
+        "access": "WRITE",
+        "unprivilegedWhenUnnarrowed": true
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.menu.MenuRegistry",
+    "serviceGate": false,
+    "topLevelService": true,
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.menu.contribute" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.UserFileAccessService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.ui.file-chooser.request", "turboism.file.read", "turboism.file.write" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "methods": [ {
+        "method": "request",
+        "requiredAll": [ "turboism.ui.file-chooser.request" ],
+        "requiredAny": [ "turboism.file.read", "turboism.file.write" ],
+        "access": "WRITE"
+      } ],
+      "prefixRules": [ {
+        "prefix": "read",
+        "requiredAll": [ "turboism.file.read" ],
+        "access": "READ"
+      } ],
+      "defaultRule": {
+        "requiredAll": [ "turboism.file.write" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.config.PluginConfigRegistry",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.config.plugin.read", "turboism.config.plugin.write" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "methods": [ {
+        "method": "readScope",
+        "requiredAll": [ "turboism.config.plugin.read" ],
+        "access": "READ"
+      }, {
+        "method": "readString",
+        "requiredAll": [ "turboism.config.plugin.read" ],
+        "access": "READ"
+      }, {
+        "method": "read",
+        "requiredAll": [ "turboism.config.plugin.read" ],
+        "access": "READ"
+      } ],
+      "defaultRule": {
+        "requiredAll": [ "turboism.config.plugin.write" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.config.PluginConfigStore",
+    "serviceGate": false,
+    "topLevelService": false,
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "methods": [ {
+        "method": "get",
+        "requiredAll": [ "turboism.config.plugin.read" ],
+        "access": "READ"
+      } ],
+      "defaultRule": {
+        "requiredAll": [ "turboism.config.plugin.write" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.storage.PluginStorage",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.file.read", "turboism.file.write" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "readQueryRule": {
+        "requiredAll": [ "turboism.file.read" ],
+        "access": "READ"
+      },
+      "defaultRule": {
+        "requiredAll": [ "turboism.file.write" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.hostread.AsyncHostReadService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.cubism.project.read" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.cubism.project.read" ],
+        "access": "READ"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.toolbar.MainToolbarRegistry",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.toolbar.main.contribute" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.toolbar.main.contribute" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.modeling.ModelingToolRegistry",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.toolbar.main.contribute" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.toolbar.main.contribute" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.toolbar.palette.contribute" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.toolbar.palette.contribute" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.filter.PaletteFilterRegistry",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.toolbar.palette.contribute" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.toolbar.palette.contribute" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.mesh.MeshToolRegistry",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.toolbar.mesh.contribute" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.toolbar.mesh.contribute" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.context.ContextMenuRegistry",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.context-menu.contribute" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.context-menu.contribute" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.HostViewPanel",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.panel.contribute" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "allowZeroArgTerminals": true,
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.panel.contribute" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.panel.contribute" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "allowZeroArgTerminals": true,
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.panel.contribute" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectRegistry",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.panel.contribute" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "allowZeroArgTerminals": true,
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.panel.contribute" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.dialog.HostDialogAutomationService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.dialog.automate" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.dialog.automate" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.export.ExportSettingsContributionService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.dialog.contribute" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "allowZeroArgTerminals": true,
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.dialog.contribute" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.appearance.AppearanceService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.ui.appearance.observe", "turboism.ui.appearance.modify" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "prefixRules": [ {
+        "prefix": "observe",
+        "requiredAny": [ "turboism.ui.appearance.observe", "turboism.ui.appearance.modify" ],
+        "access": "READ"
+      } ],
+      "readQueryRule": {
+        "requiredAny": [ "turboism.ui.appearance.observe", "turboism.ui.appearance.modify" ],
+        "access": "READ"
+      },
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.appearance.modify" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.appearance.PaletteEntry",
+    "serviceGate": false,
+    "topLevelService": false,
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "prefixRules": [ {
+        "prefix": "override",
+        "requiredAll": [ "turboism.ui.appearance.modify" ],
+        "access": "WRITE"
+      } ],
+      "defaultRule": {
+        "unprivileged": true,
+        "access": "READ"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.workspace.WorkspaceService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.project.read", "turboism.ui.workspace.modify" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "allowZeroArgTerminals": true,
+      "prefixRules": [ {
+        "prefix": "observe",
+        "requiredAll": [ "turboism.cubism.project.read" ],
+        "access": "READ"
+      } ],
+      "readQueryRule": {
+        "requiredAll": [ "turboism.cubism.project.read" ],
+        "access": "READ"
+      },
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.workspace.modify" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.workspace.layout.WorkspaceLayoutService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.project.read", "turboism.ui.workspace.modify" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "allowZeroArgTerminals": true,
+      "prefixRules": [ {
+        "prefix": "observe",
+        "requiredAll": [ "turboism.cubism.project.read" ],
+        "access": "READ"
+      } ],
+      "readQueryRule": {
+        "requiredAll": [ "turboism.cubism.project.read" ],
+        "access": "READ"
+      },
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.workspace.modify" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.table.SceneTableService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.scene-table.observe" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.scene-table.observe" ],
+        "access": "READ"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.table.HostTableSurface",
+    "serviceGate": false,
+    "topLevelService": false,
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "requirePropagatedScope": true,
+      "allowObjectReadMethods": true,
+      "methods": [ {
+        "method": "tableId",
+        "requiredAny": [ "turboism.cubism.model.observe", "turboism.cubism.model.write" ],
+        "access": "READ"
+      }, {
+        "method": "scopeId",
+        "requiredAny": [ "turboism.cubism.model.observe", "turboism.cubism.model.write" ],
+        "access": "READ"
+      }, {
+        "method": "rows",
+        "requiredAny": [ "turboism.cubism.model.observe", "turboism.cubism.model.write" ],
+        "access": "READ"
+      }, {
+        "method": "subscribeRowChanges",
+        "requiredAny": [ "turboism.cubism.model.observe", "turboism.cubism.model.write" ],
+        "access": "READ"
+      } ],
+      "objectReadRule": {
+        "requiredAny": [ "turboism.cubism.model.observe", "turboism.cubism.model.write" ],
+        "access": "READ"
+      },
+      "defaultRule": {
+        "requiredAll": [ "turboism.cubism.model.write" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.surface.HostPanelSurface",
+    "serviceGate": false,
+    "topLevelService": false,
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "requirePropagatedScope": true,
+      "allowObjectReadMethods": true,
+      "methods": [ {
+        "method": "surfaceId",
+        "requiredAny": [ "turboism.cubism.model.observe", "turboism.cubism.model.write" ],
+        "access": "READ"
+      }, {
+        "method": "physicsParameterState",
+        "requiredAny": [ "turboism.cubism.model.observe", "turboism.cubism.model.write" ],
+        "access": "READ"
+      }, {
+        "method": "subscribePhysicsParameterState",
+        "requiredAny": [ "turboism.cubism.model.observe", "turboism.cubism.model.write" ],
+        "access": "READ"
+      } ],
+      "objectReadRule": {
+        "requiredAny": [ "turboism.cubism.model.observe", "turboism.cubism.model.write" ],
+        "access": "READ"
+      },
+      "defaultRule": {
+        "requiredAll": [ "turboism.cubism.model.write" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.action.ActionCatalogService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.action.invoke" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.action.invoke" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.recentfile.RecentFileService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.cubism.recent-file.read" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.cubism.recent-file.read" ],
+        "access": "READ"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.viewport.read" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "allowZeroArgTerminals": true,
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.viewport.read" ],
+        "access": "READ"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.preview.PreviewFrameService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.viewport.read" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "allowZeroArgTerminals": true,
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.viewport.read" ],
+        "access": "READ"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.recentpreview.RecentPreviewContributionService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.recent-preview.contribute" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.recent-preview.contribute" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.recentpreview.RecentPreviewCacheService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.ui.recent-preview.contribute", "turboism.ui.recent-preview.manage" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "readQueryRule": {
+        "requiredAny": [ "turboism.ui.recent-preview.contribute", "turboism.ui.recent-preview.manage" ],
+        "access": "READ"
+      },
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.recent-preview.manage" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.mcp.McpConnectionService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.mcp.connection.read", "turboism.mcp.connection.publish" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "prefixRules": [ {
+        "prefix": "observe",
+        "requiredAll": [ "turboism.mcp.connection.read" ],
+        "access": "READ"
+      } ],
+      "readQueryRule": {
+        "requiredAll": [ "turboism.mcp.connection.read" ],
+        "access": "READ"
+      },
+      "defaultRule": {
+        "requiredAll": [ "turboism.mcp.connection.publish" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.backup.EditorAutoBackupService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.cubism.backup.observe" ]
+    },
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "allowZeroArgTerminals": true,
+      "defaultRule": {
+        "requiredAll": [ "turboism.cubism.backup.observe" ],
+        "access": "READ"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.backup.BackupArtifactHandle",
+    "serviceGate": false,
+    "topLevelService": false,
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "allowZeroArgTerminals": true,
+      "defaultRule": {
+        "requiredAll": [ "turboism.cubism.backup.observe" ],
+        "access": "READ"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.ui.file-chooser.request" ]
+    },
+    "gateway": {
+      "phase": "POST_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.file-chooser.request" ],
+        "access": "READ"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.cubism.mesh.automesh.contribute" ]
+    },
+    "gateway": {
+      "phase": "POST_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.cubism.mesh.automesh.contribute" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.cubism.model.write" ]
+    },
+    "gateway": {
+      "phase": "POST_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.cubism.model.write" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.command.EditorCommandService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAny": [ "turboism.cubism.model.read", "turboism.cubism.model.write" ]
+    },
+    "gateway": {
+      "phase": "POST_FACADE",
+      "methods": [ {
+        "method": "available",
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      } ],
+      "defaultRule": {
+        "requiredAll": [ "turboism.cubism.model.write" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.transaction.AuthoringTransactionService",
+    "serviceGate": false,
+    "topLevelService": true,
+    "discovery": {
+      "requiredAll": [ "turboism.cubism.model.write" ]
+    },
+    "gateway": {
+      "phase": "POST_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.cubism.model.write" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService",
+    "serviceGate": false,
+    "topLevelService": false,
+    "gateway": {
+      "phase": "POST_FACADE",
+      "allowObjectReadMethods": true,
+      "methods": [ {
+        "method": "isAvailable",
+        "requiredAll": [ "turboism.network.fetch" ],
+        "access": "READ"
+      }, {
+        "method": "status",
+        "requiredAll": [ "turboism.network.fetch" ],
+        "access": "READ"
+      }, {
+        "method": "activeSessions",
+        "requiredAll": [ "turboism.network.fetch" ],
+        "access": "READ"
+      }, {
+        "method": "getAuth",
+        "requiredAll": [ "turboism.network.fetch" ],
+        "access": "READ"
+      }, {
+        "method": "listAuthorizedClients",
+        "requiredAll": [ "turboism.network.fetch" ],
+        "access": "READ"
+      } ],
+      "objectReadRule": {
+        "requiredAll": [ "turboism.network.fetch" ],
+        "access": "READ"
+      },
+      "defaultRule": {
+        "requiredAll": [ "turboism.network.fetch", "turboism.process.run" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.skinning.SkinningService",
+    "serviceGate": false,
+    "topLevelService": false,
+    "gateway": {
+      "phase": "POST_FACADE",
+      "allowObjectReadMethods": true,
+      "methods": [ {
+        "method": "inspect",
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      } ],
+      "objectReadRule": {
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      },
+      "defaultRule": {
+        "requiredAll": [ "turboism.cubism.model.read", "turboism.cubism.model.write", "turboism.cubism.edit" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.deformpath.DeformPathService",
+    "serviceGate": false,
+    "topLevelService": false,
+    "gateway": {
+      "phase": "POST_FACADE",
+      "allowObjectReadMethods": true,
+      "methods": [ {
+        "method": "inspect",
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      }, {
+        "method": "inspectTarget",
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      } ],
+      "objectReadRule": {
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      },
+      "defaultRule": {
+        "requiredAll": [ "turboism.cubism.model.read", "turboism.cubism.model.write", "turboism.cubism.edit" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.cubism.owproject.OwProjectService",
+    "serviceGate": false,
+    "topLevelService": false,
+    "gateway": {
+      "phase": "POST_FACADE",
+      "allowObjectReadMethods": true,
+      "methods": [ {
+        "method": "capabilities",
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      }, {
+        "method": "readState",
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      } ],
+      "objectReadRule": {
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      },
+      "defaultRule": {
+        "requiredAll": [ "turboism.cubism.model.read", "turboism.cubism.model.write" ],
+        "access": "WRITE"
+      }
+    }
+  } ],
+  "events": {
+    "rootSupertypes": [ "dev.turboism.sdk.event.EventBus$TurboismEvent", "dev.turboism.sdk.event.TurboismEvent", "dev.turboism.sdk.event.CancellableEvent" ],
+    "exactRules": [ {
+      "eventType": "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.project.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.EditorExitEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.editor.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.backup.BackupLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.backup.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.export.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.action.ActionInvocationEvent$BeforeVeto",
+      "permissions": [ "turboism.action.invocation.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.HistoryLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.history.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.clipboard.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.texture-atlas.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.external-app-link.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.edit-session.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.temporary-deform.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.model-object.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.authoring-transaction.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.physics-settings.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.physics-bake.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.model-template.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.mesh-edit.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.psd-replace.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.animation-resource.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.parameter-structure.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.shape-copy-paste.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.animation-parameter-bookmark.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.ow-viewer.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.mirror-relation.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.deform-brush.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.modeling-guide.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.art-mesh-mirror.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.temp-snapshot.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.modeling-solo.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.archive.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.ui.workspace.intercept" ]
+    } ],
+    "assignableRules": [ {
+      "eventType": "dev.turboism.sdk.cubism.event.ParameterValueEvent$Before",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.PartOpacityEvent$Before",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.PartNameEvent$Before",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DrawableOpacityEvent$Before",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DrawableVisibilityEvent$Before",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DrawableLockEvent$Before",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DrawableGeometryEvent$Before",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DeformerOpacityEvent$Before",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DeformerVisibilityEvent$Before",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DeformerLockEvent$Before",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.WarpDeformerGridEvent$Before",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent$Before",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.RotationDeformerFormEvent$Before",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.SelectionChangedEvent",
+      "permissions": [ "turboism.cubism.selection.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.CubismActivityChangedEvent",
+      "permissions": [ "turboism.cubism.project.read" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent",
+      "permissions": [ "turboism.cubism.project.read" ]
+    }, {
+      "eventType": "dev.turboism.sdk.ui.table.SceneTableHeaderClickEvent",
+      "permissions": [ "turboism.ui.scene-table.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.ui.table.SceneTableSnapshotEvent",
+      "permissions": [ "turboism.ui.scene-table.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.ui.table.SceneTableItemOrderEvent",
+      "permissions": [ "turboism.ui.scene-table.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.runtime.CubismLogBatchEvent",
+      "permissions": [ "turboism.cubism.log.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.performance.PerformanceSampleEvent",
+      "permissions": [ "turboism.performance.sample.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.preview.PreviewFocusEvent",
+      "permissions": [ "turboism.ui.viewport.read" ]
+    }, {
+      "eventType": "dev.turboism.sdk.ui.table.HostTableEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ParameterValueEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ParameterValueEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.PartOpacityEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.PartOpacityEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.PartNameEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.PartNameEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DrawableOpacityEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DrawableOpacityEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DrawableVisibilityEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DrawableVisibilityEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DrawableLockEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DrawableLockEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DrawableGeometryEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DrawableGeometryEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DeformerOpacityEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DeformerOpacityEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DeformerVisibilityEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DeformerVisibilityEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DeformerLockEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DeformerLockEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.WarpDeformerGridEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.WarpDeformerGridEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.RotationDeformerFormEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.RotationDeformerFormEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent$Before",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent$Before",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.EditorStartupEvent$Before",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.EditorStartupEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.EditorStartupEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.EditorExitEvent$Before",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.EditorExitEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.EditorExitEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ModelUpdateEvent$Before",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ModelUpdateEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ModelUpdateEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.mirror.MirrorConflictEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    } ],
+    "coversRules": [ {
+      "eventType": "dev.turboism.sdk.appearance.AppearanceChangedEvent",
+      "permissions": [ "turboism.ui.appearance.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.appearance.AppearanceChangedEvent$Family",
+      "permissions": [ "turboism.ui.appearance.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent",
+      "permissions": [ "turboism.ui.workspace.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent$Family",
+      "permissions": [ "turboism.ui.workspace.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.backup.BackupCompletedEvent",
+      "permissions": [ "turboism.cubism.backup.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.backup.BackupLifecycleEvent",
+      "permissions": [ "turboism.cubism.backup.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.export.ExportLifecycleEvent",
+      "permissions": [ "turboism.cubism.export.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent",
+      "permissions": [ "turboism.network.fetch" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent",
+      "permissions": [ "turboism.network.fetch" ]
+    }, {
+      "eventType": "dev.turboism.sdk.config.PluginConfigChangedEvent$On",
+      "permissions": [ "turboism.config.plugin.read" ]
+    }, {
+      "eventType": "dev.turboism.sdk.config.PluginConfigChangedEvent$After",
+      "permissions": [ "turboism.config.plugin.read" ]
+    }, {
+      "eventType": "dev.turboism.sdk.config.PluginConfigChangedEvent$Before",
+      "permissions": [ "turboism.config.plugin.write" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent",
+      "permissions": [ "turboism.cubism.project.read" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent",
+      "permissions": [ "turboism.cubism.archive.read" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent",
+      "permissions": [ "turboism.cubism.archive.read" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.HistoryLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.action.ActionInvocationEvent",
+      "permissions": [ "turboism.action.invocation.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.action.ActionInvocationEvent$Family",
+      "permissions": [ "turboism.action.invocation.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.runtime.PluginLifecycleEvent",
+      "permissions": [ "turboism.plugin.lifecycle.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.runtime.PluginLifecycleEvent$Family",
+      "permissions": [ "turboism.plugin.lifecycle.observe" ]
+    } ]
+  }
+}

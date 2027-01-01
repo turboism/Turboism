@@ -5,6 +5,7 @@ import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.permissions.BoundaryNarrowingPolicy;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.permissions.SdkBoundaryNarrowable;
+import dev.turboism.permissions.SdkPermissionPolicyContract;
 import dev.turboism.permissions.ServiceGateInstaller;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -35,9 +36,10 @@ import java.util.stream.Collectors;
  * {@link PythonSdkGatewaySession}.
  *
  * <p>Service-gated SDK interfaces are checked directly against {@link ServiceGateInstaller#rows()},
- * Cubism/edit domains delegate to {@link GatewayCubismDomainPolicy}, host/UI/MCP/EventBus domains
- * delegate to {@link GatewayHostUiDomainPolicy}, and narrowed script sessions fail closed for any
- * unknown service or method.</p>
+ * non-gate interface policies and narrowed-session discovery rules are loaded from
+ * {@link SdkPermissionPolicyContract}, package-prefix domains delegate to
+ * {@link GatewayCubismDomainPolicy} / {@link GatewayHostUiDomainPolicy}, and narrowed script
+ * sessions fail closed for any unknown service or method.</p>
  */
 final class GatewayPermissionPolicy {
 
@@ -77,8 +79,8 @@ final class GatewayPermissionPolicy {
                     GatewayPermissionPrimitives.SERVICE_GATE_BINDINGS_BY_API.get(sdkType);
             if (binding != null) {
                 serviceGates.add(binding);
-                topLevelService = true;
-            } else if (!topLevelService && isTopLevelServiceType(sdkType)) {
+            }
+            if (!topLevelService && isTopLevelServiceType(sdkType)) {
                 topLevelService = true;
             }
             final String name = sdkType.getName();
@@ -99,16 +101,29 @@ final class GatewayPermissionPolicy {
         }
 
         final boolean isRecord = Record.class.isAssignableFrom(concreteClass);
+        final SdkPermissionPolicyContract.ServicePolicy preFacadeGateway =
+                GatewayPermissionPrimitives.resolvePreFacadeGatewayPolicy(concreteClass);
         final GatewayPermissionPrimitives.ExplicitDomain preFacadeDomain =
-                resolvePreFacadeExplicitDomain(concreteClass, appearanceModelType);
+                preFacadeGateway == null && appearanceModelType
+                        ? GatewayPermissionPrimitives.ExplicitDomain.APPEARANCE_MODEL
+                        : GatewayPermissionPrimitives.ExplicitDomain.NONE;
+
         final boolean cubismFacadeBeforeExplicitDomain;
+        final SdkPermissionPolicyContract.ServicePolicy gatewayPolicy;
         final GatewayPermissionPrimitives.ExplicitDomain explicitDomain;
-        if (preFacadeDomain != GatewayPermissionPrimitives.ExplicitDomain.NONE) {
+        if (preFacadeGateway != null || preFacadeDomain != GatewayPermissionPrimitives.ExplicitDomain.NONE) {
             cubismFacadeBeforeExplicitDomain = false;
+            gatewayPolicy = preFacadeGateway;
             explicitDomain = preFacadeDomain;
         } else {
             cubismFacadeBeforeExplicitDomain = CubismFacade.class.isAssignableFrom(concreteClass);
-            explicitDomain = resolvePostFacadeExplicitDomain(concreteClass, isRecord, cubismEditType);
+            if (!isRecord && cubismEditType) {
+                gatewayPolicy = null;
+                explicitDomain = GatewayPermissionPrimitives.ExplicitDomain.CUBISM_EDIT;
+            } else {
+                gatewayPolicy = GatewayPermissionPrimitives.resolvePostFacadeGatewayPolicy(concreteClass);
+                explicitDomain = GatewayPermissionPrimitives.ExplicitDomain.NONE;
+            }
         }
 
         final boolean eventPayload = EventBus.TurboismEvent.class.isAssignableFrom(concreteClass);
@@ -147,6 +162,7 @@ final class GatewayPermissionPolicy {
                 primarySdkTypeName,
                 List.copyOf(serviceGates),
                 cubismFacadeBeforeExplicitDomain,
+                gatewayPolicy,
                 explicitDomain,
                 topLevelService,
                 canReceivePropagatedScope,
@@ -162,26 +178,6 @@ final class GatewayPermissionPolicy {
                 cubismEventPayload,
                 eventRequiredPermissions,
                 Set.copyOf(publicSdkZeroArgTerminals));
-    }
-
-    private static GatewayPermissionPrimitives.ExplicitDomain resolvePreFacadeExplicitDomain(
-            final Class<?> concreteClass, final boolean appearanceModelType) {
-        final GatewayPermissionPrimitives.ExplicitDomain hostUi =
-                GatewayHostUiDomainPolicy.resolvePreFacadeHostUiDomain(concreteClass, appearanceModelType);
-        if (hostUi != GatewayPermissionPrimitives.ExplicitDomain.NONE) {
-            return hostUi;
-        }
-        return GatewayCubismDomainPolicy.resolvePreFacadeCubismDomain(concreteClass);
-    }
-
-    private static GatewayPermissionPrimitives.ExplicitDomain resolvePostFacadeExplicitDomain(
-            final Class<?> concreteClass, final boolean isRecord, final boolean cubismEditType) {
-        final GatewayPermissionPrimitives.ExplicitDomain cubism =
-                GatewayCubismDomainPolicy.resolvePostFacadeCubismDomain(concreteClass, isRecord, cubismEditType);
-        if (cubism != GatewayPermissionPrimitives.ExplicitDomain.NONE) {
-            return cubism;
-        }
-        return GatewayHostUiDomainPolicy.resolvePostFacadeHostUiDomain(concreteClass);
     }
 
     static HandleCapabilityScope eventSubscriberCapabilityScope() {
@@ -289,6 +285,7 @@ final class GatewayPermissionPolicy {
         }
         if (metadata.contextOrDirectory()
                 || !metadata.serviceGates().isEmpty()
+                || metadata.gatewayPolicy() != null
                 || metadata.explicitDomain() != GatewayPermissionPrimitives.ExplicitDomain.NONE
                 || metadata.cubismSdkType()
                 || metadata.cubismImplFallback()
@@ -346,7 +343,7 @@ final class GatewayPermissionPolicy {
             return serviceGateScope;
         }
 
-        // 2. Explicit non-ServiceGateInstaller service domains (PluginContext + PluginServiceDirectory + SDK helpers).
+        // 2. CubismFacade special zero-arg accessors + declarative JSON gateway policies + package-prefix domains.
         if (metadata.cubismFacadeBeforeExplicitDomain() && argCount == 0) {
             if ("edit".equals(memberName)) {
                 requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
@@ -364,13 +361,22 @@ final class GatewayPermissionPolicy {
                 return GatewayCubismDomainPolicy.SCOPE_DEFORM_BRUSH_ACCESS;
             }
         }
+        if (metadata.gatewayPolicy() != null) {
+            return GatewayPermissionPrimitives.enforceGatewayServicePolicy(
+                    metadata.gatewayPolicy(),
+                    metadata,
+                    capabilityScope,
+                    memberName,
+                    argCount,
+                    grantedPermissionIds,
+                    narrowed);
+        }
         if (metadata.explicitDomain() != GatewayPermissionPrimitives.ExplicitDomain.NONE) {
             if (GatewayCubismDomainPolicy.isCubismExplicitDomain(metadata.explicitDomain())) {
                 return GatewayCubismDomainPolicy.enforceCubismExplicitDomain(
                         metadata, memberName, argCount, grantedPermissionIds);
             }
-            return GatewayHostUiDomainPolicy.enforceHostUiExplicitDomain(
-                    metadata, capabilityScope, memberName, argCount, grantedPermissionIds, narrowed);
+            return GatewayHostUiDomainPolicy.enforceHostUiExplicitDomain(metadata, memberName, grantedPermissionIds);
         }
 
         // 2b. Event payloads already authorized and delivered via EventBus/hook delivery.
@@ -488,9 +494,12 @@ final class GatewayPermissionPolicy {
     }
 
     private static boolean isTopLevelServiceType(final Class<?> sdkType) {
-        return GatewayPermissionPrimitives.SERVICE_GATE_ROWS_BY_API.containsKey(sdkType)
-                || PluginService.forType(sdkType).isPresent()
-                || TOP_LEVEL_CORE_SERVICES.contains(sdkType);
+        final SdkPermissionPolicyContract.ServicePolicy policy =
+                GatewayPermissionPrimitives.POLICY_CONTRACT.servicePolicy(sdkType);
+        if (policy != null) {
+            return policy.topLevelService();
+        }
+        return PluginService.forType(sdkType).isPresent() || TOP_LEVEL_CORE_SERVICES.contains(sdkType);
     }
 
     static void requirePermission(final Set<String> grantedPermissionIds, final String permissionId) {
@@ -552,11 +561,9 @@ final class GatewayPermissionPolicy {
     }
 
     static boolean isServicePermittedInNarrowedSession(final Class<?> serviceType, final Set<String> granted) {
-        final Boolean cubismPermitted = GatewayCubismDomainPolicy.isCubismServicePermitted(serviceType, granted);
-        if (cubismPermitted != null) {
-            return cubismPermitted;
-        }
-        return GatewayHostUiDomainPolicy.isHostUiServicePermitted(serviceType, granted);
+        final Boolean permitted =
+                GatewayPermissionPrimitives.POLICY_CONTRACT.isServicePermittedInNarrowedSession(serviceType, granted);
+        return Boolean.TRUE.equals(permitted);
     }
 
     static PermissionChecker checkerForPermissionIds(final Set<String> grantedPermissionIds) {
@@ -634,6 +641,7 @@ final class GatewayPermissionPolicy {
             String primarySdkTypeName,
             List<GatewayPermissionPrimitives.ServiceGateBinding> serviceGates,
             boolean cubismFacadeBeforeExplicitDomain,
+            SdkPermissionPolicyContract.ServicePolicy gatewayPolicy,
             GatewayPermissionPrimitives.ExplicitDomain explicitDomain,
             boolean topLevelService,
             boolean canReceivePropagatedScope,

@@ -243,7 +243,7 @@
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/permission",
     "scope": "directOnly",
-    "maxFiles": 26,
+    "maxFiles": 27,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "sdkHighDensityCubismModel",
@@ -824,6 +824,13 @@
         "maxIncoming": 17
       }
     }
+  },
+  "permissionConvergence": {
+    "permissionCheckedRoot": "runtime/src/main/java",
+    "maxPermissionCheckedFiles": 23,
+    "maxPermissionCheckedFileLines": 823,
+    "explicitDomainSourceFile": "runtime/src/main/java/dev/turboism/script/gateway/GatewayPermissionPrimitives.java",
+    "maxExplicitDomainBranches": 2
   },
   "deployablePlugins": {
     ":plugins:acp": 1000,

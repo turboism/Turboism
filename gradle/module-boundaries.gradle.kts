@@ -1,6 +1,7 @@
 import dev.turboism.gradle.internal.VerificationStamps
 import dev.turboism.gradle.internal.boundary.BoundaryConfigLoader
 import dev.turboism.gradle.internal.boundary.JavaSourceScan
+import dev.turboism.gradle.internal.boundary.PermissionConvergenceRatchetEvaluator
 import dev.turboism.gradle.internal.boundary.PermissionVocabulary
 import dev.turboism.gradle.internal.boundary.PluginClassReferences
 import dev.turboism.gradle.internal.boundary.PluginJarClasses
@@ -275,6 +276,12 @@ private fun checkSourceRatchets(root: Project, state: BoundaryState) {
         SourceRatchetEvaluator.evaluateDirectoryRatchet(rootPath, spec, enforceExactEntries)
             .forEach(state::reject)
     }
+    PermissionConvergenceRatchetEvaluator.evaluate(
+            rootPath,
+            ratchetsConfig.permissionConvergence(),
+            enforceExactEntries,
+        )
+        .forEach(state::reject)
     val runtimeDevDir = root.file("runtime/src/main/java/dev/turboism").toPath()
     SourceRatchetEvaluator.evaluateRuntimeTopPackageRatchets(
             runtimeDevDir,
