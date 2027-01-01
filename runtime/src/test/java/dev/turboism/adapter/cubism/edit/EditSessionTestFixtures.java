@@ -506,7 +506,9 @@ final class EditSessionTestFixtures {
         final Param param = new Param();
         final Object undo = new Object();
         final List<Object> objects = new ArrayList<>();
+        final List<Object> artPaths = new ArrayList<>();
         final List<Object> glues = new ArrayList<>();
+        final List<Runnable> recordedUndos = new ArrayList<>();
         List<Object> deformers = List.of();
         List<Object> selectionGuids = List.of();
 
@@ -536,6 +538,7 @@ final class EditSessionTestFixtures {
             objects.add(subPart);
             objects.addAll(deformerList);
             deformers = deformerList;
+            artPaths.add(artPath);
             glues.add(glue);
 
             final List<Object> partInstances = List.of(new PartInstance(rootPart), new PartInstance(subPart));
@@ -554,7 +557,7 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.model-source.all-objects", (t, a) -> objects);
             on("cubism.editor-model.model-source.all-deformers", (t, a) -> deformers);
             on("cubism.editor-model.model-source.all-art-meshes", (t, a) -> List.of(mesh, other));
-            on("cubism.editor-model.model-source.all-art-paths", (t, a) -> List.of(artPath));
+            on("cubism.editor-model.model-source.all-art-paths", (t, a) -> artPaths);
             on("cubism.editor-model.model-source.all-glues", (t, a) -> glues);
             on("cubism.editor-model.model.get-object", (t, a) -> instancesById.get(((HostId) a[0]).value()));
             on("cubism.editor-model.model-source.parts", (t, a) -> List.of(rootPart, subPart));
@@ -767,7 +770,12 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.parameter-controllable-source.set-local-name", (t, a) -> null);
             on("cubism.editor-model.parameter-controllable.keyform-grid", (t, a) -> ((HostSource) t).grid);
             on("cubism.editor-model.parameter-controllable-handler" + ".create-undo-for-all-edit", (t, a) -> undo);
-            on("cubism.editor-model.undo.add", (t, a) -> Boolean.TRUE);
+            on("cubism.editor-model.undo.add", (t, a) -> {
+                if (a.length > 0 && a[0] instanceof Runnable runnable) {
+                    recordedUndos.add(runnable);
+                }
+                return Boolean.TRUE;
+            });
             on("cubism.editor-model.id.value", (t, a) -> ((HostId) t).value());
             on("cubism.editor-model.part-id.value", (t, a) -> ((HostId) t).value());
             on("cubism.editor-model.guid.value", (t, a) -> ((HostGuid) t).value());
@@ -830,9 +838,12 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.part-handler.add-part-child", (t, a) -> {
                 final PartSource target = ((PartHandler) t).owner;
                 final Object child = a[0];
+                final PartSource previousParent =
+                        child instanceof HostSource hs && hs.parent instanceof PartSource prev ? prev : null;
+                final int previousIndex = previousParent != null ? previousParent.children.indexOf(child) : -1;
                 if (child instanceof HostSource hs) {
-                    if (hs.parent instanceof PartSource prev) {
-                        prev.children.remove(hs);
+                    if (previousParent != null) {
+                        previousParent.children.remove(hs);
                     }
                     hs.parent = target;
                 }
@@ -842,7 +853,19 @@ final class EditSessionTestFixtures {
                 } else {
                     target.children.add(child);
                 }
-                return undo;
+                return (Runnable) () -> {
+                    target.children.remove(child);
+                    if (child instanceof HostSource hs) {
+                        hs.parent = previousParent;
+                    }
+                    if (previousParent != null) {
+                        if (previousIndex >= 0 && previousIndex <= previousParent.children.size()) {
+                            previousParent.children.add(previousIndex, child);
+                        } else {
+                            previousParent.children.add(child);
+                        }
+                    }
+                };
             });
             on("cubism.editor-model.part-source.set-id", (t, a) -> null);
             on("cubism.editor-model.part-source.set-guid", (t, a) -> null);
@@ -908,7 +931,22 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.complete-pack.repaint-canvas", (t, a) -> null);
             on("cubism.editor-model.modeling-document.mark-dirty", (t, a) -> null);
             on("cubism.editor-model.model-handler.remove-objects", (t, a) -> undo);
-            on("cubism.editor-model.model-handler.add-source-undo", (t, a) -> undo);
+            on("cubism.editor-model.model-handler.add-source-undo", (t, a) -> {
+                final Object source = a[0];
+                final boolean duplicateGuid = source instanceof HostSource hs && hasSourceWithGuid(hs.guid);
+                if (!duplicateGuid) {
+                    if (a.length > 1 && a[1] instanceof Integer idx && idx >= 0 && idx <= objects.size()) {
+                        objects.add(idx, source);
+                    } else {
+                        objects.add(source);
+                    }
+                }
+                return (Runnable) () -> {
+                    objects.remove(source);
+                    artPaths.remove(source);
+                    glues.remove(source);
+                };
+            });
             on("cubism.editor-model.parameter-group-handler.add-parameter-child", (t, a) -> undo);
             on("cubism.editor-model.app-controller.main-frame", (t, a) -> mainFrame);
             on("cubism.editor-model.main-frame.parameter-palette", (t, a) -> palette);
@@ -1102,6 +1140,27 @@ final class EditSessionTestFixtures {
                 }
             }
             return -1;
+        }
+
+        boolean hasSourceWithGuid(final HostGuid guid) {
+            if (guid == null) {
+                return false;
+            }
+            for (final List<Object> collection : List.of(objects, artPaths, glues)) {
+                for (final Object entry : collection) {
+                    if (entry instanceof HostSource hs && guid.equals(hs.guid)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        void undoAll() {
+            for (int i = recordedUndos.size() - 1; i >= 0; i--) {
+                recordedUndos.get(i).run();
+            }
+            recordedUndos.clear();
         }
 
         List<String> memberCalls() {

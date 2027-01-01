@@ -143,21 +143,18 @@ final class SessionPartObjectOps implements PartObjectOps {
                     EditorEditPartObjectSelectorContract.MOVE_OBJECT_ON_PARTS_PALETTE_REQUIRED_ALIASES,
                     "MoveObjectOnPartsPalette");
             final Object source = ops.requireObjectSource(access, request.object());
+            final Object targetPart;
             if (request.parent().isEmpty()) {
-                final int index = paletteIndex(access, request, null);
-                final Object undo = access.invoke(
-                        "cubism.editor-model.model-handler.add-source-undo",
-                        ops.modelHandler(access),
-                        source,
-                        Integer.valueOf(index));
-                ops.addUndo(access, undo, "Turboism: Move Object On Parts Palette");
+                targetPart = access.invoke("cubism.editor-model.model-source.root-part", access.modelSource());
+                if (!access.isInstance("cubism.editor-model.part-source.class", targetPart)) {
+                    throw ops.unavailable("Editor root part is unavailable.");
+                }
             } else {
-                final Object targetPart =
-                        ops.requirePartSource(access, request.parent().get());
-                final int index = paletteIndex(access, request, targetPart);
-                ops.reparentUnderPartSource(
-                        access, source, targetPart, Integer.valueOf(index), "Turboism: Move Object On Parts Palette");
+                targetPart = ops.requirePartSource(access, request.parent().get());
             }
+            final int index = paletteIndex(access, request, targetPart);
+            ops.reparentUnderPartSource(
+                    access, source, targetPart, Integer.valueOf(index), "Turboism: Move Object On Parts Palette");
             ops.finishWrite(access);
             ops.recordMutation(
                     CubismOperation.SET_HIERARCHY_PARENT, request.object().id(), "MoveObjectOnPartsPalette");
@@ -1109,16 +1106,14 @@ final class SessionPartObjectOps implements PartObjectOps {
     }
 
     private int paletteIndex(
-            final EditSessionOpsAccess access, final MoveObjectOnPartsPalette request, final Object parent) {
+            final EditSessionOpsAccess access, final MoveObjectOnPartsPalette request, final Object targetPart) {
         if (request.insertIndex().isPresent()) {
             return request.insertIndex().get();
         }
+        final List<Object> siblings = ops.list(
+                access.invoke("cubism.editor-model.part-source.children", targetPart), "Editor part children");
         if (request.insertBefore().isPresent()) {
             final String before = request.insertBefore().get().value();
-            final List<Object> siblings = parent == null
-                    ? ops.allObjectSources(access)
-                    : ops.list(
-                            access.invoke("cubism.editor-model.part-source.children", parent), "Editor part children");
             for (int i = 0; i < siblings.size(); i++) {
                 if (ops.objectId(access, siblings.get(i)).equals(before)) {
                     return i;
@@ -1126,10 +1121,7 @@ final class SessionPartObjectOps implements PartObjectOps {
             }
             throw new java.util.NoSuchElementException("Cubism insert-before object is absent: " + before);
         }
-        return parent == null
-                ? ops.allObjectSources(access).size()
-                : ops.list(access.invoke("cubism.editor-model.part-source.children", parent), "Editor part children")
-                        .size();
+        return siblings.size();
     }
 
     private Object partHandler(final EditSessionOpsAccess access, final Object partSource) {
