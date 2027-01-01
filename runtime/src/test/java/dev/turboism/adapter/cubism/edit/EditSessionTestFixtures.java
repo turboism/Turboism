@@ -601,6 +601,7 @@ final class EditSessionTestFixtures {
         final Object morphTargetUtils = new Object();
         final Map<HostGuid, ParamSource> paramSourcesByGuid = new HashMap<>();
         final List<Runnable> undoReplayListeners = new ArrayList<>();
+        final List<Object> deformerInstances = new ArrayList<>();
         int nextMorphFormId = 1;
         int nextDeformerGuid = 1;
         final List<Object> objects = new ArrayList<>();
@@ -645,7 +646,6 @@ final class EditSessionTestFixtures {
 
             final List<Object> partInstances = List.of(new PartInstance(rootPart), new PartInstance(subPart));
             final List<Object> meshInstances = List.of(new MeshInstance(mesh), new MeshInstance(other));
-            final ArrayList<Object> deformerInstances = new ArrayList<>();
             for (final Object deformer : deformerList) {
                 deformerInstances.add(
                         deformer instanceof WarpSource

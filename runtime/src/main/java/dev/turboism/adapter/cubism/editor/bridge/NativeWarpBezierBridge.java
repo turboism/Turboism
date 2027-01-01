@@ -164,60 +164,72 @@ public final class NativeWarpBezierBridge {
         if (bridge == null || !bridge.warpSourceType.isInstance(warpSource)) {
             return;
         }
-        WarpDeformerPrimitives.attachDefaultBezierExtensions(
-                new WarpDeformerPrimitives.BezierExtensionBridge() {
-                    @Override
-                    public Object createBezierExtension(
-                            final Object source, final int bezierCol, final int bezierRow, final int editLevel) {
-                        try {
-                            return HostHandleBinder.newInstance(
-                                    bridge.bezierCtor,
-                                    source,
-                                    Integer.valueOf(bezierCol),
-                                    Integer.valueOf(bezierRow),
-                                    Integer.valueOf(editLevel));
-                        } catch (IllegalAccessException | InstantiationException failure) {
-                            throw new IllegalStateException(
-                                    "Native WarpDeformer Bezier extension is inaccessible", failure);
-                        } catch (InvocationTargetException failure) {
-                            final Throwable cause = failure.getCause();
-                            if (cause instanceof RuntimeException runtime) {
-                                throw runtime;
-                            }
-                            throw new IllegalStateException(
-                                    "Native WarpDeformer Bezier extension initialization failed",
-                                    cause == null ? failure : cause);
-                        }
-                    }
+        WarpDeformerPrimitives.attachDefaultBezierExtensions(createExtensionBridge(bridge), warpSource, columns, rows);
+    }
 
-                    @Override
-                    public void addExtension(final Object source, final Object extension, final int index) {
-                        try {
-                            HostHandleBinder.invokeMethod(
-                                    bridge.addExtensionMethod,
-                                    null,
-                                    source,
-                                    extension,
-                                    Integer.valueOf(0),
-                                    Integer.valueOf(ADD_EXTENSION_DEFAULT_MASK),
-                                    null);
-                        } catch (IllegalAccessException failure) {
-                            throw new IllegalStateException(
-                                    "Native WarpDeformer Bezier extension is inaccessible", failure);
-                        } catch (InvocationTargetException failure) {
-                            final Throwable cause = failure.getCause();
-                            if (cause instanceof RuntimeException runtime) {
-                                throw runtime;
-                            }
-                            throw new IllegalStateException(
-                                    "Native WarpDeformer Bezier extension initialization failed",
-                                    cause == null ? failure : cause);
-                        }
+    static WarpDeformerPrimitives.BezierExtensionBridge bezierExtensionBridge(final ClassLoader loader) {
+        final ResolvedBridge bridge = resolve(loader);
+        return bridge == null ? null : createExtensionBridge(bridge);
+    }
+
+    private static WarpDeformerPrimitives.BezierExtensionBridge createExtensionBridge(final ResolvedBridge bridge) {
+        return new WarpDeformerPrimitives.BezierExtensionBridge() {
+            @Override
+            public Object createBezierExtension(
+                    final Object source, final int bezierCol, final int bezierRow, final int editLevel) {
+                try {
+                    return HostHandleBinder.newInstance(
+                            bridge.bezierCtor,
+                            source,
+                            Integer.valueOf(bezierCol),
+                            Integer.valueOf(bezierRow),
+                            Integer.valueOf(editLevel));
+                } catch (IllegalAccessException | InstantiationException failure) {
+                    throw new IllegalStateException("Native WarpDeformer Bezier extension is inaccessible", failure);
+                } catch (InvocationTargetException failure) {
+                    final Throwable cause = failure.getCause();
+                    if (cause instanceof RuntimeException runtime) {
+                        throw runtime;
                     }
-                },
-                warpSource,
-                columns,
-                rows);
+                    throw new IllegalStateException(
+                            "Native WarpDeformer Bezier extension initialization failed",
+                            cause == null ? failure : cause);
+                }
+            }
+
+            @Override
+            public void addExtension(final Object source, final Object extension, final int index) {
+                if (index < WarpDeformerPrimitives.APPEND_EXTENSION_INDEX) {
+                    throw new IllegalArgumentException("Extension insertion index must be >= "
+                            + WarpDeformerPrimitives.APPEND_EXTENSION_INDEX
+                            + ", got "
+                            + index);
+                }
+                final boolean append = index == WarpDeformerPrimitives.APPEND_EXTENSION_INDEX;
+                final int indexArg = append ? 0 : index;
+                final int defaultMask = append ? ADD_EXTENSION_DEFAULT_MASK : 0;
+                try {
+                    HostHandleBinder.invokeMethod(
+                            bridge.addExtensionMethod,
+                            null,
+                            source,
+                            extension,
+                            Integer.valueOf(indexArg),
+                            Integer.valueOf(defaultMask),
+                            null);
+                } catch (IllegalAccessException failure) {
+                    throw new IllegalStateException("Native WarpDeformer Bezier extension is inaccessible", failure);
+                } catch (InvocationTargetException failure) {
+                    final Throwable cause = failure.getCause();
+                    if (cause instanceof RuntimeException runtime) {
+                        throw runtime;
+                    }
+                    throw new IllegalStateException(
+                            "Native WarpDeformer Bezier extension initialization failed",
+                            cause == null ? failure : cause);
+                }
+            }
+        };
     }
 
     private static ResolvedBridge resolve(final ClassLoader loader) {

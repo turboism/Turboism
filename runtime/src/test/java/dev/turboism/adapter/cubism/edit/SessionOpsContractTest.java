@@ -1383,6 +1383,90 @@ final class SessionOpsContractTest {
     }
 
     @Test
+    void addWarpDeformerAsParentOnRotationDeformerWrapsDescendantBoundsAndFallsBackWhenChildless()
+            throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        // rot1 (origin 200, 150) -> childRot (origin 210, 160) -> mesh1 ([100, 200]..[350, 420]).
+        ((RotForm) fixture.rot.form).originX = 200.0;
+        ((RotForm) fixture.rot.form).originY = 150.0;
+        final RotSource childRot = new RotSource("rot-child", "g-rot-child");
+        childRot.form = new RotForm();
+        ((RotForm) childRot.form).originX = 210.0;
+        ((RotForm) childRot.form).originY = 160.0;
+        childRot.targetDeformer = fixture.rot;
+        fixture.access.deformers.add(childRot);
+        fixture.access.objects.add(childRot);
+        fixture.access.deformerInstances.add(new RotInstance(childRot));
+        fixture.mesh.positions = new float[] {100f, 200f, 350f, 420f};
+        fixture.mesh.targetDeformer = childRot;
+
+        // Also add a childless RotationDeformer at (50, 75) to verify origin +/- 0.5 fallback.
+        final RotSource leafRot = new RotSource("rot-leaf", "g-rot-leaf");
+        leafRot.form = new RotForm();
+        ((RotForm) leafRot.form).originX = 50.0;
+        ((RotForm) leafRot.form).originY = 75.0;
+        fixture.access.deformers.add(leafRot);
+        fixture.access.objects.add(leafRot);
+        fixture.access.deformerInstances.add(new RotInstance(leafRot));
+
+        final EditSession session = fixture.open();
+
+        // Only rot1 is listed in targetObjectIds; mesh1 is an unlisted descendant.
+        assertTrue(session.deformers()
+                .addWarpDeformer(new DeformerOps.AddWarpDeformer(
+                        Optional.of("RotParentWarp"),
+                        Optional.of(new DeformerId("warp-rot-parent")),
+                        Optional.empty(),
+                        List.of(new ModelObjectId("rot1")),
+                        EditDeformerAttachMode.AS_PARENT,
+                        Optional.of(1),
+                        Optional.of(1),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        final WarpSource rotParent = fixture.access.deformers.stream()
+                .filter(WarpSource.class::isInstance)
+                .map(WarpSource.class::cast)
+                .filter(w -> "warp-rot-parent".equals(w.id.value()))
+                .findFirst()
+                .orElseThrow();
+        final float[] rotParentPos = ((WarpForm) rotParent.keyforms.get(0)).positions;
+        assertEquals(8, rotParentPos.length);
+        // Union of rot1 origin (200, 150), childRot origin (210, 160), and mesh1 ([100, 200]..[350, 420]):
+        assertEquals(100f, rotParentPos[0], 1.0e-4f);
+        assertEquals(150f, rotParentPos[1], 1.0e-4f);
+        assertEquals(350f, rotParentPos[6], 1.0e-4f);
+        assertEquals(420f, rotParentPos[7], 1.0e-4f);
+
+        // Childless RotationDeformer still expands degenerate origin (50, 75) by +/- 0.5.
+        assertTrue(session.deformers()
+                .addWarpDeformer(new DeformerOps.AddWarpDeformer(
+                        Optional.of("LeafRotParentWarp"),
+                        Optional.of(new DeformerId("warp-leaf-rot-parent")),
+                        Optional.empty(),
+                        List.of(new ModelObjectId("rot-leaf")),
+                        EditDeformerAttachMode.AS_PARENT,
+                        Optional.of(1),
+                        Optional.of(1),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        final WarpSource leafParent = fixture.access.deformers.stream()
+                .filter(WarpSource.class::isInstance)
+                .map(WarpSource.class::cast)
+                .filter(w -> "warp-leaf-rot-parent".equals(w.id.value()))
+                .findFirst()
+                .orElseThrow();
+        final float[] leafPos = ((WarpForm) leafParent.keyforms.get(0)).positions;
+        assertEquals(49.5f, leafPos[0], 1.0e-4f);
+        assertEquals(74.5f, leafPos[1], 1.0e-4f);
+        assertEquals(50.5f, leafPos[6], 1.0e-4f);
+        assertEquals(75.5f, leafPos[7], 1.0e-4f);
+    }
+
+    @Test
     void editDeformerAndEditArtMeshPassUpdateInstancesOnUndoTrueToChangeTargetDeformer() throws EditSessionException {
         final Fixture fixture = new Fixture();
         final EditSession session = fixture.open();

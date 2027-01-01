@@ -14,9 +14,13 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.model.PartId;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -734,13 +738,56 @@ final class SessionDeformerOps implements DeformerOps {
     private Optional<WarpDeformerPrimitives.Bounds2D> computeTargetBounds(
             final EditSessionOpsAccess access, final List<Object> targets) {
         final ArrayList<float[]> pointArrays = new ArrayList<>(targets.size());
-        for (final Object target : targets) {
-            final float[] coords = readTargetCanvasPoints(access, target);
+        final Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Deque<Object> queue = new ArrayDeque<>(targets);
+        Map<String, List<Object>> childrenByDeformerGuid = null;
+        while (!queue.isEmpty()) {
+            final Object current = queue.poll();
+            if (current == null || !visited.add(current)) {
+                continue;
+            }
+            final float[] coords = readTargetCanvasPoints(access, current);
             if (coords != null && coords.length >= 2) {
                 pointArrays.add(coords);
             }
+            if (access.isInstance("cubism.editor-model.rotation-source.class", current)) {
+                if (childrenByDeformerGuid == null) {
+                    childrenByDeformerGuid = indexChildrenByDeformerGuid(access);
+                }
+                final String guid =
+                        ops.guidValue(access, access.invoke("cubism.editor-model.deformer-source.guid", current));
+                for (final Object child : childrenByDeformerGuid.getOrDefault(guid, List.of())) {
+                    if (!visited.contains(child)) {
+                        queue.add(child);
+                    }
+                }
+            }
         }
         return WarpDeformerPrimitives.computeBounds(pointArrays);
+    }
+
+    private Map<String, List<Object>> indexChildrenByDeformerGuid(final EditSessionOpsAccess access) {
+        final Map<String, List<Object>> childrenByParent = new HashMap<>();
+        for (final Object candidate : ops.allObjectSources(access)) {
+            if (candidate == null || !isGeometryTargetSource(access, candidate)) {
+                continue;
+            }
+            final Object parent = access.invoke(
+                    "cubism.editor-model.parameter-controllable-source.target-deformer-source", candidate);
+            if (parent == null || !access.isInstance("cubism.editor-model.deformer-source.class", parent)) {
+                continue;
+            }
+            final String parentGuid =
+                    ops.guidValue(access, access.invoke("cubism.editor-model.deformer-source.guid", parent));
+            childrenByParent.computeIfAbsent(parentGuid, k -> new ArrayList<>()).add(candidate);
+        }
+        return childrenByParent;
+    }
+
+    private boolean isGeometryTargetSource(final EditSessionOpsAccess access, final Object candidate) {
+        return access.isInstance("cubism.editor-model.art-mesh-source.class", candidate)
+                || access.isInstance("cubism.editor-model.warp-source.class", candidate)
+                || access.isInstance("cubism.editor-model.rotation-source.class", candidate);
     }
 
     private float[] readTargetCanvasPoints(final EditSessionOpsAccess access, final Object target) {
