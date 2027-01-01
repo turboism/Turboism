@@ -6,6 +6,8 @@ import dev.turboism.plugin.animationcurvetools.ui.EasingRefinementPanel;
 import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
+import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
@@ -60,10 +62,18 @@ public final class AnimationCurveToolsPlugin implements TurboismPlugin {
     /** Action ID opening the workbench focused on Handle Tidying. */
     public static final String QUICK_TIDY_HANDLES_ACTION_ID =
             "dev.turboism.plugin.animation-curve-tools.quick-tidy-handles";
+    /** Action ID opening the workbench on the Effect Bake (LipSync &amp; EyeBlink) tab. */
+    public static final String OPEN_EFFECT_BAKE_ACTION_ID =
+            "dev.turboism.plugin.animation-curve-tools.open-effect-bake";
+    /** Action ID opening the workbench on the Parameter Bookmarks tab. */
+    public static final String OPEN_PARAMETER_BOOKMARKS_ACTION_ID =
+            "dev.turboism.plugin.animation-curve-tools.open-parameter-bookmarks";
 
     private static final int MENU_ORDER_WORKBENCH = 146;
     private static final int MENU_ORDER_PASTE = 147;
     private static final int MENU_ORDER_RETIME = 148;
+    private static final int MENU_ORDER_EFFECT_BAKE = 149;
+    private static final int MENU_ORDER_BOOKMARKS = 150;
     private static final String NO_SCENE_ESCAPE_ACTION_KEY = "closeNoActiveSceneDialog";
     private static final Duration TEARDOWN_TIMEOUT = Duration.ofSeconds(2);
 
@@ -139,6 +149,16 @@ public final class AnimationCurveToolsPlugin implements TurboismPlugin {
         scheduleSceneSync(false);
     }
 
+    /**
+     * Marks the open workbench stale when parameter bookmarks mutate externally.
+     *
+     * @param event animation parameter bookmark lifecycle after event
+     */
+    @SubscribeEvent
+    public void onAnimationParameterBookmarkAfter(final AnimationParameterBookmarkLifecycleEvent.After event) {
+        scheduleSceneSync(false);
+    }
+
     @Override
     public void disable() {
         final AnimationCurveWorkbenchDialog dialogToDispose;
@@ -197,6 +217,8 @@ public final class AnimationCurveToolsPlugin implements TurboismPlugin {
         final String pasteLabel = text("action.openPaste.label");
         final String retimeLabel = text("action.openRetime.label");
         final String tidyLabel = text("action.quickTidy.label");
+        final String effectBakeLabel = text("action.openEffectBake.label");
+        final String bookmarksLabel = text("action.openBookmarks.label");
 
         created.add(registerAction(
                 actions,
@@ -224,6 +246,18 @@ public final class AnimationCurveToolsPlugin implements TurboismPlugin {
                         enabledGeneration,
                         AnimationCurveWorkbenchDialog.TAB_EASING_REFINEMENT,
                         EasingRefinementPanel.OperationMode.TIDY_HANDLES))));
+        created.add(registerAction(
+                actions,
+                OPEN_EFFECT_BAKE_ACTION_ID,
+                effectBakeLabel,
+                () -> scheduler.runOnUiThread(
+                        () -> openWorkbench(enabledGeneration, AnimationCurveWorkbenchDialog.TAB_EFFECT_BAKE, null))));
+        created.add(registerAction(
+                actions,
+                OPEN_PARAMETER_BOOKMARKS_ACTION_ID,
+                bookmarksLabel,
+                () -> scheduler.runOnUiThread(() -> openWorkbench(
+                        enabledGeneration, AnimationCurveWorkbenchDialog.TAB_PARAMETER_BOOKMARKS, null))));
 
         if (menusOpt.isPresent()) {
             final MenuRegistry menus = menusOpt.get();
@@ -234,6 +268,14 @@ public final class AnimationCurveToolsPlugin implements TurboismPlugin {
                     "Turboism/" + submenu + "/" + pasteLabel, OPEN_CURVE_PASTE_ACTION_ID, MENU_ORDER_PASTE)));
             created.add(menus.contribute(MenuRegistry.MenuContribution.of(
                     "Turboism/" + submenu + "/" + retimeLabel, OPEN_SELECTION_RETIME_ACTION_ID, MENU_ORDER_RETIME)));
+            created.add(menus.contribute(MenuRegistry.MenuContribution.of(
+                    "Turboism/" + submenu + "/" + effectBakeLabel,
+                    OPEN_EFFECT_BAKE_ACTION_ID,
+                    MENU_ORDER_EFFECT_BAKE)));
+            created.add(menus.contribute(MenuRegistry.MenuContribution.of(
+                    "Turboism/" + submenu + "/" + bookmarksLabel,
+                    OPEN_PARAMETER_BOOKMARKS_ACTION_ID,
+                    MENU_ORDER_BOOKMARKS)));
         }
 
         synchronized (windowLock) {
@@ -309,7 +351,13 @@ public final class AnimationCurveToolsPlugin implements TurboismPlugin {
         final FavoriteEasingPresetStore store =
                 favoriteStore != null ? favoriteStore : new FavoriteEasingPresetStore(null, null);
         final AnimationCurveWorkbenchDialog dialog = new AnimationCurveWorkbenchDialog(
-                null, sceneOpt.get(), this::text, store, this::resolveActiveAnimationScene, () -> {
+                null,
+                sceneOpt.get(),
+                this::text,
+                store,
+                this::resolveActiveAnimationScene,
+                this::resolveBookmarkService,
+                () -> {
                     synchronized (windowLock) {
                         if (activeDialog != null && !activeDialog.isDisplayable()) {
                             activeDialog = null;
@@ -461,6 +509,22 @@ public final class AnimationCurveToolsPlugin implements TurboismPlugin {
                 return Optional.of(scenes.get(0));
             }
             return Optional.empty();
+        } catch (RuntimeException ex) {
+            return Optional.empty();
+        }
+    }
+
+    private Optional<AnimationParameterBookmarkService> resolveBookmarkService() {
+        final Optional<CubismFacade> cubismOpt = findOptional(CubismFacade.class);
+        if (cubismOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            final AnimationParameterBookmarkService service = cubismOpt.get().animationParameterBookmarks();
+            if (service == null || service == AnimationParameterBookmarkService.unavailable()) {
+                return Optional.empty();
+            }
+            return Optional.of(service);
         } catch (RuntimeException ex) {
             return Optional.empty();
         }

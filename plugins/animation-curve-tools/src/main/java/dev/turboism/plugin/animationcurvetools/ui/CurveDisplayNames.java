@@ -1,5 +1,6 @@
 package dev.turboism.plugin.animationcurvetools.ui;
 
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy;
 import dev.turboism.sdk.cubism.model.AnimationEasingPreset;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import java.util.Locale;
@@ -7,8 +8,9 @@ import java.util.Objects;
 import java.util.function.Function;
 
 /**
- * Resolves localized display names for {@link AnimationEasingPreset}, easing families, and
- * {@link AnimationTrackKind} so raw Java enum constant names are never exposed in the UI.
+ * Resolves localized display names for {@link AnimationEasingPreset}, easing families,
+ * {@link AnimationTrackKind}, and {@link ParameterBookmarkConflictPolicy} so raw Java enum
+ * constant names are never exposed in the UI.
  */
 final class CurveDisplayNames {
 
@@ -30,5 +32,12 @@ final class CurveDisplayNames {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(text, "text");
         return text.apply("track.kind." + kind.name().toLowerCase(Locale.ROOT));
+    }
+
+    static String bookmarkConflictPolicyName(
+            final ParameterBookmarkConflictPolicy policy, final Function<String, String> text) {
+        Objects.requireNonNull(policy, "policy");
+        Objects.requireNonNull(text, "text");
+        return text.apply("tab.bookmarks.policy." + policy.name().toLowerCase(Locale.ROOT));
     }
 }
