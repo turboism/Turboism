@@ -508,15 +508,35 @@ def verify_branch_required_checks_green(
     if not required_checks:
         return
 
-    status, body = client.request("GET", f"/repos/{repo}/commits/{branch}/check-runs?per_page=100")
-    if status != 200 or not isinstance(body, dict) or not isinstance(body.get("check_runs"), list):
-        raise RulesetSyncError(
-            f"failed to inspect required status checks on {repo}@{branch}: "
-            f"HTTP {status} ({_api_error_message(body)}); refusing to apply merge_queue "
-            f"(fail closed)"
+    per_page = 100
+    page = 1
+    fetched = 0
+    check_runs: list[dict[str, Any]] = []
+    while True:
+        status, body = client.request(
+            "GET", f"/repos/{repo}/commits/{branch}/check-runs?per_page={per_page}&page={page}"
         )
-
-    check_runs = [run for run in body["check_runs"] if isinstance(run, dict)]
+        if (
+            status != 200
+            or not isinstance(body, dict)
+            or not isinstance(body.get("check_runs"), list)
+        ):
+            raise RulesetSyncError(
+                f"failed to inspect required status checks on {repo}@{branch}: "
+                f"HTTP {status} ({_api_error_message(body)}); refusing to apply merge_queue "
+                f"(fail closed)"
+            )
+        raw_runs = body["check_runs"]
+        fetched += len(raw_runs)
+        check_runs.extend(run for run in raw_runs if isinstance(run, dict))
+        total_count = body.get("total_count")
+        if (
+            not raw_runs
+            or len(raw_runs) < per_page
+            or (_is_int(total_count) and fetched >= total_count)
+        ):
+            break
+        page += 1
     problems: list[str] = []
     for req in required_checks:
         context = str(req["context"])
@@ -714,9 +734,19 @@ def render_remediation_summary(
     drifted_results: list[dict[str, Any]] | None = None,
 ) -> str:
     """Render Markdown remediation summary for GITHUB_STEP_SUMMARY."""
-    baseline = config["baseline"]
-    ruleset_name = baseline["ruleset_name"]
-    managed = config["managed_repositories"]
+    baseline = config.get("baseline") or {}
+    ruleset_name = baseline.get("ruleset_name", "protect-main")
+    config_rel = (
+        "tooling/rulesets/main-ruleset.json"
+        if is_main
+        else "tooling/rulesets/downstream-rulesets.json"
+    )
+    managed = config.get("managed_repositories") or []
+    if not managed:
+        return (
+            f"## Repository Ruleset Remediation Summary (`{ruleset_name}`)\n\n"
+            f"No managed repositories are configured in `{config_rel}`; nothing to reconcile.\n"
+        )
     primary_entry = managed[0]
     primary_repo = primary_entry["repository"]
     ruleset_id = primary_entry.get("expected_ruleset_id") or baseline.get("source_ruleset_id")
@@ -725,11 +755,6 @@ def render_remediation_summary(
     ]
     checks_text = " and ".join(required_checks) if required_checks else "all required status checks"
     main_flag = "--main " if is_main else ""
-    config_rel = (
-        "tooling/rulesets/main-ruleset.json"
-        if is_main
-        else "tooling/rulesets/downstream-rulesets.json"
-    )
     id_label = f" (ID `{ruleset_id}`)" if ruleset_id is not None else ""
     sync_label = (
         f"[IN_SYNC] {primary_repo} (ruleset_id={ruleset_id})"

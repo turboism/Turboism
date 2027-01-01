@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.parse
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any
@@ -86,7 +87,12 @@ def start_mock_server(state: MockGitHubState) -> tuple[http.server.ThreadingHTTP
             if len(rest) == 3 and rest[0] == "commits" and rest[2] == "check-runs":
                 ref = rest[1]
                 runs = state.check_runs.get(repo, {}).get(ref, [])
-                self._send_json(200, {"total_count": len(runs), "check_runs": runs})
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                per_page = int(query.get("per_page", ["30"])[0])
+                page = int(query.get("page", ["1"])[0])
+                start = (page - 1) * per_page
+                page_runs = runs[start : start + per_page]
+                self._send_json(200, {"total_count": len(runs), "check_runs": page_runs})
                 return
 
             if rest == ["rulesets"]:
@@ -742,6 +748,69 @@ class MainRulesetGovernanceTest(unittest.TestCase):
             self.assertIn("tooling/rulesets/main-ruleset.json", summary_text)
             self.assertIn("1. Confirm `main` is green", summary_text)
             self.assertIn("workflow_dispatch", summary_text)
+
+    def test_apply_main_preflight_paginates_check_runs_beyond_100(self) -> None:
+        self._drop_live_merge_queue()
+        filler_runs = [
+            {
+                "id": 5000 + idx,
+                "name": f"auxiliary-check-{idx}",
+                "status": "completed",
+                "conclusion": "success",
+                "app": {"id": 15368},
+            }
+            for idx in range(110)
+        ]
+        # Place both required checks on page 2 (>100) to verify pagination.
+        self.state.check_runs["turboism/Turboism"]["main"] = [
+            *filler_runs,
+            {
+                "id": 6001,
+                "name": "devCheck",
+                "status": "completed",
+                "conclusion": "success",
+                "app": {"id": 15368},
+            },
+            {
+                "id": 6002,
+                "name": "scan reachable history",
+                "status": "completed",
+                "conclusion": "success",
+                "app": {"id": 15368},
+            },
+        ]
+        fake_token = "ghp_" + "P" * 36
+        self.state.requests.clear()
+        code, stdout, stderr = invoke_cli(
+            ["--main", "--mode", "apply", "--api-base", self.api_base, "--json"],
+            env_overrides={"GITHUB_TOKEN": fake_token},
+        )
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(json.loads(stdout)["results"][0]["status"], "UPDATED")
+        check_run_requests = [
+            path
+            for method, path in self.state.requests
+            if method == "GET" and "/check-runs" in path
+        ]
+        self.assertEqual(
+            check_run_requests,
+            [
+                "/repos/turboism/Turboism/commits/main/check-runs?per_page=100&page=1",
+                "/repos/turboism/Turboism/commits/main/check-runs?per_page=100&page=2",
+            ],
+        )
+        self.assertIn(("PUT", "/repos/turboism/Turboism/rulesets/26441981"), self.state.requests)
+
+    def test_render_remediation_summary_handles_empty_managed_repositories(self) -> None:
+        empty_managed_config = copy.deepcopy(self.config)
+        empty_managed_config["managed_repositories"] = []
+        summary = sdr.render_remediation_summary(empty_managed_config, is_main=True)
+        self.assertIn("No managed repositories", summary)
+        self.assertIn("tooling/rulesets/main-ruleset.json", summary)
+
+        completely_empty_summary = sdr.render_remediation_summary({}, is_main=False)
+        self.assertIn("No managed repositories", completely_empty_summary)
+        self.assertIn("tooling/rulesets/downstream-rulesets.json", completely_empty_summary)
 
 
 if __name__ == "__main__":
