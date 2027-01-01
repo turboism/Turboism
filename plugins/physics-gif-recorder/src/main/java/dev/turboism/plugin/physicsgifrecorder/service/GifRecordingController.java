@@ -2,6 +2,7 @@ package dev.turboism.plugin.physicsgifrecorder.service;
 
 import dev.turboism.plugin.ioutils.PluginAtomicFiles;
 import dev.turboism.plugin.physicsgifrecorder.encoder.ApngEncoder;
+import dev.turboism.plugin.physicsgifrecorder.encoder.ExportProgressListener;
 import dev.turboism.plugin.physicsgifrecorder.encoder.FrameImageProcessor;
 import dev.turboism.plugin.physicsgifrecorder.encoder.GifFrameEncoder;
 import dev.turboism.plugin.physicsgifrecorder.encoder.PngSequenceExporter;
@@ -103,6 +104,7 @@ public final class GifRecordingController implements AutoCloseable {
     private int fps = DEFAULT_FPS;
     private int recordedFrames;
     private long lastStatusNanos;
+    private ExportProgressListener.Phase lastProgressPhase;
     private String status = " ";
     private Thread worker;
     private GifExportSettingsDialog exportDialog;
@@ -475,6 +477,8 @@ public final class GifRecordingController implements AutoCloseable {
             Path optimized = null;
             try {
                 final Path destination = settings.destination();
+                lastStatusNanos = 0L;
+                lastProgressPhase = null;
                 if (settings.format() == GifExportSettingsDialog.Format.PNG_SEQUENCE) {
                     if (settings.transparentBackground()) {
                         logOpaqueFallbackIfNeeded(frames);
@@ -488,7 +492,8 @@ public final class GifRecordingController implements AutoCloseable {
                             settings.width(),
                             settings.height(),
                             settings.transparentBackground(),
-                            settings.backgroundColor());
+                            settings.backgroundColor(),
+                            this::publishExportProgress);
                     checkCancelled();
                     final GifExportSettingsDialog dialog = exportDialog;
                     if (dialog != null) dialog.rememberDirectory(destination);
@@ -508,13 +513,11 @@ public final class GifRecordingController implements AutoCloseable {
                             settings.width(),
                             settings.height(),
                             settings.transparentBackground(),
-                            settings.backgroundColor());
+                            settings.backgroundColor(),
+                            this::publishExportProgress);
                 } else {
                     optimized = Files.createTempFile(destination.getParent(), ".turboism-physics-", ".gif");
-                    publishStatus(
-                            settings.maxBytes() == Long.MAX_VALUE
-                                    ? i18n.text("gif.encoding")
-                                    : i18n.text("gif.optimizing"));
+                    publishStatus(i18n.text("gif.encoding"));
                     GifFrameEncoder.exportFromPngFrames(
                             frames,
                             rate,
@@ -523,7 +526,8 @@ public final class GifRecordingController implements AutoCloseable {
                             settings.maxBytes(),
                             settings.width(),
                             settings.height(),
-                            settings.backgroundColor());
+                            settings.backgroundColor(),
+                            this::publishExportProgress);
                 }
                 checkCancelled();
                 synchronized (gate) {
@@ -666,8 +670,30 @@ public final class GifRecordingController implements AutoCloseable {
         refreshStrip();
     }
 
+    private void publishExportProgress(final ExportProgressListener.Phase phase, final int completed, final int total) {
+        final long now = System.nanoTime();
+        final boolean phaseChanged = phase != lastProgressPhase;
+        final boolean terminal = completed >= total;
+        if (!phaseChanged && !terminal && now - lastStatusNanos < STATUS_INTERVAL_NANOS) {
+            return;
+        }
+        lastStatusNanos = now;
+        lastProgressPhase = phase;
+        final String text =
+                switch (phase) {
+                    case ENCODING -> i18n.format("gif.encoding.progress", completed, total);
+                    case OPTIMIZING -> i18n.format("gif.optimizing.progress", completed, total);
+                };
+        synchronized (gate) {
+            if (state != State.EXPORTING) return;
+            status = text;
+        }
+        refreshStrip();
+    }
+
     private void publishStatus(final String value) {
         synchronized (gate) {
+            if (state == State.CANCELLING) return;
             status = value;
         }
         refreshStrip();
@@ -726,11 +752,10 @@ public final class GifRecordingController implements AutoCloseable {
     }
 
     private PanelView renderStrip(final State current, final String statusText, final int currentFps) {
-        final boolean endable = canEndRecording(current);
         return PanelView.row(
                 control(ACTION_RECORD, recordIcon(current), recordLabel(current), canToggleRecording(current)),
-                control(ACTION_STOP, ICON_STOP, i18n.text("gif.control.stop"), endable),
-                control(ACTION_DISCARD, ICON_DISCARD, i18n.text("gif.control.discard"), endable),
+                control(ACTION_STOP, ICON_STOP, i18n.text("gif.control.stop"), canEndRecording(current)),
+                control(ACTION_DISCARD, ICON_DISCARD, i18n.text("gif.control.discard"), canDiscard(current)),
                 PanelView.centered(
                         PanelView.textInput(ACTION_FPS, i18n.text("gif.fps"), Integer.toString(currentFps), ACTION_FPS),
                         FPS_CELL_WIDTH,
@@ -738,9 +763,14 @@ public final class GifRecordingController implements AutoCloseable {
                 PanelView.centered(PanelView.text(statusText), STATUS_CELL_WIDTH, STATUS_CELL_HEIGHT));
     }
 
-    /** Stop and discard act only on a recording that is running or paused. */
+    /** Stop acts only on a recording that is running or paused. */
     private static boolean canEndRecording(final State current) {
         return current == State.RECORDING || current == State.PAUSED;
+    }
+
+    /** Discard stays available while recording, pausing, preparing to stop, or exporting. */
+    private static boolean canDiscard(final State current) {
+        return canEndRecording(current) || current == State.STOPPING || current == State.EXPORTING;
     }
 
     /** The record control toggles only while no export or cancellation is running. */

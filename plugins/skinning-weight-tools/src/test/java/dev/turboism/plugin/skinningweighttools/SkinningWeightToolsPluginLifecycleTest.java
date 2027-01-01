@@ -66,6 +66,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
@@ -311,6 +312,142 @@ final class SkinningWeightToolsPluginLifecycleTest {
             scheduler.flushOnEdt();
             assertEquals("model-2", dialog.boundModelId());
             assertEquals(3, drawablesAllCalls.get(), "Model ID change must trigger snapshot rebind");
+        } finally {
+            plugin.shutdown();
+        }
+    }
+
+    @Test
+    void selfMutationFenceSuppressesWorkbenchCommitEventsWhileExternalEventsStillMarkStale() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog lifecycle test requires Xvfb display");
+
+        final QueuedUiScheduler scheduler = new QueuedUiScheduler();
+        final RecordingActionRegistry actions = new RecordingActionRegistry();
+        final RecordingMenuRegistry menus = new RecordingMenuRegistry();
+        final AtomicReference<SkinningWeightToolsPlugin> pluginRef = new AtomicReference<>();
+        final AtomicBoolean failNextTransfer = new AtomicBoolean(false);
+        final ArtMeshGeometry geom = new ArtMeshGeometry(
+                List.of(new Point2(0, 0), new Point2(10, 0), new Point2(0, 10)),
+                List.of(new Point2(0, 0), new Point2(10, 0), new Point2(0, 10)),
+                List.of(0, 1, 2));
+
+        final Runnable fireHostMutationEvents = () -> {
+            final SkinningWeightToolsPlugin p = pluginRef.get();
+            p.onHistoryAfter(new HistoryLifecycleEvent.After(HistoryLifecycleEvent.Kind.TRANSACTION, true, 1, 0));
+            p.onModelObjectAfter(new ModelObjectLifecycleEvent.After(
+                    ModelObjectLifecycleEvent.Operation.CREATE,
+                    ModelObjectKind.GLUE,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    true,
+                    Optional.empty()));
+            p.onDrawableGeometryAfter(new DrawableGeometryEvent.After(drawableWithGeometry("MeshDst", geom), geom));
+        };
+
+        final SkinningWeightTransferService eventEmittingService = new SkinningWeightTransferService() {
+            @Override
+            public WeightTransferPreview previewWeightTransfer(final WeightTransferRequest request) {
+                return new WeightTransferPreview(
+                        request.sourceArtMeshId(),
+                        request.targetArtMeshId(),
+                        request.mode(),
+                        request.geometrySpace(),
+                        3,
+                        0,
+                        List.of(),
+                        false,
+                        List.of("G1"),
+                        0,
+                        3,
+                        3);
+            }
+
+            @Override
+            public WeightTransferApplyResult applyWeightTransfer(final WeightTransferRequest request) {
+                fireHostMutationEvents.run();
+                if (failNextTransfer.getAndSet(false)) {
+                    throw new IllegalStateException("simulated apply failure");
+                }
+                return new WeightTransferApplyResult(
+                        request.sourceArtMeshId(),
+                        request.targetArtMeshId(),
+                        request.mode(),
+                        request.geometrySpace(),
+                        true,
+                        3,
+                        0,
+                        List.of(),
+                        false,
+                        List.of("G1"),
+                        List.of("G_New"),
+                        3,
+                        3);
+            }
+
+            @Override
+            public WeightCleanupResult cleanupWeights(final WeightCleanupRequest request) {
+                if (!request.dryRun()) {
+                    fireHostMutationEvents.run();
+                }
+                return new WeightCleanupResult(
+                        request.artMeshId(), request.dryRun(), true, 3, 2, 1, 0, List.of("G1"), 5, 4);
+            }
+        };
+
+        final PluginContext ctx = newContext(scheduler, actions, menus, eventEmittingService, SelectionSummary.empty());
+        final SkinningWeightToolsPlugin plugin = new SkinningWeightToolsPlugin();
+        pluginRef.set(plugin);
+        plugin.init(ctx);
+        plugin.enable();
+
+        try {
+            actions.trigger(SkinningWeightToolsPlugin.OPEN_TRANSFER_ACTION_ID);
+            scheduler.flushOnEdt();
+            final SkinningWeightWorkbenchDialog dialog = plugin.activeDialogForTest();
+            assertNotNull(dialog);
+            assertFalse(dialog.isModelStale());
+
+            // 1. Workbench transfer commit fires synchronous host events -> fence prevents stale badge
+            SwingUtilities.invokeAndWait(() -> {
+                assertNotNull(dialog.transferPanel().applyTransferNow());
+                assertEquals("transfer.status.applyDone", dialog.transferPanel().statusTextForTest());
+            });
+            scheduler.flushOnEdt();
+            assertFalse(dialog.isModelStale(), "Self-triggered transfer commit must not mark dialog stale");
+
+            // 2. Workbench cleanup commit fires synchronous host events -> fence prevents stale badge
+            SwingUtilities.invokeAndWait(() -> {
+                assertNotNull(dialog.cleanupPanel().executeCleanup(false));
+                assertEquals("cleanup.status.applyDone", dialog.cleanupPanel().statusTextForTest());
+            });
+            scheduler.flushOnEdt();
+            assertFalse(dialog.isModelStale(), "Self-triggered cleanup commit must not mark dialog stale");
+
+            // 3. Exception during commit still resets selfMutationDepth in finally
+            failNextTransfer.set(true);
+            SwingUtilities.invokeAndWait(() -> assertNull(dialog.transferPanel().applyTransferNow()));
+            scheduler.flushOnEdt();
+            assertFalse(dialog.isModelStale());
+
+            // External event after failed commit must still mark dialog stale
+            plugin.onHistoryAfter(new HistoryLifecycleEvent.After(HistoryLifecycleEvent.Kind.UNDO, true, 1, 0));
+            scheduler.flushOnEdt();
+            assertTrue(dialog.isModelStale(), "External event must mark dialog stale after fence exits on error");
+
+            // 4. Stale callback queued before a newer refresh is ignored by snapshotEpoch check
+            SwingUtilities.invokeAndWait(dialog::refreshFromActiveModel);
+            assertFalse(dialog.isModelStale());
+            plugin.onHistoryAfter(new HistoryLifecycleEvent.After(HistoryLifecycleEvent.Kind.REDO, true, 1, 0));
+            SwingUtilities.invokeAndWait(dialog::refreshFromActiveModel);
+            scheduler.flushOnEdt();
+            assertFalse(dialog.isModelStale(), "Queued stale task from older snapshotEpoch must be ignored");
+
+            // 5. External event matching current snapshotEpoch marks dialog stale
+            plugin.onDrawableGeometryAfter(
+                    new DrawableGeometryEvent.After(drawableWithGeometry("MeshDst", geom), geom));
+            scheduler.flushOnEdt();
+            assertTrue(dialog.isModelStale(), "External event at current epoch must mark dialog stale");
         } finally {
             plugin.shutdown();
         }
