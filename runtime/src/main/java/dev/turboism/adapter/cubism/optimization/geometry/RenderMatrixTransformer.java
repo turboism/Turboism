@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.geometry;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Objects;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -229,10 +228,10 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
             failure = "GMeshRenderer method shape changed";
             return null;
         }
-        final ClassReader reader = HostClassWriters.newClassReader(bytes);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
-        reader.accept(
-                HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+        final byte[] rewritten = AdapterBytecode.rewriteClass(
+                bytes,
+                loader,
+                writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                     private int classVersion;
 
                     @Override
@@ -264,10 +263,10 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
                         }
                         return downstream;
                     }
-                }),
-                ClassReader.EXPAND_FRAMES);
+                },
+                () -> true);
         matches++;
-        return writer.toByteArray();
+        return rewritten;
     }
 
     private byte[] transformLineRenderer(final byte[] bytes) {
@@ -282,10 +281,10 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
             failure = "GLineRenderer.render shape changed";
             return null;
         }
-        final ClassReader reader = HostClassWriters.newClassReader(bytes);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
-        reader.accept(
-                HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+        final byte[] rewritten = AdapterBytecode.rewriteClass(
+                bytes,
+                loader,
+                writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                     private int classVersion;
 
                     @Override
@@ -313,15 +312,15 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
                                 ? new RenderLocalMatrixVisitor(downstream, classVersion, lineRenderLocalBase)
                                 : downstream;
                     }
-                }),
-                ClassReader.EXPAND_FRAMES);
+                },
+                () -> true);
         matches++;
-        return writer.toByteArray();
+        return rewritten;
     }
 
     private static int inspectSortingLocals(final byte[] bytes) {
         final int[] maxLocals = {-1};
-        HostClassWriters.newClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -351,7 +350,7 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
 
     private static int inspectRenderCallSite(final byte[] bytes) {
         final int[] inspected = {-1, 0};
-        HostClassWriters.newClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

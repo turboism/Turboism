@@ -258,7 +258,10 @@ final class McpSdkCoverageGuardTest {
                                         McpParameterControllerDomain.OP_REMOVE_POINT)),
                         Map.entry(
                                 McpAutoFaceDomain.APPLY,
-                                Set.of(McpAutoFaceDomain.OP_GENERATE_DEFORMERS, McpAutoFaceDomain.OP_GENERATE_MOTION)),
+                                Set.of(
+                                        McpAutoFaceDomain.OP_GENERATE_DEFORMERS,
+                                        McpAutoFaceDomain.OP_GENERATE_MOTION,
+                                        McpAutoFaceDomain.OP_ADJUST_MOTION_SLIDERS)),
                         Map.entry(McpArtMeshGeometryDomain.RESIZE_WITH_SCALE, Set.of("resize_artmesh_with_scale")),
                         Map.entry(McpArtMeshGeometryDomain.SHIFT_DRAW_ORDERS, Set.of("shift_artmesh_draw_orders")),
                         Map.entry(McpArtMeshGeometryDomain.TOPOLOGY_OP, Set.of("fit_contour", "auto_connect", "reset")),

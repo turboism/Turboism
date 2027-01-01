@@ -15,16 +15,20 @@ import dev.turboism.sdk.cubism.model.AutoFace;
 import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
 import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
 import dev.turboism.sdk.cubism.model.AutoFaceMotionRequest;
+import dev.turboism.sdk.cubism.model.AutoFacePartSlot;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.lang.reflect.Proxy;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 final class McpAutoFaceDomainTest {
@@ -200,6 +204,190 @@ final class McpAutoFaceDomainTest {
                 new McpAutoFaceDomain(DIRECT, () -> context(modelWithAutoFace(denied), 1L));
         assertEquals(
                 "PERMISSION_DENIED", errorCode(unwrap(deniedDomain.tools().call(McpAutoFaceDomain.STATUS, Map.of()))));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void supportsDivisionOverridesAndMotionSliderAdjustmentsWithStrictValidation() {
+        final AtomicLong revision = new AtomicLong(1L);
+        final AtomicBoolean sessionActive = new AtomicBoolean(false);
+        final AtomicReference<AutoFaceDeformerRequest> lastDeformerReq = new AtomicReference<>();
+        final EnumMap<AutoFace.MotionRegion, Integer> xValues = new EnumMap<>(AutoFace.MotionRegion.class);
+        final EnumMap<AutoFace.MotionRegion, Integer> yValues = new EnumMap<>(AutoFace.MotionRegion.class);
+        for (final AutoFace.MotionRegion region : AutoFace.MotionRegion.values()) {
+            xValues.put(region, 10);
+            yValues.put(region, 10);
+        }
+
+        final AutoFace autoFace = new AutoFace() {
+            @Override
+            public AutoFaceModelStatus modelStatus() {
+                return new AutoFaceModelStatus(true, true, true, List.of(), "All local ONNX models present");
+            }
+
+            @Override
+            public void generateDeformers(final AutoFaceDeformerRequest request) {
+                lastDeformerReq.set(request);
+                revision.incrementAndGet();
+            }
+
+            @Override
+            public void generateMotion(final AutoFaceMotionRequest request) {
+                sessionActive.set(true);
+                revision.incrementAndGet();
+            }
+
+            @Override
+            public AutoFace.MotionSliderState motionSliders() {
+                return new AutoFace.MotionSliderState(
+                        sessionActive.get(),
+                        new AutoFace.MotionSliderRange(0, 25),
+                        Map.copyOf(xValues),
+                        Map.copyOf(yValues));
+            }
+
+            @Override
+            public AutoFace.MotionSliderState adjustMotionSliders(
+                    final AutoFace.MotionSliderAdjustmentRequest request) {
+                if (!sessionActive.get()) {
+                    throw new IllegalStateException("No active Auto Facial Motion slider session");
+                }
+                xValues.putAll(request.xIntensities());
+                yValues.putAll(request.yIntensities());
+                revision.incrementAndGet();
+                return motionSliders();
+            }
+        };
+
+        final CubismModel model = modelWithAutoFace(autoFace);
+        final McpAutoFaceDomain domain = new McpAutoFaceDomain(DIRECT, () -> context(model, revision.get()));
+        final McpToolCatalog catalog = domain.tools();
+
+        // 1. Status includes motionSliders with sessionActive = false
+        final Map<String, Object> status1 = unwrap(catalog.call(McpAutoFaceDomain.STATUS, Map.of()));
+        assertEquals(Boolean.TRUE, status1.get("ok"));
+        final Map<String, Object> sliders1 = (Map<String, Object>) status1.get("motionSliders");
+        assertNotNull(sliders1);
+        assertEquals(Boolean.FALSE, sliders1.get("sessionActive"));
+        assertEquals(Map.of("min", 0, "max", 25), sliders1.get("range"));
+        final Map<String, Object> state1 = (Map<String, Object>) status1.get("state");
+
+        // 2. adjust_motion_sliders rejected when no session is active
+        final Map<String, Object> noSessionResp = unwrap(catalog.call(
+                McpAutoFaceDomain.APPLY,
+                Map.of(
+                        "expectedState",
+                        state1,
+                        "operation",
+                        McpAutoFaceDomain.OP_ADJUST_MOTION_SLIDERS,
+                        "xIntensities",
+                        Map.of("FACE", 15))));
+        assertEquals("WRITE_FAILED", errorCode(noSessionResp));
+
+        // 3. generate_deformers with valid divisionOverrides
+        final Map<String, Object> defResp = unwrap(catalog.call(
+                McpAutoFaceDomain.APPLY,
+                Map.of(
+                        "expectedState",
+                        state1,
+                        "operation",
+                        McpAutoFaceDomain.OP_GENERATE_DEFORMERS,
+                        "partAssignments",
+                        Map.of("FACE", "PartFace", "MOUTH", "PartMouth"),
+                        "divisionOverrides",
+                        Map.of("FACE", Map.of("bezierX", 4, "bezierY", 5, "conversionX", 6, "conversionY", 7)))));
+        assertEquals(Boolean.TRUE, defResp.get("ok"));
+        assertEquals(
+                new AutoFaceDeformerRequest.Divisions(4, 5, 6, 7),
+                lastDeformerReq.get().divisionOverrides().get(AutoFacePartSlot.FACE));
+        final Map<String, Object> state2 = (Map<String, Object>) defResp.get("state");
+
+        // 4. Out-of-range divisionOverrides rejected by inputSchema preflight; unassigned slot rejected as
+        // INVALID_ARGUMENT
+        org.junit.jupiter.api.Assertions.assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> catalog.call(
+                        McpAutoFaceDomain.APPLY,
+                        Map.of(
+                                "expectedState",
+                                state2,
+                                "operation",
+                                McpAutoFaceDomain.OP_GENERATE_DEFORMERS,
+                                "partAssignments",
+                                Map.of("FACE", "PartFace"),
+                                "divisionOverrides",
+                                Map.of(
+                                        "FACE",
+                                        Map.of("bezierX", 1, "bezierY", 2, "conversionX", 2, "conversionY", 2)))));
+        final Map<String, Object> unassignedDivResp = unwrap(catalog.call(
+                McpAutoFaceDomain.APPLY,
+                Map.of(
+                        "expectedState",
+                        state2,
+                        "operation",
+                        McpAutoFaceDomain.OP_GENERATE_DEFORMERS,
+                        "partAssignments",
+                        Map.of("FACE", "PartFace"),
+                        "divisionOverrides",
+                        Map.of("MOUTH", Map.of("bezierX", 2, "bezierY", 2, "conversionX", 3, "conversionY", 2)))));
+        assertEquals("INVALID_ARGUMENT", errorCode(unassignedDivResp));
+
+        // 5. generate_motion activates session
+        final Map<String, Object> motionResp = unwrap(catalog.call(
+                McpAutoFaceDomain.APPLY,
+                Map.of(
+                        "expectedState",
+                        state2,
+                        "operation",
+                        McpAutoFaceDomain.OP_GENERATE_MOTION,
+                        "deformerAssignments",
+                        Map.of("FACE", "WarpFace"),
+                        "xParameterId",
+                        "ParamAngleX",
+                        "yParameterId",
+                        "ParamAngleY")));
+        assertEquals(Boolean.TRUE, motionResp.get("ok"));
+        final Map<String, Object> sliders2 = (Map<String, Object>) motionResp.get("motionSliders");
+        assertEquals(Boolean.TRUE, sliders2.get("sessionActive"));
+        final Map<String, Object> state3 = (Map<String, Object>) motionResp.get("state");
+
+        // 6. adjust_motion_sliders succeeds and reflects updated intensities
+        final Map<String, Object> adjustResp = unwrap(catalog.call(
+                McpAutoFaceDomain.APPLY,
+                Map.of(
+                        "expectedState",
+                        state3,
+                        "operation",
+                        McpAutoFaceDomain.OP_ADJUST_MOTION_SLIDERS,
+                        "xIntensities",
+                        Map.of("FACE", 18, "NOSE_PLUS", 25),
+                        "yIntensities",
+                        Map.of("EYE", 0))));
+        assertEquals(Boolean.TRUE, adjustResp.get("ok"));
+        assertEquals("STANDALONE_NATIVE_UNDO", adjustResp.get("undoEnvelope"));
+        final Map<String, Object> sliders3 = (Map<String, Object>) adjustResp.get("motionSliders");
+        assertEquals(18, ((Map<String, Object>) sliders3.get("xIntensities")).get("FACE"));
+        assertEquals(25, ((Map<String, Object>) sliders3.get("xIntensities")).get("NOSE_PLUS"));
+        assertEquals(0, ((Map<String, Object>) sliders3.get("yIntensities")).get("EYE"));
+        final Map<String, Object> state4 = (Map<String, Object>) adjustResp.get("state");
+
+        // 7. Out-of-range slider intensity rejected by inputSchema preflight; empty adjustment rejected as
+        // INVALID_ARGUMENT
+        org.junit.jupiter.api.Assertions.assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> catalog.call(
+                        McpAutoFaceDomain.APPLY,
+                        Map.of(
+                                "expectedState",
+                                state4,
+                                "operation",
+                                McpAutoFaceDomain.OP_ADJUST_MOTION_SLIDERS,
+                                "xIntensities",
+                                Map.of("FACE", 26))));
+        final Map<String, Object> emptySliderResp = unwrap(catalog.call(
+                McpAutoFaceDomain.APPLY,
+                Map.of("expectedState", state4, "operation", McpAutoFaceDomain.OP_ADJUST_MOTION_SLIDERS)));
+        assertEquals("INVALID_ARGUMENT", errorCode(emptySliderResp));
     }
 
     private static CubismModel modelWithAutoFace(final AutoFace autoFace) {

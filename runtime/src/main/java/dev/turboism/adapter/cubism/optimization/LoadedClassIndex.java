@@ -74,6 +74,9 @@ public final class LoadedClassIndex {
     }
 
     private static Map<String, Object> index(final Class<?>[] classes) {
+        if (classes == null || classes.length == 0) {
+            return Map.of();
+        }
         final int capacity = Math.max(16, (classes.length * 4) / 3 + 1);
         final Map<String, Object> names = new HashMap<>(capacity);
         for (final Class<?> loaded : classes) {

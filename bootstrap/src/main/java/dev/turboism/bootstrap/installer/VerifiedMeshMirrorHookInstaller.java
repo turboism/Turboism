@@ -622,7 +622,7 @@ public final class VerifiedMeshMirrorHookInstaller implements AutoCloseable {
         try {
             // One enumeration, but one request per owner: a refused owner must not hide the
             // restore of the owners that follow it.
-            final List<Class<?>> targets = LoadedClassIndex.captureFresh(instrumentation)
+            final List<Class<?>> targets = VerifiedHookInstallerSupport.captureFreshLoadedClasses(instrumentation)
                     .select(owner, type -> isTarget(safeName(type)) && instrumentation.isModifiableClass(type));
             for (final Class<?> type : targets) {
                 try {
