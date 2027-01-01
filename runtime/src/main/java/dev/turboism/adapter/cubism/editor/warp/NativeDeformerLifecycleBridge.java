@@ -160,13 +160,10 @@ final class NativeDeformerLifecycleBridge {
                                             "cubism.deformer.auto-create", "Turboism: Auto-Create Deformers")
                                     .subject(subjectId)
                                     .refusalLabel("Deformers.autoCreate")
-                                    .admit((edit, label) -> {
-                                        runWithLifecycleSites(
-                                                lifecycleResolver,
-                                                ls -> ls.autoCreateCreatorExecute()
-                                                        .invoke(creator, nativeAssignments, createdBySlot, edit));
-                                        refreshModel(editorResolver, modelSource);
-                                    })
+                                    .admit((edit, label) -> runWithLifecycleSites(
+                                            lifecycleResolver,
+                                            ls -> ls.autoCreateCreatorExecute()
+                                                    .invoke(creator, nativeAssignments, createdBySlot, edit)))
                                     .mutate(() -> refreshModel(editorResolver, modelSource))
                                     .verifyApplied(() -> verifyAutoCreatedDeformers(editorResolver, createdBySlot))
                                     .refresh(LIFECYCLE_REFRESH)
@@ -246,12 +243,9 @@ final class NativeDeformerLifecycleBridge {
                                     "cubism.deformer.smart-expand", "Turboism: Smart Expand Warp Deformer")
                             .subject(subjectId)
                             .refusalLabel("WarpDeformer.smartExpand")
-                            .admit((edit, label) -> {
-                                runWithLifecycleSites(
-                                        lifecycleResolver,
-                                        ls -> ls.smartExpandHelperExpand().invoke(helper, List.of(warpSource), edit));
-                                refreshModel(editorResolver, modelSource);
-                            })
+                            .admit((edit, label) -> runWithLifecycleSites(
+                                    lifecycleResolver,
+                                    ls -> ls.smartExpandHelperExpand().invoke(helper, List.of(warpSource), edit)))
                             .mutate(() -> refreshModel(editorResolver, modelSource))
                             .verifyApplied(() -> verifyWarpSourceReadable(editorResolver, deformerId, warpSource))
                             .refresh(LIFECYCLE_REFRESH)
@@ -567,33 +561,30 @@ final class NativeDeformerLifecycleBridge {
                                     "Turboism: Add Rotation Deformer Parameter")
                             .subject(subjectId)
                             .refusalLabel("RotationDeformer.addRotationParameter")
-                            .admit((edit, label) -> {
-                                runWithLifecycleSites(lifecycleResolver, ls -> {
-                                    if (hasV53) {
-                                        ls.paramUtilsAddRotationParamV53()
-                                                .invoke(
-                                                        helper,
-                                                        model,
-                                                        List.of(rotationInstance),
-                                                        parameterName,
-                                                        parameterId.value(),
-                                                        Float.valueOf(maxAngle),
-                                                        edit,
-                                                        Integer.valueOf(DEFAULT_PARAMETER_GROUP_INDEX));
-                                    } else {
-                                        ls.paramUtilsAddRotationParamV50()
-                                                .invoke(
-                                                        helper,
-                                                        model,
-                                                        List.of(rotationInstance),
-                                                        parameterName,
-                                                        parameterId.value(),
-                                                        Float.valueOf(maxAngle),
-                                                        edit);
-                                    }
-                                });
-                                refreshModel(editorResolver, modelSource);
-                            })
+                            .admit((edit, label) -> runWithLifecycleSites(lifecycleResolver, ls -> {
+                                if (hasV53) {
+                                    ls.paramUtilsAddRotationParamV53()
+                                            .invoke(
+                                                    helper,
+                                                    model,
+                                                    List.of(rotationInstance),
+                                                    parameterName,
+                                                    parameterId.value(),
+                                                    Float.valueOf(maxAngle),
+                                                    edit,
+                                                    Integer.valueOf(DEFAULT_PARAMETER_GROUP_INDEX));
+                                } else {
+                                    ls.paramUtilsAddRotationParamV50()
+                                            .invoke(
+                                                    helper,
+                                                    model,
+                                                    List.of(rotationInstance),
+                                                    parameterName,
+                                                    parameterId.value(),
+                                                    Float.valueOf(maxAngle),
+                                                    edit);
+                                }
+                            }))
                             .mutate(() -> refreshModel(editorResolver, modelSource))
                             .verifyApplied(() -> hasParameterId(editorResolver, model, parameterId.value()))
                             .refresh(LIFECYCLE_REFRESH)
