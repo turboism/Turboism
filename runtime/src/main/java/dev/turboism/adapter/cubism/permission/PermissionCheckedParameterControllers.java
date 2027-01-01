@@ -4,6 +4,7 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
 import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 
@@ -139,9 +140,49 @@ final class PermissionCheckedParameterControllers implements ParameterController
     }
 
     @Override
+    public PreviewBakeResult bake() {
+        facade.requireModelWrite("model.parameterControllers.bake");
+        return facade.runSemanticWithOutcome(CubismOperation.BAKE_PARAMETER_CONTROLLERS, subject, delegate::bake);
+    }
+
+    @Override
+    public PreviewBakeResult bake(final Collection<String> headControllerGuids) {
+        facade.requireModelWrite("model.parameterControllers.bake");
+        final Collection<String> checked = Objects.requireNonNull(headControllerGuids, "headControllerGuids");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.BAKE_PARAMETER_CONTROLLERS, subject, () -> delegate.bake(checked));
+    }
+
+    @Override
+    @Deprecated
     public PreviewBakeResult previewBake() {
         facade.requireModelWrite("model.parameterControllers.previewBake");
         return facade.runSemanticWithOutcome(
                 CubismOperation.BAKE_PARAMETER_CONTROLLERS, subject, delegate::previewBake);
+    }
+
+    @Override
+    public boolean hasPreviewCacheForFrame(final int frame) {
+        facade.requireModelRead("model.parameterControllers.hasPreviewCacheForFrame");
+        return delegate.hasPreviewCacheForFrame(frame);
+    }
+
+    @Override
+    public int countPreviewCachedFrames(final int startFrame, final int endFrame) {
+        facade.requireModelRead("model.parameterControllers.countPreviewCachedFrames");
+        return delegate.countPreviewCachedFrames(startFrame, endFrame);
+    }
+
+    @Override
+    public boolean refreshPreviewCache() {
+        facade.requireModelWrite("model.parameterControllers.refreshPreviewCache");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS, subject, delegate::refreshPreviewCache);
+    }
+
+    @Override
+    public void clearPreviewCache() {
+        facade.requireModelWrite("model.parameterControllers.clearPreviewCache");
+        facade.runSemanticConfirmed(CubismOperation.MANAGE_PARAMETER_CONTROLLERS, subject, delegate::clearPreviewCache);
     }
 }

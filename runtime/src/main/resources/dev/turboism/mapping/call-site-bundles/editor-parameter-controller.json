@@ -236,6 +236,41 @@
       "alias": "cubism.editor-model.param-ctrl-bake-utils.preview-bake",
       "optional": true
     },
+    "paramCtrlBakeUtilsClearPreviewCache": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-bake-utils.clear-preview-cache",
+      "optional": true
+    },
+    "paramCtrlBakeUtilsPreviewCacheFrame": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-bake-utils.preview-cache-frame",
+      "optional": true
+    },
+    "paramCtrlBakeUtilsPreviewCacheRange": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-bake-utils.preview-cache-range",
+      "optional": true
+    },
+    "paramCtrlBakeUtilsRefreshPreviewCache": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache",
+      "optional": true
+    },
+    "editorWindowHolderInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.editor-window-holder.instance",
+      "optional": true
+    },
+    "editorWindowHolderActiveFrame": {
+      "kind": "method",
+      "alias": "cubism.editor-model.editor-window-holder.active-frame",
+      "optional": true
+    },
+    "sceneSourceSceneInstances": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.scene-instances",
+      "optional": true
+    },
     "paramCtrlTrackSourceGroupEffect": {
       "kind": "method",
       "alias": "cubism.editor-model.param-ctrl-track-source.group-effect",
