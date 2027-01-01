@@ -87,7 +87,7 @@
       "dev/turboism/adapter/cubism/warpalt/NativeMirrorInput": 2,
       "dev/turboism/adapter/cubism/warpalt/NativeWarpAltGreenReflectionOps": 18,
       "dev/turboism/adapter/cubism/warpalt/NativeWarpAltMirrorBridge": 4,
-      "dev/turboism/adapter/cubism/warpalt/NativeWarpAltReflectionOps": 24,
+      "dev/turboism/adapter/cubism/warpalt/NativeWarpAltReflectionOps": 12,
       "dev/turboism/adapter/cubism/warpalt/NativeWarpPointGesture": 10,
       "dev/turboism/adapter/cubism/warpalt/RuntimeViewContextMenuRegistry": 7,
       "dev/turboism/adapter/cubism/warpalt/WarpAltMirrorActionContext": 1,

@@ -182,11 +182,16 @@ final class NativeWarpAltReflectionOps {
         return new InvocationTargetException(failure);
     }
 
+    private static Method openPublicMethod(final Class<?> owner, final String name, final Class<?>... parameterTypes)
+            throws ReflectiveOperationException {
+        final Method method = HostHandleBinder.publicMethod(owner, name, parameterTypes);
+        HostHandleBinder.open(method);
+        return method;
+    }
+
     static MethodHandle unreflectPublicZeroArgObject(final Class<?> owner, final String name) {
         try {
-            final Method method = HostHandleBinder.publicMethod(owner, name);
-            HostHandleBinder.open(method);
-            return LOOKUP.unreflect(method).asType(OBJ_TO_OBJ);
+            return LOOKUP.unreflect(openPublicMethod(owner, name)).asType(OBJ_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return null;
         }
@@ -194,9 +199,7 @@ final class NativeWarpAltReflectionOps {
 
     private static MethodHandle unreflectPublicFloatSetter(final Class<?> owner, final String name) {
         try {
-            final Method method = HostHandleBinder.publicMethod(owner, name, float.class);
-            HostHandleBinder.open(method);
-            return LOOKUP.unreflect(method).asType(OBJ_FLOAT_TO_VOID);
+            return LOOKUP.unreflect(openPublicMethod(owner, name, float.class)).asType(OBJ_FLOAT_TO_VOID);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return null;
         }
@@ -204,9 +207,7 @@ final class NativeWarpAltReflectionOps {
 
     private static MethodHandle unreflectPublicIntArgObject(final Class<?> owner, final String name) {
         try {
-            final Method method = HostHandleBinder.publicMethod(owner, name, int.class);
-            HostHandleBinder.open(method);
-            return LOOKUP.unreflect(method).asType(OBJ_INT_TO_OBJ);
+            return LOOKUP.unreflect(openPublicMethod(owner, name, int.class)).asType(OBJ_INT_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return null;
         }
@@ -253,9 +254,7 @@ final class NativeWarpAltReflectionOps {
     static MethodHandle unreflectPublicZeroArgInt(
             final Class<?> owner, final String name, final boolean negOneOnNonNumber) {
         try {
-            final Method method = HostHandleBinder.publicMethod(owner, name);
-            HostHandleBinder.open(method);
-            return adaptToInt(LOOKUP.unreflect(method), negOneOnNonNumber);
+            return adaptToInt(LOOKUP.unreflect(openPublicMethod(owner, name)), negOneOnNonNumber);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return null;
         }
@@ -264,9 +263,7 @@ final class NativeWarpAltReflectionOps {
     static MethodHandle unreflectPublicZeroArgFloat(
             final Class<?> owner, final String name, final boolean nanOnNonNumber) {
         try {
-            final Method method = HostHandleBinder.publicMethod(owner, name);
-            HostHandleBinder.open(method);
-            return adaptToFloat(LOOKUP.unreflect(method), nanOnNonNumber);
+            return adaptToFloat(LOOKUP.unreflect(openPublicMethod(owner, name)), nanOnNonNumber);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return null;
         }
@@ -341,9 +338,7 @@ final class NativeWarpAltReflectionOps {
             getCompatible = LOOKUP.unreflect(compatMethod).asType(OBJ_OBJ_TO_OBJ);
 
             try {
-                final Method setMethod =
-                        HostHandleBinder.publicMethod(selectorType, "setWeight", pointRefType, float.class);
-                HostHandleBinder.open(setMethod);
+                final Method setMethod = openPublicMethod(selectorType, "setWeight", pointRefType, float.class);
                 setWeight = LOOKUP.unreflect(setMethod).asType(OBJ_OBJ_FLOAT_TO_VOID);
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 setWeight = null;
@@ -351,8 +346,7 @@ final class NativeWarpAltReflectionOps {
 
             try {
                 final Method addMethod =
-                        HostHandleBinder.publicMethod(selectorType, "add", pointRefType, float.class, boolean.class);
-                HostHandleBinder.open(addMethod);
+                        openPublicMethod(selectorType, "add", pointRefType, float.class, boolean.class);
                 add = LOOKUP.unreflect(addMethod).asType(OBJ_OBJ_FLOAT_BOOL_TO_VOID);
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 add = null;
