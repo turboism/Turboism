@@ -89,6 +89,50 @@ public class PngSequenceExporterTest {
         }
     }
 
+    @Test
+    void parallelNonDirectCopyMatchesSequentialPreparedPixelsInExactFrameOrder() throws Exception {
+        final int frameCount = 16;
+        final Color matte = new Color(0x20, 0x40, 0x60);
+        final Path outputScaledTransparent = tempDir.resolve("seq-scaled-transparent");
+        final Path outputFlattened = tempDir.resolve("seq-flattened");
+        try (var staging = new FrameStagingDirectory(NoopPluginLogger.INSTANCE)) {
+            for (int index = 0; index < frameCount; index++) {
+                staging.append(toPreviewFrame(gradientRgbaFrame(32, 24, index * 13)));
+            }
+            final List<Path> staged = staging.frames();
+            assertEquals(
+                    frameCount,
+                    PngSequenceExporter.export(staged, outputScaledTransparent, 32, 24, 16, 12, true, matte));
+            assertEquals(frameCount, PngSequenceExporter.export(staged, outputFlattened, 32, 24, 16, 12, false, matte));
+
+            for (int index = 0; index < frameCount; index++) {
+                final String fileName = String.format("physics_%04d.png", index + 1);
+                final BufferedImage decodedSource = FrameImageProcessor.readPng(staged.get(index));
+
+                final BufferedImage expectedTransparent =
+                        FrameImageProcessor.prepare(decodedSource, 16, 12, true, matte);
+                final BufferedImage actualTransparent =
+                        ImageIO.read(outputScaledTransparent.resolve(fileName).toFile());
+                assertPixelsBitExact(expectedTransparent, actualTransparent);
+
+                final BufferedImage expectedFlat = FrameImageProcessor.prepare(decodedSource, 16, 12, false, matte);
+                final BufferedImage actualFlat =
+                        ImageIO.read(outputFlattened.resolve(fileName).toFile());
+                assertEquals(16, actualFlat.getWidth());
+                assertEquals(12, actualFlat.getHeight());
+                assertFalse(actualFlat.getColorModel().hasAlpha());
+                for (int y = 0; y < 12; y++) {
+                    for (int x = 0; x < 16; x++) {
+                        assertEquals(
+                                expectedFlat.getRGB(x, y),
+                                actualFlat.getRGB(x, y),
+                                "flattened pixel mismatch at frame " + index + " (" + x + "," + y + ")");
+                    }
+                }
+            }
+        }
+    }
+
     public static BufferedImage gradientRgbaFrame(final int width, final int height, final int seed) {
         final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < height; y++) {

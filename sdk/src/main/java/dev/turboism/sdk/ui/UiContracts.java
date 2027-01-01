@@ -130,4 +130,53 @@ final class UiContracts {
         }
         return snapshot;
     }
+
+    static final int MAX_DISPLAY_DIMENSION = 4096;
+
+    static void requireFontScale(final float fontScale) {
+        if (Float.isNaN(fontScale) || fontScale < 0.5f || fontScale > 3.0f) {
+            throw new IllegalArgumentException("fontScale must be between 0.5 and 3.0");
+        }
+    }
+
+    static void requireInlineLabelMatch(
+            final String text, final String textFieldName, final UiInlineLabel inlineLabel) {
+        if (inlineLabel != null && !text.equals(inlineLabel.fallbackText())) {
+            throw new IllegalArgumentException(textFieldName + " must equal inlineLabel.fallbackText()");
+        }
+    }
+
+    static UiInlineLabel requireInlineLabel(final UiInlineLabel value) {
+        return Objects.requireNonNull(value, "inlineLabel");
+    }
+
+    static void requireDisplayDimension(final int value, final String name) {
+        if (value < 1 || value > MAX_DISPLAY_DIMENSION) {
+            throw new IllegalArgumentException(name + " must be between 1 and " + MAX_DISPLAY_DIMENSION);
+        }
+    }
+
+    static void requireInset(final int value, final String name) {
+        if (value < 0) {
+            throw new IllegalArgumentException(name + " must be non-negative");
+        }
+    }
+
+    static void requireGridColumns(final int columns) {
+        if (columns < 1 || columns > 12) {
+            throw new IllegalArgumentException("columns must be between 1 and 12");
+        }
+    }
+
+    static void requirePreferredDimensions(final int preferredWidth, final int preferredHeight) {
+        if (preferredWidth < 0 || preferredHeight < 0) {
+            throw new IllegalArgumentException("preferred dimensions must be non-negative");
+        }
+    }
+
+    static void requireChartMaxPoints(final int maxPoints) {
+        if (maxPoints < 2) {
+            throw new IllegalArgumentException("maxPoints must be at least 2");
+        }
+    }
 }

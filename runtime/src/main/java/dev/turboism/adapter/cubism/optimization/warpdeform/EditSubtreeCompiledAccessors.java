@@ -2,9 +2,7 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
 
 /**
  * Compiles monomorphic bytecode host accessors for {@link EditSubtreeHandles}.
@@ -135,221 +133,19 @@ public final class EditSubtreeCompiledAccessors {
         return EditSubtreeOverlayAndKeyformEmitter.tryCompileKeyform(hostLoader);
     }
 
-    static void emitDefaultConstructor(final ClassWriter cw) {
-        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", OBJECT_CTORS_DESC, null, null);
-        mv.visitCode();
-        mv.visitVarInsn(Opcodes.ALOAD, 0);
-        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, OBJECT_INTERNAL, "<init>", OBJECT_CTORS_DESC, false);
-        mv.visitInsn(Opcodes.RETURN);
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
-    }
-
     static void emitColorChannelCopy(
             final MethodVisitor mv, final int dstSlot, final int srcSlot, final String getter, final String setter) {
-        mv.visitVarInsn(Opcodes.ALOAD, dstSlot);
-        mv.visitVarInsn(Opcodes.ALOAD, srcSlot);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, getter, "()F", false);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, setter, "(F)V", false);
+        EditSubtreeOverlayAndKeyformEmitter.emitColorChannelCopy(mv, CFLOAT_COLOR, dstSlot, srcSlot, getter, setter);
     }
 
     static void emitMultiplyFloatColor(
             final MethodVisitor mv, final int dstSlot, final int localSlot, final int parentSlot) {
-        emitColorChannelCopy(mv, dstSlot, localSlot, "getA", "setA");
-        emitColorChannelMultiply(mv, dstSlot, localSlot, parentSlot, "getR", "setR");
-        emitColorChannelMultiply(mv, dstSlot, localSlot, parentSlot, "getG", "setG");
-        emitColorChannelMultiply(mv, dstSlot, localSlot, parentSlot, "getB", "setB");
-    }
-
-    private static void emitColorChannelMultiply(
-            final MethodVisitor mv,
-            final int dstSlot,
-            final int localSlot,
-            final int parentSlot,
-            final String getter,
-            final String setter) {
-        mv.visitVarInsn(Opcodes.ALOAD, dstSlot);
-        mv.visitVarInsn(Opcodes.ALOAD, localSlot);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, getter, "()F", false);
-        mv.visitVarInsn(Opcodes.ALOAD, parentSlot);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, getter, "()F", false);
-        mv.visitInsn(Opcodes.FMUL);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, setter, "(F)V", false);
+        EditSubtreeOverlayAndKeyformEmitter.emitMultiplyFloatColor(mv, CFLOAT_COLOR, dstSlot, localSlot, parentSlot);
     }
 
     static void emitScreenFloatColor(
             final MethodVisitor mv, final int dstSlot, final int localSlot, final int parentSlot) {
-        emitColorChannelCopy(mv, dstSlot, localSlot, "getA", "setA");
-        emitColorChannelScreen(mv, dstSlot, localSlot, parentSlot, "getR", "setR");
-        emitColorChannelScreen(mv, dstSlot, localSlot, parentSlot, "getG", "setG");
-        emitColorChannelScreen(mv, dstSlot, localSlot, parentSlot, "getB", "setB");
-    }
-
-    private static void emitColorChannelScreen(
-            final MethodVisitor mv,
-            final int dstSlot,
-            final int localSlot,
-            final int parentSlot,
-            final String getter,
-            final String setter) {
-        // (l + p) - (l * p) preserving IEEE 754 float order
-        mv.visitVarInsn(Opcodes.ALOAD, dstSlot);
-        mv.visitVarInsn(Opcodes.ALOAD, localSlot);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, getter, "()F", false);
-        mv.visitInsn(Opcodes.DUP);
-        mv.visitVarInsn(Opcodes.ALOAD, parentSlot);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, getter, "()F", false);
-        mv.visitInsn(Opcodes.DUP_X1);
-        mv.visitInsn(Opcodes.FADD);
-        mv.visitInsn(Opcodes.DUP_X2);
-        mv.visitInsn(Opcodes.POP);
-        mv.visitInsn(Opcodes.FMUL);
-        mv.visitInsn(Opcodes.FSUB);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, setter, "(F)V", false);
-    }
-
-    static void emitUnaryVirtual(
-            final ClassWriter cw,
-            final String name,
-            final String desc,
-            final String owner,
-            final String targetMethod,
-            final String targetDesc) {
-        emitUnaryVirtual(cw, name, desc, owner, targetMethod, targetDesc, Opcodes.ARETURN);
-    }
-
-    static void emitUnaryVirtual(
-            final ClassWriter cw,
-            final String name,
-            final String desc,
-            final String owner,
-            final String targetMethod,
-            final String targetDesc,
-            final int returnOpcode) {
-        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, desc, null, null);
-        mv.visitCode();
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitTypeInsn(Opcodes.CHECKCAST, owner);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, owner, targetMethod, targetDesc, false);
-        mv.visitInsn(returnOpcode);
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
-    }
-
-    static void emitBinaryVirtual(
-            final ClassWriter cw,
-            final String name,
-            final String desc,
-            final String owner,
-            final String targetMethod,
-            final String targetDesc,
-            final String argType) {
-        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, desc, null, null);
-        mv.visitCode();
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitTypeInsn(Opcodes.CHECKCAST, owner);
-        mv.visitVarInsn(Opcodes.ALOAD, 2);
-        mv.visitTypeInsn(Opcodes.CHECKCAST, argType);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, owner, targetMethod, targetDesc, false);
-        mv.visitInsn(Opcodes.ARETURN);
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
-    }
-
-    static void emitBinaryVoidVirtual(
-            final ClassWriter cw,
-            final String name,
-            final String owner,
-            final String targetMethod,
-            final String targetDesc,
-            final String argType) {
-        emitBinaryVoidVirtual(cw, name, DESC_OBJ_OBJ_VOID, owner, targetMethod, targetDesc, argType);
-    }
-
-    static void emitBinaryVoidVirtual(
-            final ClassWriter cw,
-            final String name,
-            final String methodDesc,
-            final String owner,
-            final String targetMethod,
-            final String targetDesc,
-            final String argType) {
-        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, methodDesc, null, null);
-        mv.visitCode();
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitTypeInsn(Opcodes.CHECKCAST, owner);
-        mv.visitVarInsn(Opcodes.ALOAD, 2);
-        if (argType != null) {
-            mv.visitTypeInsn(Opcodes.CHECKCAST, argType);
-        }
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, owner, targetMethod, targetDesc, false);
-        mv.visitInsn(Opcodes.RETURN);
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
-    }
-
-    static void emitVoidVirtual(
-            final ClassWriter cw, final String name, final String owner, final String targetMethod, final String desc) {
-        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, DESC_OBJ_VOID, null, null);
-        mv.visitCode();
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitTypeInsn(Opcodes.CHECKCAST, owner);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, owner, targetMethod, desc, false);
-        mv.visitInsn(Opcodes.RETURN);
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
-    }
-
-    static void emitSetterIntVirtual(
-            final ClassWriter cw, final String name, final String owner, final String targetMethod) {
-        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, DESC_OBJ_INT_VOID, null, null);
-        mv.visitCode();
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitTypeInsn(Opcodes.CHECKCAST, owner);
-        mv.visitVarInsn(Opcodes.ILOAD, 2);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, owner, targetMethod, "(I)V", false);
-        mv.visitInsn(Opcodes.RETURN);
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
-    }
-
-    static void emitSetterBoolVirtual(
-            final ClassWriter cw, final String name, final String owner, final String targetMethod) {
-        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, DESC_OBJ_BOOL_VOID, null, null);
-        mv.visitCode();
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitTypeInsn(Opcodes.CHECKCAST, owner);
-        mv.visitVarInsn(Opcodes.ILOAD, 2);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, owner, targetMethod, "(Z)V", false);
-        mv.visitInsn(Opcodes.RETURN);
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
-    }
-
-    static void emitSetterFloatVirtual(
-            final ClassWriter cw, final String name, final String owner, final String targetMethod) {
-        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, DESC_OBJ_FLOAT_VOID, null, null);
-        mv.visitCode();
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitTypeInsn(Opcodes.CHECKCAST, owner);
-        mv.visitVarInsn(Opcodes.FLOAD, 2);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, owner, targetMethod, "(F)V", false);
-        mv.visitInsn(Opcodes.RETURN);
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
-    }
-
-    static void emitSetterLongVirtual(
-            final ClassWriter cw, final String name, final String owner, final String targetMethod) {
-        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, DESC_OBJ_LONG_VOID, null, null);
-        mv.visitCode();
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitTypeInsn(Opcodes.CHECKCAST, owner);
-        mv.visitVarInsn(Opcodes.LLOAD, 2);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, owner, targetMethod, "(J)V", false);
-        mv.visitInsn(Opcodes.RETURN);
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
+        EditSubtreeOverlayAndKeyformEmitter.emitScreenFloatColor(mv, CFLOAT_COLOR, dstSlot, localSlot, parentSlot);
     }
 
     /** Direct host-accessor contract invoked by subtree coordination and topology caches. */
