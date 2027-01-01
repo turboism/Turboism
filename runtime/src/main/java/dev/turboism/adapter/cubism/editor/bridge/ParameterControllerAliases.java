@@ -40,8 +40,11 @@ final class ParameterControllerAliases {
     static final String CALC_ORDER_ACTION_NAME = "Turboism: Set Parameter Controller Calculation Order";
     static final String CALC_ORDER_REFUSAL_LABEL = "ParameterControllers.setCalculationOrder";
 
-    static final String PREVIEW_BAKE_WRITE_LABEL = "Preview Bake Parameter Controllers";
-    static final String PREVIEW_BAKE_ACTION_NAME = "Turboism: Preview Bake Parameter Controllers";
+    static final String PREVIEW_BAKE_WRITE_LABEL = "Bake Parameter Controllers";
+    static final String PREVIEW_BAKE_ACTION_NAME = "Turboism: Bake Parameter Controllers";
+    static final String PREVIEW_CACHE_READ_LABEL = "Read Parameter Controller Preview Cache";
+    static final String PREVIEW_CACHE_REFRESH_LABEL = "Refresh Parameter Controller Preview Cache";
+    static final String PREVIEW_CACHE_CLEAR_LABEL = "Clear Parameter Controller Preview Cache";
 
     static final String UPSERT_POINT_WRITE_LABEL = "Upsert Parameter Controller Point";
     static final String UPSERT_POINT_OPERATION_ID = "cubism.model.parameter-controller.upsert-point";

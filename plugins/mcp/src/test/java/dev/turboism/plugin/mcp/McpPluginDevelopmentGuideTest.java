@@ -36,6 +36,7 @@ final class McpPluginDevelopmentGuideTest {
             "TextureAtlasLifecycleEvent.BeforeVeto",
             "BackupLifecycleEvent.BeforeVeto",
             "ExportLifecycleEvent.BeforeVeto",
+            "ImportLifecycleEvent.BeforeVeto",
             "ExternalAppLinkLifecycleEvent.BeforeVeto",
             "EditSessionLifecycleEvent.BeforeVeto",
             "TemporaryDeformLifecycleEvent.BeforeVeto",
