@@ -36,7 +36,7 @@ def analyze(root):
     assert len(report["phases"]) == 2 and report["nativeMapping"]["status"] == "PASS"
     measurements = []
     moved = None
-    for phase, action in zip(report["phases"], ("baseline", "candidate")):
+    for phase, action in zip(report["phases"], ("baseline", "candidate"), strict=False):
         assert phase["action"] == action and phase["restoredBank"] == bank
         assert (
             phase["sourceGeometryUnchanged"] and phase["axesUnchanged"] and phase["cellsUnchanged"]

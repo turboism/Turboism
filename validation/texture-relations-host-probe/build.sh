@@ -5,7 +5,10 @@ cd "$root"
 id="$(bash scripts/dev/worktree-id.sh)"
 shopt -s nullglob
 sdk=("$root/build/worktree/$id/sdk/libs/"sdk-*.jar)
-[[ ${#sdk[@]} -eq 1 ]] || { echo 'Build :sdk:jar first' >&2; exit 1; }
+[[ ${#sdk[@]} -eq 1 ]] || {
+  echo 'Build :sdk:jar first' >&2
+  exit 1
+}
 src="$root/validation/texture-relations-host-probe/src"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
@@ -40,7 +43,10 @@ PY
   fi
   exit 0
 fi
-[[ $# -eq 0 ]] || { echo 'Usage: build.sh [--export-observation|--export-observation-session]' >&2; exit 2; }
+[[ $# -eq 0 ]] || {
+  echo 'Usage: build.sh [--export-observation|--export-observation-session]' >&2
+  exit 2
+}
 jar cf "$root/build/texture-relations-host-probe.jar" -C "$out" .
 jar tf "$root/build/texture-relations-host-probe.jar" | grep -Fx 'META-INF/turboism/i18n/messages.properties' >/dev/null
 sha256sum "$root/build/texture-relations-host-probe.jar"

@@ -2,9 +2,7 @@
 # Lint enforces pycodestyle errors/warnings (E, W), pyflakes (F), flake8-bugbear (B),
 # isort (I), and pyupgrade (UP). Widen the select list deliberately, not by accident.
 # Every tracked Python file under scripts/, packaging/, plugins/, testing/ and validation/
-# is linted; active directories (scripts/, packaging/, plugins/, testing/) are also enforced
-# with `ruff format --check`, while historical probes under validation/ stay exempt from
-# reformatting and the extended B/I/UP rules.
+# is linted and enforced with `ruff format --check` by scripts/check_python_lint.py.
 target-version = "py311"
 line-length = 100
 extend-exclude = []
@@ -29,7 +27,3 @@ ignore = [
 ]
 
 [lint.per-file-ignores]
-# validation/ probes are historical, host-driven evidence scripts: their results have
-# already been recorded, so legacy findings and extended B/I/UP rules are left exempt
-# instead of rewriting archived evidence-producing code. Revisit only if a probe is revived.
-"validation/**/*.py" = ["F841", "E731", "E741", "B", "I", "UP"]

@@ -2,11 +2,11 @@
 
 import argparse
 import csv
-from datetime import datetime
 import hashlib
 import json
-from pathlib import Path
 import re
+from datetime import datetime
+from pathlib import Path
 
 
 def sha(path):
@@ -53,7 +53,7 @@ def compare_cycles(baseline, candidate):
             cpuDeltaSeconds=b["processCpuSeconds"] - a["processCpuSeconds"],
             wallDeltaSeconds=b["cpuBoundaryWallSpanSeconds"] - a["cpuBoundaryWallSpanSeconds"],
         )
-        for a, b in zip(baseline, candidate)
+        for a, b in zip(baseline, candidate, strict=False)
     ]
 
 

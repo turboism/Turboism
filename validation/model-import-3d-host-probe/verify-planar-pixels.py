@@ -10,9 +10,10 @@ import hashlib
 import io
 import json
 import math
-from pathlib import Path
 import runpy
 import struct
+from pathlib import Path
+
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
@@ -127,7 +128,8 @@ def reference(raw, pose, *, framed=False):
                 u = 1 - v - w
                 if min(u, v, w) >= 0:
                     uv = tuple(
-                        sum(weight * uvs[i][k] for weight, i in zip((u, v, w), tri)) for k in (0, 1)
+                        sum(weight * uvs[i][k] for weight, i in zip((u, v, w), tri, strict=False))
+                        for k in (0, 1)
                     )
                     color = linear(image, *uv)
                     surface = index
@@ -150,7 +152,8 @@ def inspect(rows, raw, pose, *, framed=False):
     for x, y, expected in points:
         actual = tuple(rows[y][4 * x : 4 * x + 4])
         if actual[3] != expected[3] or (
-            expected[3] != 0 and any(abs(a - b) > 2 for a, b in zip(actual[:3], expected[:3]))
+            expected[3] != 0
+            and any(abs(a - b) > 2 for a, b in zip(actual[:3], expected[:3], strict=False))
         ):
             errors += 1
             if first is None:
@@ -213,7 +216,7 @@ def verify_frames(section, geometry, raw, artifact_reader):
         len(entry["meshes"]) == count and entry["canvas"][:2] == [1024, 1024],
         "isolated render canvas",
     )
-    for state, stored in zip(entry["meshes"], geometry["after"]):
+    for state, stored in zip(entry["meshes"], geometry["after"], strict=False):
         require(
             state["id"] == stored["artMeshId"]
             and state["snapshotSha256"] == reference["fingerprint"](stored)
@@ -233,7 +236,7 @@ def verify_frames(section, geometry, raw, artifact_reader):
             and geom["parameters"](e, "live") == geom["parameters"](e, "consumed"),
             "frame consumed state",
         )
-        for axis, value in zip(geom["AXES"], pose):
+        for axis, value in zip(geom["AXES"], pose, strict=False):
             require(
                 [v for name, v in geom["parameters"](e, "live").values() if name == axis]
                 == [value],
@@ -254,12 +257,14 @@ def verify_frames(section, geometry, raw, artifact_reader):
         )
         error = max(
             math.dist([f32(v) for v in p], q)
-            for p, q in zip(form["positions"], geom["truth_vertices"](sources[surface], *pose))
+            for p, q in zip(
+                form["positions"], geom["truth_vertices"](sources[surface], *pose), strict=False
+            )
         )
         require(error <= 0.1, "frame geometric error")
 
     results = []
-    for index, (frame, pose) in enumerate(zip(section["frames"], POSES)):
+    for index, (frame, pose) in enumerate(zip(section["frames"], POSES, strict=False)):
         name = f"planar-render/{index}.png"
         require(
             frame["index"] == index
@@ -269,7 +274,7 @@ def verify_frames(section, geometry, raw, artifact_reader):
             "frame identity",
         )
         expected = copy.deepcopy(entry)
-        for axis, value in zip(geom["AXES"], pose):
+        for axis, value in zip(geom["AXES"], pose, strict=False):
             parameters = [p for p in expected["parameters"] if p[0] == axis]
             require(len(parameters) == 1 and parameters[0][3] == 0, "neutral entry parameter")
             parameters[0][3] = value
@@ -284,7 +289,7 @@ def verify_frames(section, geometry, raw, artifact_reader):
             "frame evaluation inventory",
         )
         for surface, (consumed, after) in enumerate(
-            zip(frame["consumption"], frame["evaluationAfter"])
+            zip(frame["consumption"], frame["evaluationAfter"], strict=False)
         ):
             requested, actual = consumed["requested"], consumed["actual"]
             require(

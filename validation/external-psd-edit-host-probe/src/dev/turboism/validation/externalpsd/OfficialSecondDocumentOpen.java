@@ -1,5 +1,6 @@
 package dev.turboism.validation.externalpsd;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Dialog;
 import java.awt.Window;
 import java.io.File;
@@ -460,12 +461,12 @@ public final class OfficialSecondDocumentOpen {
             if (SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("preflight on EDT");
             Class<?> app;
             try {
-                app = Class.forName(
+                app = ProbeReflect.loadClass(
                         "com.live2d.cubism.CEAppCtrl",
                         false,
                         Thread.currentThread().getContextClassLoader());
             } catch (ClassNotFoundException missing) {
-                app = Class.forName("com.live2d.cubism.CEAppCtrl", false, ClassLoader.getSystemClassLoader());
+                app = ProbeReflect.loadClass("com.live2d.cubism.CEAppCtrl", false, ClassLoader.getSystemClassLoader());
             }
             appClass = app;
             loader = app.getClassLoader();
@@ -531,7 +532,7 @@ public final class OfficialSecondDocumentOpen {
         }
 
         private Class<?> type(String name) throws Exception {
-            Class<?> type = Class.forName(name, false, loader);
+            Class<?> type = ProbeReflect.loadClass(name, false, loader);
             verify(type);
             return type;
         }
@@ -545,7 +546,7 @@ public final class OfficialSecondDocumentOpen {
         private void bind(String key, Class<?> owner, String name, Class<?> result, boolean isStatic, Class<?>... args)
                 throws Exception {
             verify(owner);
-            Method method = owner.getDeclaredMethod(name, args);
+            Method method = ProbeReflect.declaredMethod(owner, name, args);
             if (method.getReturnType() != result
                     || !Modifier.isPublic(method.getModifiers())
                     || Modifier.isStatic(method.getModifiers()) != isStatic

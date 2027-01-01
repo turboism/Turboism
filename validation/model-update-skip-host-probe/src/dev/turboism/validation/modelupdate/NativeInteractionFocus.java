@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Component;
 import java.awt.EventQueue;
 import java.awt.KeyboardFocusManager;
@@ -106,7 +107,7 @@ final class NativeInteractionFocus {
 
     private static String inputPathCounters() {
         try {
-            Object slot = System.getProperties().get("turboism.input-path.stats");
+            Object slot = ProbeReflect.systemProperties().get("turboism.input-path.stats");
             if (!(slot instanceof Supplier<?> supplier) || !(supplier.get() instanceof Map<?, ?> counters)) {
                 return "inputPath.status=unavailable";
             }

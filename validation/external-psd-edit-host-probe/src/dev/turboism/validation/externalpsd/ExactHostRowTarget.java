@@ -1,6 +1,7 @@
 package dev.turboism.validation.externalpsd;
 
 import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.io.IOException;
@@ -618,14 +619,14 @@ public final class ExactHostRowTarget {
         if (modelClass.getSuperclass() != DefaultTableModel.class) {
             throw new IllegalArgumentException("treeTable.j does not extend DefaultTableModel");
         }
-        final Field treeModelField = modelClass.getDeclaredField(TREE_MODEL_FIELD_NAME);
+        final Field treeModelField = ProbeReflect.declaredField(modelClass, TREE_MODEL_FIELD_NAME);
         if (treeModelField.getType() != treeModelBase
                 || !Modifier.isPrivate(treeModelField.getModifiers())
                 || Modifier.isStatic(treeModelField.getModifiers())
                 || !treeModelField.trySetAccessible()) {
             throw new IllegalArgumentException("treeTable.j.a field shape is not exact");
         }
-        final Field treeField = modelClass.getDeclaredField(TREE_FIELD_NAME);
+        final Field treeField = ProbeReflect.declaredField(modelClass, TREE_FIELD_NAME);
         if (treeField.getType() != JTree.class
                 || !Modifier.isPrivate(treeField.getModifiers())
                 || Modifier.isStatic(treeField.getModifiers())
@@ -648,7 +649,7 @@ public final class ExactHostRowTarget {
             final boolean finalRequired,
             final Class<?>... parameters)
             throws ReflectiveOperationException {
-        final Method method = owner.getDeclaredMethod(name, parameters);
+        final Method method = ProbeReflect.declaredMethod(owner, name, parameters);
         final int modifiers = method.getModifiers();
         if (method.getReturnType() != returnType
                 || !Modifier.isPublic(modifiers)
@@ -662,7 +663,7 @@ public final class ExactHostRowTarget {
 
     private static Class<?> loadExact(final ClassLoader loader, final String name) throws ClassNotFoundException {
         if (loader == null) throw new ClassNotFoundException(name + " has no classloader");
-        final Class<?> loaded = Class.forName(name, false, loader);
+        final Class<?> loaded = ProbeReflect.loadClass(name, false, loader);
         if (!name.equals(loaded.getName())) {
             throw new ClassNotFoundException("loaded class name mismatch for " + name);
         }

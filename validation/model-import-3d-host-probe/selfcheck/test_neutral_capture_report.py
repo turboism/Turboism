@@ -2,9 +2,9 @@
 
 import copy
 import json
-from pathlib import Path
 import runpy
 import sys
+from pathlib import Path
 
 verify = runpy.run_path(str(Path(__file__).resolve().parents[1] / "verify-surface-geometry.py"))[
     "verify_planar"

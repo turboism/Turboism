@@ -9,9 +9,9 @@ This module alone is not a host lifecycle or full-report admission gate.
 import functools
 import hashlib
 import math
-from pathlib import Path
 import runpy
 import struct
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 GEOMETRY = runpy.run_path(str(HERE / "verify-cube-geometry.py"))
@@ -116,7 +116,7 @@ def samples(cube_bytes, pose):
     yaw, pitch = map(math.radians, pose)
     cy, sy, cp, sp = math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch)
     triangles = []
-    for face, (source, patch) in enumerate(zip(sources, patches)):
+    for face, (source, patch) in enumerate(zip(sources, patches, strict=False)):
         vertices = [
             (
                 512 + 200 * (cy * x + sy * sp * y + sy * cp * z),
@@ -188,7 +188,10 @@ def inspect_pixels(rows, cube_bytes, pose, source=False):
         bad = (
             actual[3] != 0
             if face is None
-            else (actual[3] != 255 or any(abs(a - b) > 2 for a, b in zip(actual[:3], expected[:3])))
+            else (
+                actual[3] != 255
+                or any(abs(a - b) > 2 for a, b in zip(actual[:3], expected[:3], strict=False))
+            )
         )
         if bad:
             mismatches += 1
@@ -215,7 +218,9 @@ def verify_pixels(section, cube_path, artifact_reader):
     results = []
     total = 0
     counterexamples = 0
-    for frame, (phase, index) in zip(frames, ((p, i) for p in PHASES for i in range(9))):
+    for frame, (phase, index) in zip(
+        frames, ((p, i) for p in PHASES for i in range(9)), strict=False
+    ):
         name = f"cube-render/{phase}-{index}.png"
         require(
             frame["phase"] == phase
@@ -485,7 +490,7 @@ def verify_state(report):
                     and actual["passEntryTimeMillis"] >= max(0, requested["passEntryTimeMillis"]),
                     "fresh consumption",
                 )
-                for parameter, value in zip(GEOMETRY["PARAMETERS"], pose):
+                for parameter, value in zip(GEOMETRY["PARAMETERS"], pose, strict=False):
                     require(
                         [v for p, v in live.values() if p == parameter] == [value], "consumed pose"
                     )
@@ -556,7 +561,7 @@ def verify_persistence_frames(
         )
         return {k: v for k, v in h.items() if k != "revision"}
 
-    for index, (frame, pose) in enumerate(zip(frames, POSES)):
+    for index, (frame, pose) in enumerate(zip(frames, POSES, strict=False)):
         name = f"cube-persistence-render/{phase}-{index}.png"
         require(
             frame["phase"] == phase
@@ -567,7 +572,7 @@ def verify_persistence_frames(
         )
         state = frame["stateBefore"]
         expected_parameters = [list(p) for p in baseline["parameters"]]
-        for parameter, value in zip(GEOMETRY["PARAMETERS"], pose):
+        for parameter, value in zip(GEOMETRY["PARAMETERS"], pose, strict=False):
             matches = [p for p in expected_parameters if p[0] == parameter]
             require(len(matches) == 1, "persistence parameter identity")
             matches[0][3] = value
@@ -607,7 +612,7 @@ def verify_persistence_frames(
                 and actual["passEntryTimeMillis"] >= max(0, requested["passEntryTimeMillis"]),
                 "persistence stale evaluation",
             )
-            for parameter, value in zip(GEOMETRY["PARAMETERS"], pose):
+            for parameter, value in zip(GEOMETRY["PARAMETERS"], pose, strict=False):
                 require(
                     [v for p, v in live.values() if p == parameter] == [value],
                     "persistence consumed pose",

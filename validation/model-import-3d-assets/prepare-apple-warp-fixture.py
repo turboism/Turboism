@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+
 import numpy as np
 
 
@@ -46,7 +47,7 @@ def run(a):
         unfold = []
         source_vertex = []
         source_uv = []
-        for component, slot, chart, face, corner in keys:
+        for component, _slot, chart, face, corner in keys:
             d = charts[component]
             p = d["parameter"][face, corner]
             source.append(d["source3D"][face, corner])

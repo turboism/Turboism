@@ -6,6 +6,7 @@ import dev.turboism.agent.shaded.asm.Label;
 import dev.turboism.agent.shaded.asm.MethodVisitor;
 import dev.turboism.agent.shaded.asm.Opcodes;
 import dev.turboism.agent.shaded.asm.Type;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Files;
@@ -18,7 +19,8 @@ import java.util.List;
 
 /** Exact initial-definition, owned-Instrumentation validation hook. Never installed in release packaging. */
 final class MeshProducerWeave implements AutoCloseable {
-    static final String TARGET = "com/live2d/graphics3d/editableMesh/b";
+    static final String TARGET =
+            ProbeHostMappingResolver.loadDefault().resolveClassInternalOrThrow("triangulation.editableMeshHelper");
     static final String RECORDER = MeshProducerRecorder.class.getName().replace('.', '/');
     private final Instrumentation instrumentation;
     private final String version;

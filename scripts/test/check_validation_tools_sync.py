@@ -56,6 +56,9 @@ CANONICAL = {
     "ProbeHostMappingResolver.java": (
         "validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java",
     ),
+    "ProbeReflect.java": (
+        "validation/shared/src/dev/turboism/validation/shared/reflect/ProbeReflect.java",
+    ),
 }
 
 # Host probes that publish a terminal verdict. They must call the shared recorder and
@@ -225,7 +228,7 @@ PROBE_HOST_MAPPING_CONSUMERS = {
 
 # A copy renamed to a different basename would still declare the same class.
 CLASS_RE = re.compile(
-    r"\b(?:final\s+)?class\s+(RelocateJar|FixtureLoader|CodeSourceUrl|ProbeTerminal|ProbeAssertions|ProbeHostMappingResolver)\b"
+    r"\b(?:final\s+)?class\s+(RelocateJar|FixtureLoader|CodeSourceUrl|ProbeTerminal|ProbeAssertions|ProbeHostMappingResolver|ProbeReflect)\b"
 )
 
 
@@ -347,7 +350,11 @@ def probe_host_mapping_findings(root: Path) -> list[str]:
         probe_root = root / "validation" / probe_dir
         existing_builds = sorted(
             p.relative_to(root).as_posix()
-            for p in (*probe_root.glob("build*.sh"), probe_root / "run.sh")
+            for p in (
+                *probe_root.glob("build*.sh"),
+                *probe_root.glob("build*.py"),
+                probe_root / "run.sh",
+            )
             if p.is_file()
         )
         if not existing_builds:

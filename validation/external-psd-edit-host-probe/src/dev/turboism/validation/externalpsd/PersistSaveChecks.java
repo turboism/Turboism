@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.model.TextureRelationsSnapshot;
 import dev.turboism.sdk.cubism.psd.PsdFileRevision;
 import dev.turboism.sdk.cubism.psd.PsdReplaceResult;
 import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
@@ -755,7 +756,7 @@ final class PersistSaveChecks {
     }
 
     static Class<?> loadExactClass(final ClassLoader loader, final String name) throws ClassNotFoundException {
-        final Class<?> type = Class.forName(name, false, loader);
+        final Class<?> type = ProbeReflect.loadClass(name, false, loader);
         if (!name.equals(type.getName())) {
             throw new ClassNotFoundException("class name mismatch for " + name);
         }
@@ -770,7 +771,7 @@ final class PersistSaveChecks {
             final boolean finalRequired,
             final Class<?>... parameters)
             throws ReflectiveOperationException {
-        final Method method = owner.getDeclaredMethod(name, parameters);
+        final Method method = ProbeReflect.declaredMethod(owner, name, parameters);
         final int modifiers = method.getModifiers();
         if (method.getReturnType() != returnType
                 || Modifier.isStatic(modifiers) != staticRequired
@@ -788,7 +789,7 @@ final class PersistSaveChecks {
             final boolean finalRequired,
             final boolean publicRequired)
             throws ReflectiveOperationException {
-        final Field field = owner.getDeclaredField(name);
+        final Field field = ProbeReflect.declaredField(owner, name);
         final int modifiers = field.getModifiers();
         if (field.getType() != type
                 || Modifier.isStatic(modifiers) != staticRequired

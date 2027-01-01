@@ -17,7 +17,6 @@ import sys
 import zlib
 from pathlib import Path
 
-
 # --- frozen expected material (independent restatement, not generator code) ---
 MAT_W, MAT_H = 256, 128
 ARGB_TL, ARGB_TR, ARGB_BL, ARGB_BR = 0xFFE23B3B, 0xFF3BB25A, 0xFF3B5CE2, 0xFFF0C832
@@ -165,7 +164,7 @@ def expected_digests():
             base += 10.0
             p = [base + x for x in (0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5)]
             d[f"form.{guid}"] = digest_of(f"form:{guid}", p, None, None, 500 + round(base))
-    for kv, guid, base in (
+    for _kv, guid, base in (
         (0.0, "syn-morph-form-00", 400.0),
         (0.5, "syn-morph-form-05", 500.0),
         (1.0, "syn-morph-form-10", 600.0),

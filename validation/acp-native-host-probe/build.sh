@@ -14,7 +14,12 @@ javac --release 17 -cp "${acp_jars[0]}:${sdk_jars[0]}" -d "$temporary" validatio
 javac --release 17 -cp "$temporary:${acp_jars[0]}:${sdk_jars[0]}" -d "$temporary" validation/acp-native-host-probe/NativeObserveSelfTest.java
 java -cp "$temporary:${acp_jars[0]}:${sdk_jars[0]}" dev.turboism.plugin.acp.NativeObserveSelfTest
 rm "$temporary/dev/turboism/plugin/acp/NativeObserveSelfTest"*.class
-( cd "$temporary"; jar xf "${sdk_jars[0]}"; jar xf "${acp_jars[0]}"; jar cf "$output/probe.jar" . )
+(
+  cd "$temporary"
+  jar xf "${sdk_jars[0]}"
+  jar xf "${acp_jars[0]}"
+  jar cf "$output/probe.jar" .
+)
 python3 - "$output/runtime.json" "${2:-}" "${3:-pi}" "${4:-observe}" <<'PY'
 import json, pathlib, shutil, subprocess, sys
 harness = sys.argv[3]

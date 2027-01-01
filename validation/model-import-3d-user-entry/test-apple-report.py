@@ -6,6 +6,7 @@ import io
 import json
 import runpy
 from pathlib import Path
+
 import numpy as np
 from PIL import Image
 

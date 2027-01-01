@@ -73,7 +73,7 @@ def inventory(bank, charts, rows, uv_method="FLOAT_DIVISION"):
     assert sum(m["vertexCount"] for m in meshes.values()) == 80514
     assert sum(m["triangleCount"] for m in meshes.values()) == 150784
     assert len(bank["warps"]) == 1 and bank["warps"][0]["formCount"] == 2401
-    for chart, row in zip(charts, rows):
+    for chart, row in zip(charts, rows, strict=False):
         assert row["chart"] == chart["chart"] and row["oldToNew"] == chart["remap"]
         assert row["representatives"] == chart["representatives"] and 0 <= row["localDrift"] <= 1e-6
         mesh = meshes[row["id"]]
@@ -103,7 +103,7 @@ def inventory(bank, charts, rows, uv_method="FLOAT_DIVISION"):
 
 def frames(root, report, meshes):
     assert report["framesCaptured"] is True and len(report["frames"]) == 12
-    for row, pose in zip(report["frames"], POSES):
+    for row, pose in zip(report["frames"], POSES, strict=False):
         assert row["poseXYZ"] == pose
         path = read_artifact(root, row["artifact"])
         assert digest(path) == row["sha256"]
@@ -200,13 +200,13 @@ def analyze(save_root, reopen_root=None):
         inventory(after_bank, charts, save["derivedCharts"], uv_method)
         frames(reopen_root, reopen, meshes)
         comparisons = []
-        for a, b in zip(save["frames"], reopen["frames"]):
+        for a, b in zip(save["frames"], reopen["frames"], strict=False):
             before = {m["id"]: m for m in a["evaluated"]}
             after = {m["id"]: m for m in b["evaluated"]}
             maximum = 0
             for name in before:
                 assert before[name]["order"] == after[name]["order"]
-                for p, q in zip(before[name]["positions"], after[name]["positions"]):
+                for p, q in zip(before[name]["positions"], after[name]["positions"], strict=False):
                     maximum = max(maximum, math.dist(p, q))
             assert maximum <= 0.001
             comparisons.append(

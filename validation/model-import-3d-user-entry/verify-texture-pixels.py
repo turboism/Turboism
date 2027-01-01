@@ -8,11 +8,12 @@ No image-derived fitting, UV flipping, color substitution or texture-edge mask.
 
 import hashlib
 import io
+import json
 import math
-from pathlib import Path
 import runpy
 import struct
-import json
+from pathlib import Path
+
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
@@ -105,7 +106,8 @@ def inspect(rows, expected):
     for x, y, color in expected:
         actual = tuple(rows[y][4 * x : 4 * x + 4])
         bad = actual[3] != color[3] or (
-            color[3] != 0 and any(abs(a - b) > TOLERANCE for a, b in zip(actual[:3], color[:3]))
+            color[3] != 0
+            and any(abs(a - b) > TOLERANCE for a, b in zip(actual[:3], color[:3], strict=False))
         )
         if bad:
             mismatches += 1
@@ -117,7 +119,7 @@ def inspect(rows, expected):
 def verify_frames(frames, cube, glb, artifact_reader):
     require(len(frames) == len(POSES), "nine source-texture frames")
     results = []
-    for i, (frame, pose) in enumerate(zip(frames, POSES)):
+    for i, (frame, pose) in enumerate(zip(frames, POSES, strict=False)):
         name = f"source-texture-render/{i}.png"
         require(
             frame["pose"] == list(pose) and frame["index"] == i and frame["artifact"] == name,
@@ -218,7 +220,7 @@ def verify_capture(report, cube, glb, run, artifact_reader, *, padded=False):
     frames = section["frames"]
     require(len(frames) == 9, "capture frame inventory")
     identity = None
-    for frame, pose in zip(frames, POSES):
+    for frame, pose in zip(frames, POSES, strict=False):
         require(
             frame["pose"] == list(pose)
             and frame["waitReason"] == "CONSUMED"
@@ -249,7 +251,7 @@ def verify_capture(report, cube, glb, run, artifact_reader, *, padded=False):
             requested = frame["requested"][i]
             actual = frame["lastObservation"][i]
 
-            def values(state):
+            def values(state, expected=expected):
                 rows = state["values"]
                 require(len(rows) == len(expected), "parameter observation inventory")
                 require(

@@ -3,16 +3,20 @@
 
 import argparse
 import hashlib
+import io
 import json
-from pathlib import Path
 import shutil
+import struct
 import subprocess
 import zipfile
-import io
-import struct
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
+SHARED_HOST_MAPPING_RESOLVER = (
+    ROOT
+    / "validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java"
+)
 CUBE = ROOT / "artifacts/cube-textured/cube-textured.glb"
 CAT = ROOT / "artifacts/cat-textured/source-r2/cat-textured.glb"
 CAT_SHA = "4d0688298a366bfd5501918a7afac5dfd4f6aa35445a4f73077435045ba02ee7"
@@ -251,6 +255,7 @@ def build(args):
                 "dfae2a74e43fb58ac7faf76ab43230fa84293df8f1dc16017665a147da6232fc",
                 "6374ee20102596be9f0d9fb25536b9631ccb0202471acf125ffedbd2002f474a",
             ),
+            strict=False,
         ):
             require_file = classes / "dev/turboism/plugin/modelimport3d" / name
             if sha(p) != digest:

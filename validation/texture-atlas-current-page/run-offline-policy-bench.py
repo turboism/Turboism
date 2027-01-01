@@ -3,8 +3,8 @@
 Generated copies stay under build; production sources/artifacts are never edited.
 """
 
-import hashlib
 import argparse
+import hashlib
 import json
 import pathlib
 import subprocess
@@ -38,7 +38,12 @@ worktree = subprocess.check_output(
 planner = (SOURCE / "CurrentPageTextureAtlasPlanner.java").read_text()
 regions = (SOURCE / "CurrentPageRegions.java").read_text()
 harness = pathlib.Path(__file__).with_name("OfflinePolicyBench.java")
-sha = lambda data: hashlib.sha256(data).hexdigest()
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
 inventory = {
     "sdk": sha(sdk.read_bytes()),
     "planner": sha(planner.encode()),

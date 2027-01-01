@@ -1,10 +1,10 @@
 """Independent sheet geometry capture oracle. Process/visibility admission is separate."""
 
-import json
 import hashlib
+import json
 import math
-import struct
 import runpy
+import struct
 from pathlib import Path
 
 SHEETS_SHA = "0c0f716da082c9987ba580565a97ec81237c4e0333ae4023042b9c17b41a9984"
@@ -120,7 +120,7 @@ def _verify_geometry(report, glb, source_sha, sources, segments, label):
         report["expectedSamples"] == len(poses) == len(report["samples"]), "complete sample count"
     )
     maximum = 0.0
-    for row, pose in zip(report["samples"], poses):
+    for row, pose in zip(report["samples"], poses, strict=False):
         require(
             tuple(map(f32, row["pose"])) == pose and row["status"] == "PASS",
             "ordered pose inventory",
@@ -163,7 +163,7 @@ def _verify_geometry(report, glb, source_sha, sources, segments, label):
                     == parameters(actual, "consumed"),
                     "priming consumed values",
                 )
-                for axis, value in zip(AXES, prime_pose):
+                for axis, value in zip(AXES, prime_pose, strict=False):
                     require(
                         [v for name, v in parameters(actual, "live").values() if name == axis]
                         == [value],
@@ -202,7 +202,7 @@ def _verify_geometry(report, glb, source_sha, sources, segments, label):
                 == parameters(actual, "consumed"),
                 "consumed parameter values",
             )
-            for axis, value in zip(AXES, pose):
+            for axis, value in zip(AXES, pose, strict=False):
                 matches = [v for name, v in parameters(actual, "live").values() if name == axis]
                 require(matches == [value], "requested pose applied")
             require(
@@ -223,7 +223,8 @@ def _verify_geometry(report, glb, source_sha, sources, segments, label):
             )
             observed = [[f32(v) for v in p] for p in positions]
             error = max(
-                math.dist(a, b) for a, b in zip(observed, truth_vertices(sources[i], *pose))
+                math.dist(a, b)
+                for a, b in zip(observed, truth_vertices(sources[i], *pose), strict=False)
             )
             require(error <= 0.1, "independent source projection exceeds 0.1px")
             maximum = max(maximum, error)

@@ -1,6 +1,7 @@
 package dev.turboism.validation.tlindex.diagnostic;
 
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.ref.WeakReference;
@@ -53,7 +54,7 @@ public final class OwnedDefinitionLifecycleSelfCheck implements Opcodes {
     }
 
     private static int value(Class<?> type) throws Exception {
-        return (int) type.getMethod("value").invoke(null);
+        return (int) ProbeReflect.publicMethod(type, "value").invoke(null);
     }
     /**
      * Structural contract for the owned fixture.
@@ -68,7 +69,7 @@ public final class OwnedDefinitionLifecycleSelfCheck implements Opcodes {
         for (Class<?> type : dependencies) {
             if (!type.getName().equals(NAME.replace('/', '.'))) return "FIXTURE_IDENTITY_REJECTED";
             try {
-                var accessor = type.getDeclaredMethod("value");
+                var accessor = ProbeReflect.declaredMethod(type, "value");
                 if (accessor.getReturnType() != int.class || !Modifier.isStatic(accessor.getModifiers()))
                     return "FIXTURE_SHAPE_REJECTED";
             } catch (NoSuchMethodException absent) {

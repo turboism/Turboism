@@ -19,11 +19,10 @@ parsing and strict archive inventory/budgets but does not replace admission.
 import argparse
 import hashlib
 import json
-from pathlib import Path
+import runpy
 import sys
 import tarfile
-
-import runpy
+from pathlib import Path
 
 HOST = runpy.run_path(str(Path(__file__).with_name("verify-host.py")))
 PIXEL = runpy.run_path(str(Path(__file__).with_name("verify-pixel-sampling.py")))
@@ -282,7 +281,7 @@ def main():
             b = HOST["job_result"](
                 args.job_b, _run_id(args.job_b, args.run_id_b), build, "cube-persistence-reopen"
             )
-            result = HOST["WHOLE_IMPORT"]["verify_cube_persistence_pair"](a, b)
+            HOST["WHOLE_IMPORT"]["verify_cube_persistence_pair"](a, b)
             print(
                 "CUBE PERSISTENCE PAIR PASS: 12150 forms, 9 poses, exact CMO3/new process; atlas/export/UI NOT_COVERED"
             )

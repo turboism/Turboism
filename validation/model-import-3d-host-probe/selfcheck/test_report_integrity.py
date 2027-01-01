@@ -9,11 +9,11 @@ import argparse
 import copy
 import hashlib
 import json
-from pathlib import Path
 import shutil
 import struct
 import subprocess
 import sys
+from pathlib import Path
 
 
 def payload(d):
@@ -253,4 +253,4 @@ if __name__ == "__main__":
         raise SystemExit(main())
     except (OSError, ValueError, subprocess.SubprocessError) as e:
         print("report integrity test refused:", e, file=sys.stderr)
-        raise SystemExit(1)
+        raise SystemExit(1) from e

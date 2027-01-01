@@ -8,11 +8,11 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import time
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 GOLDEN = Path("${GOLDEN_PREFIX}")  # Redacted historical path; execution is disabled.

@@ -1,6 +1,7 @@
 package dev.turboism.validation.protectedexport;
 
 import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Frame;
@@ -935,11 +936,15 @@ public final class ProtectedExportHostProbeAgent {
                     return null;
                 }
                 final Class<?> atlasType =
-                        Class.forName("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
-                final java.lang.reflect.Constructor<?> ctor = atlasType.getDeclaredConstructor(
-                        Class.forName("com.live2d.cubism.doc.model.CModelSource"), String.class, int.class, int.class);
+                        ProbeReflect.loadClass("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
+                final java.lang.reflect.Constructor<?> ctor = ProbeReflect.declaredConstructor(
+                        atlasType,
+                        ProbeReflect.loadClass("com.live2d.cubism.doc.model.CModelSource"),
+                        String.class,
+                        int.class,
+                        int.class);
                 ctor.setAccessible(true);
-                final Object atlas = ctor.newInstance(source, "pe-probe-atlas", 1024, 1024);
+                final Object atlas = ProbeReflect.construct(ctor, source, "pe-probe-atlas", 1024, 1024);
                 invoke(manager, "addTextureAtlas", new Class<?>[] {atlasType, int.class}, atlas, 0);
                 evidence.put(prefix + "copyAtlasInjected", "true");
                 return null;
@@ -1464,14 +1469,15 @@ public final class ProtectedExportHostProbeAgent {
         // pin it, so admission must reject at preflight with
         // unpinnable-structure:art-path=N — before any copy bind, so the
         // in-memory member never has to serialize.
-        final Class<?> artPathType = Class.forName("com.live2d.cubism.doc.model.drawable.artPath.CArtPathSource");
-        final java.lang.reflect.Constructor<?> artPathCtor = artPathType.getDeclaredConstructor();
+        final Class<?> artPathType =
+                ProbeReflect.loadClass("com.live2d.cubism.doc.model.drawable.artPath.CArtPathSource");
+        final java.lang.reflect.Constructor<?> artPathCtor = ProbeReflect.declaredConstructor(artPathType);
         artPathCtor.setAccessible(true);
-        final Object artPath = artPathCtor.newInstance();
+        final Object artPath = ProbeReflect.construct(artPathCtor);
         // setGuid is Kotlin null-checked, so the identity is stripped through
         // the backing field instead.
-        final Field guidField = Class.forName("com.live2d.cubism.doc.model.drawable.ACDrawableSource")
-                .getDeclaredField("guid");
+        final Field guidField = ProbeReflect.declaredField(
+                ProbeReflect.loadClass("com.live2d.cubism.doc.model.drawable.ACDrawableSource"), "guid");
         guidField.setAccessible(true);
         guidField.set(artPath, null);
         drawables.add(artPath);
@@ -1729,35 +1735,38 @@ public final class ProtectedExportHostProbeAgent {
                 }
                 final Object meshA = meshes.get(0);
                 final Object meshB = meshes.get(1);
-                final Class<?> modelSourceType = Class.forName("com.live2d.cubism.doc.model.CModelSource");
+                final Class<?> modelSourceType = ProbeReflect.loadClass("com.live2d.cubism.doc.model.CModelSource");
                 final Class<?> artMeshType =
-                        Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource");
-                final Class<?> glueType = Class.forName("com.live2d.cubism.doc.model.affecter.glue.CGlueSource");
-                final Object glue = glueType.getDeclaredConstructor(modelSourceType, artMeshType, artMeshType)
+                        ProbeReflect.loadClass("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource");
+                final Class<?> glueType =
+                        ProbeReflect.loadClass("com.live2d.cubism.doc.model.affecter.glue.CGlueSource");
+                final Object glue = ProbeReflect.declaredConstructor(
+                                glueType, modelSourceType, artMeshType, artMeshType)
                         .newInstance(source, meshA, meshB);
                 invoke(glue, "setLocalName", new Class<?>[] {String.class}, "protected-export-probe-glue");
-                final Class<?> guidType = Class.forName("com.live2d.type.CAffecterGuid");
+                final Class<?> guidType = ProbeReflect.loadClass("com.live2d.type.CAffecterGuid");
                 invoke(
                         glue,
                         "setGuid",
                         new Class<?>[] {guidType},
-                        guidType.getDeclaredConstructor().newInstance());
-                final Class<?> idType = Class.forName("com.live2d.cubism.doc.model.id.CAffecterId");
+                        ProbeReflect.declaredConstructor(guidType).newInstance());
+                final Class<?> idType = ProbeReflect.loadClass("com.live2d.cubism.doc.model.id.CAffecterId");
                 invoke(
                         glue,
                         "setId",
                         new Class<?>[] {idType},
-                        idType.getDeclaredConstructor(String.class).newInstance("ProtectedExportProbeGlue"));
-                final Class<?> vecType = Class.forName("com.live2d.graphics3d.type.GVector2");
+                        ProbeReflect.declaredConstructor(idType, String.class).newInstance("ProtectedExportProbeGlue"));
+                final Class<?> vecType = ProbeReflect.loadClass("com.live2d.graphics3d.type.GVector2");
                 invoke(
                         glue,
                         "setTabPosOnCanvas",
                         new Class<?>[] {vecType},
-                        vecType.getDeclaredConstructor(float.class, float.class).newInstance(0f, 0f));
+                        ProbeReflect.declaredConstructor(vecType, float.class, float.class)
+                                .newInstance(0f, 0f));
                 // Registration: addPartChild -> setup(modelSource) lands the
                 // source in the affecter set and the part's child list.
                 final Class<?> controllableType =
-                        Class.forName("com.live2d.cubism.doc.model.ACParameterControllableSource");
+                        ProbeReflect.loadClass("com.live2d.cubism.doc.model.ACParameterControllableSource");
                 Object partHandler = null;
                 Object part = null;
                 for (Object candidate : parts) {
@@ -1773,24 +1782,27 @@ public final class ProtectedExportHostProbeAgent {
                 }
                 final int childIndex = asList(readNoArg(part, "getChildGuids")).size();
                 invoke(partHandler, "addPartChild", new Class<?>[] {controllableType, int.class}, glue, childIndex);
-                final Class<?> formType = Class.forName("com.live2d.cubism.doc.model.affecter.glue.CGlueForm");
-                final Class<?> glueInstanceType = Class.forName("com.live2d.cubism.doc.model.affecter.glue.CGlue");
-                final Object form = formType.getDeclaredConstructor(glueType, glueInstanceType)
+                final Class<?> formType = ProbeReflect.loadClass("com.live2d.cubism.doc.model.affecter.glue.CGlueForm");
+                final Class<?> glueInstanceType =
+                        ProbeReflect.loadClass("com.live2d.cubism.doc.model.affecter.glue.CGlue");
+                final Object form = ProbeReflect.declaredConstructor(formType, glueType, glueInstanceType)
                         .newInstance(glue, null);
-                final Class<?> formGuidType = Class.forName("com.live2d.type.CFormGuid");
+                final Class<?> formGuidType = ProbeReflect.loadClass("com.live2d.type.CFormGuid");
                 invoke(
                         form,
                         "setGuid",
                         new Class<?>[] {formGuidType},
-                        formGuidType.getDeclaredConstructor().newInstance());
+                        ProbeReflect.declaredConstructor(formGuidType).newInstance());
                 invoke(form, "setIntensity", new Class<?>[] {float.class}, 1.0f);
                 invoke(readNoArg(glue, "getKeyforms"), "add", new Class<?>[] {Object.class}, form);
-                final Class<?> gridType = Class.forName("com.live2d.cubism.doc.model.interpolator.KeyformGridSource");
-                final Object grid =
-                        gridType.getDeclaredConstructor(controllableType).newInstance(glue);
+                final Class<?> gridType =
+                        ProbeReflect.loadClass("com.live2d.cubism.doc.model.interpolator.KeyformGridSource");
+                final Object grid = ProbeReflect.declaredConstructor(gridType, controllableType)
+                        .newInstance(glue);
                 final Class<?> markerType =
-                        Class.forName(HOST_MAPPINGS.resolveClassOrThrow("protectedExport.ioMarker"));
-                final Method importDefault = gridType.getDeclaredMethod(
+                        ProbeReflect.loadClass(HOST_MAPPINGS.resolveClassOrThrow("protectedExport.ioMarker"));
+                final Method importDefault = ProbeReflect.declaredMethod(
+                        gridType,
                         "importCubism21$default",
                         gridType,
                         modelSourceType,
@@ -1800,7 +1812,16 @@ public final class ProtectedExportHostProbeAgent {
                         int.class,
                         Object.class);
                 importDefault.setAccessible(true);
-                importDefault.invoke(null, grid, source, List.of(), List.of(readNoArg(form, "getGuid")), null, 8, null);
+                ProbeReflect.invoke(
+                        importDefault,
+                        null,
+                        grid,
+                        source,
+                        List.of(),
+                        List.of(readNoArg(form, "getGuid")),
+                        null,
+                        8,
+                        null);
                 invoke(glue, "setKeyformGridSource", new Class<?>[] {gridType}, grid);
                 final List<?> pointsA = asList(readNoArg(meshA, "getAllPointRef"));
                 final List<?> pointsB = asList(readNoArg(meshB, "getAllPointRef"));
@@ -2137,7 +2158,8 @@ public final class ProtectedExportHostProbeAgent {
                 return "failure:no-model-images";
             }
             final Object atlases = readNoArg(manager, "getTextureAtlases");
-            final Class<?> atlasType = Class.forName("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
+            final Class<?> atlasType =
+                    ProbeReflect.loadClass("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
             Object atlas = null;
             if (atlases instanceof List<?> list && !list.isEmpty()) {
                 atlas = list.get(0);
@@ -2155,19 +2177,23 @@ public final class ProtectedExportHostProbeAgent {
                 while (side < widest || (long) side * side < area * 13 / 10) {
                     side <<= 1;
                 }
-                final java.lang.reflect.Constructor<?> ctor = atlasType.getDeclaredConstructor(
-                        Class.forName("com.live2d.cubism.doc.model.CModelSource"), String.class, int.class, int.class);
+                final java.lang.reflect.Constructor<?> ctor = ProbeReflect.declaredConstructor(
+                        atlasType,
+                        ProbeReflect.loadClass("com.live2d.cubism.doc.model.CModelSource"),
+                        String.class,
+                        int.class,
+                        int.class);
                 ctor.setAccessible(true);
-                atlas = ctor.newInstance(source, "pe-atlas", Math.min(side, 8192), Math.min(side, 8192));
+                atlas = ProbeReflect.construct(ctor, source, "pe-atlas", Math.min(side, 8192), Math.min(side, 8192));
                 invoke(manager, "addTextureAtlas", new Class<?>[] {atlasType, int.class}, atlas, 0);
             }
             // Shelf-pack every model image into real atlas placements.
-            final Class<?> entryType = Class.forName(
+            final Class<?> entryType = ProbeReflect.loadClass(
                     "com.live2d.cubism.doc.model.texture.textureAtlas." + "CTextureAtlas$ModelImageEntry");
-            final Class<?> affineType = Class.forName("com.live2d.type.CAffine");
-            final Class<?> guidType = Class.forName("com.live2d.type.CModelImageGuid");
+            final Class<?> affineType = ProbeReflect.loadClass("com.live2d.type.CAffine");
+            final Class<?> guidType = ProbeReflect.loadClass("com.live2d.type.CModelImageGuid");
             final java.lang.reflect.Constructor<?> entryCtor =
-                    entryType.getDeclaredConstructor(atlasType, guidType, affineType);
+                    ProbeReflect.declaredConstructor(entryType, atlasType, guidType, affineType);
             entryCtor.setAccessible(true);
             @SuppressWarnings("unchecked")
             final List<Object> placements = (List<Object>) readNoArg(atlas, "getModelImages");
@@ -2200,9 +2226,10 @@ public final class ProtectedExportHostProbeAgent {
                 if (modelToCanvas instanceof java.awt.geom.AffineTransform m2c) {
                     transform.concatenate(m2c);
                 }
-                final Object affine = affineType.getDeclaredConstructor().newInstance();
+                final Object affine =
+                        ProbeReflect.declaredConstructor(affineType).newInstance();
                 ((java.awt.geom.AffineTransform) affine).setTransform(transform);
-                final Object entry = entryCtor.newInstance(atlas, readNoArg(image, "getGuid"), affine);
+                final Object entry = ProbeReflect.construct(entryCtor, atlas, readNoArg(image, "getGuid"), affine);
                 try {
                     invoke(entry, "setup", new Class<?>[0]);
                 } catch (Throwable ignored) {
@@ -2219,19 +2246,22 @@ public final class ProtectedExportHostProbeAgent {
             // it to TEXTURE_ATLAS — the same members the host's own relink
             // and the ArtMeshHandler atlas toggle use.
             final Class<?> relinkerType =
-                    Class.forName(HOST_MAPPINGS.resolveClassOrThrow("protectedExport.textureRelinker"));
-            final Field relinkerField = relinkerType.getDeclaredField(
-                    HOST_MAPPINGS.resolveFieldOrThrow("protectedExport.textureRelinker", "instance"));
+                    ProbeReflect.loadClass(HOST_MAPPINGS.resolveClassOrThrow("protectedExport.textureRelinker"));
+            final Field relinkerField = ProbeReflect.declaredField(
+                    relinkerType, HOST_MAPPINGS.resolveFieldOrThrow("protectedExport.textureRelinker", "instance"));
             relinkerField.setAccessible(true);
             final Object relinker = relinkerField.get(null);
-            final Class<?> meshType = Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource");
-            final Class<?> sourceType = Class.forName("com.live2d.cubism.doc.model.CModelSource");
-            final Class<?> handlerType = Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.ArtMeshHandler");
-            final java.lang.reflect.Constructor<?> handlerCtor = handlerType.getDeclaredConstructor(meshType);
+            final Class<?> meshType =
+                    ProbeReflect.loadClass("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource");
+            final Class<?> sourceType = ProbeReflect.loadClass("com.live2d.cubism.doc.model.CModelSource");
+            final Class<?> handlerType =
+                    ProbeReflect.loadClass("com.live2d.cubism.doc.model.drawable.artMesh.ArtMeshHandler");
+            final java.lang.reflect.Constructor<?> handlerCtor =
+                    ProbeReflect.declaredConstructor(handlerType, meshType);
             handlerCtor.setAccessible(true);
             final Class<?> collectorType =
-                    Class.forName(HOST_MAPPINGS.resolveClassOrThrow("protectedExport.artMeshCollector"));
-            final java.lang.reflect.Constructor<?> collectorCtor = collectorType.getDeclaredConstructor();
+                    ProbeReflect.loadClass(HOST_MAPPINGS.resolveClassOrThrow("protectedExport.artMeshCollector"));
+            final java.lang.reflect.Constructor<?> collectorCtor = ProbeReflect.declaredConstructor(collectorType);
             collectorCtor.setAccessible(true);
             final Object meshes = readNoArg(source, "getAllArtMeshes");
             int atlasBound = 0;
@@ -2244,8 +2274,8 @@ public final class ProtectedExportHostProbeAgent {
                     } catch (Throwable ignored) {
                         // Region may already exist; the toggle still applies.
                     }
-                    final Object handler = handlerCtor.newInstance(mesh);
-                    final Object collector = collectorCtor.newInstance();
+                    final Object handler = ProbeReflect.construct(handlerCtor, mesh);
+                    final Object collector = ProbeReflect.construct(collectorCtor);
                     invoke(handler, "a", new Class<?>[] {Boolean.class, collectorType}, Boolean.TRUE, collector);
                     if ("TEXTURE_ATLAS".equals(String.valueOf(readNoArg(mesh, "getTextureState")))) {
                         atlasBound++;
@@ -2257,16 +2287,17 @@ public final class ProtectedExportHostProbeAgent {
             // Rasterize the atlas image the same way the editor does after a
             // layout change; the export reads the cached atlas image.
             try {
-                final Method update = atlasType.getDeclaredMethod(
+                final Method update = ProbeReflect.declaredMethod(
+                        atlasType,
                         "updateTexture$default",
                         atlasType,
                         boolean.class,
                         boolean.class,
-                        Class.forName(HOST_MAPPINGS.resolveClassOrThrow("atlasImage.progressToken")),
+                        ProbeReflect.loadClass(HOST_MAPPINGS.resolveClassOrThrow("atlasImage.progressToken")),
                         int.class,
                         Object.class);
                 update.setAccessible(true);
-                update.invoke(null, atlas, false, false, null, 7, null);
+                ProbeReflect.invoke(update, null, atlas, false, false, null, 7, null);
             } catch (Throwable failure) {
                 evidence.put(prefix + "updateTexture", text(failure));
             }
@@ -2380,29 +2411,28 @@ public final class ProtectedExportHostProbeAgent {
         }
         try {
             final byte[] bytes = Files.readAllBytes(moc3);
-            final Class<?> mocType = Class.forName("com.live2d.sdk.cubism.core.CubismMoc");
-            final Object moc = mocType.getMethod("instantiate", byte[].class).invoke(null, bytes);
+            final Class<?> mocType = ProbeReflect.loadClass("com.live2d.sdk.cubism.core.CubismMoc");
+            final Object moc = ProbeReflect.publicMethod(mocType, "instantiate", byte[].class)
+                    .invoke(null, bytes);
             final List<String> lines = new ArrayList<>();
             Object model = null;
             try {
-                model = mocType.getMethod("instantiateModel").invoke(moc);
-                final Object parameters =
-                        model.getClass().getMethod("getParameters").invoke(model);
-                final String[] parameterIds =
-                        (String[]) parameters.getClass().getMethod("getIds").invoke(parameters);
-                final float[][] keyValues = (float[][])
-                        parameters.getClass().getMethod("getKeyValues").invoke(parameters);
-                final float[] minimums = (float[])
-                        parameters.getClass().getMethod("getMinimumValues").invoke(parameters);
-                final float[] maximums = (float[])
-                        parameters.getClass().getMethod("getMaximumValues").invoke(parameters);
-                final float[] defaults = (float[])
-                        parameters.getClass().getMethod("getDefaultValues").invoke(parameters);
+                model = ProbeReflect.publicMethod(mocType, "instantiateModel").invoke(moc);
+                final Object parameters = ProbeReflect.publicMethod(model.getClass(), "getParameters")
+                        .invoke(model);
+                final String[] parameterIds = (String[]) ProbeReflect.publicMethod(parameters.getClass(), "getIds")
+                        .invoke(parameters);
+                final float[][] keyValues = (float[][]) ProbeReflect.publicMethod(parameters.getClass(), "getKeyValues")
+                        .invoke(parameters);
+                final float[] minimums = (float[]) ProbeReflect.publicMethod(parameters.getClass(), "getMinimumValues")
+                        .invoke(parameters);
+                final float[] maximums = (float[]) ProbeReflect.publicMethod(parameters.getClass(), "getMaximumValues")
+                        .invoke(parameters);
+                final float[] defaults = (float[]) ProbeReflect.publicMethod(parameters.getClass(), "getDefaultValues")
+                        .invoke(parameters);
                 boolean[] repeats = null;
                 try {
-                    repeats = (boolean[]) parameters
-                            .getClass()
-                            .getMethod("getParameterRepeats")
+                    repeats = (boolean[]) ProbeReflect.publicMethod(parameters.getClass(), "getParameterRepeats")
                             .invoke(parameters);
                 } catch (NoSuchMethodException missing) {
                     repeats = null;
@@ -2416,16 +2446,18 @@ public final class ProtectedExportHostProbeAgent {
                             + "," + defaults[i] + ",repeat="
                             + (repeats == null ? "unsupported" : repeats[i]));
                 }
-                final Object drawables =
-                        model.getClass().getMethod("getDrawables").invoke(model);
-                final String[] drawableIds =
-                        (String[]) drawables.getClass().getMethod("getIds").invoke(drawables);
-                final int[] vertexCounts = (int[])
-                        drawables.getClass().getMethod("getVertexCounts").invoke(drawables);
-                final float[][] positions = (float[][])
-                        drawables.getClass().getMethod("getVertexPositions").invoke(drawables);
-                final int[] textureIndices = (int[])
-                        drawables.getClass().getMethod("getTextureIndices").invoke(drawables);
+                final Object drawables = ProbeReflect.publicMethod(model.getClass(), "getDrawables")
+                        .invoke(model);
+                final String[] drawableIds = (String[]) ProbeReflect.publicMethod(drawables.getClass(), "getIds")
+                        .invoke(drawables);
+                final int[] vertexCounts = (int[]) ProbeReflect.publicMethod(drawables.getClass(), "getVertexCounts")
+                        .invoke(drawables);
+                final float[][] positions =
+                        (float[][]) ProbeReflect.publicMethod(drawables.getClass(), "getVertexPositions")
+                                .invoke(drawables);
+                final int[] textureIndices =
+                        (int[]) ProbeReflect.publicMethod(drawables.getClass(), "getTextureIndices")
+                                .invoke(drawables);
                 lines.add("drawables.count=" + drawableIds.length);
                 lines.add("drawables.ids=" + String.join(",", drawableIds));
                 for (int i = 0; i < drawableIds.length; i++) {
@@ -2433,26 +2465,29 @@ public final class ProtectedExportHostProbeAgent {
                     lines.add("drawable." + drawableIds[i] + ".textureIndex=" + textureIndices[i]);
                     lines.add("drawable." + drawableIds[i] + ".positionsSha=" + sha256Floats(positions[i]));
                 }
-                final Object parts = model.getClass().getMethod("getParts").invoke(model);
-                final String[] partIds =
-                        (String[]) parts.getClass().getMethod("getIds").invoke(parts);
+                final Object parts =
+                        ProbeReflect.publicMethod(model.getClass(), "getParts").invoke(model);
+                final String[] partIds = (String[])
+                        ProbeReflect.publicMethod(parts.getClass(), "getIds").invoke(parts);
                 lines.add("parts.count=" + partIds.length);
                 lines.add("parts.ids=" + String.join(",", partIds));
-                final Object deformers =
-                        model.getClass().getMethod("getDeformers").invoke(model);
-                final int deformerCount =
-                        (Integer) deformers.getClass().getMethod("getCount").invoke(deformers);
+                final Object deformers = ProbeReflect.publicMethod(model.getClass(), "getDeformers")
+                        .invoke(model);
+                final int deformerCount = (Integer) ProbeReflect.publicMethod(deformers.getClass(), "getCount")
+                        .invoke(deformers);
                 lines.add("deformers.count=" + deformerCount);
                 try {
-                    final Object glues = model.getClass().getMethod("getGlues").invoke(model);
-                    final String[] glueIds =
-                            (String[]) glues.getClass().getMethod("getIds").invoke(glues);
-                    final int[] drawablesA =
-                            (int[]) glues.getClass().getMethod("getDrawablesA").invoke(glues);
-                    final int[] drawablesB =
-                            (int[]) glues.getClass().getMethod("getDrawablesB").invoke(glues);
-                    final int[] glueParameterCounts = (int[])
-                            glues.getClass().getMethod("getParameterCounts").invoke(glues);
+                    final Object glues = ProbeReflect.publicMethod(model.getClass(), "getGlues")
+                            .invoke(model);
+                    final String[] glueIds = (String[]) ProbeReflect.publicMethod(glues.getClass(), "getIds")
+                            .invoke(glues);
+                    final int[] drawablesA = (int[]) ProbeReflect.publicMethod(glues.getClass(), "getDrawablesA")
+                            .invoke(glues);
+                    final int[] drawablesB = (int[]) ProbeReflect.publicMethod(glues.getClass(), "getDrawablesB")
+                            .invoke(glues);
+                    final int[] glueParameterCounts =
+                            (int[]) ProbeReflect.publicMethod(glues.getClass(), "getParameterCounts")
+                                    .invoke(glues);
                     boolean glueRefsValid = true;
                     lines.add("glues.count=" + glueIds.length);
                     lines.add("glues.ids=" + String.join(",", glueIds));
@@ -2472,9 +2507,9 @@ public final class ProtectedExportHostProbeAgent {
                 }
             } finally {
                 if (model != null) {
-                    model.getClass().getMethod("close").invoke(model);
+                    ProbeReflect.publicMethod(model.getClass(), "close").invoke(model);
                 }
-                mocType.getMethod("close").invoke(moc);
+                ProbeReflect.publicMethod(mocType, "close").invoke(moc);
             }
             Files.write(out, lines, StandardCharsets.UTF_8);
             evidence.put(prefix + "moc3Dump", out.getFileName().toString());
@@ -3272,7 +3307,8 @@ public final class ProtectedExportHostProbeAgent {
                             cache,
                             "b",
                             new Class<?>[] {
-                                Class.forName(HOST_MAPPINGS.resolveClassOrThrow("protectedExport.docCacheHandle"))
+                                ProbeReflect.loadClass(
+                                        HOST_MAPPINGS.resolveClassOrThrow("protectedExport.docCacheHandle"))
                             },
                             handle);
                     released++;
@@ -3288,9 +3324,10 @@ public final class ProtectedExportHostProbeAgent {
     /** The doc.a.e file-handle cache singleton (static field {@code a}). */
     private static Object fileCache() {
         try {
-            final Class<?> type = Class.forName(HOST_MAPPINGS.resolveClassOrThrow("protectedExport.docCacheOwner"));
-            final java.lang.reflect.Field field = type.getDeclaredField(
-                    HOST_MAPPINGS.resolveFieldOrThrow("protectedExport.docCacheOwner", "instance"));
+            final Class<?> type =
+                    ProbeReflect.loadClass(HOST_MAPPINGS.resolveClassOrThrow("protectedExport.docCacheOwner"));
+            final java.lang.reflect.Field field = ProbeReflect.declaredField(
+                    type, HOST_MAPPINGS.resolveFieldOrThrow("protectedExport.docCacheOwner", "instance"));
             field.setAccessible(true);
             return field.get(null);
         } catch (Throwable failure) {
@@ -3438,7 +3475,7 @@ public final class ProtectedExportHostProbeAgent {
         // poll briefly so a late install is still observed rather than read as absent.
         final long deadline = System.currentTimeMillis() + 30_000L;
         while (System.currentTimeMillis() < deadline) {
-            final Properties probe = System.getProperties();
+            final Properties probe = ProbeReflect.systemProperties();
             synchronized (probe) {
                 if (probe.get(ATTACH_KEY) != null && probe.get(DECIDE_KEY) != null) {
                     break;
@@ -3446,7 +3483,7 @@ public final class ProtectedExportHostProbeAgent {
             }
             sleep(POLL_MILLIS);
         }
-        final Properties properties = System.getProperties();
+        final Properties properties = ProbeReflect.systemProperties();
         synchronized (properties) {
             final Object attach = properties.get(ATTACH_KEY);
             final Object cancel = properties.get(CANCEL_KEY);
@@ -3583,11 +3620,15 @@ public final class ProtectedExportHostProbeAgent {
                     return null;
                 }
                 final Class<?> atlasType =
-                        Class.forName("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
-                final java.lang.reflect.Constructor<?> ctor = atlasType.getDeclaredConstructor(
-                        Class.forName("com.live2d.cubism.doc.model.CModelSource"), String.class, int.class, int.class);
+                        ProbeReflect.loadClass("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
+                final java.lang.reflect.Constructor<?> ctor = ProbeReflect.declaredConstructor(
+                        atlasType,
+                        ProbeReflect.loadClass("com.live2d.cubism.doc.model.CModelSource"),
+                        String.class,
+                        int.class,
+                        int.class);
                 ctor.setAccessible(true);
-                final Object atlas = ctor.newInstance(source, "pe-probe-atlas", 1024, 1024);
+                final Object atlas = ProbeReflect.construct(ctor, source, "pe-probe-atlas", 1024, 1024);
                 invoke(manager, "addTextureAtlas", new Class<?>[] {atlasType, int.class}, atlas, 0);
                 final Object after = readNoArg(manager, "getTextureAtlases");
                 evidence.put("dialog.atlasInjected", "true");
@@ -3666,7 +3707,7 @@ public final class ProtectedExportHostProbeAgent {
                 command.setAccessible(true);
                 SwingUtilities.invokeLater(() -> {
                     try {
-                        command.invoke(controller);
+                        ProbeReflect.invoke(command, controller);
                     } catch (Throwable failure) {
                         System.out.println("PROTECTED_EXPORT_COMMAND_FAILURE " + text(failure));
                     }
@@ -4108,9 +4149,9 @@ public final class ProtectedExportHostProbeAgent {
             final Object target, final String name, final Class<?>[] signature, final Object... args) throws Exception {
         for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
             try {
-                final Method method = type.getDeclaredMethod(name, signature);
+                final Method method = ProbeReflect.declaredMethod(type, name, signature);
                 method.setAccessible(true);
-                return method.invoke(target, args);
+                return ProbeReflect.invoke(method, target, args);
             } catch (NoSuchMethodException missing) {
                 // Keep walking up the hierarchy.
             }
@@ -4126,7 +4167,7 @@ public final class ProtectedExportHostProbeAgent {
     private static Object invokeByName(final Object target, final String name, final Object argument) throws Exception {
         Method candidate = null;
         for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
-            for (Method method : type.getDeclaredMethods()) {
+            for (Method method : ProbeReflect.declaredMethods(type)) {
                 if (!method.getName().equals(name)
                         || method.getParameterCount() != 1
                         || !method.getParameterTypes()[0].isInstance(argument)) {
@@ -4142,7 +4183,7 @@ public final class ProtectedExportHostProbeAgent {
             throw new NoSuchMethodException(name);
         }
         candidate.setAccessible(true);
-        return candidate.invoke(target, argument);
+        return ProbeReflect.invoke(candidate, target, argument);
     }
 
     /**
@@ -4153,7 +4194,7 @@ public final class ProtectedExportHostProbeAgent {
     private static Object invokeSelectorAdd(final Object selector, final Object source) throws Exception {
         Method candidate = null;
         for (Class<?> type = selector.getClass(); type != null; type = type.getSuperclass()) {
-            for (Method method : type.getDeclaredMethods()) {
+            for (Method method : ProbeReflect.declaredMethods(type)) {
                 if (!method.getName().equals("addSelected")
                         || method.getParameterCount() != 2
                         || method.getParameterTypes()[1] != int.class
@@ -4170,7 +4211,7 @@ public final class ProtectedExportHostProbeAgent {
             throw new NoSuchMethodException("addSelected(source,int)");
         }
         candidate.setAccessible(true);
-        return candidate.invoke(selector, source, -1);
+        return ProbeReflect.invoke(candidate, selector, source, -1);
     }
 
     private static String canonical(final File file) {
@@ -4217,10 +4258,10 @@ public final class ProtectedExportHostProbeAgent {
     private static Object readNoArg(final Object target, final String name) {
         for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
             try {
-                final Method method = type.getDeclaredMethod(name);
+                final Method method = ProbeReflect.declaredMethod(type, name);
                 if (method.getParameterCount() == 0) {
                     method.setAccessible(true);
-                    return method.invoke(target);
+                    return ProbeReflect.invoke(method, target);
                 }
             } catch (Throwable ignored) {
                 // Keep walking up the hierarchy.
@@ -4441,7 +4482,7 @@ public final class ProtectedExportHostProbeAgent {
     }
 
     private static Object staticInstance(final Class<?> type, final Evidence evidence) {
-        for (Field field : type.getDeclaredFields()) {
+        for (Field field : ProbeReflect.declaredFields(type)) {
             if (Modifier.isStatic(field.getModifiers()) && type.isAssignableFrom(field.getType())) {
                 try {
                     field.setAccessible(true);
@@ -4455,7 +4496,7 @@ public final class ProtectedExportHostProbeAgent {
                 }
             }
         }
-        for (Method method : type.getDeclaredMethods()) {
+        for (Method method : ProbeReflect.declaredMethods(type)) {
             if (!Modifier.isStatic(method.getModifiers())
                     || method.getParameterCount() != 0
                     || !type.isAssignableFrom(method.getReturnType())) {
@@ -4463,7 +4504,7 @@ public final class ProtectedExportHostProbeAgent {
             }
             try {
                 method.setAccessible(true);
-                final Object value = method.invoke(null);
+                final Object value = ProbeReflect.invoke(method, null);
                 if (value != null) {
                     evidence.put("instanceSource", "static-method:" + method.getName());
                     return value;
@@ -4477,7 +4518,7 @@ public final class ProtectedExportHostProbeAgent {
 
     private static Method noArgVoidMethod(final Class<?> type, final String name) {
         try {
-            final Method method = type.getMethod(name);
+            final Method method = ProbeReflect.publicMethod(type, name);
             return method.getParameterCount() == 0 && method.getReturnType() == void.class ? method : null;
         } catch (Throwable missing) {
             return null;

@@ -5,10 +5,10 @@ import argparse
 import copy
 import hashlib
 import json
-from pathlib import Path
 import runpy
 import tarfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 M = runpy.run_path(str(Path(__file__).with_name("verify-atlas-persistence.py")))
@@ -69,7 +69,9 @@ class AtlasPersistenceTest(unittest.TestCase):
             mutate(c)
             # Keep producer snapshot hashes self-consistent; the independent
             # source/UV transform and whole-state comparisons must still reject.
-            for row, snapshot in zip(c["cube"]["state"]["meshes"], c["cube"]["snapshots"]):
+            for row, snapshot in zip(
+                c["cube"]["state"]["meshes"], c["cube"]["snapshots"], strict=False
+            ):
                 row["snapshotSha256"] = M["R"]["fingerprint"](snapshot)
             with self.subTest(mutation=mutate.__name__), self.assertRaises(ValueError):
                 M["packed"](c, raw, args.cube)

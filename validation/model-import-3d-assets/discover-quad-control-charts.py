@@ -8,11 +8,12 @@ This diagnostic does not admit native visibility or production imports.
 """
 
 import argparse
+import hashlib
 import json
 import struct
-import hashlib
-from collections import defaultdict, deque, Counter
+from collections import Counter, defaultdict, deque
 from pathlib import Path
+
 import numpy as np
 
 
@@ -112,7 +113,9 @@ def discover(xyz, triangles, max_side=32):
         if first in visited:
             continue
         component = []
-        assigned = {int(v): p for v, p in zip(quads[first], [(0, 0), (1, 0), (1, 1), (0, 1)])}
+        assigned = {
+            int(v): p for v, p in zip(quads[first], [(0, 0), (1, 0), (1, 1), (0, 1)], strict=False)
+        }
         coordinates = {}
         todo = deque([first])
         visited.add(first)

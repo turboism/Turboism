@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Component;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -48,29 +49,31 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
         this.downstream = downstream;
         this.api = api;
         this.shadow = shadow;
-        contextGetter = api.getMethod("getContext");
+        contextGetter = ProbeReflect.publicMethod(api, "getContext");
         pipeline = Proxy.newProxyInstance(api.getClassLoader(), new Class<?>[] {api}, this);
     }
 
     static UniformLocationTrial attach(Component drawable, boolean shadow) throws Exception {
         ClassLoader loader = drawable.getClass().getClassLoader();
-        Class<?> auto = Class.forName("com.jogamp.opengl.GLAutoDrawable", false, loader);
-        Class<?> gl = Class.forName("com.jogamp.opengl.GL", false, loader);
-        Class<?> api = Class.forName("com.jogamp.opengl.GL3", false, loader);
-        Class<?> listener = Class.forName("com.jogamp.opengl.GLEventListener", false, loader);
-        Method get = auto.getMethod("getGL"), set = auto.getMethod("setGL", gl);
-        UniformLocationTrial trial = new UniformLocationTrial(api, get.invoke(drawable), shadow);
+        Class<?> auto = ProbeReflect.loadClass("com.jogamp.opengl.GLAutoDrawable", false, loader);
+        Class<?> gl = ProbeReflect.loadClass("com.jogamp.opengl.GL", false, loader);
+        Class<?> api = ProbeReflect.loadClass("com.jogamp.opengl.GL3", false, loader);
+        Class<?> listener = ProbeReflect.loadClass("com.jogamp.opengl.GLEventListener", false, loader);
+        Method get = ProbeReflect.publicMethod(auto, "getGL"), set = ProbeReflect.publicMethod(auto, "setGL", gl);
+        UniformLocationTrial trial = new UniformLocationTrial(api, ProbeReflect.invoke(get, drawable), shadow);
         trial.drawable = drawable;
         trial.getGl = get;
         trial.setGl = set;
-        trial.removeListener = auto.getMethod("removeGLEventListener", listener);
+        trial.removeListener = ProbeReflect.publicMethod(auto, "removeGLEventListener", listener);
         trial.beforeListener = trial.listener(loader, listener, true);
         trial.afterListener = trial.listener(loader, listener, false);
         try {
             set.invoke(drawable, trial.pipeline);
-            if (get.invoke(drawable) != trial.pipeline) throw new IllegalStateException("GL trial not installed");
-            auto.getMethod("addGLEventListener", int.class, listener).invoke(drawable, 0, trial.beforeListener);
-            auto.getMethod("addGLEventListener", listener).invoke(drawable, trial.afterListener);
+            if (ProbeReflect.invoke(get, drawable) != trial.pipeline)
+                throw new IllegalStateException("GL trial not installed");
+            ProbeReflect.publicMethod(auto, "addGLEventListener", int.class, listener)
+                    .invoke(drawable, 0, trial.beforeListener);
+            ProbeReflect.publicMethod(auto, "addGLEventListener", listener).invoke(drawable, trial.afterListener);
             return trial;
         } catch (Throwable failure) {
             trial.close();
@@ -114,7 +117,7 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
         inDisplay = true;
         frames++;
         if (enabled) {
-            Object context = contextGetter.invoke(downstream);
+            Object context = ProbeReflect.invoke(contextGetter, downstream);
             cache.begin(context);
             if (valuesEnabled) values.begin(context);
             else values.end();
@@ -156,7 +159,8 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
 
     private int packInteger(int key) throws Exception {
         int[] value = new int[1];
-        api.getMethod("glGetIntegerv", int.class, int[].class, int.class).invoke(downstream, key, value, 0);
+        ProbeReflect.publicMethod(api, "glGetIntegerv", int.class, int[].class, int.class)
+                .invoke(downstream, key, value, 0);
         return value[0];
     }
 
@@ -195,7 +199,7 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
         if (query) {
             queries++;
             if (enabled) {
-                context = contextGetter.invoke(downstream);
+                context = ProbeReflect.invoke(contextGetter, downstream);
                 cached = cache.lookup(context, (Integer) args[0], (String) args[1]);
                 if (cached != null && !shadow) {
                     skippedQueries++;
@@ -212,7 +216,7 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
         if (uniformWrite) uniformWrites++;
         if (enabled && valuesEnabled && observesUniformState(name)) {
             try {
-                if (values.before(contextGetter.invoke(downstream), name, args) && uniformWrite) {
+                if (values.before(ProbeReflect.invoke(contextGetter, downstream), name, args) && uniformWrite) {
                     skippedUniformWrites++;
                     return null;
                 }
@@ -223,7 +227,7 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
         }
         if (uniformWrite) nativeUniformWrites++;
         try {
-            Object result = method.invoke(downstream, args);
+            Object result = ProbeReflect.invoke(method, downstream, args);
             if (capturePending && name.equals("glReadPixels")) capture(args);
             if (query && enabled && result instanceof Integer location) {
                 if (cached != null) {
@@ -311,9 +315,10 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
         if (drawable == null) return;
         removeListener.invoke(drawable, beforeListener);
         removeListener.invoke(drawable, afterListener);
-        if (getGl.invoke(drawable) != pipeline) throw new IllegalStateException("GL owner changed; not overwriting");
+        if (ProbeReflect.invoke(getGl, drawable) != pipeline)
+            throw new IllegalStateException("GL owner changed; not overwriting");
         setGl.invoke(drawable, downstream);
-        if (getGl.invoke(drawable) != downstream) throw new IllegalStateException("GL restore failed");
+        if (ProbeReflect.invoke(getGl, drawable) != downstream) throw new IllegalStateException("GL restore failed");
         drawable = null;
     }
 }

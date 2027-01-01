@@ -3,6 +3,7 @@ package dev.turboism.validation.tlindex.diagnostic;
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle;
 import dev.turboism.validation.atlasimage.t039.T039OwnedTargetLoader;
 import dev.turboism.validation.atlasimage.t039.T039ShadowAgent;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
@@ -110,7 +111,7 @@ public final class T039OwnerColdRemovalSelfCheck {
 
     private static void invoke(String name, Class<?>[] parameters, Object... arguments) throws Exception {
         try {
-            T039ShadowAgent.class.getMethod(name, parameters).invoke(null, arguments);
+            ProbeReflect.publicMethod(T039ShadowAgent.class, name, parameters).invoke(null, arguments);
         } catch (InvocationTargetException invocation) {
             if (invocation.getCause() instanceof Exception exception) throw exception;
             if (invocation.getCause() instanceof Error error) throw error;

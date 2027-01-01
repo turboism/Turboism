@@ -14,11 +14,15 @@ classes="$out/classes"
 mkdir -p "$classes"
 sources=(
   "validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java"
+  "validation/shared/src/dev/turboism/validation/shared/reflect/ProbeReflect.java"
   "$base/src/dev/turboism/validation/protectedexport/ProtectedExportHostProbeAgent.java"
   "$base/src/dev/turboism/validation/protectedexport/ProtectedExportProbeSelfCheck.java"
 )
 for source in "${sources[@]}"; do
-  [ -f "$source" ] || { echo "error: missing source $source" >&2; exit 1; }
+  [ -f "$source" ] || {
+    echo "error: missing source $source" >&2
+    exit 1
+  }
 done
 javac -Xlint:all -Werror --release 17 -d "$classes" "${sources[@]}"
 mkdir -p "$classes/dev/turboism/validation/shared"
@@ -28,7 +32,7 @@ java -cp "$classes" dev.turboism.validation.protectedexport.ProtectedExportProbe
 mkdir -p build
 jar_path="build/protected-export-host-probe-agent.jar"
 manifest="$out/MANIFEST.MF"
-printf 'Manifest-Version: 1.0\nPremain-Class: dev.turboism.validation.protectedexport.ProtectedExportHostProbeAgent\nCan-Redefine-Classes: false\nCan-Retransform-Classes: false\n\n' > "$manifest"
+printf 'Manifest-Version: 1.0\nPremain-Class: dev.turboism.validation.protectedexport.ProtectedExportHostProbeAgent\nCan-Redefine-Classes: false\nCan-Retransform-Classes: false\n\n' >"$manifest"
 jar --create --file "$jar_path" --date=1980-01-01T00:00:02Z --manifest "$manifest" -C "$classes" dev
 if jar tf "$jar_path" | grep -Eiq '(^|/)(test|tests|fixture|fixtures)/|com/live2d|dev/turboism/sdk|dev/turboism/bootstrap|dev/turboism/plugin'; then
   echo 'error: source/test/host/production leakage policy failed' >&2
