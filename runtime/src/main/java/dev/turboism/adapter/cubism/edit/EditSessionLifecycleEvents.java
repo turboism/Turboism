@@ -1,32 +1,67 @@
 package dev.turboism.adapter.cubism.edit;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.edit.CancelSource;
+import dev.turboism.sdk.cubism.edit.EditSession;
+import dev.turboism.sdk.cubism.edit.EditSessionListener;
 import dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent;
 import dev.turboism.sdk.cubism.id.DocumentId;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.plugin.Registration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Publishes {@link EditSessionLifecycleEvent} states for one edit-session manager.
+ * Publishes {@link EditSessionLifecycleEvent} states and bridges session-scoped
+ * {@link EditSessionListener#onUndoCancelled} notifications for one edit-session manager.
  *
- * <p>A manager that receives no broker publishes nothing, so unit-level edit-session hosts stay
+ * <p>A manager that receives no broker publishes nothing for lifecycle events and falls back to
+ * diagnosed synchronous delivery for undo-cancel listeners, so unit-level edit-session hosts stay
  * usable without a session event bus. Publication failures are contained: an edit session's
  * admission, commit, or rollback never depends on an observer.</p>
  */
 public final class EditSessionLifecycleEvents {
 
+    static final String UNDO_CANCEL_OPERATION_ID = "cubism.edit.session.undo-cancel.observe";
+
+    private record EditSessionUndoCancelledEvent(long sessionId, EditSession session, CancelSource source)
+            implements EventBus.TurboismEvent {}
+
     private final RuntimeLifecycleEventPublisher publisher =
             new RuntimeLifecycleEventPublisher("Edit-session lifecycle events");
+    private final Object undoCancelLock = new Object();
+    private final List<UndoCancelSubscription> undoCancelSubscriptions = new ArrayList<>();
+    private final AtomicLong nextUndoCancelSessionId = new AtomicLong();
+    private volatile RuntimeEventBroker broker;
 
     /**
-     * Attaches the session broker used for runtime-owned edit-session observations and vetoes.
+     * Attaches the session broker used for runtime-owned edit-session observations and vetoes,
+     * migrating any open undo-cancel listener subscriptions onto the new broker.
      *
      * @param broker the session event broker
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        publisher.attachEventBroker(broker);
+        final RuntimeEventBroker target = Objects.requireNonNull(broker, "broker");
+        publisher.attachEventBroker(target);
+        final List<Registration> previousRegistrations = new ArrayList<>();
+        synchronized (undoCancelLock) {
+            if (this.broker == target) {
+                return;
+            }
+            this.broker = target;
+            for (final UndoCancelSubscription subscription : undoCancelSubscriptions) {
+                subscription.migrateLocked(target, previousRegistrations);
+            }
+        }
+        closeRegistrations(previousRegistrations);
     }
 
     /**
@@ -34,6 +69,188 @@ public final class EditSessionLifecycleEvents {
      */
     public void detachEventBroker() {
         publisher.detachEventBroker();
+        final List<Registration> staleRegistrations = new ArrayList<>();
+        synchronized (undoCancelLock) {
+            this.broker = null;
+            for (final UndoCancelSubscription subscription : undoCancelSubscriptions) {
+                subscription.detachBrokerLocked(staleRegistrations);
+            }
+        }
+        closeRegistrations(staleRegistrations);
+    }
+
+    UndoCancelSubscription registerUndoCancelListener(
+            final PluginEventOwnerKey owner, final String pluginId, final EditSessionListener listener) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        Objects.requireNonNull(listener, "listener");
+        final long sessionId = nextUndoCancelSessionId.incrementAndGet();
+        final UndoCancelSubscription subscription = new UndoCancelSubscription(sessionId, owner, pluginId, listener);
+        synchronized (undoCancelLock) {
+            undoCancelSubscriptions.add(subscription);
+            final RuntimeEventBroker current = this.broker;
+            if (current != null && !current.isSynchronousOnly()) {
+                subscription.bindAsyncBrokerLocked(current);
+            }
+        }
+        return subscription;
+    }
+
+    void notifyUndoCancelled(
+            final UndoCancelSubscription subscription,
+            final EditSession session,
+            final CancelSource source,
+            final EditSessionListener fallbackListener) {
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(source, "source");
+        if (subscription != null && subscription.tryDispatchAsync(session, source)) {
+            return;
+        }
+        if (subscription != null) {
+            subscription.close();
+        }
+        if (fallbackListener != null) {
+            invokeSynchronouslyWithDiagnostics(fallbackListener, session, source);
+        }
+    }
+
+    private static void invokeSynchronouslyWithDiagnostics(
+            final EditSessionListener listener, final EditSession session, final CancelSource source) {
+        try {
+            listener.onUndoCancelled(session, source);
+        } catch (RuntimeException failure) {
+            RuntimeDiagnostics.error("cubism.edit", "Edit session undo-cancel listener failed safely", failure);
+        }
+    }
+
+    private static void closeRegistrations(final List<Registration> registrations) {
+        for (final Registration registration : registrations) {
+            if (registration == null) {
+                continue;
+            }
+            try {
+                registration.close();
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
+        }
+    }
+
+    final class UndoCancelSubscription implements Registration {
+        private final long sessionId;
+        private final PluginEventOwnerKey owner;
+        private final String pluginId;
+        private final EditSessionListener listener;
+        private RuntimeEventBroker boundBroker;
+        private Registration brokerRegistration;
+        private boolean silenced;
+        private boolean closed;
+
+        private UndoCancelSubscription(
+                final long sessionId,
+                final PluginEventOwnerKey owner,
+                final String pluginId,
+                final EditSessionListener listener) {
+            this.sessionId = sessionId;
+            this.owner = owner;
+            this.pluginId = pluginId;
+            this.listener = listener;
+        }
+
+        private void bindAsyncBrokerLocked(final RuntimeEventBroker target) {
+            if (closed || silenced) {
+                return;
+            }
+            final PluginEventOwnerKey effectiveOwner = owner != null ? owner : target.pluginOwner(pluginId);
+            try {
+                brokerRegistration = target.subscribeInternal(
+                        effectiveOwner,
+                        EditSessionUndoCancelledEvent.class,
+                        EventPriority.NORMAL,
+                        UNDO_CANCEL_OPERATION_ID,
+                        event -> {
+                            if (event.sessionId() != sessionId) {
+                                return;
+                            }
+                            try {
+                                listener.onUndoCancelled(event.session(), event.source());
+                            } finally {
+                                close();
+                            }
+                        });
+                boundBroker = target;
+            } catch (IllegalStateException ownerRetired) {
+                // Retired or closing plugin generation must stay silenced instead of falling back synchronously.
+                silenced = true;
+                boundBroker = null;
+                brokerRegistration = null;
+            }
+        }
+
+        private void migrateLocked(final RuntimeEventBroker target, final List<Registration> previousRegistrations) {
+            if (closed) {
+                return;
+            }
+            if (brokerRegistration != null) {
+                previousRegistrations.add(brokerRegistration);
+                brokerRegistration = null;
+                boundBroker = null;
+            }
+            if (!target.isSynchronousOnly()) {
+                bindAsyncBrokerLocked(target);
+            }
+        }
+
+        private void detachBrokerLocked(final List<Registration> staleRegistrations) {
+            if (brokerRegistration != null) {
+                staleRegistrations.add(brokerRegistration);
+                brokerRegistration = null;
+            }
+            boundBroker = null;
+        }
+
+        private boolean tryDispatchAsync(final EditSession session, final CancelSource source) {
+            final RuntimeEventBroker target;
+            synchronized (undoCancelLock) {
+                if (closed || silenced) {
+                    return true;
+                }
+                if (boundBroker == null || brokerRegistration == null || boundBroker.isSynchronousOnly()) {
+                    return false;
+                }
+                target = boundBroker;
+            }
+            try {
+                target.publishRuntime(new EditSessionUndoCancelledEvent(sessionId, session, source));
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                close();
+                RuntimeDiagnostics.error(
+                        "cubism.edit", "Edit session undo-cancel event publication failed safely", failure);
+            }
+            return true;
+        }
+
+        @Override
+        public void close() {
+            final Registration toClose;
+            synchronized (undoCancelLock) {
+                if (closed) {
+                    return;
+                }
+                closed = true;
+                toClose = brokerRegistration;
+                brokerRegistration = null;
+                boundBroker = null;
+                undoCancelSubscriptions.remove(this);
+            }
+            if (toClose != null) {
+                try {
+                    toClose.close();
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                }
+            }
+        }
     }
 
     /**

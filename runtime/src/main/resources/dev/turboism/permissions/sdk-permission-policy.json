@@ -1780,6 +1780,9 @@
       "eventType": "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.export.intercept" ]
     }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.import.intercept" ]
+    }, {
       "eventType": "dev.turboism.sdk.action.ActionInvocationEvent$BeforeVeto",
       "permissions": [ "turboism.action.invocation.intercept" ]
     }, {
@@ -2096,6 +2099,9 @@
     }, {
       "eventType": "dev.turboism.sdk.cubism.export.ExportLifecycleEvent",
       "permissions": [ "turboism.cubism.export.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent",
+      "permissions": [ "turboism.cubism.import.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent",
       "permissions": [ "turboism.network.fetch" ]

@@ -235,6 +235,13 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   programmatic SDK export commands (`BeforeVeto`, `Before`, `On`, `After`);
   requires `turboism.cubism.export.observe` (`BeforeVeto` requires
   `turboism.cubism.export.intercept`).
+- `sdk.cubism.export.ImportLifecycleEvent` — unified import lifecycle
+  across all document-mutating SDK import commands (`CSV_IMPORT_MODEL_IDS`,
+  `CSV_IMPORT_MODEL_IDS_PARAMETER`, `IMPORT_MODEL_PART_PACKAGE`,
+  `IMPORT_SCENE_FROM_ANIMATION`, `IMPORT_MOTION`) and
+  `PartPackageService.importParts` (`BeforeVeto`, `Before`, `On`, `After`);
+  requires `turboism.cubism.import.observe` (`BeforeVeto` requires
+  `turboism.cubism.import.intercept`).
 - `sdk.appearance.AppearanceChangedEvent` — host appearance changes.
 - `sdk.action.ActionInvocationEvent` — action invocation lifecycle.
 - `sdk.config.PluginConfigChangedEvent` — plugin configuration writes; the
@@ -282,6 +289,7 @@ synchronous subtypes.
   `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`,
   `BackupLifecycleEvent.BeforeVeto`, `DocumentArchiveLifecycleEvent.BeforeVeto`,
   `ExportLifecycleEvent.BeforeVeto`,
+  `ImportLifecycleEvent.BeforeVeto`,
   `ExternalAppLinkLifecycleEvent.BeforeVeto`,
   `HistoryLifecycleEvent.BeforeVeto`,
   `EditorClipboardLifecycleEvent.BeforeVeto`,
@@ -330,6 +338,7 @@ synchronous subtypes.
   `EditSessionLifecycleEvent.Before`, `EditorClipboardLifecycleEvent.Before`,
   `EditorStartupEvent.Before`, `ExportLifecycleEvent.Before`,
   `ExternalAppLinkLifecycleEvent.Before`, `HistoryLifecycleEvent.Before`,
+  `ImportLifecycleEvent.Before`,
   `MeshEditLifecycleEvent.Before`, `MirrorRelationLifecycleEvent.Before`,
   `ModelObjectLifecycleEvent.Before`,
   `ModelTemplateLifecycleEvent.Before`, `ModelUpdateEvent.Before`,
@@ -658,8 +667,8 @@ when the operation confirms state change:
   `RENAME_PARAMETER_GROUP` (`PermissionCheckedParameterGroup.rename`), and
   `SET_PARAMETER_INTERPOLATION` (`PermissionCheckedModel.parameterBindings(...).setInterpolation` and `parameterBindingBatch().setInterpolations`).
 - **Parameter controllers**:
-  `MANAGE_PARAMETER_CONTROLLERS` (`PermissionCheckedParameterControllers` point/controller/line/import/calculation-order writes and `PermissionCheckedAnimationScene.setParameterControllerCalculationOrder`), and
-  `BAKE_PARAMETER_CONTROLLERS` (`PermissionCheckedParameterControllers.previewBake` and `PermissionCheckedAnimationScene.previewBakeParameterControllers`).
+  `MANAGE_PARAMETER_CONTROLLERS` (`PermissionCheckedParameterControllers` point/controller/line/import/calculation-order/preview-cache writes and `PermissionCheckedAnimationScene` `setParameterControllerCalculationOrder`/`refreshParameterControllerPreviewCache`/`clearParameterControllerPreviewCache`), and
+  `BAKE_PARAMETER_CONTROLLERS` (`PermissionCheckedParameterControllers` `bake`/`previewBake` and `PermissionCheckedAnimationScene` `bakeParameterControllers`/`previewBakeParameterControllers`).
 - **Parts, drawables, deformers, glues, and art paths**:
   `MANAGE_PARTS` (`PermissionCheckedModel.parts()` create/remove),
   `UPDATE_PART_PROPERTIES` (`PermissionCheckedPart` visibility/lock/shortName/editColor/sketch/defaultOrder/id),

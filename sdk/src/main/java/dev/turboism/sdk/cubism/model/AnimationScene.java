@@ -4,6 +4,7 @@ import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetResult;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -12,95 +13,43 @@ import java.util.Optional;
 @CubismEditor
 public interface AnimationScene {
 
-    /**
-     * Scene name shown in the scene list.
-     *
-     * @return the name
-     */
+    /** @return scene name shown in the scene list */
     String name();
 
-    /**
-     * Host-assigned scene guid string.
-     *
-     * @return the guid
-     */
+    /** @return host-assigned scene guid string */
     String guid();
 
-    /**
-     * User tag attached to the scene, when set.
-     *
-     * @return an optional tag
-     */
+    /** @return user tag attached to the scene, when set */
     Optional<String> tag();
 
-    /**
-     * Scene markers as frame → label, in marker order.
-     *
-     * @return the markers
-     */
+    /** @return scene markers as frame → label, in marker order */
     Map<Integer, String> markers();
 
-    /**
-     * First timeline frame of the scene.
-     *
-     * @return the start frame
-     */
+    /** @return first timeline frame of the scene */
     int startFrame();
 
-    /**
-     * Scene length in frames.
-     *
-     * @return the duration frames
-     */
+    /** @return scene length in frames */
     int durationFrames();
 
-    /**
-     * Timeline frames per second.
-     *
-     * @return the frames per second
-     */
+    /** @return timeline frames per second */
     double framesPerSecond();
 
-    /**
-     * Output frame width in pixels.
-     *
-     * @return the width
-     */
+    /** @return output frame width in pixels */
     int width();
 
-    /**
-     * Output frame height in pixels.
-     *
-     * @return the height
-     */
+    /** @return output frame height in pixels */
     int height();
 
-    /**
-     * Whether the scene loops during playback.
-     *
-     * @return {@code true} if the operation succeeded, otherwise {@code false}
-     */
+    /** @return whether the scene loops during playback */
     boolean loopMotion();
 
-    /**
-     * Work-area start frame.
-     *
-     * @return the workspace start frame
-     */
+    /** @return work-area start frame */
     int workspaceStartFrame();
 
-    /**
-     * Work-area end frame.
-     *
-     * @return the workspace end frame
-     */
+    /** @return work-area end frame */
     int workspaceEndFrame();
 
-    /**
-     * Root-level timeline tracks in display order.
-     *
-     * @return the tracks
-     */
+    /** @return root-level timeline tracks in display order */
     List<AnimationTrack> tracks();
 
     /**
@@ -451,19 +400,7 @@ public interface AnimationScene {
      * @throws UnsupportedOperationException when scene background color writes lack exact verified host evidence
      */
     default void setBackground(final Color background) {
-        java.util.Objects.requireNonNull(background, "background");
-        if (background.red() < 0.0f
-                || background.red() > 1.0f
-                || background.green() < 0.0f
-                || background.green() > 1.0f
-                || background.blue() < 0.0f
-                || background.blue() > 1.0f
-                || background.alpha() < 0.0f
-                || background.alpha() > 1.0f) {
-            throw new IllegalArgumentException("background color channels must be in [0.0, 1.0]");
-        }
-        throw new UnsupportedOperationException(
-                "Animation scene background color writes are unavailable without exact verified host evidence.");
+        AnimationScenePlanSupport.unsupportedSetBackground(background);
     }
 
     /**
@@ -723,17 +660,7 @@ public interface AnimationScene {
      * @throws UnsupportedOperationException when scene track management lacks exact verified host evidence
      */
     default AnimationTrack addTrack(final AnimationTrackKind kind, final String name) {
-        if (kind == null || kind == AnimationTrackKind.OTHER) {
-            throw new IllegalArgumentException("track kind must be a supported AnimationTrackKind");
-        }
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("track name must be non-blank");
-        }
-        if (kind == AnimationTrackKind.GROUP) {
-            return addGroupTrack(name);
-        }
-        throw new UnsupportedOperationException(
-                "Animation scene track management is unavailable without exact verified host evidence.");
+        return AnimationScenePlanSupport.unsupportedAddTrack(this, kind, name);
     }
 
     /**
@@ -749,15 +676,7 @@ public interface AnimationScene {
      */
     default AnimationTrack addTrack(
             final AnimationTrackKind kind, final String name, final AnimationTrackAssetBinding assetBinding) {
-        if (kind == null || kind == AnimationTrackKind.OTHER) {
-            throw new IllegalArgumentException("track kind must be a supported AnimationTrackKind");
-        }
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("track name must be non-blank");
-        }
-        java.util.Objects.requireNonNull(assetBinding, "assetBinding");
-        throw new UnsupportedOperationException(
-                "Animation track asset binding is unavailable without exact verified host evidence.");
+        return AnimationScenePlanSupport.unsupportedAddBoundTrack(kind, name, assetBinding);
     }
 
     /**
@@ -785,14 +704,7 @@ public interface AnimationScene {
      * @throws UnsupportedOperationException when scene track management lacks exact verified host evidence
      */
     default void reorderTrack(final String trackGuid, final int targetIndex) {
-        if (trackGuid == null || trackGuid.isBlank()) {
-            throw new IllegalArgumentException("trackGuid must be non-blank");
-        }
-        if (targetIndex < 0) {
-            throw new IllegalArgumentException("targetIndex must be >= 0");
-        }
-        throw new UnsupportedOperationException(
-                "Animation scene track management is unavailable without exact verified host evidence.");
+        AnimationScenePlanSupport.unsupportedReorderTrack(trackGuid, targetIndex);
     }
 
     /**
@@ -807,14 +719,7 @@ public interface AnimationScene {
      * @throws UnsupportedOperationException when animation template reads lack exact verified host evidence
      */
     default AnimationTemplate captureTemplate(final String trackGuid, final int startFrame, final int endFrame) {
-        if (trackGuid != null && trackGuid.isBlank()) {
-            throw new IllegalArgumentException("trackGuid must be non-blank when provided");
-        }
-        if (startFrame > endFrame) {
-            throw new IllegalArgumentException("startFrame must be <= endFrame");
-        }
-        throw new UnsupportedOperationException(
-                "Animation scene template capture is unavailable without exact verified host evidence.");
+        return AnimationScenePlanSupport.unsupportedCaptureTemplate(trackGuid, startFrame, endFrame);
     }
 
     /**
@@ -836,12 +741,7 @@ public interface AnimationScene {
             final String targetTrackGuid,
             final int targetStartFrame,
             final boolean replaceExisting) {
-        java.util.Objects.requireNonNull(template, "template");
-        if (targetTrackGuid != null && targetTrackGuid.isBlank()) {
-            throw new IllegalArgumentException("targetTrackGuid must be non-blank when provided");
-        }
-        throw new UnsupportedOperationException(
-                "Animation scene template application is unavailable without exact verified host evidence.");
+        return AnimationScenePlanSupport.unsupportedApplyTemplate(template, targetTrackGuid);
     }
 
     /**
@@ -867,16 +767,7 @@ public interface AnimationScene {
      * @throws UnsupportedOperationException when timeline batch writes lack exact verified host evidence
      */
     default AnimationKeyframeBatchResult applyKeyframeBatch(final List<AnimationKeyframeBatchOperation> operations) {
-        java.util.Objects.requireNonNull(operations, "operations");
-        if (operations.size() > MAX_KEYFRAME_BATCH_OPERATIONS) {
-            throw new IllegalArgumentException("batch operation count (" + operations.size() + ") exceeds maximum of "
-                    + MAX_KEYFRAME_BATCH_OPERATIONS);
-        }
-        for (final AnimationKeyframeBatchOperation operation : operations) {
-            java.util.Objects.requireNonNull(operation, "operation");
-        }
-        throw new UnsupportedOperationException(
-                "Animation scene keyframe batch writing is unavailable without exact verified host evidence.");
+        return AnimationScenePlanSupport.unsupportedApplyKeyframeBatch(operations);
     }
 
     /**
@@ -983,13 +874,104 @@ public interface AnimationScene {
     }
 
     /**
-     * Executes a headless Parameter Controller preview bake into this scene's timeline (Cubism Editor 5.2.00+).
-     * @return immutable summary of the preview bake execution
+     * Executes a headless permanent Parameter Controller bake into this scene's timeline, baking
+     * all calculation groups in host execution order (Cubism Editor 5.2.00+).
+     *
+     * <p><strong>Warning:</strong> This operation permanently overwrites target parameter timeline
+     * keyframes in {@code CMutableSequence}. Use
+     * {@link #refreshParameterControllerPreviewCache()},
+     * {@link #hasParameterControllerPreviewCacheForFrame(int)},
+     * {@link #countParameterControllerPreviewCachedFrames(int, int)}, and
+     * {@link #clearParameterControllerPreviewCache()} for non-destructive preview caching.
+     *
+     * @return immutable summary of the permanent bake execution
      * @throws UnsupportedOperationException when host version is earlier than 5.2.00 or lacks verified write evidence
      */
+    @CubismEditor(from = "5.2.00")
+    default ParameterControllers.PreviewBakeResult bakeParameterControllers() {
+        throw new UnsupportedOperationException(
+                "Animation scene Parameter Controller bake requires Cubism Editor 5.2.00 or later.");
+    }
+
+    /**
+     * Executes a headless permanent Parameter Controller bake into this scene's timeline for the
+     * specified calculation groups identified by {@code headControllerGuids}, preserving host
+     * execution order and deduplicating repeated GUIDs (Cubism Editor 5.2.00+).
+     * <p><strong>Warning:</strong> Permanently overwrites target parameter timeline keyframes in {@code CMutableSequence}.
+     * @param headControllerGuids non-null collection of non-blank head controller GUIDs to bake
+     * @return immutable summary of the permanent bake execution
+     * @throws NullPointerException when {@code headControllerGuids} is {@code null}
+     * @throws IllegalArgumentException when any element is {@code null}, blank, or unknown
+     * @throws UnsupportedOperationException when host version is earlier than 5.2.00 or lacks verified write evidence
+     */
+    @CubismEditor(from = "5.2.00")
+    default ParameterControllers.PreviewBakeResult bakeParameterControllers(
+            final Collection<String> headControllerGuids) {
+        return AnimationScenePlanSupport.unsupportedBake(headControllerGuids);
+    }
+
+    /**
+     * Executes a headless permanent Parameter Controller bake into this scene's timeline (Cubism Editor 5.2.00+).
+     * <p><strong>Warning:</strong> Permanently overwrites target parameter timeline keyframes in {@code CMutableSequence}.
+     * @return immutable summary of the permanent bake execution
+     * @throws UnsupportedOperationException when host version is earlier than 5.2.00 or lacks verified write evidence
+     * @deprecated Use {@link #bakeParameterControllers()} or {@link #bakeParameterControllers(Collection)}
+     *     for permanent timeline baking, or {@link #refreshParameterControllerPreviewCache()} for non-destructive preview caching.
+     */
+    @Deprecated(since = "0.70.20", forRemoval = false)
     @CubismEditor(from = "5.2.00")
     default ParameterControllers.PreviewBakeResult previewBakeParameterControllers() {
         throw new UnsupportedOperationException(
                 "Animation scene Parameter Controller preview bake requires Cubism Editor 5.2.00 or later.");
+    }
+
+    /**
+     * Checks whether the host {@code PreviewSceneCache} holds a valid non-destructive preview cache entry
+     * for {@code frame} in this scene without modifying timeline keyframes (Cubism Editor 5.2.00+).
+     * @param frame zero-based timeline frame index
+     * @return {@code true} if a valid preview cache exists for {@code frame}
+     * @throws UnsupportedOperationException when host version is earlier than 5.2.00 or lacks verified read evidence
+     */
+    @CubismEditor(from = "5.2.00")
+    default boolean hasParameterControllerPreviewCacheForFrame(final int frame) {
+        throw new UnsupportedOperationException(
+                "Animation scene Parameter Controller preview cache inspection requires Cubism Editor 5.2.00 or later.");
+    }
+
+    /**
+     * Counts frames in {@code [startFrame, endFrame]} with a valid non-destructive host
+     * {@code PreviewSceneCache} entry for this scene without modifying timeline keyframes (Cubism Editor 5.2.00+).
+     * @param startFrame inclusive start frame index
+     * @param endFrame inclusive end frame index (must be {@code >= startFrame})
+     * @return number of frames in {@code [startFrame, endFrame]} with a valid preview cache
+     * @throws IllegalArgumentException when {@code endFrame < startFrame}
+     * @throws UnsupportedOperationException when host version is earlier than 5.2.00 or lacks verified read evidence
+     */
+    @CubismEditor(from = "5.2.00")
+    default int countParameterControllerPreviewCachedFrames(final int startFrame, final int endFrame) {
+        return AnimationScenePlanSupport.unsupportedCountPreviewCachedFrames(startFrame, endFrame);
+    }
+
+    /**
+     * Refreshes the non-destructive host {@code PreviewSceneCache} for this scene's active instance
+     * without writing permanent timeline keyframes to {@code CMutableSequence} (Cubism Editor 5.2.00+).
+     * @return {@code true} if the host preview cache refresh succeeded
+     * @throws UnsupportedOperationException when host version is earlier than 5.2.00 or lacks verified write evidence
+     */
+    @CubismEditor(from = "5.2.00")
+    default boolean refreshParameterControllerPreviewCache() {
+        throw new UnsupportedOperationException(
+                "Animation scene Parameter Controller preview cache refresh requires Cubism Editor 5.2.00 or later.");
+    }
+
+    /**
+     * Clears the non-destructive host {@code PreviewSceneCache} for this scene without modifying
+     * permanent timeline keyframes (Cubism Editor 5.2.00+).
+     * @throws UnsupportedOperationException when host version is earlier than 5.2.00 or lacks verified write evidence
+     */
+    @CubismEditor(from = "5.2.00")
+    default void clearParameterControllerPreviewCache() {
+        throw new UnsupportedOperationException(
+                "Animation scene Parameter Controller preview cache invalidation requires Cubism Editor 5.2.00 or later.");
     }
 }
