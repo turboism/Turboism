@@ -496,7 +496,15 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     public dev.turboism.sdk.cubism.edit.EditSessionService editSessions(
             final String pluginId,
             final java.util.function.Supplier<Optional<dev.turboism.sdk.cubism.id.DocumentId>> activeDocumentId) {
-        return new RuntimeEditSessionService(editSessionManager, editSessionHost, pluginId, activeDocumentId);
+        return editSessions(pluginId, null, activeDocumentId);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.edit.EditSessionService editSessions(
+            final String pluginId,
+            final dev.turboism.core.event.PluginEventOwnerKey owner,
+            final java.util.function.Supplier<Optional<dev.turboism.sdk.cubism.id.DocumentId>> activeDocumentId) {
+        return new RuntimeEditSessionService(editSessionManager, editSessionHost, pluginId, owner, activeDocumentId);
     }
 
     @Override

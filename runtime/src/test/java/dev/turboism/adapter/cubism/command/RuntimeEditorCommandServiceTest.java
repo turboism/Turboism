@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.archive.RuntimeDocumentArchiveService;
+import dev.turboism.adapter.cubism.command.export.ImportLifecycleCoordinator;
 import dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks;
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
 import dev.turboism.adapter.cubism.editor.object.EditorModelObjectLifecycleSupport;
@@ -31,6 +32,8 @@ import dev.turboism.sdk.cubism.command.EditorAutoCreateDeformersRequest;
 import dev.turboism.sdk.cubism.command.EditorCanvasSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorCsvEncoding;
+import dev.turboism.sdk.cubism.command.EditorCsvParameterImportOptions;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPngRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPsdRequest;
 import dev.turboism.sdk.cubism.command.EditorExternalAppSettingsRequest;
@@ -39,7 +42,10 @@ import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
 import dev.turboism.sdk.cubism.command.EditorGenerateMeshInMeshEditorModeRequest;
 import dev.turboism.sdk.cubism.command.EditorGenerateMeshInModelingModeRequest;
 import dev.turboism.sdk.cubism.command.EditorGridSettingsRequest;
+import dev.turboism.sdk.cubism.command.EditorModelPartPackageImportOptions;
+import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
+import dev.turboism.sdk.cubism.command.EditorMotionImportOptions;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
@@ -62,6 +68,7 @@ import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.ui.UserFileHandle;
@@ -2838,6 +2845,422 @@ class RuntimeEditorCommandServiceTest {
         @Override
         public EditorCommandResult execute(final EditorParameterizedRequest command) {
             return paramHandler.apply(command);
+        }
+    }
+
+    @Test
+    void everyImportFileCommandMapsToAnImportLifecycleKind() {
+        final Set<EditorFileCommand> expectedImportCommands = Set.of(
+                EditorFileCommand.CSV_IMPORT_MODEL_IDS,
+                EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER,
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION,
+                EditorFileCommand.IMPORT_MOTION);
+        for (final EditorFileCommand command : EditorFileCommand.values()) {
+            final ImportLifecycleEvent.Kind mapped = RuntimeEditorCommandService.importKindOf(command);
+            if (expectedImportCommands.contains(command)) {
+                assertTrue(
+                        mapped != null,
+                        () -> "Import file command must map to an ImportLifecycleEvent.Kind: " + command);
+            } else {
+                assertTrue(
+                        mapped == null,
+                        () -> "Non-import file command must not map to an ImportLifecycleEvent.Kind: " + command);
+            }
+        }
+        assertEquals(
+                ImportLifecycleEvent.Kind.CSV_MODEL_IDS,
+                RuntimeEditorCommandService.importKindOf(EditorFileCommand.CSV_IMPORT_MODEL_IDS));
+        assertEquals(
+                ImportLifecycleEvent.Kind.CSV_PARAMETER_VALUES,
+                RuntimeEditorCommandService.importKindOf(EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER));
+        assertEquals(
+                ImportLifecycleEvent.Kind.MODEL_PART_PACKAGE,
+                RuntimeEditorCommandService.importKindOf(EditorFileCommand.IMPORT_MODEL_PART_PACKAGE));
+        assertEquals(
+                ImportLifecycleEvent.Kind.ANIMATION_SCENE,
+                RuntimeEditorCommandService.importKindOf(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION));
+        assertEquals(
+                ImportLifecycleEvent.Kind.MOTION,
+                RuntimeEditorCommandService.importKindOf(EditorFileCommand.IMPORT_MOTION));
+    }
+
+    @Test
+    void allImportFileCommandsPublishImportLifecycleAndHonorBeforeVetoShortCircuit() throws Exception {
+        final List<EditorFileCommand> importCommands = List.of(
+                EditorFileCommand.CSV_IMPORT_MODEL_IDS,
+                EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER,
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION,
+                EditorFileCommand.IMPORT_MOTION);
+        for (final EditorFileCommand command : importCommands) {
+            final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+            try {
+                final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+                final SemanticOperationLifecycleCoordinator semantic = new SemanticOperationLifecycleCoordinator();
+                semantic.attachEventBroker(broker);
+                final ImportLifecycleCoordinator importLifecycle = new ImportLifecycleCoordinator(broker);
+
+                final List<String> importPhases = new CopyOnWriteArrayList<>();
+                final List<String> semanticPhases = new CopyOnWriteArrayList<>();
+                final AtomicBoolean shouldVeto = new AtomicBoolean(true);
+                final CountDownLatch allowedSettled = new CountDownLatch(1);
+                final var vetoOwner = broker.pluginOwner("test.import.veto");
+                final var obsOwner = broker.pluginOwner("test.import.obs");
+                final var semOwner = broker.pluginOwner("test.import.sem");
+
+                broker.subscribe(vetoOwner, ImportLifecycleEvent.BeforeVeto.class, e -> {
+                    importPhases.add("BeforeVeto:" + e.descriptor().kind() + ":"
+                            + e.descriptor().origin() + ":"
+                            + e.descriptor().sourceName().orElse(""));
+                    if (shouldVeto.get()) {
+                        e.cancel("blocked-" + command.id());
+                    }
+                });
+                broker.subscribe(obsOwner, ImportLifecycleEvent.Before.class, e -> importPhases.add("Before"));
+                broker.subscribe(obsOwner, ImportLifecycleEvent.On.class, e -> importPhases.add("On"));
+                broker.subscribe(obsOwner, ImportLifecycleEvent.After.class, e -> {
+                    importPhases.add("After:" + e.succeeded());
+                    allowedSettled.countDown();
+                });
+                broker.subscribe(
+                        semOwner, CubismOperationLifecycleEvent.Before.class, e -> semanticPhases.add("SemBefore"));
+                broker.subscribe(semOwner, CubismOperationLifecycleEvent.On.class, e -> semanticPhases.add("SemOn"));
+                broker.subscribe(
+                        semOwner, CubismOperationLifecycleEvent.After.class, e -> semanticPhases.add("SemAfter"));
+
+                final AtomicInteger adapterCalls = new AtomicInteger();
+                final EditorFileCommandResolver resolver = req -> new ResolvedEditorFileCommand(
+                        req.command(), Path.of("/tmp/secret/input.bin"), req.overwritePolicy());
+                final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                        adapter(adapterCalls),
+                        gate(List.of(
+                                permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION),
+                                permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_WRITE_PERMISSION),
+                                permission(PermissionIds.TURBOISM_FILE_READ),
+                                permission(PermissionIds.TURBOISM_FILE_WRITE),
+                                permission(PermissionIds.TURBOISM_PROCESS))),
+                        resolver,
+                        () -> true,
+                        semantic,
+                        new ExportLifecycleCoordinator(broker),
+                        importLifecycle,
+                        () -> new RuntimeEditorCommandService.ExportIdentity(
+                                Optional.of("doc-import"), Optional.of("model-import")));
+
+                final EditorFileCommandRequest request = new EditorFileCommandRequest(
+                        command, handle(UserFileMode.READ, "input.bin", false), EditorOverwritePolicy.REJECT_EXISTING);
+
+                // 1. Vetoed path: REJECTED, adapter never invoked, zero subsequent import or semantic events.
+                final EditorCommandResult vetoed = service.execute(request);
+                assertEquals(EditorCommandResult.Status.REJECTED, vetoed.status(), command.id());
+                assertEquals(0, adapterCalls.get(), command.id());
+                assertEquals(1, importPhases.size(), command.id());
+                assertTrue(semanticPhases.isEmpty(), command.id());
+
+                // 2. Allowed path: EXECUTED, all four import phases published.
+                importPhases.clear();
+                shouldVeto.set(false);
+                final EditorCommandResult executed = service.execute(request);
+                assertEquals(EditorCommandResult.Status.EXECUTED, executed.status(), command.id());
+                assertEquals(1, adapterCalls.get(), command.id());
+                assertTrue(allowedSettled.await(2, TimeUnit.SECONDS), command.id());
+                assertEquals(4, importPhases.size(), command.id());
+                assertEquals(
+                        "BeforeVeto:" + RuntimeEditorCommandService.importKindOf(command)
+                                + ":SDK_FILE_COMMAND:input.bin",
+                        importPhases.get(0));
+                assertEquals("Before", importPhases.get(1));
+                assertEquals("On", importPhases.get(2));
+                assertEquals("After:true", importPhases.get(3));
+            } finally {
+                scheduler.shutdown();
+            }
+        }
+    }
+
+    @Test
+    void importLifecycleDescriptorReflectsDestructiveReplaceForCsvParameterAndMotionImports() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ImportLifecycleCoordinator importLifecycle = new ImportLifecycleCoordinator(broker);
+            final List<ImportLifecycleEvent.Descriptor> descriptors = new CopyOnWriteArrayList<>();
+            final var obsOwner = broker.pluginOwner("test.import.destructive");
+            broker.subscribe(obsOwner, ImportLifecycleEvent.Before.class, e -> descriptors.add(e.descriptor()));
+
+            final AtomicInteger adapterCalls = new AtomicInteger();
+            final EditorFileCommandResolver resolver = req -> new ResolvedEditorFileCommand(
+                    req.command(), Path.of("/tmp/secret/" + req.file().displayName()), req.overwritePolicy());
+            final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                    adapter(adapterCalls),
+                    fullFileAndModelGate(),
+                    resolver,
+                    () -> true,
+                    null,
+                    new ExportLifecycleCoordinator(broker),
+                    importLifecycle,
+                    () -> new RuntimeEditorCommandService.ExportIdentity(Optional.of("doc-1"), Optional.of("model-1")));
+
+            // CSV parameter import: replaceExisting = false -> destructiveReplace = false
+            service.execute(new EditorFileCommandRequest(
+                    EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER,
+                    handle(UserFileMode.READ, "params.csv", false),
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    Optional.of(new EditorCsvParameterImportOptions(EditorCsvEncoding.UTF_8, false))));
+            // CSV parameter import: replaceExisting = true -> destructiveReplace = true
+            service.execute(new EditorFileCommandRequest(
+                    EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER,
+                    handle(UserFileMode.READ, "params.csv", false),
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    Optional.of(new EditorCsvParameterImportOptions(EditorCsvEncoding.UTF_8, true))));
+            // Motion import: overwriteExistingKeyframes = false -> destructiveReplace = false
+            service.execute(new EditorFileCommandRequest(
+                    EditorFileCommand.IMPORT_MOTION,
+                    handle(UserFileMode.READ, "walk.motion3.json", false),
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    Optional.of(new EditorMotionImportOptions(
+                            EditorModelTrackTarget.first(),
+                            false,
+                            EditorMotionImportOptions.DEFAULT_MTN_SIMPLIFICATION_THRESHOLD,
+                            EditorMotionImportOptions.VersionMismatchPolicy.REJECT))));
+            // Motion import: overwriteExistingKeyframes = true -> destructiveReplace = true
+            service.execute(new EditorFileCommandRequest(
+                    EditorFileCommand.IMPORT_MOTION,
+                    handle(UserFileMode.READ, "walk.motion3.json", false),
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    Optional.of(EditorMotionImportOptions.defaults())));
+            // Motion import: omitted options -> defaults().overwriteExistingKeyframes() == true
+            service.execute(new EditorFileCommandRequest(
+                    EditorFileCommand.IMPORT_MOTION,
+                    handle(UserFileMode.READ, "walk.motion3.json", false),
+                    EditorOverwritePolicy.REJECT_EXISTING));
+
+            assertEquals(5, descriptors.size());
+            assertFalse(descriptors.get(0).destructiveReplace());
+            assertTrue(descriptors.get(1).destructiveReplace());
+            assertFalse(descriptors.get(2).destructiveReplace());
+            assertTrue(descriptors.get(3).destructiveReplace());
+            assertTrue(descriptors.get(4).destructiveReplace());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void partPackageServiceImportPartsEmitsSingleFourPhaseImportLifecycleAndHonorsBeforeVeto() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ImportLifecycleCoordinator importLifecycle = new ImportLifecycleCoordinator(broker);
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final AtomicBoolean shouldVeto = new AtomicBoolean(true);
+            final CountDownLatch settled = new CountDownLatch(1);
+            final var vetoOwner = broker.pluginOwner("test.partpkg.veto");
+            final var obsOwner = broker.pluginOwner("test.partpkg.obs");
+
+            broker.subscribe(vetoOwner, ImportLifecycleEvent.BeforeVeto.class, e -> {
+                phases.add("BeforeVeto:" + e.descriptor().kind() + ":"
+                        + e.descriptor().origin() + ":"
+                        + e.descriptor().sourceName().orElse(""));
+                if (shouldVeto.get()) {
+                    e.cancel("part-import-vetoed");
+                }
+            });
+            broker.subscribe(obsOwner, ImportLifecycleEvent.Before.class, e -> phases.add("Before"));
+            broker.subscribe(obsOwner, ImportLifecycleEvent.On.class, e -> phases.add("On"));
+            broker.subscribe(obsOwner, ImportLifecycleEvent.After.class, e -> {
+                phases.add("After:" + e.succeeded());
+                settled.countDown();
+            });
+
+            final AtomicInteger adapterCalls = new AtomicInteger();
+            final EditorFileCommandResolver resolver = req -> new ResolvedEditorFileCommand(
+                    req.command(), Path.of("/tmp/secret/" + req.file().displayName()), req.overwritePolicy());
+            final var permissionsGate = fullFileAndModelGate();
+            final EditorCommandAdapter commandAdapter = adapter(adapterCalls);
+            final RuntimeEditorCommandService commandService = new RuntimeEditorCommandService(
+                    commandAdapter,
+                    permissionsGate,
+                    resolver,
+                    () -> true,
+                    null,
+                    new ExportLifecycleCoordinator(broker),
+                    importLifecycle,
+                    () -> new RuntimeEditorCommandService.ExportIdentity(Optional.of("doc-p"), Optional.of("model-p")));
+            final RuntimePartPackageService partPackages = new RuntimePartPackageService(
+                    commandService,
+                    commandAdapter,
+                    resolver,
+                    permissionsGate,
+                    () -> true,
+                    importLifecycle,
+                    () -> new RuntimeEditorCommandService.ExportIdentity(Optional.of("doc-p"), Optional.of("model-p")));
+
+            final UserFileHandle source = handle(UserFileMode.READ, "eyes.cmp3", false);
+            final EditorModelPartPackageImportOptions options = EditorModelPartPackageImportOptions.defaults();
+
+            // 1. Vetoed path: REJECTED, 0 adapter calls, single BeforeVeto with SDK_PART_PACKAGE_SERVICE.
+            final EditorCommandResult vetoed = partPackages.importParts(source, options);
+            assertEquals(EditorCommandResult.Status.REJECTED, vetoed.status());
+            assertEquals(0, adapterCalls.get());
+            assertEquals(List.of("BeforeVeto:MODEL_PART_PACKAGE:SDK_PART_PACKAGE_SERVICE:eyes.cmp3"), phases);
+
+            // 2. Allowed path: EXECUTED, 1 adapter call, exactly ONE 4-phase ImportLifecycleEvent (no duplicate).
+            phases.clear();
+            shouldVeto.set(false);
+            final EditorCommandResult executed = partPackages.importParts(source, options);
+            assertEquals(EditorCommandResult.Status.EXECUTED, executed.status());
+            assertEquals(1, adapterCalls.get());
+            assertTrue(settled.await(2, TimeUnit.SECONDS));
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:MODEL_PART_PACKAGE:SDK_PART_PACKAGE_SERVICE:eyes.cmp3",
+                            "Before",
+                            "On",
+                            "After:true"),
+                    phases);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void resolveActiveIdentityLogsWarningAndFallsBackToEmptyOnSupplierFailure() {
+        final List<System.Logger.Level> loggedLevels = new CopyOnWriteArrayList<>();
+        final List<Throwable> loggedThrowables = new CopyOnWriteArrayList<>();
+        final List<String> diagnostics = new CopyOnWriteArrayList<>();
+        final System.Logger recordingLogger = new System.Logger() {
+            @Override
+            public String getName() {
+                return "test.identity";
+            }
+
+            @Override
+            public boolean isLoggable(final Level level) {
+                return true;
+            }
+
+            @Override
+            public void log(
+                    final Level level,
+                    final java.util.ResourceBundle bundle,
+                    final String msg,
+                    final Throwable thrown) {
+                loggedLevels.add(level);
+                if (thrown != null) {
+                    loggedThrowables.add(thrown);
+                }
+            }
+
+            @Override
+            public void log(
+                    final Level level,
+                    final java.util.ResourceBundle bundle,
+                    final String format,
+                    final Object... params) {
+                loggedLevels.add(level);
+            }
+        };
+
+        final RuntimeException boom = new IllegalStateException("workspace-unavailable");
+        dev.turboism.runtime.log.RuntimeDiagnostics.clear();
+        dev.turboism.runtime.log.RuntimeDiagnostics.install(
+                (level, component, message, failure) -> diagnostics.add(level + ":" + component + ":" + message));
+        try {
+            final RuntimeEditorCommandService.ExportIdentity resolved =
+                    RuntimeEditorCommandService.resolveActiveIdentity(
+                            () -> {
+                                throw boom;
+                            },
+                            recordingLogger);
+
+            assertEquals(RuntimeEditorCommandService.ExportIdentity.EMPTY, resolved);
+            assertEquals(List.of(System.Logger.Level.WARNING), loggedLevels);
+            assertEquals(List.of(boom), loggedThrowables);
+            assertTrue(
+                    diagnostics.stream()
+                            .anyMatch(entry -> entry.startsWith("WARN:editor-command:")
+                                    && entry.contains("IllegalStateException")
+                                    && entry.contains("workspace-unavailable")),
+                    () -> "Expected RuntimeDiagnostics WARN entry, got: " + diagnostics);
+        } finally {
+            dev.turboism.runtime.log.RuntimeDiagnostics.clear();
+        }
+    }
+
+    @Test
+    void partPackageImportContinuesAndEmitsDiagnosticWhenActiveIdentitySupplierFails() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        final List<String> diagnostics = new CopyOnWriteArrayList<>();
+        dev.turboism.runtime.log.RuntimeDiagnostics.clear();
+        dev.turboism.runtime.log.RuntimeDiagnostics.install(
+                (level, component, message, failure) -> diagnostics.add(level + ":" + component + ":" + message));
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ImportLifecycleCoordinator importLifecycle = new ImportLifecycleCoordinator(broker);
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final List<ImportLifecycleEvent.Descriptor> descriptors = new CopyOnWriteArrayList<>();
+            final CountDownLatch settled = new CountDownLatch(1);
+            final var owner = broker.pluginOwner("test.partpkg.identity.fail");
+
+            broker.subscribe(owner, ImportLifecycleEvent.BeforeVeto.class, e -> {
+                phases.add("BeforeVeto");
+                descriptors.add(e.descriptor());
+            });
+            broker.subscribe(owner, ImportLifecycleEvent.Before.class, e -> phases.add("Before"));
+            broker.subscribe(owner, ImportLifecycleEvent.On.class, e -> phases.add("On"));
+            broker.subscribe(owner, ImportLifecycleEvent.After.class, e -> {
+                phases.add("After:" + e.succeeded());
+                settled.countDown();
+            });
+
+            final AtomicInteger adapterCalls = new AtomicInteger();
+            final EditorFileCommandResolver resolver = req -> new ResolvedEditorFileCommand(
+                    req.command(), Path.of("/tmp/secret/" + req.file().displayName()), req.overwritePolicy());
+            final var permissionsGate = fullFileAndModelGate();
+            final EditorCommandAdapter commandAdapter = adapter(adapterCalls);
+            final java.util.function.Supplier<RuntimeEditorCommandService.ExportIdentity> failingSupplier = () -> {
+                throw new IllegalStateException("workspace-identity-boom");
+            };
+            final RuntimeEditorCommandService commandService = new RuntimeEditorCommandService(
+                    commandAdapter,
+                    permissionsGate,
+                    resolver,
+                    () -> true,
+                    null,
+                    new ExportLifecycleCoordinator(broker),
+                    importLifecycle,
+                    failingSupplier);
+            final RuntimePartPackageService partPackages = new RuntimePartPackageService(
+                    commandService,
+                    commandAdapter,
+                    resolver,
+                    permissionsGate,
+                    () -> true,
+                    importLifecycle,
+                    failingSupplier);
+
+            final UserFileHandle source = handle(UserFileMode.READ, "hair.cmp3", false);
+            final EditorCommandResult outcome =
+                    partPackages.importParts(source, EditorModelPartPackageImportOptions.defaults());
+
+            assertEquals(EditorCommandResult.Status.EXECUTED, outcome.status());
+            assertEquals(1, adapterCalls.get());
+            assertTrue(settled.await(2, TimeUnit.SECONDS));
+            assertEquals(List.of("BeforeVeto", "Before", "On", "After:true"), phases);
+            assertEquals(1, descriptors.size());
+            assertEquals(Optional.empty(), descriptors.get(0).documentId());
+            assertEquals(Optional.empty(), descriptors.get(0).modelId());
+            assertTrue(
+                    diagnostics.stream()
+                            .anyMatch(entry -> entry.startsWith("WARN:editor-command:")
+                                    && entry.contains("IllegalStateException")
+                                    && entry.contains("workspace-identity-boom")),
+                    () -> "Expected RuntimeDiagnostics WARN entry, got: " + diagnostics);
+        } finally {
+            dev.turboism.runtime.log.RuntimeDiagnostics.clear();
+            scheduler.shutdown();
         }
     }
 }

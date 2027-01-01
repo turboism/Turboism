@@ -2175,7 +2175,24 @@ final class EditorSceneTrackParameterControllerProjectionTest {
             if (host != null) {
                 host.lastBakedSceneGuid = scene.guid.value;
             }
+            if (flag) {
+                throw new AssertionError("Permanent bake must pass Boolean.FALSE (headless synchronous path)");
+            }
             return nextBakeResult;
+        }
+
+        public void clearPreviewCache(final FakeScene scene) {}
+
+        public boolean hasPreviewCacheForFrame(final FakeScene scene, final int frame) {
+            return frame == 0;
+        }
+
+        public boolean refreshPreviewCache(final Object sceneInstance) {
+            return true;
+        }
+
+        public Object activeFrame() {
+            return new Object();
         }
 
         public String exportJson(final Object groupSet) {
@@ -3007,6 +3024,32 @@ final class EditorSceneTrackParameterControllerProjectionTest {
                         FakeBakeUtils.class,
                         "previewBake",
                         "(L" + EditorTestFixtures.internal(FakeScene.class) + ";Ljava/util/List;Z)Z"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-bake-utils.clear-preview-cache",
+                        FakeBakeUtils.class,
+                        "clearPreviewCache",
+                        "(L" + EditorTestFixtures.internal(FakeScene.class) + ";)V"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-bake-utils.preview-cache-frame",
+                        FakeBakeUtils.class,
+                        "hasPreviewCacheForFrame",
+                        "(L" + EditorTestFixtures.internal(FakeScene.class) + ";I)Z"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache",
+                        FakeBakeUtils.class,
+                        "refreshPreviewCache",
+                        "(Ljava/lang/Object;)Z"));
+                selectors.add(StaticSelector.field(
+                        "cubism.editor-model.editor-window-holder.instance",
+                        EditorTestFixtures.internal(FakeBakeUtils.class),
+                        "INSTANCE",
+                        "L" + EditorTestFixtures.internal(FakeBakeUtils.class) + ";",
+                        StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.editor-window-holder.active-frame",
+                        FakeBakeUtils.class,
+                        "activeFrame",
+                        "()Ljava/lang/Object;"));
 
                 // Timeline paramCtrl provider & CMvEffect_ParamCtrlGroups selectors (5.2.00+)
                 selectors.add(StaticSelector.classSelector(

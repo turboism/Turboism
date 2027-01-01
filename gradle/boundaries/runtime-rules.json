@@ -116,7 +116,7 @@
     "filechooser": [ "weaving" ],
     "guide": [ "weaving" ],
     "integration": [ "weaving" ],
-    "lifecycle": [ "editor/history" ],
+    "lifecycle": [ "command/export", "editor/history" ],
     "mesh": [ "weaving" ],
     "mirror": [ "editor/transaction", "mesh", "optimization/modelinstances", "weaving" ],
     "model": [ ],

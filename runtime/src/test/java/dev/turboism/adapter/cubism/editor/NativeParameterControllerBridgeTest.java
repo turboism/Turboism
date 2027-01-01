@@ -1600,6 +1600,43 @@ final class NativeParameterControllerBridgeTest {
                     FakeBakeUtils.class,
                     "previewBake",
                     "(L" + EditorTestFixtures.internal(FakeScene.class) + ";Ljava/util/List;Z)Z"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-bake-utils.clear-preview-cache",
+                    FakeBakeUtils.class,
+                    "clearPreviewCache",
+                    "(L" + EditorTestFixtures.internal(FakeScene.class) + ";)V"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-bake-utils.preview-cache-frame",
+                    FakeBakeUtils.class,
+                    "hasPreviewCacheForFrame",
+                    "(L" + EditorTestFixtures.internal(FakeScene.class) + ";I)Z"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-bake-utils.preview-cache-range",
+                    FakeBakeUtils.class,
+                    "countPreviewCachedFrames",
+                    "(L" + EditorTestFixtures.internal(FakeScene.class) + ";Ljava/lang/Object;)I"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache",
+                    FakeBakeUtils.class,
+                    "refreshPreviewCache",
+                    "(Ljava/lang/Object;)Z"));
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.field(
+                    "cubism.editor-model.editor-window-holder.instance",
+                    EditorTestFixtures.internal(FakeBakeUtils.class),
+                    "INSTANCE",
+                    "L" + EditorTestFixtures.internal(FakeBakeUtils.class) + ";",
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC
+                            | dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_STATIC));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.editor-window-holder.active-frame",
+                    FakeBakeUtils.class,
+                    "activeFrame",
+                    "()Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.scene-source.scene-instances",
+                    FakeScene.class,
+                    "sceneInstances",
+                    "()Ljava/util/List;"));
             selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.field(
                     "cubism.editor-model.param-ctrl-json-serializer.companion",
                     EditorTestFixtures.internal(FakeBakeUtils.class),
@@ -1853,6 +1890,10 @@ final class NativeParameterControllerBridgeTest {
 
         public Object rootTrack() {
             return root;
+        }
+
+        public List<Object> sceneInstances() {
+            return List.of("scene-instance-1");
         }
 
         public FakeCalcOrderSet calcOrderSet() {
@@ -2547,7 +2588,11 @@ final class NativeParameterControllerBridgeTest {
     public static final class FakeBakeUtils {
         public static FakeBakeUtils INSTANCE;
         int previewBakeCalls;
+        Boolean lastApplyFlag;
+        int clearPreviewCacheCalls;
+        int refreshPreviewCacheCalls;
         boolean nextResult = true;
+        Object activeFrame = new Object();
 
         public List<FakeCalcGroupInfo> bakeGroups(final FakeScene scene) {
             return List.of(new FakeCalcGroupInfo());
@@ -2555,7 +2600,29 @@ final class NativeParameterControllerBridgeTest {
 
         public boolean previewBake(final FakeScene scene, final List<Object> groups, final boolean apply) {
             previewBakeCalls++;
+            lastApplyFlag = apply;
             return nextResult;
+        }
+
+        public void clearPreviewCache(final FakeScene scene) {
+            clearPreviewCacheCalls++;
+        }
+
+        public boolean hasPreviewCacheForFrame(final FakeScene scene, final int frame) {
+            return frame == 0;
+        }
+
+        public int countPreviewCachedFrames(final FakeScene scene, final Object range) {
+            return 1;
+        }
+
+        public boolean refreshPreviewCache(final Object sceneInstance) {
+            refreshPreviewCacheCalls++;
+            return true;
+        }
+
+        public Object activeFrame() {
+            return activeFrame;
         }
 
         public Object importJson(final Object groupSet, final String json) {

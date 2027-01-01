@@ -2,11 +2,9 @@ package dev.turboism.adapter.cubism.editor.bridge;
 
 import static dev.turboism.adapter.cubism.editor.bridge.ParameterControllerAliases.*;
 
-import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
-import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Color;
@@ -16,9 +14,8 @@ import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Collection;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +26,8 @@ import java.util.Set;
 
 /** Read-side projections and preview bake for {@link NativeParameterControllerBridge}. */
 abstract class ParameterControllerReadSupport extends ParameterControllerHostSupport {
+
+    private final ParameterControllerBakeAndCacheOps bakeAndCacheOps = new ParameterControllerBakeAndCacheOps(this);
 
     ParameterControllerReadSupport(final VerifiedMemberResolver resolver) {
         super(resolver);
@@ -85,7 +84,62 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
     }
 
     /**
-     * Performs preview bake on the active editor adapter.
+     * Performs headless permanent bake on the active editor adapter for all calculation groups.
+     *
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @return permanent bake result
+     */
+    public ParameterControllers.PreviewBakeResult bake(
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model) {
+        return bakeAndCacheOps.readBake(
+                resolver, modelGuard, authoringCoordinator, authoringRuntime, identity, modelSource, model, null);
+    }
+
+    /**
+     * Performs headless permanent bake on the active editor adapter for the specified calculation
+     * groups identified by {@code headControllerGuids}.
+     *
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param headControllerGuids non-null collection of head controller GUIDs to bake
+     * @return permanent bake result
+     */
+    public ParameterControllers.PreviewBakeResult bake(
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final Collection<String> headControllerGuids) {
+        Objects.requireNonNull(headControllerGuids, "headControllerGuids");
+        return bakeAndCacheOps.readBake(
+                resolver,
+                modelGuard,
+                authoringCoordinator,
+                authoringRuntime,
+                identity,
+                modelSource,
+                model,
+                headControllerGuids);
+    }
+
+    /**
+     * Performs preview bake on the active editor adapter (delegates to headless permanent bake).
      *
      * @param modelGuard model guard
      * @param authoringCoordinator authoring coordinator
@@ -102,12 +156,11 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             final String identity,
             final Object modelSource,
             final Object model) {
-        return readPreviewBake(
-                resolver, modelGuard, authoringCoordinator, authoringRuntime, identity, modelSource, model);
+        return bake(modelGuard, authoringCoordinator, authoringRuntime, identity, modelSource, model);
     }
 
     /**
-     * Runs Parameter Controllers preview bake for a specific animation scene.
+     * Runs Parameter Controllers headless permanent bake for a specific animation scene.
      *
      * @param modelGuard model guard
      * @param authoringCoordinator authoring coordinator
@@ -115,7 +168,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @param identity document identity
      * @param scene native scene object
      * @param model native model object
-     * @return preview bake result
+     * @return bake result
      */
     public ParameterControllers.PreviewBakeResult previewBakeForScene(
             final EditorModelGuard modelGuard,
@@ -124,12 +177,13 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             final String identity,
             final Object scene,
             final Object model) {
-        return previewBakeForScene(modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model, null);
+        return bakeForScene(modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model, null, null);
     }
 
     /**
-     * Runs Parameter Controllers preview bake for a specific animation scene with an optional
-     * post-bake callback invoked on the EDT before semantic commit notification when baking succeeds.
+     * Runs Parameter Controllers headless permanent bake for a specific animation scene with an
+     * optional post-bake callback invoked on the EDT before semantic commit notification when
+     * baking succeeds.
      *
      * @param modelGuard model guard
      * @param authoringCoordinator authoring coordinator
@@ -138,7 +192,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @param scene native scene object
      * @param model native model object
      * @param afterBakeSucceeded optional callback invoked on the EDT after a successful bake
-     * @return preview bake result
+     * @return bake result
      */
     public ParameterControllers.PreviewBakeResult previewBakeForScene(
             final EditorModelGuard modelGuard,
@@ -148,7 +202,34 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             final Object scene,
             final Object model,
             final Runnable afterBakeSucceeded) {
-        return readPreviewBakeForScene(
+        return bakeForScene(
+                modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model, null, afterBakeSucceeded);
+    }
+
+    /**
+     * Runs Parameter Controllers headless permanent bake for a specific animation scene, optionally
+     * filtered to {@code headControllerGuids}.
+     *
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param scene native scene object
+     * @param model native model object
+     * @param headControllerGuids optional collection of head controller GUIDs ({@code null} bakes all)
+     * @param afterBakeSucceeded optional callback invoked on the EDT after a successful bake
+     * @return bake result
+     */
+    public ParameterControllers.PreviewBakeResult bakeForScene(
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object scene,
+            final Object model,
+            final Collection<String> headControllerGuids,
+            final Runnable afterBakeSucceeded) {
+        return bakeAndCacheOps.readBakeForScene(
                 resolver,
                 modelGuard,
                 authoringCoordinator,
@@ -156,7 +237,112 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
                 identity,
                 scene,
                 model,
+                headControllerGuids,
                 afterBakeSucceeded);
+    }
+
+    /**
+     * Checks whether the host {@code PreviewSceneCache} has a valid preview cache for {@code frame}
+     * on the active model's scene.
+     *
+     * @param modelSource native model source
+     * @param frame zero-based frame index
+     * @return {@code true} if cached
+     */
+    public boolean hasPreviewCacheForFrame(final Object modelSource, final int frame) {
+        return bakeAndCacheOps.readHasPreviewCacheForFrame(resolver, modelSource, frame);
+    }
+
+    /**
+     * Checks whether the host {@code PreviewSceneCache} has a valid preview cache for {@code frame}
+     * on a specific animation scene.
+     *
+     * @param scene native scene source
+     * @param frame zero-based frame index
+     * @return {@code true} if cached
+     */
+    public boolean hasPreviewCacheForFrameForScene(final Object scene, final int frame) {
+        return bakeAndCacheOps.readHasPreviewCacheForFrameForScene(resolver, scene, frame);
+    }
+
+    /**
+     * Counts cached frames in {@code [startFrame, endFrame]} in the host {@code PreviewSceneCache}
+     * for the active model's scene.
+     *
+     * @param modelSource native model source
+     * @param startFrame inclusive start frame
+     * @param endFrame inclusive end frame
+     * @return count of cached frames
+     */
+    public int countPreviewCachedFrames(final Object modelSource, final int startFrame, final int endFrame) {
+        return bakeAndCacheOps.readCountPreviewCachedFrames(resolver, modelSource, startFrame, endFrame);
+    }
+
+    /**
+     * Counts cached frames in {@code [startFrame, endFrame]} in the host {@code PreviewSceneCache}
+     * for a specific animation scene.
+     *
+     * @param scene native scene source
+     * @param startFrame inclusive start frame
+     * @param endFrame inclusive end frame
+     * @return count of cached frames
+     */
+    public int countPreviewCachedFramesForScene(final Object scene, final int startFrame, final int endFrame) {
+        return bakeAndCacheOps.readCountPreviewCachedFramesForScene(resolver, scene, startFrame, endFrame);
+    }
+
+    /**
+     * Refreshes the non-destructive host {@code PreviewSceneCache} for the active model's scene.
+     *
+     * @param modelGuard model guard
+     * @param identity document identity
+     * @param modelSource native model source
+     * @param model native model
+     * @return {@code true} if refresh succeeded
+     */
+    public boolean refreshPreviewCache(
+            final EditorModelGuard modelGuard, final String identity, final Object modelSource, final Object model) {
+        return bakeAndCacheOps.readRefreshPreviewCache(resolver, modelGuard, identity, modelSource, model);
+    }
+
+    /**
+     * Refreshes the non-destructive host {@code PreviewSceneCache} for a specific animation scene.
+     *
+     * @param modelGuard model guard
+     * @param identity document identity
+     * @param scene native scene source
+     * @param model native model
+     * @return {@code true} if refresh succeeded
+     */
+    public boolean refreshPreviewCacheForScene(
+            final EditorModelGuard modelGuard, final String identity, final Object scene, final Object model) {
+        return bakeAndCacheOps.readRefreshPreviewCacheForScene(resolver, modelGuard, identity, scene, model);
+    }
+
+    /**
+     * Clears the non-destructive host {@code PreviewSceneCache} for the active model's scene.
+     *
+     * @param modelGuard model guard
+     * @param identity document identity
+     * @param modelSource native model source
+     * @param model native model
+     */
+    public void clearPreviewCache(
+            final EditorModelGuard modelGuard, final String identity, final Object modelSource, final Object model) {
+        bakeAndCacheOps.readClearPreviewCache(resolver, modelGuard, identity, modelSource, model);
+    }
+
+    /**
+     * Clears the non-destructive host {@code PreviewSceneCache} for a specific animation scene.
+     *
+     * @param modelGuard model guard
+     * @param identity document identity
+     * @param scene native scene source
+     * @param model native model
+     */
+    public void clearPreviewCacheForScene(
+            final EditorModelGuard modelGuard, final String identity, final Object scene, final Object model) {
+        bakeAndCacheOps.readClearPreviewCacheForScene(resolver, modelGuard, identity, scene, model);
     }
 
     /**
@@ -304,126 +490,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
         return json;
     }
 
-    ParameterControllers.PreviewBakeResult readPreviewBake(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final EditorAuthoringTransactionCoordinator authoringCoordinator,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object modelSource,
-            final Object model) {
-        requireParameterControllerWriteAuthorization(
-                resolver, "Parameter Controllers preview bake requires Cubism Editor 5.2+ verified selectors.");
-        return EditorHostThread.dispatch(PREVIEW_BAKE_WRITE_LABEL, () -> {
-            modelGuard.requireCurrent(identity, model);
-            if (authoringCoordinator != null) {
-                authoringCoordinator.requireNoAmbientTransaction(PREVIEW_BAKE_WRITE_LABEL);
-            }
-            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
-            return previewBakeOnEdt(resolver, modelGuard, authoringRuntime, identity, st.scene(), model, null);
-        });
-    }
-
-    ParameterControllers.PreviewBakeResult readPreviewBakeForScene(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final EditorAuthoringTransactionCoordinator authoringCoordinator,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object scene,
-            final Object model) {
-        return readPreviewBakeForScene(
-                resolver, modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model, null);
-    }
-
-    ParameterControllers.PreviewBakeResult readPreviewBakeForScene(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final EditorAuthoringTransactionCoordinator authoringCoordinator,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object scene,
-            final Object model,
-            final Runnable afterBakeSucceeded) {
-        Objects.requireNonNull(scene, "scene");
-        requireParameterControllerWriteAuthorization(
-                resolver, "Parameter Controllers preview bake requires Cubism Editor 5.2+ verified selectors.");
-        return EditorHostThread.dispatch(PREVIEW_BAKE_WRITE_LABEL, () -> {
-            modelGuard.requireCurrent(identity, model);
-            if (authoringCoordinator != null) {
-                authoringCoordinator.requireNoAmbientTransaction(PREVIEW_BAKE_WRITE_LABEL);
-            }
-            return previewBakeOnEdt(resolver, modelGuard, authoringRuntime, identity, scene, model, afterBakeSucceeded);
-        });
-    }
-
-    private ParameterControllers.PreviewBakeResult previewBakeOnEdt(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object scene,
-            final Object model,
-            final Runnable afterBakeSucceeded) {
-        final Object bakeUtils = handles().paramCtrlBakeUtilsInstance().readStatic();
-        if (bakeUtils == null) {
-            throw new IllegalStateException("Editor ParamCtrlBakeUtils instance is unavailable.");
-        }
-        final Object rawCalcGroups = handles().paramCtrlBakeUtilsBakeGroups().invoke(bakeUtils, scene);
-        final List<Object> groups = new ArrayList<>();
-        final List<String> headGuids = new ArrayList<>();
-        if (rawCalcGroups instanceof List<?> calcGroups && !calcGroups.isEmpty()) {
-            final Set<Object> seenGroups = Collections.newSetFromMap(new IdentityHashMap<>());
-            for (final Object info : calcGroups) {
-                if (info == null) continue;
-                final Object group =
-                        handles().paramCtrlCalcGroupInfoGroupFromScene().invoke(info, scene);
-                if (group == null || !seenGroups.add(group)) continue;
-                groups.add(group);
-                final String headGuid =
-                        guidValue(resolver, handles().paramCtrlGroupHeadGuid().invoke(group));
-                if (headGuid != null) {
-                    headGuids.add(headGuid);
-                }
-            }
-        }
-        if (groups.isEmpty()) {
-            modelGuard.requireCurrent(identity, model);
-            return new ParameterControllers.PreviewBakeResult(0, List.of(), true);
-        }
-        final AnimationBakingBridge.SessionToken sessionToken =
-                AnimationBakingBridge.enterBakeSession(scene, AnimationBakingBridge.BakeKind.SCENE_BAKE);
-        final ParameterControllers.PreviewBakeResult result;
-        try {
-            final Object rawResult =
-                    handles().paramCtrlBakeUtilsPreviewBake().invoke(bakeUtils, scene, groups, Boolean.TRUE);
-            final boolean succeeded = Boolean.TRUE.equals(rawResult);
-            modelGuard.requireCurrent(identity, model);
-            result = new ParameterControllers.PreviewBakeResult(groups.size(), headGuids, succeeded);
-        } finally {
-            AnimationBakingBridge.exitBakeSession(sessionToken);
-        }
-        if (result.succeeded()) {
-            if (afterBakeSucceeded != null) {
-                try {
-                    afterBakeSucceeded.run();
-                } catch (RuntimeException failure) {
-                    dev.turboism.runtime.log.RuntimeDiagnostics.error(
-                            "parameter-controller",
-                            "Post-bake scene refresh failed safely after preview bake",
-                            failure);
-                }
-            }
-            if (authoringRuntime != null) {
-                authoringRuntime.notifyCommitted(
-                        identity + ":parameter-controller:preview-bake", PREVIEW_BAKE_ACTION_NAME);
-            }
-        }
-        return result;
-    }
-
-    private void requireParameterControllerReadAuthorization(
-            final VerifiedMemberResolver resolver, final String message) {
+    void requireParameterControllerReadAuthorization(final VerifiedMemberResolver resolver, final String message) {
         if (!resolver.authorizesFeature(
                 dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
                         .ADAPTER_SLICE_ID,
@@ -434,8 +501,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
         }
     }
 
-    private void requireParameterControllerWriteAuthorization(
-            final VerifiedMemberResolver resolver, final String message) {
+    void requireParameterControllerWriteAuthorization(final VerifiedMemberResolver resolver, final String message) {
         if (!resolver.authorizesFeature(
                 dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
                         .ADAPTER_SLICE_ID,

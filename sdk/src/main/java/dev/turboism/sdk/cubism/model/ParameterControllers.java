@@ -2,6 +2,7 @@ package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 
@@ -187,17 +188,128 @@ public interface ParameterControllers {
     }
 
     /**
-     * Executes a headless Parameter Controller preview bake into the active animation scene's
-     * timeline via the native animation baking pipeline.
+     * Executes a headless permanent Parameter Controller bake into the active animation scene's
+     * timeline via the native animation baking pipeline, baking all calculation groups in host
+     * execution order.
+     *
+     * <p><strong>Warning:</strong> This operation permanently overwrites target parameter timeline
+     * keyframes in {@code CMutableSequence}. To inspect or populate non-destructive preview state
+     * without modifying permanent keyframes, use {@link #refreshPreviewCache()},
+     * {@link #hasPreviewCacheForFrame(int)}, {@link #countPreviewCachedFrames(int, int)}, and
+     * {@link #clearPreviewCache()}.
      *
      * <p>This is a standalone animation-timeline write and does not join modeling undo envelopes.
      *
-     * @return immutable summary of the preview bake execution
-     * @throws UnsupportedOperationException when preview bake is unavailable
+     * @return immutable summary of the permanent bake execution
+     * @throws UnsupportedOperationException when permanent bake is unavailable
      */
+    @CubismEditor(from = "5.2.00")
+    default PreviewBakeResult bake() {
+        throw new UnsupportedOperationException("Cubism Parameter Controller bake is unavailable.");
+    }
+
+    /**
+     * Executes a headless permanent Parameter Controller bake into the active animation scene's
+     * timeline for the specified calculation groups identified by {@code headControllerGuids},
+     * preserving host execution order and deduplicating repeated GUIDs.
+     *
+     * <p><strong>Warning:</strong> This operation permanently overwrites target parameter timeline
+     * keyframes in {@code CMutableSequence}.
+     *
+     * <p>This is a standalone animation-timeline write and does not join modeling undo envelopes.
+     *
+     * @param headControllerGuids non-null collection of non-blank head controller GUIDs to bake;
+     *     passing an empty collection returns an empty succeeded result without invoking the host
+     *     bake pipeline
+     * @return immutable summary of the permanent bake execution
+     * @throws NullPointerException when {@code headControllerGuids} is {@code null}
+     * @throws IllegalArgumentException when any element is {@code null}, blank, or does not match
+     *     an available calculation group in the active scene
+     * @throws UnsupportedOperationException when permanent bake is unavailable
+     */
+    @CubismEditor(from = "5.2.00")
+    default PreviewBakeResult bake(final Collection<String> headControllerGuids) {
+        Objects.requireNonNull(headControllerGuids, "headControllerGuids");
+        throw new UnsupportedOperationException("Cubism Parameter Controller bake is unavailable.");
+    }
+
+    /**
+     * Executes a headless permanent Parameter Controller bake into the active animation scene's
+     * timeline via the native animation baking pipeline.
+     *
+     * <p><strong>Warning:</strong> Despite the historical name, this operation permanently
+     * overwrites target parameter timeline keyframes in {@code CMutableSequence}. Prefer
+     * {@link #bake()} or {@link #bake(Collection)} for permanent timeline baking, or
+     * {@link #refreshPreviewCache()} for non-destructive preview caching.
+     *
+     * <p>This is a standalone animation-timeline write and does not join modeling undo envelopes.
+     *
+     * @return immutable summary of the permanent bake execution
+     * @throws UnsupportedOperationException when preview bake is unavailable
+     * @deprecated Use {@link #bake()} or {@link #bake(Collection)} for explicit permanent timeline
+     *     baking, or {@link #refreshPreviewCache()} for non-destructive preview caching.
+     */
+    @Deprecated(since = "0.70.20", forRemoval = false)
     @CubismEditor(from = "5.2.00")
     default PreviewBakeResult previewBake() {
         throw new UnsupportedOperationException("Cubism Parameter Controller preview bake is unavailable.");
+    }
+
+    /**
+     * Checks whether the host {@code PreviewSceneCache} holds a valid non-destructive preview
+     * cache entry for the given {@code frame} without modifying timeline keyframes.
+     *
+     * @param frame zero-based timeline frame index
+     * @return {@code true} if a valid preview cache exists for {@code frame}
+     * @throws UnsupportedOperationException when preview cache inspection is unavailable
+     */
+    @CubismEditor(from = "5.2.00")
+    default boolean hasPreviewCacheForFrame(final int frame) {
+        throw new UnsupportedOperationException("Cubism Parameter Controller preview cache inspection is unavailable.");
+    }
+
+    /**
+     * Counts how many frames in the inclusive range {@code [startFrame, endFrame]} have a valid
+     * non-destructive entry in the host {@code PreviewSceneCache} without modifying timeline
+     * keyframes.
+     *
+     * @param startFrame inclusive start frame index
+     * @param endFrame inclusive end frame index (must be {@code >= startFrame})
+     * @return number of frames in {@code [startFrame, endFrame]} with a valid preview cache
+     * @throws IllegalArgumentException when {@code endFrame < startFrame}
+     * @throws UnsupportedOperationException when preview cache inspection is unavailable
+     */
+    @CubismEditor(from = "5.2.00")
+    default int countPreviewCachedFrames(final int startFrame, final int endFrame) {
+        if (endFrame < startFrame) {
+            throw new IllegalArgumentException(
+                    "endFrame (" + endFrame + ") must be >= startFrame (" + startFrame + ")");
+        }
+        throw new UnsupportedOperationException("Cubism Parameter Controller preview cache inspection is unavailable.");
+    }
+
+    /**
+     * Refreshes the non-destructive host {@code PreviewSceneCache} for the active animation scene
+     * instance without writing permanent timeline keyframes to {@code CMutableSequence}.
+     *
+     * @return {@code true} if the host preview cache refresh succeeded
+     * @throws UnsupportedOperationException when preview cache refresh is unavailable
+     */
+    @CubismEditor(from = "5.2.00")
+    default boolean refreshPreviewCache() {
+        throw new UnsupportedOperationException("Cubism Parameter Controller preview cache refresh is unavailable.");
+    }
+
+    /**
+     * Clears the non-destructive host {@code PreviewSceneCache} for the active animation scene
+     * without modifying permanent timeline keyframes.
+     *
+     * @throws UnsupportedOperationException when preview cache invalidation is unavailable
+     */
+    @CubismEditor(from = "5.2.00")
+    default void clearPreviewCache() {
+        throw new UnsupportedOperationException(
+                "Cubism Parameter Controller preview cache invalidation is unavailable.");
     }
 
     /**
@@ -256,11 +368,11 @@ public interface ParameterControllers {
     }
 
     /**
-     * Immutable result returned after executing a headless Parameter Controller preview bake.
+     * Immutable result returned after executing a headless permanent Parameter Controller bake.
      *
      * @param bakedGroupCount number of controller groups passed to the bake
      * @param bakedHeadControllerGuids immutable list of head controller GUIDs baked
-     * @param succeeded whether the host preview bake call reported success
+     * @param succeeded whether the host bake call reported success
      */
     @CubismEditor(from = "5.2.00")
     record PreviewBakeResult(int bakedGroupCount, List<String> bakedHeadControllerGuids, boolean succeeded) {
