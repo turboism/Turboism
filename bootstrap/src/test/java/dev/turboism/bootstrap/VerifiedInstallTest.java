@@ -1907,6 +1907,80 @@ class VerifiedInstallTest {
         assertEquals(Set.of(HostA.class, HostB.class), Set.copyOf(retransformed));
     }
 
+    @Test
+    void optionsBuilderConfiguresAllFieldsIncludingPostRegisterScanBinaryNames() {
+        final List<String> mutableScanNames = new ArrayList<>(List.of(HostA.class.getName(), HostB.class.getName()));
+        final WeaveSpec.Options built = WeaveSpec.Options.builder()
+                .restorePolicy(WeaveSpec.RestorePolicy.RETRYABLE_BEFORE_BRIDGE_CLOSE)
+                .requirePremain(true)
+                .restoreObservedTargetsOnClose(true)
+                .useSnapshotOnRestore(true)
+                .lenientRemoval(true)
+                .checkModifiableOnRestore(false)
+                .retransformUnavailableMessage("no-retransform")
+                .restoreFailureMessage("restore-failed")
+                .premainOnlyMessage("premain-only")
+                .postRegisterScanBinaryNames(mutableScanNames)
+                .build();
+        mutableScanNames.add("com.example.MutatedAfterBuild");
+
+        assertEquals(WeaveSpec.RestorePolicy.RETRYABLE_BEFORE_BRIDGE_CLOSE, built.restorePolicy());
+        assertTrue(built.requirePremain());
+        assertTrue(built.restoreObservedTargetsOnClose());
+        assertTrue(built.useSnapshotOnRestore());
+        assertTrue(built.lenientRemoval());
+        assertFalse(built.checkModifiableOnRestore());
+        assertEquals("no-retransform", built.retransformUnavailableMessage());
+        assertEquals("restore-failed", built.restoreFailureMessage());
+        assertEquals("premain-only", built.premainOnlyMessage());
+        assertEquals(List.of(HostA.class.getName(), HostB.class.getName()), built.postRegisterScanBinaryNames());
+
+        assertEquals(built, built.toBuilder().build());
+        assertEquals(
+                List.of(),
+                built.toBuilder().postRegisterScanBinaryNames(null).build().postRegisterScanBinaryNames());
+    }
+
+    @Test
+    void optionsBuilderPostRegisterScanBinaryNamesDrivesDirectWeaveSpecScan() throws Exception {
+        final List<Class<?>> retransformed = new ArrayList<>();
+        final Instrumentation instrumentation =
+                lazyFakeInstrumentation(() -> new Class<?>[] {HostA.class, HostB.class}, type -> true, retransformed);
+        final LoadedClassIndex snapshot = LoadedClassIndex.captureFresh(instrumentation);
+
+        final WeaveSpec<String> spec = new WeaveSpec<>(
+                new Admission("test.builder.post-scan", PolicyCheck.SKIP, JvmCheck.ANY),
+                "builder post-register scan",
+                ctx -> Optional.of("bound"),
+                new WeavePlan<>(
+                        (ignored, source) -> List.of(WeaveTarget.registeredOnlyInternalNames(
+                                new ClassFileTransformer() {}, Set.of(WeaveTarget.internalName(HostA.class)))),
+                        WeavePlan.PostCheck.NONE),
+                BridgeFactory.none(),
+                WeaveEffects.none(),
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.ALWAYS)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .postRegisterScanBinaryNames(List.of(HostA.class.getName()))
+                        .build());
+
+        final var installed = assertInstanceOf(
+                        VerifiedInstall.Attempt.Installed.class,
+                        VerifiedInstall.install(
+                                spec,
+                                InstallContext.withoutArtifact(
+                                        instrumentation, HostA.class.getClassLoader(), snapshot)))
+                .hook();
+        assertEquals(List.of(HostA.class), installed.lastScannedTargets());
+        assertEquals(List.of(HostA.class), retransformed);
+
+        retransformed.clear();
+        installed.close();
+        assertEquals(List.of(HostA.class), retransformed);
+    }
+
     private static Instrumentation lazyFakeInstrumentation(
             final java.util.function.Supplier<Class<?>[]> loadedClasses,
             final java.util.function.Predicate<Class<?>> modifiable,

@@ -141,17 +141,8 @@ public record WeaveSpec<T>(
                         afterRetransform.accept(hook.lastScannedTargets());
                     }
                 };
-        final Options effectiveOptions = new Options(
-                options.restorePolicy(),
-                options.requirePremain(),
-                options.restoreObservedTargetsOnClose(),
-                options.useSnapshotOnRestore(),
-                options.lenientRemoval(),
-                options.checkModifiableOnRestore(),
-                options.retransformUnavailableMessage(),
-                options.restoreFailureMessage(),
-                options.premainOnlyMessage(),
-                binaryNames);
+        final Options effectiveOptions =
+                options.toBuilder().postRegisterScanBinaryNames(binaryNames).build();
         return new WeaveSpec<>(
                 new Admission(hookId, PolicyCheck.SKIP, JvmCheck.ANY),
                 feature,
@@ -254,6 +245,25 @@ public record WeaveSpec<T>(
             return new Builder();
         }
 
+        /**
+         * Creates a new builder pre-populated with this {@code Options} instance's values.
+         *
+         * @return a new builder initialized from this instance
+         */
+        public Builder toBuilder() {
+            return new Builder()
+                    .restorePolicy(restorePolicy)
+                    .requirePremain(requirePremain)
+                    .restoreObservedTargetsOnClose(restoreObservedTargetsOnClose)
+                    .useSnapshotOnRestore(useSnapshotOnRestore)
+                    .lenientRemoval(lenientRemoval)
+                    .checkModifiableOnRestore(checkModifiableOnRestore)
+                    .retransformUnavailableMessage(retransformUnavailableMessage)
+                    .restoreFailureMessage(restoreFailureMessage)
+                    .premainOnlyMessage(premainOnlyMessage)
+                    .postRegisterScanBinaryNames(postRegisterScanBinaryNames);
+        }
+
         /** Fluent builder for {@link Options}. */
         public static final class Builder {
             private RestorePolicy restorePolicy = RestorePolicy.DEFAULT;
@@ -265,6 +275,7 @@ public record WeaveSpec<T>(
             private String retransformUnavailableMessage;
             private String restoreFailureMessage;
             private String premainOnlyMessage;
+            private List<String> postRegisterScanBinaryNames = List.of();
 
             private Builder() {}
 
@@ -368,6 +379,19 @@ public record WeaveSpec<T>(
             }
 
             /**
+             * Sets the binary class names scanned after bridge publication and transformer registration
+             * to collect already-loaded retransform targets.
+             *
+             * @param value binary class names to scan after transformer registration, or {@code null}
+             *     for an empty list
+             * @return this builder
+             */
+            public Builder postRegisterScanBinaryNames(final Collection<String> value) {
+                this.postRegisterScanBinaryNames = value == null ? List.of() : List.copyOf(value);
+                return this;
+            }
+
+            /**
              * Builds the immutable {@link Options} value.
              *
              * @return immutable {@link Options}
@@ -383,7 +407,7 @@ public record WeaveSpec<T>(
                         retransformUnavailableMessage,
                         restoreFailureMessage,
                         premainOnlyMessage,
-                        List.of());
+                        postRegisterScanBinaryNames);
             }
         }
     }
