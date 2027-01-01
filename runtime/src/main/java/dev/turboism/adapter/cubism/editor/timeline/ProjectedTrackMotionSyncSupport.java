@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncBridge;
+import dev.turboism.adapter.cubism.editor.timeline.bake.RangeScopedCurveBakeSupport;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -367,7 +368,7 @@ final class ProjectedTrackMotionSyncSupport {
                 }
                 final Object nativeAttr =
                         AnimationBakingBridge.resolveCurveBuilder(track.trackSource, attr, attr::nativeAttribute);
-                final OutOfRangeKeyframes outOfRange =
+                final RangeScopedCurveBakeSupport.OutOfRangeKeyframes outOfRange =
                         inspectOutOfRangeKeyframesOnEdt(core, nativeAttr, minFrame, maxFrame);
                 matched.add(new MatchedBakeAttribute(attr, nativeAttr, frames, minFrame, maxFrame, outOfRange));
                 if (seenTargets.putIfAbsent(nativeAttr, Boolean.TRUE) == null) {
@@ -575,33 +576,12 @@ final class ProjectedTrackMotionSyncSupport {
             Map<Integer, Double> frames,
             int minFrame,
             int maxFrame,
-            OutOfRangeKeyframes outOfRange) {}
+            RangeScopedCurveBakeSupport.OutOfRangeKeyframes outOfRange) {}
 
-    record OutOfRangeKeyframes(boolean hasBefore, boolean hasAfter, Set<Integer> preservedFrames) {
-        boolean hasAny() {
-            return hasBefore || hasAfter;
-        }
-    }
-
-    static OutOfRangeKeyframes inspectOutOfRangeKeyframesOnEdt(
+    static RangeScopedCurveBakeSupport.OutOfRangeKeyframes inspectOutOfRangeKeyframesOnEdt(
             final EditorTimelineAccessCore core, final Object nativeAttr, final int minFrame, final int maxFrame) {
-        boolean hasBefore = false;
-        boolean hasAfter = false;
-        final Set<Integer> preserved = new LinkedHashSet<>();
-        final Object rawExistingFrames =
-                core.handles().trackCurve().attrKeyFrames().invoke(nativeAttr);
-        if (rawExistingFrames instanceof int[] existingFrames) {
-            for (final int frame : existingFrames) {
-                if (frame < minFrame) {
-                    hasBefore = true;
-                    preserved.add(frame);
-                } else if (frame > maxFrame) {
-                    hasAfter = true;
-                    preserved.add(frame);
-                }
-            }
-        }
-        return new OutOfRangeKeyframes(hasBefore, hasAfter, Set.copyOf(preserved));
+        return RangeScopedCurveBakeSupport.inspectOutOfRangeKeyframesOnEdt(
+                curveBakeHost(core), nativeAttr, minFrame, maxFrame);
     }
 
     private static void requireTemporaryMotionSyncTrack(final ProjectedTrack track) {
@@ -657,335 +637,219 @@ final class ProjectedTrackMotionSyncSupport {
             final Object seqCompanion,
             final boolean hasOutOfRangeBefore,
             final boolean hasOutOfRangeAfter) {
-        final var curve = core.handles().trackCurve();
-        final boolean hasSequence = valueData != null
-                && curve.hasMutableSequenceClass()
-                && curve.mutableSequenceClass().isInstance(valueData);
-        if (!hasSequence) {
-            applyRangeScopedAttrFallbackOnEdt(curve, nativeAttr, bakeStart, bakeEnd, bakedKeyframes);
-            return;
-        }
-        if (!fitCurve) {
-            applyRangeScopedRawSequenceOnEdt(
-                    core,
-                    curve,
-                    nativeAttr,
-                    valueData,
-                    bakeStart,
-                    bakeEnd,
-                    bakedKeyframes,
-                    hasOutOfRangeBefore,
-                    hasOutOfRangeAfter);
-            return;
-        }
-        final Object companion = seqCompanion != null
-                ? seqCompanion
-                : (curve.hasMutableSequenceCompanion()
-                        ? curve.mutableSequenceCompanion().readStatic()
-                        : null);
-        if (companion == null || !curve.hasMutableSequenceOptimizeCurve()) {
-            applyRangeScopedRawSequenceOnEdt(
-                    core,
-                    curve,
-                    nativeAttr,
-                    valueData,
-                    bakeStart,
-                    bakeEnd,
-                    bakedKeyframes,
-                    hasOutOfRangeBefore,
-                    hasOutOfRangeAfter);
-            return;
-        }
-        if (hasOutOfRangeBefore || hasOutOfRangeAfter) {
-            if (!hasPartialRangeSpliceHandles(curve)) {
-                applyRangeScopedRawSequenceOnEdt(
-                        core,
-                        curve,
-                        nativeAttr,
-                        valueData,
-                        bakeStart,
-                        bakeEnd,
-                        bakedKeyframes,
-                        hasOutOfRangeBefore,
-                        hasOutOfRangeAfter);
-                return;
-            }
-            final BoundaryHandleSnapshot startPrevSnapshot =
-                    hasOutOfRangeBefore ? snapshotBezierHandleOnEdt(core, valueData, bakeStart, true) : null;
-            final BoundaryHandleSnapshot endNextSnapshot =
-                    hasOutOfRangeAfter ? snapshotBezierHandleOnEdt(core, valueData, bakeEnd, false) : null;
-            final Object endOutgoingCurveType =
-                    hasOutOfRangeAfter ? curve.mutableSequenceCurveType().invoke(valueData, bakeEnd) : null;
-            clearSequenceRangeOnEdt(curve, nativeAttr, valueData, bakeStart, bakeEnd);
-            optimizeAndSplicePartialRangeOnEdt(
-                    core,
-                    nativeAttr,
-                    valueData,
-                    bakeStart,
-                    bakeEnd,
-                    bakedKeyframes,
-                    companion,
-                    hasOutOfRangeBefore,
-                    hasOutOfRangeAfter);
-            if (startPrevSnapshot != null) {
-                restoreBezierHandleOnEdt(core, valueData, bakeStart, true, startPrevSnapshot);
-            }
-            if (endNextSnapshot != null) {
-                restoreBezierHandleOnEdt(core, valueData, bakeEnd, false, endNextSnapshot);
-            }
-            if (endOutgoingCurveType != null && curve.mutableSequencePoint().invoke(valueData, bakeEnd) != null) {
-                curve.mutableSequenceSetCurveType().invoke(valueData, bakeEnd, endOutgoingCurveType);
-            }
-            if (curve.hasMutableSequenceForceUpdate()) {
-                curve.mutableSequenceForceUpdate().invoke(valueData);
-            }
-            return;
-        }
-        if (curve.hasMutableSequenceClear()) {
-            curve.mutableSequenceClear().invoke(valueData);
-        } else {
-            clearSequenceRangeOnEdt(curve, nativeAttr, valueData, bakeStart, bakeEnd);
-        }
-        writeSequenceKeyframesOnEdt(curve, nativeAttr, valueData, bakedKeyframes);
-        curve.mutableSequenceOptimizeCurve().invoke(companion, valueData, null);
-        if (curve.hasMutableSequenceForceUpdate()) {
-            curve.mutableSequenceForceUpdate().invoke(valueData);
-        }
+        RangeScopedCurveBakeSupport.applyRangeScopedBakedCurveOnEdt(
+                curveBakeHost(core),
+                nativeAttr,
+                valueData,
+                bakeStart,
+                bakeEnd,
+                bakedKeyframes,
+                fitCurve,
+                seqCompanion,
+                hasOutOfRangeBefore,
+                hasOutOfRangeAfter);
     }
 
-    private static void applyRangeScopedAttrFallbackOnEdt(
-            final GeneratedTimelineTrackCurveCallSites curve,
-            final Object nativeAttr,
-            final int bakeStart,
-            final int bakeEnd,
-            final Map<Integer, Double> bakedKeyframes) {
-        if (curve.hasAttrRemoveValueAuto()) {
-            for (int frame = bakeStart; frame <= bakeEnd; frame++) {
-                curve.attrRemoveValueAuto().invoke(nativeAttr, frame);
-            }
-        }
-        for (final Map.Entry<Integer, Double> entry : bakedKeyframes.entrySet()) {
-            curve.attrSetValueAuto().invoke(nativeAttr, entry.getKey(), entry.getValue());
-        }
+    private static RangeScopedCurveBakeSupport.CurveBakeHost curveBakeHost(final EditorTimelineAccessCore core) {
+        final GeneratedTimelineTrackCurveCallSites curve = core.handles().trackCurve();
+        return new TimelineCurveBakeHost(core, curve);
     }
 
-    private static void applyRangeScopedRawSequenceOnEdt(
-            final EditorTimelineAccessCore core,
-            final GeneratedTimelineTrackCurveCallSites curve,
-            final Object nativeAttr,
-            final Object valueData,
-            final int bakeStart,
-            final int bakeEnd,
-            final Map<Integer, Double> bakedKeyframes,
-            final boolean hasOutOfRangeBefore,
-            final boolean hasOutOfRangeAfter) {
-        final boolean canPreserveBoundaryHandles = hasBoundaryHandleHandles(curve);
-        final boolean canPreserveOutgoingCurveType =
-                curve.hasMutableSequenceCurveType() && curve.hasMutableSequenceSetCurveType();
-        final BoundaryHandleSnapshot startPrevSnapshot = hasOutOfRangeBefore && canPreserveBoundaryHandles
-                ? snapshotBezierHandleOnEdt(core, valueData, bakeStart, true)
-                : null;
-        final BoundaryHandleSnapshot endNextSnapshot = hasOutOfRangeAfter && canPreserveBoundaryHandles
-                ? snapshotBezierHandleOnEdt(core, valueData, bakeEnd, false)
-                : null;
-        final Object endOutgoingCurveType = hasOutOfRangeAfter && canPreserveOutgoingCurveType
-                ? curve.mutableSequenceCurveType().invoke(valueData, bakeEnd)
-                : null;
-        clearSequenceRangeOnEdt(curve, nativeAttr, valueData, bakeStart, bakeEnd);
-        writeSequenceKeyframesOnEdt(curve, nativeAttr, valueData, bakedKeyframes);
-        if (startPrevSnapshot != null) {
-            restoreBezierHandleOnEdt(core, valueData, bakeStart, true, startPrevSnapshot);
-        }
-        if (endNextSnapshot != null) {
-            restoreBezierHandleOnEdt(core, valueData, bakeEnd, false, endNextSnapshot);
-        }
-        if (endOutgoingCurveType != null
-                && (!curve.hasMutableSequencePoint()
-                        || curve.mutableSequencePoint().invoke(valueData, bakeEnd) != null)) {
-            curve.mutableSequenceSetCurveType().invoke(valueData, bakeEnd, endOutgoingCurveType);
-        }
-        if (curve.hasMutableSequenceForceUpdate()) {
-            curve.mutableSequenceForceUpdate().invoke(valueData);
-        }
-    }
+    private static final class TimelineCurveBakeHost implements RangeScopedCurveBakeSupport.CurveBakeHost {
+        private final EditorTimelineAccessCore core;
+        private final GeneratedTimelineTrackCurveCallSites curve;
 
-    private static void clearSequenceRangeOnEdt(
-            final GeneratedTimelineTrackCurveCallSites curve,
-            final Object nativeAttr,
-            final Object valueData,
-            final int bakeStart,
-            final int bakeEnd) {
-        if (curve.hasMutableSequenceRemoveDoubleValueAuto()) {
-            for (int frame = bakeStart; frame <= bakeEnd; frame++) {
-                curve.mutableSequenceRemoveDoubleValueAuto().invoke(valueData, frame);
-            }
-        } else if (curve.hasAttrRemoveValueAuto()) {
-            for (int frame = bakeStart; frame <= bakeEnd; frame++) {
-                curve.attrRemoveValueAuto().invoke(nativeAttr, frame);
-            }
+        private TimelineCurveBakeHost(
+                final EditorTimelineAccessCore core, final GeneratedTimelineTrackCurveCallSites curve) {
+            this.core = core;
+            this.curve = curve;
         }
-    }
 
-    private static void writeSequenceKeyframesOnEdt(
-            final GeneratedTimelineTrackCurveCallSites curve,
-            final Object nativeAttr,
-            final Object valueData,
-            final Map<Integer, Double> bakedKeyframes) {
-        if (curve.hasMutableSequenceSetDoubleValueAuto()) {
-            for (final Map.Entry<Integer, Double> entry : bakedKeyframes.entrySet()) {
-                curve.mutableSequenceSetDoubleValueAuto().invoke(valueData, entry.getKey(), entry.getValue());
-            }
-        } else {
-            for (final Map.Entry<Integer, Double> entry : bakedKeyframes.entrySet()) {
-                curve.attrSetValueAuto().invoke(nativeAttr, entry.getKey(), entry.getValue());
-            }
+        @Override
+        public Object attrKeyFrames(final Object nativeAttr) {
+            return curve.attrKeyFrames().invoke(nativeAttr);
         }
-    }
 
-    private static boolean hasBoundaryHandleHandles(final GeneratedTimelineTrackCurveCallSites curve) {
-        return curve.hasMutableSequencePoint()
-                && curve.hasBezierPointPrev()
-                && curve.hasBezierPointNext()
-                && curve.hasBezierCtrlPointPos()
-                && curve.hasBezierCtrlPointValue()
-                && curve.hasBezierCtrlPointCorner()
-                && curve.hasBezierCtrlPointSetPos()
-                && curve.hasBezierCtrlPointSetValue()
-                && curve.hasBezierCtrlPointSetCorner();
-    }
+        @Override
+        public boolean isMutableSequence(final Object valueData) {
+            return valueData != null
+                    && curve.hasMutableSequenceClass()
+                    && curve.mutableSequenceClass().isInstance(valueData);
+        }
 
-    private static boolean hasPartialRangeSpliceHandles(final GeneratedTimelineTrackCurveCallSites curve) {
-        return curve.hasMutableSequenceCreate()
-                && curve.hasMutableSequencePoints()
-                && curve.hasMutableSequenceSetDoubleValueAuto()
-                && curve.hasMutableSequenceCurveType()
-                && curve.hasMutableSequenceSetCurveType()
-                && curve.hasBezierPointPos()
-                && curve.hasBezierPointValue()
-                && hasBoundaryHandleHandles(curve);
-    }
+        @Override
+        public boolean hasAttrRemoveValueAuto() {
+            return curve.hasAttrRemoveValueAuto();
+        }
 
-    private static void optimizeAndSplicePartialRangeOnEdt(
-            final EditorTimelineAccessCore core,
-            final Object soundLevelAttr,
-            final Object targetSequence,
-            final int fromFrame,
-            final int toFrame,
-            final Map<Integer, Double> bakedKeyframes,
-            final Object seqCompanion,
-            final boolean hasOutOfRangeBefore,
-            final boolean hasOutOfRangeAfter) {
-        final var curve = core.handles().trackCurve();
-        final double baseValue = bakedKeyframes.isEmpty()
-                ? 0.0
-                : bakedKeyframes.values().iterator().next();
-        final Object tempSequence = curve.mutableSequenceCreate().construct(soundLevelAttr, baseValue);
-        for (final Map.Entry<Integer, Double> entry : bakedKeyframes.entrySet()) {
-            curve.mutableSequenceSetDoubleValueAuto().invoke(tempSequence, entry.getKey(), entry.getValue());
+        @Override
+        public void attrRemoveValueAuto(final Object nativeAttr, final int frame) {
+            curve.attrRemoveValueAuto().invoke(nativeAttr, frame);
         }
-        curve.mutableSequenceOptimizeCurve().invoke(seqCompanion, tempSequence, null);
-        final Object rawPoints = curve.mutableSequencePoints().invoke(tempSequence);
-        if (rawPoints instanceof Object[] optimizedPoints && optimizedPoints.length > 0) {
-            final List<SplicedBezierPoint> splicedPoints = new ArrayList<>(optimizedPoints.length);
-            for (final Object point : optimizedPoints) {
-                if (point == null) {
-                    continue;
-                }
-                final int frame = core.intValue(curve.bezierPointPos().invoke(point), "optimized keyframe frame");
-                if (frame < fromFrame || frame > toFrame) {
-                    continue;
-                }
-                final double value =
-                        core.doubleValue(curve.bezierPointValue().invoke(point), "optimized keyframe value");
-                curve.mutableSequenceSetDoubleValueAuto().invoke(targetSequence, frame, value);
-                if (frame < toFrame) {
-                    final Object curveType = curve.mutableSequenceCurveType().invoke(tempSequence, frame);
-                    if (curveType != null) {
-                        curve.mutableSequenceSetCurveType().invoke(targetSequence, frame, curveType);
-                    }
-                }
-                splicedPoints.add(new SplicedBezierPoint(frame, point));
-            }
-            for (final SplicedBezierPoint spliced : splicedPoints) {
-                final Object targetPoint = curve.mutableSequencePoint().invoke(targetSequence, spliced.frame());
-                if (targetPoint == null) {
-                    continue;
-                }
-                final boolean copyPrev = !(spliced.frame() == fromFrame && hasOutOfRangeBefore);
-                final boolean copyNext = !(spliced.frame() == toFrame && hasOutOfRangeAfter);
-                if (copyPrev) {
-                    copyBezierHandleOnEdt(
-                            core,
-                            curve.bezierPointPrev().invoke(spliced.sourcePoint()),
-                            curve.bezierPointPrev().invoke(targetPoint));
-                }
-                if (copyNext) {
-                    copyBezierHandleOnEdt(
-                            core,
-                            curve.bezierPointNext().invoke(spliced.sourcePoint()),
-                            curve.bezierPointNext().invoke(targetPoint));
-                }
-            }
-        } else {
-            for (final Map.Entry<Integer, Double> entry : bakedKeyframes.entrySet()) {
-                curve.mutableSequenceSetDoubleValueAuto().invoke(targetSequence, entry.getKey(), entry.getValue());
-            }
-        }
-    }
 
-    private static BoundaryHandleSnapshot snapshotBezierHandleOnEdt(
-            final EditorTimelineAccessCore core, final Object sequence, final int frame, final boolean prev) {
-        final var curve = core.handles().trackCurve();
-        final Object point = curve.mutableSequencePoint().invoke(sequence, frame);
-        if (point == null) {
-            return null;
+        @Override
+        public void attrSetValueAuto(final Object nativeAttr, final int frame, final double value) {
+            curve.attrSetValueAuto().invoke(nativeAttr, frame, value);
         }
-        final Object ctrlPoint = prev
-                ? curve.bezierPointPrev().invoke(point)
-                : curve.bezierPointNext().invoke(point);
-        if (ctrlPoint == null) {
-            return null;
-        }
-        final float pos = (float) core.doubleValue(curve.bezierCtrlPointPos().invoke(ctrlPoint), "handle pos");
-        final double value = core.doubleValue(curve.bezierCtrlPointValue().invoke(ctrlPoint), "handle value");
-        final boolean corner = core.flag(curve.bezierCtrlPointCorner().invoke(ctrlPoint), "handle corner");
-        return new BoundaryHandleSnapshot(pos, value, corner);
-    }
 
-    private static void restoreBezierHandleOnEdt(
-            final EditorTimelineAccessCore core,
-            final Object sequence,
-            final int frame,
-            final boolean prev,
-            final BoundaryHandleSnapshot snapshot) {
-        final var curve = core.handles().trackCurve();
-        final Object point = curve.mutableSequencePoint().invoke(sequence, frame);
-        if (point == null) {
-            return;
+        @Override
+        public boolean hasMutableSequenceRemoveDoubleValueAuto() {
+            return curve.hasMutableSequenceRemoveDoubleValueAuto();
         }
-        final Object ctrlPoint = prev
-                ? curve.bezierPointPrev().invoke(point)
-                : curve.bezierPointNext().invoke(point);
-        if (ctrlPoint == null) {
-            return;
-        }
-        curve.bezierCtrlPointSetPos().invoke(ctrlPoint, snapshot.pos());
-        curve.bezierCtrlPointSetValue().invoke(ctrlPoint, snapshot.value());
-        curve.bezierCtrlPointSetCorner().invoke(ctrlPoint, snapshot.corner());
-    }
 
-    private static void copyBezierHandleOnEdt(
-            final EditorTimelineAccessCore core, final Object sourceCtrlPoint, final Object targetCtrlPoint) {
-        if (sourceCtrlPoint == null || targetCtrlPoint == null) {
-            return;
+        @Override
+        public void mutableSequenceRemoveDoubleValueAuto(final Object sequence, final int frame) {
+            curve.mutableSequenceRemoveDoubleValueAuto().invoke(sequence, frame);
         }
-        final var curve = core.handles().trackCurve();
-        final float pos = (float) core.doubleValue(curve.bezierCtrlPointPos().invoke(sourceCtrlPoint), "handle pos");
-        final double value = core.doubleValue(curve.bezierCtrlPointValue().invoke(sourceCtrlPoint), "handle value");
-        final boolean corner = core.flag(curve.bezierCtrlPointCorner().invoke(sourceCtrlPoint), "handle corner");
-        curve.bezierCtrlPointSetPos().invoke(targetCtrlPoint, pos);
-        curve.bezierCtrlPointSetValue().invoke(targetCtrlPoint, value);
-        curve.bezierCtrlPointSetCorner().invoke(targetCtrlPoint, corner);
+
+        @Override
+        public boolean hasMutableSequenceSetDoubleValueAuto() {
+            return curve.hasMutableSequenceSetDoubleValueAuto();
+        }
+
+        @Override
+        public void mutableSequenceSetDoubleValueAuto(final Object sequence, final int frame, final double value) {
+            curve.mutableSequenceSetDoubleValueAuto().invoke(sequence, frame, value);
+        }
+
+        @Override
+        public boolean hasMutableSequenceClear() {
+            return curve.hasMutableSequenceClear();
+        }
+
+        @Override
+        public void mutableSequenceClear(final Object sequence) {
+            curve.mutableSequenceClear().invoke(sequence);
+        }
+
+        @Override
+        public boolean hasMutableSequenceForceUpdate() {
+            return curve.hasMutableSequenceForceUpdate();
+        }
+
+        @Override
+        public void mutableSequenceForceUpdate(final Object sequence) {
+            curve.mutableSequenceForceUpdate().invoke(sequence);
+        }
+
+        @Override
+        public Object readMutableSequenceCompanion() {
+            return curve.hasMutableSequenceCompanion()
+                    ? curve.mutableSequenceCompanion().readStatic()
+                    : null;
+        }
+
+        @Override
+        public boolean hasMutableSequenceOptimizeCurve() {
+            return curve.hasMutableSequenceOptimizeCurve();
+        }
+
+        @Override
+        public void mutableSequenceOptimizeCurve(final Object companion, final Object sequence) {
+            curve.mutableSequenceOptimizeCurve().invoke(companion, sequence, null);
+        }
+
+        @Override
+        public boolean hasOutgoingCurveTypeHandles() {
+            return curve.hasMutableSequenceCurveType() && curve.hasMutableSequenceSetCurveType();
+        }
+
+        @Override
+        public Object mutableSequenceCurveType(final Object sequence, final int frame) {
+            return curve.mutableSequenceCurveType().invoke(sequence, frame);
+        }
+
+        @Override
+        public void mutableSequenceSetCurveType(final Object sequence, final int frame, final Object curveType) {
+            curve.mutableSequenceSetCurveType().invoke(sequence, frame, curveType);
+        }
+
+        @Override
+        public boolean hasMutableSequencePoint() {
+            return curve.hasMutableSequencePoint();
+        }
+
+        @Override
+        public Object mutableSequencePoint(final Object sequence, final int frame) {
+            return curve.mutableSequencePoint().invoke(sequence, frame);
+        }
+
+        @Override
+        public boolean hasBoundaryHandleHandles() {
+            return curve.hasMutableSequencePoint()
+                    && curve.hasBezierPointPrev()
+                    && curve.hasBezierPointNext()
+                    && curve.hasBezierCtrlPointPos()
+                    && curve.hasBezierCtrlPointValue()
+                    && curve.hasBezierCtrlPointCorner()
+                    && curve.hasBezierCtrlPointSetPos()
+                    && curve.hasBezierCtrlPointSetValue()
+                    && curve.hasBezierCtrlPointSetCorner();
+        }
+
+        @Override
+        public boolean hasPartialRangeSpliceHandles() {
+            return curve.hasMutableSequenceCreate()
+                    && curve.hasMutableSequencePoints()
+                    && curve.hasMutableSequenceSetDoubleValueAuto()
+                    && hasOutgoingCurveTypeHandles()
+                    && curve.hasBezierPointPos()
+                    && curve.hasBezierPointValue()
+                    && hasBoundaryHandleHandles();
+        }
+
+        @Override
+        public Object createMutableSequence(final Object nativeAttr, final double baseValue) {
+            return curve.mutableSequenceCreate().construct(nativeAttr, baseValue);
+        }
+
+        @Override
+        public Object mutableSequencePoints(final Object sequence) {
+            return curve.mutableSequencePoints().invoke(sequence);
+        }
+
+        @Override
+        public int bezierPointPos(final Object point) {
+            return core.intValue(curve.bezierPointPos().invoke(point), "optimized keyframe frame");
+        }
+
+        @Override
+        public double bezierPointValue(final Object point) {
+            return core.doubleValue(curve.bezierPointValue().invoke(point), "optimized keyframe value");
+        }
+
+        @Override
+        public Object bezierPointPrev(final Object point) {
+            return curve.bezierPointPrev().invoke(point);
+        }
+
+        @Override
+        public Object bezierPointNext(final Object point) {
+            return curve.bezierPointNext().invoke(point);
+        }
+
+        @Override
+        public float bezierCtrlPointPos(final Object ctrlPoint) {
+            return (float) core.doubleValue(curve.bezierCtrlPointPos().invoke(ctrlPoint), "handle pos");
+        }
+
+        @Override
+        public double bezierCtrlPointValue(final Object ctrlPoint) {
+            return core.doubleValue(curve.bezierCtrlPointValue().invoke(ctrlPoint), "handle value");
+        }
+
+        @Override
+        public boolean bezierCtrlPointCorner(final Object ctrlPoint) {
+            return core.flag(curve.bezierCtrlPointCorner().invoke(ctrlPoint), "handle corner");
+        }
+
+        @Override
+        public void writeBezierCtrlPoint(
+                final Object ctrlPoint, final float pos, final double value, final boolean corner) {
+            curve.bezierCtrlPointSetPos().invoke(ctrlPoint, pos);
+            curve.bezierCtrlPointSetValue().invoke(ctrlPoint, value);
+            curve.bezierCtrlPointSetCorner().invoke(ctrlPoint, corner);
+        }
     }
 
     static AnimationTrack.EffectParameterBakeResult bakeEffectToParameters(
@@ -1124,8 +988,4 @@ final class ProjectedTrackMotionSyncSupport {
         }
         return List.copyOf(result);
     }
-
-    private record BoundaryHandleSnapshot(float pos, double value, boolean corner) {}
-
-    private record SplicedBezierPoint(int frame, Object sourcePoint) {}
 }

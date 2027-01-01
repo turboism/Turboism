@@ -4,6 +4,7 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValu
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSupport.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.timeline.bake.RangeScopedCurveBakeSupport;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
@@ -382,7 +383,7 @@ final class ProjectedTrackEffectsSupport {
                         "Resolved LipSync bake range is empty: [" + bakeStart + ", " + bakeEnd + "]");
             }
 
-            final ProjectedTrackMotionSyncSupport.OutOfRangeKeyframes outOfRange =
+            final RangeScopedCurveBakeSupport.OutOfRangeKeyframes outOfRange =
                     ProjectedTrackMotionSyncSupport.inspectOutOfRangeKeyframesOnEdt(
                             core, soundLevelAttr, bakeStart, bakeEnd);
             final boolean outOfRangeBefore = outOfRange.hasBefore();
