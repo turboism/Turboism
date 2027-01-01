@@ -11,8 +11,9 @@ import argparse
 import collections
 import hashlib
 import json
-from pathlib import Path
 import zipfile
+from pathlib import Path
+
 import numpy as np
 
 SHA = "ed1a27af5ee2724849d8c6ed3e76322579c3c88d92ecb11ffd99213ee0125d11"
@@ -101,7 +102,7 @@ def fit(points, uv, cells):
     rz = np.sum(residual * z, axis=0)
     norm = np.maximum(np.linalg.norm(rhs, axis=0), 1)
     converged = False
-    for iteration in range(1200):
+    for _iteration in range(1200):
         product = multiply(direction)
         denominator = np.sum(direction * product, axis=0)
         alpha = np.divide(rz, denominator, out=np.zeros(3), where=denominator != 0)
@@ -123,7 +124,7 @@ def fit(points, uv, cells):
         controls=count,
         samples=len(points),
         converged=converged,
-        iterations=iteration + 1,
+        iterations=_iteration + 1,
         maximumWorldError=float(errors.max()),
         maximumErrorSample=int(errors.argmax()),
         rmsWorldError=float(np.sqrt(np.mean(errors**2))),
@@ -133,7 +134,7 @@ def fit(points, uv, cells):
 
 def _uv_positions(points, uv):
     result = collections.defaultdict(set)
-    for p, t in zip(points, uv):
+    for p, t in zip(points, uv, strict=False):
         result[tuple(t)].add(tuple(p))
     return result
 

@@ -34,4 +34,15 @@ final class SessionAutoFace implements AutoFace {
         Objects.requireNonNull(request, "request");
         host.guardedVoid(generation, () -> delegate.generateMotion(request));
     }
+
+    @Override
+    public AutoFace.MotionSliderState motionSliders() {
+        return host.guarded(generation, delegate::motionSliders);
+    }
+
+    @Override
+    public AutoFace.MotionSliderState adjustMotionSliders(final AutoFace.MotionSliderAdjustmentRequest request) {
+        Objects.requireNonNull(request, "request");
+        return host.guarded(generation, () -> delegate.adjustMotionSliders(request));
+    }
 }

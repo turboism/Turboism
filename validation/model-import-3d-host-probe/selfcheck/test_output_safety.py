@@ -9,10 +9,10 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 
 PROBE = Path(__file__).resolve().parents[1]
 ROOT = PROBE.parents[1] / "build/model-import-3d-offline"

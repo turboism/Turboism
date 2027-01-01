@@ -1,9 +1,9 @@
 """Actual capture execution through authoring-history synthetic SDK; never native evidence."""
 
-from pathlib import Path
 import json
 import runpy
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 API = runpy.run_path(str(ROOT / "validation/model-import-3d-host-probe/verify-surface-geometry.py"))

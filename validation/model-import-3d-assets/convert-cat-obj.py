@@ -11,9 +11,10 @@ import hashlib
 import io
 import json
 import math
-from pathlib import Path
 import struct
 import zipfile
+from pathlib import Path
+
 from PIL import Image, ImageCms
 
 ARCHIVE_SHA = "ed1a27af5ee2724849d8c6ed3e76322579c3c88d92ecb11ffd99213ee0125d11"
@@ -52,7 +53,7 @@ def convert(archive, out):
             for corner in face:
                 if any(
                     not 0 <= index < len(values)
-                    for index, values in zip(corner, (positions, uvs, normals))
+                    for index, values in zip(corner, (positions, uvs, normals), strict=False)
                 ):
                     raise ValueError("source index outside domain")
             faces.append(face)
@@ -90,8 +91,8 @@ def convert(archive, out):
             # Every source slot is checked after its exact float32 encoding.
             if any(
                 abs(a - b) > 2e-6
-                for original, decoded in zip(rows, encoded)
-                for a, b in zip(original, decoded)
+                for original, decoded in zip(rows, encoded, strict=False)
+                for a, b in zip(original, decoded, strict=False)
             ):
                 raise ValueError("source float32 error exceeds fixed budget")
         row = dict(

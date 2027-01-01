@@ -5,12 +5,13 @@ Original GLB and fixture UVs remain unchanged. Derived shader UVs have an explic
 invertible image transform per original component; this is not native import evidence.
 """
 
-from pathlib import Path
 import argparse
 import hashlib
+import io
 import json
 import struct
-import io
+from pathlib import Path
+
 import numpy as np
 from PIL import Image
 

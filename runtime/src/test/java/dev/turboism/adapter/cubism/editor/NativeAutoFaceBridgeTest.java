@@ -7,8 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.bridge.*;
 import dev.turboism.adapter.cubism.editor.bridge.NativeAutoFaceBridge;
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecodeResult;
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
@@ -22,6 +25,9 @@ import dev.turboism.sdk.cubism.model.AutoFacePartSlot;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -348,25 +354,311 @@ final class NativeAutoFaceBridgeTest {
         });
     }
 
+    @Test
+    void generateDeformersPassesPerPartDefaultDivisionsAndAppliesOverrides() {
+        final FakeHostUndoState state = new FakeHostUndoState(true);
+        final VerifiedMemberResolver resolver = buildAutoFaceUndoResolver(state);
+        final FakeEditObject edit = new FakeEditObject(state);
+        final FakeModelDoc doc = new FakeModelDoc(edit);
+        final FakeModelSource source = new FakeModelSource();
+        final FakeModel model = new FakeModel();
+        final PhysicsAuthoringRuntime runtime = immediateRuntime(doc, resolver);
+
+        final Map<AutoFacePartSlot, PartId> parts = new LinkedHashMap<>();
+        parts.put(AutoFacePartSlot.FACE, new PartId("PartFace"));
+        parts.put(AutoFacePartSlot.LEFT_EYE, new PartId("PartEyeL"));
+        parts.put(AutoFacePartSlot.MOUTH, new PartId("PartMouth"));
+        parts.put(AutoFacePartSlot.LEFT_EYE_BALL, new PartId("PartEyeBallL"));
+
+        // 1. Without overrides: native per-part conversion defaults must be preserved (never empty map).
+        NativeAutoFaceBridge.generateDeformers(
+                resolver, (id, m) -> {}, runtime, "model-1", source, model, new AutoFaceDeformerRequest(parts));
+
+        assertEquals(4, state.lastDivisionsMap.size(), "must pass a populated divisions holder per requested slot");
+        assertDivisions(state.lastDivisionsMap.get(FakeSlot.FACE), 2, 2, 2, 3);
+        assertDivisions(state.lastDivisionsMap.get(FakeSlot.LEFT_EYE), 2, 2, 3, 3);
+        assertDivisions(state.lastDivisionsMap.get(FakeSlot.MOUTH), 2, 2, 3, 2);
+        assertDivisions(state.lastDivisionsMap.get(FakeSlot.LEFT_EYE_BALL), 2, 2, 2, 2);
+
+        // 2. With partial divisionOverrides: overridden slots apply custom values, others keep per-part defaults.
+        final Map<AutoFacePartSlot, AutoFaceDeformerRequest.Divisions> overrides = Map.of(
+                AutoFacePartSlot.FACE, new AutoFaceDeformerRequest.Divisions(4, 5, 6, 7),
+                AutoFacePartSlot.MOUTH, new AutoFaceDeformerRequest.Divisions(2, 3, 1, 100));
+        NativeAutoFaceBridge.generateDeformers(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                source,
+                model,
+                new AutoFaceDeformerRequest(parts, overrides));
+
+        assertDivisions(state.lastDivisionsMap.get(FakeSlot.FACE), 4, 5, 6, 7);
+        assertDivisions(state.lastDivisionsMap.get(FakeSlot.LEFT_EYE), 2, 2, 3, 3);
+        assertDivisions(state.lastDivisionsMap.get(FakeSlot.MOUTH), 2, 3, 1, 100);
+        assertDivisions(state.lastDivisionsMap.get(FakeSlot.LEFT_EYE_BALL), 2, 2, 2, 2);
+    }
+
+    @Test
+    void validationRejectsOutOfRangeDivisionsAndSliderRequests() {
+        assertThrows(IllegalArgumentException.class, () -> new AutoFaceDeformerRequest.Divisions(1, 2, 2, 2));
+        assertThrows(IllegalArgumentException.class, () -> new AutoFaceDeformerRequest.Divisions(2, 101, 2, 2));
+        assertThrows(IllegalArgumentException.class, () -> new AutoFaceDeformerRequest.Divisions(2, 2, 0, 2));
+        assertThrows(IllegalArgumentException.class, () -> new AutoFaceDeformerRequest.Divisions(2, 2, 2, 101));
+
+        // Division override for unassigned slot must be rejected
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new AutoFaceDeformerRequest(
+                        Map.of(AutoFacePartSlot.FACE, new PartId("PartFace")),
+                        Map.of(AutoFacePartSlot.MOUTH, new AutoFaceDeformerRequest.Divisions(2, 2, 3, 2))));
+
+        // Slider adjustment requires at least one entry and values in 0..25
+        assertThrows(
+                IllegalArgumentException.class, () -> new AutoFace.MotionSliderAdjustmentRequest(Map.of(), Map.of()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new AutoFace.MotionSliderAdjustmentRequest(Map.of(AutoFace.MotionRegion.FACE, -1), Map.of()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new AutoFace.MotionSliderAdjustmentRequest(
+                        Map.of(), Map.of(AutoFace.MotionRegion.NOSE_PLUS, 26)));
+    }
+
+    @Test
+    void generateMotionAndAdjustMotionSlidersEmitsNativeUndoDecodableByDecoderAndSupportsUndoRedo(
+            @TempDir final Path tempDir) throws Exception {
+        final String previous = System.getProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY);
+        try {
+            System.setProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY, tempDir.toString());
+            final Path aiDir = tempDir.resolve("data/AI");
+            Files.createDirectories(aiDir);
+            Files.writeString(aiDir.resolve("face_deformer_xy.onnx"), "stub-xy");
+            Files.writeString(aiDir.resolve("face_deformer_4corner.onnx"), "stub-4corner");
+
+            final FakeHostUndoState state = new FakeHostUndoState(true);
+            final VerifiedMemberResolver resolver = buildAutoFaceUndoResolver(state);
+            final FakeEditObject edit = new FakeEditObject(state);
+            final FakeModelDoc doc = new FakeModelDoc(edit);
+            final FakeModelSource source = new FakeModelSource();
+            final FakeModel model = new FakeModel();
+            model.deformers.add(new FakeDeformer("guid-face", "WarpFace"));
+            model.parameters.add(new FakeParameter("ParamAngleX"));
+            model.parameters.add(new FakeParameter("ParamAngleY"));
+            final PhysicsAuthoringRuntime runtime = immediateRuntime(doc, resolver);
+
+            // Before generateMotion: sessionActive == false, adjustMotionSliders fails closed
+            final AutoFace.MotionSliderState initial =
+                    NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model);
+            assertFalse(initial.sessionActive());
+            assertEquals(0, initial.range().min());
+            assertEquals(25, initial.range().max());
+            assertEquals(10, initial.xIntensities().get(AutoFace.MotionRegion.FACE));
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> NativeAutoFaceBridge.adjustMotionSliders(
+                            resolver,
+                            (id, m) -> {},
+                            runtime,
+                            "model-1",
+                            source,
+                            model,
+                            new AutoFace.MotionSliderAdjustmentRequest(
+                                    Map.of(AutoFace.MotionRegion.FACE, 15), Map.of())));
+
+            // Run generateMotion -> initializes sliders & evaluators once, activates session
+            NativeAutoFaceBridge.generateMotion(
+                    resolver,
+                    (id, m) -> {},
+                    runtime,
+                    "model-1",
+                    source,
+                    model,
+                    new AutoFaceMotionRequest(
+                            Map.of(AutoFacePartSlot.FACE, new DeformerId("WarpFace")),
+                            new ParameterId("ParamAngleX"),
+                            new ParameterId("ParamAngleY"),
+                            false));
+            assertEquals(1, state.evaluatorFactoryCreateCount, "ONNX evaluators must be built once");
+            assertEquals(1, state.motionApplyCount, "generateMotion must apply initial motion");
+
+            final AutoFace.MotionSliderState active =
+                    NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model);
+            assertTrue(active.sessionActive());
+            assertEquals(10, active.xIntensities().get(AutoFace.MotionRegion.FACE));
+            assertEquals(10, active.yIntensities().get(AutoFace.MotionRegion.EYE));
+
+            // Adjust sliders -> must NOT re-run ONNX, must emit native AutoFaceDeformerSliderUndo
+            final AutoFace.MotionSliderState adjusted = NativeAutoFaceBridge.adjustMotionSliders(
+                    resolver,
+                    (id, m) -> {},
+                    runtime,
+                    "model-1",
+                    source,
+                    model,
+                    new AutoFace.MotionSliderAdjustmentRequest(
+                            Map.of(AutoFace.MotionRegion.FACE, 18), Map.of(AutoFace.MotionRegion.EYE, 5)));
+            assertTrue(adjusted.sessionActive());
+            assertEquals(18, adjusted.xIntensities().get(AutoFace.MotionRegion.FACE));
+            assertEquals(5, adjusted.yIntensities().get(AutoFace.MotionRegion.EYE));
+            assertEquals(1, state.evaluatorFactoryCreateCount, "slider adjustment must NOT re-run ONNX inference");
+            assertEquals(3, state.motionApplyCount, "each slider adjustment reapplies affected slots");
+            assertEquals(2, state.admittedSliderUndos.size(), "must admit one AutoFaceDeformerSliderUndo per slider");
+
+            final FakeAutoFaceDeformerSliderUndo faceXUndo = state.admittedSliderUndos.get(0);
+            assertEquals(10, faceXUndo.beforeValue);
+            assertEquals(18, faceXUndo.afterValue);
+            assertTrue(faceXUndo.sliderObj.updatingSuppressedDuringSet, "must suppress debounce timer during setValue");
+            assertEquals(1, faceXUndo.sliderObj.commitCount, "must commit slider state after apply");
+
+            // Verify DeformerToolUndoDecoder decodes the emitted native AutoFaceDeformerSliderUndo
+            final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+            final NativeHistoryDecodeResult decoded = registry.decode(resolver, faceXUndo, "AutoFaceSlider", true);
+            assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, decoded.outcome(), decoded.diagnosticId());
+            final var change = decoded.detail().orElseThrow().changes().get(0);
+            assertEquals("10", change.before().orElseThrow());
+            assertEquals("18", change.after().orElseThrow());
+
+            // Simulate native Undo and Redo on the emitted slider undo objects
+            faceXUndo.undo();
+            assertEquals(
+                    10,
+                    NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model)
+                            .xIntensities()
+                            .get(AutoFace.MotionRegion.FACE));
+            faceXUndo.redo();
+            assertEquals(
+                    18,
+                    NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model)
+                            .xIntensities()
+                            .get(AutoFace.MotionRegion.FACE));
+        } finally {
+            NativeAutoFaceBridge.clearSessions();
+            if (previous == null) {
+                System.clearProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY);
+            } else {
+                System.setProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY, previous);
+            }
+        }
+    }
+
+    @Test
+    void motionSliderSessionInvalidatedOnUndoModelSwitchAndDocumentClose(@TempDir final Path tempDir) throws Exception {
+        final String previous = System.getProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY);
+        try {
+            System.setProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY, tempDir.toString());
+            final Path aiDir = tempDir.resolve("data/AI");
+            Files.createDirectories(aiDir);
+            Files.writeString(aiDir.resolve("face_deformer_xy.onnx"), "stub-xy");
+
+            final FakeHostUndoState state = new FakeHostUndoState(true);
+            final VerifiedMemberResolver resolver = buildAutoFaceUndoResolver(state);
+            final FakeEditObject edit = new FakeEditObject(state);
+            final FakeModelDoc doc = new FakeModelDoc(edit);
+            final FakeModelSource source = new FakeModelSource();
+            final FakeModel model1 = new FakeModel();
+            model1.deformers.add(new FakeDeformer("guid-face", "WarpFace"));
+            model1.parameters.add(new FakeParameter("ParamAngleX"));
+            model1.parameters.add(new FakeParameter("ParamAngleY"));
+            final PhysicsAuthoringRuntime runtime = immediateRuntime(doc, resolver);
+
+            final AutoFaceMotionRequest req = new AutoFaceMotionRequest(
+                    Map.of(AutoFacePartSlot.FACE, new DeformerId("WarpFace")),
+                    new ParameterId("ParamAngleX"),
+                    new ParameterId("ParamAngleY"),
+                    false);
+
+            // 1. Invalidation on generateMotion undo
+            NativeAutoFaceBridge.generateMotion(resolver, (id, m) -> {}, runtime, "model-1", source, model1, req);
+            assertTrue(NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model1)
+                    .sessionActive());
+            assertFalse(edit.listeners.isEmpty(), "must register undo listener on generateMotion edit");
+            edit.fireUndo();
+            assertFalse(
+                    NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model1)
+                            .sessionActive(),
+                    "undoing generateMotion must invalidate the slider session");
+
+            // 2. Different model has no active session
+            NativeAutoFaceBridge.generateMotion(resolver, (id, m) -> {}, runtime, "model-1", source, model1, req);
+            final FakeModel model2 = new FakeModel();
+            assertFalse(
+                    NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-2", model2)
+                            .sessionActive(),
+                    "switching to another model must not reuse model-1 slider session");
+
+            // 3. Invalidation on EditorDocumentReadAccess.close()
+            try (EditorDocumentReadAccess access = new EditorDocumentReadAccess(resolver, (id, m) -> {}, null, null)) {
+                assertTrue(NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model1)
+                        .sessionActive());
+            }
+            assertFalse(
+                    NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model1)
+                            .sessionActive(),
+                    "closing EditorDocumentReadAccess must clear active slider sessions");
+        } finally {
+            NativeAutoFaceBridge.clearSessions();
+            if (previous == null) {
+                System.clearProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY);
+            } else {
+                System.setProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY, previous);
+            }
+        }
+    }
+
+    private static void assertDivisions(final Object holder, final int bx, final int by, final int cx, final int cy) {
+        assertTrue(holder instanceof FakeDeformerDivisions, "expected FakeDeformerDivisions holder");
+        final FakeDeformerDivisions div = (FakeDeformerDivisions) holder;
+        assertEquals(bx, div.bezierX.value, "bezierX");
+        assertEquals(by, div.bezierY.value, "bezierY");
+        assertEquals(cx, div.conversionX.value, "conversionX");
+        assertEquals(cy, div.conversionY.value, "conversionY");
+    }
+
+    private static PhysicsAuthoringRuntime immediateRuntime(
+            final FakeModelDoc doc, final VerifiedMemberResolver resolver) {
+        return new PhysicsAuthoringRuntime(
+                write -> {
+                    final var contribution = write.contribution(() -> false);
+                    final Object editObj = doc.editBegin(contribution.standaloneLabel());
+                    try {
+                        contribution.undoAdmission().admit(editObj, contribution.standaloneLabel());
+                        contribution.mutation().run();
+                        assertTrue(contribution.applied().getAsBoolean());
+                        contribution.afterCommit().run();
+                    } finally {
+                        doc.editEnd(editObj);
+                    }
+                },
+                resolver,
+                (subject, label) -> {});
+    }
+
     private static VerifiedMemberResolver buildAutoFaceUndoResolver(final FakeHostUndoState state) {
         final String cap = "cubism.editor-model.auto-face.write";
+        final String histCap = "cubism.editor-history.semantic-read";
         final FakeEditObject edit = new FakeEditObject(state);
         final FakeModelDoc doc = new FakeModelDoc(edit);
         FakeAppController.activeInstance = new FakeAppController(doc);
         FakeDeformerCreator.activeState = state;
-        final List<dev.turboism.mapping.verification.StaticSelector> members = List.of(
-                dev.turboism.mapping.verification.StaticSelector.staticMethod(
+        FakeMotionGenerator.activeState = state;
+        FakeSliderFactory.activeState = state;
+        FakeEvaluatorFactory.activeState = state;
+        FakeMotionGenerator.resetStaticMaps();
+
+        final List<StaticSelector> writeMembers = List.of(
+                StaticSelector.staticMethod(
                         "cubism.editor-model.app-controller.instance",
                         EditorTestFixtures.internal(FakeAppController.class),
                         "getInstance",
                         "()" + EditorTestFixtures.type(FakeAppController.class),
-                        dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.ACCESS_PUBLIC),
                 EditorTestFixtures.method(
                         "cubism.editor-model.app-controller.current-document",
                         FakeAppController.class,
                         "getCurrentDocument",
                         "()Ljava/lang/Object;"),
-                dev.turboism.mapping.verification.StaticSelector.classSelector(
+                StaticSelector.classSelector(
                         "cubism.editor-model.modeling-document.class", EditorTestFixtures.internal(FakeModelDoc.class)),
                 EditorTestFixtures.method(
                         "cubism.editor-model.modeling-document.edit-mode",
@@ -388,36 +680,63 @@ final class NativeAutoFaceBridgeTest {
                         FakeModelSource.class,
                         "getParts",
                         "()Ljava/util/List;"),
-                dev.turboism.mapping.verification.StaticSelector.classSelector(
+                StaticSelector.classSelector(
                         "cubism.editor-model.part-source.class", EditorTestFixtures.internal(FakePart.class)),
                 EditorTestFixtures.method(
                         "cubism.editor-model.part-source.id", FakePart.class, "getId", "()Ljava/lang/Object;"),
                 EditorTestFixtures.method(
                         "cubism.editor-model.id.value", FakeId.class, "getValue", "()Ljava/lang/String;"),
-                dev.turboism.mapping.verification.StaticSelector.classSelector(
+                StaticSelector.classSelector(
                         "cubism.editor-model.auto-face-deformer-slot.class",
                         EditorTestFixtures.internal(FakeSlot.class)),
-                dev.turboism.mapping.verification.StaticSelector.staticMethod(
+                StaticSelector.staticMethod(
                         "cubism.editor-model.auto-face-deformer-slot.value-of",
                         EditorTestFixtures.internal(FakeSlot.class),
                         "valueOf",
                         "(Ljava/lang/String;)" + EditorTestFixtures.type(FakeSlot.class),
-                        dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC),
-                dev.turboism.mapping.verification.StaticSelector.constructor(
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.constructor(
+                        "cubism.editor-model.auto-face-deformer-divisions.create",
+                        EditorTestFixtures.internal(FakeDeformerDivisions.class),
+                        "(" + EditorTestFixtures.type(FakeSlot.class) + ")V",
+                        StaticSelector.ACCESS_PUBLIC),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.auto-face-deformer-divisions.bezier-x",
+                        FakeDeformerDivisions.class,
+                        "getBezierX",
+                        "()" + EditorTestFixtures.type(FakeSlidableInt.class)),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.auto-face-deformer-divisions.bezier-y",
+                        FakeDeformerDivisions.class,
+                        "getBezierY",
+                        "()" + EditorTestFixtures.type(FakeSlidableInt.class)),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.auto-face-deformer-divisions.conversion-x",
+                        FakeDeformerDivisions.class,
+                        "getConversionX",
+                        "()" + EditorTestFixtures.type(FakeSlidableInt.class)),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.auto-face-deformer-divisions.conversion-y",
+                        FakeDeformerDivisions.class,
+                        "getConversionY",
+                        "()" + EditorTestFixtures.type(FakeSlidableInt.class)),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.slidable-int.set-value", FakeSlidableInt.class, "setValue", "(I)V"),
+                StaticSelector.constructor(
                         "cubism.editor-model.auto-face-deformer-creator.create",
                         EditorTestFixtures.internal(FakeDeformerCreator.class),
                         "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/util/Map;Ljava/util/Map;)V",
-                        dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.ACCESS_PUBLIC),
                 EditorTestFixtures.method(
                         "cubism.editor-model.auto-face-deformer-creator.run", FakeDeformerCreator.class, "run", "()V"),
-                dev.turboism.mapping.verification.StaticSelector.constructor(
+                StaticSelector.constructor(
                         "cubism.editor-model.simple-undo.create",
                         EditorTestFixtures.internal(FakeSimpleUndo.class),
                         "(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V",
-                        dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.ACCESS_PUBLIC),
                 EditorTestFixtures.method(
                         "cubism.editor-model.undo.add", FakeEditObject.class, "addUndo", "(Ljava/lang/Object;Z)Z"),
-                dev.turboism.mapping.verification.StaticSelector.classSelector(
+                StaticSelector.classSelector(
                         "cubism.editor-model.undo-listener.class", EditorTestFixtures.internal(FakeUndoListener.class)),
                 EditorTestFixtures.method(
                         "cubism.editor-model.undo.add-listener",
@@ -435,21 +754,223 @@ final class NativeAutoFaceBridgeTest {
                         "allDeformers",
                         "()Ljava/util/List;"),
                 EditorTestFixtures.method(
+                        "cubism.editor-model.model.parameter-set",
+                        FakeModel.class,
+                        "parameterSet",
+                        "()Ljava/lang/Object;"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.parameter-set.parameters",
+                        FakeParameterSet.class,
+                        "parameters",
+                        "()Ljava/util/List;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.parameter.class", EditorTestFixtures.internal(FakeParameter.class)),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.parameter.id", FakeParameter.class, "getId", "()Ljava/lang/Object;"),
+                EditorTestFixtures.method(
                         "cubism.editor-model.deformer.source", FakeDeformer.class, "source", "()Ljava/lang/Object;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.warp-source.class", EditorTestFixtures.internal(FakeDeformerSource.class)),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.parameter-controllable-source.id",
+                        FakeDeformerSource.class,
+                        "id",
+                        "()Ljava/lang/Object;"),
                 EditorTestFixtures.method(
                         "cubism.editor-model.deformer-source.guid",
                         FakeDeformerSource.class,
                         "guid",
-                        "()Ljava/lang/Object;"));
-        final List<String> aliases = members.stream()
-                .map(dev.turboism.mapping.verification.StaticSelector::alias)
-                .toList();
+                        "()Ljava/lang/Object;"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.parameter-controllable.keyform-grid",
+                        FakeDeformerSource.class,
+                        "keyformGrid",
+                        "()Ljava/lang/Object;"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.keyform-grid.bindings",
+                        FakeKeyformGrid.class,
+                        "bindings",
+                        "()Ljava/util/List;"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.keyform-binding.parameter-id",
+                        FakeKeyformBinding.class,
+                        "parameterId",
+                        "()Ljava/lang/Object;"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.keyform-binding.keys",
+                        FakeKeyformBinding.class,
+                        "keys",
+                        "()Ljava/util/List;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.auto-face-motion-slot.class",
+                        EditorTestFixtures.internal(FakeMotionSlot.class)),
+                StaticSelector.staticMethod(
+                        "cubism.editor-model.auto-face-motion-slot.value-of",
+                        EditorTestFixtures.internal(FakeMotionSlot.class),
+                        "valueOf",
+                        "(Ljava/lang/String;)" + EditorTestFixtures.type(FakeMotionSlot.class),
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.constructor(
+                        "cubism.editor-model.auto-face-motion-context.create",
+                        EditorTestFixtures.internal(FakeMotionContext.class),
+                        "(Ljava/lang/Object;Ljava/util/Map;Ljava/lang/Object;Ljava/lang/Object;)V",
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.constructor(
+                        "cubism.editor-model.auto-face-motion-generator.create",
+                        EditorTestFixtures.internal(FakeMotionGenerator.class),
+                        "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Z)V",
+                        StaticSelector.ACCESS_PUBLIC),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.auto-face-motion-generator.apply",
+                        FakeMotionGenerator.class,
+                        "apply",
+                        "([" + EditorTestFixtures.type(FakeMotionSlot.class) + "Ljava/lang/Object;)V"),
+                new StaticSelector(
+                        "cubism.editor-model.auto-face-motion-generator.sliders-field",
+                        "cubism.editor-model.auto-face-motion-generator.sliders-field",
+                        StaticSelector.Kind.FIELD,
+                        EditorTestFixtures.internal(FakeMotionGenerator.class),
+                        "sliders",
+                        "Ljava/util/Map;",
+                        StaticSelector.ACCESS_PUBLIC,
+                        StaticSelector.ACCESS_STATIC | java.lang.reflect.Modifier.FINAL),
+                new StaticSelector(
+                        "cubism.editor-model.auto-face-motion-generator.evaluators-field",
+                        "cubism.editor-model.auto-face-motion-generator.evaluators-field",
+                        StaticSelector.Kind.FIELD,
+                        EditorTestFixtures.internal(FakeMotionGenerator.class),
+                        "evaluators",
+                        "Ljava/util/List;",
+                        StaticSelector.ACCESS_PUBLIC,
+                        StaticSelector.ACCESS_STATIC | java.lang.reflect.Modifier.FINAL),
+                StaticSelector.field(
+                        "cubism.editor-model.auto-face-motion-generator.x-intensities-xy",
+                        EditorTestFixtures.internal(FakeMotionGenerator.class),
+                        "xIntensitiesXy",
+                        "Ljava/util/Map;",
+                        StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC),
+                StaticSelector.field(
+                        "cubism.editor-model.auto-face-motion-generator.y-intensities-xy",
+                        EditorTestFixtures.internal(FakeMotionGenerator.class),
+                        "yIntensitiesXy",
+                        "Ljava/util/Map;",
+                        StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC),
+                StaticSelector.field(
+                        "cubism.editor-model.auto-face-motion-generator.x-intensities-corners",
+                        EditorTestFixtures.internal(FakeMotionGenerator.class),
+                        "xIntensitiesCorners",
+                        "Ljava/util/Map;",
+                        StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC),
+                StaticSelector.field(
+                        "cubism.editor-model.auto-face-motion-generator.y-intensities-corners",
+                        EditorTestFixtures.internal(FakeMotionGenerator.class),
+                        "yIntensitiesCorners",
+                        "Ljava/util/Map;",
+                        StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.auto-face-motion-region.class",
+                        EditorTestFixtures.internal(FakeMotionRegion.class)),
+                StaticSelector.staticMethod(
+                        "cubism.editor-model.auto-face-motion-region.value-of",
+                        EditorTestFixtures.internal(FakeMotionRegion.class),
+                        "valueOf",
+                        "(Ljava/lang/String;)" + EditorTestFixtures.type(FakeMotionRegion.class),
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.field(
+                        "cubism.editor-model.auto-face-motion-slider-factory.instance",
+                        EditorTestFixtures.internal(FakeSliderFactory.class),
+                        "INSTANCE",
+                        EditorTestFixtures.type(FakeSliderFactory.class),
+                        StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.auto-face-motion-slider-factory.create",
+                        FakeSliderFactory.class,
+                        "create",
+                        "(Ljava/lang/Object;Ljava/lang/Object;Ljava/util/Map;Ljava/util/Map;)Ljava/util/Map;"),
+                StaticSelector.field(
+                        "cubism.editor-model.auto-face-motion-evaluator-factory.instance",
+                        EditorTestFixtures.internal(FakeEvaluatorFactory.class),
+                        "INSTANCE",
+                        EditorTestFixtures.type(FakeEvaluatorFactory.class),
+                        StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.auto-face-motion-evaluator-factory.create",
+                        FakeEvaluatorFactory.class,
+                        "create",
+                        "(Ljava/util/Map;Ljava/lang/Object;Z)Ljava/util/List;"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.auto-face-motion-slider-pair.x-slider",
+                        FakeSliderPair.class,
+                        "getXSlider",
+                        "()" + EditorTestFixtures.type(FakeMotionSlider.class)),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.auto-face-motion-slider-pair.y-slider",
+                        FakeSliderPair.class,
+                        "getYSlider",
+                        "()" + EditorTestFixtures.type(FakeMotionSlider.class)),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.auto-face-motion-slider.control",
+                        FakeMotionSlider.class,
+                        "getControl",
+                        "()" + EditorTestFixtures.type(FakeSliderControl.class)),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.auto-face-motion-slider.set-updating",
+                        FakeMotionSlider.class,
+                        "setUpdating",
+                        "(Z)V"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.auto-face-motion-slider.commit-state",
+                        FakeMotionSlider.class,
+                        "commitState",
+                        "()V"),
+                StaticSelector.staticMethod(
+                        "cubism.editor-model.auto-face-motion-slider.affected-slots",
+                        EditorTestFixtures.internal(FakeMotionSlider.class),
+                        "affectedSlots",
+                        "(" + EditorTestFixtures.type(FakeMotionSlider.class)
+                                + EditorTestFixtures.type(FakeMotionRegion.class) + ")["
+                                + EditorTestFixtures.type(FakeMotionSlot.class),
+                        StaticSelector.ACCESS_PUBLIC),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.slider.get-value", FakeSliderControl.class, "getValue", "()I"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.slider.set-value", FakeSliderControl.class, "setValue", "(I)V"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.slider.get-min", FakeSliderControl.class, "getMin", "()I"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.slider.get-max", FakeSliderControl.class, "getMax", "()I"),
+                StaticSelector.constructor(
+                        "cubism.editor-model.auto-face-slider-undo.create",
+                        EditorTestFixtures.internal(FakeAutoFaceDeformerSliderUndo.class),
+                        "(" + EditorTestFixtures.type(FakeMotionSlider.class) + ")V",
+                        StaticSelector.ACCESS_PUBLIC));
+
+        final List<StaticSelector> histMembers = List.of(
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.auto-face-slider.class",
+                        EditorTestFixtures.internal(FakeAutoFaceDeformerSliderUndo.class)),
+                EditorTestFixtures.method(
+                        "cubism.editor-history.semantic.auto-face-slider.before",
+                        FakeAutoFaceDeformerSliderUndo.class,
+                        "getBefore",
+                        "()I"),
+                EditorTestFixtures.method(
+                        "cubism.editor-history.semantic.auto-face-slider.after",
+                        FakeAutoFaceDeformerSliderUndo.class,
+                        "getAfter",
+                        "()Ljava/lang/Integer;"));
+
+        final List<StaticSelector> allMembers = new ArrayList<>(writeMembers);
+        allMembers.addAll(histMembers);
+
         return TestVerifiedResolvers.create(
                 "5.3.05",
-                "fixture",
-                Set.of(cap),
-                Map.of(cap, aliases),
-                members,
+                "adapter.editor-model.readwrite",
+                Set.of(cap, histCap),
+                Map.of(
+                        cap, writeMembers.stream().map(StaticSelector::alias).toList(),
+                        histCap, histMembers.stream().map(StaticSelector::alias).toList()),
+                allMembers,
                 NativeAutoFaceBridgeTest.class.getClassLoader());
     }
 
@@ -460,6 +981,10 @@ final class NativeAutoFaceBridgeTest {
         int listenerCount;
         int generateDeformersCount;
         int editEndCount;
+        int evaluatorFactoryCreateCount;
+        int motionApplyCount;
+        Map<?, ?> lastDivisionsMap = Map.of();
+        final List<FakeAutoFaceDeformerSliderUndo> admittedSliderUndos = new ArrayList<>();
 
         FakeHostUndoState(final boolean acceptUndo) {
             this.acceptUndo = acceptUndo;
@@ -514,22 +1039,53 @@ final class NativeAutoFaceBridgeTest {
         }
     }
 
-    public static final class FakeEditObject {
+    public static class FakeSimpleUndo {
         final FakeHostUndoState state;
+        final List<FakeUndoListener> listeners = new ArrayList<>();
 
-        public FakeEditObject(final FakeHostUndoState state) {
+        public FakeSimpleUndo(final String label, final Object source, final Object ignored) {
+            this.state = FakeDeformerCreator.activeState;
+        }
+
+        FakeSimpleUndo(final FakeHostUndoState state) {
             this.state = state;
+        }
+
+        public void addListener(final FakeUndoListener listener) {
+            listeners.add(listener);
+            if (state != null) {
+                state.listenerCount++;
+            }
+        }
+
+        void fireUndo() {
+            for (final FakeUndoListener listener : List.copyOf(listeners)) {
+                listener.onUndo();
+            }
+        }
+    }
+
+    public static final class FakeEditObject extends FakeSimpleUndo {
+        public FakeEditObject(final FakeHostUndoState state) {
+            super(state);
         }
 
         public boolean addUndo(final Object undo, final boolean merge) {
             state.undoAddCount++;
+            if (undo instanceof FakeAutoFaceDeformerSliderUndo sliderUndo) {
+                state.admittedSliderUndos.add(sliderUndo);
+            }
             return state.acceptUndo;
         }
     }
 
     public static final class FakeModelSource {
         public List<FakePart> getParts() {
-            return List.of(new FakePart("PartFace"));
+            return List.of(
+                    new FakePart("PartFace"),
+                    new FakePart("PartEyeL"),
+                    new FakePart("PartMouth"),
+                    new FakePart("PartEyeBallL"));
         }
 
         public void updateInstances() {}
@@ -560,14 +1116,148 @@ final class NativeAutoFaceBridgeTest {
     }
 
     public enum FakeSlot {
-        FACE
+        FACE,
+        LEFT_EYE,
+        RIGHT_EYE,
+        LEFT_EYE_BALL,
+        RIGHT_EYE_BALL,
+        LEFT_BROW,
+        RIGHT_BROW,
+        LEFT_EAR,
+        RIGHT_EAR,
+        NOSE,
+        MOUTH
+    }
+
+    public enum FakeMotionSlot {
+        FACE,
+        LEFT_EYE,
+        RIGHT_EYE,
+        LEFT_BROW,
+        RIGHT_BROW,
+        LEFT_EAR,
+        RIGHT_EAR,
+        NOSE,
+        MOUTH
+    }
+
+    public enum FakeMotionRegion {
+        FACE,
+        EYE,
+        BROW,
+        EAR,
+        MOUTH,
+        NOSE_MINUS,
+        NOSE_PLUS
+    }
+
+    public static final class FakeSlidableInt {
+        int value;
+
+        public FakeSlidableInt(final int initial) {
+            this.value = initial;
+        }
+
+        public void setValue(final int value) {
+            this.value = value;
+        }
+    }
+
+    public static final class FakeDeformerDivisions {
+        final FakeSlidableInt bezierX = new FakeSlidableInt(2);
+        final FakeSlidableInt bezierY = new FakeSlidableInt(2);
+        final FakeSlidableInt conversionX;
+        final FakeSlidableInt conversionY;
+
+        public FakeDeformerDivisions(final FakeSlot slot) {
+            this.conversionX = new FakeSlidableInt(
+                    switch (slot) {
+                        case FACE, LEFT_EYE_BALL, RIGHT_EYE_BALL -> 2;
+                        case LEFT_EYE, RIGHT_EYE, LEFT_BROW, RIGHT_BROW, LEFT_EAR, RIGHT_EAR, NOSE, MOUTH -> 3;
+                    });
+            this.conversionY = new FakeSlidableInt(
+                    switch (slot) {
+                        case FACE, LEFT_EYE, RIGHT_EYE, LEFT_BROW, RIGHT_BROW, LEFT_EAR, RIGHT_EAR, NOSE -> 3;
+                        case MOUTH, LEFT_EYE_BALL, RIGHT_EYE_BALL -> 2;
+                    });
+        }
+
+        public FakeSlidableInt getBezierX() {
+            return bezierX;
+        }
+
+        public FakeSlidableInt getBezierY() {
+            return bezierY;
+        }
+
+        public FakeSlidableInt getConversionX() {
+            return conversionX;
+        }
+
+        public FakeSlidableInt getConversionY() {
+            return conversionY;
+        }
     }
 
     public static final class FakeModel {
-        final java.util.List<FakeDeformer> deformers = new java.util.ArrayList<>();
+        final List<FakeDeformer> deformers = new ArrayList<>();
+        final List<FakeParameter> parameters = new ArrayList<>();
+        private final FakeParameterSet parameterSet = new FakeParameterSet(parameters);
 
         public List<FakeDeformer> allDeformers() {
             return deformers;
+        }
+
+        public Object parameterSet() {
+            return parameterSet;
+        }
+    }
+
+    public static final class FakeParameterSet {
+        private final List<FakeParameter> parameters;
+
+        public FakeParameterSet(final List<FakeParameter> parameters) {
+            this.parameters = parameters;
+        }
+
+        public List<FakeParameter> parameters() {
+            return parameters;
+        }
+    }
+
+    public static final class FakeParameter {
+        private final FakeId id;
+
+        public FakeParameter(final String id) {
+            this.id = new FakeId(id);
+        }
+
+        public Object getId() {
+            return id;
+        }
+    }
+
+    public static final class FakeKeyformBinding {
+        private final FakeId parameterId;
+
+        public FakeKeyformBinding(final FakeId parameterId) {
+            this.parameterId = parameterId;
+        }
+
+        public Object parameterId() {
+            return parameterId;
+        }
+
+        public List<Float> keys() {
+            return List.of(-30f, 0f, 30f);
+        }
+    }
+
+    public static final class FakeKeyformGrid {
+        final List<FakeKeyformBinding> bindings = new ArrayList<>();
+
+        public List<FakeKeyformBinding> bindings() {
+            return bindings;
         }
     }
 
@@ -575,7 +1265,11 @@ final class NativeAutoFaceBridgeTest {
         private final FakeDeformerSource source;
 
         public FakeDeformer(final String guid) {
-            this.source = new FakeDeformerSource(guid);
+            this(guid, guid);
+        }
+
+        public FakeDeformer(final String guid, final String id) {
+            this.source = new FakeDeformerSource(guid, id);
         }
 
         public Object source() {
@@ -585,32 +1279,46 @@ final class NativeAutoFaceBridgeTest {
 
     public static final class FakeDeformerSource {
         private final String guid;
+        private final FakeId id;
+        final FakeKeyformGrid keyformGrid = new FakeKeyformGrid();
 
-        public FakeDeformerSource(final String guid) {
+        public FakeDeformerSource(final String guid, final String id) {
             this.guid = guid;
+            this.id = new FakeId(id);
         }
 
         public Object guid() {
             return guid;
+        }
+
+        public Object id() {
+            return id;
+        }
+
+        public Object keyformGrid() {
+            return keyformGrid;
         }
     }
 
     public static final class FakeDeformerCreator {
         static FakeHostUndoState activeState;
         private final Object model;
+        private final Map<?, ?> divisions;
 
         public FakeDeformerCreator(
                 final Object pack,
                 final Object model,
                 final Object editMode,
                 final Map<?, ?> parts,
-                final Map<?, ?> extras) {
+                final Map<?, ?> divisions) {
             this.model = model;
+            this.divisions = new LinkedHashMap<>(divisions);
         }
 
         public void run() {
             if (activeState != null) {
                 activeState.generateDeformersCount++;
+                activeState.lastDivisionsMap = divisions;
                 if (!activeState.dropDeformerCreation && model instanceof FakeModel fakeModel) {
                     fakeModel.deformers.add(
                             new FakeDeformer("auto-face-deformer-" + activeState.generateDeformersCount));
@@ -619,21 +1327,202 @@ final class NativeAutoFaceBridgeTest {
         }
     }
 
-    public interface FakeUndoListener {
-        void onUndo();
+    public static final class FakeMotionContext {
+        final FakeModel model;
+        final FakeParameter xParam;
+        final FakeParameter yParam;
+
+        public FakeMotionContext(final Object model, final Map<?, ?> guids, final Object xParam, final Object yParam) {
+            this.model = (FakeModel) model;
+            this.xParam = (FakeParameter) xParam;
+            this.yParam = (FakeParameter) yParam;
+        }
     }
 
-    public static final class FakeSimpleUndo {
-        private final FakeHostUndoState state;
+    public static final class FakeMotionGenerator {
+        static FakeHostUndoState activeState;
+        public static Map<FakeMotionRegion, Integer> xIntensitiesXy = new EnumMap<>(FakeMotionRegion.class);
+        public static Map<FakeMotionRegion, Integer> yIntensitiesXy = new EnumMap<>(FakeMotionRegion.class);
+        public static Map<FakeMotionRegion, Integer> xIntensitiesCorners = new EnumMap<>(FakeMotionRegion.class);
+        public static Map<FakeMotionRegion, Integer> yIntensitiesCorners = new EnumMap<>(FakeMotionRegion.class);
 
-        public FakeSimpleUndo(final String label, final Object source, final Object ignored) {
-            this.state = FakeDeformerCreator.activeState;
+        public Map<FakeMotionRegion, FakeSliderPair> sliders;
+        public List<Object> evaluators;
+        private final FakeMotionContext context;
+
+        public FakeMotionGenerator(
+                final Object model, final Object editMode, final Object context, final boolean fourCorners) {
+            this.context = (FakeMotionContext) context;
         }
 
-        public void addListener(final FakeUndoListener listener) {
-            if (state != null) {
-                state.listenerCount++;
+        static void resetStaticMaps() {
+            xIntensitiesXy = new EnumMap<>(FakeMotionRegion.class);
+            yIntensitiesXy = new EnumMap<>(FakeMotionRegion.class);
+            xIntensitiesCorners = new EnumMap<>(FakeMotionRegion.class);
+            yIntensitiesCorners = new EnumMap<>(FakeMotionRegion.class);
+            for (final FakeMotionRegion r : FakeMotionRegion.values()) {
+                xIntensitiesXy.put(r, 10);
+                yIntensitiesXy.put(r, 10);
+                xIntensitiesCorners.put(r, 10);
+                yIntensitiesCorners.put(r, 10);
             }
         }
+
+        public void apply(final FakeMotionSlot[] slots, final Object edit) {
+            if (activeState != null) {
+                activeState.motionApplyCount++;
+            }
+            for (final FakeDeformer deformer : context.model.deformers) {
+                final FakeDeformerSource src = (FakeDeformerSource) deformer.source();
+                if (src.keyformGrid.bindings.isEmpty()) {
+                    src.keyformGrid.bindings.add(new FakeKeyformBinding((FakeId) context.xParam.getId()));
+                    src.keyformGrid.bindings.add(new FakeKeyformBinding((FakeId) context.yParam.getId()));
+                }
+            }
+        }
+    }
+
+    public static final class FakeSliderFactory {
+        static FakeHostUndoState activeState;
+        public static final FakeSliderFactory INSTANCE = new FakeSliderFactory();
+
+        public Map<FakeMotionRegion, FakeSliderPair> create(
+                final Object generator, final Object editMode, final Map<?, ?> xMap, final Map<?, ?> yMap) {
+            final EnumMap<FakeMotionRegion, FakeSliderPair> out = new EnumMap<>(FakeMotionRegion.class);
+            for (final FakeMotionRegion region : FakeMotionRegion.values()) {
+                final int xInit = xMap.get(region) instanceof Integer i ? i : 10;
+                final int yInit = yMap.get(region) instanceof Integer i ? i : 10;
+                out.put(region, new FakeSliderPair(new FakeMotionSlider(xInit), new FakeMotionSlider(yInit)));
+            }
+            return out;
+        }
+    }
+
+    public static final class FakeEvaluatorFactory {
+        static FakeHostUndoState activeState;
+        public static final FakeEvaluatorFactory INSTANCE = new FakeEvaluatorFactory();
+
+        public List<Object> create(final Map<?, ?> sliders, final Object context, final boolean fourCorners) {
+            if (activeState != null) {
+                activeState.evaluatorFactoryCreateCount++;
+            }
+            return List.of(new Object());
+        }
+    }
+
+    public static final class FakeSliderPair {
+        private final FakeMotionSlider xSlider;
+        private final FakeMotionSlider ySlider;
+
+        public FakeSliderPair(final FakeMotionSlider xSlider, final FakeMotionSlider ySlider) {
+            this.xSlider = xSlider;
+            this.ySlider = ySlider;
+        }
+
+        public FakeMotionSlider getXSlider() {
+            return xSlider;
+        }
+
+        public FakeMotionSlider getYSlider() {
+            return ySlider;
+        }
+    }
+
+    public static final class FakeSliderControl {
+        private int value;
+
+        public FakeSliderControl(final int initial) {
+            this.value = initial;
+        }
+
+        public int getValue() {
+            return value;
+        }
+
+        public void setValue(final int value) {
+            this.value = value;
+        }
+
+        public int getMin() {
+            return 0;
+        }
+
+        public int getMax() {
+            return 25;
+        }
+    }
+
+    public static final class FakeMotionSlider {
+        private final FakeSliderControl control;
+        int committedValue;
+        boolean updating;
+        boolean updatingSuppressedDuringSet;
+        int commitCount;
+
+        public FakeMotionSlider(final int initial) {
+            this.control = new FakeSliderControl(initial);
+            this.committedValue = initial;
+        }
+
+        public FakeSliderControl getControl() {
+            return control;
+        }
+
+        public void setUpdating(final boolean updating) {
+            if (this.updating && !updating) {
+                this.updatingSuppressedDuringSet = true;
+            }
+            this.updating = updating;
+        }
+
+        public void commitState() {
+            this.committedValue = control.getValue();
+            this.commitCount++;
+        }
+
+        public static FakeMotionSlot[] affectedSlots(final FakeMotionSlider slider, final FakeMotionRegion region) {
+            return switch (region) {
+                case FACE -> new FakeMotionSlot[] {FakeMotionSlot.FACE};
+                case EYE -> new FakeMotionSlot[] {FakeMotionSlot.LEFT_EYE, FakeMotionSlot.RIGHT_EYE};
+                case BROW -> new FakeMotionSlot[] {FakeMotionSlot.LEFT_BROW, FakeMotionSlot.RIGHT_BROW};
+                case EAR -> new FakeMotionSlot[] {FakeMotionSlot.LEFT_EAR, FakeMotionSlot.RIGHT_EAR};
+                case MOUTH -> new FakeMotionSlot[] {FakeMotionSlot.MOUTH};
+                case NOSE_MINUS, NOSE_PLUS -> new FakeMotionSlot[] {FakeMotionSlot.NOSE};
+            };
+        }
+    }
+
+    public static final class FakeAutoFaceDeformerSliderUndo {
+        final FakeMotionSlider sliderObj;
+        final int beforeValue;
+        final int afterValue;
+
+        public FakeAutoFaceDeformerSliderUndo(final FakeMotionSlider sliderObj) {
+            this.sliderObj = sliderObj;
+            this.beforeValue = sliderObj.committedValue;
+            this.afterValue = sliderObj.control.getValue();
+        }
+
+        public int getBefore() {
+            return beforeValue;
+        }
+
+        public Integer getAfter() {
+            return afterValue;
+        }
+
+        public void undo() {
+            sliderObj.control.setValue(beforeValue);
+            sliderObj.committedValue = beforeValue;
+        }
+
+        public void redo() {
+            sliderObj.control.setValue(afterValue);
+            sliderObj.committedValue = afterValue;
+        }
+    }
+
+    public interface FakeUndoListener {
+        void onUndo();
     }
 }

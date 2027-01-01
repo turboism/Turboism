@@ -3,8 +3,8 @@
 import copy
 import datetime
 import importlib.util
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
     "audit", Path(__file__).with_name("analyze-native-cache-refresh.py")
@@ -25,7 +25,7 @@ def fixture():
                 type="jdk.ExecutionSample",
                 values=dict(
                     startTime=datetime.datetime.fromtimestamp(
-                        (start + 500) / 1000, datetime.timezone.utc
+                        (start + 500) / 1000, datetime.UTC
                     ).isoformat(),
                     sampledThread={"javaThreadId": 29},
                     stackTrace={

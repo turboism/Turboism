@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationE
 import dev.turboism.bootstrap.TriangulationSingleAgentValidationHook;
 import dev.turboism.bootstrap.TurboismAgent;
 import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -43,7 +44,7 @@ public final class SingleAgentPremainSelfCheck {
                     "unexpected rejection status: " + TriangulationSingleAgentValidationHook.status());
             boolean absent = false;
             try {
-                Class.forName(
+                ProbeReflect.loadClass(
                         "dev.turboism.validation.triweave.WeaveAbAgent", false, ClassLoader.getSystemClassLoader());
             } catch (ClassNotFoundException expected) {
                 absent = true;
@@ -60,18 +61,20 @@ public final class SingleAgentPremainSelfCheck {
                 "real premain companion status=" + TriangulationSingleAgentValidationHook.status() + " failure="
                         + TriangulationSingleAgentValidationHook.failureReason());
         ClassLoader app = ClassLoader.getSystemClassLoader();
-        Class<?> capture = Class.forName("dev.turboism.validation.triweave.Capture", false, app);
+        Class<?> capture = ProbeReflect.loadClass("dev.turboism.validation.triweave.Capture", false, app);
         require(capture.getClassLoader() == app, "official-typed capture was incorrectly bootstrap loaded");
-        capture.getDeclaredMethods();
-        Class<?> list = Class.forName("com.live2d.graphics3d.editableMesh.triangulation.TriangleList", false, app);
-        list.getDeclaredMethods();
-        list.getDeclaredFields();
-        list.getDeclaredConstructors();
+        ProbeReflect.declaredMethods(capture);
+        Class<?> list =
+                ProbeReflect.loadClass("com.live2d.graphics3d.editableMesh.triangulation.TriangleList", false, app);
+        ProbeReflect.declaredMethods(list);
+        ProbeReflect.declaredFields(list);
+        ProbeReflect.declaredConstructors(list);
         final ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
-        Class<?> host = Class.forName(hostMappings.resolveClassOrThrow("triangulation.hostEngine"), false, app);
-        host.getDeclaredMethods();
-        host.getDeclaredFields();
-        host.getDeclaredConstructors();
+        Class<?> host =
+                ProbeReflect.loadClass(hostMappings.resolveClassOrThrow("triangulation.hostEngine"), false, app);
+        ProbeReflect.declaredMethods(host);
+        ProbeReflect.declaredFields(host);
+        ProbeReflect.declaredConstructors(host);
         require(host.getClassLoader() == app && list.getClassLoader() == app, "official definitions changed loader");
         boolean sameOrigin = host.getProtectionDomain()
                 .getCodeSource()
@@ -81,7 +84,7 @@ public final class SingleAgentPremainSelfCheck {
                 .equals(Path.of(args[0]).toRealPath().toUri());
         require(sameOrigin == args[1].equals("installed"), "incorrect test origin");
         require(
-                Class.forName(LazyTriangulationEdgeBridge.class.getName(), false, app)
+                ProbeReflect.loadClass(LazyTriangulationEdgeBridge.class.getName(), false, app)
                         == LazyTriangulationEdgeBridge.class,
                 "host resolves a different production bridge");
         for (String name : new String[] {
@@ -93,7 +96,7 @@ public final class SingleAgentPremainSelfCheck {
             "kotlin._Assertions",
             "kotlin.jvm.internal.Intrinsics"
         }) {
-            Class<?> type = Class.forName(name, false, app);
+            Class<?> type = ProbeReflect.loadClass(name, false, app);
             System.out.println("DEPENDENCY_ORIGIN " + name + " "
                     + type.getProtectionDomain().getCodeSource().getLocation());
         }

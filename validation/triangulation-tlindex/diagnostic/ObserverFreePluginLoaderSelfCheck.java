@@ -1,6 +1,7 @@
 package dev.turboism.kernel;
 
 import dev.turboism.sdk.plugin.TurboismPlugin;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -17,10 +18,11 @@ public final class ObserverFreePluginLoaderSelfCheck {
 
     public static void main(String[] args) throws Exception {
         Path jar = Path.of(args[0]);
-        Class<?> inspector = Class.forName("dev.turboism.distribution.PluginJarInspector");
-        var limits = inspector.getDeclaredField("LIMITS");
+        Class<?> inspector = ProbeReflect.loadClass("dev.turboism.distribution.PluginJarInspector");
+        var limits = ProbeReflect.declaredField(inspector, "LIMITS");
         limits.setAccessible(true);
-        var policy = Class.forName("dev.turboism.distribution.PluginPathPolicy").getDeclaredField("ARCHIVE");
+        var policy = ProbeReflect.declaredField(
+                ProbeReflect.loadClass("dev.turboism.distribution.PluginPathPolicy"), "ARCHIVE");
         policy.setAccessible(true);
         try (var archive = dev.turboism.core.archive.StrictZipArchive.open(
                 jar,
@@ -31,31 +33,29 @@ public final class ObserverFreePluginLoaderSelfCheck {
             System.err.println("STRICT_ARCHIVE_REFUSED code=" + failure.code() + " path=" + failure.problemPath());
             throw failure;
         }
-        var constructor = inspector.getDeclaredConstructor();
+        var constructor = ProbeReflect.declaredConstructor(inspector);
         constructor.setAccessible(true);
-        var inspect = inspector.getDeclaredMethod("inspect", Path.class, String.class);
+        var inspect = ProbeReflect.declaredMethod(inspector, "inspect", Path.class, String.class);
         inspect.setAccessible(true);
         Object inspected = inspect.invoke(constructor.newInstance(), jar, "observer-free-mesh-probe.jar");
-        var descriptorMethod = inspected.getClass().getDeclaredMethod("descriptor");
+        var descriptorMethod = ProbeReflect.declaredMethod(inspected.getClass(), "descriptor");
         descriptorMethod.setAccessible(true);
         Object descriptor = descriptorMethod.invoke(inspected);
         require(
-                descriptor
-                        .getClass()
-                        .getMethod("id")
+                ProbeReflect.publicMethod(descriptor.getClass(), "id")
                         .invoke(descriptor)
                         .equals("dev.turboism.validation.observerfreemesh"),
                 "real inspector metadata");
         try (var loader = new URLClassLoader(
                 new URL[] {jar.toUri().toURL()},
                 PluginClassLoader.resolvePluginParent(TurboismPlugin.class.getClassLoader()))) {
-            Class<?> plugin = Class.forName(
+            Class<?> plugin = ProbeReflect.loadClass(
                     "dev.turboism.validation.atlasimage.shadow.ObserverFreeMeshProbePlugin", true, loader);
             require(
                     plugin.getClassLoader() == loader && TurboismPlugin.class.isAssignableFrom(plugin),
                     "actual plugin/SDK loader identity");
             require(
-                    plugin.getDeclaredConstructor().newInstance() instanceof TurboismPlugin,
+                    ProbeReflect.declaredConstructor(plugin).newInstance() instanceof TurboismPlugin,
                     "plugin entrypoint instantiation");
             for (String denied : new String[] {
                 "dev.turboism.agent.shaded.jackson.databind.ObjectMapper",
@@ -70,13 +70,13 @@ public final class ObserverFreePluginLoaderSelfCheck {
                 }
             }
             Class<?> driver = loader.loadClass("dev.turboism.validation.atlasimage.shadow.T040ShadowSceneDriverAgent");
-            for (var method : driver.getDeclaredMethods())
+            for (var method : ProbeReflect.declaredMethods(driver))
                 require(
                         !method.getName().equals("premain") && !method.getName().equals("agentmain"),
                         "no agent entrypoint");
             System.clearProperty("turboism.validation.observerFree.optIn");
             try {
-                driver.getMethod("startFromPlugin").invoke(null);
+                ProbeReflect.publicMethod(driver, "startFromPlugin").invoke(null);
                 throw new AssertionError("unapproved plugin startup accepted");
             } catch (InvocationTargetException expected) {
                 require(
@@ -86,7 +86,7 @@ public final class ObserverFreePluginLoaderSelfCheck {
             }
             System.setProperty("turboism.validation.observerFree.optIn", "T076_OBSERVER_FREE_COMMAND_BOUNDARY_V1");
             try {
-                driver.getMethod("startFromPlugin").invoke(null);
+                ProbeReflect.publicMethod(driver, "startFromPlugin").invoke(null);
                 throw new AssertionError("second plugin startup accepted");
             } catch (InvocationTargetException expected) {
                 require(

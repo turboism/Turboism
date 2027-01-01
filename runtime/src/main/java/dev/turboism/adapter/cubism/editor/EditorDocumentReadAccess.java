@@ -127,6 +127,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
     @Override
     public synchronized void close() {
         closed = true;
+        NativeAutoFaceBridge.clearSessions();
         parameterControllerBridge.close();
         final GeneratedEditorTimelineCallSites currentTimelineCallSites = timelineCallSites;
         timelineCallSites = null;
@@ -571,6 +572,28 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                         EditorAutoFaceWriteSelectorContract.REQUIRED_ALIASES,
                         "Auto Facial Motion authoring");
                 NativeAutoFaceBridge.generateMotion(
+                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, request);
+            }
+
+            @Override
+            public AutoFace.MotionSliderState motionSliders() {
+                requireAuthorization(
+                        EditorAutoFaceWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,
+                        EditorAutoFaceWriteSelectorContract.REQUIRED_ALIASES,
+                        "Auto Facial Motion sliders");
+                return NativeAutoFaceBridge.motionSliders(resolver, modelGuard, identity, model);
+            }
+
+            @Override
+            public AutoFace.MotionSliderState adjustMotionSliders(
+                    final AutoFace.MotionSliderAdjustmentRequest request) {
+                requireAuthorization(
+                        EditorAutoFaceWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,
+                        EditorAutoFaceWriteSelectorContract.REQUIRED_ALIASES,
+                        "Auto Facial Motion slider adjustment");
+                return NativeAutoFaceBridge.adjustMotionSliders(
                         resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, request);
             }
         };

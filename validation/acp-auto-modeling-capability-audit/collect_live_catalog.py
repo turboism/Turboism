@@ -11,7 +11,6 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import queue
 import re
 import subprocess
@@ -19,7 +18,8 @@ import sys
 import tempfile
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from pathlib import Path
 
 MAX_LINE = 8 * 1024 * 1024
 MAX_TOTAL = 32 * 1024 * 1024
@@ -325,7 +325,7 @@ def collect(client):
     return {
         "schemaVersion": 1,
         "status": "DISCOVERY_SUCCEEDED",
-        "capturedAt": datetime.now(timezone.utc).isoformat(),
+        "capturedAt": datetime.now(UTC).isoformat(),
         "protocolVersion": protocol,
         "scope": "Read-only catalog and editor-command discovery; no tool calls, model editing, saving or host acceptance",
         "tools": public_tools,

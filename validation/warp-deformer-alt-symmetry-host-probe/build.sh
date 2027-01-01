@@ -33,6 +33,7 @@ trap 'rm -rf "$out"' EXIT
 # 1. Compile the plugin against the SDK.
 javac --release 17 -cp "$sdk_jar" -d "$out/plugin" \
   "validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java" \
+  "validation/shared/src/dev/turboism/validation/shared/reflect/ProbeReflect.java" \
   "$base/src/$plugin_pkg/WarpDeformerAltSymmetryHostValidationPlugin.java"
 mkdir -p "$out/plugin/dev/turboism/validation/shared"
 cp "validation/shared/probe-host-mappings.json" \
@@ -54,8 +55,7 @@ status=0
 for entry in \
   META-INF/turboism/plugin.json \
   "$catalog" \
-  "$plugin_pkg/WarpDeformerAltSymmetryHostValidationPlugin.class"
-do
+  "$plugin_pkg/WarpDeformerAltSymmetryHostValidationPlugin.class"; do
   if ! jar tf "$output" | grep -Fqx "$entry"; then
     echo "error: probe jar is missing $entry" >&2
     status=1

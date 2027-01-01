@@ -5,11 +5,10 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
-
+from pathlib import Path
 
 WRAPPER = r"""import java.lang.reflect.*;
 import java.security.*;

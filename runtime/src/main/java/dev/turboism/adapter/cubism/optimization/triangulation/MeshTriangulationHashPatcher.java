@@ -72,24 +72,24 @@ public final class MeshTriangulationHashPatcher {
      */
     public byte[] patch(final byte[] original) {
         inspect(original);
-        final ClassWriter writer = AdapterBytecode.newMaxsWriter(AdapterBytecode.newClassReader(original));
-        AdapterBytecode.newClassReader(original)
-                .accept(
-                        new ClassVisitor(Opcodes.ASM9, writer) {
-                            @Override
-                            public MethodVisitor visitMethod(
-                                    final int access,
-                                    final String name,
-                                    final String descriptor,
-                                    final String signature,
-                                    final String[] exceptions) {
-                                final MethodVisitor delegate =
-                                        super.visitMethod(access, name, descriptor, signature, exceptions);
-                                if (!"hashCode".equals(name) || !"()I".equals(descriptor)) return delegate;
-                                return new ReplacementHash(delegate);
-                            }
-                        },
-                        0);
+        final ClassReader reader = AdapterBytecode.newClassReader(original);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
+        reader.accept(
+                AdapterBytecode.preservingClassVersion(original, new ClassVisitor(Opcodes.ASM9, writer) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        final MethodVisitor delegate =
+                                super.visitMethod(access, name, descriptor, signature, exceptions);
+                        if (!"hashCode".equals(name) || !"()I".equals(descriptor)) return delegate;
+                        return new ReplacementHash(delegate);
+                    }
+                }),
+                0);
         return writer.toByteArray();
     }
 

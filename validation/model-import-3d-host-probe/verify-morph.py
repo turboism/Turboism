@@ -577,14 +577,14 @@ def verify_morph(r, verify_snapshot, common):
     clocks = [v[k] for v in receipts for k in ("historyBefore", "historyAfter")]
     require(
         len({h["generation"] for h in clocks}) == 1
-        and all(a["revision"] <= b["revision"] for a, b in zip(clocks, clocks[1:])),
+        and all(a["revision"] <= b["revision"] for a, b in zip(clocks, clocks[1:], strict=False)),
         "provider-local clock drift",
     )
 
     rows = m["samples"]
     require([s["id"] for s in rows] == [s[0] for s in SAMPLES], "sample inventory")
     stable = None
-    for row, (name, value, expected) in zip(rows, SAMPLES):
+    for row, (name, value, expected) in zip(rows, SAMPLES, strict=False):
         require(
             row["status"] == "PASS"
             and row["m"] == value
@@ -648,7 +648,10 @@ def verify_morph(r, verify_snapshot, common):
             and f["drawOrder"] == 500,
             "calculated metadata",
         )
-        error = max(math.hypot(a[0] - b[0], a[1] - b[1]) for a, b in zip(f["positions"], expected))
+        error = max(
+            math.hypot(a[0] - b[0], a[1] - b[1])
+            for a, b in zip(f["positions"], expected, strict=False)
+        )
         require(
             error <= 0.1
             and common["number"](row["maxErrorPixels"])

@@ -102,7 +102,7 @@ public final class EdgeCleanFastOp {
         if (radius <= 0) {
             return null;
         }
-        final int[] src = FastPngEncoder.extractIntArgbData(source);
+        final int[] src = dev.turboism.core.io.png.FastPngEncoder.extractIntArgbData(source);
         if (src == null) {
             return null;
         }

@@ -24,7 +24,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import protocol_edit_host_probe as probe
 
-
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
@@ -32,7 +31,7 @@ class MockConnection(threading.Thread):
     """Server-side connection: parses masked client frames, calls the host
     script for each decoded request and writes the scripted replies."""
 
-    def __init__(self, sock: socket.socket, host: "MockHost", index: int) -> None:
+    def __init__(self, sock: socket.socket, host: MockHost, index: int) -> None:
         super().__init__(daemon=True)
         self.sock = sock
         self.host = host
@@ -290,7 +289,6 @@ class MockHost:
     def edit_respond(self, conn: MockConnection, request: dict, data: dict) -> dict:
         method = request.get("Method")
         index = conn.index
-        uid = "uid-model-1"
         if method == "GetIsEditApproval":
             return self.response(request, {"Result": index != 3})
         if method == "EditBegin":

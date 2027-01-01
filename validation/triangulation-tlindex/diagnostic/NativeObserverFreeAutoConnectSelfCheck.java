@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.SwingUtilities;
@@ -143,7 +144,7 @@ public final class NativeObserverFreeAutoConnectSelfCheck {
                 },
                 () -> ++ticks[0],
                 () -> 1);
-        var method = Command.class.getMethod("run", Object.class);
+        var method = ProbeReflect.publicMethod(Command.class, "run", Object.class);
         var interval = NativeObserverFreeAutoConnect.invokeMeasured(method, command, command, cpu);
         require(order.equals(List.of("cpu", "command", "cpu")), "native invocation only between CPU reads");
         require(interval.after().processCpuNanos() > interval.before().processCpuNanos(), "counter samples preserved");
@@ -167,7 +168,7 @@ public final class NativeObserverFreeAutoConnectSelfCheck {
         List<String> order = new ArrayList<>();
         Command command = new Command(order);
         refuse(() -> NativeObserverFreeAutoConnect.invokeMeasured(
-                Command.class.getMethod("run", Object.class),
+                ProbeReflect.publicMethod(Command.class, "run", Object.class),
                 command,
                 command,
                 new CommandCpuBoundary(() -> 0, () -> 0, () -> 0)));

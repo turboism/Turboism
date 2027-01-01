@@ -4,9 +4,10 @@ import csv
 import tempfile
 import unittest
 from pathlib import Path
+
 import numpy as np
-from PIL import Image
 from check_native_primitive_pixels import compare
+from PIL import Image
 
 
 class NativeOrderGateTest(unittest.TestCase):

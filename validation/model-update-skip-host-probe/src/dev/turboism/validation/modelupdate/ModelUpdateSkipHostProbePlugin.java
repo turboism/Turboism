@@ -5,6 +5,7 @@ import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -264,7 +265,7 @@ public final class ModelUpdateSkipHostProbePlugin implements TurboismPlugin {
 
     @SuppressWarnings("unchecked")
     private static Map<String, Long> statsSnapshot() {
-        final Object slot = System.getProperties().get(STATS_SLOT);
+        final Object slot = ProbeReflect.systemProperties().get(STATS_SLOT);
         if (!(slot instanceof Supplier<?> supplier)) return null;
         final Object snapshot = supplier.get();
         if (!(snapshot instanceof Map<?, ?> map)) return null;
@@ -432,7 +433,7 @@ public final class ModelUpdateSkipHostProbePlugin implements TurboismPlugin {
         String outcome = null;
         boolean pass;
         if ("off".equals(mode)) {
-            final Properties properties = System.getProperties();
+            final Properties properties = ProbeReflect.systemProperties();
             pass = stats == null
                     && properties.get(CALLBACK_SLOT) == null
                     && properties.get(AFTER_SLOT) == null

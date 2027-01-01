@@ -3,7 +3,10 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 id="$(bash "$root/scripts/dev/worktree-id.sh")"
 sdk=("$root/build/worktree/$id/sdk/libs/"*.jar)
-[[ ${#sdk[@]} == 1 && -f "${sdk[0]}" ]] || { echo 'Build :sdk:jar first' >&2; exit 2; }
+[[ ${#sdk[@]} == 1 && -f "${sdk[0]}" ]] || {
+  echo 'Build :sdk:jar first' >&2
+  exit 2
+}
 out="$root/build/nesting-capture-probe"
 mkdir -p "$out/classes"
 javac --release 17 -cp "${sdk[0]}" -d "$out/classes" \

@@ -1,6 +1,5 @@
 """Entire report/raster fixture is synthetic; validates gates, never native rendering."""
 
-from pathlib import Path
 import copy
 import hashlib
 import json
@@ -8,6 +7,7 @@ import runpy
 import struct
 import unittest
 import zlib
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 API = runpy.run_path(str(ROOT / "validation/model-import-3d-host-probe/verify-sheet-pixels.py"))
@@ -66,7 +66,7 @@ class SheetFramesTest(unittest.TestCase):
         for i, pose in enumerate(API["POSES"]):
             capture = next(r for r in cls.g["samples"] if r["pose"] == list(pose))
             state = copy.deepcopy(entry)
-            for p, v in zip(state["parameters"], pose):
+            for p, v in zip(state["parameters"], pose, strict=False):
                 p[3] = v
             points, colors, _, _ = API["samples"](cls.raw, pose)
             rows = [bytearray(4096) for _ in range(1024)]

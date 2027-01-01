@@ -7,9 +7,9 @@ import gzip
 import hashlib
 import importlib.util
 import json
-from pathlib import Path
 import re
 import statistics
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("pages", HERE / "observe-heap-pages.py")
@@ -171,7 +171,7 @@ def analyze(evidence):
                 lastSampleAgeMillis=end - selected[-1]["epochEndMillis"],
                 maxSampleGapMillis=max(
                     b["epochStartMillis"] - a["epochStartMillis"]
-                    for a, b in zip(selected, selected[1:])
+                    for a, b in zip(selected, selected[1:], strict=False)
                 ),
                 crossingResidentObserved=any(
                     row["groups"]["crossing"]["Rss"] > 0 for row in selected

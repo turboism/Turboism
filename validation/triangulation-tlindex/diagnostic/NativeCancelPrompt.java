@@ -1,15 +1,18 @@
+import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
+import java.awt.Toolkit;
 import java.awt.Window;
-import java.awt.event.ActionListener;
+import java.awt.event.AWTEventListener;
+import java.awt.event.ComponentEvent;
+import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import javax.swing.JButton;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import javax.swing.UIManager;
 
 /** Short-lived responder for the reviewed task-owned native mesh-cancel prompt only. */
@@ -24,7 +27,7 @@ final class NativeCancelPrompt implements AutoCloseable {
     private ContextCheck context;
     private final IdentityHashMap<Window, Boolean> baseline = new IdentityHashMap<>();
     private final long deadline;
-    private final Timer timer;
+    private AWTEventListener awtListener;
     private String failure;
     private int answers;
     private boolean closed;
@@ -45,11 +48,23 @@ final class NativeCancelPrompt implements AutoCloseable {
         this.context = context;
         deadline = System.nanoTime() + timeoutMillis * 1_000_000;
         for (Window window : Window.getWindows()) baseline.put(window, Boolean.TRUE);
-        timer = new Timer(25, event -> poll());
-        timer.start();
+        awtListener = this::onAwtEvent;
+        Toolkit.getDefaultToolkit()
+                .addAWTEventListener(awtListener, AWTEvent.WINDOW_EVENT_MASK | AWTEvent.COMPONENT_EVENT_MASK);
     }
 
-    private void poll() {
+    private void onAwtEvent(AWTEvent event) {
+        if (closed || answers != 0 || failure != null) return;
+        int id = event.getID();
+        if (id != WindowEvent.WINDOW_OPENED
+                && id != WindowEvent.WINDOW_ACTIVATED
+                && id != ComponentEvent.COMPONENT_SHOWN) {
+            return;
+        }
+        SwingUtilities.invokeLater(this::inspect);
+    }
+
+    private void inspect() {
         if (closed || answers != 0 || failure != null) return;
         if (System.nanoTime() >= deadline) {
             refuse("cancel prompt deadline expired");
@@ -121,18 +136,16 @@ final class NativeCancelPrompt implements AutoCloseable {
 
     int requireSuccess() {
         requireEdt();
+        if (answers == 0 && failure == null && System.nanoTime() >= deadline) {
+            refuse("cancel prompt deadline expired");
+        }
         if (failure != null) throw new IllegalStateException(failure);
         return answers;
     }
 
     boolean released() {
         requireEdt();
-        return !timer.isRunning()
-                && timer.getActionListeners().length == 0
-                && owner == null
-                && message == null
-                && context == null
-                && baseline.isEmpty();
+        return awtListener == null && owner == null && message == null && context == null && baseline.isEmpty();
     }
 
     private void refuse(String reason) {
@@ -141,8 +154,10 @@ final class NativeCancelPrompt implements AutoCloseable {
     }
 
     private void stopAndRelease() {
-        timer.stop();
-        for (ActionListener listener : timer.getActionListeners()) timer.removeActionListener(listener);
+        if (awtListener != null) {
+            Toolkit.getDefaultToolkit().removeAWTEventListener(awtListener);
+            awtListener = null;
+        }
         owner = null;
         message = null;
         context = null;

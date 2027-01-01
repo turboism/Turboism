@@ -4,9 +4,9 @@
 import copy
 import hashlib
 import json
-from pathlib import Path
 import runpy
 import unittest
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 M = runpy.run_path(str(HERE / "verify-texture-pixels.py"))

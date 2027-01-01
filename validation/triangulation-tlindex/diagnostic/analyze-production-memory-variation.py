@@ -6,7 +6,6 @@ import hashlib
 import json
 from pathlib import Path
 
-
 ORDER = ("baseline1", "candidate1", "candidate2", "baseline2")
 
 
@@ -51,7 +50,7 @@ def analyze(work):
             raise ValueError("incomplete command boundaries")
         intervals = [
             (int(a["readEndEpochMillis"]), int(b["readStartEpochMillis"]))
-            for a, b in zip(cpu[::2], cpu[1::2])
+            for a, b in zip(cpu[::2], cpu[1::2], strict=False)
         ]
         identity = tuple(memory["javaIdentity"])
         samples = []
@@ -73,7 +72,7 @@ def analyze(work):
         markers = read_tsv(evidence / "resource-windows.tsv")
         start, end = int(markers[0]["epochMillis"]), int(markers[-1]["epochMillis"])
         jumps = []
-        for a, b in zip(samples, samples[1:]):
+        for a, b in zip(samples, samples[1:], strict=False):
             if not start <= a["epochMs"] < b["epochMs"] <= end:
                 continue
             overlap = [

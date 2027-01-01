@@ -99,7 +99,7 @@ def analyze(root, reopen_root=None):
                 assert bank[key] == after[key], key
         PAIR["frames"](reopen_root, reopened, meshes)
         assert reopened["axes"] == report["axes"]
-        for a, b in zip(report["frames"], reopened["frames"]):
+        for a, b in zip(report["frames"], reopened["frames"], strict=False):
             assert a["poseXYZ"] == b["poseXYZ"] and a["sha256"] == b["sha256"]
             assert {r["id"]: r for r in a["evaluated"]} == {r["id"]: r for r in b["evaluated"]}
         result.update(

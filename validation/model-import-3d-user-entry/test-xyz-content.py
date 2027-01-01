@@ -2,12 +2,12 @@
 
 import copy
 import math
-from pathlib import Path
 import runpy
 import unittest
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-O = runpy.run_path(str(HERE / "verify-xyz-content.py"))
+MOD = runpy.run_path(str(HERE / "verify-xyz-content.py"))
 CUBE = HERE.parents[1] / "build/model-import-3d-inputs/cube-985496727e50/cube.glb"
 
 
@@ -36,7 +36,7 @@ class XYZOracleTest(unittest.TestCase):
                 identityForm=[0, 0, 0, 1, False, False],
             ),
         )
-        O["rotation_inventory"](report)
+        MOD["rotation_inventory"](report)
         for mutation in (
             lambda r: r["outerPlacement"].update(rollParent="foreign"),
             lambda r: r["outerPlacement"].update(identityForm=[0, 23, -11, 1, False, False]),
@@ -52,7 +52,7 @@ class XYZOracleTest(unittest.TestCase):
             bad = copy.deepcopy(report)
             mutation(bad)
             with self.assertRaises(ValueError):
-                O["rotation_inventory"](bad)
+                MOD["rotation_inventory"](bad)
 
     def test_axis_convention(self):
         # Explicit known rotations guard axis/sign/order rather than copying the matrix.
@@ -62,27 +62,27 @@ class XYZOracleTest(unittest.TestCase):
             ((1, 0, 0), (0, 0, 90), (0, 1, 0)),
             ((0, 1, 0), (90, 90, 90), (0, 1, 0)),
         ):
-            for a, b in zip(O["transform"](vertex, pose), expected):
+            for a, b in zip(MOD["transform"](vertex, pose), expected, strict=False):
                 self.assertAlmostEqual(a, b, places=12)
 
     def fixture(self):
-        sources, _ = O["warp_source"](CUBE)
+        sources, _ = MOD["warp_source"](CUBE)
         meshes = [dict(id=f"m{i}") for i in range(6)]
         frames = [
             dict(
                 poseXYZ=list(pose),
                 evaluated=[
-                    dict(id=f"m{i}", positions=[list(O["project"](v, pose)[:2]) for v in source])
+                    dict(id=f"m{i}", positions=[list(MOD["project"](v, pose)[:2]) for v in source])
                     for i, source in enumerate(sources)
                 ],
             )
-            for pose in O["POSES"]
+            for pose in MOD["POSES"]
         ]
         return frames, meshes
 
     def test_complete_source_projection_and_seams(self):
         frames, meshes = self.fixture()
-        self.assertEqual(len(O["geometry"](frames, meshes, CUBE)), 12)
+        self.assertEqual(len(MOD["geometry"](frames, meshes, CUBE)), 12)
 
     def test_reject_corrupted_captures(self):
         frames, meshes = self.fixture()
@@ -119,7 +119,7 @@ class XYZOracleTest(unittest.TestCase):
                 bad = copy.deepcopy(frames)
                 mutation(bad)
                 with self.assertRaises(ValueError):
-                    O["geometry"](bad, meshes, CUBE)
+                    MOD["geometry"](bad, meshes, CUBE)
 
 
 if __name__ == "__main__":

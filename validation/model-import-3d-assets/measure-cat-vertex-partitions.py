@@ -5,12 +5,13 @@ Never native acceptance; every pixel center and original triangle is included.
 
 import argparse
 import hashlib
+import io
 import json
+import shutil
 import struct
 import subprocess
-import io
-import shutil
 from pathlib import Path
+
 import numpy as np
 from PIL import Image
 

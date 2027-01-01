@@ -102908,6 +102908,1828 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-model.auto-face-deformer-divisions.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/f$a",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/autoface/T;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.constructor.auto-face-deformer-divisions_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-deformer-divisions.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/g$a",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/autoface/U;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.constructor.auto-face-deformer-divisions_create"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.constructor.auto-face-deformer-divisions_create"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.constructor.auto-face-deformer-divisions_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-deformer-divisions.bezier-x",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/f$a",
+        "memberName": "a",
+        "descriptor": "()Lcom/live2d/ui/control/CSlidableInt;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.method.auto-face-deformer-divisions_bezier-x"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-deformer-divisions.bezier-x",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/g$a",
+        "memberName": "a",
+        "descriptor": "()Lcom/live2d/ui/control/CSlidableInt;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.auto-face-deformer-divisions_bezier-x"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.auto-face-deformer-divisions_bezier-x"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.auto-face-deformer-divisions_bezier-x"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-deformer-divisions.bezier-y",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/f$a",
+        "memberName": "b",
+        "descriptor": "()Lcom/live2d/ui/control/CSlidableInt;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.method.auto-face-deformer-divisions_bezier-y"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-deformer-divisions.bezier-y",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/g$a",
+        "memberName": "b",
+        "descriptor": "()Lcom/live2d/ui/control/CSlidableInt;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.auto-face-deformer-divisions_bezier-y"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.auto-face-deformer-divisions_bezier-y"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.auto-face-deformer-divisions_bezier-y"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-deformer-divisions.conversion-x",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/f$a",
+        "memberName": "c",
+        "descriptor": "()Lcom/live2d/ui/control/CSlidableInt;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.method.auto-face-deformer-divisions_conversion-x"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-deformer-divisions.conversion-x",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/g$a",
+        "memberName": "c",
+        "descriptor": "()Lcom/live2d/ui/control/CSlidableInt;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.auto-face-deformer-divisions_conversion-x"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.auto-face-deformer-divisions_conversion-x"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.auto-face-deformer-divisions_conversion-x"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-deformer-divisions.conversion-y",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/f$a",
+        "memberName": "d",
+        "descriptor": "()Lcom/live2d/ui/control/CSlidableInt;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.method.auto-face-deformer-divisions_conversion-y"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-deformer-divisions.conversion-y",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/g$a",
+        "memberName": "d",
+        "descriptor": "()Lcom/live2d/ui/control/CSlidableInt;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.auto-face-deformer-divisions_conversion-y"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.auto-face-deformer-divisions_conversion-y"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.auto-face-deformer-divisions_conversion-y"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.slidable-int.set-value",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/ui/control/CSlidableInt",
+        "memberName": "setValue",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.slidable-int_set-value"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.slidable-int_set-value"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.slidable-int_set-value"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-region.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/ad",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.class.auto-face-motion-region_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-region.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/ae",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.auto-face-motion-region_class"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.class.auto-face-motion-region_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.class.auto-face-motion-region_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-region.value-of",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/ad",
+        "memberName": "valueOf",
+        "descriptor": "(Ljava/lang/String;)Lcom/live2d/cubism/doc/model/deformer/autoface/ad;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.method.auto-face-motion-region_value-of"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-region.value-of",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/ae",
+        "memberName": "valueOf",
+        "descriptor": "(Ljava/lang/String;)Lcom/live2d/cubism/doc/model/deformer/autoface/ae;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.auto-face-motion-region_value-of"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.auto-face-motion-region_value-of"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.auto-face-motion-region_value-of"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-generator.sliders-field",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/F",
+        "memberName": "f",
+        "descriptor": "Ljava/util/Map;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 24,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.field.auto-face-motion-generator_sliders-field"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-generator.sliders-field",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/G",
+        "memberName": "f",
+        "descriptor": "Ljava/util/Map;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 24,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.field.auto-face-motion-generator_sliders-field"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.field.auto-face-motion-generator_sliders-field"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.field.auto-face-motion-generator_sliders-field"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-generator.evaluators-field",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/F",
+        "memberName": "g",
+        "descriptor": "Ljava/util/List;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 24,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.field.auto-face-motion-generator_evaluators-field"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-generator.evaluators-field",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/G",
+        "memberName": "g",
+        "descriptor": "Ljava/util/List;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 24,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.field.auto-face-motion-generator_evaluators-field"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.field.auto-face-motion-generator_evaluators-field"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.field.auto-face-motion-generator_evaluators-field"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-generator.x-intensities-corners",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/F",
+        "memberName": "j",
+        "descriptor": "Ljava/util/Map;",
+        "requiredAccessFlags": 10,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.field.auto-face-motion-generator_x-intensities-corners"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-generator.x-intensities-corners",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/G",
+        "memberName": "j",
+        "descriptor": "Ljava/util/Map;",
+        "requiredAccessFlags": 10,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.field.auto-face-motion-generator_x-intensities-corners"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.field.auto-face-motion-generator_x-intensities-corners"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.field.auto-face-motion-generator_x-intensities-corners"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-generator.x-intensities-xy",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/F",
+        "memberName": "k",
+        "descriptor": "Ljava/util/Map;",
+        "requiredAccessFlags": 10,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.field.auto-face-motion-generator_x-intensities-xy"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-generator.x-intensities-xy",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/G",
+        "memberName": "k",
+        "descriptor": "Ljava/util/Map;",
+        "requiredAccessFlags": 10,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.field.auto-face-motion-generator_x-intensities-xy"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.field.auto-face-motion-generator_x-intensities-xy"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.field.auto-face-motion-generator_x-intensities-xy"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-generator.y-intensities-corners",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/F",
+        "memberName": "l",
+        "descriptor": "Ljava/util/Map;",
+        "requiredAccessFlags": 10,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.field.auto-face-motion-generator_y-intensities-corners"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-generator.y-intensities-corners",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/G",
+        "memberName": "l",
+        "descriptor": "Ljava/util/Map;",
+        "requiredAccessFlags": 10,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.field.auto-face-motion-generator_y-intensities-corners"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.field.auto-face-motion-generator_y-intensities-corners"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.field.auto-face-motion-generator_y-intensities-corners"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-generator.y-intensities-xy",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/F",
+        "memberName": "m",
+        "descriptor": "Ljava/util/Map;",
+        "requiredAccessFlags": 10,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.field.auto-face-motion-generator_y-intensities-xy"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-generator.y-intensities-xy",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/G",
+        "memberName": "m",
+        "descriptor": "Ljava/util/Map;",
+        "requiredAccessFlags": 10,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.field.auto-face-motion-generator_y-intensities-xy"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.field.auto-face-motion-generator_y-intensities-xy"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.field.auto-face-motion-generator_y-intensities-xy"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-slider-factory.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/x",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/model/deformer/autoface/x;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.field.auto-face-motion-slider-factory_instance"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-slider-factory.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/y",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/model/deformer/autoface/y;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.field.auto-face-motion-slider-factory_instance"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.field.auto-face-motion-slider-factory_instance"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.field.auto-face-motion-slider-factory_instance"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-slider-factory.create",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/x",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/autoface/F;Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Main;Ljava/util/Map;Ljava/util/Map;)Ljava/util/Map;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.method.auto-face-motion-slider-factory_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-slider-factory.create",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/y",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/autoface/G;Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Main;Ljava/util/Map;Ljava/util/Map;)Ljava/util/Map;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.auto-face-motion-slider-factory_create"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.auto-face-motion-slider-factory_create"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.auto-face-motion-slider-factory_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-evaluator-factory.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/M",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/model/deformer/autoface/M;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.field.auto-face-motion-evaluator-factory_instance"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-evaluator-factory.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/N",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/model/deformer/autoface/N;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.field.auto-face-motion-evaluator-factory_instance"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.field.auto-face-motion-evaluator-factory_instance"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.field.auto-face-motion-evaluator-factory_instance"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-evaluator-factory.create",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/M",
+        "memberName": "a",
+        "descriptor": "(Ljava/util/Map;Lcom/live2d/cubism/doc/model/deformer/autoface/S;Z)Ljava/util/List;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.method.auto-face-motion-evaluator-factory_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-evaluator-factory.create",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/N",
+        "memberName": "a",
+        "descriptor": "(Ljava/util/Map;Lcom/live2d/cubism/doc/model/deformer/autoface/T;Z)Ljava/util/List;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.auto-face-motion-evaluator-factory_create"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.auto-face-motion-evaluator-factory_create"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.auto-face-motion-evaluator-factory_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-slider-pair.x-slider",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/w",
+        "memberName": "d",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/autoface/n;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.method.auto-face-motion-slider-pair_x-slider"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-slider-pair.x-slider",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/x",
+        "memberName": "d",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/autoface/o;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.auto-face-motion-slider-pair_x-slider"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.auto-face-motion-slider-pair_x-slider"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.auto-face-motion-slider-pair_x-slider"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-slider-pair.y-slider",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/w",
+        "memberName": "e",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/autoface/n;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.method.auto-face-motion-slider-pair_y-slider"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-slider-pair.y-slider",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/x",
+        "memberName": "e",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/autoface/o;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.auto-face-motion-slider-pair_y-slider"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.auto-face-motion-slider-pair_y-slider"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.auto-face-motion-slider-pair_y-slider"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-slider.control",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/n",
+        "memberName": "b",
+        "descriptor": "()Lcom/live2d/ui/control/CSlider;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.method.auto-face-motion-slider_control"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-slider.control",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/o",
+        "memberName": "b",
+        "descriptor": "()Lcom/live2d/ui/control/CSlider;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.auto-face-motion-slider_control"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.auto-face-motion-slider_control"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.auto-face-motion-slider_control"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-slider.set-updating",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/n",
+        "memberName": "a",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.method.auto-face-motion-slider_set-updating"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-slider.set-updating",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/o",
+        "memberName": "a",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.auto-face-motion-slider_set-updating"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.auto-face-motion-slider_set-updating"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.auto-face-motion-slider_set-updating"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-slider.commit-state",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/n",
+        "memberName": "f",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.method.auto-face-motion-slider_commit-state"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-slider.commit-state",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/o",
+        "memberName": "f",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.auto-face-motion-slider_commit-state"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.auto-face-motion-slider_commit-state"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.auto-face-motion-slider_commit-state"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-slider.affected-slots",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/n",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/autoface/n;Lcom/live2d/cubism/doc/model/deformer/autoface/ad;)[Lcom/live2d/cubism/doc/model/deformer/autoface/U;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.method.auto-face-motion-slider_affected-slots"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-slider.affected-slots",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/o",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/autoface/o;Lcom/live2d/cubism/doc/model/deformer/autoface/ae;)[Lcom/live2d/cubism/doc/model/deformer/autoface/V;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.auto-face-motion-slider_affected-slots"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.auto-face-motion-slider_affected-slots"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.auto-face-motion-slider_affected-slots"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.slider.get-value",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/ui/control/CSlider",
+        "memberName": "getValue",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.slider_get-value"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.slider_get-value"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.slider_get-value"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.slider.set-value",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/ui/control/CSlider",
+        "memberName": "setValue",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.slider_set-value"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.slider_set-value"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.slider_set-value"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.slider.get-min",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/ui/control/CSlider",
+        "memberName": "getMin",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.slider_get-min"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.slider_get-min"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.slider_get-min"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.slider.get-max",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/ui/control/CSlider",
+        "memberName": "getMax",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.slider_get-max"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.slider_get-max"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.slider_get-max"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-slider-undo.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/AutoFaceDeformerSliderUndo",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/autoface/n;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.constructor.auto-face-slider-undo_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-slider-undo.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/AutoFaceDeformerSliderUndo",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/autoface/o;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.constructor.auto-face-slider-undo_create"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.constructor.auto-face-slider-undo_create"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.constructor.auto-face-slider-undo_create"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-model.timeline-track-shift-utils.instance",
         "kind": "field",
         "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/J",
@@ -105543,11 +107365,40 @@
         2794,
         2795,
         2796,
+        2798,
         2800,
+        2802,
         2804,
-        2805,
         2806,
-        2807
+        2807,
+        2809,
+        2811,
+        2813,
+        2815,
+        2817,
+        2819,
+        2821,
+        2823,
+        2825,
+        2827,
+        2829,
+        2831,
+        2833,
+        2835,
+        2837,
+        2839,
+        2841,
+        2843,
+        2844,
+        2845,
+        2846,
+        2847,
+        2849,
+        2853,
+        2857,
+        2858,
+        2859,
+        2860
       ]
     },
     {
@@ -107779,11 +109630,40 @@
         2794,
         2795,
         2796,
+        2798,
         2800,
+        2802,
         2804,
-        2805,
         2806,
-        2807
+        2807,
+        2809,
+        2811,
+        2813,
+        2815,
+        2817,
+        2819,
+        2821,
+        2823,
+        2825,
+        2827,
+        2829,
+        2831,
+        2833,
+        2835,
+        2837,
+        2839,
+        2841,
+        2843,
+        2844,
+        2845,
+        2846,
+        2847,
+        2849,
+        2853,
+        2857,
+        2858,
+        2859,
+        2860
       ]
     },
     {
@@ -110015,12 +111895,41 @@
         2787,
         2794,
         2795,
-        2797,
-        2801,
+        2796,
+        2798,
+        2800,
+        2802,
         2804,
-        2805,
         2806,
-        2807
+        2807,
+        2809,
+        2811,
+        2813,
+        2815,
+        2817,
+        2819,
+        2821,
+        2823,
+        2825,
+        2827,
+        2829,
+        2831,
+        2833,
+        2835,
+        2837,
+        2839,
+        2841,
+        2843,
+        2844,
+        2845,
+        2846,
+        2847,
+        2850,
+        2854,
+        2857,
+        2858,
+        2859,
+        2860
       ]
     },
     {
@@ -112253,12 +114162,41 @@
         2787,
         2794,
         2795,
-        2797,
-        2801,
+        2796,
+        2798,
+        2800,
+        2802,
         2804,
-        2805,
         2806,
-        2807
+        2807,
+        2809,
+        2811,
+        2813,
+        2815,
+        2817,
+        2819,
+        2821,
+        2823,
+        2825,
+        2827,
+        2829,
+        2831,
+        2833,
+        2835,
+        2837,
+        2839,
+        2841,
+        2843,
+        2844,
+        2845,
+        2846,
+        2847,
+        2850,
+        2854,
+        2857,
+        2858,
+        2859,
+        2860
       ]
     },
     {
@@ -114587,12 +116525,41 @@
         2787,
         2794,
         2795,
-        2797,
-        2801,
+        2796,
+        2798,
+        2800,
+        2802,
         2804,
-        2805,
         2806,
-        2807
+        2807,
+        2809,
+        2811,
+        2813,
+        2815,
+        2817,
+        2819,
+        2821,
+        2823,
+        2825,
+        2827,
+        2829,
+        2831,
+        2833,
+        2835,
+        2837,
+        2839,
+        2841,
+        2843,
+        2844,
+        2845,
+        2846,
+        2847,
+        2850,
+        2854,
+        2857,
+        2858,
+        2859,
+        2860
       ]
     },
     {
@@ -116926,12 +118893,41 @@
         2787,
         2794,
         2795,
-        2797,
-        2801,
+        2796,
+        2798,
+        2800,
+        2802,
         2804,
-        2805,
         2806,
-        2807
+        2807,
+        2809,
+        2811,
+        2813,
+        2815,
+        2817,
+        2819,
+        2821,
+        2823,
+        2825,
+        2827,
+        2829,
+        2831,
+        2833,
+        2835,
+        2837,
+        2839,
+        2841,
+        2843,
+        2844,
+        2845,
+        2846,
+        2847,
+        2850,
+        2854,
+        2857,
+        2858,
+        2859,
+        2860
       ]
     },
     {
@@ -119265,12 +121261,41 @@
         2787,
         2794,
         2795,
-        2797,
-        2801,
+        2796,
+        2798,
+        2800,
+        2802,
         2804,
-        2805,
         2806,
-        2807
+        2807,
+        2809,
+        2811,
+        2813,
+        2815,
+        2817,
+        2819,
+        2821,
+        2823,
+        2825,
+        2827,
+        2829,
+        2831,
+        2833,
+        2835,
+        2837,
+        2839,
+        2841,
+        2843,
+        2844,
+        2845,
+        2846,
+        2847,
+        2850,
+        2854,
+        2857,
+        2858,
+        2859,
+        2860
       ]
     },
     {
@@ -121748,12 +123773,41 @@
         2790,
         2794,
         2795,
+        2796,
         2798,
+        2800,
         2802,
         2804,
-        2805,
         2806,
-        2807
+        2807,
+        2809,
+        2811,
+        2813,
+        2815,
+        2817,
+        2819,
+        2821,
+        2823,
+        2825,
+        2827,
+        2829,
+        2831,
+        2833,
+        2835,
+        2837,
+        2839,
+        2841,
+        2843,
+        2844,
+        2845,
+        2846,
+        2847,
+        2851,
+        2855,
+        2857,
+        2858,
+        2859,
+        2860
       ]
     },
     {
@@ -124231,12 +126285,41 @@
         2790,
         2794,
         2795,
-        2798,
-        2802,
-        2804,
+        2797,
+        2799,
+        2801,
+        2803,
         2805,
         2806,
-        2807
+        2808,
+        2810,
+        2812,
+        2814,
+        2816,
+        2818,
+        2820,
+        2822,
+        2824,
+        2826,
+        2828,
+        2830,
+        2832,
+        2834,
+        2836,
+        2838,
+        2840,
+        2842,
+        2843,
+        2844,
+        2845,
+        2846,
+        2848,
+        2851,
+        2855,
+        2857,
+        2858,
+        2859,
+        2860
       ]
     },
     {
@@ -126799,12 +128882,41 @@
         2793,
         2794,
         2795,
+        2797,
         2799,
+        2801,
         2803,
-        2804,
         2805,
         2806,
-        2807
+        2808,
+        2810,
+        2812,
+        2814,
+        2816,
+        2818,
+        2820,
+        2822,
+        2824,
+        2826,
+        2828,
+        2830,
+        2832,
+        2834,
+        2836,
+        2838,
+        2840,
+        2842,
+        2843,
+        2844,
+        2845,
+        2846,
+        2848,
+        2852,
+        2856,
+        2857,
+        2858,
+        2859,
+        2860
       ]
     },
     {
@@ -129375,12 +131487,41 @@
         2793,
         2794,
         2795,
+        2797,
         2799,
+        2801,
         2803,
-        2804,
         2805,
         2806,
-        2807
+        2808,
+        2810,
+        2812,
+        2814,
+        2816,
+        2818,
+        2820,
+        2822,
+        2824,
+        2826,
+        2828,
+        2830,
+        2832,
+        2834,
+        2836,
+        2838,
+        2840,
+        2842,
+        2843,
+        2844,
+        2845,
+        2846,
+        2848,
+        2852,
+        2856,
+        2857,
+        2858,
+        2859,
+        2860
       ]
     },
     {
@@ -131951,12 +134092,41 @@
         2793,
         2794,
         2795,
+        2797,
         2799,
+        2801,
         2803,
-        2804,
         2805,
         2806,
-        2807
+        2808,
+        2810,
+        2812,
+        2814,
+        2816,
+        2818,
+        2820,
+        2822,
+        2824,
+        2826,
+        2828,
+        2830,
+        2832,
+        2834,
+        2836,
+        2838,
+        2840,
+        2842,
+        2843,
+        2844,
+        2845,
+        2846,
+        2848,
+        2852,
+        2856,
+        2857,
+        2858,
+        2859,
+        2860
       ]
     },
     {
@@ -134527,12 +136697,41 @@
         2793,
         2794,
         2795,
+        2797,
         2799,
+        2801,
         2803,
-        2804,
         2805,
         2806,
-        2807
+        2808,
+        2810,
+        2812,
+        2814,
+        2816,
+        2818,
+        2820,
+        2822,
+        2824,
+        2826,
+        2828,
+        2830,
+        2832,
+        2834,
+        2836,
+        2838,
+        2840,
+        2842,
+        2843,
+        2844,
+        2845,
+        2846,
+        2848,
+        2852,
+        2856,
+        2857,
+        2858,
+        2859,
+        2860
       ]
     },
     {
@@ -137103,12 +139302,41 @@
         2793,
         2794,
         2795,
+        2797,
         2799,
+        2801,
         2803,
-        2804,
         2805,
         2806,
-        2807
+        2808,
+        2810,
+        2812,
+        2814,
+        2816,
+        2818,
+        2820,
+        2822,
+        2824,
+        2826,
+        2828,
+        2830,
+        2832,
+        2834,
+        2836,
+        2838,
+        2840,
+        2842,
+        2843,
+        2844,
+        2845,
+        2846,
+        2848,
+        2852,
+        2856,
+        2857,
+        2858,
+        2859,
+        2860
       ]
     }
   ],

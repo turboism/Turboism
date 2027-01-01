@@ -226,7 +226,7 @@ public final class VerifiedTemporaryDeformHookInstaller implements AutoCloseable
 
     private List<Class<?>> findLoadedTargets(final boolean captureFresh) {
         final Class<?>[] all = (captureFresh
-                        ? LoadedClassIndex.captureFresh(instrumentation)
+                        ? VerifiedHookInstallerSupport.captureFreshLoadedClasses(instrumentation)
                         : (loadedClasses != null ? loadedClasses : LoadedClassIndex.snapshot(instrumentation)))
                 .all();
         final var expectedBinaryNames = transformer.targetClassNames().stream()

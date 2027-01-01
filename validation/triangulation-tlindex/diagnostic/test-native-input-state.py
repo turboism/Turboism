@@ -1,7 +1,7 @@
 import base64
 import importlib.util
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
     "audit", Path(__file__).with_name("analyze-native-input-state.py")

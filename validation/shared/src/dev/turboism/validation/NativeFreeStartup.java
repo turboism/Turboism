@@ -5,6 +5,8 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
 import java.awt.Window;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -20,7 +22,6 @@ import javax.swing.AbstractButton;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 
 /**
  * Explicitly enabled task-local startup assistance. The reviewing user
@@ -81,6 +82,9 @@ public final class NativeFreeStartup {
     private static final int MAX_DELIVERY_ATTEMPTS = 8;
 
     private static final int DELIVERY_VERIFY_MILLIS = 800;
+    private static final Map<Dialog, Long> ACTIONED_AT_MILLIS = Collections.synchronizedMap(new IdentityHashMap<>());
+    private static final Set<Dialog> RETRY_LISTENERS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
     private static final Map<Dialog, Integer> DELIVERY_ATTEMPTS = Collections.synchronizedMap(new WeakHashMap<>());
     /** The active-trial welcome expiry phrase, with the day count as data. */
     private static final java.util.regex.Pattern TRIAL_EXPIRY_DAYS =
@@ -120,16 +124,48 @@ public final class NativeFreeStartup {
     }
 
     /**
-     * After a delivery attempt, re-checks the dialog on a later EDT turn: a
-     * click that was swallowed by a transition, or a dialog that re-shows
-     * after briefly hiding, still presents itself to a later scan once the
-     * answered mark is lifted. The attempt budget bounds how often one
-     * dialog can be re-answered before the mark is left in place for good.
+     * Records the delivery timestamp and attaches a one-shot AWT window
+     * lifecycle listener so a dialog that stays showing or re-activates after a
+     * swallowed transition is unmarked for retry without polling timers,
+     * bounded by {@link #MAX_DELIVERY_ATTEMPTS}.
      */
     private static void verifyDelivery(final Dialog dialog) {
-        final Timer timer = new Timer(DELIVERY_VERIFY_MILLIS, event -> unmarkForRetry(dialog));
-        timer.setRepeats(false);
-        timer.start();
+        ACTIONED_AT_MILLIS.put(dialog, System.currentTimeMillis());
+        if (!RETRY_LISTENERS.add(dialog)) {
+            return;
+        }
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowActivated(final WindowEvent event) {
+                if (isRetryWindowElapsed(dialog)) {
+                    unmarkForRetry(dialog);
+                }
+            }
+
+            @Override
+            public void windowClosed(final WindowEvent event) {
+                cleanup(dialog, this);
+            }
+
+            @Override
+            public void windowDeactivated(final WindowEvent event) {
+                if (!dialog.isShowing()) {
+                    cleanup(dialog, this);
+                }
+            }
+        });
+    }
+
+    private static void cleanup(final Dialog dialog, final WindowAdapter listener) {
+        dialog.removeWindowListener(listener);
+        RETRY_LISTENERS.remove(dialog);
+        ACTIONED_AT_MILLIS.remove(dialog);
+        ACTIONED_DIALOGS.remove(dialog);
+    }
+
+    private static boolean isRetryWindowElapsed(final Dialog dialog) {
+        final Long actionedAt = ACTIONED_AT_MILLIS.get(dialog);
+        return actionedAt != null && System.currentTimeMillis() - actionedAt >= DELIVERY_VERIFY_MILLIS;
     }
 
     /**
@@ -141,6 +177,7 @@ public final class NativeFreeStartup {
         if (!dialog.isShowing() || DELIVERY_ATTEMPTS.merge(dialog, 1, Integer::sum) >= MAX_DELIVERY_ATTEMPTS) {
             return false;
         }
+        ACTIONED_AT_MILLIS.remove(dialog);
         ACTIONED_DIALOGS.remove(dialog);
         return true;
     }
@@ -642,7 +679,9 @@ public final class NativeFreeStartup {
                     homeNewsClosed = true;
                     continue;
                 }
-                if (ACTIONED_DIALOGS.contains(dialog)) continue;
+                if (ACTIONED_DIALOGS.contains(dialog)) {
+                    if (!isRetryWindowElapsed(dialog) || !unmarkForRetry(dialog)) continue;
+                }
                 // Evidence for a matched prompt whose only viable control is
                 // disabled; the helper must not pretend it can click it.
                 final String startChoice = preferredStartButton(dialog.getTitle(), buttonTexts, allowTrial);

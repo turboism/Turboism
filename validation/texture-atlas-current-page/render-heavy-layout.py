@@ -3,12 +3,13 @@
 
 import json
 from pathlib import Path
+
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
-from matplotlib.patches import Polygon, Patch
+from matplotlib.patches import Patch, Polygon
 
 ROOT = Path(__file__).resolve().parent / "heavy-kernel"
 FONT = font_manager.FontProperties(fname="/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc")
@@ -55,7 +56,8 @@ def panel(ax, name, title):
 def footer(fig):
     fig.legend(
         handles=[
-            Patch(facecolor=c, label=l) for c, l in zip(COLORS, ["32 顶点凹形", "L 形", "细长矩形"])
+            Patch(facecolor=c, label=label)
+            for c, label in zip(COLORS, ["32 顶点凹形", "L 形", "细长矩形"], strict=False)
         ],
         loc="lower center",
         bbox_to_anchor=(0.5, 0.047),
