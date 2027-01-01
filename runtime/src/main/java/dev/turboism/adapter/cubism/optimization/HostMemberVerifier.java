@@ -23,8 +23,8 @@ import java.util.jar.JarFile;
  * <p>Presence, not invocation. The reviewed contract already pins the member's descriptor, so a
  * weave that cannot find it must fail closed instead of installing against a different host. The
  * lookup policy is the one {@link HostHandles} documents: exact descriptor over the declaring
- * class hierarchy first, then the public surface. Finding goes through {@link MethodHandleCache},
- * and opening goes through {@link HostHandles#unreflect(Method)}, so a hook and its bridge never
+ * class hierarchy first, then the public surface. Finding goes through {@code MethodHandleCache},
+ * and opening goes through {@link HostHandles#unreflect(java.lang.reflect.Method)}, so a hook and its bridge never
  * disagree about what "the reviewed member" means.</p>
  *
  * <p>A refusal names the declaration that went missing, because an install that fails here is
