@@ -24,32 +24,6 @@ final class CanvasMoveGesture {
 
     private static final String CANVAS = "com.jogamp.opengl.awt.GLJPanel";
 
-    private static final String APP_INSTANCE = "cubism.editor-model.app-controller.instance";
-    private static final String CURRENT_VIEW = "cubism.editor-model.app-controller.current-view";
-    private static final String CURRENT_DOCUMENT = "cubism.editor-model.app-controller.current-document";
-    private static final String VIEW_ACTION_MANAGER = "cubism.editor-history.gesture.view.action-manager";
-    private static final String CURRENT_ACTION = "cubism.editor-history.gesture.action-manager.current-action";
-    private static final String DOCUMENT_CLASS = "cubism.editor-model.modeling-document.class";
-    private static final String DOCUMENT_SELECTOR = "cubism.editor-model.modeling-document.selector";
-    private static final String SELECTOR_CLASS = "cubism.editor-history.gesture.modeling-selector.class";
-    private static final String SELECTED_OBJECTS = "cubism.editor-model.modeling-selector.selected-objects";
-    private static final String BOX_ACTION_CLASS = "cubism.editor-history.gesture.box-action.class";
-    private static final String BOX_ACTION_KIND = "cubism.editor-history.gesture.box-action.kind";
-    private static final String BOX_ACTION_UNDO = "cubism.editor-history.gesture.box-action.undo";
-    private static final String ACTION_CODE = "cubism.editor-history.gesture.box-action-kind.code";
-    private static final String MESH_POINT_ACTION_CLASS = "cubism.editor-history.gesture.mesh-point-action.class";
-    private static final String MESH_POINT_ACTION_HIT = "cubism.editor-history.gesture.mesh-point-action.hit";
-    private static final String MESH_POINT_ACTION_UNDO = "cubism.editor-history.gesture.mesh-point-action.undo";
-    private static final String ROTATION_POINT_ACTION_CLASS =
-            "cubism.editor-history.gesture.rotation-point-action.class";
-    private static final String ROTATION_POINT_ACTION_HIT = "cubism.editor-history.gesture.rotation-point-action.hit";
-    private static final String ROTATION_POINT_ACTION_UNDO = "cubism.editor-history.gesture.rotation-point-action.undo";
-    private static final String POINT_HIT_POINT = "cubism.editor-history.gesture.point-hit.point";
-    private static final String MESH_POINT_CLASS = "cubism.editor-model.modeling-mesh-point.class";
-    private static final String MESH_POINT_SOURCE = "cubism.editor-history.gesture.mesh-point.source";
-    private static final String ROTATION_POINT_CLASS = "cubism.editor-history.gesture.rotation-point.class";
-    private static final String ROTATION_POINT_SOURCE = "cubism.editor-history.gesture.rotation-point.source";
-
     private static final int MOVE_HANDLE_CODE = 100;
     private static final int FIRST_TARGET = 0;
     private static final String WARP = "WARP_DEFORMER";
