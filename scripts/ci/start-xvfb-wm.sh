@@ -1,67 +1,44 @@
 #!/usr/bin/env bash
-# Starts an isolated Xvfb display with Openbox window manager and registers an EXIT
-# cleanup trap. Intended to be sourced by CI workflow steps before invoking Gradle:
-#   . scripts/ci/start-xvfb-wm.sh
+# Each Gradle step needs its own X11 display and an active window manager.
+set -euo pipefail
 
-_turboism_xvfb_dir="$(mktemp -d "${TMPDIR:-/tmp}/turboism-xvfb-wm.XXXXXX")"
-_turboism_xvfb_pid=""
-_turboism_wm_pid=""
+readonly display_ready_flag=--with-display
+readonly screen_options='-screen 0 1920x1080x24'
+readonly startup_timeout_seconds=15
+readonly ready_message=ready
 
-_turboism_cleanup_xvfb_wm() {
-  local exit_code=$?
-  if [[ -n "${_turboism_wm_pid}" ]]; then
-    kill "${_turboism_wm_pid}" 2>/dev/null || true
-    wait "${_turboism_wm_pid}" 2>/dev/null || true
-  fi
-  if [[ -n "${_turboism_xvfb_pid}" ]]; then
-    kill "${_turboism_xvfb_pid}" 2>/dev/null || true
-    wait "${_turboism_xvfb_pid}" 2>/dev/null || true
-  fi
-  if [[ -n "${_turboism_xvfb_dir}" && -d "${_turboism_xvfb_dir}" ]]; then
-    rm -rf "${_turboism_xvfb_dir}"
-  fi
-  return "${exit_code}"
-}
-
-trap '_turboism_cleanup_xvfb_wm' EXIT
-
-_turboism_display_fifo="${_turboism_xvfb_dir}/display.fifo"
-mkfifo "${_turboism_display_fifo}"
-exec 3<>"${_turboism_display_fifo}"
-
-Xvfb -displayfd 3 -screen 0 1920x1080x24 -nolisten tcp >/dev/null 2>&1 &
-_turboism_xvfb_pid=$!
-
-if ! IFS= read -r -t 15 _turboism_display_num <&3 || [[ -z "${_turboism_display_num}" ]]; then
-  exec 3>&-
-  echo "::error::Timed out waiting for Xvfb to allocate a display." >&2
-  exit 1
+if [[ "$1" != "$display_ready_flag" ]]; then
+  exec env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 \
+    xvfb-run -a -s "$screen_options" bash "$0" "$display_ready_flag" "$1"
 fi
-exec 3>&-
 
-export DISPLAY=":${_turboism_display_num}"
-unset WAYLAND_DISPLAY
-unset XDG_SESSION_TYPE
+readonly step_script="$2"
+session_dir="$(mktemp -d)"
+readonly session_dir
+readonly ready_pipe="$session_dir/ready"
+readonly startup_script="$session_dir/notify"
+wm_pid=""
 
-_turboism_wm_fifo="${_turboism_xvfb_dir}/wm-ready.fifo"
-mkfifo "${_turboism_wm_fifo}"
-exec 4<>"${_turboism_wm_fifo}"
+# Keep cleanup separate from the Gradle step's timing trap.
+cleanup_window_manager() {
+  if [[ -n "$wm_pid" ]]; then
+    kill "$wm_pid" 2>/dev/null || true
+    wait "$wm_pid" 2>/dev/null || true
+  fi
+  rm -f -- "$startup_script" "$ready_pipe"
+  rmdir -- "$session_dir"
+}
+trap cleanup_window_manager EXIT
 
-_turboism_wm_ready_cmd="${_turboism_xvfb_dir}/wm-ready.sh"
-cat >"${_turboism_wm_ready_cmd}" <<EOF
-#!/usr/bin/env sh
-printf 'ready\n' > '${_turboism_wm_fifo}'
-EOF
-chmod +x "${_turboism_wm_ready_cmd}"
-
-openbox --sm-disable --startup "${_turboism_wm_ready_cmd}" >/dev/null 2>&1 &
-_turboism_wm_pid=$!
-
-if ! IFS= read -r -t 15 _turboism_wm_ready <&4 || [[ "${_turboism_wm_ready}" != "ready" ]]; then
-  exec 4>&-
-  echo "::error::Timed out waiting for Openbox window manager on ${DISPLAY}." >&2
+mkfifo "$ready_pipe"
+exec 4<>"$ready_pipe"
+printf '#!/bin/sh\necho %s > "%s"\n' "$ready_message" "$ready_pipe" >"$startup_script"
+chmod +x "$startup_script"
+openbox --sm-disable --startup "$startup_script" &
+wm_pid=$!
+if ! IFS= read -r -t "$startup_timeout_seconds" message <&4 || [[ "$message" != "$ready_message" ]]; then
+  echo "::error::Openbox did not start on $DISPLAY." >&2
   exit 1
 fi
 exec 4>&-
-
-echo "Started isolated Xvfb display ${DISPLAY} with Openbox window manager (Xvfb PID ${_turboism_xvfb_pid}, Openbox PID ${_turboism_wm_pid})."
+bash -euo pipefail "$step_script"

@@ -69,6 +69,7 @@ jobs:
 
       - name: Run development checks and affected tests on pull requests
         id: pr
+        shell: bash scripts/ci/start-xvfb-wm.sh {0}
         if: github.event_name == 'pull_request'
         env:
           TURBOISM_SDK_API_BASE_REF: ${{ github.event.pull_request.base.sha }}
@@ -83,8 +84,7 @@ jobs:
           esac
           echo "PR tasks (${#TASKS[@]}): ${TASKS[*]}"
           printf '### PR verification\n\n%d Gradle tasks selected for `%s`.\n' "${#TASKS[@]}" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-          . scripts/ci/start-xvfb-wm.sh
-          trap 'status=$?; printf "\nGradle elapsed time: %ss (exit %s)\n" "$SECONDS" "$status" >> "$GITHUB_STEP_SUMMARY"; _turboism_cleanup_xvfb_wm' EXIT
+          trap 'printf "\nGradle elapsed time: %ss (exit %s)\n" "$SECONDS" "$?" >> "$GITHUB_STEP_SUMMARY"' EXIT
           SECONDS=0
           ./gradlew --no-daemon "${TASKS[@]}" --console=plain --init-script gradle/init-ci-cache.gradle.kts
 
@@ -99,9 +99,9 @@ jobs:
         env:
           TURBOISM_TEST_GIFSICLE: /usr/bin/gifsicle
           TURBOISM_SDK_API_BASE_REF: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || '') }}
+        shell: bash scripts/ci/start-xvfb-wm.sh {0}
         run: |
           set -euo pipefail
-          . scripts/ci/start-xvfb-wm.sh
           ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck checkCompletedCommit --console=plain --init-script gradle/init-ci-cache.gradle.kts
 
       # Only the two exact Python-only task sets can bypass Gradle startup.
