@@ -10,10 +10,9 @@ import dev.turboism.adapter.cubism.command.batch.BatchSceneExportPlanner;
 import dev.turboism.adapter.cubism.command.batch.MediaExportFfmpegSupport;
 import dev.turboism.adapter.cubism.command.batch.StagedVideoScene;
 import dev.turboism.adapter.cubism.command.export.MediaFrameExportPipeline;
+import dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor;
 import dev.turboism.sdk.cubism.command.EditorAnimatedGifExportOptions;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
-import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
-import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorPngSequenceExportOptions;
 import dev.turboism.sdk.cubism.command.EditorVideoExportOptions;
 import dev.turboism.ui.host.EdtDispatch;
@@ -31,9 +30,18 @@ import java.util.Optional;
 final class VerifiedMediaExportCommandExecutor {
 
     private final VerifiedEditorFileCommandOperations ops;
+    private final VerifiedCreateSceneFromSoundsExecutor createSceneFromSoundsExecutor;
 
     VerifiedMediaExportCommandExecutor(final VerifiedEditorFileCommandOperations ops) {
         this.ops = ops;
+        this.createSceneFromSoundsExecutor = new VerifiedCreateSceneFromSoundsExecutor(
+                () -> ops.resolver,
+                () -> ops.sceneContext.hasSceneAnimationAliases(),
+                ops::hasAll,
+                ops::activeSceneDocument,
+                doc -> ops.sceneContext.animationContent(doc),
+                () -> ops.sceneContext.activeAnimation(),
+                ops::resolveLive2DModelTrack);
     }
 
     EditorCommandResult exportSceneAsPngSequence(final ResolvedEditorFileCommand command) {
@@ -880,68 +888,7 @@ final class VerifiedMediaExportCommandExecutor {
     }
 
     EditorCommandResult createSceneFromSounds(final List<File> soundFiles, final Optional<String> targetModelName) {
-        final String commandId = EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.id();
-        if (soundFiles == null || soundFiles.isEmpty() || soundFiles.stream().anyMatch(java.util.Objects::isNull)) {
-            return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
-        }
-        if (!ops.sceneContext.hasSceneAnimationAliases()
-                || !ops.hasAll(
-                        ANIMATION_CURRENT_SCENE,
-                        ANIMATION_RESOURCE_MANAGER,
-                        RESOURCE_MANAGER_GET_RESOURCE_FOR,
-                        RESOURCE_MANAGER_ROOT_GROUP,
-                        RESOURCE_LINKED_SOUND,
-                        RESOURCE_LINKED_SOUND_CREATE,
-                        RESOURCE_GROUP_ADD,
-                        SCENE_ALL_TRACKS,
-                        TRACK_LIVE2D_MODEL,
-                        TRACK_RESOURCE_REF,
-                        CREATE_SCENE_FROM_SOUNDS_INSTANCE,
-                        CREATE_SCENE_FROM_SOUNDS_EXECUTE)) {
-            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
-        }
-        final Object app = ops.appInstance();
-        if (app == null) return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
-        final Object animation = ops.sceneContext.activeAnimation();
-        if (animation == null) return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
-        final var cs = ops.callSites(ops.resolver);
-        final Object resourceManager = cs.fileAnimationResourceManager().invoke(animation);
-        if (resourceManager == null)
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
-        final Object rootGroup = cs.fileResourceManagerRootGroup().invoke(resourceManager);
-        if (rootGroup == null) return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
-        final EditorModelTrackTarget target = targetModelName.isPresent()
-                ? EditorModelTrackTarget.byId(targetModelName.get())
-                : EditorModelTrackTarget.first();
-        final Object modelTrack = ops.resolveLive2DModelTrack(target);
-        if (modelTrack == null) return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
-        final Object linkedModel = cs.fileTrackResourceRef().invoke(modelTrack);
-        if (linkedModel == null) return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
-        final Object timelineHelper =
-                cs.fileCreateSceneFromSoundsInstanceStaticField().readStatic();
-        if (timelineHelper == null) return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
-        try {
-            final List<Object> soundResources = new ArrayList<>(soundFiles.size());
-            for (final File soundFile : soundFiles) {
-                final Object existing = cs.fileResourceManagerGetResourceFor().invoke(resourceManager, soundFile);
-                final Object soundResource;
-                if (existing != null && cs.fileResourceLinkedSoundClass().isInstance(existing)) {
-                    soundResource = existing;
-                } else {
-                    soundResource = cs.newFileResourceLinkedSoundCreate().construct(soundFile);
-                    if (soundResource == null) {
-                        return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
-                    }
-                    cs.fileResourceGroupAdd().invoke(rootGroup, soundResource, -1);
-                }
-                soundResources.add(soundResource);
-            }
-            cs.fileCreateSceneFromSoundsExecuteStatic()
-                    .invokeStatic(timelineHelper, app, linkedModel, List.copyOf(soundResources));
-            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, commandId);
-        } catch (RuntimeException failure) {
-            return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
-        }
+        return createSceneFromSoundsExecutor.execute(soundFiles, targetModelName);
     }
 
     private Object createRenderContext(

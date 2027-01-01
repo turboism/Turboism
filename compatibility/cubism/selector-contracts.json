@@ -62,14 +62,6 @@
       ],
       "nonModal": true
     },
-    "cubism.editor-command.file.create-scene-from-sounds.execute": {
-      "genericParamElementTypes": {
-        "3": "com/live2d/cubism/doc/animation/movie/track/resource/CResource_Linked_Sound"
-      },
-      "nonNullParamIndices": [],
-      "nonModal": true,
-      "nonModalDirectOnly": true
-    },
     "cubism.editor-command.file.csv.apply-param": {
       "genericParamElementTypes": {},
       "nonNullParamIndices": [],

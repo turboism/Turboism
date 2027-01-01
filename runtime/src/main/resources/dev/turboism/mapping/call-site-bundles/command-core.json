@@ -591,16 +591,6 @@
       "alias": "cubism.editor-command.file.app-controller.instance",
       "optional": true
     },
-    "fileCreateSceneFromSoundsExecuteStatic": {
-      "kind": "staticMethod",
-      "alias": "cubism.editor-command.file.create-scene-from-sounds.execute",
-      "optional": true
-    },
-    "fileCreateSceneFromSoundsInstanceStaticField": {
-      "kind": "staticField",
-      "alias": "cubism.editor-command.file.create-scene-from-sounds.instance",
-      "optional": true
-    },
     "fileMediaAppCtrlInstanceStaticField": {
       "kind": "staticField",
       "alias": "cubism.editor-command.file.media.app-ctrl-instance",
