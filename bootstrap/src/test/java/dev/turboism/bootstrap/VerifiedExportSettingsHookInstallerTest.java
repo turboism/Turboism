@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.turboism.bootstrap.installer.VerifiedExportSettingsHookInstaller;
-import dev.turboism.exportsettings.ProtectedExportChooserProfile;
+import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
 import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.test.Stubs;

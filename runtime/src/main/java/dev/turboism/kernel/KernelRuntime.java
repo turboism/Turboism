@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.adapter.host.HostSession;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority;
+import dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator;
 import dev.turboism.ingress.HostRuntimeIngress;
 import dev.turboism.kernel.report.KernelReportType;
 import dev.turboism.kernel.report.KernelReportWriter;
@@ -36,8 +38,8 @@ public final class KernelRuntime implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private final AtomicBoolean pluginsStarted = new AtomicBoolean(false);
     private volatile dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistoryService;
-    private volatile dev.turboism.exportsettings.RuntimeExportSettingsAuthority exportSettingsAuthority;
-    private volatile dev.turboism.exportsettings.ProtectedExportOrchestrator protectedExportOrchestrator;
+    private volatile RuntimeExportSettingsAuthority exportSettingsAuthority;
+    private volatile ProtectedExportOrchestrator protectedExportOrchestrator;
     private volatile dev.turboism.automesh.host.NativeAutoMeshBridge.Handler autoMeshGuard;
     private volatile dev.turboism.automesh.AutoMeshSelectionState autoMeshSelection;
     private volatile List<ShutdownFailure> shutdownFailures = List.of();
@@ -842,8 +844,8 @@ public final class KernelRuntime implements AutoCloseable {
      * @return the export-settings authority bound to this runtime
      * @throws IllegalStateException if no authority was bound
      */
-    public dev.turboism.exportsettings.RuntimeExportSettingsAuthority exportSettingsAuthority() {
-        final dev.turboism.exportsettings.RuntimeExportSettingsAuthority authority = exportSettingsAuthority;
+    public RuntimeExportSettingsAuthority exportSettingsAuthority() {
+        final RuntimeExportSettingsAuthority authority = exportSettingsAuthority;
         if (authority == null) {
             throw new IllegalStateException("export settings authority is not bound");
         }
@@ -851,7 +853,7 @@ public final class KernelRuntime implements AutoCloseable {
     }
 
     /** Binds the shared authority created during {@link #start}; a no-op when already bound. */
-    void bindExportSettingsAuthority(final dev.turboism.exportsettings.RuntimeExportSettingsAuthority authority) {
+    void bindExportSettingsAuthority(final RuntimeExportSettingsAuthority authority) {
         synchronized (this) {
             if (exportSettingsAuthority == null) {
                 exportSettingsAuthority = java.util.Objects.requireNonNull(authority, "authority");
@@ -860,13 +862,12 @@ public final class KernelRuntime implements AutoCloseable {
     }
 
     /** Keeps the orchestrator reachable for shutdown; a no-op for an unwired capability. */
-    void bindProtectedExportOrchestrator(final dev.turboism.exportsettings.ProtectedExportOrchestrator orchestrator) {
-        if (orchestrator == null) {
-            return;
-        }
-        synchronized (this) {
-            if (protectedExportOrchestrator == null) {
-                protectedExportOrchestrator = orchestrator;
+    void bindProtectedExportOrchestrator(final ProtectedExportOrchestrator orchestrator) {
+        if (orchestrator != null) {
+            synchronized (this) {
+                if (protectedExportOrchestrator == null) {
+                    protectedExportOrchestrator = orchestrator;
+                }
             }
         }
     }
@@ -1083,13 +1084,12 @@ public final class KernelRuntime implements AutoCloseable {
 
     /**
      * Closes the host-level export-settings policy and drops every dialog attachment it owns.
-     *
      * <p>Runs after the plugin runtime has closed, so no plugin registry is still bound, and before
      * the host ingress is torn down, so dialog state is released while the host objects it refers to
      * are still allocated.</p>
      */
     private void closeExportSettingsAuthority() {
-        final dev.turboism.exportsettings.ProtectedExportOrchestrator orchestrator = protectedExportOrchestrator;
+        final ProtectedExportOrchestrator orchestrator = protectedExportOrchestrator;
         protectedExportOrchestrator = null;
         if (orchestrator != null) {
             try {
@@ -1099,7 +1099,7 @@ public final class KernelRuntime implements AutoCloseable {
                 // A stuck armed session must not block the authority teardown below.
             }
         }
-        final dev.turboism.exportsettings.RuntimeExportSettingsAuthority authority = exportSettingsAuthority;
+        final RuntimeExportSettingsAuthority authority = exportSettingsAuthority;
         exportSettingsAuthority = null;
         if (authority != null) {
             authority.close();

@@ -76,7 +76,7 @@
       "max_matches": 1,
       "rationale": "Shared per-plugin deadline timer owned by the runtime work executor."
     },
-    "runtime/src/main/java/dev/turboism/exportsettings/RuntimeExportSettingsContributionRegistry.java": {
+    "runtime/src/main/java/dev/turboism/exportsettings/dialog/RuntimeExportSettingsContributionRegistry.java": {
       "category": "timeout-boundary",
       "max_matches": 1,
       "rationale": "Deadline-bounded wait in close() for active export-settings contribution callbacks to drain."

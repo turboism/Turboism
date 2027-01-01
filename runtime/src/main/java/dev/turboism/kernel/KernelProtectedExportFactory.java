@@ -1,7 +1,7 @@
 package dev.turboism.kernel;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.exportsettings.ProtectedExportChooserProfile;
+import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
 import dev.turboism.home.TurboismHomeLayout;
 import dev.turboism.ingress.HostRuntimeIngress;
 import dev.turboism.mapping.verification.CompatibilityResolution;
@@ -36,16 +36,17 @@ final class KernelProtectedExportFactory {
      * table admits for the protected-export surface, resolved from the live load report on every
      * use because plugins load after this factory runs.</p>
      */
-    static dev.turboism.exportsettings.ProtectedExportOrchestrator createProtectedExportOrchestrator(
+    static dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator createProtectedExportOrchestrator(
             final Optional<Path> protectedExportVerificationRecord,
             final Path normalizedHostArtifact,
             final ClassLoader verifiedHostClassLoader,
             final CompatibilityResolution hostResolution,
-            final dev.turboism.exportsettings.RuntimeExportSettingsAuthority exportSettings,
+            final dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority exportSettings,
             final HostRuntimeIngress ingress,
             final TurboismHomeLayout layout,
             final KernelLog log,
-            final java.util.function.Consumer<dev.turboism.exportsettings.ExportSettingsVetoDiagnostic> vetoSurface,
+            final java.util.function.Consumer<dev.turboism.exportsettings.dialog.ExportSettingsVetoDiagnostic>
+                    vetoSurface,
             final java.util.function.Supplier<LocalPluginRuntime.LoadReport> loadReport,
             final dev.turboism.core.event.RuntimeEventBroker eventBroker,
             final Locale effectiveLocale) {
@@ -68,8 +69,8 @@ final class KernelProtectedExportFactory {
                             .create(record, normalizedHostArtifact, verifiedHostClassLoader);
             final java.util.function.Supplier<java.util.Optional<String>> orchestrationOwner =
                     () -> admittedOrchestrationOwner(loadReport.get(), log);
-            final dev.turboism.exportsettings.ProtectedExportOrchestrator.EdtDispatcher edt =
-                    new dev.turboism.exportsettings.ProtectedExportOrchestrator.EdtDispatcher() {
+            final dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator.EdtDispatcher edt =
+                    new dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator.EdtDispatcher() {
                         @Override
                         public <T> T call(final java.util.concurrent.Callable<T> action) throws Exception {
                             return dev.turboism.ui.host.EdtDispatch.callExact(
@@ -91,18 +92,22 @@ final class KernelProtectedExportFactory {
                     : new dev.turboism.adapter.cubism.editor.EditorMocExportAccess(editorModelResolver);
             final dev.turboism.core.event.PluginEventOwnerKey lifecycleOwner =
                     eventBroker == null ? null : eventBroker.pluginOwner("dev.turboism.runtime.protected-export");
-            final dev.turboism.exportsettings.ProtectedExportOrchestrator.DocumentLifecycleSubscription
+            final dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator.DocumentLifecycleSubscription
                     lifecycleSubscription = lifecycleOwner == null
                             ? listener -> () -> {}
                             : listener -> eventBroker.subscribe(
                                     lifecycleOwner,
                                     dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.class,
                                     ignored -> listener.run());
-            final dev.turboism.exportsettings.ProtectedExportOrchestrator orchestrator =
-                    new dev.turboism.exportsettings.ProtectedExportOrchestrator(
-                            new dev.turboism.exportsettings.VerifiedProtectedExportHostOperations(
-                                    resolver, mocExportAccess),
-                            new dev.turboism.exportsettings.ProtectedExportStaging(
+            dev.turboism.exportsettings.watermark.ProtectedExportFastPngDecoder.install(
+                    dev.turboism.adapter.cubism.optimization.modelopen.FastPngDecoder::tryDecodeToIntArgb);
+            final dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator orchestrator =
+                    new dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator(
+                            new dev.turboism.exportsettings.host.VerifiedProtectedExportHostOperations(
+                                    resolver,
+                                    mocExportAccess,
+                                    dev.turboism.exportsettings.dialog.SwingProtectedExportChooserPrompt.INSTANCE),
+                            new dev.turboism.exportsettings.orchestration.ProtectedExportStaging(
                                     ownedMocLoader::load,
                                     ownedMocLoader
                                                     instanceof
@@ -132,23 +137,26 @@ final class KernelProtectedExportFactory {
                                 // A user-initiated chooser cancel explains itself; every other
                                 // non-published terminal report must surface visibly.
                                 if (!report.published()
-                                        && !dev.turboism.exportsettings.ProtectedExportOrchestrator.EXPORT_CANCELLED_KEY
+                                        && !dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator
+                                                .EXPORT_CANCELLED_KEY
                                                 .equals(report.failureKey())) {
-                                    vetoSurface.accept(new dev.turboism.exportsettings.ExportSettingsVetoDiagnostic(
-                                            report.failureKey() != null
-                                                    ? report.failureKey()
-                                                    : "protected-export.failed",
-                                            report.failureDetail()));
+                                    vetoSurface.accept(
+                                            new dev.turboism.exportsettings.dialog.ExportSettingsVetoDiagnostic(
+                                                    report.failureKey() != null
+                                                            ? report.failureKey()
+                                                            : "protected-export.failed",
+                                                    report.failureDetail()));
                                 }
                             },
                             10_000L,
                             600_000L,
                             () -> loadHardeningPolicy(layout, orchestrationOwner),
-                            dev.turboism.exportsettings.ProtectedExportWatermarkPromptDialog::prompt,
+                            dev.turboism.exportsettings.dialog.ProtectedExportWatermarkPromptDialog::prompt,
                             entry -> recordWatermarkLedger(layout, orchestrationOwner, entry, log),
                             effectiveLocale,
                             lifecycleSubscription);
-            orchestrator.refusalReporter(vetoSurface);
+            orchestrator.refusalReporter((key, detail) -> vetoSurface.accept(
+                    new dev.turboism.exportsettings.dialog.ExportSettingsVetoDiagnostic(key, detail)));
             orchestrator.exportLifecycleCoordinator(
                     ingress.adapterAccess().editorObjectLifecycle().exportLifecycle());
             return orchestrator;
@@ -162,27 +170,27 @@ final class KernelProtectedExportFactory {
         }
     }
 
-    private static dev.turboism.exportsettings.ProtectedExportHardeningPolicy loadHardeningPolicy(
+    private static dev.turboism.exportsettings.watermark.ProtectedExportHardeningPolicy loadHardeningPolicy(
             final TurboismHomeLayout layout, final java.util.function.Supplier<Optional<String>> orchestrationOwner) {
         final Optional<String> owner = orchestrationOwner.get();
         if (owner.isEmpty()) {
-            return dev.turboism.exportsettings.ProtectedExportHardeningPolicy.DEFAULTS;
+            return dev.turboism.exportsettings.watermark.ProtectedExportHardeningPolicy.DEFAULTS;
         }
-        return dev.turboism.exportsettings.ProtectedExportHardeningPolicy.loadFromPluginConfig(
+        return dev.turboism.exportsettings.watermark.ProtectedExportHardeningPolicy.loadFromPluginConfig(
                 layout.home().resolve("config").resolve(owner.orElseThrow()));
     }
 
     private static void recordWatermarkLedger(
             final TurboismHomeLayout layout,
             final java.util.function.Supplier<Optional<String>> orchestrationOwner,
-            final dev.turboism.exportsettings.ProtectedExportWatermarkLedger.Entry entry,
+            final dev.turboism.exportsettings.watermark.ProtectedExportWatermarkLedger.Entry entry,
             final KernelLog log) {
         final Optional<String> owner = orchestrationOwner.get();
         if (owner.isEmpty()) {
             return;
         }
         try {
-            dev.turboism.exportsettings.ProtectedExportWatermarkLedger.append(
+            dev.turboism.exportsettings.watermark.ProtectedExportWatermarkLedger.append(
                     layout.plugin(owner.orElseThrow()).dataDir(), entry);
         } catch (IOException failure) {
             log.warn("protected-export", "Unable to persist watermark ledger entry: " + failure.getMessage());

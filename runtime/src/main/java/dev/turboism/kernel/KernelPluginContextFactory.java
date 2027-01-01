@@ -404,7 +404,8 @@ final class KernelPluginContextFactory implements AutoCloseable {
     }
 
     /** Forwards the host-level export-settings authority to the per-plugin services factory. */
-    void bindExportSettingsAuthority(final dev.turboism.exportsettings.RuntimeExportSettingsAuthority authority) {
+    void bindExportSettingsAuthority(
+            final dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority authority) {
         servicesFactory.bindExportSettingsAuthority(authority);
     }
 

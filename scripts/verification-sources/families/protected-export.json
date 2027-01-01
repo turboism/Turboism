@@ -6,7 +6,7 @@
   "coverage": true,
   "packs": [ "cubism-5.0.00-protected-export.json", "cubism-5.0.01-protected-export.json", "cubism-5.0.02-protected-export.json", "cubism-5.0.03-protected-export.json", "cubism-5.0.04-protected-export.json", "cubism-5.0.05-protected-export.json", "cubism-5.0.06-protected-export.json", "cubism-5.1.00-protected-export.json", "cubism-5.1.01-protected-export.json", "cubism-5.1.02-protected-export.json", "cubism-5.1.03-protected-export.json", "cubism-5.2.00-protected-export.json", "cubism-5.2.01-protected-export.json", "cubism-5.2.02-protected-export.json", "cubism-5.2.03-protected-export.json", "cubism-5.3.00-protected-export.json", "cubism-5.3.01-protected-export.json", "cubism-5.3.02-protected-export.json", "cubism-5.3.03-protected-export.json", "cubism-5.3.04-protected-export.json", "cubism-5.3.05-protected-export.json" ],
   "extraLiterals": [ ],
-  "coverageSources": [ "runtime/src/main/java/dev/turboism/exportsettings/ProtectedExportChooserProfile.java" ],
+  "coverageSources": [ "runtime/src/main/java/dev/turboism/exportsettings/host/ProtectedExportChooserProfile.java" ],
   "aliases": {
     "className": "ProtectedExportAliases",
     "prefix": "cubism.protected-export."

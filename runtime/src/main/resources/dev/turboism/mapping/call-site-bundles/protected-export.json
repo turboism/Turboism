@@ -1,9 +1,9 @@
 {
   "format": "turboism.call-site-bundle/v1",
   "schemaVersion": 1,
-  "package": "dev.turboism.exportsettings",
+  "package": "dev.turboism.exportsettings.host",
   "className": "GeneratedProtectedExportCallSites",
-  "description": "Prebound verified call-site handle table for dev.turboism.exportsettings.",
+  "description": "Prebound verified call-site handle table for dev.turboism.exportsettings.host.",
   "strictAccessors": true,
   "entries": {
     "aliasAlphaComposition": {
