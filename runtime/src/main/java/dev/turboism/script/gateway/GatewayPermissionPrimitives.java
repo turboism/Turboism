@@ -1,15 +1,19 @@
 package dev.turboism.script.gateway;
 
 import dev.turboism.core.reflect.HostHandleBinder;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.SdkPermissionPolicyContract;
 import dev.turboism.permissions.ServiceGate;
 import dev.turboism.permissions.ServiceGateInstaller;
+import dev.turboism.sdk.config.PluginConfigRegistry;
+import dev.turboism.sdk.cubism.model.ModelObjectService;
+import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
+import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
+import dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService;
+import dev.turboism.sdk.hostread.AsyncHostReadService;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
+import dev.turboism.sdk.storage.PluginStorage;
+import dev.turboism.sdk.ui.UserFileAccessService;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -41,6 +45,16 @@ final class GatewayPermissionPrimitives {
     static final Map<Class<?>, Map<String, ServiceGate>> SERVICE_GATE_ROWS_BY_API = indexServiceGateRows();
     static final Map<Class<?>, ServiceGateBinding> SERVICE_GATE_BINDINGS_BY_API = buildServiceGateBindings();
     static final StaticPermissionManifest STATIC_PERMISSION_MANIFEST = buildStaticPermissionManifest();
+    private static final Map<Class<?>, Supplier<Object>> UNAVAILABLE_SERVICE_SUPPLIERS = Map.of(
+            SelectionQueryService.class, SelectionQueryService::unavailable,
+            ModelHierarchyQueryService.class, ModelHierarchyQueryService::unavailable,
+            CubismReadCapabilityService.class, CubismReadCapabilityService::unavailable,
+            ModelObjectService.class, ModelObjectService::unavailable,
+            UserFileAccessService.class, UserFileAccessService::unavailable,
+            PluginConfigRegistry.class, PluginConfigRegistry::unavailable,
+            PluginStorage.class, PluginStorage::unavailable,
+            AsyncHostReadService.class, AsyncHostReadService::unavailable);
+
     static final Map<String, UnavailableAccessorBinding> UNAVAILABLE_CONTEXT_ACCESSORS =
             buildUnavailableContextAccessors();
 
@@ -473,38 +487,18 @@ final class GatewayPermissionPrimitives {
     }
 
     private static Map<String, UnavailableAccessorBinding> buildUnavailableContextAccessors() {
-        final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
         final Map<String, UnavailableAccessorBinding> map = new LinkedHashMap<>();
         for (final SdkPermissionPolicyContract.UnavailableContextAccessor entry :
                 POLICY_CONTRACT.gatewayDomains().unavailableContextAccessors().values()) {
             final Class<?> serviceApi = entry.serviceApi();
-            final MethodHandle handle;
-            try {
-                handle = lookup.findStatic(serviceApi, "unavailable", MethodType.methodType(serviceApi));
-            } catch (NoSuchMethodException | IllegalAccessException failure) {
-                throw new IllegalStateException(
-                        "Configured unavailableContextAccessor "
-                                + entry.method()
-                                + " -> "
-                                + serviceApi.getName()
-                                + " does not expose public static unavailable()",
-                        failure);
+            final Supplier<Object> unavailableSupplier = UNAVAILABLE_SERVICE_SUPPLIERS.get(serviceApi);
+            if (unavailableSupplier == null) {
+                throw new IllegalStateException("Configured unavailableContextAccessor "
+                        + entry.method()
+                        + " -> "
+                        + serviceApi.getName()
+                        + " is not registered in UNAVAILABLE_SERVICE_SUPPLIERS");
             }
-            final Supplier<Object> unavailableSupplier = () -> {
-                try {
-                    return handle.invoke();
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    if (failure instanceof RuntimeException re) {
-                        throw re;
-                    }
-                    if (failure instanceof Error err) {
-                        throw err;
-                    }
-                    throw new IllegalStateException(
-                            "Failed invoking " + serviceApi.getName() + ".unavailable()", failure);
-                }
-            };
             map.put(entry.method(), new UnavailableAccessorBinding(serviceApi, unavailableSupplier));
         }
         return Map.copyOf(map);
