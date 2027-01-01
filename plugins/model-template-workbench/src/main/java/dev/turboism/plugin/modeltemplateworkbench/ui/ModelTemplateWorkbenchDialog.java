@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
+import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import dev.turboism.sdk.cubism.template.ModelTemplateService.ApplyRequest;
 import dev.turboism.sdk.cubism.template.ModelTemplateService.ApplyResult;
@@ -38,9 +39,19 @@ import java.awt.GraphicsEnvironment;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.text.MessageFormat;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -88,6 +99,22 @@ public final class ModelTemplateWorkbenchDialog {
     private final JButton applyButton;
     private final JLabel resultStatusLabel = new JLabel();
 
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
+        final Thread thread = new Thread(runnable, "model-template-workbench-worker");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final AtomicLong catalogGeneration = new AtomicLong();
+    private final AtomicLong previewGeneration = new AtomicLong();
+    private final AtomicBoolean closed = new AtomicBoolean(false);
+    private final AtomicInteger pendingAsyncTasks = new AtomicInteger(0);
+    private final Object mutationLock = new Object();
+    private final Map<ModelTemplateLifecycleEvent.Operation, Integer> inFlightSelfMutations =
+            new EnumMap<>(ModelTemplateLifecycleEvent.Operation.class);
+    private final Map<ModelTemplateLifecycleEvent.Operation, Integer> consumedInFlightSelfEvents =
+            new EnumMap<>(ModelTemplateLifecycleEvent.Operation.class);
+    private final List<PendingSelfMutation> pendingSelfMutations = new ArrayList<>();
+
     private boolean legacyFallbackActive;
 
     private ModelTemplateWorkbenchDialog(
@@ -134,6 +161,7 @@ public final class ModelTemplateWorkbenchDialog {
         dialog.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosed(final WindowEvent event) {
+                closeAndCancelWork();
                 if (onClosed != null) {
                     onClosed.run();
                 }
@@ -226,10 +254,40 @@ public final class ModelTemplateWorkbenchDialog {
     }
 
     /**
-     * Disposes the backing Swing dialog.
+     * Disposes the backing Swing dialog and cancels all in-flight asynchronous work.
      */
     public void dispose() {
+        closeAndCancelWork();
         dialog.dispose();
+    }
+
+    /**
+     * Returns whether any background catalog, preview, create, or import task is currently in flight.
+     *
+     * @return {@code true} when async work is pending
+     */
+    public boolean hasPendingAsyncWorkForTest() {
+        return pendingAsyncTasks.get() > 0;
+    }
+
+    /**
+     * Enqueues a no-op barrier on the dialog's background worker and returns a future that completes
+     * once all previously submitted worker tasks have finished executing.
+     *
+     * @return future completing after prior worker tasks finish
+     */
+    public CompletableFuture<Void> drainWorkerForTest() {
+        final CompletableFuture<Void> barrier = new CompletableFuture<>();
+        if (closed.get() || worker.isShutdown()) {
+            barrier.complete(null);
+            return barrier;
+        }
+        try {
+            worker.execute(() -> barrier.complete(null));
+        } catch (final RejectedExecutionException ignored) {
+            barrier.complete(null);
+        }
+        return barrier;
     }
 
     /**
@@ -305,39 +363,117 @@ public final class ModelTemplateWorkbenchDialog {
     }
 
     /**
-     * Reloads the template catalog from {@link ModelTemplateService#list()} and switches to the
-     * Cubism 5.0 compatibility fallback view if the service is unavailable.
+     * Reloads the template catalog asynchronously from {@link ModelTemplateService#list()} and
+     * switches to the Cubism 5.0 compatibility fallback view if the service is unavailable.
      */
     public void refreshCatalog() {
-        try {
-            final ModelTemplateService service = templateServiceResolver.get();
-            final TemplateCatalog catalog =
-                    service == null ? ModelTemplateService.unavailable().list() : service.list();
-            if (!catalog.available()) {
-                switchToLegacyFallback();
+        refreshCatalog(null);
+    }
+
+    /**
+     * Handles a settled {@link ModelTemplateLifecycleEvent.After} event, coalescing duplicate
+     * catalog refreshes for mutations initiated by this dialog while refreshing immediately for
+     * external template changes.
+     *
+     * @param operation settled template lifecycle operation
+     * @param templateId affected template identifier, if any
+     */
+    public void onModelTemplateLifecycleAfter(
+            final ModelTemplateLifecycleEvent.Operation operation, final String templateId) {
+        if (operation == null) {
+            return;
+        }
+        final boolean catalogMutated =
+                switch (operation) {
+                    case CREATE, IMPORT, DELETE -> true;
+                    case APPLY, APPLY_FILE -> false;
+                };
+        if (!catalogMutated) {
+            markPreviewStale();
+            return;
+        }
+        if (consumeSelfMutationEvent(operation, templateId)) {
+            return;
+        }
+        refreshCatalog();
+    }
+
+    private void refreshCatalog(final String preferredSelectionId) {
+        final long gen = catalogGeneration.incrementAndGet();
+        previewGeneration.incrementAndGet();
+        submitAsyncTask(() -> {
+            if (catalogGeneration.get() != gen) {
                 return;
             }
-            switchToFullWorkbench();
-            final String previousId =
-                    catalogPanel.selectedTemplate().map(TemplateEntry::id).orElse(null);
-            catalogPanel.setEntries(catalog.templates());
-            final Optional<TemplateEntry> current = catalogPanel.selectedTemplate();
-            updateDeleteButtonState(current.orElse(null));
-            if (current.isPresent()) {
-                if (Objects.equals(previousId, current.get().id())) {
-                    refreshPreviewFor(current.get());
+            try {
+                final ModelTemplateService service = templateServiceResolver.get();
+                final TemplateCatalog catalog =
+                        service == null ? ModelTemplateService.unavailable().list() : service.list();
+                if (catalogGeneration.get() != gen) {
+                    return;
                 }
-            } else {
-                mappingPreviewPanel.clearPreview(text.apply("mapping.placeholder.emptyCatalog"));
-                applyButton.setEnabled(false);
+                dispatchAsyncResult(() -> {
+                    if (catalogGeneration.get() != gen) {
+                        return;
+                    }
+                    if (!catalog.available()) {
+                        switchToLegacyFallback();
+                        return;
+                    }
+                    switchToFullWorkbench();
+                    final String previousId = catalogPanel
+                            .selectedTemplate()
+                            .map(TemplateEntry::id)
+                            .orElse(null);
+                    catalogPanel.setEntries(catalog.templates());
+                    final String afterEntriesId = catalogPanel
+                            .selectedTemplate()
+                            .map(TemplateEntry::id)
+                            .orElse(null);
+                    boolean selectionChangedByCatalogUpdate = !Objects.equals(previousId, afterEntriesId);
+                    if (preferredSelectionId != null && !Objects.equals(afterEntriesId, preferredSelectionId)) {
+                        catalogPanel.selectTemplateById(preferredSelectionId);
+                        final String afterPreferredId = catalogPanel
+                                .selectedTemplate()
+                                .map(TemplateEntry::id)
+                                .orElse(null);
+                        if (!Objects.equals(afterEntriesId, afterPreferredId)) {
+                            selectionChangedByCatalogUpdate = true;
+                        }
+                    }
+                    final Optional<TemplateEntry> current = catalogPanel.selectedTemplate();
+                    updateDeleteButtonState(current.orElse(null));
+                    if (current.isPresent()) {
+                        if (!selectionChangedByCatalogUpdate) {
+                            refreshPreviewFor(current.get());
+                        }
+                    } else {
+                        mappingPreviewPanel.clearPreview(text.apply("mapping.placeholder.emptyCatalog"));
+                        applyButton.setEnabled(false);
+                    }
+                });
+            } catch (final UnsupportedOperationException ex) {
+                if (catalogGeneration.get() != gen) {
+                    return;
+                }
+                dispatchAsyncResult(() -> {
+                    if (catalogGeneration.get() == gen) {
+                        switchToLegacyFallback();
+                    }
+                });
+            } catch (final RuntimeException ex) {
+                if (catalogGeneration.get() != gen) {
+                    return;
+                }
+                final String formatted = TemplateWorkbenchErrorFormatter.formatThrowable(ex, text);
+                dispatchAsyncResult(() -> {
+                    if (catalogGeneration.get() == gen) {
+                        setResultStatus(formatted, true);
+                        logWarn(formatted);
+                    }
+                });
             }
-        } catch (final UnsupportedOperationException ex) {
-            switchToLegacyFallback();
-        } catch (final RuntimeException ex) {
-            final String formatted = TemplateWorkbenchErrorFormatter.formatThrowable(ex, text);
-            setResultStatus(formatted, true);
-            logWarn(formatted);
-        }
+        });
     }
 
     /**
@@ -350,24 +486,39 @@ public final class ModelTemplateWorkbenchDialog {
     }
 
     /**
-     * Executes local template creation from the active modeling document with explicit metadata.
+     * Executes local template creation asynchronously from the active modeling document with
+     * explicit metadata.
      *
      * @param input template creation metadata
      */
     public void triggerCreate(final TemplateMetadataInput input) {
         Objects.requireNonNull(input, "input");
-        try {
-            final TemplateEntry created = templateServiceResolver
-                    .get()
-                    .create(new CreateRequest(input.name(), input.author(), input.description(), input.overwrite()));
-            refreshCatalog();
-            catalogPanel.selectTemplateById(created.id());
-            setResultStatus(MessageFormat.format(text.apply("status.created"), created.name()), false);
-        } catch (final RuntimeException ex) {
-            final String formatted = TemplateWorkbenchErrorFormatter.formatThrowable(ex, text);
-            setResultStatus(formatted, true);
-            logWarn(formatted);
-        }
+        submitAsyncTask(() -> {
+            beginSelfMutation(ModelTemplateLifecycleEvent.Operation.CREATE);
+            String createdId = null;
+            boolean succeeded = false;
+            try {
+                final TemplateEntry created = templateServiceResolver
+                        .get()
+                        .create(new CreateRequest(
+                                input.name(), input.author(), input.description(), input.overwrite()));
+                createdId = created.id();
+                succeeded = true;
+                endSelfMutation(ModelTemplateLifecycleEvent.Operation.CREATE, createdId, true);
+                dispatchAsyncResult(() -> {
+                    clearPendingSelfMutation(ModelTemplateLifecycleEvent.Operation.CREATE, created.id());
+                    refreshCatalog(created.id());
+                    setResultStatus(MessageFormat.format(text.apply("status.created"), created.name()), false);
+                });
+            } catch (final RuntimeException ex) {
+                endSelfMutation(ModelTemplateLifecycleEvent.Operation.CREATE, createdId, succeeded);
+                final String formatted = TemplateWorkbenchErrorFormatter.formatThrowable(ex, text);
+                dispatchAsyncResult(() -> {
+                    setResultStatus(formatted, true);
+                    logWarn(formatted);
+                });
+            }
+        });
     }
 
     /**
@@ -430,7 +581,7 @@ public final class ModelTemplateWorkbenchDialog {
                     return;
                 }
                 final byte[] cmo3Bytes = readResult.value().get();
-                dispatchIfActive(() -> completeTemplateImport(input, cmo3Bytes));
+                completeTemplateImport(input, cmo3Bytes);
             });
         });
     }
@@ -451,8 +602,12 @@ public final class ModelTemplateWorkbenchDialog {
             setResultStatus(text.apply("error.cannotDeleteOfficial"), true);
             return false;
         }
+        beginSelfMutation(ModelTemplateLifecycleEvent.Operation.DELETE);
+        boolean deleted = false;
         try {
-            final boolean deleted = templateServiceResolver.get().delete(entry.id());
+            deleted = templateServiceResolver.get().delete(entry.id());
+            endSelfMutation(ModelTemplateLifecycleEvent.Operation.DELETE, entry.id(), deleted);
+            dispatchIfActive(() -> clearPendingSelfMutation(ModelTemplateLifecycleEvent.Operation.DELETE, entry.id()));
             refreshCatalog();
             if (deleted) {
                 setResultStatus(MessageFormat.format(text.apply("status.deleted"), entry.name()), false);
@@ -461,6 +616,7 @@ public final class ModelTemplateWorkbenchDialog {
             }
             return deleted;
         } catch (final RuntimeException ex) {
+            endSelfMutation(ModelTemplateLifecycleEvent.Operation.DELETE, entry.id(), false);
             final String formatted = TemplateWorkbenchErrorFormatter.formatThrowable(ex, text);
             setResultStatus(formatted, true);
             logWarn(formatted);
@@ -629,6 +785,7 @@ public final class ModelTemplateWorkbenchDialog {
     private void onTemplateSelected(final TemplateEntry entry) {
         updateDeleteButtonState(entry);
         if (entry == null) {
+            previewGeneration.incrementAndGet();
             mappingPreviewPanel.clearPreview(text.apply("mapping.placeholder.selectTemplate"));
             applyButton.setEnabled(false);
             return;
@@ -641,25 +798,56 @@ public final class ModelTemplateWorkbenchDialog {
     }
 
     private void refreshPreviewFor(final TemplateEntry entry) {
-        try {
-            final TemplatePreview preview =
-                    templateServiceResolver.get().preview(new PreviewRequest(entry.id(), List.of()));
-            if (!preview.available()) {
-                mappingPreviewPanel.clearPreview(text.apply("mapping.placeholder.previewUnavailable"));
-                applyButton.setEnabled(false);
+        final long gen = previewGeneration.incrementAndGet();
+        applyButton.setEnabled(false);
+        submitAsyncTask(() -> {
+            if (previewGeneration.get() != gen) {
                 return;
             }
-            mappingPreviewPanel.setPreview(preview);
-            applyButton.setEnabled(true);
-        } catch (final UnsupportedOperationException ex) {
-            switchToLegacyFallback();
-        } catch (final RuntimeException ex) {
-            final String formatted = TemplateWorkbenchErrorFormatter.formatThrowable(ex, text);
-            mappingPreviewPanel.clearPreview(formatted);
-            applyButton.setEnabled(false);
-            setResultStatus(formatted, true);
-            logWarn(formatted);
-        }
+            try {
+                final ModelTemplateService service = templateServiceResolver.get();
+                final TemplatePreview preview = service == null
+                        ? ModelTemplateService.unavailable().preview(new PreviewRequest(entry.id(), List.of()))
+                        : service.preview(new PreviewRequest(entry.id(), List.of()));
+                if (previewGeneration.get() != gen) {
+                    return;
+                }
+                dispatchAsyncResult(() -> {
+                    if (previewGeneration.get() != gen) {
+                        return;
+                    }
+                    if (!preview.available()) {
+                        mappingPreviewPanel.clearPreview(text.apply("mapping.placeholder.previewUnavailable"));
+                        applyButton.setEnabled(false);
+                        return;
+                    }
+                    mappingPreviewPanel.setPreview(preview);
+                    applyButton.setEnabled(true);
+                });
+            } catch (final UnsupportedOperationException ex) {
+                if (previewGeneration.get() != gen) {
+                    return;
+                }
+                dispatchAsyncResult(() -> {
+                    if (previewGeneration.get() == gen) {
+                        switchToLegacyFallback();
+                    }
+                });
+            } catch (final RuntimeException ex) {
+                if (previewGeneration.get() != gen) {
+                    return;
+                }
+                final String formatted = TemplateWorkbenchErrorFormatter.formatThrowable(ex, text);
+                dispatchAsyncResult(() -> {
+                    if (previewGeneration.get() == gen) {
+                        mappingPreviewPanel.clearPreview(formatted);
+                        applyButton.setEnabled(false);
+                        setResultStatus(formatted, true);
+                        logWarn(formatted);
+                    }
+                });
+            }
+        });
     }
 
     private void updateDeleteButtonState(final TemplateEntry entry) {
@@ -718,19 +906,32 @@ public final class ModelTemplateWorkbenchDialog {
     }
 
     private void completeTemplateImport(final TemplateMetadataInput input, final byte[] cmo3Bytes) {
-        try {
-            final TemplateEntry imported = templateServiceResolver
-                    .get()
-                    .importTemplate(new ImportRequest(
-                            input.name(), input.author(), input.description(), cmo3Bytes, null, input.overwrite()));
-            refreshCatalog();
-            catalogPanel.selectTemplateById(imported.id());
-            setResultStatus(MessageFormat.format(text.apply("status.imported"), imported.name()), false);
-        } catch (final RuntimeException ex) {
-            final String formatted = TemplateWorkbenchErrorFormatter.formatThrowable(ex, text);
-            setResultStatus(formatted, true);
-            logWarn(formatted);
-        }
+        submitAsyncTask(() -> {
+            beginSelfMutation(ModelTemplateLifecycleEvent.Operation.IMPORT);
+            String importedId = null;
+            boolean succeeded = false;
+            try {
+                final TemplateEntry imported = templateServiceResolver
+                        .get()
+                        .importTemplate(new ImportRequest(
+                                input.name(), input.author(), input.description(), cmo3Bytes, null, input.overwrite()));
+                importedId = imported.id();
+                succeeded = true;
+                endSelfMutation(ModelTemplateLifecycleEvent.Operation.IMPORT, importedId, true);
+                dispatchAsyncResult(() -> {
+                    clearPendingSelfMutation(ModelTemplateLifecycleEvent.Operation.IMPORT, imported.id());
+                    refreshCatalog(imported.id());
+                    setResultStatus(MessageFormat.format(text.apply("status.imported"), imported.name()), false);
+                });
+            } catch (final RuntimeException ex) {
+                endSelfMutation(ModelTemplateLifecycleEvent.Operation.IMPORT, importedId, succeeded);
+                final String formatted = TemplateWorkbenchErrorFormatter.formatThrowable(ex, text);
+                dispatchAsyncResult(() -> {
+                    setResultStatus(formatted, true);
+                    logWarn(formatted);
+                });
+            }
+        });
     }
 
     private boolean localTemplateNameExists(final String name) {
@@ -738,13 +939,141 @@ public final class ModelTemplateWorkbenchDialog {
                 .anyMatch(e -> e.scope() == Scope.LOCAL && e.name().equalsIgnoreCase(name));
     }
 
+    private void closeAndCancelWork() {
+        if (closed.compareAndSet(false, true)) {
+            catalogGeneration.incrementAndGet();
+            previewGeneration.incrementAndGet();
+            worker.shutdownNow();
+            synchronized (mutationLock) {
+                inFlightSelfMutations.clear();
+                consumedInFlightSelfEvents.clear();
+                pendingSelfMutations.clear();
+            }
+        }
+    }
+
+    private boolean isActive() {
+        return !closed.get() && generationActive.getAsBoolean() && dialog.isDisplayable();
+    }
+
+    private void submitAsyncTask(final Runnable workerTask) {
+        if (closed.get() || !generationActive.getAsBoolean() || worker.isShutdown()) {
+            return;
+        }
+        pendingAsyncTasks.incrementAndGet();
+        try {
+            worker.execute(() -> {
+                try {
+                    if (closed.get() || !generationActive.getAsBoolean()) {
+                        return;
+                    }
+                    workerTask.run();
+                } finally {
+                    pendingAsyncTasks.decrementAndGet();
+                }
+            });
+        } catch (final RejectedExecutionException ignored) {
+            pendingAsyncTasks.decrementAndGet();
+        }
+    }
+
+    private void dispatchAsyncResult(final Runnable edtTask) {
+        if (closed.get() || !generationActive.getAsBoolean()) {
+            return;
+        }
+        pendingAsyncTasks.incrementAndGet();
+        try {
+            uiScheduler.runOnUiThread(() -> {
+                try {
+                    if (isActive()) {
+                        edtTask.run();
+                    }
+                } finally {
+                    pendingAsyncTasks.decrementAndGet();
+                }
+            });
+        } catch (final RuntimeException ex) {
+            pendingAsyncTasks.decrementAndGet();
+            throw ex;
+        }
+    }
+
     private void dispatchIfActive(final Runnable task) {
+        if (closed.get() || !generationActive.getAsBoolean()) {
+            return;
+        }
         uiScheduler.runOnUiThread(() -> {
-            if (generationActive.getAsBoolean() && dialog.isDisplayable()) {
+            if (isActive()) {
                 task.run();
             }
         });
     }
+
+    private void beginSelfMutation(final ModelTemplateLifecycleEvent.Operation operation) {
+        synchronized (mutationLock) {
+            inFlightSelfMutations.merge(operation, 1, Integer::sum);
+        }
+    }
+
+    private void endSelfMutation(
+            final ModelTemplateLifecycleEvent.Operation operation, final String templateId, final boolean succeeded) {
+        synchronized (mutationLock) {
+            final int remaining = Math.max(0, inFlightSelfMutations.getOrDefault(operation, 0) - 1);
+            if (remaining == 0) {
+                inFlightSelfMutations.remove(operation);
+            } else {
+                inFlightSelfMutations.put(operation, remaining);
+            }
+            final int consumed = consumedInFlightSelfEvents.getOrDefault(operation, 0);
+            if (consumed > 0) {
+                if (consumed == 1) {
+                    consumedInFlightSelfEvents.remove(operation);
+                } else {
+                    consumedInFlightSelfEvents.put(operation, consumed - 1);
+                }
+            } else if (succeeded && templateId != null && !templateId.isBlank()) {
+                pendingSelfMutations.add(new PendingSelfMutation(operation, templateId));
+            }
+        }
+    }
+
+    private boolean consumeSelfMutationEvent(
+            final ModelTemplateLifecycleEvent.Operation operation, final String templateId) {
+        synchronized (mutationLock) {
+            if (inFlightSelfMutations.getOrDefault(operation, 0) > 0) {
+                consumedInFlightSelfEvents.merge(operation, 1, Integer::sum);
+                return true;
+            }
+            if (templateId != null) {
+                for (int i = 0; i < pendingSelfMutations.size(); i++) {
+                    final PendingSelfMutation pending = pendingSelfMutations.get(i);
+                    if (pending.operation() == operation && templateId.equals(pending.templateId())) {
+                        pendingSelfMutations.remove(i);
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+    }
+
+    private void clearPendingSelfMutation(
+            final ModelTemplateLifecycleEvent.Operation operation, final String templateId) {
+        if (templateId == null) {
+            return;
+        }
+        synchronized (mutationLock) {
+            for (int i = 0; i < pendingSelfMutations.size(); i++) {
+                final PendingSelfMutation pending = pendingSelfMutations.get(i);
+                if (pending.operation() == operation && templateId.equals(pending.templateId())) {
+                    pendingSelfMutations.remove(i);
+                    return;
+                }
+            }
+        }
+    }
+
+    private record PendingSelfMutation(ModelTemplateLifecycleEvent.Operation operation, String templateId) {}
 
     private void setResultStatus(final String message, final boolean warning) {
         resultStatusLabel.setText(message == null ? "" : message);
