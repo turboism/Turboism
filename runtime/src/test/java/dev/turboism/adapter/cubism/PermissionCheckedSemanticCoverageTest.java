@@ -153,6 +153,13 @@ class PermissionCheckedSemanticCoverageTest {
             "CubismFacadeAdapters.runVetoGuardedSemantic",
             "CubismFacadeAdapters.runOwWrite");
 
+    private static final Pattern METHOD_HEADER_PATTERN =
+            Pattern.compile("(?:^|[;{}])\\s*+(?:@[A-Za-z0-9_$.]++(?:\\([^)]*+\\))?\\s*+)*+"
+                    + "(?:(?:public|protected|private|static|final|synchronized|default)\\s++)*+"
+                    + "(?:<[^>]+>\\s++)?+"
+                    + "(?:[A-Za-z0-9_$.<>\\[\\],?]++(?: ++[A-Za-z0-9_$.<>\\[\\],?]++)*\\s++)?"
+                    + "([a-zA-Z_$][a-zA-Z0-9_$]*+)\\s*+\\([^;{}]*\\)\\s*+(?:throws\\s++[^{]++)?+\\{");
+
     @Test
     void preservesAllOriginalCubismOperationOrdinalsAndUniqueIds() {
         final List<CubismOperation> originalPrefix = List.of(
@@ -1463,6 +1470,7 @@ class PermissionCheckedSemanticCoverageTest {
                 }
             }
         }
+        final Map<String, Pattern> sameClassCallPatterns = new java.util.HashMap<>();
         boolean changed = true;
         while (changed) {
             changed = false;
@@ -1478,11 +1486,19 @@ class PermissionCheckedSemanticCoverageTest {
                         final int dot = guardedKey.indexOf('.');
                         final String guardedCls = guardedKey.substring(0, dot);
                         final String guardedMethod = guardedKey.substring(dot + 1);
-                        final boolean callsGuarded = guardedCls.equals(cls)
-                                ? Pattern.compile("(?:^|[^\\w$.])" + Pattern.quote(guardedMethod) + "\\s*\\(")
-                                        .matcher(body)
-                                        .find()
-                                : body.contains(guardedCls + "." + guardedMethod + "(");
+                        final boolean callsGuarded;
+                        if (guardedCls.equals(cls)) {
+                            callsGuarded = body.contains(guardedMethod)
+                                    && sameClassCallPatterns
+                                            .computeIfAbsent(
+                                                    guardedMethod,
+                                                    name -> Pattern.compile(
+                                                            "(?:^|[^\\w$.])" + Pattern.quote(name) + "\\s*\\("))
+                                            .matcher(body)
+                                            .find();
+                        } else {
+                            callsGuarded = body.contains(guardedCls + "." + guardedMethod + "(");
+                        }
                         if (callsGuarded) {
                             guardedKeys.add(key);
                             changed = true;
@@ -1533,12 +1549,10 @@ class PermissionCheckedSemanticCoverageTest {
     private record MethodSlice(String name, String ownBody) {}
 
     private static List<MethodSlice> extractMethodOwnBodies(final String source) {
-        final Pattern methodHeader = Pattern.compile(
-                "(?:^|[;{}])\\s*+(?:@[A-Za-z0-9_$.]++(?:\\([^)]*+\\))?+\\s*+)*+(?:(?:public|protected|private|static|final|synchronized|default)\\s++)*+(?:<[^>]+>\\s++)?+[A-Za-z_$][A-Za-z0-9_$.]*+(?:<(?:[^;{}()<>]++|<[^;{}()<>]*+>)*+>)?+(?:\\[\\])*+\\s++([a-zA-Z_$][a-zA-Z0-9_$]*+)\\s*+\\([^;{}]*\\)\\s*+(?:throws\\s++[^{]+)?+\\{");
         final Set<String> controlKeywords = Set.of("if", "for", "while", "switch", "catch", "synchronized", "try");
         final List<int[]> ranges = new ArrayList<>();
         final List<String> names = new ArrayList<>();
-        final Matcher matcher = methodHeader.matcher(source);
+        final Matcher matcher = METHOD_HEADER_PATTERN.matcher(source);
         while (matcher.find()) {
             final String name = matcher.group(1);
             if (controlKeywords.contains(name)) {
