@@ -152,12 +152,12 @@ public final class ImageCacheListFastBridge {
 
     private static HostOps resolveHostOps(final Class<?> hostClass) {
         try {
-            final MethodHandle getSlot = HostHandles.staticCall(
-                    hostClass, GET_CACHE_SLOT_METHOD, GET_SLOT_TYPE.descriptorString(), GET_SLOT_TYPE);
-            final MethodHandle setSlot = HostHandles.staticCall(
-                    hostClass, SET_CACHE_SLOT_METHOD, SET_SLOT_TYPE.descriptorString(), SET_SLOT_TYPE);
-            final MethodHandle entryRef = HostHandles.staticCall(
-                    hostClass, ENTRY_REF_METHOD, ENTRY_REF_TYPE.descriptorString(), ENTRY_REF_TYPE);
+            final MethodHandle getSlot =
+                    HostHandles.turboismInjectedStatic(hostClass, GET_CACHE_SLOT_METHOD, GET_SLOT_TYPE);
+            final MethodHandle setSlot =
+                    HostHandles.turboismInjectedStatic(hostClass, SET_CACHE_SLOT_METHOD, SET_SLOT_TYPE);
+            final MethodHandle entryRef =
+                    HostHandles.turboismInjectedStatic(hostClass, ENTRY_REF_METHOD, ENTRY_REF_TYPE);
             return new MethodHandleHostOps(getSlot, setSlot, entryRef);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);

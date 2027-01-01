@@ -219,16 +219,17 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
     static Optional<CornerHash> cornerHash(final Class<?> triangle, final Class<?> point, final Class<?> vector)
             throws HostHandles.HostMemberRefused {
         if (!hasReviewedShape(triangle, point, vector)) return Optional.empty();
-        final String pointDescriptor = "()" + point.descriptorString();
-        final MethodHandle[] corners = new MethodHandle[CORNER_GETTERS.length];
-        for (int index = 0; index < corners.length; index++) {
-            corners[index] = HostHandles.virtual(triangle, CORNER_GETTERS[index], pointDescriptor, CORNER_TYPE);
-        }
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, triangle.getClassLoader());
+        final MethodHandle[] corners = new MethodHandle[] {
+            binder.virtualZeroArgReference(triangle, "triTriangle.cornerA", CORNER_TYPE, false).handle(),
+            binder.virtualZeroArgReference(triangle, "triTriangle.cornerB", CORNER_TYPE, false).handle(),
+            binder.virtualZeroArgReference(triangle, "triTriangle.cornerC", CORNER_TYPE, false).handle()
+        };
         return Optional.of(new CornerHash(
                 triangle,
                 corners,
-                HostHandles.virtual(point, X_GETTER, "()F", AXIS_TYPE),
-                HostHandles.virtual(point, Y_GETTER, "()F", AXIS_TYPE)));
+                binder.virtual(point, "vector2.getX", AXIS_TYPE),
+                binder.virtual(point, "vector2.getY", AXIS_TYPE)));
     }
 
     private static boolean sharesOrigin(final ClassLoader loader, final Path hostArtifact, final Class<?>... types) {

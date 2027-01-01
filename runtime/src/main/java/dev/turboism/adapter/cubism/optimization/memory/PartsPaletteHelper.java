@@ -313,8 +313,7 @@ final class PartsPaletteHelper {
             if (returnType == null || paramType == null) {
                 return null;
             }
-            final String descriptor = MethodType.methodType(returnType, paramType).toMethodDescriptorString();
-            return HostHandles.virtual(modelClass, binder.memberName(bindingId), descriptor, shape);
+            return HostHandles.virtual(modelClass, binder.memberName(bindingId), returnType, paramType, shape);
         } catch (final HostHandles.HostMemberRefused | IllegalStateException ignored) {
             return null;
         }

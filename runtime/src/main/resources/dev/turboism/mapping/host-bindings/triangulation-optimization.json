@@ -7,6 +7,7 @@
     "meshEdge": "@graphics3d.editableMesh.MEdge",
     "triTriangle": "@graphics3d.editableMesh.triangulation.l",
     "triPoint": "@graphics3d.editableMesh.triangulation.TriPoint",
+    "triangleList": "@graphics3d.editableMesh.triangulation.TriangleList",
     "vector2": "@graphics3d.type.GVector2"
   },
   "bindings": {
@@ -18,7 +19,7 @@
     },
     "editableMesh.cachedIndices": {
       "owner": "@class:editableMesh",
-      "member": "cachedIndices",
+      "member": "cached_indices",
       "descriptor": "[I",
       "kind": "field"
     },
@@ -62,6 +63,18 @@
       "owner": "@class:vector2",
       "member": "getY",
       "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "triPoint.getIndex": {
+      "owner": "@class:triPoint",
+      "member": "getIndex",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "triangleList.size": {
+      "owner": "@class:triangleList",
+      "member": "a",
+      "descriptor": "()I",
       "kind": "virtual"
     }
   }

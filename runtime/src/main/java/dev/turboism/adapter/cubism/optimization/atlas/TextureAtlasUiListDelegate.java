@@ -1,33 +1,18 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
-import java.io.IOException;
-import java.io.InputStream;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
 
 /**
  * Provides linear-time bridges for {@code TAE_ModelImageList.updateList()} and
@@ -36,8 +21,6 @@ import org.objectweb.asm.Opcodes;
 public final class TextureAtlasUiListDelegate {
 
     private static final String TABLE = "texture-atlas-ui-list";
-    private static final String CONTRACT_ID = "atlas-ui-list";
-    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private static final String LOG_COMPONENT = "texture-atlas-ui";
     private static final String UI_LIST_FALLBACK = "Fast image-list update failed, falling back cleanly to native";
@@ -45,43 +28,7 @@ public final class TextureAtlasUiListDelegate {
 
     private static final String UI_LIST_CLASS =
             "com.live2d.cubism.doc.modeling.ui.atlasEditor.modelImageList.TAE_ModelImageList";
-    private static final String EDIT_LAYER_CLASS =
-            "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.TAE__EditLayer_ModelImage";
     private static final String MODEL_SOURCE_CLASS = "com.live2d.cubism.doc.model.CModelSource";
-    private static final String CONTAINER_LAYER_INTERNAL = OptimizationAtlasHostNames.CONTAINER_LAYER_INTERNAL;
-    private static final String DATA_MODEL_INTERNAL =
-            "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel";
-    private static final String LAYER_SEL_HOLDER_INTERNAL = OptimizationAtlasHostNames.LAYER_SEL_HOLDER_INTERNAL;
-    private static final String LAYER_REF_CLASS = OptimizationAtlasHostNames.LAYER_REF_CLASS;
-    private static final String LIST_MODEL_CLASS = OptimizationAtlasHostNames.LIST_MODEL_CLASS;
-    private static final String FIELD_DATA_MODEL = "taeDataModel";
-    private static final String FIELD_COMBO = "comboSelector";
-    private static final String FIELD_ALL_IMAGES = "allUsingModelImages";
-    private static final String FIELD_LIST_WIDGET = "listModelImage";
-    private static final String FIELD_FILTER_PARTS = "filterByParts";
-    private static final String FIELD_SWITCH_MAP = OptimizationAtlasHostNames.FIELD_SWITCH_MAP;
-    private static final String METHOD_IS_USED = "isUsed";
-    private static final String METHOD_IS_VISIBLE = "isVisible";
-    private static final String METHOD_IS_SELECTED = "isSelected";
-    private static final String METHOD_UPDATE_LIST = "updateList";
-    private static final String METHOD_GET_SELECTED_ITEM = "getSelectedItem";
-    private static final String METHOD_SET_MODEL = "setModel";
-    private static final String METHOD_REPAINT = "repaint";
-    private static final String METHOD_ITEM_IMAGE = OptimizationAtlasHostNames.METHOD_ITEM_IMAGE;
-    private static final String METHOD_MODEL_IMAGE_GUID = hostSymbol("controllableSource.getGuid");
-    private static final String METHOD_LAYER_MODEL_IMAGE = hostSymbol("modelImageEntry.getModelImage");
-    private static final String METHOD_CHILDREN = hostSymbol("gEntity.getChildren");
-    private static final String METHOD_REF_LAYER = hostSymbol("cLayerInputData.getLayer");
-    private static final String METHOD_SELECTED_LAYERS = OptimizationAtlasHostNames.METHOD_SELECTED_LAYERS;
-    private static final String METHOD_GET_TEXTURE_MANAGER = hostSymbol("modelSource.getTextureManager");
-    private static final String METHOD_GET_ATLASES = hostSymbol("textureManager.getTextureAtlases");
-    private static final String METHOD_GET_ATLAS_IMAGES = hostSymbol("textureAtlas.getModelImages");
-    private static final String METHOD_ENTRY_GUID = hostSymbol("modelImageEntry.getModelImageGuid");
-    private static final String METHOD_ALL_ART_MESHES = hostSymbol("cModel.getAllArtMeshes");
-    private static final String METHOD_TEX_INPUT_EXT = hostSymbol("cArtMeshSource.getTextureInputExtension");
-    private static final String METHOD_MODEL_IMAGE_INPUT = hostSymbol("cArtPathBrush.getModelImageInput");
-    private static final String METHOD_PARENT_GUID = hostSymbol("aCResourceEntry.getParentGuid");
-    private static final String CLASS_SUFFIX = ".class";
 
     private static final int CASE_ALL = 1;
     private static final int CASE_USED = 2;
@@ -170,30 +117,6 @@ public final class TextureAtlasUiListDelegate {
         }
     }
 
-    private static MethodHandle unreflectMethod(final Method method, final MethodType shape)
-            throws IllegalAccessException {
-        try {
-            return MethodHandles.publicLookup().unreflect(method).asType(shape);
-        } catch (IllegalAccessException nonPublicOwner) {
-            if (!method.trySetAccessible()) {
-                throw nonPublicOwner;
-            }
-            return MethodHandles.lookup().unreflect(method).asType(shape);
-        }
-    }
-
-    private static MethodHandle unreflectConstructor(final Constructor<?> ctor, final MethodType shape)
-            throws IllegalAccessException {
-        try {
-            return MethodHandles.publicLookup().unreflectConstructor(ctor).asType(shape);
-        } catch (IllegalAccessException nonPublicOwner) {
-            if (!ctor.trySetAccessible()) {
-                throw nonPublicOwner;
-            }
-            return MethodHandles.lookup().unreflectConstructor(ctor).asType(shape);
-        }
-    }
-
     private record ConfirmMapHost(
             MethodHandle getTextureManager,
             MethodHandle getTextureAtlases,
@@ -253,8 +176,6 @@ public final class TextureAtlasUiListDelegate {
                 if (loader == null || !UI_LIST_CLASS.equals(listClass.getName())) {
                     return Optional.empty();
                 }
-                final ListBytecodeInfo info = inspectUiListBytecode(listClass);
-                if (info == null) return Optional.empty();
 
                 final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
                 final MethodHandle dataModelGetter = binder.getter(listClass, "uiList.taeDataModel", UNARY_OBJECT);
@@ -268,35 +189,9 @@ public final class TextureAtlasUiListDelegate {
                         .invokeExact();
 
                 final MethodHandle itemImageHandle = binder.virtual("uiListItem.modelImage", UNARY_OBJECT);
-                final Class<?> modelImageClass =
-                        loader.loadClass("com.live2d.cubism.doc.model.texture.modelImage.CModelImage");
-                final Method imageGuid = HostHandleBinder.publicMethod(modelImageClass, METHOD_MODEL_IMAGE_GUID);
-
-                final Class<?> listModelClass = loader.loadClass(LIST_MODEL_CLASS);
-                final Constructor<?> listModelCtor = HostHandleBinder.publicConstructor(listModelClass, List.class);
-
                 final Class<?> editLayerClass = binder.loadClass("editLayer");
                 final MethodHandle layerModelImageHandle =
                         binder.virtual(editLayerClass, "editLayer.getModelImage", UNARY_OBJECT);
-
-                final Class<?> dataModelClass = loader.loadClass(DATA_MODEL_INTERNAL.replace('/', '.'));
-                final Class<?> comboClass = loader.loadClass("com.live2d.ui.control.CComboBox");
-                final Class<?> listWidgetClass = loader.loadClass("com.live2d.ui.control.CList");
-                final Method pagesMethod = HostHandleBinder.publicMethod(dataModelClass, info.pagesMethodName);
-                final Class<?> pageClass = loader.loadClass(info.pageInternalName.replace('/', '.'));
-                final Method containerLayerMethod =
-                        HostHandleBinder.publicMethod(pageClass, info.containerLayerMethodName);
-                final Method childrenMethod =
-                        HostHandleBinder.publicMethod(containerLayerMethod.getReturnType(), METHOD_CHILDREN);
-                final Class<?> refClass = loader.loadClass(LAYER_REF_CLASS);
-                final Method refLayerMethod = HostHandleBinder.publicMethod(refClass, METHOD_REF_LAYER);
-
-                final Method activePageMethod =
-                        HostHandleBinder.publicMethod(dataModelClass, info.activePageMethodName);
-                final Method selectionHolderMethod =
-                        HostHandleBinder.publicMethod(pageClass, info.selectionHolderMethodName);
-                final Method selectionLayersMethod =
-                        HostHandleBinder.publicMethod(selectionHolderMethod.getReturnType(), METHOD_SELECTED_LAYERS);
 
                 MethodHandle dataModelSource = null;
                 MethodHandle allArtMeshes = null;
@@ -305,28 +200,12 @@ public final class TextureAtlasUiListDelegate {
                 MethodHandle inputGuid = null;
                 MethodHandle meshParentGuid = null;
                 if (filterPartsHandle != null) {
-                    if (info.modelSourceMethodName == null) {
-                        return Optional.empty();
-                    }
-                    final Method dataModelSourceMethod =
-                            HostHandleBinder.publicMethod(dataModelClass, info.modelSourceMethodName);
-                    final Class<?> srcClass = dataModelSourceMethod.getReturnType();
-                    final Method allArtMeshesMethod = HostHandleBinder.publicMethod(srcClass, METHOD_ALL_ART_MESHES);
-                    final Class<?> artMeshClass =
-                            loader.loadClass("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource");
-                    final Method meshTexExtMethod = HostHandleBinder.publicMethod(artMeshClass, METHOD_TEX_INPUT_EXT);
-                    final Class<?> extClass = meshTexExtMethod.getReturnType();
-                    final Method texExtInputMethod = HostHandleBinder.publicMethod(extClass, METHOD_MODEL_IMAGE_INPUT);
-                    final Class<?> inputClass = texExtInputMethod.getReturnType();
-                    final Method inputGuidMethod = HostHandleBinder.publicMethod(inputClass, METHOD_ENTRY_GUID);
-                    final Method meshParentGuidMethod = HostHandleBinder.publicMethod(artMeshClass, METHOD_PARENT_GUID);
-
-                    dataModelSource = unreflectMethod(dataModelSourceMethod, UNARY_OBJECT);
-                    allArtMeshes = unreflectMethod(allArtMeshesMethod, UNARY_LIST);
-                    meshTexExt = unreflectMethod(meshTexExtMethod, UNARY_OBJECT);
-                    texExtInput = unreflectMethod(texExtInputMethod, UNARY_OBJECT);
-                    inputGuid = unreflectMethod(inputGuidMethod, UNARY_OBJECT);
-                    meshParentGuid = unreflectMethod(meshParentGuidMethod, UNARY_OBJECT);
+                    dataModelSource = binder.virtual("dataModel.modelSource", UNARY_OBJECT);
+                    allArtMeshes = binder.virtual("modelSource.getAllArtMeshes", UNARY_LIST);
+                    meshTexExt = binder.virtual("artMeshSource.getTextureInputExtension", UNARY_OBJECT);
+                    texExtInput = binder.virtual("textureInputExt.getModelImageInput", UNARY_OBJECT);
+                    inputGuid = binder.virtual("modelImageInput.getModelImageGuid", UNARY_OBJECT);
+                    meshParentGuid = binder.virtual("controllableSource.getParentGuid", UNARY_OBJECT);
                 }
 
                 return Optional.of(new UiListHost(
@@ -336,25 +215,22 @@ public final class TextureAtlasUiListDelegate {
                         listWidgetGetter,
                         filterPartsHandle,
                         switchMap,
-                        unreflectMethod(
-                                HostHandleBinder.publicMethod(comboClass, METHOD_GET_SELECTED_ITEM), UNARY_OBJECT),
-                        unreflectMethod(
-                                HostHandleBinder.publicMethod(listWidgetClass, METHOD_SET_MODEL, listModelClass),
-                                BINARY_VOID),
-                        unreflectMethod(HostHandleBinder.publicMethod(listWidgetClass, METHOD_REPAINT), UNARY_VOID),
-                        unreflectConstructor(listModelCtor, LIST_CTOR),
+                        binder.virtual("comboBox.getSelectedItem", UNARY_OBJECT),
+                        binder.virtual("listWidget.setModel", BINARY_VOID),
+                        binder.virtual("widget.repaint", UNARY_VOID),
+                        binder.construct("listModel.ctor", LIST_CTOR),
                         itemImageHandle,
-                        unreflectMethod(imageGuid, UNARY_OBJECT),
+                        binder.virtual("modelImage.getGuid", UNARY_OBJECT),
                         binder.virtual(listClass, "uiList.isVisible", BINARY_BOOLEAN),
                         editLayerClass,
                         layerModelImageHandle,
-                        unreflectMethod(pagesMethod, UNARY_LIST),
-                        unreflectMethod(containerLayerMethod, UNARY_OBJECT),
-                        unreflectMethod(childrenMethod, UNARY_OBJECT_ARRAY),
-                        unreflectMethod(refLayerMethod, UNARY_OBJECT),
-                        unreflectMethod(activePageMethod, UNARY_OBJECT),
-                        unreflectMethod(selectionHolderMethod, UNARY_OBJECT),
-                        unreflectMethod(selectionLayersMethod, UNARY_OBJECT_ARRAY),
+                        binder.virtual("dataModel.pages", UNARY_LIST),
+                        binder.virtual("atlasPage.containerLayer", UNARY_OBJECT),
+                        binder.virtual("containerLayer.getChildren", UNARY_OBJECT_ARRAY),
+                        binder.virtual("layerRef.getLayer", UNARY_OBJECT),
+                        binder.virtual("dataModel.activePage", UNARY_OBJECT),
+                        binder.virtual("atlasPage.selectionHolder", UNARY_OBJECT),
+                        binder.virtual("selectionHolder.selectedLayers", UNARY_OBJECT_ARRAY),
                         dataModelSource,
                         allArtMeshes,
                         meshTexExt,
@@ -490,149 +366,6 @@ public final class TextureAtlasUiListDelegate {
                 }
             }
             return matched;
-        }
-    }
-
-    private static final class ListBytecodeInfo {
-        String helperInternalName;
-        String helperUsedMethod;
-        String pagesMethodName;
-        String pageInternalName;
-        String containerLayerMethodName;
-        String activePageMethodName;
-        String selectionHolderMethodName;
-        String modelSourceMethodName;
-    }
-
-    private static ListBytecodeInfo inspectUiListBytecode(final Class<?> listClass) throws IOException {
-        final ClassLoader loader = listClass.getClassLoader();
-        final byte[] listBytes = readResource(loader, UI_LIST_CLASS.replace('.', '/') + CLASS_SUFFIX);
-        if (listBytes == null) return null;
-        final ListBytecodeInfo info = new ListBytecodeInfo();
-
-        AdapterBytecode.newClassReader(listBytes)
-                .accept(
-                        new ClassVisitor(Opcodes.ASM9) {
-                            @Override
-                            public MethodVisitor visitMethod(
-                                    final int access,
-                                    final String name,
-                                    final String desc,
-                                    final String sig,
-                                    final String[] ex) {
-                                if (METHOD_IS_USED.equals(name)) {
-                                    return new MethodVisitor(Opcodes.ASM9) {
-                                        @Override
-                                        public void visitMethodInsn(
-                                                final int op,
-                                                final String owner,
-                                                final String m,
-                                                final String d,
-                                                final boolean itf) {
-                                            if (op == Opcodes.INVOKEVIRTUAL
-                                                    && d.startsWith("(L" + DATA_MODEL_INTERNAL)) {
-                                                info.helperInternalName = owner;
-                                                info.helperUsedMethod = m;
-                                            }
-                                        }
-                                    };
-                                }
-                                if (METHOD_IS_SELECTED.equals(name)) {
-                                    return new MethodVisitor(Opcodes.ASM9) {
-                                        @Override
-                                        public void visitMethodInsn(
-                                                final int op,
-                                                final String owner,
-                                                final String m,
-                                                final String d,
-                                                final boolean itf) {
-                                            if (op == Opcodes.INVOKEVIRTUAL
-                                                    && DATA_MODEL_INTERNAL.equals(owner)
-                                                    && d.startsWith("()L")) {
-                                                info.activePageMethodName = m;
-                                            } else if (op == Opcodes.INVOKEVIRTUAL
-                                                    && info.pageInternalName == null
-                                                    && d.equals("()L" + LAYER_SEL_HOLDER_INTERNAL + ";")) {
-                                                info.pageInternalName = owner;
-                                                info.selectionHolderMethodName = m;
-                                            }
-                                        }
-                                    };
-                                }
-                                if (METHOD_UPDATE_LIST.equals(name)) {
-                                    return new MethodVisitor(Opcodes.ASM9) {
-                                        @Override
-                                        public void visitMethodInsn(
-                                                final int op,
-                                                final String owner,
-                                                final String m,
-                                                final String d,
-                                                final boolean itf) {
-                                            if (op == Opcodes.INVOKEVIRTUAL
-                                                    && DATA_MODEL_INTERNAL.equals(owner)
-                                                    && d.equals("()L" + MODEL_SOURCE_CLASS.replace('.', '/') + ";")) {
-                                                info.modelSourceMethodName = m;
-                                            }
-                                        }
-                                    };
-                                }
-                                return null;
-                            }
-                        },
-                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-
-        if (info.helperInternalName == null
-                || info.activePageMethodName == null
-                || info.selectionHolderMethodName == null) {
-            return null;
-        }
-        final byte[] helperBytes = readResource(loader, info.helperInternalName + CLASS_SUFFIX);
-        if (helperBytes == null) return null;
-        AdapterBytecode.newClassReader(helperBytes)
-                .accept(
-                        new ClassVisitor(Opcodes.ASM9) {
-                            @Override
-                            public MethodVisitor visitMethod(
-                                    final int access,
-                                    final String name,
-                                    final String desc,
-                                    final String sig,
-                                    final String[] ex) {
-                                if (!info.helperUsedMethod.equals(name)
-                                        || !desc.startsWith("(L" + DATA_MODEL_INTERNAL)) {
-                                    return null;
-                                }
-                                return new MethodVisitor(Opcodes.ASM9) {
-                                    @Override
-                                    public void visitMethodInsn(
-                                            final int op,
-                                            final String owner,
-                                            final String m,
-                                            final String d,
-                                            final boolean itf) {
-                                        if (op == Opcodes.INVOKEVIRTUAL
-                                                && DATA_MODEL_INTERNAL.equals(owner)
-                                                && "()Ljava/util/ArrayList;".equals(d)) {
-                                            info.pagesMethodName = m;
-                                        } else if (op == Opcodes.INVOKEVIRTUAL
-                                                && info.pageInternalName.equals(owner)
-                                                && ("()L" + CONTAINER_LAYER_INTERNAL + ";").equals(d)) {
-                                            info.containerLayerMethodName = m;
-                                        }
-                                    }
-                                };
-                            }
-                        },
-                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        if (info.pagesMethodName == null || info.containerLayerMethodName == null) {
-            return null;
-        }
-        return info;
-    }
-
-    private static byte[] readResource(final ClassLoader loader, final String path) throws IOException {
-        try (InputStream stream = loader.getResourceAsStream(path)) {
-            return stream == null ? null : stream.readAllBytes();
         }
     }
 }

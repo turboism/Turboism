@@ -1,10 +1,13 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
 import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 
 /** Serializer-thread projection; never clears or replaces any live cache. */
 public final class DerivedCacheSerializationBridge {
+    private static final String TABLE = "interpolation-optimization";
     private static final ThreadLocal<java.util.ArrayDeque<Boolean>> SCOPES = new ThreadLocal<>();
     private static volatile boolean modelRootOnly;
     private static volatile boolean ready;
@@ -45,9 +48,8 @@ public final class DerivedCacheSerializationBridge {
                                             .toURI())
                                     .toRealPath()
                                     .equals(path)) return java.util.Optional.empty();
-                    return java.util.Optional.of(java.lang.invoke.MethodHandles.publicLookup()
-                            .findConstructor(list, java.lang.invoke.MethodType.methodType(void.class))
-                            .asType(java.lang.invoke.MethodType.methodType(Object.class)));
+                    return java.util.Optional.of(HostTableHandleBinder.forLoader(TABLE, owner.getClassLoader())
+                            .construct(list, "arrayList.ctor", java.lang.invoke.MethodType.methodType(Object.class)));
                 } catch (Exception | LinkageError refused) {
                     return java.util.Optional.empty();
                 }
@@ -201,7 +203,7 @@ public final class DerivedCacheSerializationBridge {
                 try {
                     if (DIAGNOSTIC) {
                         PROJECTED.increment();
-                        OMITTED.add(((java.util.Collection<?>) field.get(receiver)).size());
+                        OMITTED.add(((java.util.Collection<?>) readField(field, receiver)).size());
                     }
                     return (Object) constructor.get().invokeExact();
                 } catch (Throwable refused) {
@@ -210,6 +212,18 @@ public final class DerivedCacheSerializationBridge {
                 }
             }
         }
-        return field.get(receiver);
+        return readField(field, receiver);
+    }
+
+    private static Object readField(final java.lang.reflect.Field field, final Object receiver)
+            throws IllegalAccessException {
+        try {
+            return HostHandles.field(field).get(receiver);
+        } catch (final IllegalAccessException | RuntimeException | Error failure) {
+            throw failure;
+        } catch (final Throwable failure) {
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw new IllegalStateException("Field read failed", failure);
+        }
     }
 }

@@ -225,10 +225,7 @@ public final class DeserializeReflectFastBridge {
             return ConstructorEntry.FALLBACK;
         }
         try {
-            if (!HostHandles.hasPublicDeclaredConstructor(type, "()V")) {
-                return ConstructorEntry.FALLBACK;
-            }
-            return new ConstructorEntry(HostHandles.construct(type, "()V", NO_ARG_CTOR_TYPE));
+            return new ConstructorEntry(HostHandles.publicDeclaredConstructor(type, NO_ARG_CTOR_TYPE));
         } catch (final HostHandles.HostMemberRefused | RuntimeException | LinkageError ignored) {
             return ConstructorEntry.FALLBACK;
         }

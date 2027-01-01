@@ -501,6 +501,33 @@ public final class HostHandles {
     }
 
     /**
+     * Resolves a single-argument instance method by declared return and parameter types without
+     * requiring a string descriptor.
+     *
+     * @param owner the class the receiver is typed as
+     * @param name exact method name
+     * @param returnType exact declared return type
+     * @param paramType exact declared parameter type
+     * @param shape adapted invocation shape
+     * @return a handle of exactly {@code shape}
+     * @throws HostMemberRefused when the member is absent, closed, or of an incompatible shape
+     */
+    public static MethodHandle virtual(
+            final Class<?> owner,
+            final String name,
+            final Class<?> returnType,
+            final Class<?> paramType,
+            final MethodType shape)
+            throws HostMemberRefused {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(returnType, "returnType");
+        Objects.requireNonNull(paramType, "paramType");
+        final String descriptor = MethodType.methodType(returnType, paramType).descriptorString();
+        return virtual(LookupFactory.PRIVATE, owner, name, descriptor, shape);
+    }
+
+    /**
      * Resolves an instance method that {@code owner} answers as a receiver of {@code shape}.
      *
      * <p>{@code shape} is the caller's invocation type: its first parameter type is the receiver, so
@@ -796,6 +823,113 @@ public final class HostHandles {
     }
 
     /**
+     * Resolves a {@code public} declared constructor on {@code owner} matching exact
+     * {@code parameterTypes} without requiring a string descriptor.
+     *
+     * @param owner the class to construct
+     * @param shape the invocation type to adapt the handle to; carries no receiver
+     * @param parameterTypes exact constructor parameter types
+     * @return a handle of exactly {@code shape}
+     * @throws HostMemberRefused when no public constructor matches, the module is closed, or the shape mismatches
+     */
+    public static MethodHandle publicDeclaredConstructor(
+            final Class<?> owner, final MethodType shape, final Class<?>... parameterTypes)
+            throws HostMemberRefused {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(shape, "shape");
+        final Class<?>[] params = parameterTypes == null ? new Class<?>[0] : parameterTypes;
+        final String descriptor = MethodType.methodType(void.class, params).descriptorString();
+        final String declaration = owner.getName() + ".<init>" + descriptor;
+        final Constructor<?> ctor;
+        try {
+            ctor = owner.getDeclaredConstructor(params);
+        } catch (final NoSuchMethodException absent) {
+            throw new HostMemberRefused(Refusal.MEMBER_ABSENT, declaration, absent);
+        }
+        if (!Modifier.isPublic(ctor.getModifiers())) {
+            throw new HostMemberRefused(Refusal.MEMBER_ABSENT, declaration, null);
+        }
+        return construct(ctor, shape);
+    }
+
+    /**
+     * Resolves a Turboism-injected synthetic static bridge method (name prefixed with
+     * {@code turboism$}) whose JVM descriptor matches {@code shape}.
+     *
+     * @param owner host class instrumented with the synthetic helper
+     * @param name synthetic method name starting with {@code turboism$}
+     * @param shape exact static method signature and invocation shape
+     * @return a handle of exactly {@code shape}
+     * @throws HostMemberRefused when the synthetic method is absent or cannot be opened
+     */
+    public static MethodHandle turboismInjectedStatic(
+            final Class<?> owner, final String name, final MethodType shape) throws HostMemberRefused {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(shape, "shape");
+        if (!name.startsWith("turboism$")) {
+            throw new IllegalArgumentException("Expected turboism$ synthetic method name, got: " + name);
+        }
+        return staticCall(owner, name, shape.descriptorString(), shape);
+    }
+
+    /**
+     * Resolves a Turboism-injected synthetic instance bridge method (name prefixed with
+     * {@code turboism$}) whose JVM descriptor matches {@code shape} minus its leading receiver.
+     *
+     * @param owner host class instrumented with the synthetic helper
+     * @param name synthetic method name starting with {@code turboism$}
+     * @param shape receiver-first invocation shape
+     * @return a handle of exactly {@code shape}
+     * @throws HostMemberRefused when the synthetic method is absent or cannot be opened
+     */
+    public static MethodHandle turboismInjectedVirtual(
+            final Class<?> owner, final String name, final MethodType shape) throws HostMemberRefused {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(shape, "shape");
+        if (!name.startsWith("turboism$")) {
+            throw new IllegalArgumentException("Expected turboism$ synthetic method name, got: " + name);
+        }
+        if (shape.parameterCount() < 1) {
+            throw new IllegalArgumentException("Virtual shape must carry a receiver parameter: " + shape);
+        }
+        final String descriptor = shape.dropParameterTypes(0, 1).descriptorString();
+        return virtual(owner, name, descriptor, shape);
+    }
+
+    /**
+     * Resolves a static {@code (String) -> EnumType} factory method on an enum class, trying
+     * {@code customFactoryName} first when non-null and falling back to standard {@code valueOf}.
+     *
+     * @param enumType target enum class
+     * @param customFactoryName optional custom static factory method name, or {@code null}
+     * @param shape adapted invocation shape (e.g. {@code (String)Object})
+     * @return a handle of exactly {@code shape}
+     * @throws HostMemberRefused when {@code enumType} is not an enum or neither factory exists
+     */
+    public static MethodHandle enumValueOf(
+            final Class<?> enumType, final String customFactoryName, final MethodType shape)
+            throws HostMemberRefused {
+        Objects.requireNonNull(enumType, "enumType");
+        Objects.requireNonNull(shape, "shape");
+        final String descriptor = "(Ljava/lang/String;)" + enumType.descriptorString();
+        if (!enumType.isEnum()) {
+            throw new HostMemberRefused(Refusal.MEMBER_ABSENT, declaration(enumType, "valueOf", descriptor), null);
+        }
+        if (customFactoryName != null) {
+            try {
+                return staticCall(enumType, customFactoryName, descriptor, shape);
+            } catch (final HostMemberRefused refused) {
+                if (refused.reason() != Refusal.MEMBER_ABSENT) {
+                    throw refused;
+                }
+            }
+        }
+        return staticCall(enumType, "valueOf", descriptor, shape);
+    }
+
+    /**
      * Opens an already-discovered constructor under the shared host lookup policy.
      *
      * @param constructor the already-discovered constructor
@@ -900,6 +1034,25 @@ public final class HostHandles {
                 throw absent;
             }
         }
+    }
+
+    /**
+     * Returns all static fields declared directly on {@code owner} wrapped as {@link HostField}
+     * handles.
+     *
+     * @param owner class whose declared static fields are enumerated
+     * @return immutable list of declared static {@link HostField}s
+     */
+    public static List<HostField> declaredStaticFields(final Class<?> owner) {
+        Objects.requireNonNull(owner, "owner");
+        final Field[] declared = owner.getDeclaredFields();
+        final List<HostField> result = new ArrayList<>();
+        for (final Field candidate : declared) {
+            if (Modifier.isStatic(candidate.getModifiers())) {
+                result.add(field(candidate));
+            }
+        }
+        return Collections.unmodifiableList(result);
     }
 
     /**

@@ -202,16 +202,11 @@ public final class StreamingXmlDeserializeBridge {
     }
 
     private static MethodHandle resolveEnumValueOf(final Class<?> enumType) {
-        final String descriptor = "(Ljava/lang/String;)" + enumType.descriptorString();
         final MethodType shape = MethodType.methodType(Object.class, String.class);
         try {
-            return HostHandles.staticCall(enumType, ENUM_CUSTOM_VALUE_OF, descriptor, shape);
+            return HostHandles.enumValueOf(enumType, ENUM_CUSTOM_VALUE_OF, shape);
         } catch (final HostHandles.HostMemberRefused | RuntimeException ignored) {
-            try {
-                return HostHandles.staticCall(enumType, ENUM_VALUE_OF, descriptor, shape);
-            } catch (final HostHandles.HostMemberRefused | RuntimeException ignoredAgain) {
-                return null;
-            }
+            return null;
         }
     }
 

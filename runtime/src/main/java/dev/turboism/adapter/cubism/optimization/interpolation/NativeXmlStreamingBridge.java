@@ -1,17 +1,19 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.io.*;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.*;
 import java.nio.file.*;
 import java.util.*;
 
 /** Optional pinned archive callback: emits official JDOM formatting without a giant XML String. */
 public final class NativeXmlStreamingBridge {
+    private static final String TABLE = "interpolation-optimization";
     private static volatile boolean enabled;
     private static final java.util.concurrent.atomic.AtomicLong ARCHIVES = new java.util.concurrent.atomic.AtomicLong();
     /**
@@ -24,7 +26,8 @@ public final class NativeXmlStreamingBridge {
     private static final ReflectCaches.PerClassCache<Optional<Binding>> BINDINGS = ReflectCaches.perClass(writer -> {
         try {
             return Optional.of(new Binding(writer));
-        } catch (Exception | LinkageError refused) {
+        } catch (Throwable refused) {
+            FatalErrors.rethrowIfFatal(refused);
             return Optional.empty();
         }
     });
@@ -62,9 +65,10 @@ public final class NativeXmlStreamingBridge {
             binding.get().write(writer, document, compression);
             ARCHIVES.incrementAndGet();
             return true;
-        } catch (InvocationTargetException failure) {
-            throw new IllegalStateException("Native streaming archive failed", failure.getCause());
-        } catch (ReflectiveOperationException failure) {
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw new IllegalStateException("Native streaming archive failed", failure);
         } finally {
             DerivedCacheSerializationBridge.releaseDocument();
@@ -72,13 +76,12 @@ public final class NativeXmlStreamingBridge {
     }
 
     private static final class Binding {
-        final Method fileWriter, addEntry, output, setFormat, pretty, indent;
-        final Constructor<?> outputter;
+        final MethodHandle fileWriter, addEntry, output, setFormat, pretty, indent, outputter;
         final Class<?> function, documentType, compressionType;
         final Object unit;
         final String mainTag;
 
-        Binding(Class<?> writer) throws Exception {
+        Binding(Class<?> writer) throws Throwable {
             if (!writer.getName().equals("com.live2d.serialize.XmlWriter"))
                 throw new IllegalArgumentException("writer");
             Path artifact = Path.of(writer.getProtectionDomain()
@@ -99,31 +102,33 @@ public final class NativeXmlStreamingBridge {
                                     .toURI())
                             .toRealPath()
                             .equals(artifact)) throw new IllegalArgumentException("archive identity");
-            fileWriter = HostHandleBinder.publicMethod(writer, hostSymbol("xmlWriter.getFileWriter"));
-            addEntry = HostHandleBinder.publicMethod(
+            HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
+            fileWriter = binder.virtual(
+                    writer, "xmlWriter.getFileWriter", MethodType.methodType(Object.class, Object.class));
+            addEntry = binder.virtual(
                     archive,
-                    hostSymbol("archiveWriter.addFileEntry"),
-                    String.class,
-                    String.class,
-                    compressionType,
-                    function);
-            Class<?> format = HostClassCache.load(loader, "org.jdom.output.Format", false);
-            Class<?> xml = HostClassCache.load(loader, "org.jdom.output.XMLOutputter", false);
-            outputter = HostHandleBinder.publicConstructor(xml);
-            pretty = HostHandleBinder.publicMethod(format, "getPrettyFormat");
-            indent = HostHandleBinder.publicMethod(format, "setIndent", String.class);
-            setFormat = HostHandleBinder.publicMethod(xml, "setFormat", format);
-            output = HostHandleBinder.publicMethod(xml, "output", documentType, OutputStream.class);
-            Class<?> archiveFormat = HostClassCache.load(loader, "com.live2d.serialize.archiver.ArchiveFormat", false);
-            mainTag = (String) HostHandleBinder.invokeMethod(
-                    HostHandleBinder.publicMethod(archiveFormat, hostSymbol("archiveFormat.getTagMainXml")),
-                    HostHandleBinder.publicField(archiveFormat, hostSymbol("archiveFormat.instance"))
-                            .get(null));
-            unit = HostHandleBinder.publicField(HostClassCache.load(loader, "kotlin.Unit", false), "INSTANCE")
-                    .get(null);
+                    "archiveWriter.addFileEntry",
+                    MethodType.methodType(
+                            String.class, Object.class, String.class, String.class, Object.class, Object.class));
+            outputter = binder.construct("jdomXmlOutputter.ctor", MethodType.methodType(Object.class));
+            pretty = binder.staticCall("jdomFormat.getPrettyFormat", MethodType.methodType(Object.class));
+            indent = binder.virtual(
+                    "jdomFormat.setIndent", MethodType.methodType(Object.class, Object.class, String.class));
+            setFormat = binder.virtual(
+                    "jdomXmlOutputter.setFormat", MethodType.methodType(void.class, Object.class, Object.class));
+            output = binder.virtual(
+                    "jdomXmlOutputter.output",
+                    MethodType.methodType(void.class, Object.class, Object.class, OutputStream.class));
+            Object archiveFormatInstance = binder.getter("archiveFormat.instance", MethodType.methodType(Object.class))
+                    .invokeExact();
+            mainTag = (String) binder.virtual(
+                            "archiveFormat.getTagMainXml", MethodType.methodType(String.class, Object.class))
+                    .invokeExact(archiveFormatInstance);
+            unit = binder.getter("kotlinUnit.instance", MethodType.methodType(Object.class))
+                    .invokeExact();
         }
 
-        void write(Object writer, Object document, Object compression) throws ReflectiveOperationException {
+        void write(Object writer, Object document, Object compression) throws Throwable {
             if (!documentType.isInstance(document) || !compressionType.isInstance(compression))
                 throw new IllegalArgumentException("native payload types");
             Object callback = Proxy.newProxyInstance(
@@ -131,18 +136,14 @@ public final class NativeXmlStreamingBridge {
                         if (method.getName().equals("invoke") && args != null && args.length == 2) {
                             if (!(args[0] instanceof String) || !(args[1] instanceof OutputStream stream))
                                 throw new IllegalArgumentException("archive callback");
-                            Object xml = HostHandleBinder.newInstance(outputter),
-                                    format = HostHandleBinder.invokeMethod(pretty, null);
-                            HostHandleBinder.invokeMethod(indent, format, "");
-                            HostHandleBinder.invokeMethod(setFormat, xml, format);
+                            Object xml = outputter.invokeExact();
+                            Object format = pretty.invokeExact();
+                            Object ignoredFormat = indent.invokeExact(format, "");
+                            setFormat.invokeExact(xml, format);
                             // ArchiveWriter owns the compression stream. Flush, but never close it here.
                             var buffered = new BufferedOutputStream(stream, 65536);
-                            try {
-                                HostHandleBinder.invokeMethod(output, xml, document, buffered);
-                                buffered.flush();
-                            } catch (InvocationTargetException failure) {
-                                throw failure.getCause();
-                            }
+                            output.invokeExact(xml, document, (OutputStream) buffered);
+                            buffered.flush();
                             return unit;
                         }
                         return switch (method.getName()) {
@@ -152,13 +153,8 @@ public final class NativeXmlStreamingBridge {
                             default -> throw new UnsupportedOperationException(method.getName());
                         };
                     });
-            HostHandleBinder.invokeMethod(
-                    addEntry,
-                    HostHandleBinder.invokeMethod(fileWriter, writer),
-                    "main.xml",
-                    mainTag,
-                    compression,
-                    callback);
+            String ignoredEntry = (String)
+                    addEntry.invokeExact(fileWriter.invokeExact(writer), "main.xml", mainTag, compression, callback);
         }
     }
 }

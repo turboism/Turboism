@@ -569,7 +569,21 @@ public final class MotionExportFastSupport {
         static JsonicFallback create(final Class<?> jsonClass) {
             try {
                 final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, jsonClass.getClassLoader());
-                final HostHandles.HostField proto = binder.field(jsonClass, "jsonic.prototype");
+                HostHandles.HostField proto = null;
+                try {
+                    proto = binder.field(jsonClass, "jsonic.prototype");
+                } catch (final HostHandles.HostMemberRefused refused) {
+                    final String protoName = binder.memberName("jsonic.prototype");
+                    for (final HostHandles.HostField candidate : HostHandles.declaredStaticFields(jsonClass)) {
+                        if (protoName.equals(candidate.name())) {
+                            proto = candidate;
+                            break;
+                        }
+                    }
+                    if (proto == null) {
+                        throw refused;
+                    }
+                }
                 final MethodHandle decode = binder.staticCall(
                         jsonClass, "jsonic.decode", MethodType.methodType(Object.class, String.class));
                 final MethodHandle encode = binder.staticCall(

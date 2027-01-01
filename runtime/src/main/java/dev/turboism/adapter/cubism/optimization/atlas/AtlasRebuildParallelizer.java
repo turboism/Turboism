@@ -1,11 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,10 +14,9 @@ import java.util.List;
 public final class AtlasRebuildParallelizer {
 
     private static final int MIN_PARALLEL_PAGES = 2;
-    private static final String FIELD_CACHED_ATLAS_IMAGE = "cachedAtlasImage";
-    private static final String FIELD_LOCK_CACHED_ATLAS_IMAGE = "lockCachedAtlasImage";
-    private static final String FIELD_IS_DIRTY_CACHED_ATLAS_IMAGE = "isDirty_cachedAtlasImage";
-    private static final String METHOD_GET_TEXTURE_ATLASES = hostSymbol("textureManager.getTextureAtlases");
+    private static final String TABLE = "atlas-optimization";
+    private static final MethodType UNARY_OBJECT = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType UNARY_BOOLEAN = MethodType.methodType(boolean.class, Object.class);
 
     private static volatile Handles handles;
     private static volatile TextureManagerHandles managerHandles;
@@ -37,7 +35,7 @@ public final class AtlasRebuildParallelizer {
         }
         try {
             final TextureManagerHandles mh = resolveManagerHandles(textureManager.getClass());
-            final Object atlasesObj = HostHandleBinder.invokeMethod(mh.getTextureAtlases, textureManager);
+            final Object atlasesObj = mh.getTextureAtlases.invokeExact(textureManager);
             if (!(atlasesObj instanceof List<?> allAtlases) || allAtlases.size() < MIN_PARALLEL_PAGES) {
                 return;
             }
@@ -47,9 +45,9 @@ public final class AtlasRebuildParallelizer {
                 if (atlas == null) {
                     continue;
                 }
-                final Object cached = h.cachedAtlasImage.get(atlas);
-                final boolean locked = h.lockCachedAtlasImage.getBoolean(atlas);
-                final boolean dirty = h.isDirty.getBoolean(atlas);
+                final Object cached = h.cachedAtlasImage.invokeExact(atlas);
+                final boolean locked = (boolean) h.lockCachedAtlasImage.invokeExact(atlas);
+                final boolean dirty = (boolean) h.isDirty.invokeExact(atlas);
                 if (cached == null || (!locked && dirty)) {
                     dirtyAtlases.add(atlas);
                 }
@@ -82,7 +80,7 @@ public final class AtlasRebuildParallelizer {
         }
     }
 
-    private static Handles resolveHandles(final Class<?> atlasClass) throws Exception {
+    private static Handles resolveHandles(final Class<?> atlasClass) throws HostHandles.HostMemberRefused {
         Handles cached = handles;
         if (cached != null && cached.atlasClass == atlasClass) {
             return cached;
@@ -98,7 +96,8 @@ public final class AtlasRebuildParallelizer {
         }
     }
 
-    private static TextureManagerHandles resolveManagerHandles(final Class<?> managerClass) throws Exception {
+    private static TextureManagerHandles resolveManagerHandles(final Class<?> managerClass)
+            throws HostHandles.HostMemberRefused {
         TextureManagerHandles cached = managerHandles;
         if (cached != null && cached.managerClass == managerClass) {
             return cached;
@@ -114,33 +113,30 @@ public final class AtlasRebuildParallelizer {
         }
     }
 
-    private static Field openField(final Class<?> owner, final String name) throws NoSuchFieldException {
-        final Field field = HostHandleBinder.declaredField(owner, name);
-        HostHandleBinder.open(field);
-        return field;
-    }
-
     private static final class TextureManagerHandles {
         private final Class<?> managerClass;
-        private final Method getTextureAtlases;
+        private final MethodHandle getTextureAtlases;
 
-        TextureManagerHandles(final Class<?> managerClass) throws NoSuchMethodException {
+        TextureManagerHandles(final Class<?> managerClass) throws HostHandles.HostMemberRefused {
             this.managerClass = managerClass;
-            this.getTextureAtlases = HostHandleBinder.publicMethod(managerClass, METHOD_GET_TEXTURE_ATLASES);
+            final HostTableHandleBinder binder =
+                    HostTableHandleBinder.forLoader(TABLE, managerClass.getClassLoader());
+            this.getTextureAtlases = binder.virtual(managerClass, "textureManager.getTextureAtlases", UNARY_OBJECT);
         }
     }
 
     private static final class Handles {
         private final Class<?> atlasClass;
-        private final Field cachedAtlasImage;
-        private final Field lockCachedAtlasImage;
-        private final Field isDirty;
+        private final MethodHandle cachedAtlasImage;
+        private final MethodHandle lockCachedAtlasImage;
+        private final MethodHandle isDirty;
 
-        Handles(final Class<?> atlasClass) throws NoSuchFieldException {
+        Handles(final Class<?> atlasClass) throws HostHandles.HostMemberRefused {
             this.atlasClass = atlasClass;
-            this.cachedAtlasImage = openField(atlasClass, FIELD_CACHED_ATLAS_IMAGE);
-            this.lockCachedAtlasImage = openField(atlasClass, FIELD_LOCK_CACHED_ATLAS_IMAGE);
-            this.isDirty = openField(atlasClass, FIELD_IS_DIRTY_CACHED_ATLAS_IMAGE);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, atlasClass.getClassLoader());
+            this.cachedAtlasImage = binder.getter(atlasClass, "textureAtlas.cachedAtlasImage", UNARY_OBJECT);
+            this.lockCachedAtlasImage = binder.getter(atlasClass, "textureAtlas.lockCachedAtlasImage", UNARY_BOOLEAN);
+            this.isDirty = binder.getter(atlasClass, "textureAtlas.isDirtyCachedAtlasImage", UNARY_BOOLEAN);
         }
     }
 }

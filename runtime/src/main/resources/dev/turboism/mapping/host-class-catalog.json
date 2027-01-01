@@ -545,6 +545,15 @@
     "cubism.doc.model.drawable.artPath.CArtPathPoint": {
       "default": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
     },
+    "cubism.doc.model.drawable.artPath.CArtPathSource": {
+      "default": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+    },
+    "cubism.doc.model.drawable.artPath.Line.CArtPathBrush": {
+      "default": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+    },
+    "cubism.doc.model.drawable.artPath.Line.CArtPathBrush_TextureInput": {
+      "default": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush_TextureInput"
+    },
     "cubism.doc.model.exporter.CMocExportFormat": {
       "default": "com/live2d/cubism/doc/model/exporter/CMocExportFormat"
     },
@@ -656,6 +665,12 @@
     },
     "cubism.doc.model.extension.meshGenerator.a.a": {
       "default": "com/live2d/cubism/doc/model/extension/meshGenerator/a/a"
+    },
+    "cubism.doc.model.extension.textureInput.CTextureInputExtension": {
+      "default": "com/live2d/cubism/doc/model/extension/textureInput/CTextureInputExtension"
+    },
+    "cubism.doc.model.extension.textureInput.CTextureInput_ModelImage": {
+      "default": "com/live2d/cubism/doc/model/extension/textureInput/CTextureInput_ModelImage"
     },
     "cubism.doc.model.extension.textureInput.inputFilter.ModelImageFilterEnv": {
       "default": "com/live2d/cubism/doc/model/extension/textureInput/inputFilter/ModelImageFilterEnv"
@@ -1044,6 +1059,13 @@
     "cubism.doc.modeling.ui.atlasEditor.impl.V": {
       "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/V"
     },
+    "cubism.doc.modeling.ui.atlasEditor.impl.atlasPage": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/S",
+      "overrides": {
+        "5.0.00..5.0.04": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/O",
+        "5.0.05..5.1.03": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/Q"
+      }
+    },
     "cubism.doc.modeling.ui.atlasEditor.impl.b.a.a": {
       "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/a/a"
     },
@@ -1118,6 +1140,18 @@
     "cubism.doc.modeling.ui.template.a": {
       "default": "com/live2d/cubism/doc/modeling/ui/template/a"
     },
+    "cubism.doc.modeling.ui.template.chooser.H": {
+      "default": "com/live2d/cubism/doc/modeling/ui/template/chooser/H",
+      "overrides": {
+        "5.0.00..5.0.06": null
+      }
+    },
+    "cubism.doc.modeling.ui.template.chooser.I": {
+      "default": "com/live2d/cubism/doc/modeling/ui/template/chooser/I",
+      "overrides": {
+        "5.0.00..5.0.06": null
+      }
+    },
     "cubism.doc.modeling.ui.template.legacyApplyEngine": {
       "default": "com/live2d/cubism/doc/modeling/ui/template/y",
       "overrides": {
@@ -1140,18 +1174,6 @@
       "default": "com/live2d/cubism/doc/modeling/ui/template/j",
       "overrides": {
         "5.1.00..5.3.05": null
-      }
-    },
-    "cubism.doc.modeling.ui.template.chooser.H": {
-      "default": "com/live2d/cubism/doc/modeling/ui/template/chooser/H",
-      "overrides": {
-        "5.0.00..5.0.06": null
-      }
-    },
-    "cubism.doc.modeling.ui.template.chooser.I": {
-      "default": "com/live2d/cubism/doc/modeling/ui/template/chooser/I",
-      "overrides": {
-        "5.0.00..5.0.06": null
       }
     },
     "cubism.doc.modeling.ui.template.merge.TemplateIdMergeType": {
@@ -3768,6 +3790,9 @@
     },
     "ui.control.CCustomPaintComponent": {
       "default": "com/live2d/ui/control/CCustomPaintComponent"
+    },
+    "ui.control.CList": {
+      "default": "com/live2d/ui/control/CList"
     },
     "ui.control.CList.b": {
       "default": "com/live2d/ui/control/CList$b"

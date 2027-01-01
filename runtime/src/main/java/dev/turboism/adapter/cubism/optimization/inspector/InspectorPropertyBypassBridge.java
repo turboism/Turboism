@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.inspector;
 
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
@@ -263,7 +264,9 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
             shader(drawable.getClass()).invokeExact(drawable, (Object) null);
         }
 
-        private Target target(final Class<?> setterType) throws NoSuchFieldException {
+        private static final List<String> DRAWABLE_GETTERS = List.of("getObj", "getArtMesh", "getPart");
+
+        private Target target(final Class<?> setterType) throws ReflectiveOperationException {
             final Target exact = targets.get(setterType);
             if (exact != null) return exact;
             for (final Map.Entry<Class<?>, Target> entry : targets.entrySet()) {
@@ -272,10 +275,36 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
                     return entry.getValue();
                 }
             }
+            final Target resolved = resolveDynamicTarget(setterType);
+            targets.putIfAbsent(setterType, resolved);
+            return resolved;
+        }
+
+        private static Target resolveDynamicTarget(final Class<?> setterType) throws ReflectiveOperationException {
+            final MethodHandle direct = drawableGetter(setterType);
+            if (direct != null) return new Target(List.of(direct));
+            for (final HostHandles.HostField field : HostHandles.declaredInstanceFieldsUp(setterType)) {
+                final MethodHandle inner = drawableGetter(field.type());
+                if (inner == null) continue;
+                final MethodHandle outer = field.unreflectGetter(REFERENCE);
+                return new Target(List.of(outer, inner));
+            }
             throw new NoSuchFieldException(setterType.getName() + " has no drawable wrapper");
         }
 
-        private MethodHandle shader(final Class<?> drawableType) throws NoSuchMethodException {
+        private static MethodHandle drawableGetter(final Class<?> type) {
+            for (final String name : DRAWABLE_GETTERS) {
+                try {
+                    return HostHandles.virtualZeroArgReference(type, name, "()Ljava/lang/Object;", REFERENCE, false)
+                            .handle();
+                } catch (final HostHandles.HostMemberRefused ignored) {
+                    // Try next candidate getter name.
+                }
+            }
+            return null;
+        }
+
+        private MethodHandle shader(final Class<?> drawableType) throws ReflectiveOperationException {
             final MethodHandle exact = shaders.get(drawableType);
             if (exact != null) return exact;
             for (final Map.Entry<Class<?>, MethodHandle> entry : shaders.entrySet()) {
@@ -284,7 +313,10 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
                     return entry.getValue();
                 }
             }
-            throw new NoSuchMethodException(drawableType.getName() + ".setupShader(Ljava/util/Map;)V");
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, drawableType.getClassLoader());
+            final MethodHandle resolved = binder.virtual(drawableType, "artMeshSetupShader", SHADER);
+            shaders.putIfAbsent(drawableType, resolved);
+            return resolved;
         }
     }
 

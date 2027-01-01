@@ -1,22 +1,17 @@
 package dev.turboism.adapter.cubism.optimization.atlas.cache;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
 import dev.turboism.adapter.cubism.optimization.HashMix64;
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate.HostAccess;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate.SideHandles;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferInt;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.SoftReference;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -40,6 +35,7 @@ final class AtlasCacheSupport {
     private static final int HEX_RADIX = 16;
     private static final int NIBBLE_BITS = 4;
     private static final int NIBBLE_MASK = 0xF;
+    private static final String TABLE = "atlas-optimization";
 
     private static volatile HostAccess access;
 
@@ -155,26 +151,38 @@ final class AtlasCacheSupport {
             throw new IllegalStateException("atlas cache-reuse: patched class is bootstrap-loaded; host unreachable");
         }
         final SideHandles side = loadSideHandles(loader);
-        final MethodHandles.Lookup lookup = MethodHandles.lookup();
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
         try {
+            final MethodType unaryObject = MethodType.methodType(Object.class, Object.class);
+            MethodHandle modelImagesGetter = binder.optionalGetter(atlas, "textureAtlas.modelImages", unaryObject);
+            if (modelImagesGetter == null) {
+                final String fieldName = binder.memberName("textureAtlas.modelImages");
+                for (final HostHandles.HostField field : HostHandles.declaredInstanceFieldsUp(atlas)) {
+                    if (fieldName.equals(field.name())) {
+                        modelImagesGetter = field.unreflectGetter(unaryObject);
+                        break;
+                    }
+                }
+            }
+            if (modelImagesGetter == null) {
+                throw new IllegalStateException("atlas cache-reuse modelImages field missing on " + atlas.getName());
+            }
             return new HostAccess(
                     atlas,
-                    lookup.unreflectGetter(field(atlas, "cachedAtlasImage"))
-                            .asType(MethodType.methodType(Object.class, Object.class)),
-                    lookup.unreflectGetter(field(atlas, "width"))
-                            .asType(MethodType.methodType(int.class, Object.class)),
-                    lookup.unreflectGetter(field(atlas, "height"))
-                            .asType(MethodType.methodType(int.class, Object.class)),
-                    lookup.unreflectGetter(field(atlas, "modelImages"))
-                            .asType(MethodType.methodType(Object.class, Object.class)),
-                    lookup.unreflect(HostHandleBinder.publicMethod(
-                                    atlas, hostSymbol("textureAtlas.setCachedAtlasImage"), side.resourceClass))
-                            .asType(MethodType.methodType(void.class, Object.class, Object.class)),
-                    lookup.unreflect(HostHandleBinder.publicMethod(
-                                    atlas, hostSymbol("textureAtlas.setDirtyCachedAtlasImage"), boolean.class))
-                            .asType(MethodType.methodType(void.class, Object.class, boolean.class)),
+                    binder.getter(atlas, "textureAtlas.cachedAtlasImage", unaryObject),
+                    binder.getter(atlas, "textureAtlas.width", MethodType.methodType(int.class, Object.class)),
+                    binder.getter(atlas, "textureAtlas.height", MethodType.methodType(int.class, Object.class)),
+                    modelImagesGetter,
+                    binder.virtual(
+                            atlas,
+                            "textureAtlas.setCachedAtlasImage",
+                            MethodType.methodType(void.class, Object.class, Object.class)),
+                    binder.virtual(
+                            atlas,
+                            "textureAtlas.setDirtyCachedAtlasImage",
+                            MethodType.methodType(void.class, Object.class, boolean.class)),
                     side);
-        } catch (ReflectiveOperationException missing) {
+        } catch (HostHandles.HostMemberRefused | LinkageError missing) {
             throw new IllegalStateException("atlas cache-reuse atlas member missing", missing);
         }
     }
@@ -185,23 +193,12 @@ final class AtlasCacheSupport {
      * constructor's signature, which references the enclosing atlas class.
      */
     static SideHandles loadSideHandles(final ClassLoader loader) {
-        final MethodHandles.Lookup lookup = MethodHandles.lookup();
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
         final MethodType unaryObject = MethodType.methodType(Object.class, Object.class);
         try {
-            final Class<?> entry = HostClassCache.load(
-                    loader, "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas$ModelImageEntry", false);
-            final Class<?> guid = HostClassCache.load(loader, "com.live2d.type.Guid", false);
-            final Class<?> affine = HostClassCache.load(loader, "com.live2d.type.CAffine", false);
-            final Class<?> modelImage =
-                    HostClassCache.load(loader, "com.live2d.cubism.doc.model.texture.modelImage.CModelImage", false);
-            final Class<?> resource = HostClassCache.load(loader, "com.live2d.graphics.CImageResource", false);
-            final Class<?> writable = HostClassCache.load(loader, "com.live2d.graphics.CWritableImage", false);
-            final Class<?> colorType = HostClassCache.load(loader, OptimizationAtlasHostNames.COLOR_TYPE, false);
-            final Field defaultColorTypeField =
-                    HostHandleBinder.declaredField(resource, hostSymbol("imageResource.defaultColorType"));
-            HostHandleBinder.open(defaultColorTypeField);
+            final Class<?> resource = binder.loadClass("imageResource");
             final MethodHandle defaultColorTypeGetter =
-                    lookup.unreflectGetter(defaultColorTypeField).asType(MethodType.methodType(Object.class));
+                    binder.getter("imageResource.defaultColorType", MethodType.methodType(Object.class));
             final Object defaultColorTypeValue;
             try {
                 defaultColorTypeValue = defaultColorTypeGetter.invokeExact();
@@ -210,46 +207,26 @@ final class AtlasCacheSupport {
                 throw new IllegalStateException("atlas cache-reuse default color type unreadable", failure);
             }
             return new SideHandles(
-                    lookup.unreflect(HostHandleBinder.publicMethod(
-                                    entry, hostSymbol("modelImageEntry.getModelImageGuid")))
-                            .asType(unaryObject),
-                    lookup.unreflect(HostHandleBinder.publicMethod(guid, hostSymbol("guid.getUuidString")))
-                            .asType(unaryObject),
-                    lookup.unreflect(HostHandleBinder.publicMethod(
-                                    entry, hostSymbol("modelImageEntry.calcModelImageLocalToAtlasTransform")))
-                            .asType(unaryObject),
-                    lookup.unreflect(HostHandleBinder.publicMethod(affine, hostSymbol("affine.getMatrix")))
-                            .asType(unaryObject),
-                    lookup.unreflect(HostHandleBinder.publicMethod(entry, hostSymbol("modelImageEntry.getModelImage")))
-                            .asType(unaryObject),
-                    lookup.unreflect(HostHandleBinder.publicMethod(
-                                    modelImage, hostSymbol("modelImage.getModelImageVersion")))
-                            .asType(unaryObject),
-                    lookup.unreflect(HostHandleBinder.publicMethod(
-                                    modelImage, hostSymbol("modelImage.getFilteredImage")))
-                            .asType(unaryObject),
-                    lookup.unreflect(HostHandleBinder.publicMethod(resource, hostSymbol("imageResource.getImage")))
-                            .asType(unaryObject),
-                    lookup.unreflect(HostHandleBinder.publicMethod(
-                                    writable, hostSymbol("writableImage.getJBufferedImage")))
-                            .asType(unaryObject),
-                    lookup.unreflect(HostHandleBinder.publicMethod(
-                                    writable, hostSymbol("writableImage.copyAs"), colorType, boolean.class))
-                            .asType(MethodType.methodType(Object.class, Object.class, Object.class, boolean.class)),
-                    lookup.unreflectConstructor(
-                                    HostHandleBinder.publicConstructor(resource, writable, colorType, boolean.class))
-                            .asType(MethodType.methodType(Object.class, Object.class, Object.class, boolean.class)),
+                    binder.virtual("modelImageEntry.getModelImageGuid", unaryObject),
+                    binder.virtual("guid.getUuidString", unaryObject),
+                    binder.virtual("modelImageEntry.calcModelImageLocalToAtlasTransform", unaryObject),
+                    binder.virtual("affine.getMatrix", unaryObject),
+                    binder.virtual("modelImageEntry.getModelImage", unaryObject),
+                    binder.virtual("modelImage.getModelImageVersion", unaryObject),
+                    binder.virtual("modelImage.getFilteredImage", unaryObject),
+                    binder.virtual("imageResource.getImage", unaryObject),
+                    binder.virtual("writableImage.getJBufferedImage", unaryObject),
+                    binder.virtual(
+                            "writableImage.copyAs",
+                            MethodType.methodType(Object.class, Object.class, Object.class, boolean.class)),
+                    binder.construct(
+                            "imageResource.ctor",
+                            MethodType.methodType(Object.class, Object.class, Object.class, boolean.class)),
                     defaultColorTypeValue,
                     resource);
-        } catch (ReflectiveOperationException missing) {
+        } catch (HostHandles.HostMemberRefused | LinkageError missing) {
             throw new IllegalStateException("atlas cache-reuse host member missing", missing);
         }
-    }
-
-    private static Field field(final Class<?> owner, final String name) throws NoSuchFieldException {
-        final Field field = HostHandleBinder.declaredField(owner, name);
-        HostHandleBinder.open(field);
-        return field;
     }
 
     record VersionedDigest(Object version, int width, int height, long digest) {}

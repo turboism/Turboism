@@ -195,7 +195,12 @@ public final class StreamingXmlArchiveBridge {
                             default -> throw new UnsupportedOperationException(method.getName());
                         };
                     });
-            return (String) addEntry.invoke(archiveWriter, entryPath, tag, compressOption, writerLambda);
+            try {
+                return (String) addEntry.invoke(archiveWriter, entryPath, tag, compressOption, writerLambda);
+            } catch (final Throwable targetFailure) {
+                FatalErrors.rethrowIfFatal(targetFailure);
+                throw new java.lang.reflect.InvocationTargetException(targetFailure);
+            }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw new IllegalStateException("Failed fallback XML serialization", failure);

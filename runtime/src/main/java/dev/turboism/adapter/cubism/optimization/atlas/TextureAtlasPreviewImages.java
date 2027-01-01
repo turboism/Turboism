@@ -1,9 +1,5 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -21,9 +17,7 @@ import java.awt.event.AWTEventListener;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.invoke.WrongMethodTypeException;
 import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -73,16 +67,10 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
     private static final String LOG_COMPONENT = "texture-atlas-preview";
     private static final String SCALE_FAILED = "Parallel preview scaling failed, rebuilding on EDT";
     private static final String HOST_BINDING_TABLE = "atlas-preview-images";
-    private static final String GRAPHICS_PACKAGE = "com.live2d.graphics.";
-    private static final String IMAGE_RESOURCE_CLASS = GRAPHICS_PACKAGE + "CImageResource";
-    private static final String WRITABLE_IMAGE_CLASS = GRAPHICS_PACKAGE + "CWritableImage";
-    private static final String COLOR_TYPE_CLASS = GRAPHICS_PACKAGE + OptimizationAtlasHostNames.COLOR_TYPE_CLASS;
+    private static final String IMAGE_RESOURCE_CLASS = "com.live2d.graphics.CImageResource";
     private static final String DATA_MODEL_CLASS = "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.TAE_DataModel";
     private static final String EDIT_LAYER_CLASS =
             "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.TAE__EditLayer_ModelImage";
-    private static final String GET_IMAGE_METHOD = "getImage";
-    private static final String CREATE_SCALED_METHOD = hostSymbol("writableImage.createScaled");
-    private static final String GET_BUFFERED_IMAGE_METHOD = hostSymbol("writableImage.getJBufferedImage");
 
     private static final Map<ClassLoader, ThreadPoolExecutor> SHARED_POOLS = new WeakHashMap<>();
 
@@ -850,25 +838,14 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
                 if (loader == null || !IMAGE_RESOURCE_CLASS.equals(srcImageClass.getName())) {
                     return Optional.empty();
                 }
-                final MethodHandles.Lookup lookup = MethodHandles.lookup();
-                final Class<?> writableClass = loader.loadClass(WRITABLE_IMAGE_CLASS);
-                final Class<?> colorTypeClass = loader.loadClass(COLOR_TYPE_CLASS);
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(HOST_BINDING_TABLE, loader);
                 return Optional.of(new Host(
                         srcImageClass,
-                        lookup.unreflect(HostHandleBinder.publicMethod(srcImageClass, GET_IMAGE_METHOD))
-                                .asType(OBJ_TO_OBJ),
-                        lookup.unreflect(HostHandleBinder.publicMethod(
-                                        writableClass, CREATE_SCALED_METHOD, int.class, int.class, colorTypeClass))
-                                .asType(CREATE_SCALED_TYPE),
-                        lookup.unreflect(HostHandleBinder.publicMethod(writableClass, GET_BUFFERED_IMAGE_METHOD))
-                                .asType(OBJ_TO_BUFFERED),
-                        lookup.unreflectConstructor(
-                                        HostHandleBinder.publicConstructor(writableClass, BufferedImage.class))
-                                .asType(BUFFERED_TO_OBJ)));
-            } catch (ReflectiveOperationException
-                    | LinkageError
-                    | SecurityException
-                    | WrongMethodTypeException failure) {
+                        binder.virtual(srcImageClass, "imageResourceGetImage", OBJ_TO_OBJ),
+                        binder.virtual("writableImageCreateScaled", CREATE_SCALED_TYPE),
+                        binder.virtual("writableImageGetJBufferedImage", OBJ_TO_BUFFERED),
+                        binder.construct("writableImageCtor", BUFFERED_TO_OBJ)));
+            } catch (HostHandles.HostMemberRefused | LinkageError | RuntimeException failure) {
                 return Optional.empty();
             }
         }

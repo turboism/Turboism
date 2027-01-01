@@ -380,10 +380,8 @@ public class StreamingXmlHostBinding {
 
     private static MethodHandle resolveOptionalUuidCtor(final Class<?> clazz) {
         try {
-            if (!HostHandles.hasPublicDeclaredConstructor(clazz, "(Ljava/util/UUID;)V")) {
-                return null;
-            }
-            return HostHandles.construct(clazz, "(Ljava/util/UUID;)V", MethodType.methodType(Object.class, UUID.class));
+            return HostHandles.publicDeclaredConstructor(
+                    clazz, MethodType.methodType(Object.class, UUID.class), UUID.class);
         } catch (final Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return null;

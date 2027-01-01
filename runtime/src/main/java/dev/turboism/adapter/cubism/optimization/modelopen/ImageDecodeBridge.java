@@ -1050,7 +1050,7 @@ public final class ImageDecodeBridge {
                     .handle();
             MethodHandle needsPredecode = null;
             try {
-                needsPredecode = HostHandles.virtual(imageResClass, METHOD_NEEDS_PREDECODE, "()Z", BOOL_GETTER);
+                needsPredecode = HostHandles.turboismInjectedVirtual(imageResClass, METHOD_NEEDS_PREDECODE, BOOL_GETTER);
             } catch (final HostHandles.HostMemberRefused ignored) {
                 // Optional fast precheck added by ImageDecodePatcher.
             }
@@ -1161,7 +1161,7 @@ public final class ImageDecodeBridge {
         for (final HostHandles.HostField field : HostHandles.declaredInstanceFieldsUp(inputDataClass)) {
             if (modelImageClass.isAssignableFrom(field.type())) {
                 try {
-                    return HostHandles.getter(field.declaringClass(), field.name(), field.type().descriptorString(), OBJ_GETTER);
+                    return field.unreflectGetter(OBJ_GETTER);
                 } catch (final HostHandles.HostMemberRefused | RuntimeException ignored) {
                     // Continue scanning remaining fields and getters.
                 }
@@ -1210,8 +1210,7 @@ public final class ImageDecodeBridge {
         for (final HostHandles.HostField field : HostHandles.declaredInstanceFieldsUp(targetClass)) {
             if (field.name().equals(fieldName)) {
                 try {
-                    return HostHandles.getter(
-                            field.declaringClass(), field.name(), field.type().descriptorString(), OBJ_GETTER);
+                    return field.unreflectGetter(OBJ_GETTER);
                 } catch (final HostHandles.HostMemberRefused | RuntimeException ignored) {
                     return null;
                 }

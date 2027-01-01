@@ -55,7 +55,7 @@ public final class RenderPassRuntimeCache {
 
     private static final WeakReference<?>[] EMPTY_RENDERER_REFS = new WeakReference<?>[0];
 
-    private static final String BINDING_TABLE = "render-pass-traversal";
+    private static final String BINDING_TABLE = "render-pass-traversal-bridge";
 
     private static final List<String> KNOWN_RENDERER_CLASS_ALIASES =
             List.of("meshRenderer", "lineRenderer", "pointRenderer", "groupRenderer", "aliasRenderer");
