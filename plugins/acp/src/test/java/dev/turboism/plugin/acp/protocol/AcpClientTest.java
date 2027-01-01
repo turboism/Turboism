@@ -11,7 +11,7 @@ import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpProjectAccess;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AcpToolImageLabelTest;
-import dev.turboism.plugin.acp.ui.AcpMessageRenderer;
+import dev.turboism.plugin.acp.ui.transcript.AcpMessageRenderer;
 import dev.turboism.sdk.io.BoundedLineReader;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.mcp.McpHttpConnection;

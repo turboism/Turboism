@@ -2,14 +2,15 @@ package dev.turboism.plugin.mcp.domain.visual;
 
 import static dev.turboism.plugin.mcp.domain.visual.McpVisualInspectDomain.*;
 
-import dev.turboism.plugin.mcp.geometry.McpBoundsUtils;
-import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
-import dev.turboism.plugin.mcp.geometry.McpMeshRasterizerPicker;
-import dev.turboism.plugin.mcp.geometry.McpRasterInspectTypes;
-import dev.turboism.plugin.mcp.geometry.McpRasterPickTypes;
 import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
-import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
 import dev.turboism.plugin.mcp.geometry.McpTexturePixelBatch;
+import dev.turboism.plugin.mcp.geometry.pose.McpPoseHierarchyVisuals;
+import dev.turboism.plugin.mcp.geometry.pose.McpSoftwarePoseEvaluator;
+import dev.turboism.plugin.mcp.geometry.quality.McpBoundsUtils;
+import dev.turboism.plugin.mcp.geometry.raster.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.geometry.raster.McpMeshRasterizerPicker;
+import dev.turboism.plugin.mcp.geometry.raster.McpRasterInspectTypes;
+import dev.turboism.plugin.mcp.geometry.raster.McpRasterPickTypes;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
@@ -563,7 +564,7 @@ final class McpVisualInspectPickHandler {
                 }
                 targetArtMeshIds = snapshot.targetArtMeshIds() != null
                         ? snapshot.targetArtMeshIds()
-                        : McpRasterPickTypes.resolvePickTargetArtMeshIds(poseSnapshot, request.targetIds());
+                        : McpPoseHierarchyVisuals.resolvePickTargetArtMeshIds(poseSnapshot, request.targetIds());
                 final McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiled =
                         McpSoftwarePoseEvaluator.compile(poseSnapshot, targetArtMeshIds);
                 final McpSoftwarePoseEvaluator.EvaluatedScene scene =
@@ -622,10 +623,10 @@ final class McpVisualInspectPickHandler {
                 pickMeshes = List.copyOf(evaluatedPickMeshes);
                 extraMaskMeshes = Map.copyOf(evaluatedExtraMasks);
                 evaluatedMeshCount = snapshot.evaluatedMeshCount() + meshCount;
-                deformerNodes = McpRasterPickTypes.deformerChainNodes(poseSnapshot);
-                deformerParents = McpRasterPickTypes.deformerParentIds(poseSnapshot);
-                partNodes = McpRasterPickTypes.partChainNodes(poseSnapshot);
-                partParents = McpRasterPickTypes.partParentIds(poseSnapshot);
+                deformerNodes = McpPoseHierarchyVisuals.deformerChainNodes(poseSnapshot);
+                deformerParents = McpPoseHierarchyVisuals.deformerParentIds(poseSnapshot);
+                partNodes = McpPoseHierarchyVisuals.partChainNodes(poseSnapshot);
+                partParents = McpPoseHierarchyVisuals.partParentIds(poseSnapshot);
             } else {
                 effectiveState = snapshot.state();
                 pickMeshes = snapshot.meshes();

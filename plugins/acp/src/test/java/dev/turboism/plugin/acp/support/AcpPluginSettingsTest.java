@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.plugin.acp.ui.AcpQuickCommands;
+import dev.turboism.plugin.acp.ui.composer.AcpQuickCommands;
 import dev.turboism.sdk.config.ConfigKey;
 import dev.turboism.sdk.config.ConfigMigration;
 import dev.turboism.sdk.config.ConfigReadResult;

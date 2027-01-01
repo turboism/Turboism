@@ -2,7 +2,7 @@ package dev.turboism.plugin.mcp.domain.visual;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.geometry.raster.McpMeshRasterizer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;

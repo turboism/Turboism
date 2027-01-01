@@ -18,6 +18,20 @@ import dev.turboism.plugin.acp.support.AcpPlanTracker;
 import dev.turboism.plugin.acp.support.AcpQuestion;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AcpTargetSdk;
+import dev.turboism.plugin.acp.ui.composer.AcpComposerPanel;
+import dev.turboism.plugin.acp.ui.composer.AcpStatusDotLabel;
+import dev.turboism.plugin.acp.ui.composer.AcpThemeControls;
+import dev.turboism.plugin.acp.ui.composer.AcpTitleBar;
+import dev.turboism.plugin.acp.ui.dialog.AcpQuestionDialog;
+import dev.turboism.plugin.acp.ui.session.AcpSessionItem;
+import dev.turboism.plugin.acp.ui.theme.AcpAgentIcons;
+import dev.turboism.plugin.acp.ui.theme.AcpChatTheme;
+import dev.turboism.plugin.acp.ui.theme.AcpIcons;
+import dev.turboism.plugin.acp.ui.theme.AcpMotion;
+import dev.turboism.plugin.acp.ui.theme.AcpWindowShadow;
+import dev.turboism.plugin.acp.ui.theme.ProjectAccessSwitch;
+import dev.turboism.plugin.acp.ui.transcript.AcpMessageRenderer;
+import dev.turboism.plugin.acp.ui.transcript.AcpTranscriptEditorKit;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.Color;
 import java.awt.GraphicsEnvironment;
@@ -678,8 +692,7 @@ final class AcpChatWindowRenderingTest {
                 window.showSessions(
                         List.of(new AcpSessionSummary("s1", "Improve ACP window", recent, "猫儿少女.cmo3")), "s1", true);
                 final javax.swing.JList<?> list = component(window, "sessionList", javax.swing.JList.class);
-                final AcpChatWindow.SessionItem item =
-                        (AcpChatWindow.SessionItem) list.getModel().getElementAt(0);
+                final AcpSessionItem item = (AcpSessionItem) list.getModel().getElementAt(0);
                 assertEquals("猫儿少女.cmo3", item.model());
                 assertEquals("2m", item.dateTime());
                 assertFalse(item.stamp().isBlank(), "the tooltip keeps the absolute timestamp");

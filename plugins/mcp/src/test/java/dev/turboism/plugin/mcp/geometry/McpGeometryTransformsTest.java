@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp.geometry;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.mcp.geometry.quality.McpGeometryTransforms;
 import dev.turboism.plugin.mcp.support.McpJsonSchema;
 import dev.turboism.plugin.mcp.support.McpSchemas;
 import dev.turboism.sdk.cubism.model.Point2;

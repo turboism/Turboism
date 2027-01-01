@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.acp.protocol.AgentCatalog;
 import dev.turboism.plugin.acp.support.AgentProfile;
+import dev.turboism.plugin.acp.ui.theme.AcpAgentIcons;
+import dev.turboism.plugin.acp.ui.theme.AcpIcons;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.util.HashSet;

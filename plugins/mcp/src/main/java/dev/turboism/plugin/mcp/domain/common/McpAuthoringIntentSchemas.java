@@ -15,8 +15,8 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.properties;
 import static dev.turboism.plugin.mcp.support.McpSchemas.stringSchema;
 import static dev.turboism.plugin.mcp.support.McpSchemas.text;
 
-import dev.turboism.plugin.mcp.geometry.McpGeometryTransforms;
-import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
+import dev.turboism.plugin.mcp.geometry.pose.McpPreCommitGeometryGate;
+import dev.turboism.plugin.mcp.geometry.quality.McpGeometryTransforms;
 import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.sdk.cubism.model.ParameterMetadata;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;

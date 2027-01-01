@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.domain.McpLandmarkThreeAxisPlanTest;
 import dev.turboism.plugin.mcp.domain.common.McpKeyformWritePlan;
-import dev.turboism.plugin.mcp.geometry.McpBindingGridSnapshot;
 import dev.turboism.plugin.mcp.geometry.McpKeyformContinuityTest;
+import dev.turboism.plugin.mcp.geometry.quality.McpBindingGridSnapshot;
 import dev.turboism.sdk.cubism.id.*;
 import dev.turboism.sdk.cubism.model.*;
 import java.util.*;

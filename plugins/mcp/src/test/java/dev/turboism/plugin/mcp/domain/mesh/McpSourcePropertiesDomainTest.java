@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.turboism.plugin.mcp.domain.common.McpAuthoringSnapshotStore;
 import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.mesh.deformer.McpSourcePropertiesDomain;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
