@@ -1,6 +1,6 @@
 package dev.turboism.plugin.physicsgifrecorder.service;
 
-import dev.turboism.plugin.ioutils.PluginRecursiveDeletes;
+import dev.turboism.core.io.RecursiveDeletes;
 import dev.turboism.sdk.cubism.preview.PreviewFrame;
 import dev.turboism.sdk.plugin.PluginLogger;
 import java.io.IOException;
@@ -202,7 +202,7 @@ public final class FrameStagingDirectory implements AutoCloseable {
             return;
         }
         closed = true;
-        PluginRecursiveDeletes.deleteQuietly(directory);
+        RecursiveDeletes.deleteQuietly(directory);
     }
 
     static final class FrameSizeChangedException extends IllegalStateException {

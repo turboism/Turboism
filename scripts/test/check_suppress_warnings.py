@@ -44,6 +44,7 @@ from turboism_dev.plugin_sources import (
 CORE_PRODUCTION_ROOTS = (
     "sdk/src/main/java",
     "core/contract/src/main/java",
+    "core/io/src/main/java",
     "core/persistence/src/main/java",
     "core/compatibility-policy/src/main/java",
     "core/event-processor/src/main/java",
@@ -54,6 +55,7 @@ CORE_PRODUCTION_ROOTS = (
 CORE_ROOT_TO_MODULE: dict[str, str] = {
     "sdk/src/main/java": "sdk",
     "core/contract/src/main/java": "core/contract",
+    "core/io/src/main/java": "core/io",
     "core/persistence/src/main/java": "core/persistence",
     "core/compatibility-policy/src/main/java": "core/compatibility-policy",
     "core/event-processor/src/main/java": "core/event-processor",
@@ -69,6 +71,7 @@ PLUGIN_REPORT_BUCKET = PLUGIN_SOURCE_BUCKET
 SUPPRESS_WARNINGS_MAXIMUM_BY_MODULE: dict[str, int] = {
     "sdk": 6,
     "core/contract": 0,
+    "core/io": 0,
     "core/persistence": 2,
     "core/compatibility-policy": 0,
     "core/event-processor": 0,

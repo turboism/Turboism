@@ -70,6 +70,8 @@ private val pluginRulesConfig =
 private val runtimeSubPackageRules =
     SubPackageRuleEvaluator.buildRuntimeSubPackageRules(runtimeRulesConfig)
 private val pluginBoundaryAllowedRoots = pluginRulesConfig.allowedBinaryRoots()
+private val pluginBoundaryAllowedPrefixes = pluginRulesConfig.allowedBinaryPrefixes()
+private val pluginBoundaryForbiddenPrefixes = pluginRulesConfig.forbiddenBinaryPrefixes()
 private val pluginBoundaryForbiddenDottedExtras = pluginRulesConfig.forbiddenDottedExtras()
 private val pluginDependencyScopes = pluginRulesConfig.dependencyScopes()
 private val pluginExternalComponents = pluginRulesConfig.externalComponents()
@@ -342,6 +344,15 @@ private fun checkProjectDependencies(subproject: Project, state: BoundaryState) 
                 state,
             )
         }
+        subproject.path == ":core-io" -> {
+            checkDeclaredBoundaryDependencies(subproject, emptySet(), "Core-io", state)
+            checkResolvedBoundaryComponents(
+                config,
+                subproject,
+                setOf(":core-io"),
+                state,
+            )
+        }
         subproject.path == ":persistence-core" -> {
             checkDeclaredBoundaryDependencies(subproject, setOf(":sdk"), "Persistence-core", state)
             checkResolvedBoundaryComponents(
@@ -422,7 +433,7 @@ private fun checkProjectDependencies(subproject: Project, state: BoundaryState) 
             checkResolvedBoundaryComponents(
                 config,
                 subproject,
-                setOf(subproject.path, ":sdk"),
+                setOf(subproject.path, ":sdk", ":core-io"),
                 state,
                 allowSharedPluginLibraries = true,
             )
@@ -487,7 +498,7 @@ private fun checkDeclaredBoundaryDependencies(
                     val admittedSharedLibrary =
                         ownerLabel == "Plugin" &&
                             configuration.name == "pluginShared" &&
-                            isSharedPluginLibrary(path)
+                            (isSharedPluginLibrary(path) || path == ":core-io")
                     val admitted =
                         admittedSharedLibrary ||
                             (path in allowedProjectPaths &&
@@ -830,6 +841,8 @@ private fun checkPluginBytecodeReferences(root: Project, plugin: Project, state:
                     classFile.readBytes(),
                     forbiddenDottedRoots,
                     allowedRoots,
+                    pluginBoundaryAllowedPrefixes,
+                    pluginBoundaryForbiddenPrefixes,
                 )
                 .forEach(state::reject)
         }

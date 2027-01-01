@@ -36,7 +36,10 @@ class ObjModelInputTest {
     @Test
     void normalizationIsByteIdenticalAcrossIndependentJvmProcesses() throws Exception {
         var roots = List.of(
-                        NormalizationProcessWitness.class, ModelInputNormalizer.class, dev.turboism.sdk.json.Json.class)
+                        NormalizationProcessWitness.class,
+                        ModelInputNormalizer.class,
+                        dev.turboism.core.archive.StrictZipArchive.class,
+                        dev.turboism.sdk.json.Json.class)
                 .stream()
                 .map(c -> {
                     try {

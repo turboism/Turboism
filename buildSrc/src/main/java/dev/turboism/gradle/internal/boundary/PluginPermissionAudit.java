@@ -340,6 +340,14 @@ public final class PluginPermissionAudit {
         return required;
     }
 
+    private static final List<String> BUNDLED_CORE_IO_PREFIXES =
+            List.of("dev/turboism/core/io/", "dev/turboism/core/archive/");
+
+    private static final String SHA256_OWNER = "dev/turboism/core/io/Sha256";
+    private static final String SHA256_FILE_HELPER = "dev/turboism/core/io/Sha256$FileHash";
+    private static final String STRICT_ZIP_OWNER = "dev/turboism/core/archive/StrictZipArchive";
+    private static final String STRICT_ZIP_FILE_HELPER = "dev/turboism/core/archive/StrictZipArchive$ZipFileSource";
+
     /**
      * Every undeclared boundary crossing of one plugin, in {@code classes} order.
      *
@@ -355,9 +363,32 @@ public final class PluginPermissionAudit {
      */
     public static List<String> audit(
             String pluginPath, List<ClassFile> classes, Set<String> declaredPermissions, Map<String, String> waivers) {
+        List<List<MemberRef>> parsed = new ArrayList<>(classes.size());
+        Map<String, Integer> coreIoIndexByInternalName = new java.util.LinkedHashMap<>();
+        boolean hasNonCoreIoClass = false;
+        for (int index = 0; index < classes.size(); index++) {
+            ClassFile classFile = classes.get(index);
+            // Parse every class file up front so unparseable bytecode always aborts fail-closed.
+            parsed.add(memberReferences(classFile));
+            String internalName = internalClassName(classFile.relativePath());
+            if (isBundledCoreIoClass(internalName)) {
+                coreIoIndexByInternalName.put(internalName, index);
+            } else {
+                hasNonCoreIoClass = true;
+            }
+        }
+        Set<String> reachableCoreIo = coreIoIndexByInternalName.isEmpty() || !hasNonCoreIoClass
+                ? coreIoIndexByInternalName.keySet()
+                : reachableCoreIoClasses(classes, parsed, coreIoIndexByInternalName);
+
         List<String> violations = new ArrayList<>();
-        for (ClassFile classFile : classes) {
-            for (MemberRef member : memberReferences(classFile)) {
+        for (int index = 0; index < classes.size(); index++) {
+            ClassFile classFile = classes.get(index);
+            String internalName = internalClassName(classFile.relativePath());
+            if (isBundledCoreIoClass(internalName) && !reachableCoreIo.contains(internalName)) {
+                continue;
+            }
+            for (MemberRef member : parsed.get(index)) {
                 String evidence = member.owner() + "." + member.name();
                 for (String permission : requiredPermissions(member)) {
                     if (!declaredPermissions.contains(permission) && !waivers.containsKey(evidence)) {
@@ -369,6 +400,88 @@ public final class PluginPermissionAudit {
             }
         }
         return violations;
+    }
+
+    private static Set<String> reachableCoreIoClasses(
+            List<ClassFile> classes, List<List<MemberRef>> parsed, Map<String, Integer> coreIoIndexByInternalName) {
+        Set<String> reachable = new LinkedHashSet<>();
+        java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>();
+        boolean sha256FilePathCalled = false;
+        boolean strictZipFilePathCalled = false;
+        for (int index = 0; index < classes.size(); index++) {
+            String internalName = internalClassName(classes.get(index).relativePath());
+            if (isBundledCoreIoClass(internalName)) {
+                continue;
+            }
+            for (MemberRef member : parsed.get(index)) {
+                if (isSha256PathOverload(member)) {
+                    sha256FilePathCalled = true;
+                }
+                if (isStrictZipPathOverload(member)) {
+                    strictZipFilePathCalled = true;
+                }
+                if (coreIoIndexByInternalName.containsKey(member.owner()) && reachable.add(member.owner())) {
+                    queue.add(member.owner());
+                }
+            }
+        }
+        if (sha256FilePathCalled
+                && coreIoIndexByInternalName.containsKey(SHA256_FILE_HELPER)
+                && reachable.add(SHA256_FILE_HELPER)) {
+            queue.add(SHA256_FILE_HELPER);
+        }
+        if (strictZipFilePathCalled
+                && coreIoIndexByInternalName.containsKey(STRICT_ZIP_FILE_HELPER)
+                && reachable.add(STRICT_ZIP_FILE_HELPER)) {
+            queue.add(STRICT_ZIP_FILE_HELPER);
+        }
+        while (!queue.isEmpty()) {
+            String current = queue.removeFirst();
+            Integer index = coreIoIndexByInternalName.get(current);
+            if (index == null) {
+                continue;
+            }
+            for (MemberRef member : parsed.get(index)) {
+                String target = member.owner();
+                if (SHA256_FILE_HELPER.equals(target) && !sha256FilePathCalled) {
+                    continue;
+                }
+                if (STRICT_ZIP_FILE_HELPER.equals(target) && !strictZipFilePathCalled) {
+                    continue;
+                }
+                if (coreIoIndexByInternalName.containsKey(target) && reachable.add(target)) {
+                    queue.add(target);
+                }
+            }
+        }
+        return reachable;
+    }
+
+    private static boolean isSha256PathOverload(MemberRef member) {
+        return SHA256_OWNER.equals(member.owner())
+                && "hex".equals(member.name())
+                && member.descriptor().startsWith("(Ljava/nio/file/Path;");
+    }
+
+    private static boolean isStrictZipPathOverload(MemberRef member) {
+        return STRICT_ZIP_OWNER.equals(member.owner())
+                && "open".equals(member.name())
+                && member.descriptor().startsWith("(Ljava/nio/file/Path;");
+    }
+
+    private static String internalClassName(String relativePath) {
+        int jarSep = relativePath.indexOf("!/");
+        String entry = jarSep >= 0 ? relativePath.substring(jarSep + 2) : relativePath;
+        return entry.endsWith(".class") ? entry.substring(0, entry.length() - ".class".length()) : entry;
+    }
+
+    private static boolean isBundledCoreIoClass(String internalName) {
+        for (String prefix : BUNDLED_CORE_IO_PREFIXES) {
+            if (internalName.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

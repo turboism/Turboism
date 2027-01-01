@@ -1,6 +1,7 @@
 package dev.turboism.plugin.mcp.support.moc;
 
-import dev.turboism.plugin.digest.PluginSha256;
+import dev.turboism.core.archive.DeterministicZipWriter;
+import dev.turboism.core.io.Sha256;
 import dev.turboism.sdk.cubism.core.MocVersion;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
@@ -22,8 +23,6 @@ import java.util.TreeMap;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.zip.CRC32;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 /**
  * Deterministic bounded packaging for {@code NIZIMA} dual-resolution three-bundle MOC3 exports
@@ -155,7 +154,7 @@ public final class McpMocNizimaPackage {
                 request.archiveByteLimit());
         var out = new BoundedOutput(request.archiveByteLimit(), request.maxArchiveLimit(), outerInitialCapacity, false);
         var entries = new ArrayList<Map<String, Object>>();
-        try (var zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
+        try (var zip = new DeterministicZipWriter(out)) {
             BoundedOutput exportZip = buildNizimaInnerBundleZip(
                     modelName,
                     moc,
@@ -239,7 +238,7 @@ public final class McpMocNizimaPackage {
         var out = new BoundedOutput(archiveByteLimit, maxArchiveLimit, initialCapacity, true);
         var references = new ArrayList<String>(encodedTextures.length);
         var fileRefs = new LinkedHashMap<String, Object>();
-        try (var zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
+        try (var zip = new DeterministicZipWriter(out)) {
             writeDeflatedEntry(zip, mocPath, moc);
             for (int i = 0; i < encodedTextures.length; i++) {
                 String path = String.format(Locale.ROOT, "textures/texture_%02d.png", i);
@@ -302,48 +301,24 @@ public final class McpMocNizimaPackage {
             String sourceFileName, byte[] cmo3Bytes, int archiveByteLimit, int maxArchiveLimit) throws IOException {
         int initialCapacity = clampCapacity((long) cmo3Bytes.length + 512L, archiveByteLimit);
         var out = new BoundedOutput(archiveByteLimit, maxArchiveLimit, initialCapacity, true);
-        try (var zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
+        try (var zip = new DeterministicZipWriter(out)) {
             writeStoredEntry(zip, sourceFileName, cmo3Bytes);
             zip.finish();
             return out;
         }
     }
 
-    private static void writeDeflatedEntry(ZipOutputStream zip, String path, byte[] bytes) throws IOException {
-        var entry = new ZipEntry(path);
-        entry.setMethod(ZipEntry.DEFLATED);
-        entry.setTime(0);
-        zip.putNextEntry(entry);
-        zip.write(bytes);
-        zip.closeEntry();
+    private static void writeDeflatedEntry(DeterministicZipWriter zip, String path, byte[] bytes) throws IOException {
+        zip.writeDeflated(path, bytes);
     }
 
-    private static void writeStoredEntry(ZipOutputStream zip, String path, byte[] bytes) throws IOException {
-        var crc = new CRC32();
-        crc.update(bytes);
-        var entry = new ZipEntry(path);
-        entry.setTime(0);
-        entry.setMethod(ZipEntry.STORED);
-        entry.setSize(bytes.length);
-        entry.setCompressedSize(bytes.length);
-        entry.setCrc(crc.getValue());
-        zip.putNextEntry(entry);
-        zip.write(bytes);
-        zip.closeEntry();
+    private static void writeStoredEntry(DeterministicZipWriter zip, String path, byte[] bytes) throws IOException {
+        zip.writeStored(path, bytes);
     }
 
-    private static void writeStoredBoundedEntry(ZipOutputStream zip, String path, BoundedOutput payload)
+    private static void writeStoredBoundedEntry(DeterministicZipWriter zip, String path, BoundedOutput payload)
             throws IOException {
-        int size = payload.size();
-        var entry = new ZipEntry(path);
-        entry.setTime(0);
-        entry.setMethod(ZipEntry.STORED);
-        entry.setSize(size);
-        entry.setCompressedSize(size);
-        entry.setCrc(payload.crc32Value());
-        zip.putNextEntry(entry);
-        payload.writeTo(zip);
-        zip.closeEntry();
+        zip.writeStored(path, payload.size(), payload.crc32Value(), payload::writeTo);
     }
 
     private static Map<String, Object> metadata(
@@ -442,7 +417,7 @@ public final class McpMocNizimaPackage {
     private static final class BoundedOutput extends OutputStream {
         private final DirectByteArrayOutputStream bytes;
         private final int limit;
-        private final MessageDigest sha256 = PluginSha256.digest();
+        private final MessageDigest sha256 = Sha256.digest();
         private final CRC32 crc32;
         private String cachedSha256Hex;
 
@@ -490,7 +465,7 @@ public final class McpMocNizimaPackage {
 
         String sha256Hex() {
             if (cachedSha256Hex == null) {
-                cachedSha256Hex = PluginSha256.hex(sha256);
+                cachedSha256Hex = Sha256.hex(sha256);
             }
             return cachedSha256Hex;
         }

@@ -1,12 +1,14 @@
 package dev.turboism.plugin.modelimport3d.reader;
 
+import dev.turboism.core.archive.ArchivePathPolicy;
+import dev.turboism.core.archive.ArchivePaths;
+import dev.turboism.core.archive.ArchiveStructureException;
+import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.sdk.json.Json;
 import java.io.*;
 import java.net.URI;
 import java.nio.*;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.zip.*;
 
 /** Deterministic, bounded input normalization. Never accesses paths or the network. */
 public final class ModelInputNormalizer {
@@ -32,16 +34,33 @@ public final class ModelInputNormalizer {
     private static final int GLB_JSON_CHUNK_TYPE = 0x4e4f534a;
     private static final int GLB_BIN_CHUNK_TYPE = 0x004e4942;
 
-    private static final int ZIP_EOCD_SIGNATURE = 0x06054b50;
-    private static final int ZIP_EOCD_MIN_BYTES = 22;
-    private static final int ZIP_EOCD_SEARCH_WINDOW = 65_557;
-    private static final int ZIP_EOCD_DISK_OFFSET = 4;
-    private static final int ZIP_EOCD_CD_DISK_OFFSET = 6;
-    private static final int ZIP_EOCD_DISK_ENTRIES_OFFSET = 8;
-    private static final int ZIP_EOCD_TOTAL_ENTRIES_OFFSET = 10;
-    private static final int ZIP_EOCD_CD_SIZE_OFFSET = 12;
-    private static final int ZIP_EOCD_CD_OFFSET = 16;
-    private static final int ZIP_EOCD_COMMENT_LEN_OFFSET = 20;
+    private static final StrictZipArchive.Limits ARCHIVE_LIMITS =
+            new StrictZipArchive.Limits(LIMIT, LIMIT, LIMIT, MAX_ARCHIVE_ENTRIES, Double.POSITIVE_INFINITY);
+
+    private static final ArchivePathPolicy ARCHIVE_PATH_POLICY = new ArchivePathPolicy() {
+        @Override
+        public void validateEntry(final String name, final boolean directory) throws ArchiveStructureException {
+            try {
+                path(name);
+            } catch (IllegalArgumentException invalid) {
+                throw new ArchiveStructureException("ARCHIVE_PATH_INVALID", invalid.getMessage(), name);
+            }
+        }
+
+        @Override
+        public void validateCollisions(final List<String> names) throws ArchiveStructureException {
+            final String collision = ArchivePaths.pathCollision(names);
+            if (collision != null) {
+                throw new ArchiveStructureException(
+                        "ARCHIVE_PATH_COLLISION", "Model archive contains duplicate paths.", collision);
+            }
+        }
+
+        @Override
+        public boolean permitsDefaultDirectoryMetadata() {
+            return true;
+        }
+    };
 
     private static final int DATA_URI_SCHEME_PREFIX_LEN = "data:".length();
     private static final int DATA_URI_BASE64_SUFFIX_LEN = ";base64".length();
@@ -178,23 +197,28 @@ public final class ModelInputNormalizer {
     }
 
     private static byte[] archive(byte[] input) throws IOException {
-        int expected = archiveEntryCount(input);
         var files = new TreeMap<String, byte[]>();
-        int total = 0, entries = 0;
-        try (var zip = new ZipInputStream(new ByteArrayInputStream(input), StandardCharsets.UTF_8)) {
-            for (ZipEntry e; (e = zip.getNextEntry()) != null; ) {
-                require(++entries <= MAX_ARCHIVE_ENTRIES, "Model archive exceeds the 128-entry limit.");
-                String path = path(e.getName());
-                if (e.isDirectory()) continue;
+        try (StrictZipArchive zip = StrictZipArchive.open(input, ARCHIVE_LIMITS, ARCHIVE_PATH_POLICY)) {
+            require(!zip.entries().isEmpty(), "ZIP central directory is incomplete or exceeds entry limit.");
+            int total = 0;
+            for (StrictZipArchive.Entry entry : zip.entries()) {
+                if (entry.directory()) {
+                    continue;
+                }
+                final String path = path(entry.name());
                 require(!files.containsKey(path), "Model archive contains duplicate paths.");
-                byte[] bytes = zip.readNBytes(LIMIT - total + 1);
+                final byte[] bytes = zip.readBytes(entry, LIMIT - total);
                 total += bytes.length;
                 require(total <= LIMIT, "Uncompressed model archive exceeds the 16 MiB limit.");
                 files.put(path, bytes);
-                zip.closeEntry();
             }
+        } catch (ArchiveStructureException invalid) {
+            throw new IllegalArgumentException(invalid.getMessage(), invalid);
+        } catch (IOException | IllegalArgumentException failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new IOException("Failed to read model archive.", failure);
         }
-        require(entries == expected, "ZIP entry count does not match central directory.");
         var models = files.keySet().stream()
                 .filter(p -> p.toLowerCase(Locale.ROOT).endsWith(".gltf")
                         || p.toLowerCase(Locale.ROOT).endsWith(".glb")
@@ -218,30 +242,6 @@ public final class ModelInputNormalizer {
         return model.toLowerCase(Locale.ROOT).endsWith(".obj")
                 ? ObjModelInput.normalize(files.get(model), files, base)
                 : gltf(files.get(model), files, base);
-    }
-
-    private static int archiveEntryCount(byte[] input) {
-        var b = ByteBuffer.wrap(input).order(ByteOrder.LITTLE_ENDIAN);
-        for (int end = input.length - ZIP_EOCD_MIN_BYTES;
-                end >= Math.max(0, input.length - ZIP_EOCD_SEARCH_WINDOW);
-                end--)
-            if (b.getInt(end) == ZIP_EOCD_SIGNATURE) {
-                int comment = Short.toUnsignedInt(b.getShort(end + ZIP_EOCD_COMMENT_LEN_OFFSET));
-                if (end + ZIP_EOCD_MIN_BYTES + comment != input.length) continue;
-                int entries = Short.toUnsignedInt(b.getShort(end + ZIP_EOCD_TOTAL_ENTRIES_OFFSET));
-                require(
-                        b.getShort(end + ZIP_EOCD_DISK_OFFSET) == 0
-                                && b.getShort(end + ZIP_EOCD_CD_DISK_OFFSET) == 0
-                                && Short.toUnsignedInt(b.getShort(end + ZIP_EOCD_DISK_ENTRIES_OFFSET)) == entries,
-                        "Multi-volume ZIP archives are not supported.");
-                long length = Integer.toUnsignedLong(b.getInt(end + ZIP_EOCD_CD_SIZE_OFFSET)),
-                        offset = Integer.toUnsignedLong(b.getInt(end + ZIP_EOCD_CD_OFFSET));
-                require(
-                        entries > 0 && entries <= MAX_ARCHIVE_ENTRIES && offset + length == end,
-                        "ZIP central directory is incomplete or exceeds entry limit.");
-                return entries;
-            }
-        throw new IllegalArgumentException("Incomplete ZIP archive.");
     }
 
     /**

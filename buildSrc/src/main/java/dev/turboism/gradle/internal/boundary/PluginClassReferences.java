@@ -47,29 +47,97 @@ public final class PluginClassReferences {
      */
     public static List<String> scan(
             String relativePath, byte[] bytes, Set<String> forbiddenDottedRoots, Set<String> allowedRoots) {
+        return scan(relativePath, bytes, forbiddenDottedRoots, allowedRoots, Set.of(), Set.of());
+    }
+
+    /**
+     * Every forbidden reference in one compiled class file, with optional exact sub-package binary
+     * prefixes (for example {@code core/io/} and {@code core/archive/}) that are admitted without
+     * opening their parent root.
+     *
+     * @param relativePath the path messages name, relative to the project directory
+     * @param bytes the class file bytes, which are not parsed here
+     * @param forbiddenDottedRoots {@code dev.turboism} segments a dotted payload may not name
+     * @param allowedRoots {@code dev/turboism} segments a binary reference may name
+     * @param allowedPrefixes exact {@code dev/turboism/<prefix>} sub-package prefixes a binary or
+     *     dotted reference may name
+     * @param forbiddenPrefixes narrower {@code dev/turboism/<prefix>} sub-package prefixes denied
+     *     even when matched by {@code allowedPrefixes}
+     * @return violation messages in needle-occurrence order
+     */
+    public static List<String> scan(
+            String relativePath,
+            byte[] bytes,
+            Set<String> forbiddenDottedRoots,
+            Set<String> allowedRoots,
+            Set<String> allowedPrefixes,
+            Set<String> forbiddenPrefixes) {
+        List<byte[]> allowedBinaryPrefixBytes = toPrefixBytes(allowedPrefixes, false);
+        List<byte[]> forbiddenBinaryPrefixBytes = toPrefixBytes(forbiddenPrefixes, false);
+        List<byte[]> allowedDottedPrefixBytes = toPrefixBytes(allowedPrefixes, true);
+        List<byte[]> forbiddenDottedPrefixBytes = toPrefixBytes(forbiddenPrefixes, true);
         List<String> violations = new ArrayList<>();
         int offset = indexOfNeedle(bytes, BINARY_NEEDLE, 0);
         while (offset >= 0) {
+            int afterNeedle = offset + BINARY_NEEDLE.length;
             String segment = segmentAfter(bytes, BINARY_NEEDLE, offset);
-            if (!segment.isEmpty() && !allowedRoots.contains(segment)) {
-                violations.add(
-                        "Plugin class " + relativePath + " references forbidden package dev/turboism/" + segment);
+            if (!segment.isEmpty()) {
+                boolean allowedByRoot = allowedRoots.contains(segment);
+                boolean allowedByPrefix = matchesAnyPrefix(bytes, afterNeedle, allowedBinaryPrefixBytes)
+                        && !matchesAnyPrefix(bytes, afterNeedle, forbiddenBinaryPrefixBytes);
+                if (!allowedByRoot && !allowedByPrefix) {
+                    violations.add(
+                            "Plugin class " + relativePath + " references forbidden package dev/turboism/" + segment);
+                }
             }
-            offset = indexOfNeedle(bytes, BINARY_NEEDLE, offset + BINARY_NEEDLE.length);
+            offset = indexOfNeedle(bytes, BINARY_NEEDLE, afterNeedle);
         }
         offset = indexOfNeedle(bytes, DOTTED_NEEDLE, 0);
         while (offset >= 0) {
+            int afterNeedle = offset + DOTTED_NEEDLE.length;
             String segment = segmentAfter(bytes, DOTTED_NEEDLE, offset);
-            if (forbiddenDottedRoots.contains(segment)) {
+            boolean allowedByPrefix = matchesAnyPrefix(bytes, afterNeedle, allowedDottedPrefixBytes)
+                    && !matchesAnyPrefix(bytes, afterNeedle, forbiddenDottedPrefixBytes);
+            if (forbiddenDottedRoots.contains(segment) && !allowedByPrefix) {
                 violations.add(
                         "Plugin class " + relativePath + " references forbidden package dev.turboism." + segment);
             }
-            offset = indexOfNeedle(bytes, DOTTED_NEEDLE, offset + DOTTED_NEEDLE.length);
+            offset = indexOfNeedle(bytes, DOTTED_NEEDLE, afterNeedle);
         }
         if (indexOfNeedle(bytes, CUBISM_BINARY_NEEDLE, 0) >= 0 || indexOfNeedle(bytes, CUBISM_DOTTED_NEEDLE, 0) >= 0) {
             violations.add("Plugin class " + relativePath + " references forbidden Cubism internals (com.live2d)");
         }
         return violations;
+    }
+
+    private static List<byte[]> toPrefixBytes(Set<String> prefixes, boolean dotted) {
+        if (prefixes == null || prefixes.isEmpty()) {
+            return List.of();
+        }
+        List<byte[]> result = new ArrayList<>(prefixes.size());
+        for (String prefix : prefixes) {
+            String normalized = dotted ? prefix.replace('/', '.') : prefix;
+            result.add(normalized.getBytes(StandardCharsets.UTF_8));
+        }
+        return result;
+    }
+
+    private static boolean matchesAnyPrefix(byte[] bytes, int start, List<byte[]> prefixes) {
+        for (byte[] prefix : prefixes) {
+            if (start + prefix.length <= bytes.length) {
+                boolean match = true;
+                for (int i = 0; i < prefix.length; i++) {
+                    if (bytes[start + i] != prefix[i]) {
+                        match = false;
+                        break;
+                    }
+                }
+                if (match) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

@@ -1,40 +1,30 @@
 {
   "description": "Audited exceptions for the shared-utils guardrail (raw StandardCopyOption.ATOMIC_MOVE, handwritten deleteRecursively, raw MessageDigest.getInstance, and handwritten JSON parsers). Every entry requires a category, rationale, and exact max_matches count; stale entries fail closed.",
   "entries": {
+    "core/io/src/main/java/dev/turboism/core/io/AtomicMoves.java": {
+      "category": "canonical-atomic-file-utility",
+      "max_matches": 2,
+      "rationale": "Canonical policy-driven atomic path move primitive in :core-io."
+    },
+    "core/io/src/main/java/dev/turboism/core/io/DurableFiles.java": {
+      "category": "canonical-atomic-file-utility",
+      "max_matches": 2,
+      "rationale": "Canonical durable atomic file publication utility in :core-io."
+    },
+    "core/io/src/main/java/dev/turboism/core/io/Sha256.java": {
+      "category": "canonical-sha256-utility",
+      "max_matches": 1,
+      "rationale": "Canonical SHA-256 digest utility in :core-io."
+    },
     "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/support/McpBridgeHelpCodec.java": {
       "category": "standalone-bridge-json-parser",
       "max_matches": 1,
       "rationale": "Assembled into the standalone zero-dependency TurboismMcpBridge.java (java.base only) for offline help-catalog.json parsing."
     },
-    "plugins/shared/io-utils/src/main/java/dev/turboism/plugin/ioutils/PluginAtomicFiles.java": {
-      "category": "canonical-atomic-file-utility",
-      "max_matches": 1,
-      "rationale": "Canonical shared atomic file publication utility for first-party plugins."
-    },
-    "plugins/shared/digest-utils/src/main/java/dev/turboism/plugin/digest/PluginSha256.java": {
-      "category": "canonical-sha256-utility",
-      "max_matches": 1,
-      "rationale": "Canonical shared SHA-256 digest utility for first-party plugins."
-    },
     "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/export/MotionExportFastSupport.java": {
       "category": "specialized-json-stream",
       "max_matches": 1,
       "rationale": "Audited zero-allocation streaming .motion3.json printer (JsonicStreamPrinter)."
-    },
-    "runtime/src/main/java/dev/turboism/core/io/AtomicMoves.java": {
-      "category": "canonical-atomic-file-utility",
-      "max_matches": 2,
-      "rationale": "Canonical runtime policy-driven atomic path move primitive."
-    },
-    "runtime/src/main/java/dev/turboism/core/io/DurableFiles.java": {
-      "category": "canonical-atomic-file-utility",
-      "max_matches": 2,
-      "rationale": "Canonical runtime durable atomic file publication utility."
-    },
-    "runtime/src/main/java/dev/turboism/core/io/Sha256.java": {
-      "category": "canonical-sha256-utility",
-      "max_matches": 1,
-      "rationale": "Canonical runtime SHA-256 digest utility."
     },
     "runtime/src/main/java/dev/turboism/storage/BoundedStorageDeleter.java": {
       "category": "bounded-storage-deleter",

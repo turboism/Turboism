@@ -1,6 +1,6 @@
 package dev.turboism.plugin.mcp.support.moc;
 
-import dev.turboism.plugin.digest.PluginSha256;
+import dev.turboism.core.io.Sha256;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -42,7 +42,7 @@ public final class McpMocBoundedBuffer extends OutputStream {
             throw new IllegalArgumentException();
         }
         this.limit = limit;
-        this.sha256 = trackSha256 ? PluginSha256.digest() : null;
+        this.sha256 = trackSha256 ? Sha256.digest() : null;
         this.budgetExceeded = Objects.requireNonNull(budgetExceeded, "budgetExceeded");
     }
 
@@ -82,7 +82,7 @@ public final class McpMocBoundedBuffer extends OutputStream {
             throw new IllegalStateException("SHA-256 tracking was not enabled for this buffer.");
         }
         if (cachedSha256Hex == null) {
-            cachedSha256Hex = PluginSha256.hex(sha256);
+            cachedSha256Hex = Sha256.hex(sha256);
         }
         return cachedSha256Hex;
     }

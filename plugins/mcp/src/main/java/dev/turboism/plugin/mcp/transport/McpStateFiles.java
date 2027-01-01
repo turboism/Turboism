@@ -1,6 +1,6 @@
 package dev.turboism.plugin.mcp.transport;
 
-import dev.turboism.plugin.ioutils.PluginAtomicFiles;
+import dev.turboism.core.io.AtomicFiles;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -75,11 +75,11 @@ final class McpStateFiles {
         final Path directory = Objects.requireNonNull(target.getParent(), "publication directory");
         requirePrivateDirectory(directory, warning);
         rejectUnsafeTarget(target);
-        PluginAtomicFiles.publish(
+        AtomicFiles.publish(
                 target,
                 content,
                 dir -> createSecuredTemporary(dir, temporaryPrefix, executable, warning),
-                new PluginAtomicFiles.PublishHook() {
+                new AtomicFiles.PublishHook() {
                     @Override
                     public void beforePublish(final Path staged, final Path destination) throws IOException {
                         enforceOwnerOnly(staged, false, executable, warning);

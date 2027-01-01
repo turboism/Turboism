@@ -14,6 +14,7 @@ PRODUCTION_ROOTS = (
     "runtime/src/tooling/java",
     "bootstrap/src/main/java",
     "core/contract/src/main/java",
+    "core/io/src/main/java",
     "core/persistence/src/main/java",
     "core/compatibility-policy/src/main/java",
     "core/event-processor/src/main/java",
@@ -32,6 +33,7 @@ SOURCE_SCAN_ROOTS = PRODUCTION_ROOTS + (
     # Runtime test fixtures (`dev.turboism.testkit`) are consumed by :testing:integration-tests
     # tests too, so they carry the same rules as the test trees they serve.
     "runtime/src/testFixtures/java",
+    "core/io/src/test/java",
     "core/persistence/src/test/java",
     "core/compatibility-policy/src/test/java",
     "bootstrap/src/test/java",

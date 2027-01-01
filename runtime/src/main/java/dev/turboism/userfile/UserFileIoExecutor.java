@@ -1,6 +1,6 @@
 package dev.turboism.userfile;
 
-import dev.turboism.core.io.BoundedIoLane;
+import dev.turboism.core.runtime.work.BoundedIoLane;
 import dev.turboism.internal.Requirements;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.task.PluginCompletionFuture;

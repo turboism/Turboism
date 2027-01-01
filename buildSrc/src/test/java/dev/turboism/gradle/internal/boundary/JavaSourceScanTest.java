@@ -397,7 +397,7 @@ class JavaSourceScanTest {
     void admitsStrictZipArchiveAllowlistedHostOptimizationsAndZipComments() {
         String root = "runtime/src/main/java/dev/turboism/";
         assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
-                        root + "core/archive/StrictZipArchive.java",
+                        "core/io/src/main/java/dev/turboism/core/archive/StrictZipArchive.java",
                         List.of("class F { Object z = new ZipFile(\"a.zip\"); }")))
                 .isEmpty());
         assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
@@ -718,7 +718,7 @@ class JavaSourceScanTest {
         assertEquals(
                 List.of(),
                 JavaSourceScan.rawAtomicMoveCalls(new JavaSourceScan.SourceFile(
-                        "runtime/src/main/java/dev/turboism/core/io/DurableFiles.java",
+                        "core/io/src/main/java/dev/turboism/core/io/DurableFiles.java",
                         List.of("class DurableFiles { Object x = StandardCopyOption.ATOMIC_MOVE; }"))));
     }
 
@@ -849,9 +849,9 @@ class JavaSourceScanTest {
         assertEquals(
                 List.of(
                         "Forbidden raw Files.walk recursive delete in " + FIXTURE
-                                + ":8: use dev.turboism.plugin.ioutils.PluginRecursiveDeletes",
+                                + ":8: use dev.turboism.core.io.RecursiveDeletes",
                         "Forbidden raw Files.walk recursive delete in " + FIXTURE
-                                + ":15: use dev.turboism.plugin.ioutils.PluginRecursiveDeletes"),
+                                + ":15: use dev.turboism.core.io.RecursiveDeletes"),
                 violations);
 
         // Separate search and single-file delete methods (e.g. NativeSessionReplay) must not be flagged.
@@ -886,9 +886,9 @@ class JavaSourceScanTest {
         assertEquals(
                 List.of(),
                 JavaSourceScan.rawPluginRecursiveDeletes(new JavaSourceScan.SourceFile(
-                        "plugins/shared/io-utils/src/main/java/dev/turboism/plugin/ioutils/PluginRecursiveDeletes.java",
+                        "plugins/shared/helper/src/main/java/dev/turboism/plugin/helper/SharedDeleteHelper.java",
                         List.of(
-                                "class PluginRecursiveDeletes {",
+                                "class SharedDeleteHelper {",
                                 "    void delete(Path dir) throws Exception {",
                                 "        try (var walk = Files.walk(dir)) { Files.deleteIfExists(dir); }",
                                 "    }",

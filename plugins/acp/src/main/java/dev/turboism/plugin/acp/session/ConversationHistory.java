@@ -1,10 +1,10 @@
 package dev.turboism.plugin.acp.session;
 
+import dev.turboism.core.io.AtomicFiles;
+import dev.turboism.core.io.RecursiveDeletes;
 import dev.turboism.plugin.acp.protocol.AcpSession;
 import dev.turboism.plugin.acp.protocol.NativeAgentTransport;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
-import dev.turboism.plugin.ioutils.PluginAtomicFiles;
-import dev.turboism.plugin.ioutils.PluginRecursiveDeletes;
 import dev.turboism.sdk.json.Json;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -448,7 +448,7 @@ public final class ConversationHistory {
         }
         final Path directory = root.resolve(validated).normalize();
         if (directory.startsWith(root) && Files.isDirectory(directory) && !Files.isSymbolicLink(directory)) {
-            PluginRecursiveDeletes.delete(directory, PluginRecursiveDeletes.ErrorPolicy.FAIL_FAST);
+            RecursiveDeletes.delete(directory, RecursiveDeletes.ErrorPolicy.FAIL_FAST);
         }
         return true;
     }
@@ -557,7 +557,7 @@ public final class ConversationHistory {
     }
 
     private static void write(Path path, String content) throws IOException {
-        PluginAtomicFiles.writeString(path, content, PluginAtomicFiles.Durability.NONE);
+        AtomicFiles.writeString(path, content, AtomicFiles.Durability.NONE);
     }
 
     void append(List<Message> entries, boolean complete) throws IOException {

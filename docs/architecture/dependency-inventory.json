@@ -44,8 +44,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:digest-utils",
-        ":plugins:shared:io-utils",
+        ":core-io",
         ":plugins:shared:settings-binding",
         ":plugins:shared:swing-utils"
       ],
@@ -102,7 +101,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:digest-utils",
+        ":core-io",
         ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
@@ -314,9 +313,8 @@
         ":sdk"
       ],
       "pluginShared": [
+        ":core-io",
         ":plugins:shared:declarative-mesh",
-        ":plugins:shared:digest-utils",
-        ":plugins:shared:io-utils",
         ":plugins:shared:psd",
         ":plugins:shared:settings-binding"
       ],
@@ -360,7 +358,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:digest-utils",
+        ":core-io",
         ":plugins:shared:swing-utils"
       ],
       "testImplementation": [
@@ -391,7 +389,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:digest-utils"
+        ":core-io"
       ],
       "testImplementation": [
         ":sdk",
@@ -460,7 +458,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:digest-utils"
+        ":core-io"
       ],
       "testImplementation": [
         ":sdk",
@@ -475,7 +473,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:digest-utils",
+        ":core-io",
         ":plugins:shared:swing-utils"
       ],
       "testImplementation": [
@@ -527,7 +525,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils"
+        ":core-io"
       ],
       "testImplementation": [
         ":sdk",
@@ -590,7 +588,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:digest-utils",
+        ":core-io",
         ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
@@ -622,7 +620,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:digest-utils"
+        ":core-io"
       ],
       "testImplementation": [
         ":sdk",
@@ -686,16 +684,6 @@
       ],
       "testImplementation": [
         ":sdk",
-        ":testing:test-support"
-      ]
-    },
-    ":plugins:shared:digest-utils": {
-      "testImplementation": [
-        ":testing:test-support"
-      ]
-    },
-    ":plugins:shared:io-utils": {
-      "testImplementation": [
         ":testing:test-support"
       ]
     },
@@ -775,6 +763,7 @@
         ":sdk"
       ],
       "pluginShared": [
+        ":core-io",
         ":plugins:shared:settings-binding",
         ":plugins:shared:swing-utils"
       ],
@@ -850,6 +839,7 @@
       "implementation": [
         ":compatibility-policy",
         ":core-contract",
+        ":core-io",
         ":persistence-core",
         ":sdk"
       ],

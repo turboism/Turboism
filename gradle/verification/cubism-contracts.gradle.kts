@@ -240,6 +240,7 @@ val checkReviewedReleases by
                     "runtime/src/main/**/*.java",
                     "bootstrap/src/main/**/*.java",
                     "core/contract/src/main/**/*.java",
+                    "core/io/src/main/**/*.java",
                     "core/persistence/src/main/**/*.java",
                     "core/compatibility-policy/src/main/**/*.java",
                     "core/event-processor/src/main/**/*.java",

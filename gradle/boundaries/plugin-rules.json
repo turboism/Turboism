@@ -1,9 +1,12 @@
 {
   "schemaVersion": 1,
   "allowedBinaryRoots": [ "sdk", "plugin" ],
+  "allowedBinaryPrefixes": [ "core/io/", "core/archive/" ],
+  "forbiddenBinaryPrefixes": [ "core/io/png/" ],
   "forbiddenDottedExtras": [ "internal", "persistence", "compatibility", "bootstrap", "eventprocessor", "graalhost" ],
   "dependencyScopes": {
     "compileOnly": [ ":sdk" ],
+    "pluginShared": [ ":core-io" ],
     "annotationProcessor": [ ":event-processor" ]
   },
   "externalComponents": {

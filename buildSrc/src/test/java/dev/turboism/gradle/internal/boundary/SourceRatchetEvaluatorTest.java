@@ -283,6 +283,7 @@ class SourceRatchetEvaluatorTest {
                 ":bootstrap", "bootstrap/src/main/java",
                 ":compatibility-policy", "core/compatibility-policy/src/main/java",
                 ":core-contract", "core/contract/src/main/java",
+                ":core-io", "core/io/src/main/java",
                 ":event-processor", "core/event-processor/src/main/java",
                 ":persistence-core", "core/persistence/src/main/java",
                 ":sdk", "sdk/src/main/java",
@@ -305,8 +306,6 @@ class SourceRatchetEvaluatorTest {
         }
         Map<String, String> sharedLibDirs = Map.of(
                 ":plugins:shared:declarative-mesh", "plugins/shared/declarative-mesh/src/main/java",
-                ":plugins:shared:digest-utils", "plugins/shared/digest-utils/src/main/java",
-                ":plugins:shared:io-utils", "plugins/shared/io-utils/src/main/java",
                 ":plugins:shared:psd", "plugins/shared/psd/src/main/java",
                 ":plugins:shared:settings-binding", "plugins/shared/settings-binding/src/main/java",
                 ":plugins:shared:swing-utils", "plugins/shared/swing-utils/src/main/java");

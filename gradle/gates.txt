@@ -93,11 +93,13 @@ member devCheck :runtime:checkHeadlessRuntimeClasspath
 member devCheck :runtime:admissionPreflightTest
 member devCheck :runtime:admissionUnitTests
 member devCheck :runtime:updateUiRegressionTest
+member devCheck :core-io:test
 member devCheck :persistence-core:test
 member devCheck :compatibility-policy:test
 member devCheck :sdk:test
 member devCheck :sdk:javadoc
 member devCheck :core-contract:javadoc
+member devCheck :core-io:javadoc
 member devCheck :persistence-core:javadoc
 member devCheck :compatibility-policy:javadoc
 member devCheck :event-processor:javadoc
@@ -142,6 +144,7 @@ member checkCompletedCommit checkIntegration
 member checkCompletedCommit @all-module-tests
 member checkCompletedCommit :sdk:javadoc
 member checkCompletedCommit :core-contract:javadoc
+member checkCompletedCommit :core-io:javadoc
 member checkCompletedCommit :persistence-core:javadoc
 member checkCompletedCommit :compatibility-policy:javadoc
 member checkCompletedCommit :event-processor:javadoc

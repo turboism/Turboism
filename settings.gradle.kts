@@ -5,6 +5,7 @@ include(
     "runtime",
     "sdk",
     "core-contract",
+    "core-io",
     "persistence-core",
     "compatibility-policy",
     "event-processor",
@@ -64,8 +65,6 @@ include(
     "plugins:skinning-weight-tools",
     "plugins:virtual-bone-deformer",
     "plugins:shared:declarative-mesh",
-    "plugins:shared:digest-utils",
-    "plugins:shared:io-utils",
     "plugins:shared:psd",
     "plugins:shared:settings-binding",
     "plugins:shared:swing-utils",
@@ -74,6 +73,8 @@ include(
 )
 
 project(":core-contract").projectDir = file("core/contract")
+
+project(":core-io").projectDir = file("core/io")
 
 project(":persistence-core").projectDir = file("core/persistence")
 

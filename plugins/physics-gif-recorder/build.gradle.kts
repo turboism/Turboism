@@ -3,5 +3,5 @@ plugins {
 }
 
 dependencies {
-    pluginShared(project(":plugins:shared:io-utils"))
+    pluginShared(project(":core-io"))
 }
