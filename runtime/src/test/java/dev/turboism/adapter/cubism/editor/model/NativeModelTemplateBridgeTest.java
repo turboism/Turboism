@@ -1119,18 +1119,22 @@ class NativeModelTemplateBridgeTest {
             assertEquals(1, loadCountField.getInt(null), "First preview must load template model once");
             assertEquals(1, bridge.previewCacheSizeForTest(), "Preview must cache session");
 
-            SwingUtilities.invokeAndWait(() -> {
-                final ModelTemplateService.ApplyResult applied = bridge.apply(new ModelTemplateService.ApplyRequest(
-                        "local:tpl_1",
-                        List.of(),
-                        List.of(),
-                        false,
-                        ModelTemplateService.IdMergeMode.OVERWRITE,
-                        ModelTemplateService.MergeOptions.defaults()));
-                assertEquals("local:tpl_1", applied.templateId());
-                assertEquals(List.of("AddedDeformer1"), applied.addedDeformerIds());
-                assertEquals(List.of("ParamAdded1"), applied.addedParameterIds());
-            });
+            awaitAsyncLifecycleInvalidation(
+                    bridge,
+                    2,
+                    () -> SwingUtilities.invokeAndWait(() -> {
+                        final ModelTemplateService.ApplyResult applied =
+                                bridge.apply(new ModelTemplateService.ApplyRequest(
+                                        "local:tpl_1",
+                                        List.of(),
+                                        List.of(),
+                                        false,
+                                        ModelTemplateService.IdMergeMode.OVERWRITE,
+                                        ModelTemplateService.MergeOptions.defaults()));
+                        assertEquals("local:tpl_1", applied.templateId());
+                        assertEquals(List.of("AddedDeformer1"), applied.addedDeformerIds());
+                        assertEquals(List.of("ParamAdded1"), applied.addedParameterIds());
+                    }));
             assertEquals(
                     1,
                     loadCountField.getInt(null),
@@ -1215,21 +1219,30 @@ class NativeModelTemplateBridgeTest {
             failOffEdtField.setBoolean(null, false);
 
             // 6. Off-EDT create() and importTemplate() succeed and leave no stray temp files.
-            final ModelTemplateService.TemplateEntry created =
-                    bridge.create(new ModelTemplateService.CreateRequest("off_edt_created", "Author", "Desc", false));
+            final AtomicReference<ModelTemplateService.TemplateEntry> createdRef = new AtomicReference<>();
+            awaitAsyncLifecycleInvalidation(
+                    bridge,
+                    2,
+                    () -> createdRef.set(bridge.create(
+                            new ModelTemplateService.CreateRequest("off_edt_created", "Author", "Desc", false))));
+            final ModelTemplateService.TemplateEntry created = createdRef.get();
             assertEquals("local:off_edt_created", created.id());
             assertTrue(Files.isRegularFile(localRoot.resolve("off_edt_created").resolve("off_edt_created.cmo3")));
             assertTrue(Files.isRegularFile(localRoot.resolve("off_edt_created").resolve("off_edt_created.json")));
             assertNoTempExportFiles(localRoot);
 
-            final ModelTemplateService.TemplateEntry imported =
-                    bridge.importTemplate(new ModelTemplateService.ImportRequest(
+            final AtomicReference<ModelTemplateService.TemplateEntry> importedRef = new AtomicReference<>();
+            awaitAsyncLifecycleInvalidation(
+                    bridge,
+                    2,
+                    () -> importedRef.set(bridge.importTemplate(new ModelTemplateService.ImportRequest(
                             "off_edt_imported",
                             "Team",
                             "Imported off EDT",
                             "fake-cmo3-bytes".getBytes(StandardCharsets.UTF_8),
                             "fake-png-bytes".getBytes(StandardCharsets.UTF_8),
-                            false));
+                            false))));
+            final ModelTemplateService.TemplateEntry imported = importedRef.get();
             assertEquals("local:off_edt_imported", imported.id());
             assertTrue(imported.hasThumbnail());
             assertTrue(Files.isRegularFile(localRoot.resolve("off_edt_imported").resolve("off_edt_imported.cmo3")));
@@ -1238,11 +1251,31 @@ class NativeModelTemplateBridgeTest {
 
             // 7. close() clears cache cleanly.
             bridge.preview(new ModelTemplateService.PreviewRequest("local:tpl_3", List.of()));
-            assertTrue(bridge.previewCacheSizeForTest() > 0);
+            assertTrue(bridge.previewCacheSizeForTest() > 0, "Preview before close() must populate cache");
             bridge.close();
             assertEquals(0, bridge.previewCacheSizeForTest(), "close() must clear preview cache");
         } finally {
             scheduler.shutdown();
+        }
+    }
+
+    @FunctionalInterface
+    private interface ThrowingAction {
+        void run() throws Exception;
+    }
+
+    private static void awaitAsyncLifecycleInvalidation(
+            final NativeModelTemplateBridge bridge, final int expectedInvalidations, final ThrowingAction action)
+            throws Exception {
+        final CountDownLatch latch = new CountDownLatch(expectedInvalidations);
+        bridge.setInvalidationObserverForTest(latch::countDown);
+        try {
+            action.run();
+            assertTrue(
+                    latch.await(5, TimeUnit.SECONDS),
+                    "Timed out waiting for " + expectedInvalidations + " cache invalidations");
+        } finally {
+            bridge.setInvalidationObserverForTest(null);
         }
     }
 
