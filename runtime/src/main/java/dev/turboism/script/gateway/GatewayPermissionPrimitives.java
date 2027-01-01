@@ -1,6 +1,7 @@
 package dev.turboism.script.gateway;
 
 import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.SdkPermissionPolicyContract;
 import dev.turboism.permissions.ServiceGate;
 import dev.turboism.permissions.ServiceGateInstaller;
@@ -493,6 +494,7 @@ final class GatewayPermissionPrimitives {
                 try {
                     return handle.invoke();
                 } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
                     if (failure instanceof RuntimeException re) {
                         throw re;
                     }

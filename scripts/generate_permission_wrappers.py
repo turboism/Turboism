@@ -226,13 +226,18 @@ def _render_method(
     )
     owner_field = (
         "owner"
-        if ctor_kind in ("FACADE_ANIM_OWNER_DELEGATE", "FACADE_OWNER_DELEGATE") and entity_api.endswith(".Part")
+        if ctor_kind in ("FACADE_ANIM_OWNER_DELEGATE", "FACADE_OWNER_DELEGATE")
+        and entity_api.endswith(".Part")
         else ("owner" if ctor_kind == "FACADE_ANIM_OWNER_DELEGATE" else "wrapperOwner")
     )
 
     hook_kind = policy_entry.get("hook")
     if hook_kind:
-        hook_class = "PermissionCheckedKeyformHooks" if hook_kind == "keyform" else "PermissionCheckedEntityHooks"
+        hook_class = (
+            "PermissionCheckedKeyformHooks"
+            if hook_kind == "keyform"
+            else "PermissionCheckedEntityHooks"
+        )
         call_args = ["facade"]
         if hook_kind == "entity" and method_info.name == "setParent":
             call_args.append(owner_field)
@@ -248,13 +253,17 @@ def _render_method(
     op_id = policy_entry["operationId"]
 
     if policy_entry.get("readOnlyProbe"):
-        lines.append(f'        return facade.probeOrdinaryKeyformWriteSupport("{op_id}", {target_field}::{method_info.name});')
+        lines.append(
+            f'        return facade.probeOrdinaryKeyformWriteSupport("{op_id}", {target_field}::{method_info.name});'
+        )
         return f"{header}\n" + "\n".join(lines) + "\n    }"
 
     for perm_id in policy_entry["requiredAllPermissions"]:
         perm_call = PERM_ID_TO_CALL.get(perm_id)
         if perm_call is None:
-            raise ValueError(f"Unsupported entity permission ID {perm_id!r} on {entity_api}#{method_info.name}")
+            raise ValueError(
+                f"Unsupported entity permission ID {perm_id!r} on {entity_api}#{method_info.name}"
+            )
         lines.append(f'        facade.{perm_call}("{op_id}");')
 
     # Handle nonNullParams & unwrapParams
@@ -302,7 +311,9 @@ def _render_method(
         if ret_type == "void":
             lines.append(f"        {delegate_call};")
         elif wrap_return:
-            lines.append(f"        return {_render_wrap_return(delegate_call, wrap_return, target_field)};")
+            lines.append(
+                f"        return {_render_wrap_return(delegate_call, wrap_return, target_field)};"
+            )
         else:
             lines.append(f"        return {delegate_call};")
         return f"{header}\n" + "\n".join(lines) + "\n    }"
@@ -321,13 +332,19 @@ def _render_method(
         state_expr = semantic["state"]
         final_state = semantic["finalState"]
         # Replace original param name with arg0 when single-arg setter compares to param
-        if len(param_names) == 1 and re.fullmatch(r"[a-zA-Z_]\w*", final_state) and final_state not in ("true", "false", "null"):
+        if (
+            len(param_names) == 1
+            and re.fullmatch(r"[a-zA-Z_]\w*", final_state)
+            and final_state not in ("true", "false", "null")
+        ):
             final_state = param_names[0]
         sem_call = f"facade.runSemanticComparingTo({op_enum}, {subj_expr}, {state_expr}, {final_state}, {lambda_expr})"
     elif kind == "runSemanticWithOutcome":
         pred = semantic.get("confirmedPredicate")
         if pred:
-            sem_call = f"facade.runSemanticWithOutcome({op_enum}, {subj_expr}, {lambda_expr}, {pred})"
+            sem_call = (
+                f"facade.runSemanticWithOutcome({op_enum}, {subj_expr}, {lambda_expr}, {pred})"
+            )
         else:
             sem_call = f"facade.runSemanticWithOutcome({op_enum}, {subj_expr}, {lambda_expr})"
     elif kind == "runSemanticAsyncWithOutcome":
@@ -380,7 +397,8 @@ def _render_class_body(
         methods.extend(
             m
             for m in paa.methods
-            if (m.access & ACC_PUBLIC) and not (m.access & (ACC_STATIC | ACC_BRIDGE | ACC_SYNTHETIC))
+            if (m.access & ACC_PUBLIC)
+            and not (m.access & (ACC_STATIC | ACC_BRIDGE | ACC_SYNTHETIC))
         )
 
     # Index policy methods by (name, descriptor) and by name
@@ -524,7 +542,11 @@ def generate_wrappers(sdk_classes_dir: Path, policy_path: Path, out_dir: Path) -
         if "wrapperClass" not in entity:
             continue
         cname = entity["wrapperClass"]
-        if cname in ("PermissionCheckedDeformer", "PermissionCheckedWarpDeformer", "PermissionCheckedRotationDeformer"):
+        if cname in (
+            "PermissionCheckedDeformer",
+            "PermissionCheckedWarpDeformer",
+            "PermissionCheckedRotationDeformer",
+        ):
             deformer_entries[cname] = entity
         else:
             standalone_entries.append(entity)
@@ -575,10 +597,18 @@ def generate_wrappers(sdk_classes_dir: Path, policy_path: Path, out_dir: Path) -
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Generate zero-reflection Cubism entity permission wrappers.")
-    parser.add_argument("--sdk-classes", required=True, type=Path, help="Compiled :sdk classes directory")
-    parser.add_argument("--policy", required=True, type=Path, help="Path to sdk-permission-policy.json")
-    parser.add_argument("--out-dir", required=True, type=Path, help="Generated Java source root directory")
+    parser = argparse.ArgumentParser(
+        description="Generate zero-reflection Cubism entity permission wrappers."
+    )
+    parser.add_argument(
+        "--sdk-classes", required=True, type=Path, help="Compiled :sdk classes directory"
+    )
+    parser.add_argument(
+        "--policy", required=True, type=Path, help="Path to sdk-permission-policy.json"
+    )
+    parser.add_argument(
+        "--out-dir", required=True, type=Path, help="Generated Java source root directory"
+    )
     args = parser.parse_args(argv)
     count = generate_wrappers(args.sdk_classes, args.policy, args.out_dir)
     print(f"Generated {count} permission-checked Cubism entity wrapper files in {args.out_dir}")
