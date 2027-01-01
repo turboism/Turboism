@@ -189,8 +189,9 @@ def _audit_release_host_table_verification_calls(lines: list[str], display_path:
 
 
 SETUP_GRADLE_ACTION = "gradle/actions/setup-gradle"
-# Self-hosted tw-ci jobs use the persistent /gradle-cache volume, so no workflow may write GitHub Actions Gradle caches.
-SETUP_GRADLE_CACHE_WRITER_ALLOWLIST: frozenset[tuple[str, str]] = frozenset()
+SETUP_GRADLE_CACHE_WRITER_ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
+    {("ci.yml", "dev-check")}
+)
 JOBS_KEY_RE = re.compile(r"^jobs\s*:\s*(?:#.*)?$")
 JOB_ID_RE = re.compile(r"^(\s*)([A-Za-z0-9_-]+)\s*:\s*(?:#.*)?$")
 STEP_WITH_KEY_RE = re.compile(r"^(\s*(?:-\s+)?)with\s*:\s*(?:#.*)?$")
