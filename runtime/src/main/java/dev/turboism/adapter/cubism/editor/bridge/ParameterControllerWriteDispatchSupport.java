@@ -5,7 +5,6 @@ import static dev.turboism.adapter.cubism.editor.bridge.ParameterControllerAlias
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import java.util.List;
 import java.util.Objects;
@@ -16,104 +15,26 @@ import java.util.function.Supplier;
  * Instance-level write entrypoints and EDT dispatch orchestration for
  * {@link NativeParameterControllerBridge}.
  */
-abstract class ParameterControllerWriteDispatchSupport extends ParameterControllerReadSupport {
+final class ParameterControllerWriteDispatchSupport {
 
-    ParameterControllerWriteDispatchSupport(final VerifiedMemberResolver resolver) {
-        super(resolver);
+    private final ParameterControllerHostSupport hostSupport;
+    private final ParameterControllerPointOps pointOps;
+    private final ParameterControllerLineOps lineOps;
+    private final ParameterControllerCrudAndOrderOps crudAndOrderOps;
+    private final ParameterControllerWriteExecutor writeExecutor;
+
+    ParameterControllerWriteDispatchSupport(
+            final ParameterControllerHostSupport hostSupport,
+            final ParameterControllerPointOps pointOps,
+            final ParameterControllerLineOps lineOps,
+            final ParameterControllerCrudAndOrderOps crudAndOrderOps,
+            final ParameterControllerWriteExecutor writeExecutor) {
+        this.hostSupport = Objects.requireNonNull(hostSupport, "hostSupport");
+        this.pointOps = Objects.requireNonNull(pointOps, "pointOps");
+        this.lineOps = Objects.requireNonNull(lineOps, "lineOps");
+        this.crudAndOrderOps = Objects.requireNonNull(crudAndOrderOps, "crudAndOrderOps");
+        this.writeExecutor = Objects.requireNonNull(writeExecutor, "writeExecutor");
     }
-
-    abstract ParameterControllerPointOps pointOps();
-
-    abstract ParameterControllerLineOps lineOps();
-
-    abstract ParameterControllerCrudAndOrderOps crudAndOrderOps();
-
-    abstract String upsertPointOnEdt(
-            EditorModelGuard modelGuard,
-            PhysicsAuthoringRuntime authoringRuntime,
-            String identity,
-            Object track,
-            Object model,
-            ParameterControllers.PointSpec spec);
-
-    abstract void movePointOnEdt(
-            EditorModelGuard modelGuard,
-            PhysicsAuthoringRuntime authoringRuntime,
-            String identity,
-            Object track,
-            Object model,
-            String pointGuid,
-            ParameterControllers.PointPosition position);
-
-    abstract void removePointOnEdt(
-            EditorModelGuard modelGuard,
-            PhysicsAuthoringRuntime authoringRuntime,
-            String identity,
-            Object track,
-            Object model,
-            String pointGuid);
-
-    abstract void upsertControllerOnEdt(
-            EditorModelGuard modelGuard,
-            PhysicsAuthoringRuntime authoringRuntime,
-            String identity,
-            Object scene,
-            Object track,
-            Object model,
-            ParameterControllers.ControllerSpec spec);
-
-    abstract void removeControllerOnEdt(
-            EditorModelGuard modelGuard,
-            PhysicsAuthoringRuntime authoringRuntime,
-            String identity,
-            Object scene,
-            Object track,
-            Object model,
-            String markerId);
-
-    abstract void importJsonOnEdt(
-            EditorModelGuard modelGuard,
-            PhysicsAuthoringRuntime authoringRuntime,
-            String identity,
-            Object track,
-            Object model,
-            String json);
-
-    abstract String convertToLineControllerOnEdt(
-            EditorModelGuard modelGuard,
-            PhysicsAuthoringRuntime authoringRuntime,
-            String identity,
-            Object scene,
-            Object track,
-            Object model,
-            String startControllerGuid,
-            String endControllerGuid);
-
-    abstract List<String> splitLineControllerOnEdt(
-            EditorModelGuard modelGuard,
-            PhysicsAuthoringRuntime authoringRuntime,
-            String identity,
-            Object scene,
-            Object track,
-            Object model,
-            String lineControllerGuid);
-
-    abstract String reverseLineControllerDirectionOnEdt(
-            EditorModelGuard modelGuard,
-            PhysicsAuthoringRuntime authoringRuntime,
-            String identity,
-            Object scene,
-            Object track,
-            Object model,
-            String lineControllerGuid);
-
-    abstract void setCalculationOrderOnEdt(
-            EditorModelGuard modelGuard,
-            PhysicsAuthoringRuntime authoringRuntime,
-            String identity,
-            Object scene,
-            Object model,
-            List<ParameterControllers.CalculationOrderUpdate> order);
 
     private <T> T dispatchForModel(
             final String writeLabel,
@@ -121,10 +42,10 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final String identity,
             final Object modelSource,
             final Object model,
-            final Function<SceneAndTrack, T> action) {
+            final Function<ParameterControllerHostSupport.SceneAndTrack, T> action) {
         return EditorHostThread.dispatch(writeLabel, () -> {
             modelGuard.requireCurrent(identity, model);
-            return action.apply(requireModelSceneAndTrack(resolver, modelSource));
+            return action.apply(hostSupport.requireModelSceneAndTrack(hostSupport.resolver, modelSource));
         });
     }
 
@@ -158,14 +79,14 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object modelSource,
             final Object model,
             final ParameterControllers.PointSpec spec) {
-        pointOps().validateUpsertPointArgs(spec, authoringRuntime);
+        pointOps.validateUpsertPointArgs(spec, authoringRuntime);
         return dispatchForModel(
                 UPSERT_POINT_WRITE_LABEL,
                 modelGuard,
                 identity,
                 modelSource,
                 model,
-                st -> upsertPointOnEdt(modelGuard, authoringRuntime, identity, st.track(), model, spec));
+                st -> writeExecutor.upsertPointOnEdt(modelGuard, authoringRuntime, identity, st.track(), model, spec));
     }
 
     /**
@@ -187,13 +108,13 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object model,
             final ParameterControllers.PointSpec spec) {
         Objects.requireNonNull(track, "track");
-        pointOps().validateUpsertPointArgs(spec, authoringRuntime);
+        pointOps.validateUpsertPointArgs(spec, authoringRuntime);
         return dispatchForTarget(
                 UPSERT_POINT_WRITE_LABEL,
                 modelGuard,
                 identity,
                 model,
-                () -> upsertPointOnEdt(modelGuard, authoringRuntime, identity, track, model, spec));
+                () -> writeExecutor.upsertPointOnEdt(modelGuard, authoringRuntime, identity, track, model, spec));
     }
 
     /**
@@ -215,9 +136,10 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object model,
             final String pointGuid,
             final ParameterControllers.PointPosition position) {
-        pointOps().validateMovePointArgs(pointGuid, position, authoringRuntime);
+        pointOps.validateMovePointArgs(pointGuid, position, authoringRuntime);
         dispatchForModel(MOVE_POINT_WRITE_LABEL, modelGuard, identity, modelSource, model, st -> {
-            movePointOnEdt(modelGuard, authoringRuntime, identity, st.track(), model, pointGuid, position);
+            writeExecutor.movePointOnEdt(
+                    modelGuard, authoringRuntime, identity, st.track(), model, pointGuid, position);
             return null;
         });
     }
@@ -242,9 +164,9 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final String pointGuid,
             final ParameterControllers.PointPosition position) {
         Objects.requireNonNull(track, "track");
-        pointOps().validateMovePointArgs(pointGuid, position, authoringRuntime);
+        pointOps.validateMovePointArgs(pointGuid, position, authoringRuntime);
         dispatchForTarget(MOVE_POINT_WRITE_LABEL, modelGuard, identity, model, () -> {
-            movePointOnEdt(modelGuard, authoringRuntime, identity, track, model, pointGuid, position);
+            writeExecutor.movePointOnEdt(modelGuard, authoringRuntime, identity, track, model, pointGuid, position);
             return null;
         });
     }
@@ -266,9 +188,9 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object modelSource,
             final Object model,
             final String pointGuid) {
-        pointOps().validateRemovePointArgs(pointGuid, authoringRuntime);
+        pointOps.validateRemovePointArgs(pointGuid, authoringRuntime);
         dispatchForModel(REMOVE_POINT_WRITE_LABEL, modelGuard, identity, modelSource, model, st -> {
-            removePointOnEdt(modelGuard, authoringRuntime, identity, st.track(), model, pointGuid);
+            writeExecutor.removePointOnEdt(modelGuard, authoringRuntime, identity, st.track(), model, pointGuid);
             return null;
         });
     }
@@ -291,9 +213,9 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object model,
             final String pointGuid) {
         Objects.requireNonNull(track, "track");
-        pointOps().validateRemovePointArgs(pointGuid, authoringRuntime);
+        pointOps.validateRemovePointArgs(pointGuid, authoringRuntime);
         dispatchForTarget(REMOVE_POINT_WRITE_LABEL, modelGuard, identity, model, () -> {
-            removePointOnEdt(modelGuard, authoringRuntime, identity, track, model, pointGuid);
+            writeExecutor.removePointOnEdt(modelGuard, authoringRuntime, identity, track, model, pointGuid);
             return null;
         });
     }
@@ -315,9 +237,10 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object modelSource,
             final Object model,
             final ParameterControllers.ControllerSpec spec) {
-        crudAndOrderOps().validateUpsertControllerArgs(resolver, authoringRuntime, spec);
+        crudAndOrderOps.validateUpsertControllerArgs(hostSupport.resolver, authoringRuntime, spec);
         dispatchForModel(UPSERT_WRITE_LABEL, modelGuard, identity, modelSource, model, st -> {
-            upsertControllerOnEdt(modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, spec);
+            writeExecutor.upsertControllerOnEdt(
+                    modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, spec);
             return null;
         });
     }
@@ -343,9 +266,9 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final ParameterControllers.ControllerSpec spec) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
-        crudAndOrderOps().validateUpsertControllerArgs(resolver, authoringRuntime, spec);
+        crudAndOrderOps.validateUpsertControllerArgs(hostSupport.resolver, authoringRuntime, spec);
         dispatchForTarget(UPSERT_WRITE_LABEL, modelGuard, identity, model, () -> {
-            upsertControllerOnEdt(modelGuard, authoringRuntime, identity, scene, track, model, spec);
+            writeExecutor.upsertControllerOnEdt(modelGuard, authoringRuntime, identity, scene, track, model, spec);
             return null;
         });
     }
@@ -367,9 +290,10 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object modelSource,
             final Object model,
             final String markerId) {
-        crudAndOrderOps().validateRemoveControllerArgs(markerId, authoringRuntime);
+        crudAndOrderOps.validateRemoveControllerArgs(markerId, authoringRuntime);
         dispatchForModel(REMOVE_WRITE_LABEL, modelGuard, identity, modelSource, model, st -> {
-            removeControllerOnEdt(modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, markerId);
+            writeExecutor.removeControllerOnEdt(
+                    modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, markerId);
             return null;
         });
     }
@@ -395,9 +319,9 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final String markerId) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
-        crudAndOrderOps().validateRemoveControllerArgs(markerId, authoringRuntime);
+        crudAndOrderOps.validateRemoveControllerArgs(markerId, authoringRuntime);
         dispatchForTarget(REMOVE_WRITE_LABEL, modelGuard, identity, model, () -> {
-            removeControllerOnEdt(modelGuard, authoringRuntime, identity, scene, track, model, markerId);
+            writeExecutor.removeControllerOnEdt(modelGuard, authoringRuntime, identity, scene, track, model, markerId);
             return null;
         });
     }
@@ -419,10 +343,15 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object modelSource,
             final Object model,
             final String json) {
-        crudAndOrderOps().validateImportJsonArgs(json, authoringRuntime);
+        crudAndOrderOps.validateImportJsonArgs(json, authoringRuntime);
         dispatchForTarget(IMPORT_WRITE_LABEL, modelGuard, identity, model, () -> {
-            importJsonOnEdt(
-                    modelGuard, authoringRuntime, identity, requireModelTrack(resolver, modelSource), model, json);
+            writeExecutor.importJsonOnEdt(
+                    modelGuard,
+                    authoringRuntime,
+                    identity,
+                    hostSupport.requireModelTrack(hostSupport.resolver, modelSource),
+                    model,
+                    json);
             return null;
         });
     }
@@ -445,9 +374,9 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object model,
             final String json) {
         Objects.requireNonNull(track, "track");
-        crudAndOrderOps().validateImportJsonArgs(json, authoringRuntime);
+        crudAndOrderOps.validateImportJsonArgs(json, authoringRuntime);
         dispatchForTarget(IMPORT_WRITE_LABEL, modelGuard, identity, model, () -> {
-            importJsonOnEdt(modelGuard, authoringRuntime, identity, track, model, json);
+            writeExecutor.importJsonOnEdt(modelGuard, authoringRuntime, identity, track, model, json);
             return null;
         });
     }
@@ -472,14 +401,14 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object model,
             final String startControllerGuid,
             final String endControllerGuid) {
-        lineOps().validateConvertToLineArgs(startControllerGuid, endControllerGuid, authoringRuntime);
+        lineOps.validateConvertToLineArgs(startControllerGuid, endControllerGuid, authoringRuntime);
         return dispatchForModel(
                 CONVERT_LINE_WRITE_LABEL,
                 modelGuard,
                 identity,
                 modelSource,
                 model,
-                st -> convertToLineControllerOnEdt(
+                st -> writeExecutor.convertToLineControllerOnEdt(
                         modelGuard,
                         authoringRuntime,
                         identity,
@@ -514,13 +443,13 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final String endControllerGuid) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
-        lineOps().validateConvertToLineArgs(startControllerGuid, endControllerGuid, authoringRuntime);
+        lineOps.validateConvertToLineArgs(startControllerGuid, endControllerGuid, authoringRuntime);
         return dispatchForTarget(
                 CONVERT_LINE_WRITE_LABEL,
                 modelGuard,
                 identity,
                 model,
-                () -> convertToLineControllerOnEdt(
+                () -> writeExecutor.convertToLineControllerOnEdt(
                         modelGuard,
                         authoringRuntime,
                         identity,
@@ -549,14 +478,14 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object modelSource,
             final Object model,
             final String lineControllerGuid) {
-        lineOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
+        lineOps.validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
         return dispatchForModel(
                 SPLIT_LINE_WRITE_LABEL,
                 modelGuard,
                 identity,
                 modelSource,
                 model,
-                st -> splitLineControllerOnEdt(
+                st -> writeExecutor.splitLineControllerOnEdt(
                         modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, lineControllerGuid));
     }
 
@@ -582,13 +511,13 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final String lineControllerGuid) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
-        lineOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
+        lineOps.validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
         return dispatchForTarget(
                 SPLIT_LINE_WRITE_LABEL,
                 modelGuard,
                 identity,
                 model,
-                () -> splitLineControllerOnEdt(
+                () -> writeExecutor.splitLineControllerOnEdt(
                         modelGuard, authoringRuntime, identity, scene, track, model, lineControllerGuid));
     }
 
@@ -610,14 +539,14 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object modelSource,
             final Object model,
             final String lineControllerGuid) {
-        lineOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
+        lineOps.validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
         return dispatchForModel(
                 REVERSE_LINE_WRITE_LABEL,
                 modelGuard,
                 identity,
                 modelSource,
                 model,
-                st -> reverseLineControllerDirectionOnEdt(
+                st -> writeExecutor.reverseLineControllerDirectionOnEdt(
                         modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, lineControllerGuid));
     }
 
@@ -643,13 +572,13 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final String lineControllerGuid) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
-        lineOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
+        lineOps.validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
         return dispatchForTarget(
                 REVERSE_LINE_WRITE_LABEL,
                 modelGuard,
                 identity,
                 model,
-                () -> reverseLineControllerDirectionOnEdt(
+                () -> writeExecutor.reverseLineControllerDirectionOnEdt(
                         modelGuard, authoringRuntime, identity, scene, track, model, lineControllerGuid));
     }
 
@@ -670,9 +599,9 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object modelSource,
             final Object model,
             final List<ParameterControllers.CalculationOrderUpdate> order) {
-        crudAndOrderOps().validateSetCalculationOrderArgs(order, authoringRuntime);
+        crudAndOrderOps.validateSetCalculationOrderArgs(order, authoringRuntime);
         dispatchForModel(CALC_ORDER_WRITE_LABEL, modelGuard, identity, modelSource, model, st -> {
-            setCalculationOrderOnEdt(modelGuard, authoringRuntime, identity, st.scene(), model, order);
+            writeExecutor.setCalculationOrderOnEdt(modelGuard, authoringRuntime, identity, st.scene(), model, order);
             return null;
         });
     }
@@ -695,9 +624,9 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object model,
             final List<ParameterControllers.CalculationOrderUpdate> order) {
         Objects.requireNonNull(scene, "scene");
-        crudAndOrderOps().validateSetCalculationOrderArgs(order, authoringRuntime);
+        crudAndOrderOps.validateSetCalculationOrderArgs(order, authoringRuntime);
         dispatchForTarget(CALC_ORDER_WRITE_LABEL, modelGuard, identity, model, () -> {
-            setCalculationOrderOnEdt(modelGuard, authoringRuntime, identity, scene, model, order);
+            writeExecutor.setCalculationOrderOnEdt(modelGuard, authoringRuntime, identity, scene, model, order);
             return null;
         });
     }

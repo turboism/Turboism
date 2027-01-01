@@ -18,10 +18,10 @@ final class ParameterControllerPointOps {
 
     record PreparedRemovePoint(Object groupSet, Object existing) {}
 
-    private final NativeParameterControllerBridge bridge;
+    private final ParameterControllerHostSupport bridge;
 
-    ParameterControllerPointOps(final NativeParameterControllerBridge bridge) {
-        this.bridge = bridge;
+    ParameterControllerPointOps(final ParameterControllerHostSupport hostSupport) {
+        this.bridge = Objects.requireNonNull(hostSupport, "hostSupport");
     }
 
     void validateUpsertPointArgs(

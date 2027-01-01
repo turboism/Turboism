@@ -23,13 +23,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-/** Permanent bake and non-destructive {@code PreviewSceneCache} operations for {@link ParameterControllerReadSupport}. */
+/** Permanent bake and non-destructive {@code PreviewSceneCache} operations for {@link NativeParameterControllerBridge}. */
 final class ParameterControllerBakeAndCacheOps {
 
-    private final ParameterControllerReadSupport support;
+    private final ParameterControllerHostSupport support;
 
-    ParameterControllerBakeAndCacheOps(final ParameterControllerReadSupport support) {
-        this.support = support;
+    ParameterControllerBakeAndCacheOps(final ParameterControllerHostSupport support) {
+        this.support = Objects.requireNonNull(support, "support");
     }
 
     ParameterControllers.PreviewBakeResult readBake(

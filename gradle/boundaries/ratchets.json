@@ -31,7 +31,7 @@
     "label": "Cubism high-density sub-package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/object",
     "scope": "directOnly",
-    "maxFiles": 56,
+    "maxFiles": 54,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "cubismHighDensityEditorHistoryDecoder",
@@ -230,6 +230,13 @@
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/ow",
     "scope": "directOnly",
     "maxFiles": 28,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "runtimeHighDensityCubismEditorBridge",
+    "label": "Runtime high-density package",
+    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge",
+    "scope": "directOnly",
+    "maxFiles": 22,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "runtimeHighDensityCubismIntegration",
@@ -654,7 +661,6 @@
         "cubism/command/VerifiedTypedEditorCommandOperations.java": 1367,
         "cubism/customtree/CustomTreeAdapterCore.java": 1465,
         "cubism/edit/SessionPartObjectOps.java": 1275,
-        "cubism/editor/bridge/NativeParameterControllerBridge.java": 1043,
         "cubism/editor/deformer/NativeDeformPathBridge.java": 1570,
         "cubism/editor/deformer/NativeSkinningBridge.java": 1151,
         "cubism/editor/history/EditorHistorySnapshotProvider.java": 1461,
@@ -668,14 +674,12 @@
         "cubism/editor/object/EditorObjectHierarchyEditAccess.java": 1061,
         "cubism/editor/object/EditorObjectInspectorAccess.java": 1184,
         "cubism/editor/object/EditorObjectPropertyWriteSupport.java": 1127,
-        "cubism/editor/object/EditorObjectReadProjectionSupport.java": 1102,
         "cubism/editor/ow/NativeExpressionPoseBridge.java": 1412,
         "cubism/editor/ow/NativeMotionSyncBridge.java": 1311,
         "cubism/editor/ow/NativeMotionSyncServiceBridge.java": 1145,
         "cubism/editor/parameter/EditorParameterBindingBatchAccess.java": 1114,
         "cubism/editor/parameter/EditorParameterInterpolationAccess.java": 1411,
         "cubism/editor/parameter/EditorParameterStructureAccess.java": 1291,
-        "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1092,
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1462,
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1176,
         "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1578,
@@ -990,6 +994,24 @@
     "explicitDomainSourceFile": "runtime/src/main/java/dev/turboism/script/gateway/GatewayPermissionPrimitives.java",
     "maxExplicitDomainBranches": 2
   },
+  "inheritanceDepthRatchets": [ {
+    "id": "cubismEditorInheritanceDepth",
+    "label": "Cubism editor implementation inheritance depth",
+    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor",
+    "maxDepth": 1,
+    "allowedPolymorphicRoots": [ "dev.turboism.adapter.cubism.editor.warp.EditorDeformerMorphState" ],
+    "legacyMaxDepthByLeaf": {
+      "dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess": 3,
+      "dev.turboism.adapter.cubism.editor.EditorDocumentReadAccess": 2,
+      "dev.turboism.adapter.cubism.editor.EditorObjectReadAccess": 2,
+      "dev.turboism.adapter.cubism.editor.object.EditorAliasAccess": 2,
+      "dev.turboism.adapter.cubism.editor.object.EditorObjectHierarchyEditAccess": 3,
+      "dev.turboism.adapter.cubism.editor.object.EditorObjectInspectorAccess": 3,
+      "dev.turboism.adapter.cubism.editor.object.EditorObjectWriteAccess": 3,
+      "dev.turboism.adapter.cubism.editor.parameter.NativeBlendShapeBridge": 3
+    },
+    "guidance": "use explicit context carriers and unidirectional composition collaborators instead of adding vertical abstract inheritance layers"
+  } ],
   "deployablePlugins": {
     ":plugins:acp": 1000,
     ":plugins:animation-curve-tools": 1000,

@@ -1,5 +1,6 @@
 import dev.turboism.gradle.internal.VerificationStamps
 import dev.turboism.gradle.internal.boundary.BoundaryConfigLoader
+import dev.turboism.gradle.internal.boundary.InheritanceDepthRatchetEvaluator
 import dev.turboism.gradle.internal.boundary.JavaSourceScan
 import dev.turboism.gradle.internal.boundary.PermissionConvergenceRatchetEvaluator
 import dev.turboism.gradle.internal.boundary.PermissionVocabulary
@@ -279,6 +280,12 @@ private fun checkSourceRatchets(root: Project, state: BoundaryState) {
     PermissionConvergenceRatchetEvaluator.evaluate(
             rootPath,
             ratchetsConfig.permissionConvergence(),
+            enforceExactEntries,
+        )
+        .forEach(state::reject)
+    InheritanceDepthRatchetEvaluator.evaluateAll(
+            rootPath,
+            ratchetsConfig.inheritanceDepthRatchets(),
             enforceExactEntries,
         )
         .forEach(state::reject)

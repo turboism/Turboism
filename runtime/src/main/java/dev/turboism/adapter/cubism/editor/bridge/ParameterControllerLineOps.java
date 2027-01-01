@@ -54,10 +54,10 @@ final class ParameterControllerLineOps {
             ParameterControllerTargetTracking existingTracking,
             Object targetMarker) {}
 
-    private final NativeParameterControllerBridge bridge;
+    private final ParameterControllerHostSupport bridge;
 
-    ParameterControllerLineOps(final NativeParameterControllerBridge bridge) {
-        this.bridge = bridge;
+    ParameterControllerLineOps(final ParameterControllerHostSupport hostSupport) {
+        this.bridge = Objects.requireNonNull(hostSupport, "hostSupport");
     }
 
     void validateConvertToLineArgs(

@@ -382,12 +382,12 @@ final class EditorPartKeyformAccess implements PartKeyform {
     }
 
     private void applyOpacity(final Object targetForm, final float opacity) {
-        EditorPartOpacityKeyframeSync.withPartCallSites(
+        EditorPartOpacityContext.withPartCallSites(
                 resolver, sites -> sites.partFormSetOpacity().invoke(targetForm, Float.valueOf(opacity)));
     }
 
     private void applyDrawOrder(final Object targetForm, final int drawOrder) {
-        EditorPartOpacityKeyframeSync.withPartCallSites(
+        EditorPartOpacityContext.withPartCallSites(
                 resolver, sites -> sites.partFormSetDrawOrder().invoke(targetForm, Integer.valueOf(drawOrder)));
     }
 

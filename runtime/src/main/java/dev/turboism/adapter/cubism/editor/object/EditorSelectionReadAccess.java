@@ -216,7 +216,7 @@ public final class EditorSelectionReadAccess implements AutoCloseable {
 
     private static void traceProjection(final int nativeGuidCount, final int matchedIdCount) {
         if ("selection-brush".equals(System.getProperty("turboism.meshEditValidation.mode"))) {
-            dev.turboism.runtime.log.RuntimeDiagnostics.info(
+            dev.turboism.adapter.cubism.editor.object.read.EditorObjectReadProjectionOps.diagnoseInfo(
                     "SelectionRead",
                     "nativeGuidCount=" + nativeGuidCount + " matchedIdCount=" + matchedIdCount + " unmatchedGuidCount="
                             + (nativeGuidCount - matchedIdCount));

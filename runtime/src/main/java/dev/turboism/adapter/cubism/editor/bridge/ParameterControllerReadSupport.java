@@ -25,12 +25,16 @@ import java.util.Optional;
 import java.util.Set;
 
 /** Read-side projections and preview bake for {@link NativeParameterControllerBridge}. */
-abstract class ParameterControllerReadSupport extends ParameterControllerHostSupport {
+final class ParameterControllerReadSupport {
 
-    private final ParameterControllerBakeAndCacheOps bakeAndCacheOps = new ParameterControllerBakeAndCacheOps(this);
+    private final ParameterControllerHostSupport hostSupport;
+    private final ParameterControllerBakeAndCacheOps bakeAndCacheOps;
 
-    ParameterControllerReadSupport(final VerifiedMemberResolver resolver) {
-        super(resolver);
+    ParameterControllerReadSupport(
+            final ParameterControllerHostSupport hostSupport,
+            final ParameterControllerBakeAndCacheOps bakeAndCacheOps) {
+        this.hostSupport = Objects.requireNonNull(hostSupport, "hostSupport");
+        this.bakeAndCacheOps = Objects.requireNonNull(bakeAndCacheOps, "bakeAndCacheOps");
     }
 
     /**
@@ -40,7 +44,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @return {@code true} if the track is a Parameter Controller supported track
      */
     public boolean isParamCtrlSupportedTrack(final Object track) {
-        return readIsParamCtrlSupportedTrack(resolver, track);
+        return readIsParamCtrlSupportedTrack(hostSupport.resolver, track);
     }
 
     /**
@@ -50,7 +54,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @return list controllers result
      */
     public List<ParameterControllerMarker> listControllers(final Object modelSource) {
-        return readListControllers(resolver, modelSource);
+        return readListControllers(hostSupport.resolver, modelSource);
     }
 
     /**
@@ -60,7 +64,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @return immutable list of Parameter Controller markers
      */
     public List<ParameterControllerMarker> listControllersForTrack(final Object track) {
-        return readListControllersForTrack(resolver, track);
+        return readListControllersForTrack(hostSupport.resolver, track);
     }
 
     /**
@@ -70,7 +74,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @return list points result
      */
     public List<ParameterControllerPoint> listPoints(final Object modelSource) {
-        return readListPoints(resolver, modelSource);
+        return readListPoints(hostSupport.resolver, modelSource);
     }
 
     /**
@@ -80,7 +84,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @return immutable list of Parameter Controller points
      */
     public List<ParameterControllerPoint> listPointsForTrack(final Object track) {
-        return readListPointsForTrack(resolver, track);
+        return readListPointsForTrack(hostSupport.resolver, track);
     }
 
     /**
@@ -102,7 +106,14 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             final Object modelSource,
             final Object model) {
         return bakeAndCacheOps.readBake(
-                resolver, modelGuard, authoringCoordinator, authoringRuntime, identity, modelSource, model, null);
+                hostSupport.resolver,
+                modelGuard,
+                authoringCoordinator,
+                authoringRuntime,
+                identity,
+                modelSource,
+                model,
+                null);
     }
 
     /**
@@ -128,7 +139,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             final Collection<String> headControllerGuids) {
         Objects.requireNonNull(headControllerGuids, "headControllerGuids");
         return bakeAndCacheOps.readBake(
-                resolver,
+                hostSupport.resolver,
                 modelGuard,
                 authoringCoordinator,
                 authoringRuntime,
@@ -230,7 +241,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             final Collection<String> headControllerGuids,
             final Runnable afterBakeSucceeded) {
         return bakeAndCacheOps.readBakeForScene(
-                resolver,
+                hostSupport.resolver,
                 modelGuard,
                 authoringCoordinator,
                 authoringRuntime,
@@ -250,7 +261,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @return {@code true} if cached
      */
     public boolean hasPreviewCacheForFrame(final Object modelSource, final int frame) {
-        return bakeAndCacheOps.readHasPreviewCacheForFrame(resolver, modelSource, frame);
+        return bakeAndCacheOps.readHasPreviewCacheForFrame(hostSupport.resolver, modelSource, frame);
     }
 
     /**
@@ -262,7 +273,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @return {@code true} if cached
      */
     public boolean hasPreviewCacheForFrameForScene(final Object scene, final int frame) {
-        return bakeAndCacheOps.readHasPreviewCacheForFrameForScene(resolver, scene, frame);
+        return bakeAndCacheOps.readHasPreviewCacheForFrameForScene(hostSupport.resolver, scene, frame);
     }
 
     /**
@@ -275,7 +286,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @return count of cached frames
      */
     public int countPreviewCachedFrames(final Object modelSource, final int startFrame, final int endFrame) {
-        return bakeAndCacheOps.readCountPreviewCachedFrames(resolver, modelSource, startFrame, endFrame);
+        return bakeAndCacheOps.readCountPreviewCachedFrames(hostSupport.resolver, modelSource, startFrame, endFrame);
     }
 
     /**
@@ -288,7 +299,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @return count of cached frames
      */
     public int countPreviewCachedFramesForScene(final Object scene, final int startFrame, final int endFrame) {
-        return bakeAndCacheOps.readCountPreviewCachedFramesForScene(resolver, scene, startFrame, endFrame);
+        return bakeAndCacheOps.readCountPreviewCachedFramesForScene(hostSupport.resolver, scene, startFrame, endFrame);
     }
 
     /**
@@ -302,7 +313,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      */
     public boolean refreshPreviewCache(
             final EditorModelGuard modelGuard, final String identity, final Object modelSource, final Object model) {
-        return bakeAndCacheOps.readRefreshPreviewCache(resolver, modelGuard, identity, modelSource, model);
+        return bakeAndCacheOps.readRefreshPreviewCache(hostSupport.resolver, modelGuard, identity, modelSource, model);
     }
 
     /**
@@ -316,7 +327,8 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      */
     public boolean refreshPreviewCacheForScene(
             final EditorModelGuard modelGuard, final String identity, final Object scene, final Object model) {
-        return bakeAndCacheOps.readRefreshPreviewCacheForScene(resolver, modelGuard, identity, scene, model);
+        return bakeAndCacheOps.readRefreshPreviewCacheForScene(
+                hostSupport.resolver, modelGuard, identity, scene, model);
     }
 
     /**
@@ -329,7 +341,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      */
     public void clearPreviewCache(
             final EditorModelGuard modelGuard, final String identity, final Object modelSource, final Object model) {
-        bakeAndCacheOps.readClearPreviewCache(resolver, modelGuard, identity, modelSource, model);
+        bakeAndCacheOps.readClearPreviewCache(hostSupport.resolver, modelGuard, identity, modelSource, model);
     }
 
     /**
@@ -342,7 +354,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      */
     public void clearPreviewCacheForScene(
             final EditorModelGuard modelGuard, final String identity, final Object scene, final Object model) {
-        bakeAndCacheOps.readClearPreviewCacheForScene(resolver, modelGuard, identity, scene, model);
+        bakeAndCacheOps.readClearPreviewCacheForScene(hostSupport.resolver, modelGuard, identity, scene, model);
     }
 
     /**
@@ -352,7 +364,8 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @return export json result
      */
     public String exportJson(final Object modelSource) {
-        return readExportJsonForTrack(resolver, requireModelTrack(resolver, modelSource));
+        return readExportJsonForTrack(
+                hostSupport.resolver, hostSupport.requireModelTrack(hostSupport.resolver, modelSource));
     }
 
     /**
@@ -362,7 +375,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @return serialized JSON string
      */
     public String exportJsonForTrack(final Object track) {
-        return readExportJsonForTrack(resolver, track);
+        return readExportJsonForTrack(hostSupport.resolver, track);
     }
 
     /**
@@ -372,7 +385,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @return calculation order result
      */
     public List<ParameterControllers.CalculationOrderEntry> calculationOrder(final Object modelSource) {
-        return readCalculationOrder(resolver, modelSource);
+        return readCalculationOrder(hostSupport.resolver, modelSource);
     }
 
     /**
@@ -382,16 +395,17 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @return immutable list of calculation order entries
      */
     public List<ParameterControllers.CalculationOrderEntry> calculationOrderForScene(final Object scene) {
-        return readCalculationOrderForScene(resolver, scene);
+        return readCalculationOrderForScene(hostSupport.resolver, scene);
     }
 
     boolean readIsParamCtrlSupportedTrack(final VerifiedMemberResolver resolver, final Object track) {
-        return track != null && handles().paramCtrlTrackSourceClass().isInstance(track);
+        return track != null
+                && hostSupport.handles().paramCtrlTrackSourceClass().isInstance(track);
     }
 
     List<ParameterControllerMarker> readListControllers(
             final VerifiedMemberResolver resolver, final Object modelSource) {
-        final Object track = findModelTrack(resolver, modelSource);
+        final Object track = hostSupport.findModelTrack(resolver, modelSource);
         return readListControllersForTrack(resolver, track);
     }
 
@@ -400,40 +414,44 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
         if (track == null) {
             return List.of();
         }
-        final Object groupSet = handles().paramCtrlTrackSourceGroupSet().invoke(track);
-        if (groupSet == null || !handles().paramCtrlGroupSetClass().isInstance(groupSet)) {
+        final Object groupSet =
+                hostSupport.handles().paramCtrlTrackSourceGroupSet().invoke(track);
+        if (groupSet == null || !hostSupport.handles().paramCtrlGroupSetClass().isInstance(groupSet)) {
             return List.of();
         }
-        final Map<String, Double> weights = readGroupWeights(resolver, track);
-        final Object rawMarkers = handles().paramCtrlGroupSetMarkers().invoke(groupSet);
+        final Map<String, Double> weights = hostSupport.readGroupWeights(resolver, track);
+        final Object rawMarkers =
+                hostSupport.handles().paramCtrlGroupSetMarkers().invoke(groupSet);
         if (!(rawMarkers instanceof List<?> markers)) {
             return List.of();
         }
-        final boolean canReadSelectLock = supportsSelectLock(resolver);
+        final boolean canReadSelectLock = hostSupport.supportsSelectLock(resolver);
         final List<ParameterControllerMarker> out = new ArrayList<>();
         for (final Object marker : markers) {
-            if (marker == null || !handles().paramCtrlMarkerClass().isInstance(marker)) continue;
-            final String guid =
-                    guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
+            if (marker == null || !hostSupport.handles().paramCtrlMarkerClass().isInstance(marker)) continue;
+            final String guid = hostSupport.guidValue(
+                    resolver, hostSupport.handles().paramCtrlMarkerGuid().invoke(marker));
             if (guid == null) continue;
-            final String name = stringOrEmpty(handles().paramCtrlMarkerName().invoke(marker));
+            final String name = hostSupport.stringOrEmpty(
+                    hostSupport.handles().paramCtrlMarkerName().invoke(marker));
             final ParameterControllerKind kind =
-                    handles().paramCtrlLineMarkerClass().isInstance(marker)
+                    hostSupport.handles().paramCtrlLineMarkerClass().isInstance(marker)
                             ? ParameterControllerKind.DIRECTION
                             : ParameterControllerKind.SINGLE_POINT;
-            final boolean standAlone =
-                    Boolean.TRUE.equals(handles().paramCtrlMarkerStandAlone().invoke(marker));
-            final List<ParameterId> controlParams = readControlParamIds(resolver, marker);
-            final List<String> pointIds = readPointGuids(resolver, marker);
-            final Object assessor = handles().paramCtrlMarkerTargetAssessor().invoke(marker);
+            final boolean standAlone = Boolean.TRUE.equals(
+                    hostSupport.handles().paramCtrlMarkerStandAlone().invoke(marker));
+            final List<ParameterId> controlParams = hostSupport.readControlParamIds(resolver, marker);
+            final List<String> pointIds = hostSupport.readPointGuids(resolver, marker);
+            final Object assessor =
+                    hostSupport.handles().paramCtrlMarkerTargetAssessor().invoke(marker);
             final ParameterControllerTargetTracking tracking =
-                    readTargetTracking(resolver, assessor, resolveMarkerWeight(weights, guid));
-            final Optional<Color> pointColor = readPointColor(resolver, marker);
+                    hostSupport.readTargetTracking(resolver, assessor, hostSupport.resolveMarkerWeight(weights, guid));
+            final Optional<Color> pointColor = hostSupport.readPointColor(resolver, marker);
             final Optional<Boolean> selectLock = canReadSelectLock
                     ? Optional.of(Boolean.TRUE.equals(
-                            handles().paramCtrlMarkerSelectLock().invoke(marker)))
+                            hostSupport.handles().paramCtrlMarkerSelectLock().invoke(marker)))
                     : Optional.empty();
-            out.add(new MarkerRecord(
+            out.add(new ParameterControllerHostSupport.MarkerRecord(
                     guid,
                     name,
                     kind,
@@ -448,30 +466,32 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
     }
 
     List<ParameterControllerPoint> readListPoints(final VerifiedMemberResolver resolver, final Object modelSource) {
-        requireParameterControllerReadAuthorization(
+        hostSupport.requireParameterControllerReadAuthorization(
                 resolver, "Parameter Controllers point inspection requires Cubism Editor 5.2+ verified selectors.");
-        final Object track = findModelTrack(resolver, modelSource);
+        final Object track = hostSupport.findModelTrack(resolver, modelSource);
         return readListPointsForTrack(resolver, track);
     }
 
     List<ParameterControllerPoint> readListPointsForTrack(final VerifiedMemberResolver resolver, final Object track) {
-        requireParameterControllerReadAuthorization(
+        hostSupport.requireParameterControllerReadAuthorization(
                 resolver, "Parameter Controllers point inspection requires Cubism Editor 5.2+ verified selectors.");
         if (track == null) {
             return List.of();
         }
-        final Object groupSet = handles().paramCtrlTrackSourceGroupSet().invoke(track);
-        if (groupSet == null || !handles().paramCtrlGroupSetClass().isInstance(groupSet)) {
+        final Object groupSet =
+                hostSupport.handles().paramCtrlTrackSourceGroupSet().invoke(track);
+        if (groupSet == null || !hostSupport.handles().paramCtrlGroupSetClass().isInstance(groupSet)) {
             return List.of();
         }
-        final Object rawPoints = handles().paramCtrlGroupSetPointList().invoke(groupSet);
+        final Object rawPoints =
+                hostSupport.handles().paramCtrlGroupSetPointList().invoke(groupSet);
         if (!(rawPoints instanceof List<?> points)) {
             return List.of();
         }
         final List<ParameterControllerPoint> out = new ArrayList<>(points.size());
         for (final Object point : points) {
             if (point == null) continue;
-            final ParameterControllerPoint projected = projectPoint(resolver, point);
+            final ParameterControllerPoint projected = hostSupport.projectPoint(resolver, point);
             if (projected != null) {
                 out.add(projected);
             }
@@ -481,48 +501,29 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
 
     String readExportJsonForTrack(final VerifiedMemberResolver resolver, final Object track) {
         Objects.requireNonNull(track, "track");
-        final Object groupSet = requireGroupSet(resolver, track);
-        final Object serializer = handles().paramCtrlJsonSerializerCreate().construct();
-        final Object raw = handles().paramCtrlJsonSerializerExport().invoke(serializer, groupSet);
+        final Object groupSet = hostSupport.requireGroupSet(resolver, track);
+        final Object serializer =
+                hostSupport.handles().paramCtrlJsonSerializerCreate().construct();
+        final Object raw = hostSupport.handles().paramCtrlJsonSerializerExport().invoke(serializer, groupSet);
         if (!(raw instanceof String json)) {
             throw new IllegalStateException("Editor parameter controller JSON serializer returned a non-string value.");
         }
         return json;
     }
 
-    void requireParameterControllerReadAuthorization(final VerifiedMemberResolver resolver, final String message) {
-        if (!resolver.authorizesFeature(
-                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
-                        .ADAPTER_SLICE_ID,
-                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
-                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
-                        .REQUIRED_ALIASES)) {
-            throw new UnsupportedOperationException(message);
-        }
-    }
-
-    void requireParameterControllerWriteAuthorization(final VerifiedMemberResolver resolver, final String message) {
-        if (!resolver.authorizesFeature(
-                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
-                        .ADAPTER_SLICE_ID,
-                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
-                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
-                        .REQUIRED_ALIASES)) {
-            throw new UnsupportedOperationException(message);
-        }
-    }
-
     List<String> markerSignatures(final VerifiedMemberResolver resolver, final Object groupSet) {
-        final Object rawMarkers = handles().paramCtrlGroupSetMarkers().invoke(groupSet);
+        final Object rawMarkers =
+                hostSupport.handles().paramCtrlGroupSetMarkers().invoke(groupSet);
         if (!(rawMarkers instanceof List<?> markers)) {
             return List.of();
         }
         final List<String> signatures = new ArrayList<>(markers.size());
         for (final Object marker : markers) {
-            if (marker == null || !handles().paramCtrlMarkerClass().isInstance(marker)) continue;
-            final String guid =
-                    guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
-            final String name = stringOrEmpty(handles().paramCtrlMarkerName().invoke(marker));
+            if (marker == null || !hostSupport.handles().paramCtrlMarkerClass().isInstance(marker)) continue;
+            final String guid = hostSupport.guidValue(
+                    resolver, hostSupport.handles().paramCtrlMarkerGuid().invoke(marker));
+            final String name = hostSupport.stringOrEmpty(
+                    hostSupport.handles().paramCtrlMarkerName().invoke(marker));
             signatures.add((guid == null ? "" : guid) + ":" + name);
         }
         return List.copyOf(signatures);
@@ -534,7 +535,8 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             final List<String> beforeMarkerSignatures,
             final String json,
             final boolean undoReturned) {
-        final Object rawMarkers = handles().paramCtrlGroupSetMarkers().invoke(groupSet);
+        final Object rawMarkers =
+                hostSupport.handles().paramCtrlGroupSetMarkers().invoke(groupSet);
         if (!(rawMarkers instanceof List<?>)) {
             return false;
         }
@@ -560,10 +562,11 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
 
     List<ParameterControllers.CalculationOrderEntry> readCalculationOrder(
             final VerifiedMemberResolver resolver, final Object modelSource) {
-        requireParameterControllerReadAuthorization(
+        hostSupport.requireParameterControllerReadAuthorization(
                 resolver,
                 "Parameter Controllers calculation order read requires Cubism Editor 5.2+ verified selectors.");
-        final SceneAndTrack st = findModelSceneAndTrack(resolver, modelSource);
+        final ParameterControllerHostSupport.SceneAndTrack st =
+                hostSupport.findModelSceneAndTrack(resolver, modelSource);
         if (st == null) {
             return List.of();
         }
@@ -572,18 +575,19 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
 
     List<ParameterControllers.CalculationOrderEntry> readCalculationOrderForScene(
             final VerifiedMemberResolver resolver, final Object scene) {
-        requireParameterControllerReadAuthorization(
+        hostSupport.requireParameterControllerReadAuthorization(
                 resolver,
                 "Parameter Controllers calculation order read requires Cubism Editor 5.2+ verified selectors.");
         if (scene == null) {
             return List.of();
         }
-        final Object calcOrderSet = handles().sceneSourceParamCtrlCalcOrderSet().invoke(scene);
+        final Object calcOrderSet =
+                hostSupport.handles().sceneSourceParamCtrlCalcOrderSet().invoke(scene);
         if (calcOrderSet == null) {
             return List.of();
         }
-        handles().paramCtrlCalcOrderSetRefresh().invoke(calcOrderSet, scene);
-        return readCalculationOrderEntries(resolver, scene, calcOrderSet);
+        hostSupport.handles().paramCtrlCalcOrderSetRefresh().invoke(calcOrderSet, scene);
+        return hostSupport.readCalculationOrderEntries(resolver, scene, calcOrderSet);
     }
 
     PreparedCalculationOrder prepareCalculationOrder(
@@ -591,8 +595,8 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             final Object scene,
             final Object calcOrderSet,
             final List<ParameterControllers.CalculationOrderUpdate> order) {
-        handles().paramCtrlCalcOrderSetRefresh().invoke(calcOrderSet, scene);
-        final Object rawList = handles().paramCtrlCalcOrderSetList().invoke(calcOrderSet);
+        hostSupport.handles().paramCtrlCalcOrderSetRefresh().invoke(calcOrderSet, scene);
+        final Object rawList = hostSupport.handles().paramCtrlCalcOrderSetList().invoke(calcOrderSet);
         if (!(rawList instanceof List<?> existingInfos)) {
             throw new IllegalStateException("Editor calculation order list is unavailable.");
         }
@@ -600,10 +604,12 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
         for (final Object info : existingInfos) {
             if (info == null) continue;
             final Object group =
-                    handles().paramCtrlCalcGroupInfoGroupFromScene().invoke(info, scene);
+                    hostSupport.handles().paramCtrlCalcGroupInfoGroupFromScene().invoke(info, scene);
             final String headGuid = group == null
                     ? null
-                    : guidValue(resolver, handles().paramCtrlGroupHeadGuid().invoke(group));
+                    : hostSupport.guidValue(
+                            resolver,
+                            hostSupport.handles().paramCtrlGroupHeadGuid().invoke(group));
             if (headGuid != null) {
                 byHeadGuid.put(headGuid, info);
             }
@@ -633,7 +639,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             final Object calcOrderSet,
             final List<ParameterControllers.CalculationOrderUpdate> order) {
         final List<ParameterControllers.CalculationOrderEntry> actual =
-                readCalculationOrderEntries(resolver, scene, calcOrderSet);
+                hostSupport.readCalculationOrderEntries(resolver, scene, calcOrderSet);
         if (actual.size() < order.size()) {
             return false;
         }

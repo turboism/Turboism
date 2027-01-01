@@ -20,10 +20,10 @@ final class ParameterControllerCrudAndOrderOps {
     record PreparedUpsertController(
             Object groupSet, Object existing, Object targetMarker, List<Object> preResolvedPoints) {}
 
-    private final NativeParameterControllerBridge bridge;
+    private final ParameterControllerHostSupport bridge;
 
-    ParameterControllerCrudAndOrderOps(final NativeParameterControllerBridge bridge) {
-        this.bridge = bridge;
+    ParameterControllerCrudAndOrderOps(final ParameterControllerHostSupport hostSupport) {
+        this.bridge = Objects.requireNonNull(hostSupport, "hostSupport");
     }
 
     void validateUpsertControllerArgs(
