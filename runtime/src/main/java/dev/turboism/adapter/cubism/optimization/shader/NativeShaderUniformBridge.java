@@ -1260,49 +1260,43 @@ public final class NativeShaderUniformBridge {
 
     private record ShaderAccess(MethodHandle getProgramId, MethodHandle getUniformMap) {}
 
-    private static final ReflectCaches.PerClassCache<GlAccess> GL = ReflectCaches.perClass(type -> {
-        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, type.getClassLoader());
-        try {
-            return new GlAccess(
-                    binder.virtual(type, "glGetUniformLocation", GL_QUERY_TYPE),
-                    binder.virtualZeroArgReference(type, "glGetContext", OBJ_UNARY_TYPE, false)
-                            .handle());
-        } catch (final HostHandles.HostMemberRefused failure) {
-            throw new IllegalStateException(failure);
-        }
-    });
+    @FunctionalInterface
+    private interface BinderFn<T> {
+        T bind(HostTableHandleBinder binder) throws HostHandles.HostMemberRefused;
+    }
 
-    private static final ReflectCaches.PerClassCache<ContextAccess> CONTEXT = ReflectCaches.perClass(type -> {
-        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, type.getClassLoader());
+    private static <T> T bind(final Class<?> type, final BinderFn<T> fn) {
         try {
-            return new ContextAccess(
-                    binder.virtual(type, "contextGetHandle", LONG_UNARY_TYPE),
-                    binder.virtual(type, "contextIsCreated", BOOL_UNARY_TYPE),
-                    binder.staticZeroArgReference(type, "contextGetCurrent", OBJ_ZERO_TYPE)
-                            .handle());
+            return fn.bind(HostTableHandleBinder.forLoader(BINDING_TABLE, type.getClassLoader()));
         } catch (final HostHandles.HostMemberRefused failure) {
             throw new IllegalStateException(failure);
         }
-    });
+    }
 
-    private static final ReflectCaches.PerClassCache<ShaderAccess> SHADER = ReflectCaches.perClass(type -> {
-        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, type.getClassLoader());
-        try {
-            return new ShaderAccess(
-                    binder.virtual(type, "shaderGetGlProgramId", INT_UNARY_TYPE),
-                    binder.virtual(type, "shaderGetUniformMap", OBJ_UNARY_TYPE));
-        } catch (final HostHandles.HostMemberRefused failure) {
-            throw new IllegalStateException(failure);
-        }
-    });
+    private static final ReflectCaches.PerClassCache<GlAccess> GL = ReflectCaches.perClass(type -> bind(
+            type,
+            b -> new GlAccess(
+                    b.virtual(type, "glGetUniformLocation", GL_QUERY_TYPE),
+                    b.virtualZeroArgReference(type, "glGetContext", OBJ_UNARY_TYPE, false)
+                            .handle())));
+
+    private static final ReflectCaches.PerClassCache<ContextAccess> CONTEXT = ReflectCaches.perClass(type -> bind(
+            type,
+            b -> new ContextAccess(
+                    b.virtual(type, "contextGetHandle", LONG_UNARY_TYPE),
+                    b.virtual(type, "contextIsCreated", BOOL_UNARY_TYPE),
+                    b.staticZeroArgReference(type, "contextGetCurrent", OBJ_ZERO_TYPE)
+                            .handle())));
+
+    private static final ReflectCaches.PerClassCache<ShaderAccess> SHADER = ReflectCaches.perClass(type -> bind(
+            type,
+            b -> new ShaderAccess(
+                    b.virtual(type, "shaderGetGlProgramId", INT_UNARY_TYPE),
+                    b.virtual(type, "shaderGetUniformMap", OBJ_UNARY_TYPE))));
 
     private static RuntimeException wrapOrRethrow(final Throwable failure) {
-        if (failure instanceof RuntimeException runtime) {
-            return runtime;
-        }
-        if (failure instanceof Error error) {
-            throw error;
-        }
+        if (failure instanceof RuntimeException runtime) return runtime;
+        if (failure instanceof Error error) throw error;
         return new IllegalStateException(failure);
     }
 

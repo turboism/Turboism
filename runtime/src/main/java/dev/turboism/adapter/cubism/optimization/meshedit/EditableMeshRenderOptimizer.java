@@ -1360,12 +1360,7 @@ public final class EditableMeshRenderOptimizer {
             if (OptimizationMeshHostNames.RESOLVE_HOST_CLASS.equals(name)) {
                 MethodHandle mh = refGetIndexEditable;
                 if (mh == null) {
-                    final Class<?> refClass = ref.getClass();
-                    mh = HostTableHandleBinder.forLoader(HOST_BINDINGS, refClass.getClassLoader())
-                            .virtual(
-                                    refClass,
-                                    "editablePointRef.getIndex",
-                                    MethodType.methodType(int.class, Object.class));
+                    mh = bindIntGetter(ref.getClass(), "editablePointRef.getIndex");
                     refGetIndexEditable = mh;
                 }
                 return (int) mh.invokeExact(ref);
@@ -1373,17 +1368,18 @@ public final class EditableMeshRenderOptimizer {
             if (OptimizationMeshHostNames.RESOLVE_CLASS_SUFFIX.equals(name)) {
                 MethodHandle mh = refGetIndexAction;
                 if (mh == null) {
-                    final Class<?> refClass = ref.getClass();
-                    mh = HostTableHandleBinder.forLoader(HOST_BINDINGS, refClass.getClassLoader())
-                            .virtual(
-                                    refClass,
-                                    "actionPointRef.getIndex",
-                                    MethodType.methodType(int.class, Object.class));
+                    mh = bindIntGetter(ref.getClass(), "actionPointRef.getIndex");
                     refGetIndexAction = mh;
                 }
                 return (int) mh.invokeExact(ref);
             }
             return -1;
+        }
+
+        private static MethodHandle bindIntGetter(final Class<?> type, final String bindingId)
+                throws HostHandles.HostMemberRefused {
+            return HostTableHandleBinder.forLoader(HOST_BINDINGS, type.getClassLoader())
+                    .virtual(type, bindingId, MethodType.methodType(int.class, Object.class));
         }
     }
 
@@ -1397,13 +1393,9 @@ public final class EditableMeshRenderOptimizer {
 
         static PackAccess resolve(final Class<?> type) {
             try {
-                final MethodHandle getter = HostTableHandleBinder.forLoader(
-                                "editable-mesh-render", type.getClassLoader())
-                        .optionalVirtual(
-                                type,
-                                "completePack.getCurrentEditMode",
-                                MethodType.methodType(Object.class, Object.class));
-                return new PackAccess(getter);
+                final MethodType objUnary = MethodType.methodType(Object.class, Object.class);
+                return new PackAccess(HostTableHandleBinder.forLoader(HOST_BINDINGS, type.getClassLoader())
+                        .optionalVirtual(type, "completePack.getCurrentEditMode", objUnary));
             } catch (final ReflectiveOperationException failure) {
                 return new PackAccess(null);
             }

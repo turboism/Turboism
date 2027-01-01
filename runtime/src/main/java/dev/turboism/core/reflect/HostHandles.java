@@ -4,15 +4,11 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.invoke.VarHandle;
-import java.lang.invoke.WrongMethodTypeException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
@@ -123,12 +119,6 @@ public final class HostHandles {
         MethodHandles.Lookup lookup(Class<?> declaring) throws IllegalAccessException;
     }
 
-    /** Unreflection of one already-found {@link Member} through a lookup. */
-    @FunctionalInterface
-    private interface Unreflector {
-        MethodHandle open(MethodHandles.Lookup lookup) throws IllegalAccessException;
-    }
-
     /** Erased receiver-first shape of a field read. */
     private static final MethodType FIELD_READ = MethodType.methodType(Object.class, Object.class);
 
@@ -182,8 +172,8 @@ public final class HostHandles {
      * @throws HostMemberRefused when the declaring class is closed or the shape cannot be produced
      */
     public static MethodHandle virtual(final Method method, final MethodType shape) throws HostMemberRefused {
-        final String declaration = declaration(Objects.requireNonNull(method, "method"));
-        return adapt(unreflect(method), shape, declaration);
+        final String declaration = HostHandleIntrospection.declaration(Objects.requireNonNull(method, "method"));
+        return HostHandleIntrospection.adapt(unreflect(method), shape, declaration);
     }
 
     /**
@@ -199,7 +189,11 @@ public final class HostHandles {
      */
     public static MethodHandle unreflect(final Method method) throws HostMemberRefused {
         Objects.requireNonNull(method, "method");
-        return open(method, LookupFactory.PRIVATE, lookup -> lookup.unreflect(method), declaration(method));
+        return HostHandleIntrospection.open(
+                method,
+                LookupFactory.PRIVATE,
+                lookup -> lookup.unreflect(method),
+                HostHandleIntrospection.declaration(method));
     }
 
     /**
@@ -214,19 +208,7 @@ public final class HostHandles {
      */
     public static void requireMethod(final Class<?> owner, final String name, final String descriptor)
             throws ReflectiveOperationException {
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(descriptor, "descriptor");
-        final Method member;
-        try {
-            member = findMethod(owner, name, descriptor);
-        } catch (final HostMemberRefused refused) {
-            if (refused.reason() == Refusal.MEMBER_ABSENT) {
-                throw new NoSuchMethodException(declaration(owner, name, descriptor));
-            }
-            throw refused;
-        }
-        unreflect(member);
+        HostHandleIntrospection.requireMethod(owner, name, descriptor);
     }
 
     /**
@@ -240,19 +222,7 @@ public final class HostHandles {
      *     class exists
      */
     public static boolean isPublicVirtual(final Class<?> owner, final String name, final String descriptor) {
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(descriptor, "descriptor");
-        final int arity = arity(descriptor);
-        for (final Method candidate : MethodHandleCache.overloads(owner, name, arity)) {
-            if (Modifier.isPublic(candidate.getModifiers())
-                    && !Modifier.isStatic(candidate.getModifiers())
-                    && isAccessiblePublic(candidate.getDeclaringClass())
-                    && descriptor(candidate).equals(descriptor)) {
-                return true;
-            }
-        }
-        return false;
+        return HostHandleIntrospection.isPublicVirtual(owner, name, descriptor);
     }
 
     /**
@@ -266,18 +236,7 @@ public final class HostHandles {
      * @return {@code true} when a matching {@code public} instance method exists on {@code owner}
      */
     public static boolean hasPublicVirtualMethod(final Class<?> owner, final String name, final String descriptor) {
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(descriptor, "descriptor");
-        final int arity = arity(descriptor);
-        for (final Method candidate : MethodHandleCache.overloads(owner, name, arity)) {
-            if (Modifier.isPublic(candidate.getModifiers())
-                    && !Modifier.isStatic(candidate.getModifiers())
-                    && descriptor(candidate).equals(descriptor)) {
-                return true;
-            }
-        }
-        return false;
+        return HostHandleIntrospection.hasPublicVirtualMethod(owner, name, descriptor);
     }
 
     /**
@@ -292,26 +251,7 @@ public final class HostHandles {
      */
     public static MethodHandle optionalSingleNoArgVirtualByReturn(
             final Class<?> owner, final Class<?> returnType, final MethodType shape) throws HostMemberRefused {
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(returnType, "returnType");
-        Objects.requireNonNull(shape, "shape");
-        Method match = null;
-        for (final Method candidate : owner.getDeclaredMethods()) {
-            if (!Modifier.isStatic(candidate.getModifiers())
-                    && !candidate.isSynthetic()
-                    && !candidate.isBridge()
-                    && candidate.getParameterCount() == 0
-                    && candidate.getReturnType() == returnType) {
-                if (match != null) {
-                    return null;
-                }
-                match = candidate;
-            }
-        }
-        if (match == null) {
-            return null;
-        }
-        return virtual(match, shape);
+        return HostHandleIntrospection.optionalSingleNoArgVirtualByReturn(owner, returnType, shape);
     }
 
     /**
@@ -324,18 +264,7 @@ public final class HostHandles {
      * @return {@code true} when a matching abstract public instance method exists on {@code owner}
      */
     public static boolean isAbstractVirtual(final Class<?> owner, final String name, final String descriptor) {
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(descriptor, "descriptor");
-        final int arity = arity(descriptor);
-        for (final Method candidate : MethodHandleCache.overloads(owner, name, arity)) {
-            if (Modifier.isPublic(candidate.getModifiers())
-                    && !Modifier.isStatic(candidate.getModifiers())
-                    && descriptor(candidate).equals(descriptor)) {
-                return Modifier.isAbstract(candidate.getModifiers());
-            }
-        }
-        return false;
+        return HostHandleIntrospection.isAbstractVirtual(owner, name, descriptor);
     }
 
     /**
@@ -349,15 +278,7 @@ public final class HostHandles {
      */
     public static boolean hasDeclaredMethod(
             final Class<?> owner, final String name, final Class<?>... parameterTypes) {
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(name, "name");
-        final int arity = parameterTypes == null ? 0 : parameterTypes.length;
-        for (final Method candidate : MethodHandleCache.declaredOverloads(owner, name, arity)) {
-            if (java.util.Arrays.equals(candidate.getParameterTypes(), parameterTypes)) {
-                return true;
-            }
-        }
-        return false;
+        return HostHandleIntrospection.hasDeclaredMethod(owner, name, parameterTypes);
     }
 
     /**
@@ -367,13 +288,7 @@ public final class HostHandles {
      * @param owner class whose declared member metadata should be resolved
      */
     public static void resolveDeclaredMetadata(final Class<?> owner) {
-        Objects.requireNonNull(owner, "owner");
-        final var unusedFields = owner.getDeclaredFields();
-        final var unusedMethods = owner.getDeclaredMethods();
-        final var unusedConstructors = owner.getDeclaredConstructors();
-        if (unusedFields == null || unusedMethods == null || unusedConstructors == null) {
-            throw new IllegalStateException("metadata unavailable for " + owner.getName());
-        }
+        HostHandleIntrospection.resolveDeclaredMetadata(owner);
     }
 
     /**
@@ -393,16 +308,7 @@ public final class HostHandles {
             final Class<?> returnType,
             final int requiredModifiers,
             final Class<?>... parameterTypes) {
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(returnType, "returnType");
-        try {
-            final Method method = owner.getDeclaredMethod(name, parameterTypes);
-            return method.getReturnType() == returnType
-                    && (method.getModifiers() & requiredModifiers) == requiredModifiers;
-        } catch (final NoSuchMethodException absent) {
-            return false;
-        }
+        return HostHandleIntrospection.hasDeclaredMethod(owner, name, returnType, requiredModifiers, parameterTypes);
     }
 
     /**
@@ -417,15 +323,7 @@ public final class HostHandles {
      */
     public static boolean hasDeclaredField(
             final Class<?> owner, final String name, final Class<?> fieldType, final int requiredModifiers) {
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(fieldType, "fieldType");
-        try {
-            final Field field = owner.getDeclaredField(name);
-            return field.getType() == fieldType && (field.getModifiers() & requiredModifiers) == requiredModifiers;
-        } catch (final NoSuchFieldException absent) {
-            return false;
-        }
+        return HostHandleIntrospection.hasDeclaredField(owner, name, fieldType, requiredModifiers);
     }
 
     /**
@@ -436,12 +334,7 @@ public final class HostHandles {
      * @return {@code true} when a matching declared constructor exists
      */
     public static boolean hasDeclaredConstructor(final Class<?> owner, final Class<?>... parameterTypes) {
-        Objects.requireNonNull(owner, "owner");
-        try {
-            return owner.getDeclaredConstructor(parameterTypes) != null;
-        } catch (final NoSuchMethodException absent) {
-            return false;
-        }
+        return HostHandleIntrospection.hasDeclaredConstructor(owner, parameterTypes);
     }
 
     /**
@@ -453,17 +346,7 @@ public final class HostHandles {
      * @return {@code true} when a matching public constructor is declared directly on {@code owner}
      */
     public static boolean hasPublicDeclaredConstructor(final Class<?> owner, final String descriptor) {
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(descriptor, "descriptor");
-        for (final Constructor<?> ctor : owner.getDeclaredConstructors()) {
-            if (Modifier.isPublic(ctor.getModifiers())
-                    && MethodType.methodType(void.class, ctor.getParameterTypes())
-                            .descriptorString()
-                            .equals(descriptor)) {
-                return true;
-            }
-        }
-        return false;
+        return HostHandleIntrospection.hasPublicDeclaredConstructor(owner, descriptor);
     }
 
     /**
@@ -475,29 +358,7 @@ public final class HostHandles {
      * @return {@code true} when {@code owner} and the matching constructor are public
      */
     public static boolean isPublicConstructor(final Class<?> owner, final String descriptor) {
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(descriptor, "descriptor");
-        if (!isAccessiblePublic(owner)) {
-            return false;
-        }
-        for (final Constructor<?> ctor : owner.getConstructors()) {
-            if (Modifier.isPublic(ctor.getModifiers())
-                    && MethodType.methodType(void.class, ctor.getParameterTypes())
-                            .descriptorString()
-                            .equals(descriptor)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean isAccessiblePublic(final Class<?> type) {
-        for (Class<?> current = type; current != null; current = current.getEnclosingClass()) {
-            if (!Modifier.isPublic(current.getModifiers())) {
-                return false;
-            }
-        }
-        return true;
+        return HostHandleIntrospection.isPublicConstructor(owner, descriptor);
     }
 
     /**
@@ -553,9 +414,7 @@ public final class HostHandles {
             final String descriptor,
             final MethodType shape)
             throws HostMemberRefused {
-        final Method member = findMethod(owner, name, descriptor);
-        final String declaration = declaration(owner, name, descriptor);
-        return adapt(open(member, lookups, lookup -> lookup.unreflect(member), declaration), shape, declaration);
+        return HostHandleIntrospection.bindMethod(lookups, owner, name, descriptor, shape);
     }
 
     /**
@@ -598,28 +457,7 @@ public final class HostHandles {
             final MethodType shape,
             final boolean excludeList)
             throws HostMemberRefused {
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(descriptor, "descriptor");
-        Objects.requireNonNull(shape, "shape");
-        try {
-            final Method exact = findMethod(owner, name, descriptor);
-            final String declaration = declaration(owner, name, descriptor);
-            final MethodHandle handle = adapt(
-                    open(exact, LookupFactory.PRIVATE, lookup -> lookup.unreflect(exact), declaration),
-                    shape,
-                    declaration);
-            return new ResolvedMethod(handle, exact.getReturnType());
-        } catch (final HostMemberRefused refused) {
-            if (refused.reason() != Refusal.MEMBER_ABSENT) {
-                throw refused;
-            }
-        }
-        final Method fallback = findZeroArgReferenceMethod(owner, name, false, excludeList);
-        if (fallback == null) {
-            throw new HostMemberRefused(Refusal.MEMBER_ABSENT, declaration(owner, name, descriptor), null);
-        }
-        return new ResolvedMethod(virtual(fallback, shape), fallback.getReturnType());
+        return HostHandleIntrospection.resolveZeroArgReference(owner, name, descriptor, shape, false, excludeList);
     }
 
     /**
@@ -637,55 +475,7 @@ public final class HostHandles {
     public static ResolvedMethod staticZeroArgReference(
             final Class<?> owner, final String name, final String descriptor, final MethodType shape)
             throws HostMemberRefused {
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(descriptor, "descriptor");
-        Objects.requireNonNull(shape, "shape");
-        try {
-            final Method exact = findMethod(owner, name, descriptor);
-            final String declaration = declaration(owner, name, descriptor);
-            final MethodHandle handle = adapt(
-                    open(exact, LookupFactory.PRIVATE, lookup -> lookup.unreflect(exact), declaration),
-                    shape,
-                    declaration);
-            return new ResolvedMethod(handle, exact.getReturnType());
-        } catch (final HostMemberRefused refused) {
-            if (refused.reason() != Refusal.MEMBER_ABSENT) {
-                throw refused;
-            }
-        }
-        final Method fallback = findZeroArgReferenceMethod(owner, name, true, false);
-        if (fallback == null) {
-            throw new HostMemberRefused(Refusal.MEMBER_ABSENT, declaration(owner, name, descriptor), null);
-        }
-        return new ResolvedMethod(virtual(fallback, shape), fallback.getReturnType());
-    }
-
-    private static Method findZeroArgReferenceMethod(
-            final Class<?> owner, final String name, final boolean requireStatic, final boolean excludeList) {
-        for (final Method candidate : MethodHandleCache.declaredOverloads(owner, name, 0)) {
-            if (matchesZeroArgReference(candidate, requireStatic, excludeList)) {
-                return candidate;
-            }
-        }
-        for (final Method candidate : MethodHandleCache.overloads(owner, name, 0)) {
-            if (matchesZeroArgReference(candidate, requireStatic, excludeList)) {
-                return candidate;
-            }
-        }
-        return null;
-    }
-
-    private static boolean matchesZeroArgReference(
-            final Method candidate, final boolean requireStatic, final boolean excludeList) {
-        if (Modifier.isStatic(candidate.getModifiers()) != requireStatic) {
-            return false;
-        }
-        final Class<?> returnType = candidate.getReturnType();
-        if (returnType.isPrimitive() || returnType == void.class) {
-            return false;
-        }
-        return !excludeList || !returnType.equals(java.util.List.class);
+        return HostHandleIntrospection.resolveZeroArgReference(owner, name, descriptor, shape, true, false);
     }
 
     /**
@@ -711,9 +501,7 @@ public final class HostHandles {
             final String descriptor,
             final MethodType shape)
             throws HostMemberRefused {
-        final Method member = findMethod(owner, name, descriptor);
-        final String declaration = declaration(owner, name, descriptor);
-        return adapt(open(member, lookups, lookup -> lookup.unreflect(member), declaration), shape, declaration);
+        return HostHandleIntrospection.bindMethod(lookups, owner, name, descriptor, shape);
     }
 
     /**
@@ -742,10 +530,11 @@ public final class HostHandles {
      */
     public static MethodHandle getter(final Field field, final MethodType shape) throws HostMemberRefused {
         Objects.requireNonNull(field, "field");
-        final String declaration = declaration(
+        final String declaration = HostHandleIntrospection.declaration(
                 field.getDeclaringClass(), field.getName(), field.getType().descriptorString());
-        return adapt(
-                open(field, LookupFactory.PRIVATE, lookup -> lookup.unreflectGetter(field), declaration),
+        return HostHandleIntrospection.adapt(
+                HostHandleIntrospection.open(
+                        field, LookupFactory.PRIVATE, lookup -> lookup.unreflectGetter(field), declaration),
                 shape,
                 declaration);
     }
@@ -757,9 +546,12 @@ public final class HostHandles {
             final String descriptor,
             final MethodType shape)
             throws HostMemberRefused {
-        final Field member = findField(owner, name, descriptor);
-        final String declaration = declaration(owner, name, descriptor);
-        return adapt(open(member, lookups, lookup -> lookup.unreflectGetter(member), declaration), shape, declaration);
+        final Field member = HostHandleIntrospection.findField(owner, name, descriptor);
+        final String declaration = HostHandleIntrospection.declaration(owner, name, descriptor);
+        return HostHandleIntrospection.adapt(
+                HostHandleIntrospection.open(member, lookups, lookup -> lookup.unreflectGetter(member), declaration),
+                shape,
+                declaration);
     }
 
     /**
@@ -788,10 +580,11 @@ public final class HostHandles {
      */
     public static MethodHandle setter(final Field field, final MethodType shape) throws HostMemberRefused {
         Objects.requireNonNull(field, "field");
-        final String declaration = declaration(
+        final String declaration = HostHandleIntrospection.declaration(
                 field.getDeclaringClass(), field.getName(), field.getType().descriptorString());
-        return adapt(
-                open(field, LookupFactory.PRIVATE, lookup -> lookup.unreflectSetter(field), declaration),
+        return HostHandleIntrospection.adapt(
+                HostHandleIntrospection.open(
+                        field, LookupFactory.PRIVATE, lookup -> lookup.unreflectSetter(field), declaration),
                 shape,
                 declaration);
     }
@@ -803,9 +596,12 @@ public final class HostHandles {
             final String descriptor,
             final MethodType shape)
             throws HostMemberRefused {
-        final Field member = findField(owner, name, descriptor);
-        final String declaration = declaration(owner, name, descriptor);
-        return adapt(open(member, lookups, lookup -> lookup.unreflectSetter(member), declaration), shape, declaration);
+        final Field member = HostHandleIntrospection.findField(owner, name, descriptor);
+        final String declaration = HostHandleIntrospection.declaration(owner, name, descriptor);
+        return HostHandleIntrospection.adapt(
+                HostHandleIntrospection.open(member, lookups, lookup -> lookup.unreflectSetter(member), declaration),
+                shape,
+                declaration);
     }
 
     /**
@@ -835,21 +631,7 @@ public final class HostHandles {
     public static MethodHandle publicDeclaredConstructor(
             final Class<?> owner, final MethodType shape, final Class<?>... parameterTypes)
             throws HostMemberRefused {
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(shape, "shape");
-        final Class<?>[] params = parameterTypes == null ? new Class<?>[0] : parameterTypes;
-        final String descriptor = MethodType.methodType(void.class, params).descriptorString();
-        final String declaration = owner.getName() + ".<init>" + descriptor;
-        final Constructor<?> ctor;
-        try {
-            ctor = owner.getDeclaredConstructor(params);
-        } catch (final NoSuchMethodException absent) {
-            throw new HostMemberRefused(Refusal.MEMBER_ABSENT, declaration, absent);
-        }
-        if (!Modifier.isPublic(ctor.getModifiers())) {
-            throw new HostMemberRefused(Refusal.MEMBER_ABSENT, declaration, null);
-        }
-        return construct(ctor, shape);
+        return HostHandleIntrospection.publicDeclaredConstructor(owner, shape, parameterTypes);
     }
 
     /**
@@ -864,13 +646,7 @@ public final class HostHandles {
      */
     public static MethodHandle turboismInjectedStatic(
             final Class<?> owner, final String name, final MethodType shape) throws HostMemberRefused {
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(shape, "shape");
-        if (!name.startsWith("turboism$")) {
-            throw new IllegalArgumentException("Expected turboism$ synthetic method name, got: " + name);
-        }
-        return staticCall(owner, name, shape.descriptorString(), shape);
+        return HostHandleIntrospection.turboismInjectedStatic(owner, name, shape);
     }
 
     /**
@@ -885,17 +661,7 @@ public final class HostHandles {
      */
     public static MethodHandle turboismInjectedVirtual(
             final Class<?> owner, final String name, final MethodType shape) throws HostMemberRefused {
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(shape, "shape");
-        if (!name.startsWith("turboism$")) {
-            throw new IllegalArgumentException("Expected turboism$ synthetic method name, got: " + name);
-        }
-        if (shape.parameterCount() < 1) {
-            throw new IllegalArgumentException("Virtual shape must carry a receiver parameter: " + shape);
-        }
-        final String descriptor = shape.dropParameterTypes(0, 1).descriptorString();
-        return virtual(owner, name, descriptor, shape);
+        return HostHandleIntrospection.turboismInjectedVirtual(owner, name, shape);
     }
 
     /**
@@ -911,22 +677,7 @@ public final class HostHandles {
     public static MethodHandle enumValueOf(
             final Class<?> enumType, final String customFactoryName, final MethodType shape)
             throws HostMemberRefused {
-        Objects.requireNonNull(enumType, "enumType");
-        Objects.requireNonNull(shape, "shape");
-        final String descriptor = "(Ljava/lang/String;)" + enumType.descriptorString();
-        if (!enumType.isEnum()) {
-            throw new HostMemberRefused(Refusal.MEMBER_ABSENT, declaration(enumType, "valueOf", descriptor), null);
-        }
-        if (customFactoryName != null) {
-            try {
-                return staticCall(enumType, customFactoryName, descriptor, shape);
-            } catch (final HostMemberRefused refused) {
-                if (refused.reason() != Refusal.MEMBER_ABSENT) {
-                    throw refused;
-                }
-            }
-        }
-        return staticCall(enumType, "valueOf", descriptor, shape);
+        return HostHandleIntrospection.enumValueOf(enumType, customFactoryName, shape);
     }
 
     /**
@@ -943,8 +694,8 @@ public final class HostHandles {
         final String descriptor = MethodType.methodType(void.class, constructor.getParameterTypes())
                 .descriptorString();
         final String declaration = constructor.getDeclaringClass().getName() + ".<init>" + descriptor;
-        return adapt(
-                open(
+        return HostHandleIntrospection.adapt(
+                HostHandleIntrospection.open(
                         constructor,
                         LookupFactory.PRIVATE,
                         lookup -> lookup.unreflectConstructor(constructor),
@@ -961,8 +712,9 @@ public final class HostHandles {
             if (MethodType.methodType(void.class, candidate.getParameterTypes())
                     .descriptorString()
                     .equals(descriptor)) {
-                return adapt(
-                        open(candidate, lookups, lookup -> lookup.unreflectConstructor(candidate), declaration),
+                return HostHandleIntrospection.adapt(
+                        HostHandleIntrospection.open(
+                                candidate, lookups, lookup -> lookup.unreflectConstructor(candidate), declaration),
                         shape,
                         declaration);
             }
@@ -1019,13 +771,13 @@ public final class HostHandles {
             return field(owner, name);
         }
         try {
-            return field(findField(owner, name, descriptor));
+            return field(HostHandleIntrospection.findField(owner, name, descriptor));
         } catch (final HostMemberRefused absent) {
             try {
                 final Field declared = MethodHandleCache.declaredFieldUp(owner, name);
                 throw new HostMemberRefused(
                         Refusal.SHAPE_MISMATCH,
-                        declaration(owner, name, descriptor)
+                        HostHandleIntrospection.declaration(owner, name, descriptor)
                                 + " (actual "
                                 + declared.getType().descriptorString()
                                 + ")",
@@ -1044,15 +796,7 @@ public final class HostHandles {
      * @return immutable list of declared static {@link HostField}s
      */
     public static List<HostField> declaredStaticFields(final Class<?> owner) {
-        Objects.requireNonNull(owner, "owner");
-        final Field[] declared = owner.getDeclaredFields();
-        final List<HostField> result = new ArrayList<>();
-        for (final Field candidate : declared) {
-            if (Modifier.isStatic(candidate.getModifiers())) {
-                result.add(field(candidate));
-            }
-        }
-        return Collections.unmodifiableList(result);
+        return HostHandleIntrospection.declaredStaticFields(owner);
     }
 
     /**
@@ -1067,15 +811,7 @@ public final class HostHandles {
      * @return immutable list of declared instance {@link HostField}s
      */
     public static List<HostField> declaredInstanceFields(final Class<?> owner) {
-        Objects.requireNonNull(owner, "owner");
-        final Field[] declared = owner.getDeclaredFields();
-        final List<HostField> result = new ArrayList<>(declared.length);
-        for (final Field candidate : declared) {
-            if (!Modifier.isStatic(candidate.getModifiers())) {
-                result.add(field(candidate));
-            }
-        }
-        return Collections.unmodifiableList(result);
+        return HostHandleIntrospection.declaredInstanceFields(owner);
     }
 
     /**
@@ -1086,16 +822,7 @@ public final class HostHandles {
      * @return immutable list of instance {@link HostField}s across the class hierarchy
      */
     public static List<HostField> declaredInstanceFieldsUp(final Class<?> owner) {
-        Objects.requireNonNull(owner, "owner");
-        final List<HostField> result = new ArrayList<>();
-        for (Class<?> current = owner; current != null && current != Object.class; current = current.getSuperclass()) {
-            for (final Field candidate : current.getDeclaredFields()) {
-                if (!Modifier.isStatic(candidate.getModifiers())) {
-                    result.add(field(candidate));
-                }
-            }
-        }
-        return Collections.unmodifiableList(result);
+        return HostHandleIntrospection.declaredInstanceFieldsUp(owner);
     }
 
     /**
@@ -1109,167 +836,7 @@ public final class HostHandles {
      * @return the accessor pair
      */
     public static HostField field(final Field declared) {
-        Objects.requireNonNull(declared, "declared");
-        final Class<?> owner = declared.getDeclaringClass();
-        final String name = declared.getName();
-        final boolean onInstance = !Modifier.isStatic(declared.getModifiers());
-        final Class<?> type = declared.getType();
-        MethodHandle getter = null;
-        MethodHandle setter = null;
-        try {
-            final MethodHandles.Lookup lookup = LookupFactory.PRIVATE.lookup(owner);
-            getter = adaptField(
-                    onInstance ? lookup.findGetter(owner, name, type) : lookup.findStaticGetter(owner, name, type),
-                    onInstance,
-                    FIELD_READ);
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError refused) {
-            // A closed module keeps the reflective read below rather than losing the bridge.
-        }
-        try {
-            final MethodHandles.Lookup lookup = LookupFactory.PRIVATE.lookup(owner);
-            setter = adaptField(
-                    onInstance ? lookup.findSetter(owner, name, type) : lookup.findStaticSetter(owner, name, type),
-                    onInstance,
-                    FIELD_WRITE);
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError refused) {
-            // A final or unopened field keeps the reflective write path (which fails loudly).
-        }
-        return new HostField(declared, getter, setter);
-    }
-
-    /**
-     * Adapts a field handle to the erased shape by dropping the receiver of a static field first.
-     *
-     * <p>{@link MethodHandle#asType} only inserts a reference cast here, so a field of an unexpected
-     * type fails with a {@link ClassCastException} at use instead of silently writing the wrong one.
-     */
-    private static MethodHandle adaptField(final MethodHandle raw, final boolean onInstance, final MethodType shape) {
-        return (onInstance ? raw : MethodHandles.dropArguments(raw, 0, Object.class)).asType(shape);
-    }
-
-    /** Exact-descriptor method lookup: hierarchy first (closest class wins), then the public surface. */
-    private static Method findMethod(final Class<?> owner, final String name, final String descriptor)
-            throws HostMemberRefused {
-        final int arity = arity(descriptor);
-        for (final Method candidate : MethodHandleCache.declaredOverloads(owner, name, arity)) {
-            if (descriptor(candidate).equals(descriptor)) {
-                return candidate;
-            }
-        }
-        for (final Method candidate : MethodHandleCache.overloads(owner, name, arity)) {
-            if (descriptor(candidate).equals(descriptor)) {
-                return candidate;
-            }
-        }
-        throw new HostMemberRefused(Refusal.MEMBER_ABSENT, declaration(owner, name, descriptor), null);
-    }
-
-    /** Exact-descriptor field lookup: hierarchy first, then the public surface. */
-    private static Field findField(final Class<?> owner, final String name, final String descriptor)
-            throws HostMemberRefused {
-        Class<?> current = owner;
-        while (current != null) {
-            final Field candidate;
-            try {
-                candidate = MethodHandleCache.declaredFieldUp(current, name);
-            } catch (NoSuchFieldException absent) {
-                break;
-            }
-            if (candidate.getType().descriptorString().equals(descriptor)) {
-                return candidate;
-            }
-            // A same-named field of another type is not the reviewed member: keep walking above it.
-            current = candidate.getDeclaringClass().getSuperclass();
-        }
-        try {
-            final Field candidate = owner.getField(name);
-            if (candidate.getType().descriptorString().equals(descriptor)) {
-                return candidate;
-            }
-        } catch (NoSuchFieldException absent) {
-            // fall through to the refusal below
-        }
-        throw new HostMemberRefused(Refusal.MEMBER_ABSENT, declaration(owner, name, descriptor), null);
-    }
-
-    /**
-     * Unreflects one found member through the private lookup, falling back to the public lookup only
-     * for a member whose declaring class and modifiers are both public.
-     */
-    private static MethodHandle open(
-            final Member member, final LookupFactory lookups, final Unreflector unreflector, final String declaration)
-            throws HostMemberRefused {
-        Objects.requireNonNull(lookups, "lookups");
-        try {
-            return unreflector.open(lookups.lookup(member.getDeclaringClass()));
-        } catch (IllegalAccessException refused) {
-            if (publiclyOpen(member)) {
-                try {
-                    return unreflector.open(MethodHandles.publicLookup());
-                } catch (IllegalAccessException alsoRefused) {
-                    refused.addSuppressed(alsoRefused);
-                }
-            }
-            throw new HostMemberRefused(Refusal.MODULE_CLOSED, declaration, refused);
-        }
-    }
-
-    private static boolean publiclyOpen(final Member member) {
-        return Modifier.isPublic(member.getModifiers())
-                && Modifier.isPublic(member.getDeclaringClass().getModifiers());
-    }
-
-    /** Adapts to the caller's invocation type; only an unadaptable shape is a refusal here. */
-    private static MethodHandle adapt(final MethodHandle handle, final MethodType shape, final String declaration)
-            throws HostMemberRefused {
-        Objects.requireNonNull(shape, "shape");
-        try {
-            return handle.asType(shape);
-        } catch (WrongMethodTypeException mismatch) {
-            throw new HostMemberRefused(Refusal.SHAPE_MISMATCH, declaration, mismatch);
-        }
-    }
-
-    private static String descriptor(final Method method) {
-        return MethodType.methodType(method.getReturnType(), method.getParameterTypes())
-                .descriptorString();
-    }
-
-    private static String declaration(final Class<?> owner, final String name, final String descriptor) {
-        return owner.getName() + "." + name + descriptor;
-    }
-
-    private static String declaration(final Method method) {
-        return method.getDeclaringClass().getName() + "." + method.getName() + descriptor(method);
-    }
-
-    /**
-     * Parameter count encoded in a method descriptor, computed textually so a lookup never loads a
-     * parameter type. A malformed descriptor yields a count no real member has, so the exact
-     * descriptor comparison in the finders stays the only acceptance rule.
-     */
-    private static int arity(final String descriptor) {
-        int parameters = 0;
-        int index = 1;
-        while (index < descriptor.length() && descriptor.charAt(index) != ')') {
-            while (index < descriptor.length() && descriptor.charAt(index) == '[') {
-                index++;
-            }
-            if (index >= descriptor.length()) {
-                break;
-            }
-            if (descriptor.charAt(index) == 'L') {
-                final int end = descriptor.indexOf(';', index);
-                if (end < 0) {
-                    break;
-                }
-                index = end + 1;
-            } else {
-                index++;
-            }
-            parameters++;
-        }
-        return parameters;
+        return HostHandleIntrospection.createField(declared, FIELD_READ, FIELD_WRITE);
     }
 
     /** One host field: handle-backed when the module opens it, reflective otherwise. */
@@ -1280,7 +847,7 @@ public final class HostHandles {
         private final MethodHandle setter;
         private boolean opened;
 
-        private HostField(final Field field, final MethodHandle getter, final MethodHandle setter) {
+        HostField(final Field field, final MethodHandle getter, final MethodHandle setter) {
             this.field = field;
             this.getter = getter;
             this.setter = setter;
@@ -1304,10 +871,11 @@ public final class HostHandles {
          * @throws HostMemberRefused when the declaring class is closed or the shape mismatches
          */
         public MethodHandle unreflectGetter(final MethodType shape) throws HostMemberRefused {
-            final String declaration = declaration(
+            final String declaration = HostHandleIntrospection.declaration(
                     field.getDeclaringClass(), field.getName(), field.getType().descriptorString());
-            return adapt(
-                    HostHandles.open(field, LookupFactory.PRIVATE, lookup -> lookup.unreflectGetter(field), declaration),
+            return HostHandleIntrospection.adapt(
+                    HostHandleIntrospection.open(
+                            field, LookupFactory.PRIVATE, lookup -> lookup.unreflectGetter(field), declaration),
                     shape,
                     declaration);
         }
@@ -1333,7 +901,7 @@ public final class HostHandles {
             try {
                 return LookupFactory.PRIVATE.lookup(owner).unreflectVarHandle(field);
             } catch (final IllegalAccessException refused) {
-                if (publiclyOpen(field)) {
+                if (HostHandleIntrospection.publiclyOpen(field)) {
                     try {
                         return MethodHandles.publicLookup().unreflectVarHandle(field);
                     } catch (final IllegalAccessException ignored) {

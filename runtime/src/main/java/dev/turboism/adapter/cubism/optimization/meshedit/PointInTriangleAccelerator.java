@@ -51,34 +51,14 @@ public final class PointInTriangleAccelerator {
     private static final ReflectCaches.PerClassCache<VectorAccess> VECTOR_ACCESS = ReflectCaches.perClass(type -> {
         return VectorAccess.resolve(type);
     });
-    private static final ReflectCaches.PerClassCache<MethodHandle> DOUBLE_RESULT_CTOR =
-            ReflectCaches.perClass(hostClass -> {
-                return resolveResultCtor(
-                        hostClass.getClassLoader(),
-                        "pointInTriangleD.ctor",
-                        MethodType.methodType(
-                                Object.class,
-                                int.class,
-                                double.class,
-                                int.class,
-                                double.class,
-                                int.class,
-                                double.class));
-            });
-    private static final ReflectCaches.PerClassCache<MethodHandle> FLOAT_RESULT_CTOR =
-            ReflectCaches.perClass(hostClass -> {
-                return resolveResultCtor(
-                        hostClass.getClassLoader(),
-                        "pointInTriangle.ctor",
-                        MethodType.methodType(
-                                Object.class,
-                                int.class,
-                                float.class,
-                                int.class,
-                                float.class,
-                                int.class,
-                                float.class));
-            });
+    private static final MethodType DOUBLE_CTOR_TYPE = MethodType.methodType(
+            Object.class, int.class, double.class, int.class, double.class, int.class, double.class);
+    private static final MethodType FLOAT_CTOR_TYPE = MethodType.methodType(
+            Object.class, int.class, float.class, int.class, float.class, int.class, float.class);
+    private static final ReflectCaches.PerClassCache<MethodHandle> DOUBLE_RESULT_CTOR = ReflectCaches.perClass(
+            hostClass -> resolveResultCtor(hostClass.getClassLoader(), "pointInTriangleD.ctor", DOUBLE_CTOR_TYPE));
+    private static final ReflectCaches.PerClassCache<MethodHandle> FLOAT_RESULT_CTOR = ReflectCaches.perClass(
+            hostClass -> resolveResultCtor(hostClass.getClassLoader(), "pointInTriangle.ctor", FLOAT_CTOR_TYPE));
 
     private static final ThreadLocal<GridCacheEntry[]> GRID_CACHE =
             ThreadLocal.withInitial(() -> new GridCacheEntry[THREAD_CACHE_SLOTS]);

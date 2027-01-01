@@ -898,20 +898,16 @@ public final class AnimationBakingBridge {
 
     private static Object resolveRepaintMethod(final Class<?> cls) {
         try {
-            final HostTableHandleBinder binder =
-                    HostTableHandleBinder.forLoader("animation-baking-bridge", cls.getClassLoader());
-            final MethodHandle handle =
-                    binder.optionalVirtual(cls, "component.repaint", MethodType.methodType(void.class, Object.class));
-            return handle != null ? handle : MISSING_REPAINT_METHOD;
+            final MethodHandle h = HostTableHandleBinder.forLoader("animation-baking-bridge", cls.getClassLoader())
+                    .optionalVirtual(cls, "component.repaint", MethodType.methodType(void.class, Object.class));
+            return h != null ? h : MISSING_REPAINT_METHOD;
         } catch (final HostHandles.HostMemberRefused ignored) {
             return MISSING_REPAINT_METHOD;
         }
     }
 
     private static boolean invokeRepaintSafely(final Object component) {
-        if (component == null) {
-            return false;
-        }
+        if (component == null) return false;
         try {
             final Object cached = REPAINT_METHOD_CACHE.get(component.getClass());
             if (!(cached instanceof MethodHandle repaint)) {

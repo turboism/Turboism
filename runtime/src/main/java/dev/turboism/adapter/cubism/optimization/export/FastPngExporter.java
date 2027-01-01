@@ -964,6 +964,9 @@ public final class FastPngExporter {
         }
     }
 
+    private static final MethodType OBJ_UNARY = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType BOOL_UNARY = MethodType.methodType(boolean.class, Object.class);
+
     private static final class ExportHandles {
         private final Class<?> bundleClass;
         private final MethodHandle getTextureResources;
@@ -975,20 +978,15 @@ public final class FastPngExporter {
         ExportHandles(final Class<?> bundleClass) throws HostHandles.HostMemberRefused {
             this.bundleClass = bundleClass;
             final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, bundleClass.getClassLoader());
-            final MethodType objUnary = MethodType.methodType(Object.class, Object.class);
-            this.getTextureResources = binder.virtual(bundleClass, "exportPack.getTextureResources", objUnary);
+            this.getTextureResources = binder.virtual(bundleClass, "exportPack.getTextureResources", OBJ_UNARY);
             final HostHandles.ResolvedMethod settingMethod =
-                    binder.virtualZeroArgReference(bundleClass, "exportPack.getSetting", objUnary, false);
+                    binder.virtualZeroArgReference(bundleClass, "exportPack.getSetting", OBJ_UNARY, false);
             this.getSetting = settingMethod.handle();
-            this.getEnableExtendEdgeColor = binder.virtual(
-                    settingMethod.returnType(),
-                    "mocSetting.getEnableExtendEdgeColor",
-                    MethodType.methodType(boolean.class, Object.class));
-
-            final Class<?> resClass = binder.loadClass("imageResource");
-            this.resGetImage = binder.virtual(resClass, "imageResource.getImage", objUnary);
-            final Class<?> wiClass = binder.loadClass("writableImage");
-            this.wiGetBufferedImage = binder.virtual(wiClass, "writableImage.getJBufferedImage", objUnary);
+            this.getEnableExtendEdgeColor =
+                    binder.virtual(settingMethod.returnType(), "mocSetting.getEnableExtendEdgeColor", BOOL_UNARY);
+            this.resGetImage = binder.virtual(binder.loadClass("imageResource"), "imageResource.getImage", OBJ_UNARY);
+            this.wiGetBufferedImage =
+                    binder.virtual(binder.loadClass("writableImage"), "writableImage.getJBufferedImage", OBJ_UNARY);
         }
     }
 
@@ -1002,13 +1000,11 @@ public final class FastPngExporter {
         ContractHandles(final Class<?> managerClass) throws HostHandles.HostMemberRefused {
             this.managerClass = managerClass;
             final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, managerClass.getClassLoader());
-            final MethodType objUnary = MethodType.methodType(Object.class, Object.class);
-            this.getSetting = binder.virtual(managerClass, "exportManager.getSetting", objUnary);
+            this.getSetting = binder.virtual(managerClass, "exportManager.getSetting", OBJ_UNARY);
             this.getTextureScale = binder.virtual(
                     "dialogSetting.getExportTextureScale", MethodType.methodType(int.class, Object.class));
-            this.toMocSetting = binder.virtual("dialogSetting.toMocSetting", objUnary);
-            this.getEnableExtendEdgeColor = binder.optionalVirtual(
-                    "mocSetting.getEnableExtendEdgeColor", MethodType.methodType(boolean.class, Object.class));
+            this.toMocSetting = binder.virtual("dialogSetting.toMocSetting", OBJ_UNARY);
+            this.getEnableExtendEdgeColor = binder.optionalVirtual("mocSetting.getEnableExtendEdgeColor", BOOL_UNARY);
         }
     }
 
@@ -1020,8 +1016,7 @@ public final class FastPngExporter {
         WritableHandles(final Class<?> writableClass) throws HostHandles.HostMemberRefused {
             this.writableClass = writableClass;
             final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, writableClass.getClassLoader());
-            this.getPageImage = binder.virtual(
-                    writableClass, "writableImage.getJBufferedImage", MethodType.methodType(Object.class, Object.class));
+            this.getPageImage = binder.virtual(writableClass, "writableImage.getJBufferedImage", OBJ_UNARY);
             this.writePage = binder.virtual(
                     writableClass,
                     "writableImage.writeImageAsPng",
