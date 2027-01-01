@@ -673,7 +673,7 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                 label,
                 new HistoryTarget("ART_PATH", Optional.of(core.objectId(objectSource)), Optional.empty()),
                 property,
-                "history.capture.art-path-summary");
+                "history.detail.action-partial");
         final boolean deferPanels = "keyformValuesBatch".equals(property)
                 || "keyformControlPoints".equals(property)
                 || "drawOrder".equals(property)
@@ -738,7 +738,7 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                 label,
                 new HistoryTarget("GLUE", Optional.of(core.objectId(objectSource)), Optional.empty()),
                 property,
-                "history.capture.glue-summary");
+                "history.detail.action-partial");
         final boolean deferPanels = "keyformValuesBatch".equals(property)
                 || ("intensity".equals(property) && authoringCoordinator.sourceBatchActive());
         mutateStandardUndo(
