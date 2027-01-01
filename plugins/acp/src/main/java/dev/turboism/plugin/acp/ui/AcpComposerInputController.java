@@ -14,6 +14,12 @@ import dev.turboism.plugin.acp.support.AcpPluginSettings;
 import dev.turboism.plugin.acp.support.AcpQuickCommand;
 import dev.turboism.plugin.acp.support.AcpSelectionContext;
 import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
+import dev.turboism.plugin.acp.ui.composer.AcpAttachmentCard;
+import dev.turboism.plugin.acp.ui.composer.AcpAttachmentStripPanel;
+import dev.turboism.plugin.acp.ui.composer.AcpComposerPanel;
+import dev.turboism.plugin.acp.ui.composer.AcpQuickCommands;
+import dev.turboism.plugin.acp.ui.composer.AcpSlashCommands;
+import dev.turboism.plugin.acp.ui.session.AcpSessionItem;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.InputMethodEvent;
@@ -333,7 +339,7 @@ final class AcpComposerInputController {
                         : window.sessionList.getSelectedValue().sessionId());
         if (targetId != null) {
             for (int index = 0; index < window.allSessions.size(); index++) {
-                final SessionItem current = window.allSessions.get(index);
+                final AcpSessionItem current = window.allSessions.get(index);
                 if (!targetId.equals(current.sessionId())) continue;
                 final String preview =
                         (text.isEmpty() ? window.pendingAttachments.get(0).name() : text).replaceAll("\\s+", " ");
@@ -343,7 +349,7 @@ final class AcpComposerInputController {
                                 0, AcpTranscriptRenderer.safePrefixLength(preview, Math.min(48, preview.length())))
                         : current.label();
                 final String now = Instant.now().toString();
-                final SessionItem updated = new SessionItem(
+                final AcpSessionItem updated = new AcpSessionItem(
                         current.sessionId(),
                         title,
                         window.themeSupport.relativeSessionTime(now),

@@ -3,6 +3,7 @@ package dev.turboism.plugin.acp.ui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.turboism.plugin.acp.support.AcpJsonTextSupport;
+import dev.turboism.plugin.acp.ui.theme.AcpChatTheme;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.Color;
 import javax.swing.UIManager;

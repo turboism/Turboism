@@ -2,7 +2,7 @@ package dev.turboism.plugin.mcp.domain.animation;
 
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
-import dev.turboism.plugin.mcp.domain.session.McpExportPreflightSchemas;
+import dev.turboism.plugin.mcp.domain.session.export.McpExportPreflightSchemas;
 import dev.turboism.plugin.mcp.transport.McpJobAwait;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

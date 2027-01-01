@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.geometry;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.domain.mesh.McpAtlasDomainTest;
+import dev.turboism.plugin.mcp.geometry.quality.McpAtlasLayout;
 import dev.turboism.plugin.mcp.support.McpWriteResults;
 import dev.turboism.sdk.cubism.textureatlas.*;
 import java.util.*;

@@ -6,6 +6,7 @@ import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomain;
 import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomainTest;
 import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.mesh.drawable.McpMaskDomain;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;

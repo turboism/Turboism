@@ -14,6 +14,15 @@ import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpPlanTracker;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.NativeCustomModelDiscovery;
+import dev.turboism.plugin.acp.ui.composer.AcpQuickCommands;
+import dev.turboism.plugin.acp.ui.composer.AcpSlashCommands;
+import dev.turboism.plugin.acp.ui.composer.AcpStatusDotLabel;
+import dev.turboism.plugin.acp.ui.composer.AcpThemeControls;
+import dev.turboism.plugin.acp.ui.session.AcpAnimatedSessionList;
+import dev.turboism.plugin.acp.ui.session.AcpSessionItem;
+import dev.turboism.plugin.acp.ui.theme.AcpMotion;
+import dev.turboism.plugin.acp.ui.theme.AcpTurnMeter;
+import dev.turboism.plugin.acp.ui.transcript.AcpTranscriptImages;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.Dimension;
 import java.awt.event.InputEvent;
@@ -95,13 +104,9 @@ final class AcpChatWindowTest {
     @Test
     void sessionRendererShowsTitleProjectAndTrailingTimeWithoutHtml() {
         final AcpChatWindow.SessionRenderer renderer = new AcpChatWindow.SessionRenderer();
-        final javax.swing.JList<AcpChatWindow.SessionItem> list = new javax.swing.JList<>();
+        final javax.swing.JList<AcpSessionItem> list = new javax.swing.JList<>();
         renderer.getListCellRendererComponent(
-                list,
-                new AcpChatWindow.SessionItem("opaque", "<html>标题", "now", "猫儿少女.cmo3", "2026-08-25 18:00"),
-                0,
-                true,
-                false);
+                list, new AcpSessionItem("opaque", "<html>标题", "now", "猫儿少女.cmo3", "2026-08-25 18:00"), 0, true, false);
         assertEquals("<html>标题", renderer.titleLabel().getText());
         assertEquals("猫儿少女.cmo3", renderer.modelLabel().getText());
         assertEquals("now", renderer.stampLabel().getText());
@@ -120,8 +125,7 @@ final class AcpChatWindowTest {
         assertTrue(renderer.getToolTipText().contains("猫儿少女.cmo3"));
         assertTrue(renderer.getToolTipText().contains("2026-08-25 18:00"));
 
-        renderer.getListCellRendererComponent(
-                list, new AcpChatWindow.SessionItem("plain", "Plain", "5m"), 1, false, false);
+        renderer.getListCellRendererComponent(list, new AcpSessionItem("plain", "Plain", "5m"), 1, false, false);
         assertEquals("", renderer.modelLabel().getText());
         assertFalse(renderer.modelLabel().isVisible());
     }
@@ -799,10 +803,10 @@ final class AcpChatWindowTest {
     @Test
     void sessionRendererShowsPinIconAndPinnedBadgeInTooltipAndAccessibleName() {
         final AcpChatWindow.SessionRenderer renderer = new AcpChatWindow.SessionRenderer("Pinned");
-        final javax.swing.JList<AcpChatWindow.SessionItem> list = new javax.swing.JList<>();
+        final javax.swing.JList<AcpSessionItem> list = new javax.swing.JList<>();
         renderer.getListCellRendererComponent(
                 list,
-                new AcpChatWindow.SessionItem("s1", "Rigging", "now", "hero.cmo3", "2026-08-25 18:00", true),
+                new AcpSessionItem("s1", "Rigging", "now", "hero.cmo3", "2026-08-25 18:00", true),
                 0,
                 false,
                 false);
@@ -811,7 +815,7 @@ final class AcpChatWindowTest {
         assertEquals(renderer.getToolTipText(), renderer.getAccessibleContext().getAccessibleName());
 
         renderer.getListCellRendererComponent(
-                list, new AcpChatWindow.SessionItem("s2", "Normal", "5m", "", "", false), 1, false, false);
+                list, new AcpSessionItem("s2", "Normal", "5m", "", "", false), 1, false, false);
         assertNull(renderer.titleLabel().getIcon());
         assertFalse(renderer.getToolTipText().contains("Pinned"));
     }
@@ -910,8 +914,7 @@ final class AcpChatWindowTest {
                 window.appendUser("Hello");
                 assertTrue(exportButton.isEnabled(), "export button must enable once transcript has messages");
 
-                final AcpChatWindow.SessionItem item =
-                        new AcpChatWindow.SessionItem("s1", "Original", "now", "", "", false);
+                final AcpSessionItem item = new AcpSessionItem("s1", "Original", "now", "", "", false);
                 final javax.swing.JPopupMenu menu = window.buildSessionContextMenu(item);
                 final javax.swing.JMenuItem renameItem =
                         findNamed(menu, "turboism-acp.session-rename-item", javax.swing.JMenuItem.class);

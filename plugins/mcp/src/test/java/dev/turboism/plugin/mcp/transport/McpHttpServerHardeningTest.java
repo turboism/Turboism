@@ -6,9 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.domain.McpServerLauncher;
 import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomain;
-import dev.turboism.plugin.mcp.domain.mesh.McpAtlasDomain;
-import dev.turboism.plugin.mcp.domain.session.McpDocumentLifecycleDomain;
-import dev.turboism.plugin.mcp.domain.session.McpMocExportDomain;
+import dev.turboism.plugin.mcp.domain.mesh.atlas.McpAtlasDomain;
+import dev.turboism.plugin.mcp.domain.session.document.McpDocumentLifecycleDomain;
+import dev.turboism.plugin.mcp.domain.session.export.McpMocExportDomain;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.UiScheduler;
