@@ -427,7 +427,9 @@ def parse_push_lines(raw):
 
 BRANCH_PREFIX = "refs/heads/"
 MAIN_REF = BRANCH_PREFIX + "main"
-REMOTE_QUERY_TIMEOUT_SECONDS = 10
+REMOTE_QUERY_TIMEOUTS_SECONDS = (15, 30)
+REMOTE_UNAVAILABLE = "remote-hygiene: destination main unavailable, scanning full history"
+REMOTE_BASE = "remote-hygiene: excluding existing destination main history at"
 REMOTE_TIP_PATTERN = re.compile(rb"[0-9a-f]{40}")
 REMOTE_QUERY = ("git", "ls-remote", "--refs", "--")
 COMMIT_PROBE = ("git", "cat-file", "-e")
@@ -436,17 +438,28 @@ PUSH_URL_OPTION = "--push-url"
 PUSH_URL_HELP = "use the push destination to identify existing main history for new branches"
 
 
+def query_destination_main(repo: str, url: str) -> list[bytes]:
+    """Allow one retry when a transient transport failure prevents a remote lookup."""
+    for timeout in REMOTE_QUERY_TIMEOUTS_SECONDS:
+        try:
+            result = subprocess.run(
+                [*REMOTE_QUERY, url, MAIN_REF],
+                cwd=repo,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=timeout,
+                check=True,
+            )
+            return result.stdout.split()
+        except subprocess.SubprocessError:
+            continue
+    return []
+
+
 def destination_main(repo: str, url: str) -> str | None:
     """Trust only a live destination ref that the local object database can resolve."""
     try:
-        result = subprocess.run(
-            [*REMOTE_QUERY, url, MAIN_REF],
-            cwd=repo,
-            capture_output=True,
-            timeout=REMOTE_QUERY_TIMEOUT_SECONDS,
-            check=True,
-        )
-        fields = result.stdout.split()
+        fields = query_destination_main(repo, url)
         if (
             not fields
             or fields[1:] != [MAIN_REF.encode()]
@@ -837,6 +850,10 @@ def run(argv, repo=None):
             main_tip = None
             if args.push_url and any(new_branch(ref, sha) for _, _, ref, sha in entries):
                 main_tip = destination_main(args.repo, args.push_url)
+                if main_tip:
+                    print(REMOTE_BASE, main_tip, file=sys.stderr)
+                else:
+                    print(REMOTE_UNAVAILABLE, file=sys.stderr)
             for _local_ref, local_sha, remote_ref, remote_sha in entries:
                 base = (
                     main_tip
