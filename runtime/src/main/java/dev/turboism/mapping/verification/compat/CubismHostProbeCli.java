@@ -44,7 +44,12 @@ public final class CubismHostProbeCli {
         return render(resolution);
     }
 
-    /** Renders a resolution as the schema-versioned JSON document. */
+    /**
+     * Renders a resolution as the schema-versioned JSON document.
+     *
+     * @param resolution the compatibility resolution to render
+     * @return the schema-versioned JSON verdict document
+     */
     public static ObjectNode render(final CompatibilityResolution resolution) {
         final ObjectMapper mapper = RuntimeJson.standard();
         final ObjectNode root = mapper.createObjectNode();

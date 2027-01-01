@@ -784,10 +784,23 @@ public final class CapabilitySelectorDependencies {
         result.put(id, Set.copyOf(combined));
     }
 
+    /**
+     * Returns every selector alias declared by the given verification record.
+     *
+     * @param record static verification record
+     * @return unmodifiable set of selector aliases
+     */
     public static Set<String> allAliases(final StaticVerificationRecord record) {
         return record.selectors().stream().map(StaticSelector::alias).collect(Collectors.toUnmodifiableSet());
     }
 
+    /**
+     * Computes the subset of record capabilities satisfied by the given verified aliases.
+     *
+     * @param record static verification record
+     * @param verified set of selector aliases that passed structural verification
+     * @return unmodifiable set of satisfied capability identifiers
+     */
     public static Set<String> capabilities(final StaticVerificationRecord record, final Set<String> verified) {
         final Set<String> all = allAliases(record);
         if (verified.containsAll(all)) return Set.copyOf(record.capabilityIds());
@@ -796,6 +809,13 @@ public final class CapabilitySelectorDependencies {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
+    /**
+     * Returns the selector aliases required to admit a single capability within the given record.
+     *
+     * @param record static verification record
+     * @param capability capability identifier to inspect
+     * @return unmodifiable set of required selector aliases
+     */
     public static Set<String> requiredAliases(final StaticVerificationRecord record, final String capability) {
         final Set<String> required = EDITOR.get(capability);
         if (!"adapter.editor-model.readwrite".equals(record.adapterSliceId()) || required == null) {

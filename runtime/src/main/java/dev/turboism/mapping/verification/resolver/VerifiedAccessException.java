@@ -64,6 +64,14 @@ public final class VerifiedAccessException extends RuntimeException {
         return hostFailureCategory;
     }
 
+    /**
+     * Creates a sanitized invocation failure exception with a categorized host cause.
+     *
+     * @param alias selector alias whose invocation failed
+     * @param message sanitized error message
+     * @param failure underlying host throwable (categorized only, not retained)
+     * @return a new {@link FailureKind#INVOCATION} exception
+     */
     public static VerifiedAccessException invocationFailure(
             final String alias, final String message, final Throwable failure) {
         return new VerifiedAccessException(alias, FailureKind.INVOCATION, message, null, categorize(failure));

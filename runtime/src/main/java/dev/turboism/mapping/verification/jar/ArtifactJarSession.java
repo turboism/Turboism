@@ -179,7 +179,13 @@ public final class ArtifactJarSession implements AutoCloseable {
         return cached.readClassBytes(entryName);
     }
 
-    /** Package-private diagnostic helper returning the number of underlying JAR stream reads for {@code artifact}. */
+    /**
+     * Diagnostic helper returning the number of underlying JAR stream reads for {@code artifact}.
+     *
+     * @param artifact path to the host JAR artifact
+     * @return number of stream reads performed in the active session, or {@code 0} outside a session
+     * @throws IOException if the artifact cannot be resolved
+     */
     public static int classByteStreamReads(final Path artifact) throws IOException {
         final Binding active = CURRENT.get();
         if (active == null) {
@@ -227,15 +233,26 @@ public final class ArtifactJarSession implements AutoCloseable {
      * Returns the session-scoped verified digest snapshot for {@code artifact} when a session is
      * active on the calling thread, or {@code null} outside a session.
      *
-     * <p>On repeated calls within the same session while {@link ArchiveStamp} is unchanged, this
+     * <p>On repeated calls within the same session while {@code ArchiveStamp} is unchanged, this
      * returns the bound {@link HostArtifactDigest} without reopening a {@code FileChannel} for
      * edge-byte sampling.</p>
+     *
+     * @param artifact path to the host JAR artifact
+     * @return the cached artifact digest, or {@code null} outside an active session
+     * @throws IOException if the artifact cannot be inspected
      */
     public static HostArtifactDigest cachedDigest(final Path artifact) throws IOException {
         return cachedDigest(artifact, HostArtifactDigestCache.shared());
     }
 
-    /** Test seam allowing deterministic verification with an injected {@link HostArtifactDigestCache}. */
+    /**
+     * Test seam allowing deterministic verification with an injected {@link HostArtifactDigestCache}.
+     *
+     * @param artifact path to the host JAR artifact
+     * @param cache digest cache instance to consult
+     * @return the cached artifact digest, or {@code null} outside an active session
+     * @throws IOException if the artifact cannot be inspected
+     */
     public static HostArtifactDigest cachedDigest(final Path artifact, final HostArtifactDigestCache cache)
             throws IOException {
         Objects.requireNonNull(artifact, "artifact");
@@ -249,17 +266,28 @@ public final class ArtifactJarSession implements AutoCloseable {
 
     /**
      * Returns the verified digest for {@code artifact}, reusing the active session's bound
-     * {@link BoundDigest} snapshot while {@link ArchiveStamp} is unchanged.
+     * digest snapshot while {@code ArchiveStamp} is unchanged.
      *
      * <p>When no session is active on the calling thread, this delegates directly to
      * {@link HostArtifactDigestCache#digestEntry(Path)} so every outside-session call performs
      * full symlink, attribute, and edge-byte {@code FileStamp} verification.</p>
+     *
+     * @param artifact path to the host JAR artifact
+     * @return the verified artifact digest
+     * @throws IOException if the artifact cannot be read or fingerprinted
      */
     public static HostArtifactDigest verifyCachedDigest(final Path artifact) throws IOException {
         return verifyCachedDigest(artifact, HostArtifactDigestCache.shared());
     }
 
-    /** Test seam for session-aware verification against an injected {@link HostArtifactDigestCache}. */
+    /**
+     * Test seam for session-aware verification against an injected {@link HostArtifactDigestCache}.
+     *
+     * @param artifact path to the host JAR artifact
+     * @param cache digest cache instance to consult
+     * @return the verified artifact digest
+     * @throws IOException if the artifact cannot be read or fingerprinted
+     */
     public static HostArtifactDigest verifyCachedDigest(final Path artifact, final HostArtifactDigestCache cache)
             throws IOException {
         Objects.requireNonNull(artifact, "artifact");
@@ -299,6 +327,12 @@ public final class ArtifactJarSession implements AutoCloseable {
     /**
      * Reports whether {@code ownerInternalName} already passed attestation for {@code artifact}
      * and {@code hostClassLoader} in the active session.
+     *
+     * @param artifact path to the verified host JAR artifact
+     * @param hostClassLoader host class loader being attested
+     * @param ownerInternalName JVM internal name of the selector owner class
+     * @return {@code true} if the owner is already attested in the active session
+     * @throws IOException if the artifact cannot be resolved
      */
     public static boolean isOwnerAttested(
             final Path artifact, final ClassLoader hostClassLoader, final String ownerInternalName) throws IOException {
@@ -314,6 +348,11 @@ public final class ArtifactJarSession implements AutoCloseable {
     /**
      * Records a successful owner attestation inside the active session so sibling slices skip
      * redundant byte comparisons against the same archive snapshot.
+     *
+     * @param artifact path to the verified host JAR artifact
+     * @param hostClassLoader host class loader that was attested
+     * @param ownerInternalName JVM internal name of the attested owner class
+     * @throws IOException if the artifact cannot be resolved
      */
     public static void markOwnerAttested(
             final Path artifact, final ClassLoader hostClassLoader, final String ownerInternalName) throws IOException {

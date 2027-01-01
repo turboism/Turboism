@@ -47,10 +47,23 @@ public record HostIdentityProbe(Status status, Optional<CubismHostIdentity> iden
         return status == Status.DECLARED;
     }
 
+    /**
+     * Creates a probe result for a host that declared a complete Cubism identity.
+     *
+     * @param identity the declared host identity
+     * @return a {@link Status#DECLARED} probe result
+     */
     public static HostIdentityProbe declared(final CubismHostIdentity identity) {
         return new HostIdentityProbe(Status.DECLARED, Optional.of(identity), "declared");
     }
 
+    /**
+     * Creates a fail-closed rejected probe result.
+     *
+     * @param status the rejection status
+     * @param detail diagnostic detail explaining the rejection
+     * @return a rejected probe result
+     */
     public static HostIdentityProbe rejected(final Status status, final String detail) {
         return new HostIdentityProbe(status, Optional.empty(), detail);
     }

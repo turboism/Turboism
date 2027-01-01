@@ -53,6 +53,13 @@ public final class VerifiedAccessPlan {
                         id -> id, id -> java.util.List.copyOf(capabilityConditions.get(id))));
     }
 
+    /**
+     * Builds an exact-binding access plan from a verified record and matching static report.
+     *
+     * @param record static verification record
+     * @param report fully verified static verification report matching {@code record}
+     * @return an immutable {@link VerifiedAccessPlan}
+     */
     public static VerifiedAccessPlan from(
             final StaticVerificationRecord record, final StaticVerificationReport report) {
         Objects.requireNonNull(record, "record");
@@ -159,6 +166,12 @@ public final class VerifiedAccessPlan {
                 record.capabilityConditions());
     }
 
+    /**
+     * Returns the verified static selector for {@code alias}, throwing if absent.
+     *
+     * @param alias selector alias to look up
+     * @return the verified {@link StaticSelector}
+     */
     public StaticSelector selector(final String alias) {
         Objects.requireNonNull(alias, "alias");
         final StaticSelector selector = selectors.get(alias);
@@ -173,6 +186,14 @@ public final class VerifiedAccessPlan {
         return selectors.containsKey(Objects.requireNonNull(alias, "alias"));
     }
 
+    /**
+     * Returns whether this plan matches the exact slice id, capability set, and selector alias set.
+     *
+     * @param requiredAdapterSliceId expected adapter slice identifier
+     * @param requiredCapabilityIds exact expected capability identifiers
+     * @param requiredAliases exact expected selector aliases
+     * @return {@code true} when all three match exactly
+     */
     public boolean authorizes(
             final String requiredAdapterSliceId,
             final java.util.Set<String> requiredCapabilityIds,
@@ -182,6 +203,14 @@ public final class VerifiedAccessPlan {
                 && selectors.keySet().equals(requiredAliases);
     }
 
+    /**
+     * Returns whether this plan covers the given slice id and contains every requested capability and alias.
+     *
+     * @param requiredAdapterSliceId expected adapter slice identifier
+     * @param requiredCapabilityIds required capability identifiers
+     * @param requiredAliases required selector aliases
+     * @return {@code true} when the plan covers all requested capabilities and aliases
+     */
     public boolean authorizesFeatureSet(
             final String requiredAdapterSliceId,
             final java.util.Set<String> requiredCapabilityIds,
@@ -191,6 +220,14 @@ public final class VerifiedAccessPlan {
                 && selectors.keySet().containsAll(requiredAliases);
     }
 
+    /**
+     * Returns whether this plan covers a single capability and all of its required selector aliases.
+     *
+     * @param requiredAdapterSliceId expected adapter slice identifier
+     * @param requiredCapabilityId required capability identifier
+     * @param requiredAliases required selector aliases
+     * @return {@code true} when the capability and every alias are authorized
+     */
     public boolean authorizesFeature(
             final String requiredAdapterSliceId,
             final String requiredCapabilityId,
@@ -200,6 +237,13 @@ public final class VerifiedAccessPlan {
                 && selectors.keySet().containsAll(requiredAliases);
     }
 
+    /**
+     * Returns a narrowed access plan restricted to a subset of admitted capabilities and aliases.
+     *
+     * @param admittedCapabilityIds subset of capability identifiers to retain
+     * @param admittedAliases subset of selector aliases to retain
+     * @return a restricted {@link VerifiedAccessPlan}
+     */
     public VerifiedAccessPlan restrictTo(
             final java.util.Set<String> admittedCapabilityIds, final java.util.Set<String> admittedAliases) {
         final java.util.Set<String> capabilities = java.util.Set.copyOf(admittedCapabilityIds);
@@ -230,10 +274,20 @@ public final class VerifiedAccessPlan {
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
+    /**
+     * Returns an immutable copy of all selectors in this access plan.
+     *
+     * @return immutable list of verified selectors
+     */
     public java.util.List<StaticSelector> selectors() {
         return java.util.List.copyOf(selectors.values());
     }
 
+    /**
+     * Returns the target Cubism Editor version for this access plan.
+     *
+     * @return Cubism Editor version string
+     */
     public String cubismVersion() {
         return cubismVersion;
     }

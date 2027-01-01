@@ -42,10 +42,30 @@ public final class BytecodeContractTable {
 
     /** Strategy for resolving {@code @<catalogAlias>} and {@code @targetTable:<tableId>#<key>} references. */
     public interface ReferenceResolver {
+        /**
+         * Resolves a catalog class alias for the given Cubism version.
+         *
+         * @param alias catalog class alias
+         * @param version reviewed Cubism Editor version
+         * @return resolved internal class name, if declared
+         */
         Optional<String> resolveCatalogClass(String alias, String version);
 
+        /**
+         * Resolves a named target-table value for the given Cubism version.
+         *
+         * @param tableId target-class table identifier
+         * @param version reviewed Cubism Editor version
+         * @param key named value key within the table
+         * @return resolved value, if declared
+         */
         Optional<String> resolveTargetTableValue(String tableId, String version, String key);
 
+        /**
+         * Returns all reviewed Cubism versions in canonical order.
+         *
+         * @return ordered list of reviewed Cubism versions
+         */
         List<String> reviewedVersions();
     }
 
@@ -142,19 +162,46 @@ public final class BytecodeContractTable {
         return BytecodeContractParser.parse(json, source);
     }
 
+    /**
+     * Parses a verified bytecode contract JSON document with explicit wildcard-key allowances.
+     *
+     * @param json JSON document text
+     * @param source diagnostic source name
+     * @param allowedAllWildcardKeys method keys permitted to use wildcard matchers
+     * @return the deeply immutable {@link BytecodeContract}
+     * @throws IllegalStateException if malformed or not {@code VERIFIED}
+     */
     public static BytecodeContract parse(
             final String json, final String source, final Set<String> allowedAllWildcardKeys) {
         return BytecodeContractParser.parse(json, source, allowedAllWildcardKeys);
     }
 
+    /**
+     * Returns whether a method contract imposes no concrete bytecode constraints.
+     *
+     * @param method method contract to inspect
+     * @return {@code true} when the contract is vacuous
+     */
     public static boolean isVacuous(final MethodContract method) {
         return BytecodeContractModel.isVacuous(method);
     }
 
+    /**
+     * Returns whether a method contract omits a concrete target signature.
+     *
+     * @param method method contract to inspect
+     * @return {@code true} when no concrete target owner, method, or descriptor is pinned
+     */
     public static boolean hasNoConcreteTargetSignature(final MethodContract method) {
         return BytecodeContractModel.hasNoConcreteTargetSignature(method);
     }
 
+    /**
+     * Returns whether a contract string is a host-catalog or target-table reference token.
+     *
+     * @param value candidate contract string
+     * @return {@code true} when {@code value} starts with a reference prefix
+     */
     public static boolean isReference(final String value) {
         return BytecodeContractModel.isReference(value);
     }
@@ -738,6 +785,13 @@ public final class BytecodeContractTable {
             return forVersion(version, DEFAULT_RESOLVER);
         }
 
+        /**
+         * Applies any version-specific override and expands host references using a custom resolver.
+         *
+         * @param version reviewed Cubism Editor version
+         * @param resolver strategy used to expand catalog and target-table references
+         * @return an immutable {@link MethodContract} resolved for {@code version}
+         */
         public MethodContract forVersion(final String version, final ReferenceResolver resolver) {
             return BytecodeContractMatcher.forVersion(this, version, resolver);
         }

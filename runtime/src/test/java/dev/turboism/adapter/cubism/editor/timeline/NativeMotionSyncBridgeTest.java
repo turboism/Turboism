@@ -1389,11 +1389,14 @@ final class NativeMotionSyncBridgeTest {
         assertEquals(totalFrames - 1, FakeMotionSyncHost.stepCallCount.get());
 
         // Verify ALIAS_ANALYZER_STEP was executed via pre-bound VerifiedMethodCallSite, not resolver.invoke(...)
+        final java.lang.reflect.Field bindingField = VerifiedMemberResolver.class.getDeclaredField("binding");
+        bindingField.setAccessible(true);
+        final Object bindingSupport = bindingField.get(resolver);
         final java.lang.reflect.Field callSitesField =
-                VerifiedMemberResolver.class.getDeclaredField("invocationCallSites");
+                bindingSupport.getClass().getDeclaredField("invocationCallSites");
         callSitesField.setAccessible(true);
         @SuppressWarnings("unchecked")
-        final Map<String, ?> invokedAliases = (Map<String, ?>) callSitesField.get(resolver);
+        final Map<String, ?> invokedAliases = (Map<String, ?>) callSitesField.get(bindingSupport);
         assertFalse(
                 invokedAliases.containsKey("cubism.editor-model.motion-sync-cri-analyzer.step-frame"),
                 "step-frame must use pre-bound VerifiedMethodCallSite instead of resolver.invoke");

@@ -788,6 +788,8 @@ def checked_in_targets(root: Path) -> set[str]:
         return set()
     found = set()
     for path in sorted(base.rglob("*.java")):
+        if path.name == "package-info.java":
+            continue
         relative = path.relative_to(root / SOURCE_ROOT).as_posix()
         if (
             GENERATED_TARGETS.match(relative)

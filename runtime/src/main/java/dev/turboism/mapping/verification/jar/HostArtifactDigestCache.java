@@ -163,7 +163,11 @@ public final class HostArtifactDigestCache {
         }
     }
 
-    /** Package-private diagnostic counter returning the number of content-sample disk reads performed. */
+    /**
+     * Diagnostic counter returning the number of content-sample disk reads performed.
+     *
+     * @return total number of content-sample disk reads
+     */
     public long contentSampleCount() {
         return contentSampleCount.get();
     }

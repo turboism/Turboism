@@ -22,6 +22,12 @@ public final class VerifiedMemberResolver {
     private final VerifiedMemberBindingSupport binding;
     private final VerifiedFunctionalProxyFactory proxyFactory;
 
+    /**
+     * Creates a member resolver bound to a verified access plan and host class loader.
+     *
+     * @param accessPlan verified access plan authorizing member resolution
+     * @param hostClassLoader host class loader used to resolve classes and members
+     */
     public VerifiedMemberResolver(final VerifiedAccessPlan accessPlan, final ClassLoader hostClassLoader) {
         this.accessPlan = Objects.requireNonNull(accessPlan, "accessPlan");
         this.hostClassLoader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");

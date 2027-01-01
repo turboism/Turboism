@@ -20,7 +20,9 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
 
     private static final String INVOCATION_FAILURE_MESSAGE = "Verified host method execution failed safely.";
     private static final Object[] NO_ARGUMENTS = new Object[0];
+    /** Maximum parameter count with dedicated zero-allocation invoke overloads. */
     public static final int SPECIALIZED_MAX_ARITY = 4;
+
     private static final int ARITY_ZERO = 0;
     private static final int ARITY_ONE = 1;
     private static final int ARITY_TWO = 2;

@@ -64,20 +64,37 @@ public final class StaticSelectorVerifier {
     private static final int UTF8_SHIFT_SIX = 6;
     private static final int UTF8_SHIFT_TWELVE = 12;
 
+    /**
+     * Reusable session that keeps opened host JAR handles, initial digests, and parsed class metadata
+     * across multiple slice verifications during one admission pass.
+     */
     public static final class AdmissionSession implements AutoCloseable {
         private final Map<Path, CachedArtifact> artifacts = new ConcurrentHashMap<>();
         private final Object lifecycleLock = new Object();
         private final HostArtifactDigestCache digestCache;
         private volatile boolean closed;
 
+        /** Creates an admission session using the shared host-artifact digest cache. */
         public AdmissionSession() {
             this(null);
         }
 
+        /**
+         * Creates an admission session backed by an explicit digest cache.
+         *
+         * @param digestCache digest cache to consult, or {@code null} to use the shared cache
+         */
         public AdmissionSession(final HostArtifactDigestCache digestCache) {
             this.digestCache = digestCache;
         }
 
+        /**
+         * Opens or reuses a cached artifact handle for {@code artifact}.
+         *
+         * @param artifact path to the host JAR artifact
+         * @return the cached artifact handle for this session
+         * @throws IOException if the archive cannot be opened or digested
+         */
         public CachedArtifact getOrCreate(final Path artifact) throws IOException {
             if (closed) {
                 throw new IllegalStateException("AdmissionSession is closed");
@@ -101,10 +118,24 @@ public final class StaticSelectorVerifier {
             }
         }
 
+        /**
+         * Returns the cached artifact for {@code artifact} if already opened in this session.
+         *
+         * @param artifact path to the host JAR artifact
+         * @return the cached artifact, or {@code null} if not yet opened
+         */
         public CachedArtifact get(final Path artifact) {
             return artifacts.get(artifact.toAbsolutePath().normalize());
         }
 
+        /**
+         * Verifies the structural presence of {@code selectors} in {@code artifact} using session caches.
+         *
+         * @param artifact path to the host JAR artifact
+         * @param selectors non-empty list of static selectors to verify
+         * @return structural verification report bound to the artifact's initial digest
+         * @throws IOException if the archive cannot be read
+         */
         public StructureVerificationReport verifyStructure(final Path artifact, final List<StaticSelector> selectors)
                 throws IOException {
             if (closed) {
@@ -119,6 +150,11 @@ public final class StaticSelectorVerifier {
             return new StructureVerificationReport(cached.initialDigest, results);
         }
 
+        /**
+         * Re-checks every artifact opened in this session to ensure none changed on disk since admission began.
+         *
+         * @throws IOException if any artifact cannot be re-digested
+         */
         public void verifyAllUnchanged() throws IOException {
             for (CachedArtifact artifact : artifacts.values()) {
                 artifact.verifyUnchanged();
@@ -152,12 +188,15 @@ public final class StaticSelectorVerifier {
         }
     }
 
+    /** Opened host JAR handle paired with its initial digest and parsed class-metadata cache. */
     public static final class CachedArtifact implements AutoCloseable {
         final Path path;
         final HostArtifactDigestCache digestCache;
         final HostArtifactDigest initialDigest;
         final ArtifactJarSession.JarHandle jarHandle;
+        /** Underlying opened host JAR archive. */
         public final JarFile jar;
+        /** Parsed class-metadata cache keyed by JVM internal class name. */
         public final Map<String, ClassMetadata> metadataCache = new ConcurrentHashMap<>();
 
         CachedArtifact(final Path path) throws IOException {
@@ -172,10 +211,20 @@ public final class StaticSelectorVerifier {
             this.jar = jarHandle.jar();
         }
 
+        /**
+         * Returns the artifact digest captured when this handle was opened.
+         *
+         * @return initial host artifact digest
+         */
         public HostArtifactDigest initialDigest() {
             return initialDigest;
         }
 
+        /**
+         * Verifies that the underlying file's digest still matches {@link #initialDigest()}.
+         *
+         * @throws IOException if the artifact cannot be re-digested
+         */
         public void verifyUnchanged() throws IOException {
             final HostArtifactDigest current =
                     digestCache == null ? HostArtifactDigestCache.verifyCached(path) : digestCache.digest(path);

@@ -388,7 +388,12 @@ public final class CubismEditorReleaseDetector {
         }
     }
 
-    /** Byte-level seam retained for focused declaration tests. */
+    /**
+     * Byte-level seam retained for focused declaration tests.
+     *
+     * @param classBytes raw bytecode of a candidate release-declaration class
+     * @return the parsed declaration, or empty if absent or incomplete
+     */
     public static Optional<CubismEditorReleaseDeclaration> parse(final byte[] classBytes) {
         final DeclaredAssignment assignment = parseAssignment(classBytes);
         if (assignment == null) {

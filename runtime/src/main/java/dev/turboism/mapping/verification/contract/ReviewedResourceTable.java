@@ -387,7 +387,11 @@ public final class ReviewedResourceTable {
         return table(name).values();
     }
 
-    /** Returns reviewed Cubism versions in canonical oldest-first order. */
+    /**
+     * Returns reviewed Cubism versions in canonical oldest-first order.
+     *
+     * @return immutable list of reviewed Cubism versions
+     */
     public static List<String> reviewedVersions() {
         return List.copyOf(ReviewedResourceDocumentParser.reviewedVersionsInOrder());
     }

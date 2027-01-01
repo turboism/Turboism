@@ -136,6 +136,13 @@ public final class VerifiedSliceLoaderSupport {
         return Optional.of(new VerifiedMemberResolver(plan, hostClassLoader));
     }
 
+    /**
+     * Reads raw verification-record JSON bytes from the classpath resource path.
+     *
+     * @param resourcePath classpath resource path of the verification record
+     * @param fileName logical record filename for diagnostics
+     * @return raw UTF-8 bytes of the verification record
+     */
     public static byte[] readVerificationRecordBytes(final String resourcePath, final String fileName) {
         return VerificationRecordResources.readBytes(resourcePath, fileName);
     }

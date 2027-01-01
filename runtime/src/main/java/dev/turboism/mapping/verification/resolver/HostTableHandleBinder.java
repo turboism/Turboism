@@ -65,7 +65,14 @@ public final class HostTableHandleBinder {
         return new HostTableHandleBinder(HostBindingTable.load(tableName), null, loader);
     }
 
-    /** Creates a binder against an in-memory table (for unit tests). */
+    /**
+     * Creates a binder against an in-memory table (for unit tests).
+     *
+     * @param table parsed host-binding table
+     * @param cubismVersion optional reviewed Cubism version, or {@code null} for loader-probed resolution
+     * @param loader host class loader
+     * @return a new binder scoped to {@code table} and {@code loader}
+     */
     public static HostTableHandleBinder forTable(
             final HostBindingTable.Table table, final String cubismVersion, final ClassLoader loader) {
         return new HostTableHandleBinder(table, cubismVersion, loader);

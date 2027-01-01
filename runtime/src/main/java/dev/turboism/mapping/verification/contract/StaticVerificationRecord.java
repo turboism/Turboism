@@ -20,6 +20,23 @@ public record StaticVerificationRecord(
         Instant verifiedAt,
         String safeMode,
         List<StaticSelector> selectors) {
+    /**
+     * Validates all required fields and defensively copies collections.
+     *
+     * @param verificationId unique verification record identifier
+     * @param adapterSliceId adapter slice identifier
+     * @param capabilityIds non-empty list of admitted capability identifiers
+     * @param capabilityConditions per-capability admission prerequisites
+     * @param cubismVersion reviewed Cubism Editor version
+     * @param profileId verification profile identifier
+     * @param artifact expected host artifact fingerprint
+     * @param evidencePath evidence provenance path
+     * @param owner record owner identifier
+     * @param verifiedBy verifier identifier
+     * @param verifiedAt timestamp when verification was performed
+     * @param safeMode safe-mode degradation policy
+     * @param selectors non-empty list of static selectors
+     */
     public StaticVerificationRecord {
         verificationId = Requirements.text(verificationId, "verificationId");
         adapterSliceId = Requirements.text(adapterSliceId, "adapterSliceId");

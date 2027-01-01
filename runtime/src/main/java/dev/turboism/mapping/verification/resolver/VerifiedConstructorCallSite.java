@@ -280,6 +280,15 @@ public final class VerifiedConstructorCallSite implements AutoCloseable {
         }
     }
 
+    /**
+     * Validates and prepares a resolved constructor for reflective invocation.
+     *
+     * @param alias selector alias for diagnostics
+     * @param resolved resolved constructor
+     * @param inaccessibleMessage sanitized message if the constructor cannot be made accessible
+     * @param resolutionFailureMessage sanitized message if the declaring class is abstract
+     * @return an accessible constructor ready for invocation
+     */
     public static Constructor<?> prepareAccessibleConstructor(
             final String alias,
             final Constructor<?> resolved,

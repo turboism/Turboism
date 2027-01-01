@@ -20,17 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Loads declarative JSON host-binding tables from {@code dev/turboism/mapping/host-bindings/*.json}.
- *
- * <p>Each table declares host class internal names, JVM descriptors, and exact-descriptor member
- * bindings ({@code virtual}, {@code staticCall}, {@code construct}, {@code getter}, {@code setter},
- * {@code field}) with optionality and per-version range overrides ({@code supportedSince},
- * {@code supportedUntil}, {@code overrides}). Every table is verified statically against all
- * reviewed Cubism Editor JARs by {@code HostTableReviewedArtifactsTest}.</p>
- *
- * <p>Like {@link ReviewedResourceTable}, parsing delegates to the zero-dependency
- * {@link Json#parseObject(String)} codec so tables load safely when the agent is attached on the
- * bootstrap classpath. Parsed tables are immutable and cached once per table name for the JVM
- * lifetime.</p>
+ * Each table declares host class names, JVM descriptors, and exact-descriptor member bindings with
+ * per-version overrides, parsed via {@link Json#parseObject(String)} and cached for the JVM lifetime.
  */
 public final class HostBindingTable {
 
@@ -98,8 +89,7 @@ public final class HostBindingTable {
     public record ClassSpec(String internalName, boolean optional, boolean external) {
         /**
          * Validates that {@code internalName} is non-null.
-         *
-         * @param internalName internal JVM class name (slash-separated)
+         * @param internalName internal JVM class name
          * @param optional whether absence is permitted at runtime
          * @param external whether the class lives outside {@code Live2D_Cubism.jar}
          */
@@ -122,9 +112,8 @@ public final class HostBindingTable {
             String owner, String member, String descriptor, MemberKind kind, boolean optional, boolean external) {
         /**
          * Validates that {@code owner}, {@code member}, and {@code kind} are non-null.
-         *
-         * @param owner internal JVM owner class name (slash-separated)
-         * @param member exact member name ({@code "<init>"} for constructors)
+         * @param owner internal JVM owner class name
+         * @param member exact member name
          * @param descriptor exact JVM descriptor, or {@code null} for untyped {@link MemberKind#FIELD}
          * @param kind binding kind
          * @param optional whether absence is permitted at runtime
@@ -172,7 +161,6 @@ public final class HostBindingTable {
 
         /**
          * Returns the table resource base name.
-         *
          * @return resource base name without {@code .json}
          */
         public String name() {
@@ -181,7 +169,6 @@ public final class HostBindingTable {
 
         /**
          * Returns all reviewed versions supported by this table in canonical order.
-         *
          * @return unmodifiable set of supported Cubism Editor versions
          */
         public Set<String> supportedVersions() {
@@ -190,7 +177,6 @@ public final class HostBindingTable {
 
         /**
          * Returns the resolved class specification for {@code version} and {@code alias}, if present.
-         *
          * @param version reviewed Cubism Editor version
          * @param alias class alias declared in the table
          * @return optional resolved class specification
@@ -204,7 +190,6 @@ public final class HostBindingTable {
 
         /**
          * Returns the resolved class specification for {@code version} and {@code alias}.
-         *
          * @param version reviewed Cubism Editor version
          * @param alias class alias declared in the table
          * @return resolved class specification
@@ -358,14 +343,29 @@ public final class HostBindingTable {
             return Boolean.TRUE.equals(bindingOptionalById.get(id));
         }
 
+        /**
+         * Returns all resolved class specifications for {@code version}.
+         * @param version reviewed Cubism Editor version
+         * @return immutable map of class alias to specification
+         */
         public Map<String, ClassSpec> classesForVersion(final String version) {
             return classesByVersion.getOrDefault(version, Map.of());
         }
 
+        /**
+         * Returns all resolved JVM descriptors for {@code version}.
+         * @param version reviewed Cubism Editor version
+         * @return immutable map of descriptor id to JVM descriptor
+         */
         public Map<String, String> descriptorsForVersion(final String version) {
             return descriptorsByVersion.getOrDefault(version, Map.of());
         }
 
+        /**
+         * Returns all resolved member bindings for {@code version}.
+         * @param version reviewed Cubism Editor version
+         * @return immutable map of binding id to specification
+         */
         public Map<String, BindingSpec> bindingsForVersion(final String version) {
             return bindingsByVersion.getOrDefault(version, Map.of());
         }
@@ -440,7 +440,12 @@ public final class HostBindingTable {
         return load(tableName).requireClass(version, alias).internalName();
     }
 
-    /** Parses an in-memory JSON document for unit tests without touching the global resource cache. */
+    /**
+     * Parses an in-memory JSON document for unit tests without touching the global resource cache.
+     * @param name logical table name for diagnostics
+     * @param json raw host-binding table JSON text
+     * @return the parsed immutable table
+     */
     public static Table parseForTest(final String name, final String json) {
         return parseTable(name, json, name);
     }

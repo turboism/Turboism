@@ -48,6 +48,7 @@ public final class StaticVerificationRecordLoader {
     private final StaticVerificationRecordValidator validator;
     private final boolean sharedCacheEnabled;
 
+    /** Creates a loader backed by the shared verification-record cache. */
     public StaticVerificationRecordLoader() {
         this(RuntimeJson.standard(), new StaticVerificationRecordValidator(), true);
     }
@@ -65,6 +66,13 @@ public final class StaticVerificationRecordLoader {
         this.sharedCacheEnabled = sharedCacheEnabled;
     }
 
+    /**
+     * Loads and validates a static verification record from a filesystem path.
+     *
+     * @param recordPath path to the verification record JSON file
+     * @return the validated record together with its source bytes
+     * @throws IOException if the file cannot be read or parsed
+     */
     public LoadedRecord load(final Path recordPath) throws IOException {
         Objects.requireNonNull(recordPath, "recordPath");
         if (sharedCacheEnabled) {
@@ -86,6 +94,11 @@ public final class StaticVerificationRecordLoader {
     /**
      * Loads a record from already-extracted bytes (embedded resource or byte
      * snapshot) so compatibility probing does not depend on filesystem paths.
+     *
+     * @param bytes raw UTF-8 JSON bytes of the verification record
+     * @param sourceName diagnostic source label for validation errors
+     * @return the validated record together with its source bytes
+     * @throws IOException if the JSON bytes cannot be parsed
      */
     public LoadedRecord load(final byte[] bytes, final String sourceName) throws IOException {
         Objects.requireNonNull(bytes, "bytes");
@@ -179,6 +192,7 @@ public final class StaticVerificationRecordLoader {
                 node.get("forbiddenAccessFlags").asInt());
     }
 
+    /** Validated static verification record paired with its raw source bytes for lazy hashing. */
     public static final class LoadedRecord {
         private final StaticVerificationRecord record;
         private final byte[] sourceBytes;
@@ -189,11 +203,20 @@ public final class StaticVerificationRecordLoader {
             this.sourceBytes = Objects.requireNonNull(sourceBytes, "sourceBytes");
         }
 
+        /**
+         * Returns the parsed static verification record.
+         *
+         * @return the validated record
+         */
         public StaticVerificationRecord record() {
             return record;
         }
 
-        /** Computes the record SHA-256 lazily so startup parsing avoids unnecessary cryptographic hashing. */
+        /**
+         * Computes the record SHA-256 lazily so startup parsing avoids unnecessary cryptographic hashing.
+         *
+         * @return lowercase hexadecimal SHA-256 digest of the raw record bytes
+         */
         public String sha256() {
             String value = sha256;
             if (value == null) {

@@ -378,18 +378,34 @@ public final class CubismHostCompatibilityResolver {
                         .contains("cubism.editor-model.read");
     }
 
-    /**
-     * Package-visible candidate probing seam: unit tests supply synthetic
-     * candidates and record bytes; production callers pass the catalog's
-     * declared-version-ordered list. Returns the slice resolution plus every
-     * passing candidate outcome so shared adapter groups can re-bind to one
-     * common source generation.
-     */
+    /** Functional seam for structural selector verification of a candidate host archive. */
     @FunctionalInterface
     public interface StructureVerifier {
+        /**
+         * Verifies the structural presence of {@code selectors} in {@code artifact}.
+         *
+         * @param artifact path to the host JAR artifact
+         * @param selectors static selectors to verify
+         * @return structural verification report for {@code artifact}
+         * @throws IOException if the artifact cannot be read
+         */
         StructureVerificationReport verifyStructure(Path artifact, List<StaticSelector> selectors) throws IOException;
     }
 
+    /**
+     * Candidate probing seam: unit tests supply synthetic candidates and record bytes; production
+     * callers pass the catalog's declared-version-ordered list. Returns the slice resolution plus
+     * every passing candidate outcome so shared adapter groups can re-bind to one common generation.
+     *
+     * @param sliceId logical slice identifier
+     * @param identity declared host identity
+     * @param targetArtifact path to the host JAR artifact to probe
+     * @param ordered candidate records ordered by proximity to the declared version
+     * @param loader static verification record loader
+     * @param verifier structural selector verifier
+     * @param recordSource lookup function supplying raw verification-record JSON bytes
+     * @return the slice resolution paired with all passing candidate outcomes
+     */
     public static SliceProbe probeSlice(
             final String sliceId,
             final CubismHostIdentity identity,
@@ -629,6 +645,10 @@ public final class CubismHostCompatibilityResolver {
      * {@code GROUP_CONFLICT} when no common generation exists.
      *
      * <p>Package-visible seam for focused unit tests.</p>
+     *
+     * @param slices mutable map of slice id to resolution updated in place
+     * @param passedOutcomes passing candidate outcomes keyed by slice id
+     * @param identity declared host identity
      */
     public static void enforceGroupConsistency(
             final Map<String, CompatibilityResolution.SliceResolution> slices,
@@ -747,6 +767,16 @@ public final class CubismHostCompatibilityResolver {
         return null;
     }
 
+    /**
+     * Creates an admitted slice resolution for a single verified candidate record.
+     *
+     * @param sliceId logical slice identifier
+     * @param candidate matched slice catalog candidate
+     * @param record validated static verification record
+     * @param identity declared host identity
+     * @param compatible {@code true} for compatibility-mode admission, {@code false} for exact reviewed match
+     * @return an admitted {@link CompatibilityResolution.SliceResolution}
+     */
     public static CompatibilityResolution.SliceResolution admitted(
             final String sliceId,
             final CubismSliceCatalog.Candidate candidate,
@@ -756,7 +786,7 @@ public final class CubismHostCompatibilityResolver {
         return new CompatibilityResolution.SliceResolution(
                 sliceId,
                 CompatibilityResolution.SliceStatus.ADMITTED,
-                Optional.of(contract(
+                Optional.of(CompatibilityContractSupport.contract(
                         sliceId,
                         candidate,
                         record,
@@ -767,111 +797,6 @@ public final class CubismHostCompatibilityResolver {
                         CapabilitySelectorDependencies.allAliases(record))),
                 List.of(candidate.cubismVersion()),
                 compatible ? "structural contract matched" : "exact reviewed record");
-    }
-
-    /**
-     * Per-capability admission under a compatibility binding. Every declared
-     * {@code capabilityIds} entry carries the record's
-     * {@code capabilityConditions}: {@code structure} survives on selector
-     * evidence alone, {@code declaredGeneration} requires this slice to have
-     * bound the host's declared reviewed generation (runtime hooks and
-     * transaction bridges only install there), and {@code hook:<id>} resolves
-     * the named hook's contract kind from the catalog — declared-generation
-     * hooks follow the same rule, while artifact-digest hooks can never be
-     * satisfied by an unreviewed archive. Unsatisfied conditions land in the
-     * contract's {@code droppedCapabilities} so installers and diagnostics see
-     * the reason, not just the absence.
-     */
-    private static void splitCapabilities(
-            final StaticVerificationRecord record,
-            final boolean compatible,
-            final boolean declaredGenerationBound,
-            final Set<String> admitted,
-            final Map<String, String> dropped) {
-        for (final String id : record.capabilityIds()) {
-            final List<String> conditions =
-                    record.capabilityConditions().getOrDefault(id, List.of("declaredGeneration"));
-            final String failed = compatible ? unsatisfiedCondition(conditions, declaredGenerationBound) : null;
-            if (failed == null) {
-                admitted.add(id);
-            } else {
-                dropped.put(id, failed);
-            }
-        }
-    }
-
-    private static String unsatisfiedCondition(final List<String> conditions, final boolean declaredGenerationBound) {
-        for (final String condition : conditions) {
-            if ("structure".equals(condition)) {
-                continue;
-            }
-            if ("declaredGeneration".equals(condition)) {
-                if (!declaredGenerationBound) {
-                    return condition;
-                }
-                continue;
-            }
-            if (condition.startsWith("hook:")) {
-                final String hookId = condition.substring("hook:".length());
-                final var kind = CubismSliceCatalog.hookContract(hookId);
-                if (kind.isEmpty()) {
-                    return condition;
-                }
-                final boolean satisfied =
-                        switch (kind.orElseThrow()) {
-                            case TRANSFORMED_TARGET -> true;
-                            case DECLARED_GENERATION -> declaredGenerationBound;
-                            case ARTIFACT_DIGEST -> false;
-                        };
-                if (!satisfied) {
-                    return condition;
-                }
-                continue;
-            }
-            return condition;
-        }
-        return null;
-    }
-
-    private static SliceContract contract(
-            final String sliceId,
-            final CubismSliceCatalog.Candidate candidate,
-            final StaticVerificationRecord record,
-            final CubismHostIdentity identity,
-            final boolean compatible,
-            final HostArtifactDigest probedArtifact,
-            final Set<String> verifiedAliases) {
-        final boolean declaredGenerationBound = compatible
-                && candidate.cubismVersion().equals(identity.version())
-                && ReviewedCubismReleases.isReviewed(identity.version(), identity.build())
-                && ReviewedHostArtifacts.admitsFullRuntime(identity.version());
-        final Set<String> admitted = new LinkedHashSet<>();
-        final Map<String, String> dropped = new LinkedHashMap<>();
-        splitCapabilities(record, compatible, declaredGenerationBound, admitted, dropped);
-        final Set<String> structural = CapabilitySelectorDependencies.capabilities(record, verifiedAliases);
-        for (final String capability : record.capabilityIds()) {
-            if (!structural.contains(capability)) {
-                admitted.remove(capability);
-                final String missing = CapabilitySelectorDependencies.requiredAliases(record, capability).stream()
-                        .filter(alias -> !verifiedAliases.contains(alias))
-                        .sorted()
-                        .findFirst()
-                        .orElse("unresolved");
-                dropped.put(capability, "selector:" + missing);
-            }
-        }
-        return new SliceContract(
-                sliceId,
-                candidate.cubismVersion(),
-                candidate.recordFileName(),
-                candidate.verificationId(),
-                candidate.adapterSliceId(),
-                identity.version(),
-                identity.build(),
-                probedArtifact,
-                compatible,
-                Set.copyOf(admitted),
-                Map.copyOf(dropped));
     }
 
     private static byte[] embeddedRecord(final String fileName) {
@@ -891,7 +816,14 @@ public final class CubismHostCompatibilityResolver {
             Set<String> verifiedAliases,
             Set<String> ambiguousCapabilities,
             String detail) {
-        /** Package-visible factory used by focused resolver tests. */
+        /**
+         * Factory used by focused resolver tests to construct a passing candidate outcome.
+         *
+         * @param candidate slice catalog candidate
+         * @param record static verification record
+         * @param artifact probed host artifact digest
+         * @return a passing {@link CandidateOutcome} with all record aliases verified
+         */
         public static CandidateOutcome passed(
                 final CubismSliceCatalog.Candidate candidate,
                 final StaticVerificationRecord record,
@@ -967,7 +899,7 @@ public final class CubismHostCompatibilityResolver {
         }
 
         SliceContract contract(final String sliceId, final CubismHostIdentity identity) {
-            final SliceContract contract = CubismHostCompatibilityResolver.contract(
+            final SliceContract contract = CompatibilityContractSupport.contract(
                     sliceId, candidate, record, identity, true, artifact, verifiedAliases);
             if (ambiguousCapabilities.isEmpty()) return contract;
             final Set<String> admitted = new LinkedHashSet<>(contract.capabilities());

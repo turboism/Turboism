@@ -44,6 +44,15 @@ public final class HostClassSourceAttestor {
     /** Exact class name of the built-in JDK 9+ application/system classloader. */
     private static final String BUILTIN_APP_CLASSLOADER_NAME = "jdk.internal.loader.ClassLoaders$AppClassLoader";
 
+    /**
+     * Attests that every selector owner class loaded by {@code hostClassLoader} originates from
+     * {@code verifiedArtifact}.
+     *
+     * @param verifiedArtifact path to the statically verified host JAR archive
+     * @param hostClassLoader runtime class loader supplying host classes
+     * @param selectors selectors whose owner classes must be attested
+     * @throws IOException if the archive or class resources cannot be read
+     */
     public void attest(
             final Path verifiedArtifact, final ClassLoader hostClassLoader, final List<StaticSelector> selectors)
             throws IOException {
@@ -341,6 +350,12 @@ public final class HostClassSourceAttestor {
         }
     }
 
+    /**
+     * Reports whether {@code hostClassLoader} is the standard built-in JDK application class loader.
+     *
+     * @param hostClassLoader class loader to inspect
+     * @return {@code true} when {@code hostClassLoader} is the built-in system application loader
+     */
     public static boolean isStandardSystemClassLoader(final ClassLoader hostClassLoader) {
         return hostClassLoader == ClassLoader.getSystemClassLoader()
                 && hostClassLoader.getClass().getClassLoader() == null
@@ -348,6 +363,15 @@ public final class HostClassSourceAttestor {
                         hostClassLoader.getClass().getName());
     }
 
+    /**
+     * Checks whether a {@code jar:} resource URL resolves to {@code entryName} inside {@code expectedRealPath}.
+     *
+     * @param resourceUrl candidate class resource URL
+     * @param entryName expected JAR entry path
+     * @param expectedRealPath canonical filesystem path of the verified archive
+     * @param resolvedCodeSources memoized map of raw archive paths to canonical paths
+     * @return {@code true} when the resource URL matches the verified archive and entry
+     */
     public static boolean resourceMatchesVerifiedArchive(
             final URL resourceUrl,
             final String entryName,
