@@ -121,7 +121,6 @@ No telemetry is sent by this plugin.
 - The mutation suppression mechanism returns the parameter's current value before host write; native host history interaction depends on the installed Cubism version's exact write pipeline.
 - Requires an active modeling document with an accessible native model GUID.
 - Parameter writes are temporarily held at their current value while that model’s saved lock list loads.
-- This module is not included in the official release bundle. Build it with `./gradlew :plugins:parameter-lock:jar` for development validation.
 - Locks are keyed by the native `CModelSource.guid` stored in the `.cmo3` model file. In Live2D Cubism Editor, files created using "Save As" or direct file copies retain the original `CModelSource.guid`. Therefore, copies share the same lock configuration by host design.
 
 ## Troubleshooting

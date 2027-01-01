@@ -206,6 +206,127 @@ class StructuredChangelogTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             structured.resolve_version_range(doc, "1.1.0", "1.1.0-beta.5")
 
+    def test_repository_delivery_consistency_passes(self) -> None:
+        self.assertEqual(structured.check_delivery_consistency(ROOT), [])
+
+    def test_delivery_consistency_rejects_dev_only_in_bundled_or_market_and_ignores_pre_0_70_20(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "packaging").mkdir(parents=True)
+            (root / "packaging/release-plugins.txt").write_text(
+                ":plugins:modeling-guide\n:plugins:parameter-lock\n", encoding="utf-8"
+            )
+            (root / "packaging/market-plugins.txt").write_text(
+                ":plugins:modeling-guide\n:plugins:parameter-lock\n", encoding="utf-8"
+            )
+            for slug, name in (
+                ("modeling-guide", "Modeling Guide"),
+                ("parameter-lock", "Parameter Lock Plugin"),
+                ("virtual-bone-deformer", "Virtual Bone Deformer"),
+                ("rotation-chain-ik-fk", "Rotation Chain IK/FK"),
+            ):
+                desc_dir = root / "plugins" / slug / "src/main/resources/META-INF/turboism"
+                desc_dir.mkdir(parents=True)
+                (desc_dir / "plugin.json").write_text(
+                    json.dumps({"id": f"dev.turboism.plugin.{slug}", "name": name}),
+                    encoding="utf-8",
+                )
+            (root / "docs").mkdir(parents=True)
+            (root / "docs/ROADMAP.md").write_text(
+                "**Current state:** 2 first-party plugins ship in standard release packages.\n",
+                encoding="utf-8",
+            )
+            (root / "README.md").write_text(
+                "Standard packages include **2 first-party plugins**.\n",
+                encoding="utf-8",
+            )
+
+            valid_doc = {
+                "format": structured.FORMAT,
+                "schemaVersion": structured.SCHEMA_VERSION,
+                "repository": structured.REPOSITORY_URL,
+                "locales": list(structured.LOCALES),
+                "categories": list(structured.CATEGORIES),
+                "unreleased": {
+                    "sections": {
+                        "added": [
+                            {
+                                "en": (
+                                    "Added official bundled plugins — **Modeling Guide**; "
+                                    "added source-repository `development-only` plugin "
+                                    "**Virtual Bone Deformer**."
+                                ),
+                                "zh": (
+                                    "新增官方内置插件：**Modeling Guide**；"
+                                    "新增仅源码开发态（`development-only`）插件：**Virtual Bone Deformer**。"
+                                ),
+                            }
+                        ]
+                    }
+                },
+                "releases": [
+                    {
+                        "version": "0.70.19",
+                        "date": "2026-12-25",
+                        "previousVersion": None,
+                        "sections": {
+                            "added": [
+                                {
+                                    # Historical release (< 0.70.20) must not trigger false positives.
+                                    "en": "Added official bundled plugin **Virtual Bone Deformer**.",
+                                }
+                            ]
+                        },
+                    }
+                ],
+            }
+            self.assertEqual(structured.check_delivery_consistency(root, valid_doc), [])
+
+            bad_bundled_doc = json.loads(json.dumps(valid_doc))
+            bad_bundled_doc["releases"].insert(
+                0,
+                {
+                    "version": "0.70.20",
+                    "date": "2027-01-01",
+                    "previousVersion": "0.70.19",
+                    "sections": {
+                        "added": [
+                            {
+                                "en": "Added official bundled plugins — **Virtual Bone Deformer** and **Modeling Guide**.",
+                                "zh": "将 **Rotation Chain IK/FK** 正式上架插件市场。",
+                            }
+                        ]
+                    },
+                },
+            )
+            errors = structured.check_delivery_consistency(root, bad_bundled_doc)
+            self.assertTrue(
+                any("virtual-bone-deformer" in error and "bundled" in error for error in errors),
+                errors,
+            )
+            self.assertTrue(
+                any(
+                    "rotation-chain-ik-fk" in error and "Plugin Market" in error for error in errors
+                ),
+                errors,
+            )
+
+            # Tampering with docs/ROADMAP.md count must fail with clear diagnostics.
+            (root / "docs/ROADMAP.md").write_text(
+                "**Current state:** 99 first-party plugins ship in standard release packages.\n",
+                encoding="utf-8",
+            )
+            roadmap_errors = structured.check_delivery_consistency(root, valid_doc)
+            self.assertTrue(
+                any(
+                    "docs/ROADMAP.md" in error and "99" in error and "2" in error
+                    for error in roadmap_errors
+                ),
+                roadmap_errors,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

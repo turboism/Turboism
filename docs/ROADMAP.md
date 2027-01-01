@@ -50,7 +50,7 @@ Semantic event lifecycle
 
 ### Track E — Official workflow restoration
 
-**Current state:** 42 first-party plugins ship in standard release packages (plus `parameter-lock` on the Ed25519-signed Plugin Marketplace), and all legacy `b1/` migration packages have graduated into stable plugin-owned packages.
+**Current state:** 44 first-party plugins ship in standard release packages (and are also published on the Ed25519-signed Plugin Marketplace), and all legacy `b1/` migration packages have graduated into stable plugin-owned packages.
 
 **Active workflow focus:**
 

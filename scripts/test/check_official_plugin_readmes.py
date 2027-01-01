@@ -51,6 +51,8 @@ from official_plugin_readme_semantics import (
 )
 from official_plugin_readme_semantics import (
     find_banned_polling_errors,
+    find_bundled_unbundled_contradiction_errors,
+    find_dev_only_install_guidance_errors,
     find_readonly_permission_errors,
 )
 from turboism_dev.json_io import read_json
@@ -780,6 +782,27 @@ def check_body_role_consistency(
                             f"{scope_label} claims {label} for a development-only plugin: {sentence!r}"
                         )
                         break
+        if not localized:
+            install_prose = _strip_markdown_emphasis(
+                _extract_h2_section(body, "## Install and enable")
+            )
+            errors.extend(find_dev_only_install_guidance_errors(install_prose))
+    elif expected_delivery in {"bundled", "store-candidate"}:
+        bundled_scopes: list[tuple[str, str]] = (
+            [("localized body", _strip_markdown_emphasis(active_body))]
+            if localized
+            else [
+                (heading, _strip_markdown_emphasis(_extract_h2_section(body, heading)))
+                for heading in DEV_ONLY_CHECKED_SECTIONS
+            ]
+        )
+        errors.extend(
+            find_bundled_unbundled_contradiction_errors(
+                bundled_scopes,
+                localized=localized,
+                expected_delivery=expected_delivery,
+            )
+        )
     return errors
 
 

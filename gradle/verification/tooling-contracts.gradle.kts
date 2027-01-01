@@ -88,7 +88,7 @@ tasks.register<Exec>("checkLocalizedChangelogsSelfTest") {
 tasks.register<Exec>("checkStructuredChangelog") {
     group = "verification"
     description =
-        "Verifies distribution/changelog.json matches docs/<locale>/CHANGELOG.md without drift."
+        "Verifies distribution/changelog.json matches docs/<locale>/CHANGELOG.md and delivery rosters without drift."
     workingDir(rootDir)
     inputs.files(
         "docs/en/CHANGELOG.md",
@@ -96,8 +96,22 @@ tasks.register<Exec>("checkStructuredChangelog") {
         "docs/ja/CHANGELOG.md",
         "docs/ko/CHANGELOG.md",
         "distribution/changelog.json",
+        "packaging/release-plugins.txt",
+        "packaging/market-plugins.txt",
+        "docs/ROADMAP.md",
+        "README.md",
+        "docs/en/README.md",
+        "docs/zh/README.md",
+        "docs/ja/README.md",
+        "docs/ko/README.md",
         "scripts/release/changelog.py",
         "scripts/release/turboism_release/changelog.py",
+        "scripts/release/turboism_release/delivery_consistency.py",
+    )
+    inputs.files(
+        fileTree("plugins") {
+            include("*/src/main/resources/META-INF/turboism/plugin.json")
+        }
     )
     VerificationStamps.apply(this)
     commandLine("python3", "scripts/release/changelog.py", "check")
@@ -109,8 +123,17 @@ tasks.register<Exec>("checkStructuredChangelogSelfTest") {
     workingDir(rootDir)
     inputs.files(
         "distribution/changelog.json",
+        "packaging/release-plugins.txt",
+        "packaging/market-plugins.txt",
+        "docs/ROADMAP.md",
+        "README.md",
+        "docs/en/README.md",
+        "docs/zh/README.md",
+        "docs/ja/README.md",
+        "docs/ko/README.md",
         "scripts/release/changelog.py",
         "scripts/release/turboism_release/changelog.py",
+        "scripts/release/turboism_release/delivery_consistency.py",
         "scripts/test/test_structured_changelog.py",
     )
     VerificationStamps.apply(this)

@@ -215,3 +215,118 @@ def find_banned_polling_errors(
                 errors.append(f"body contains banned polling claim ({label}): {clause!r}")
                 break
     return errors
+
+
+BUNDLED_UNBUNDLED_CLAIM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "unbundled release claim",
+        re.compile(
+            r"\b(?:not\s+(?:currently\s+)?(?:included|bundled|distributed|shipped)|excluded)\b"
+            r"[^.\n;]*"
+            r"\b(?:official\s+release\s+bundle|standard\s+Turboism\s+release\s+packages?"
+            r"|release\s+(?:bundle|packages?)|installer\s+bundle|Turboism\s+installer)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "development-only claim",
+        re.compile(
+            r"\bdevelopment-only\s+(?:source-repository\s+|source\s+)?(?:plugin|module)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "unlisted marketplace claim",
+        re.compile(
+            r"\bnot\s+(?:currently\s+)?(?:distributed|published|available|listed)\b"
+            r"[^.\n;]*"
+            r"\b(?:official\s+|Turboism\s+)?Plugin\s+(?:Marketplace|Market|Directory)\b",
+            re.IGNORECASE,
+        ),
+    ),
+)
+
+LOCALIZED_BUNDLED_UNBUNDLED_CLAIM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "unbundled release claim",
+        re.compile(
+            r"(?:"
+            r"(?:未包含|未随|尚未随|不随|未隨|尚未隨|不隨)[^\n。！？；;]*"
+            r"(?:官方发布包|官方發布包|标准\s*Turboism\s*发布包|标准发布包|標準發布包|发行包|發行包|安装包|安裝包)"
+            r"|(?:標準(?:の)?\s*Turboism\s*リリースパッケージ|リリースパッケージ|公式リリースパッケージ)"
+            r"[^\n。！？；;]*(?:含まれていません|配布されていません|同梱されていません)"
+            r"|(?:표준\s*Turboism\s*릴리스\s*패키지|공식\s*릴리스\s*패키지|릴리스\s*패키지)"
+            r"[^\n.!?。；;]*(?:포함되어\s*있지\s*않|포함되지\s*않|배포되지\s*않)"
+            r")",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "development-only claim",
+        re.compile(
+            r"(?:"
+            r"(?:仅限开发阶段|僅限開發階段|仅源码开发态|僅源碼開發態)[^\n。！？；;]*(?:插件|模块|模組)"
+            r"|開発専用(?:の)?(?:ソースリポジトリ)?プラグイン"
+            r"|개발\s*전용\s*(?:소스\s*저장소\s*)?플러그인"
+            r")",
+            re.IGNORECASE,
+        ),
+    ),
+)
+
+DEV_ONLY_INSTALL_SOURCE_OR_UNBUNDLED_RE = re.compile(
+    r"(?:"
+    r"\bdevelopment-only\b"
+    r"|\bnot\s+(?:currently\s+)?(?:distributed|included|bundled|shipped)\b[^.\n;]*"
+    r"\b(?:standard\s+Turboism\s+release\s+packages?|release\s+(?:packages?|bundle)|installer\s+bundle)\b"
+    r"|\b(?:build|load)\b[^.\n;]*\b(?:source|development\s+runtime|development\s+build|repository|gradlew)\b"
+    r"|\bsource-repository\s+plugin\b"
+    r"|\bfrom\s+source\b"
+    r")",
+    re.IGNORECASE,
+)
+
+SENTENCE_SPLIT_SEMANTICS_RE = re.compile(r"(?<=[.!?])\s+|(?<=[。！？；])\s*|\n+")
+
+
+def find_bundled_unbundled_contradiction_errors(
+    scopes: list[tuple[str, str]],
+    *,
+    localized: bool,
+    expected_delivery: str,
+) -> list[str]:
+    """Reject stale unbundled or development-only claims in bundled/store-candidate READMEs."""
+    patterns = (
+        BUNDLED_UNBUNDLED_CLAIM_PATTERNS + LOCALIZED_BUNDLED_UNBUNDLED_CLAIM_PATTERNS
+        if localized
+        else BUNDLED_UNBUNDLED_CLAIM_PATTERNS
+    )
+    errors: list[str] = []
+    for scope_label, section_prose in scopes:
+        if not section_prose:
+            continue
+        for sentence in SENTENCE_SPLIT_SEMANTICS_RE.split(section_prose):
+            sentence = sentence.strip()
+            if not sentence:
+                continue
+            for label, pattern in patterns:
+                if pattern.search(sentence):
+                    errors.append(
+                        f"{scope_label} contains contradictory {label} for a "
+                        f"{expected_delivery} plugin: {sentence!r}"
+                    )
+                    break
+    return errors
+
+
+def find_dev_only_install_guidance_errors(install_section: str) -> list[str]:
+    """Require development-only primary READMEs to explain source/dev-runtime build or non-distribution."""
+    if not install_section.strip():
+        return []
+    if DEV_ONLY_INSTALL_SOURCE_OR_UNBUNDLED_RE.search(install_section):
+        return []
+    return [
+        "## Install and enable must explicitly state that this development-only plugin is "
+        "built/loaded from source (development runtime) or is not distributed in standard "
+        "release packages"
+    ]
