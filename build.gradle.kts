@@ -380,6 +380,7 @@ apply(from = "packaging/java-installer/installer.gradle.kts")
 // IzPack installer task configuration (pinned org.izpack.gradle:3.2.3 + izpack-ant:5.2.6)
 // ---------------------------------------------------------------------------
 val installerVersionProvider = providers.gradleProperty("installerVersion")
+val windowsInstallerDistDir = layout.buildDirectory.dir("windows-installer/dist")
 
 extensions.configure<IzPackPluginExtension> {
     baseDir.set(layout.buildDirectory.dir("java-installer/izpack"))
@@ -387,11 +388,8 @@ extensions.configure<IzPackPluginExtension> {
         layout.buildDirectory.dir("java-installer/izpack").map { it.file("installer.xml") }
     )
     outputFile.set(
-        installerVersionProvider.map { version ->
-            layout.buildDirectory
-                .dir("windows-installer/dist")
-                .get()
-                .file("TurboismInstaller-$version.jar")
+        windowsInstallerDistDir.zip(installerVersionProvider) { dir, version ->
+            dir.file("TurboismInstaller-$version.jar")
         }
     )
     installerType.set("standard")
