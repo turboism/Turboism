@@ -1,11 +1,17 @@
 package dev.turboism.adapter.cubism.command.lipsync;
 
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
+import dev.turboism.ui.host.EdtDispatch;
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -15,10 +21,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import javax.swing.SwingUtilities;
 
 /**
  * Headless executor for {@link EditorParameterizedCommand#CREATE_SCENE_FROM_SOUNDS}.
@@ -138,6 +149,56 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
     public static final String CREATE_SCENE_FROM_SOUNDS_UNDO_LABEL = "Turboism Create Scene From Sounds";
 
     private static final String FILE_UNDO_FACTORY_CREATE = "cubism.editor-command.file.undo-factory.create";
+    private static final int WORKER_QUEUE_CAPACITY = 16;
+    private static final double DEFAULT_SCENE_FPS = 30.0;
+    private static final String STAGE1_EDT_LABEL = "Cubism create scenes from sounds snapshot";
+    private static final String STAGE3_EDT_LABEL = "Cubism create scenes from sounds commit";
+
+    private static final class WorkerLaneHolder {
+        static final Executor INSTANCE = RuntimeThreads.serialLane(
+                WORKER_QUEUE_CAPACITY,
+                RuntimeThreads.daemonThreads(
+                        RuntimeThreads.THREAD_NAME_PREFIX + "-create-scene-from-sounds",
+                        RuntimeThreads.contextClassLoader(VerifiedCreateSceneFromSoundsExecutor.class)));
+
+        private WorkerLaneHolder() {}
+    }
+
+    @FunctionalInterface
+    interface AudioPreSampler {
+        OfflineWavLipSyncSampler.PreSampledAudio sample(File soundFile, double fps, boolean bakeLipSync)
+                throws IOException;
+    }
+
+    private record CreateSceneSnapshot(
+            String commandId,
+            GeneratedCreateSceneFromSoundsCallSites sites,
+            List<File> soundFiles,
+            Object sceneDoc,
+            Object content,
+            Object animation,
+            Object editMode,
+            Object undoFactory,
+            Object modelCompanion,
+            Object lipSyncEnum,
+            Object resourceManager,
+            Object rootGroup,
+            Object sourceModelTrack,
+            File modelSrcFile,
+            int sceneWidth,
+            int sceneHeight,
+            double sceneFps,
+            boolean lipSyncConfigured) {}
+
+    private record Stage1Outcome(EditorCommandResult immediateResult, CreateSceneSnapshot snapshot) {
+        static Stage1Outcome immediate(final EditorCommandResult result) {
+            return new Stage1Outcome(result, null);
+        }
+
+        static Stage1Outcome ready(final CreateSceneSnapshot snapshot) {
+            return new Stage1Outcome(null, snapshot);
+        }
+    }
 
     private static final String[] REQUIRED_ALIASES = {
         "cubism.editor-command.file.animation.current-scene",
@@ -273,84 +334,276 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
     }
 
     /**
-     * Creates one scene per audio file with model and audio tracks, optional headless lip-sync
-     * keyframe baking, and a single atomic {@code GroupUndo} transaction.
+     * Creates one scene per audio file using a strictly event-driven three-stage pipeline:
+     * Stage 1 validates parameters and snapshots active document context on the EDT, Stage 2
+     * decodes audio and pre-samples even-frame lip-sync levels on a dedicated background serial
+     * daemon lane, and Stage 3 re-validates context and commits all resources and scenes in a
+     * single atomic {@code GroupUndo} transaction on the EDT.
      *
      * @param soundFiles ordered non-empty list of audio files to turn into scenes
      * @param targetModelName optional model track name to copy and bind into each created scene
      * @return command execution result describing success, rejection, unavailability, invalid state, or failure
      */
     public EditorCommandResult execute(final List<File> soundFiles, final Optional<String> targetModelName) {
+        return execute(
+                soundFiles, targetModelName, WorkerLaneHolder.INSTANCE, OfflineWavLipSyncSampler::decodeAndPreSample);
+    }
+
+    EditorCommandResult execute(
+            final List<File> soundFiles,
+            final Optional<String> targetModelName,
+            final Executor workerExecutor,
+            final AudioPreSampler preSampler) {
+        final String commandId = EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.id();
+        if (SwingUtilities.isEventDispatchThread()) {
+            final Stage1Outcome stage1 = captureSnapshotOnEdt(soundFiles, targetModelName);
+            if (stage1.immediateResult() != null) {
+                return stage1.immediateResult();
+            }
+            final CreateSceneSnapshot snapshot = stage1.snapshot();
+            final List<OfflineWavLipSyncSampler.PreSampledAudio> preSampled;
+            try {
+                preSampled = CompletableFuture.supplyAsync(
+                                () -> preSampleAudioBatchOffEdt(snapshot, preSampler), workerExecutor)
+                        .get();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
+            } catch (ExecutionException | RuntimeException failure) {
+                return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
+            }
+            return commitPreSampledOnEdt(snapshot, preSampled);
+        }
+        final CompletableFuture<EditorCommandResult> future =
+                executeAsync(soundFiles, targetModelName, workerExecutor, preSampler);
+        try {
+            return future.get();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            future.cancel(false);
+            return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
+        } catch (ExecutionException | CancellationException failure) {
+            return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
+        }
+    }
+
+    /**
+     * Strictly event-driven asynchronous entry point for {@code CREATE_SCENE_FROM_SOUNDS}:
+     * Stage 1 snapshots on the EDT, Stage 2 decodes and pre-samples audio on the background
+     * serial daemon lane, and Stage 3 commits atomically via callback dispatch to the Swing EDT.
+     *
+     * @param soundFiles ordered non-empty list of audio files to turn into scenes
+     * @param targetModelName optional model track name to copy and bind into each created scene
+     * @return future completing with the {@link EditorCommandResult}
+     */
+    public CompletableFuture<EditorCommandResult> executeAsync(
+            final List<File> soundFiles, final Optional<String> targetModelName) {
+        return executeAsync(soundFiles, targetModelName, WorkerLaneHolder.INSTANCE);
+    }
+
+    /**
+     * Strictly event-driven asynchronous entry point using the supplied background {@code workerExecutor}
+     * for Stage 2 audio decoding and pre-sampling.
+     *
+     * @param soundFiles ordered non-empty list of audio files to turn into scenes
+     * @param targetModelName optional model track name to copy and bind into each created scene
+     * @param workerExecutor background executor used to run Stage 2 off the Swing EDT
+     * @return future completing with the {@link EditorCommandResult}
+     */
+    public CompletableFuture<EditorCommandResult> executeAsync(
+            final List<File> soundFiles, final Optional<String> targetModelName, final Executor workerExecutor) {
+        return executeAsync(soundFiles, targetModelName, workerExecutor, OfflineWavLipSyncSampler::decodeAndPreSample);
+    }
+
+    CompletableFuture<EditorCommandResult> executeAsync(
+            final List<File> soundFiles,
+            final Optional<String> targetModelName,
+            final Executor workerExecutor,
+            final AudioPreSampler preSampler) {
+        Objects.requireNonNull(workerExecutor, "workerExecutor");
+        Objects.requireNonNull(preSampler, "preSampler");
+        final String commandId = EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.id();
+        final Stage1Outcome stage1;
+        try {
+            stage1 = EdtDispatch.call(STAGE1_EDT_LABEL, () -> captureSnapshotOnEdt(soundFiles, targetModelName));
+        } catch (RuntimeException failure) {
+            return CompletableFuture.completedFuture(
+                    new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId));
+        }
+        if (stage1.immediateResult() != null) {
+            return CompletableFuture.completedFuture(stage1.immediateResult());
+        }
+        final CreateSceneSnapshot snapshot = stage1.snapshot();
+        final CompletableFuture<List<OfflineWavLipSyncSampler.PreSampledAudio>> sampleFuture;
+        try {
+            sampleFuture = CompletableFuture.supplyAsync(
+                    () -> preSampleAudioBatchOffEdt(snapshot, preSampler), workerExecutor);
+        } catch (RuntimeException rejected) {
+            return CompletableFuture.completedFuture(
+                    new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId));
+        }
+        final CompletableFuture<EditorCommandResult> resultFuture = new CompletableFuture<>();
+        sampleFuture.whenComplete((preSampled, failure) -> {
+            if (failure != null) {
+                resultFuture.complete(new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId));
+                return;
+            }
+            EdtDispatch.postDeferred(STAGE3_EDT_LABEL, () -> {
+                if (resultFuture.isCancelled()) {
+                    return;
+                }
+                try {
+                    resultFuture.complete(commitPreSampledOnEdt(snapshot, preSampled));
+                } catch (final Throwable commitFailure) {
+                    FatalErrors.rethrowIfFatal(commitFailure);
+                    resultFuture.complete(new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId));
+                }
+            });
+        });
+        resultFuture.whenComplete((ignored, failure) -> {
+            if (resultFuture.isCancelled()) {
+                sampleFuture.cancel(false);
+            }
+        });
+        return resultFuture;
+    }
+
+    private Stage1Outcome captureSnapshotOnEdt(final List<File> soundFiles, final Optional<String> targetModelName) {
         final String commandId = EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.id();
         if (soundFiles == null || soundFiles.isEmpty() || soundFiles.stream().anyMatch(Objects::isNull)) {
-            return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
+            return Stage1Outcome.immediate(new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId));
         }
         if (!hasSceneAnimationAliases.getAsBoolean() || !hasAllAliases.test(REQUIRED_ALIASES)) {
-            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
+            return Stage1Outcome.immediate(new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId));
         }
         final GeneratedCreateSceneFromSoundsCallSites sites;
         try {
             sites = handles();
         } catch (VerifiedAccessException failure) {
-            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
+            return Stage1Outcome.immediate(new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId));
         }
 
         final Object sceneDoc = activeSceneDocument.get();
         if (sceneDoc == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            return Stage1Outcome.immediate(
+                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId));
         }
         final Object content = animationContentForSceneDoc.apply(sceneDoc);
         if (content == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            return Stage1Outcome.immediate(
+                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId));
         }
         final Object animation = activeAnimation.get();
         if (animation == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            return Stage1Outcome.immediate(
+                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId));
         }
         final Object editMode = sites.sceneDocEditMode().invoke(sceneDoc);
         if (editMode == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
+            return Stage1Outcome.immediate(new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId));
         }
         if (Boolean.TRUE.equals(sites.sceneEditModeIsEditing().invoke(editMode))) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            return Stage1Outcome.immediate(
+                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId));
         }
         final Object undoFactory = sites.undoFactoryInstance().readStatic();
         final Object modelCompanion = sites.trackLive2DModelCompanion().readStatic();
         final Object lipSyncEnum = sites.effectParameterTypeLipSync().readStatic();
         if (undoFactory == null || modelCompanion == null || lipSyncEnum == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
+            return Stage1Outcome.immediate(new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId));
         }
 
         final Object resourceManager = sites.animationResourceManager().invoke(animation);
         if (resourceManager == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            return Stage1Outcome.immediate(
+                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId));
         }
         final Object rootGroup = sites.resourceManagerRootGroup().invoke(resourceManager);
         if (rootGroup == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            return Stage1Outcome.immediate(
+                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId));
         }
         final EditorModelTrackTarget target = targetModelName.isPresent()
                 ? EditorModelTrackTarget.byId(targetModelName.get())
                 : EditorModelTrackTarget.first();
         final Object sourceModelTrack = resolveLive2DModelTrack.apply(target);
         if (sourceModelTrack == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            return Stage1Outcome.immediate(
+                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId));
         }
         final Object linkedModel = sites.trackResourceRef().invoke(sourceModelTrack);
         if (linkedModel == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            return Stage1Outcome.immediate(
+                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId));
         }
         final Object rawModelSrcFile = sites.resourceGetSrcFile().invoke(linkedModel);
         if (!(rawModelSrcFile instanceof File modelSrcFile)) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            return Stage1Outcome.immediate(
+                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId));
         }
         final Object rawWidth = sites.mediaSceneWidth().invoke(sceneDoc);
         final Object rawHeight = sites.mediaSceneHeight().invoke(sceneDoc);
         if (!(rawWidth instanceof Number widthNum) || !(rawHeight instanceof Number heightNum)) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            return Stage1Outcome.immediate(
+                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId));
         }
         final int sceneWidth = widthNum.intValue();
         final int sceneHeight = heightNum.intValue();
+        final double sceneFps = snapshotSceneFps(sites, animation);
+        final boolean lipSyncConfigured = hasLipSyncParameters(sites, lipSyncEnum, sourceModelTrack);
+        return Stage1Outcome.ready(new CreateSceneSnapshot(
+                commandId,
+                sites,
+                List.copyOf(soundFiles),
+                sceneDoc,
+                content,
+                animation,
+                editMode,
+                undoFactory,
+                modelCompanion,
+                lipSyncEnum,
+                resourceManager,
+                rootGroup,
+                sourceModelTrack,
+                modelSrcFile,
+                sceneWidth,
+                sceneHeight,
+                sceneFps,
+                lipSyncConfigured));
+    }
+
+    private static List<OfflineWavLipSyncSampler.PreSampledAudio> preSampleAudioBatchOffEdt(
+            final CreateSceneSnapshot snapshot, final AudioPreSampler preSampler) {
+        final List<OfflineWavLipSyncSampler.PreSampledAudio> results =
+                new ArrayList<>(snapshot.soundFiles().size());
+        for (final File soundFile : snapshot.soundFiles()) {
+            try {
+                final OfflineWavLipSyncSampler.PreSampledAudio sampled =
+                        preSampler.sample(soundFile, snapshot.sceneFps(), snapshot.lipSyncConfigured());
+                if (sampled == null) {
+                    throw new IllegalStateException("Audio pre-sampler returned null for " + soundFile);
+                }
+                results.add(sampled);
+            } catch (IOException ioFailure) {
+                throw new UncheckedIOException(ioFailure);
+            }
+        }
+        return List.copyOf(results);
+    }
+
+    private EditorCommandResult commitPreSampledOnEdt(
+            final CreateSceneSnapshot snapshot, final List<OfflineWavLipSyncSampler.PreSampledAudio> preSampled) {
+        final String commandId = snapshot.commandId();
+        if (!isSnapshotContextStillValid(snapshot)) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+        }
+        final GeneratedCreateSceneFromSoundsCallSites sites = snapshot.sites();
+        final Object content = snapshot.content();
+        final Object animation = snapshot.animation();
+        final Object editMode = snapshot.editMode();
+        final Object resourceManager = snapshot.resourceManager();
+        final Object rootGroup = snapshot.rootGroup();
+        final List<File> soundFiles = snapshot.soundFiles();
 
         final Set<Object> existingSceneDocs = snapshotSceneDocs(sites, content);
         final Set<Object> existingResourceEntries = snapshotResourceEntries(sites, resourceManager);
@@ -392,14 +645,15 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
                 final Object sceneSource = buildSceneForSound(
                         sites,
                         animation,
-                        modelCompanion,
-                        lipSyncEnum,
-                        modelSrcFile,
-                        sourceModelTrack,
+                        snapshot.modelCompanion(),
+                        snapshot.lipSyncEnum(),
+                        snapshot.modelSrcFile(),
+                        snapshot.sourceModelTrack(),
                         soundFile,
                         soundResource,
-                        sceneWidth,
-                        sceneHeight);
+                        preSampled.get(i),
+                        snapshot.sceneWidth(),
+                        snapshot.sceneHeight());
                 builtScenes.add(sceneSource);
             }
 
@@ -454,7 +708,7 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
 
             final Object undoable = sites.undoFactoryCreate()
                     .invoke(
-                            undoFactory,
+                            snapshot.undoFactory(),
                             CREATE_SCENE_FROM_SOUNDS_UNDO_LABEL,
                             Boolean.FALSE,
                             redoProxy,
@@ -485,6 +739,59 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
         }
     }
 
+    private boolean isSnapshotContextStillValid(final CreateSceneSnapshot snapshot) {
+        final Object currentSceneDoc = activeSceneDocument.get();
+        if (currentSceneDoc != snapshot.sceneDoc()) {
+            return false;
+        }
+        if (animationContentForSceneDoc.apply(currentSceneDoc) != snapshot.content()) {
+            return false;
+        }
+        if (activeAnimation.get() != snapshot.animation()) {
+            return false;
+        }
+        final Object currentEditMode = snapshot.sites().sceneDocEditMode().invoke(currentSceneDoc);
+        if (currentEditMode != snapshot.editMode()) {
+            return false;
+        }
+        return !Boolean.TRUE.equals(snapshot.sites().sceneEditModeIsEditing().invoke(currentEditMode));
+    }
+
+    private static double snapshotSceneFps(
+            final GeneratedCreateSceneFromSoundsCallSites sites, final Object animation) {
+        final Object currentScene = sites.animationCurrentScene().invoke(animation);
+        if (currentScene == null) {
+            return DEFAULT_SCENE_FPS;
+        }
+        final Object movieInfo = sites.sceneMovieInfo().invoke(currentScene);
+        if (movieInfo == null) {
+            return DEFAULT_SCENE_FPS;
+        }
+        final Object rawFps = sites.movieInfoFps().invoke(movieInfo);
+        if (rawFps instanceof Number fpsNum && Double.isFinite(fpsNum.doubleValue()) && fpsNum.doubleValue() > 0.0) {
+            return fpsNum.doubleValue();
+        }
+        return DEFAULT_SCENE_FPS;
+    }
+
+    private static boolean hasLipSyncParameters(
+            final GeneratedCreateSceneFromSoundsCallSites sites, final Object lipSyncEnum, final Object modelTrack) {
+        final Object model = sites.trackLive2DModelModel().invoke(modelTrack);
+        if (model == null) {
+            return false;
+        }
+        final Object modelInfo = sites.modelModelInfo().invoke(model);
+        if (modelInfo == null) {
+            return false;
+        }
+        final Object effectParamGroups = sites.modelInfoEffectParameterGroups().invoke(modelInfo);
+        if (effectParamGroups == null) {
+            return false;
+        }
+        final Object rawLipSyncParams = sites.effectParameterGroupsGet().invoke(effectParamGroups, lipSyncEnum);
+        return rawLipSyncParams instanceof List<?> lipSyncParams && !lipSyncParams.isEmpty();
+    }
+
     private Object buildSceneForSound(
             final GeneratedCreateSceneFromSoundsCallSites sites,
             final Object animation,
@@ -494,6 +801,7 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
             final Object sourceModelTrack,
             final File soundFile,
             final Object soundResource,
+            final OfflineWavLipSyncSampler.PreSampledAudio preSampled,
             final int sceneWidth,
             final int sceneHeight) {
         final Object rawSoundSrcFile = sites.resourceGetSrcFile().invoke(soundResource);
@@ -529,7 +837,7 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
         }
         sites.trackGroupAddChild().invoke(rootTrack, soundTrack, 0, Boolean.TRUE);
 
-        bakeLipSyncIfConfigured(sites, lipSyncEnum, newModelTrack, soundTrack, movieInfo);
+        bakeLipSyncIfConfigured(sites, lipSyncEnum, newModelTrack, soundTrack, movieInfo, preSampled);
 
         final Object rawDuration = sites.mediaTrackDuration().invoke(soundTrack);
         if (!(rawDuration instanceof Number durationNum)) {
@@ -601,21 +909,9 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
             final Object lipSyncEnum,
             final Object modelTrack,
             final Object soundTrack,
-            final Object movieInfo) {
-        final Object model = sites.trackLive2DModelModel().invoke(modelTrack);
-        if (model == null) {
-            return;
-        }
-        final Object modelInfo = sites.modelModelInfo().invoke(model);
-        if (modelInfo == null) {
-            return;
-        }
-        final Object effectParamGroups = sites.modelInfoEffectParameterGroups().invoke(modelInfo);
-        if (effectParamGroups == null) {
-            return;
-        }
-        final Object rawLipSyncParams = sites.effectParameterGroupsGet().invoke(effectParamGroups, lipSyncEnum);
-        if (!(rawLipSyncParams instanceof List<?> lipSyncParams) || lipSyncParams.isEmpty()) {
+            final Object movieInfo,
+            final OfflineWavLipSyncSampler.PreSampledAudio preSampled) {
+        if (!hasLipSyncParameters(sites, lipSyncEnum, modelTrack)) {
             // Model has no LIPSYNC parameters configured: skip lip-sync baking without showing HintLipSyncSetting.
             return;
         }
@@ -646,15 +942,6 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
         }
         final double fps = fpsNum.doubleValue();
 
-        final Object nullProgress = sites.nullProgressMonitorCreate().construct();
-        if (nullProgress == null) {
-            throw new IllegalStateException("Null progress monitor constructor returned null");
-        }
-        final Object soundLevel = sites.soundTrackGetSoundLevel().invoke(soundTrack, nullProgress);
-        if (soundLevel == null) {
-            throw new IllegalStateException("Failed to compute MovieSoundLevel for sound track");
-        }
-
         final Object rawStart = sites.mediaTrackStart().invoke(soundTrack);
         final Object rawEnd = sites.trackEnd().invoke(soundTrack);
         final Object rawStartFrame = sites.mediaSoundTrackStartFrame().invoke(soundTrack);
@@ -667,14 +954,30 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
         final int trackEnd = endNum.intValue();
         final int soundStartFrame = startFrameNum.intValue();
 
-        for (int frame = trackStart; frame <= trackEnd; frame++) {
-            sites.mutableSequenceRemoveDoubleValueAuto().invoke(valueData, frame);
-            if ((frame - trackStart) % 2 == 0) {
+        // The newly created CSceneSource has an empty CMutableSequence for ATTR_SOUND_LEVEL, so
+        // per-frame mutableSequenceRemoveDoubleValueAuto calls are unnecessary. Write only even
+        // frames (step 2) via unboxed primitive call sites to avoid boxing and varargs allocations.
+        final VerifiedMethodCallSite setDoubleValueAuto = sites.mutableSequenceSetDoubleValueAuto();
+        if (preSampled != null && preSampled.offlineSampled()) {
+            for (int frame = trackStart; frame <= trackEnd; frame += 2) {
+                final double level01 = preSampled.levelAt(frame, trackStart, soundStartFrame, fps);
+                setDoubleValueAuto.invokeVoid(valueData, frame, Double.isFinite(level01) ? level01 : 0.0);
+            }
+        } else {
+            final Object nullProgress = sites.nullProgressMonitorCreate().construct();
+            if (nullProgress == null) {
+                throw new IllegalStateException("Null progress monitor constructor returned null");
+            }
+            final Object soundLevel = sites.soundTrackGetSoundLevel().invoke(soundTrack, nullProgress);
+            if (soundLevel == null) {
+                throw new IllegalStateException("Failed to compute MovieSoundLevel for sound track");
+            }
+            final VerifiedMethodCallSite getLevel01 = sites.movieSoundLevelGetLevel01();
+            for (int frame = trackStart; frame <= trackEnd; frame += 2) {
                 final double sec = (frame - soundStartFrame) / fps;
-                final Object rawLevel = sites.movieSoundLevelGetLevel01().invoke(soundLevel, sec);
-                final double level01 =
-                        rawLevel instanceof Number n && Double.isFinite(n.doubleValue()) ? n.doubleValue() : 0.0;
-                sites.mutableSequenceSetDoubleValueAuto().invoke(valueData, frame, level01);
+                final double rawLevel = getLevel01.invokeDouble(soundLevel, sec);
+                final double level01 = Double.isFinite(rawLevel) ? rawLevel : 0.0;
+                setDoubleValueAuto.invokeVoid(valueData, frame, level01);
             }
         }
 
