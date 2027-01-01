@@ -271,4 +271,148 @@ final class AnimationTimelineAndBakeLifecycleEventsTest {
             scheduler.shutdown();
         }
     }
+
+    @Test
+    void bakeLifecycleMetricsExtractorFailureAfterCommitStillEmitsOnAndAfterSucceededTrue() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
+            final var owner = broker.admit("test.bake.extractor.failure");
+            owner.activate();
+            final AnimationBakeLifecycleEvents events = new AnimationBakeLifecycleEvents();
+            events.attachEventBroker(broker);
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final CountDownLatch asyncLatch = new CountDownLatch(2);
+
+            broker.subscribe(owner.key(), AnimationBakeLifecycleEvent.BeforeVeto.class, e -> phases.add("BeforeVeto"));
+            broker.subscribe(owner.key(), AnimationBakeLifecycleEvent.Before.class, e -> phases.add("Before"));
+            broker.subscribe(owner.key(), AnimationBakeLifecycleEvent.On.class, e -> {
+                phases.add("On:" + e.bakedParameterCount() + ":" + e.totalKeyframesWritten());
+                asyncLatch.countDown();
+            });
+            broker.subscribe(owner.key(), AnimationBakeLifecycleEvent.After.class, e -> {
+                phases.add("After:" + e.succeeded());
+                asyncLatch.countDown();
+            });
+
+            final IllegalStateException thrown = assertThrows(
+                    IllegalStateException.class,
+                    () -> events.execute(
+                            AnimationBakeLifecycleEvent.Kind.LIP_SYNC_TO_PARAMETERS,
+                            AnimationBakeLifecycleEvent.Mode.SYNC,
+                            "track-1",
+                            Optional.of("scene-1"),
+                            Optional.of("track-1"),
+                            Optional.empty(),
+                            () -> {
+                                phases.add("Committed");
+                                return 12;
+                            },
+                            ignored -> {
+                                throw new IllegalStateException("extractor boom");
+                            }));
+
+            assertEquals("extractor boom", thrown.getMessage());
+            assertTrue(asyncLatch.await(5, TimeUnit.SECONDS), "Timed out waiting for On and After events");
+            assertEquals(List.of("BeforeVeto", "Before", "Committed", "On:0:0", "After:true"), phases);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void publishersRejectNullAndBlankIdentifiers() {
+        final AnimationBakeLifecycleEvents bakeEvents = new AnimationBakeLifecycleEvents();
+        final AnimationTimelineLifecycleEvents timelineEvents = new AnimationTimelineLifecycleEvents();
+
+        assertThrows(
+                NullPointerException.class,
+                () -> bakeEvents.execute(
+                        AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
+                        AnimationBakeLifecycleEvent.Mode.SYNC,
+                        null,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        () -> 1,
+                        ignored -> AnimationBakeLifecycleEvents.BakeMetrics.ZERO));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> bakeEvents.execute(
+                        AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
+                        AnimationBakeLifecycleEvent.Mode.SYNC,
+                        "   ",
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        () -> 1,
+                        ignored -> AnimationBakeLifecycleEvents.BakeMetrics.ZERO));
+
+        assertThrows(
+                NullPointerException.class,
+                () -> timelineEvents.execute(
+                        AnimationTimelineLifecycleEvent.Operation.SET_KEYFRAME,
+                        AnimationTimelineLifecycleEvent.Scope.ATTRIBUTE,
+                        null,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        OptionalInt.empty(),
+                        OptionalInt.empty(),
+                        () -> {}));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> timelineEvents.execute(
+                        AnimationTimelineLifecycleEvent.Operation.SET_KEYFRAME,
+                        AnimationTimelineLifecycleEvent.Scope.ATTRIBUTE,
+                        " ",
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        OptionalInt.empty(),
+                        OptionalInt.empty(),
+                        () -> {}));
+    }
+
+    @Test
+    void beforeVetoOpenCallbackEnforcesScopeAndOwnerThread() throws Exception {
+        final AnimationBakeLifecycleEvent.BeforeVeto capturedBake;
+        try (AnimationBakeLifecycleEvent.BeforeVeto.Callback callback =
+                AnimationBakeLifecycleEvent.BeforeVeto.openCallback(
+                        AnimationBakeLifecycleEvent.Kind.MOTION_SYNC_TRACK,
+                        AnimationBakeLifecycleEvent.Mode.ASYNC,
+                        "track-1",
+                        Optional.of("scene-1"),
+                        Optional.of("track-1"),
+                        Optional.empty())) {
+            capturedBake = callback.event();
+            final AtomicBoolean offThreadRejected = new AtomicBoolean(false);
+            final Thread other = new Thread(() -> {
+                try {
+                    capturedBake.cancel("wrong thread");
+                } catch (final IllegalStateException expected) {
+                    offThreadRejected.set(true);
+                }
+            });
+            other.start();
+            other.join(5_000);
+            assertTrue(offThreadRejected.get(), "Off-thread cancel() must be rejected by CallbackScope");
+        }
+        assertThrows(IllegalStateException.class, () -> capturedBake.cancel("after close"));
+
+        final AnimationTimelineLifecycleEvent.BeforeVeto capturedTimeline;
+        try (AnimationTimelineLifecycleEvent.BeforeVeto.Callback callback =
+                AnimationTimelineLifecycleEvent.BeforeVeto.openCallback(
+                        AnimationTimelineLifecycleEvent.Operation.SET_KEYFRAME,
+                        AnimationTimelineLifecycleEvent.Scope.ATTRIBUTE,
+                        "ParamAngleX",
+                        Optional.of("scene-1"),
+                        Optional.of("track-1"),
+                        Optional.of("ParamAngleX"),
+                        OptionalInt.of(1),
+                        OptionalInt.of(1))) {
+            capturedTimeline = callback.event();
+        }
+        assertThrows(IllegalStateException.class, () -> capturedTimeline.cancel("after close"));
+    }
 }

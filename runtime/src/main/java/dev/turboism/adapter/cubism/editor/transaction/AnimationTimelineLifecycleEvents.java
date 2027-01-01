@@ -97,7 +97,7 @@ public final class AnimationTimelineLifecycleEvents {
             final OptionalInt endFrame) {
         Objects.requireNonNull(operation, "operation");
         Objects.requireNonNull(scope, "scope");
-        final String resolvedSubject = resolveSubject(subjectGuid);
+        final String resolvedSubject = requireNonBlank(subjectGuid, "subjectGuid");
         final Optional<String> resolvedScene = sceneGuid == null ? Optional.empty() : sceneGuid;
         final Optional<String> resolvedTrack = trackGuid == null ? Optional.empty() : trackGuid;
         final Optional<String> resolvedAttr = attributeId == null ? Optional.empty() : attributeId;
@@ -152,7 +152,7 @@ public final class AnimationTimelineLifecycleEvents {
         publisher.publishSync(new AnimationTimelineLifecycleEvent.Before(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(scope, "scope"),
-                resolveSubject(subjectGuid),
+                requireNonBlank(subjectGuid, "subjectGuid"),
                 sceneGuid == null ? Optional.empty() : sceneGuid,
                 trackGuid == null ? Optional.empty() : trackGuid,
                 attributeId == null ? Optional.empty() : attributeId,
@@ -184,7 +184,7 @@ public final class AnimationTimelineLifecycleEvents {
         publisher.publish(new AnimationTimelineLifecycleEvent.On(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(scope, "scope"),
-                resolveSubject(subjectGuid),
+                requireNonBlank(subjectGuid, "subjectGuid"),
                 sceneGuid == null ? Optional.empty() : sceneGuid,
                 trackGuid == null ? Optional.empty() : trackGuid,
                 attributeId == null ? Optional.empty() : attributeId,
@@ -218,7 +218,7 @@ public final class AnimationTimelineLifecycleEvents {
         publisher.publish(new AnimationTimelineLifecycleEvent.After(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(scope, "scope"),
-                resolveSubject(subjectGuid),
+                requireNonBlank(subjectGuid, "subjectGuid"),
                 sceneGuid == null ? Optional.empty() : sceneGuid,
                 trackGuid == null ? Optional.empty() : trackGuid,
                 attributeId == null ? Optional.empty() : attributeId,
@@ -255,7 +255,7 @@ public final class AnimationTimelineLifecycleEvents {
         Objects.requireNonNull(operation, "operation");
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(action, "action");
-        final String resolvedSubject = resolveSubject(subjectGuid);
+        final String resolvedSubject = requireNonBlank(subjectGuid, "subjectGuid");
         final Optional<String> resolvedScene = sceneGuid == null ? Optional.empty() : sceneGuid;
         final Optional<String> resolvedTrack = trackGuid == null ? Optional.empty() : trackGuid;
         final Optional<String> resolvedAttr = attributeId == null ? Optional.empty() : attributeId;
@@ -314,7 +314,11 @@ public final class AnimationTimelineLifecycleEvents {
         }
     }
 
-    private static String resolveSubject(final String subjectGuid) {
-        return (subjectGuid == null || subjectGuid.isBlank()) ? "unknown" : subjectGuid;
+    private static String requireNonBlank(final String value, final String name) {
+        Objects.requireNonNull(value, name);
+        if (value.isBlank()) {
+            throw new IllegalArgumentException(name + " must not be blank");
+        }
+        return value;
     }
 }

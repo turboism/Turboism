@@ -93,7 +93,7 @@ public final class AnimationBakeLifecycleEvents {
         Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(action, "action");
         Objects.requireNonNull(metricsExtractor, "metricsExtractor");
-        final String resolvedTarget = resolveTargetId(targetId);
+        final String resolvedTarget = requireNonBlank(targetId, "targetId");
         final Optional<String> resolvedScene = sceneGuid == null ? Optional.empty() : sceneGuid;
         final Optional<String> resolvedTrack = trackGuid == null ? Optional.empty() : trackGuid;
         final Optional<String> resolvedAudio = audioSourceId == null ? Optional.empty() : audioSourceId;
@@ -108,9 +108,12 @@ public final class AnimationBakeLifecycleEvents {
         boolean succeeded = false;
         try {
             final T result = action.get();
-            metrics = Objects.requireNonNullElse(metricsExtractor.apply(result), BakeMetrics.ZERO);
             succeeded = true;
-            publishOn(kind, mode, resolvedTarget, resolvedScene, resolvedTrack, resolvedAudio, metrics);
+            try {
+                metrics = Objects.requireNonNullElse(metricsExtractor.apply(result), BakeMetrics.ZERO);
+            } finally {
+                publishOn(kind, mode, resolvedTarget, resolvedScene, resolvedTrack, resolvedAudio, metrics);
+            }
             return result;
         } finally {
             publishAfter(kind, mode, resolvedTarget, resolvedScene, resolvedTrack, resolvedAudio, metrics, succeeded);
@@ -137,7 +140,7 @@ public final class AnimationBakeLifecycleEvents {
             final Optional<String> audioSourceId) {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(mode, "mode");
-        final String resolvedTarget = resolveTargetId(targetId);
+        final String resolvedTarget = requireNonBlank(targetId, "targetId");
         final Optional<String> resolvedScene = sceneGuid == null ? Optional.empty() : sceneGuid;
         final Optional<String> resolvedTrack = trackGuid == null ? Optional.empty() : trackGuid;
         final Optional<String> resolvedAudio = audioSourceId == null ? Optional.empty() : audioSourceId;
@@ -179,7 +182,7 @@ public final class AnimationBakeLifecycleEvents {
         publisher.publishSync(new AnimationBakeLifecycleEvent.Before(
                 Objects.requireNonNull(kind, "kind"),
                 Objects.requireNonNull(mode, "mode"),
-                resolveTargetId(targetId),
+                requireNonBlank(targetId, "targetId"),
                 sceneGuid == null ? Optional.empty() : sceneGuid,
                 trackGuid == null ? Optional.empty() : trackGuid,
                 audioSourceId == null ? Optional.empty() : audioSourceId));
@@ -207,7 +210,7 @@ public final class AnimationBakeLifecycleEvents {
             final Optional<String> audioSourceId) {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(mode, "mode");
-        final String resolvedTarget = resolveTargetId(targetId);
+        final String resolvedTarget = requireNonBlank(targetId, "targetId");
         final Optional<String> resolvedScene = sceneGuid == null ? Optional.empty() : sceneGuid;
         final Optional<String> resolvedTrack = trackGuid == null ? Optional.empty() : trackGuid;
         final Optional<String> resolvedAudio = audioSourceId == null ? Optional.empty() : audioSourceId;
@@ -245,7 +248,7 @@ public final class AnimationBakeLifecycleEvents {
         publisher.publish(new AnimationBakeLifecycleEvent.On(
                 Objects.requireNonNull(kind, "kind"),
                 Objects.requireNonNull(mode, "mode"),
-                resolveTargetId(targetId),
+                requireNonBlank(targetId, "targetId"),
                 sceneGuid == null ? Optional.empty() : sceneGuid,
                 trackGuid == null ? Optional.empty() : trackGuid,
                 audioSourceId == null ? Optional.empty() : audioSourceId,
@@ -279,7 +282,7 @@ public final class AnimationBakeLifecycleEvents {
         publisher.publish(new AnimationBakeLifecycleEvent.After(
                 Objects.requireNonNull(kind, "kind"),
                 Objects.requireNonNull(mode, "mode"),
-                resolveTargetId(targetId),
+                requireNonBlank(targetId, "targetId"),
                 sceneGuid == null ? Optional.empty() : sceneGuid,
                 trackGuid == null ? Optional.empty() : trackGuid,
                 audioSourceId == null ? Optional.empty() : audioSourceId,
@@ -289,7 +292,11 @@ public final class AnimationBakeLifecycleEvents {
                 succeeded));
     }
 
-    private static String resolveTargetId(final String targetId) {
-        return (targetId == null || targetId.isBlank()) ? "unknown" : targetId;
+    private static String requireNonBlank(final String value, final String name) {
+        Objects.requireNonNull(value, name);
+        if (value.isBlank()) {
+            throw new IllegalArgumentException(name + " must not be blank");
+        }
+        return value;
     }
 }
