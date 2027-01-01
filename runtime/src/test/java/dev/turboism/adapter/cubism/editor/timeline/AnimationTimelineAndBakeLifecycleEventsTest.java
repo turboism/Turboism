@@ -15,14 +15,22 @@ import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.testkit.RuntimeTestKit;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 final class AnimationTimelineAndBakeLifecycleEventsTest {
@@ -150,6 +158,8 @@ final class AnimationTimelineAndBakeLifecycleEventsTest {
             final List<String> phases = new CopyOnWriteArrayList<>();
             final CountDownLatch afterLatch = new CountDownLatch(1);
 
+            broker.subscribe(
+                    owner.key(), AnimationTimelineLifecycleEvent.BeforeVeto.class, e -> phases.add("BeforeVeto"));
             broker.subscribe(owner.key(), AnimationTimelineLifecycleEvent.Before.class, e -> phases.add("Before"));
             broker.subscribe(owner.key(), AnimationTimelineLifecycleEvent.On.class, e -> phases.add("On"));
             broker.subscribe(owner.key(), AnimationTimelineLifecycleEvent.After.class, e -> {
@@ -173,7 +183,7 @@ final class AnimationTimelineAndBakeLifecycleEventsTest {
                             }));
 
             assertTrue(afterLatch.await(5, TimeUnit.SECONDS), "Timed out waiting for After(false)");
-            assertEquals(List.of("Before", "After:false"), phases);
+            assertEquals(List.of("BeforeVeto", "Before", "After:false"), phases);
         } finally {
             scheduler.shutdown();
         }
@@ -414,5 +424,95 @@ final class AnimationTimelineAndBakeLifecycleEventsTest {
             capturedTimeline = callback.event();
         }
         assertThrows(IllegalStateException.class, () -> capturedTimeline.cancel("after close"));
+    }
+
+    @Test
+    void bakeLifecycleActionFailureAfterBeforePublishesBeforeVetoBeforeAndAfterFalse() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
+            final var owner = broker.admit("test.bake.action.failure");
+            owner.activate();
+            final AnimationBakeLifecycleEvents events = new AnimationBakeLifecycleEvents();
+            events.attachEventBroker(broker);
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final CountDownLatch afterLatch = new CountDownLatch(1);
+
+            broker.subscribe(owner.key(), AnimationBakeLifecycleEvent.BeforeVeto.class, e -> phases.add("BeforeVeto"));
+            broker.subscribe(owner.key(), AnimationBakeLifecycleEvent.Before.class, e -> phases.add("Before"));
+            broker.subscribe(owner.key(), AnimationBakeLifecycleEvent.On.class, e -> phases.add("On"));
+            broker.subscribe(owner.key(), AnimationBakeLifecycleEvent.After.class, e -> {
+                phases.add("After:" + e.succeeded() + ":" + e.bakedParameterCount() + ":" + e.totalKeyframesWritten());
+                afterLatch.countDown();
+            });
+
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> events.execute(
+                            AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
+                            AnimationBakeLifecycleEvent.Mode.SYNC,
+                            "track-1",
+                            Optional.of("scene-1"),
+                            Optional.of("track-1"),
+                            Optional.of("sound-1"),
+                            () -> {
+                                throw new IllegalStateException("bake failed");
+                            },
+                            ignored -> new AnimationBakeLifecycleEvents.BakeMetrics(1, 5, 0)));
+
+            assertTrue(afterLatch.await(5, TimeUnit.SECONDS), "Timed out waiting for After(false)");
+            assertEquals(List.of("BeforeVeto", "Before", "After:false:0:0"), phases);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void productionCallersOfAnimationTimelineLifecycleEventsMustUseExecuteToPreserveCompletePhaseSequence()
+            throws Exception {
+        final Path mainJavaRoot = Path.of("src/main/java");
+        assertTrue(Files.isDirectory(mainJavaRoot), "Expected runtime/src/main/java directory");
+
+        final Pattern typedIdentifier = Pattern.compile("\\bAnimationTimelineLifecycleEvents\\s+([A-Za-z_][A-Za-z0-9_]*)");
+        final Pattern directMethodReceiver = Pattern.compile(
+                "\\b(?:timelineEvents|animationTimelineLifecycleEvents)\\s*\\(\\s*\\)\\s*\\.\\s*(veto|before|on|after)\\s*\\(");
+        final List<String> violations = new ArrayList<>();
+
+        try (Stream<Path> walk = Files.walk(mainJavaRoot)) {
+            final List<Path> javaFiles = walk.filter(path -> path.toString().endsWith(".java"))
+                    .filter(path -> !path.getFileName().toString().equals("AnimationTimelineLifecycleEvents.java"))
+                    .toList();
+            for (final Path file : javaFiles) {
+                final String source = Files.readString(file);
+                if (!source.contains("AnimationTimelineLifecycleEvents") && !source.contains("timelineEvents(")) {
+                    continue;
+                }
+                final Matcher directMatcher = directMethodReceiver.matcher(source);
+                if (directMatcher.find()) {
+                    violations.add(mainJavaRoot.relativize(file) + " calls raw phase method ." + directMatcher.group(1)
+                            + "() directly instead of execute()");
+                }
+                final Set<String> identifiers = new LinkedHashSet<>();
+                final Matcher idMatcher = typedIdentifier.matcher(source);
+                while (idMatcher.find()) {
+                    identifiers.add(idMatcher.group(1));
+                }
+                for (final String id : identifiers) {
+                    final Pattern rawPhaseCall =
+                            Pattern.compile("\\b" + Pattern.quote(id) + "\\s*\\.\\s*(veto|before|on|after)\\s*\\(");
+                    final Matcher callMatcher = rawPhaseCall.matcher(source);
+                    if (callMatcher.find()) {
+                        violations.add(mainJavaRoot.relativize(file) + " calls raw phase method " + id + "."
+                                + callMatcher.group(1) + "() instead of execute()");
+                    }
+                }
+            }
+        }
+
+        assertEquals(
+                List.of(),
+                violations,
+                "Production callers of AnimationTimelineLifecycleEvents must use execute() so the complete "
+                        + "BeforeVeto -> Before -> [On] -> After phase sequence invariant is preserved");
     }
 }
