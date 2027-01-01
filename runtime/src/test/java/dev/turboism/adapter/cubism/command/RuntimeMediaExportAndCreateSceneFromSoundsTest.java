@@ -559,6 +559,7 @@ final class RuntimeMediaExportAndCreateSceneFromSoundsTest {
             VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrackCompanion.nextLipSyncParams =
                     List.of("ParamMouthOpenY");
             VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.failSoundLevelForFile = null;
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.defaultDuration = 10;
         }
     }
 
