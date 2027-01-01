@@ -823,7 +823,7 @@
       "legacyFileLimits": {
         "CoordinatedPluginUpdateService.java": 1429,
         "PendingPluginOperations.java": 1243,
-        "PluginMarketService.java": 1475,
+        "PluginMarketService.java": 1473,
         "RuntimePluginAutoUpdater.java": 1220,
         "RuntimePluginManagementService.java": 1507
       }
