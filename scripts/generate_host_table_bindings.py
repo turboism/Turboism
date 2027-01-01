@@ -64,7 +64,7 @@ def reviewed_versions(repo_root: Path) -> list[str]:
 
 
 def collect_table_paths(repo_root: Path) -> list[Path]:
-    """Return all 57 host mapping JSON table paths in deterministic order."""
+    """Return all host mapping JSON table paths (target-classes, host-symbols, base-tables, shards) in deterministic order."""
     target_dir = repo_root / TARGET_CLASSES_REL
     if not target_dir.is_dir():
         raise HostTableSchemaError(f"missing target-classes directory: {target_dir}")
@@ -73,25 +73,31 @@ def collect_table_paths(repo_root: Path) -> list[Path]:
     if not host_symbols.is_file():
         raise HostTableSchemaError(f"missing host-symbols table: {host_symbols}")
     paths.append(host_symbols)
+    mapping_root = repo_root / class_pins.MAPPING_DIR_REL
+    for subdir_name in ("base-tables", "host-symbols"):
+        subdir = mapping_root / subdir_name
+        if subdir.is_dir():
+            paths.extend(sorted(subdir.glob("*.json")))
     return paths
 
 
 def validate_all_tables(repo_root: Path) -> list[Path]:
-    """Validate every host mapping table against schema v2; raise on any error."""
+    """Validate every host mapping table against schema v2/v3; raise on any error."""
     versions = reviewed_versions(repo_root)
     paths = collect_table_paths(repo_root)
+    mapping_root = repo_root / class_pins.MAPPING_DIR_REL
     errors: list[str] = []
     for path in paths:
         rel = path.relative_to(repo_root).as_posix()
         try:
             doc = read_json(path, object_pairs_hook=_reject_duplicate_keys)
-            class_pins.expand(doc, versions, require_v2=True)
+            class_pins.expand(doc, versions, require_v2=True, mapping_root=mapping_root)
         except (OSError, ValueError, json.JSONDecodeError, class_pins.ClassPinError) as exc:
             errors.append(f"{rel}: {exc}")
     if errors:
         detail = "\n  ".join(errors)
         raise HostTableSchemaError(
-            f"host table schema v2 validation failed ({len(errors)} error(s)):\n  {detail}"
+            f"host table schema v2/v3 validation failed ({len(errors)} error(s)):\n  {detail}"
         )
     return paths
 

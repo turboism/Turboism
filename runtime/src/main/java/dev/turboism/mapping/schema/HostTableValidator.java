@@ -22,19 +22,25 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Schema and cross-table consistency validator for {@code turboism.host-table/v2} tables
- * and the canonical {@code turboism.host-class-catalog/v1} catalog.
+ * Schema and cross-table consistency validator for {@code turboism.host-table/v2} and
+ * {@code turboism.host-table/v3} tables and the canonical {@code turboism.host-class-catalog/v1} catalog.
  *
  * <p>Intended for build-time tooling and automated tests; it never executes on the
  * boot-classpath agent startup path.</p>
  */
 public final class HostTableValidator extends AbstractJsonValidator {
 
-    /** Expected format identifier for host tables. */
+    /** Expected format identifier for schema v2 host tables. */
     public static final String HOST_TABLE_FORMAT = "turboism.host-table/v2";
 
-    /** Expected schema version for host tables. */
+    /** Expected schema version for schema v2 host tables. */
     public static final int HOST_TABLE_SCHEMA_VERSION = 2;
+
+    /** Expected format identifier for schema v3 host tables supporting {@code includes}. */
+    public static final String HOST_TABLE_V3_FORMAT = "turboism.host-table/v3";
+
+    /** Expected schema version for schema v3 host tables supporting {@code includes}. */
+    public static final int HOST_TABLE_V3_SCHEMA_VERSION = 3;
 
     /** Expected format identifier for the canonical host-class catalog. */
     public static final String HOST_CLASS_CATALOG_FORMAT = "turboism.host-class-catalog/v1";
@@ -46,6 +52,10 @@ public final class HostTableValidator extends AbstractJsonValidator {
     public static final String DEFAULT_CATALOG_RESOURCE = "dev/turboism/mapping/host-class-catalog.json";
 
     private static final Set<String> ALLOWED_FIELDS = Set.of("supportedSince", "default", "overrides", "values");
+    private static final Set<String> ALLOWED_V2_ROOT_FIELDS =
+            Set.of("format", "schemaVersion", "supportedSince", "default", "overrides", "values");
+    private static final Set<String> ALLOWED_V3_ROOT_FIELDS =
+            Set.of("format", "schemaVersion", "includes", "supportedSince", "default", "overrides", "values");
     private static final Set<String> ALLOWED_VALUES_FIELDS = Set.of("default", "overrides");
     private static final Set<String> ALLOWED_CATALOG_FIELDS = Set.of("format", "schemaVersion", "symbols");
     private static final Set<String> ALLOWED_SYMBOL_FIELDS = Set.of("default", "overrides");
@@ -119,9 +129,17 @@ public final class HostTableValidator extends AbstractJsonValidator {
 
     @Override
     public List<SchemaValidationError> validate(final JsonNode node, final String source) {
-        final List<SchemaValidationError> errors = new ArrayList<>(validateRoot(node, source));
+        final List<SchemaValidationError> errors = new ArrayList<>();
         if (node == null || !node.isObject()) {
+            errors.add(error("HOST_TABLE_INVALID_JSON", "Expected a JSON object", "", source));
             return errors;
+        }
+
+        final boolean isV3 = validateHostTableRoot(node, errors, source);
+
+        boolean hasIncludes = false;
+        if (isV3 && node.has("includes") && !node.get("includes").isNull()) {
+            hasIncludes = validateIncludesArray(node.get("includes"), errors, source);
         }
 
         if (node.has("supportedSince") && !node.get("supportedSince").isNull()) {
@@ -135,10 +153,20 @@ public final class HostTableValidator extends AbstractJsonValidator {
             }
         }
 
-        requireArrayField(node, "default", "HOST_TABLE_MISSING", errors, source);
+        final boolean hasValues = node.has("values") && !node.get("values").isNull();
         List<String> defaultClasses = List.of();
-        if (node.has("default") && node.get("default").isArray()) {
-            defaultClasses = validateClassArray(node.get("default"), "default", errors, source);
+        if (!hasIncludes) {
+            requireArrayField(node, "default", "HOST_TABLE_MISSING", errors, source);
+        }
+        if (node.has("default") && !node.get("default").isNull()) {
+            if (!node.get("default").isArray()) {
+                if (hasIncludes) {
+                    errors.add(error("HOST_TABLE_MISSING", "Missing required array field: default", "default", source));
+                }
+            } else {
+                defaultClasses =
+                        validateClassArray(node.get("default"), "default", hasIncludes || hasValues, errors, source);
+            }
         }
 
         if (node.has("overrides") && !node.get("overrides").isNull()) {
@@ -150,6 +178,99 @@ public final class HostTableValidator extends AbstractJsonValidator {
         }
 
         return errors;
+    }
+
+    private boolean validateHostTableRoot(
+            final JsonNode node, final List<SchemaValidationError> errors, final String source) {
+        requireStringField(node, "format", "HOST_TABLE_MISSING", errors, source);
+        requireIntegerField(node, "schemaVersion", "HOST_TABLE_MISSING", errors, source);
+
+        boolean isV3 = false;
+        if (node.has("format") && node.get("format").isTextual()) {
+            final String actualFormat = node.get("format").asText("");
+            if (HOST_TABLE_V3_FORMAT.equals(actualFormat)) {
+                isV3 = true;
+            } else if (!HOST_TABLE_FORMAT.equals(actualFormat)) {
+                errors.add(error(
+                        "HOST_TABLE_BAD_FORMAT",
+                        "format must be " + HOST_TABLE_FORMAT + " or " + HOST_TABLE_V3_FORMAT,
+                        "format",
+                        source));
+            }
+        }
+
+        final int expectedVersion = isV3 ? HOST_TABLE_V3_SCHEMA_VERSION : HOST_TABLE_SCHEMA_VERSION;
+        if (node.has("schemaVersion") && !node.get("schemaVersion").isNull()) {
+            final int actualVersion = node.get("schemaVersion").asInt(-1);
+            if (actualVersion != expectedVersion) {
+                errors.add(error(
+                        "HOST_TABLE_BAD_SCHEMA_VERSION",
+                        "schemaVersion must be " + expectedVersion,
+                        "schemaVersion",
+                        source));
+            }
+        }
+
+        final Set<String> allowed = isV3 ? ALLOWED_V3_ROOT_FIELDS : ALLOWED_V2_ROOT_FIELDS;
+        final Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
+        while (fields.hasNext()) {
+            final Map.Entry<String, JsonNode> entry = fields.next();
+            if (!allowed.contains(entry.getKey())) {
+                errors.add(error(
+                        "HOST_TABLE_UNKNOWN_FIELD",
+                        "Unknown top-level field: " + entry.getKey(),
+                        entry.getKey(),
+                        source));
+            }
+        }
+        return isV3;
+    }
+
+    private boolean validateIncludesArray(
+            final JsonNode includesNode, final List<SchemaValidationError> errors, final String source) {
+        if (!includesNode.isArray() || includesNode.isEmpty()) {
+            errors.add(error(
+                    "HOST_TABLE_BAD_INCLUDE",
+                    "includes must be a non-empty array of relative .json table paths",
+                    "includes",
+                    source));
+            return false;
+        }
+        final Set<String> seen = new HashSet<>();
+        boolean anyValid = false;
+        for (int i = 0; i < includesNode.size(); i++) {
+            final JsonNode item = includesNode.get(i);
+            final String itemPath = "includes[" + i + "]";
+            if (item == null || !item.isTextual() || item.asText().isBlank()) {
+                errors.add(
+                        error("HOST_TABLE_BAD_INCLUDE", "Include entry must be a non-blank string", itemPath, source));
+                continue;
+            }
+            final String includePath = item.asText();
+            if (!isSafeIncludePath(includePath)) {
+                errors.add(error(
+                        "HOST_TABLE_BAD_INCLUDE",
+                        "Include path must be a safe relative .json path: " + includePath,
+                        itemPath,
+                        source));
+                continue;
+            }
+            if (!seen.add(includePath)) {
+                errors.add(error(
+                        "HOST_TABLE_DUPLICATE_INCLUDE", "Duplicate include path: " + includePath, itemPath, source));
+                continue;
+            }
+            anyValid = true;
+        }
+        return anyValid;
+    }
+
+    private static boolean isSafeIncludePath(final String path) {
+        return !path.isBlank()
+                && path.endsWith(".json")
+                && !path.startsWith("/")
+                && !path.contains("\\")
+                && !path.contains("..");
     }
 
     /**
@@ -229,7 +350,159 @@ public final class HostTableValidator extends AbstractJsonValidator {
                         String.join(", ", perTable.keySet())));
             }
         }
+        validateIncludesGraph(tables, errors);
         return errors;
+    }
+
+    private void validateIncludesGraph(final Map<String, JsonNode> tables, final List<SchemaValidationError> errors) {
+        final Map<String, List<String>> includesByTable = new LinkedHashMap<>();
+        for (final Map.Entry<String, JsonNode> entry : tables.entrySet()) {
+            final String source = entry.getKey();
+            final JsonNode doc = entry.getValue();
+            if (doc == null
+                    || !doc.isObject()
+                    || !doc.has("includes")
+                    || !doc.get("includes").isArray()) {
+                continue;
+            }
+            if (!HOST_TABLE_V3_FORMAT.equals(doc.path("format").asText(""))) {
+                continue;
+            }
+            final List<String> includes = new ArrayList<>();
+            final JsonNode incArray = doc.get("includes");
+            for (int i = 0; i < incArray.size(); i++) {
+                final JsonNode item = incArray.get(i);
+                if (!item.isTextual() || !isSafeIncludePath(item.asText())) {
+                    continue;
+                }
+                final String target = item.asText();
+                if (!tables.containsKey(target)) {
+                    errors.add(error(
+                            "HOST_TABLE_UNKNOWN_INCLUDE",
+                            "Unknown included host table: " + target,
+                            "includes[" + i + "]",
+                            source));
+                } else {
+                    includes.add(target);
+                }
+            }
+            includesByTable.put(source, includes);
+        }
+
+        final Set<String> cyclicTables = new HashSet<>();
+        for (final String source : includesByTable.keySet()) {
+            final List<String> path = new ArrayList<>();
+            final Set<String> visiting = new LinkedHashSet<>();
+            if (detectIncludeCycle(source, includesByTable, visiting, path)) {
+                cyclicTables.add(source);
+                errors.add(error(
+                        "HOST_TABLE_CYCLIC_INCLUDE",
+                        "Circular host table include detected: " + String.join(" -> ", path),
+                        "includes",
+                        source));
+            }
+        }
+
+        final Map<String, Map<String, String>> resolvedValueOwnersCache = new HashMap<>();
+        for (final Map.Entry<String, List<String>> entry : includesByTable.entrySet()) {
+            final String source = entry.getKey();
+            if (cyclicTables.contains(source)) {
+                continue;
+            }
+            final Map<String, String> mergedOwners = new LinkedHashMap<>();
+            for (final String includeTarget : entry.getValue()) {
+                if (cyclicTables.contains(includeTarget)) {
+                    continue;
+                }
+                final Map<String, String> targetOwners =
+                        collectTransitiveValueOwners(includeTarget, tables, includesByTable, resolvedValueOwnersCache);
+                for (final Map.Entry<String, String> kv : targetOwners.entrySet()) {
+                    final String existingOwner = mergedOwners.putIfAbsent(kv.getKey(), kv.getValue());
+                    if (existingOwner != null && !existingOwner.equals(kv.getValue())) {
+                        errors.add(error(
+                                "HOST_TABLE_CONFLICTING_INCLUDE_VALUE",
+                                "Conflicting values key '"
+                                        + kv.getKey()
+                                        + "' declared by both '"
+                                        + existingOwner
+                                        + "' and '"
+                                        + kv.getValue()
+                                        + "'",
+                                "includes",
+                                source));
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean detectIncludeCycle(
+            final String current,
+            final Map<String, List<String>> includesByTable,
+            final Set<String> visiting,
+            final List<String> path) {
+        if (!visiting.add(current)) {
+            path.add(current);
+            return true;
+        }
+        path.add(current);
+        final List<String> children = includesByTable.get(current);
+        if (children != null) {
+            for (final String child : children) {
+                if (detectIncludeCycle(child, includesByTable, visiting, path)) {
+                    return true;
+                }
+            }
+        }
+        path.remove(path.size() - 1);
+        visiting.remove(current);
+        return false;
+    }
+
+    private static Map<String, String> collectTransitiveValueOwners(
+            final String tableKey,
+            final Map<String, JsonNode> tables,
+            final Map<String, List<String>> includesByTable,
+            final Map<String, Map<String, String>> cache) {
+        final Map<String, String> cached = cache.get(tableKey);
+        if (cached != null) {
+            return cached;
+        }
+        final Map<String, String> owners = new LinkedHashMap<>();
+        final List<String> children = includesByTable.get(tableKey);
+        if (children != null) {
+            for (final String child : children) {
+                owners.putAll(collectTransitiveValueOwners(child, tables, includesByTable, cache));
+            }
+        }
+        final JsonNode doc = tables.get(tableKey);
+        if (doc != null
+                && doc.isObject()
+                && doc.has("values")
+                && doc.get("values").isObject()) {
+            final JsonNode valuesNode = doc.get("values");
+            if (valuesNode.has("default") && valuesNode.get("default").isObject()) {
+                final Iterator<String> it = valuesNode.get("default").fieldNames();
+                while (it.hasNext()) {
+                    owners.put(it.next(), tableKey);
+                }
+            }
+            if (valuesNode.has("overrides") && valuesNode.get("overrides").isObject()) {
+                final Iterator<Map.Entry<String, JsonNode>> ovr =
+                        valuesNode.get("overrides").fields();
+                while (ovr.hasNext()) {
+                    final JsonNode patch = ovr.next().getValue();
+                    if (patch != null && patch.isObject()) {
+                        final Iterator<String> it = patch.fieldNames();
+                        while (it.hasNext()) {
+                            owners.put(it.next(), tableKey);
+                        }
+                    }
+                }
+            }
+        }
+        cache.put(tableKey, owners);
+        return owners;
     }
 
     /**
@@ -363,10 +636,13 @@ public final class HostTableValidator extends AbstractJsonValidator {
     private List<String> validateClassArray(
             final JsonNode arrayNode,
             final String path,
+            final boolean allowEmpty,
             final List<SchemaValidationError> errors,
             final String source) {
         if (arrayNode.isEmpty()) {
-            errors.add(error("HOST_TABLE_EMPTY_CLASSES", path + " must contain at least one entry", path, source));
+            if (!allowEmpty) {
+                errors.add(error("HOST_TABLE_EMPTY_CLASSES", path + " must contain at least one entry", path, source));
+            }
             return List.of();
         }
         final List<String> values = new ArrayList<>(arrayNode.size());
@@ -428,7 +704,7 @@ public final class HostTableValidator extends AbstractJsonValidator {
                 errors.add(error("HOST_TABLE_BAD_OVERRIDES", "override entry must be an array", path, source));
                 continue;
             }
-            final List<String> classes = validateClassArray(entry.getValue(), path, errors, source);
+            final List<String> classes = validateClassArray(entry.getValue(), path, true, errors, source);
             if (!defaultClasses.isEmpty() && classes.equals(defaultClasses)) {
                 errors.add(error(
                         "HOST_TABLE_REDUNDANT_OVERRIDE",

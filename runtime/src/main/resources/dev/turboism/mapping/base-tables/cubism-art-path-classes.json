@@ -1,0 +1,9 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [
+    "@cubism.doc.model.drawable.artPath.CArtPathForm",
+    "@cubism.doc.model.drawable.artPath.CArtPathPoint",
+    "@graphics.splineCurve.CSplineCurvePoint"
+  ]
+}

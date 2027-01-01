@@ -1,0 +1,9 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [
+    "@type.Guid",
+    "@undo.ACUndoable",
+    "@undo.GroupUndo"
+  ]
+}

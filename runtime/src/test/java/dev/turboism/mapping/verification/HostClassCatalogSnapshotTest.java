@@ -37,7 +37,7 @@ class HostClassCatalogSnapshotTest {
      * digest and requires an explicit reviewed snapshot update.</p>
      */
     private static final String ALL_TABLES_SNAPSHOT_SHA256 =
-            "6595e468b1bf4ea23dc8f4b8bed77f595251fa256bd296dd7d747e81790dc427";
+            "9bce73dd651e3304371d90ca6b64d6a8e71930196ab093d43ae2a75aefb6734e";
 
     private static final String RAW_LIVE2D_PREFIX = "com/live2d/";
 
@@ -191,6 +191,22 @@ class HostClassCatalogSnapshotTest {
         assertEquals("c", ReviewedResourceTable.hostSymbol("nativePhysicsParameterOverview.rowDataField"));
         assertEquals("d", ReviewedResourceTable.hostSymbol("nativeDeformPathBridge.pointRefInitMethod"));
         assertEquals("f", ReviewedResourceTable.hostSymbol("nativeDeformPathBridge.pointRefClearMethod"));
+    }
+
+    @Test
+    void domainHostSymbolLookupMatchesAggregatedHostSymbols() {
+        assertEquals(
+                ReviewedResourceTable.hostSymbol("nativePhysicsParameterOverview.rowValueGetter"),
+                ReviewedResourceTable.domainHostSymbol(
+                        "physics-presets", "nativePhysicsParameterOverview.rowValueGetter"));
+        assertEquals(
+                ReviewedResourceTable.hostSymbol("5.3.05", "modelingGuide.cModelClass"),
+                ReviewedResourceTable.domainHostSymbol("modeling-guide", "5.3.05", "modelingGuide.cModelClass"));
+        assertTrue(ReviewedResourceTable.optionalDomainHostSymbol("modeling-guide", "5.3.05", "nonexistent.key")
+                .isEmpty());
+        assertEquals(
+                ReviewedResourceTable.hostSymbolValues("sceneBlending.animationGetter"),
+                ReviewedResourceTable.domainHostSymbolValues("scene-blending", "sceneBlending.animationGetter"));
     }
 
     private static List<String> scanValuesForRawLive2dPaths(

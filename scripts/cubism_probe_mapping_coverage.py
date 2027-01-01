@@ -264,11 +264,39 @@ def _verify_probe_mappings_for_jar(
 
 
 HOST_BINDINGS_RELATIVE = "runtime/src/main/resources/dev/turboism/mapping/host-bindings"
+HOST_MAPPING_ROOT_RELATIVE = Path("runtime/src/main/resources/dev/turboism/mapping")
 HOST_TABLE_BINDINGS_GENERATOR_RELATIVE = "scripts/generate_host_table_bindings.py"
 
 
+def _collect_referenced_includes(root: Path, target_classes_relative: Path) -> set[str]:
+    """Collect all relative include paths declared by host-symbols.json, target-classes, and base-tables."""
+    referenced: set[str] = set()
+    mapping_root = root / HOST_MAPPING_ROOT_RELATIVE
+    candidate_files: list[Path] = []
+    host_symbols = mapping_root / "host-symbols.json"
+    if host_symbols.is_file():
+        candidate_files.append(host_symbols)
+    target_dir = root / target_classes_relative
+    if target_dir.is_dir():
+        candidate_files.extend(sorted(target_dir.glob("*.json")))
+    for subdir_name in ("base-tables", "host-symbols"):
+        subdir = mapping_root / subdir_name
+        if subdir.is_dir():
+            candidate_files.extend(sorted(subdir.glob("*.json")))
+    for json_path in candidate_files:
+        try:
+            doc = json.loads(json_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(doc, dict) and isinstance(doc.get("includes"), list):
+            for entry in doc["includes"]:
+                if isinstance(entry, str) and entry.strip():
+                    referenced.add(entry)
+    return referenced
+
+
 def check_orphan_host_mapping_resources(root: Path, target_classes_relative: Path) -> list[str]:
-    """Fail closed when any target-classes/*.json or host-bindings/*.json has no production reference."""
+    """Fail closed when any target-classes, host-bindings, base-tables, or host-symbols shard has no reference."""
     prod_java_dirs = [
         root / "runtime/src/main/java",
         root / "bootstrap/src/main/java",
@@ -317,6 +345,28 @@ def check_orphan_host_mapping_resources(root: Path, target_classes_relative: Pat
                 failures.append(
                     f"{HOST_BINDINGS_RELATIVE}/{json_path.name}: orphaned host-bindings table "
                     "(not referenced by any production Java source)"
+                )
+
+    referenced_includes = _collect_referenced_includes(root, target_classes_relative)
+    mapping_root = root / HOST_MAPPING_ROOT_RELATIVE
+    for subdir_name, label in (
+        ("base-tables", "base-tables"),
+        ("host-symbols", "host-symbols domain shard"),
+    ):
+        subdir = mapping_root / subdir_name
+        if not subdir.is_dir():
+            continue
+        for json_path in sorted(subdir.glob("*.json")):
+            include_rel = f"{subdir_name}/{json_path.name}"
+            stem = json_path.stem
+            if (
+                include_rel not in referenced_includes
+                and f'"{stem}"' not in java_corpus
+                and f'"{include_rel}"' not in java_corpus
+            ):
+                failures.append(
+                    f"{HOST_MAPPING_ROOT_RELATIVE.as_posix()}/{include_rel}: orphaned {label} "
+                    "(not referenced by any v3 includes declaration or production Java source)"
                 )
 
     return failures

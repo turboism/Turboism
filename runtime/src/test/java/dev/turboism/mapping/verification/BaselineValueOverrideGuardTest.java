@@ -267,8 +267,28 @@ final class BaselineValueOverrideGuardTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private static Set<String> loadOverriddenKeys(final Path jsonFile) throws IOException {
-        final JsonNode root = JSON.readTree(Files.readString(jsonFile, StandardCharsets.UTF_8));
+        return loadOverriddenKeys(jsonFile, resolveMappingRoot(jsonFile), new LinkedHashSet<>());
+    }
+
+    private static Set<String> loadOverriddenKeys(final Path jsonFile, final Path mappingRoot, final Set<Path> visited)
+            throws IOException {
+        final Path normalized = jsonFile.toAbsolutePath().normalize();
+        if (!visited.add(normalized)) {
+            return Set.of();
+        }
+        final JsonNode root = JSON.readTree(Files.readString(normalized, StandardCharsets.UTF_8));
         final Set<String> keys = new LinkedHashSet<>();
+        final JsonNode includesNode = root.get("includes");
+        if (includesNode != null && includesNode.isArray() && mappingRoot != null) {
+            for (final JsonNode inc : includesNode) {
+                if (inc != null && inc.isTextual()) {
+                    final Path incFile = mappingRoot.resolve(inc.asText()).normalize();
+                    if (Files.isRegularFile(incFile)) {
+                        keys.addAll(loadOverriddenKeys(incFile, mappingRoot, visited));
+                    }
+                }
+            }
+        }
         final JsonNode valuesNode = root.get("values");
         if (valuesNode == null || !valuesNode.isObject()) {
             return keys;
@@ -284,6 +304,21 @@ final class BaselineValueOverrideGuardTest {
             }
         });
         return keys;
+    }
+
+    private static Path resolveMappingRoot(final Path tableFile) {
+        Path cur = tableFile.toAbsolutePath().normalize().getParent();
+        while (cur != null) {
+            if (Files.isRegularFile(cur.resolve("host-class-catalog.json"))) {
+                return cur;
+            }
+            final Path candidate = cur.resolve("dev/turboism/mapping");
+            if (Files.isRegularFile(candidate.resolve("host-class-catalog.json"))) {
+                return candidate;
+            }
+            cur = cur.getParent();
+        }
+        return tableFile.toAbsolutePath().normalize().getParent();
     }
 
     private static List<Path> findMainJavaFiles(final Path repoRoot) throws IOException {
