@@ -203,8 +203,8 @@ public final class PhysicsWriteCoordinatorLifecycleTest {
                 // 3. Unconfirmed outcome: BeforeVeto -> Before -> After(succeeded=false), zero On.
                 recorded.clear();
                 afterLatch.set(new CountDownLatch(1));
-                final String unconfirmed = PhysicsSimulatorWriteCoordinator.execute(
-                        events, op, subject, () -> "noop", value -> false);
+                final String unconfirmed =
+                        PhysicsSimulatorWriteCoordinator.execute(events, op, subject, () -> "noop", value -> false);
                 assertEquals("noop", unconfirmed);
                 assertTrue(afterLatch.get().await(5, TimeUnit.SECONDS), "Expected After for unconfirmed " + op);
                 assertEquals(

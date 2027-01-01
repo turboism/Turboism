@@ -112,8 +112,8 @@ public final class NativeRandomPoseBridge {
 
     /** Executes random pose randomization on enabled parameters of the selected or active preset. */
     static List<String> executeRandomPose(final Integer presetIndex) {
-        final Optional<String> subjectId = Optional.of(
-                presetIndex != null ? "preset:" + presetIndex : SUBJECT_RANDOM_POSE);
+        final Optional<String> subjectId =
+                Optional.of(presetIndex != null ? "preset:" + presetIndex : SUBJECT_RANDOM_POSE);
         return PhysicsSimulatorWriteCoordinator.execute(
                 NativePhysicsSimulatorBridge.simulatorLifecycleEvents(),
                 PhysicsSimulatorLifecycleEvent.Operation.EXECUTE_RANDOM_POSE,
@@ -125,8 +125,7 @@ public final class NativeRandomPoseBridge {
                 result -> result != null && !result.isEmpty());
     }
 
-    private static Optional<String> randomPoseSubjectId(
-            final PhysicsSimulatorService.RandomPoseUpdateRequest request) {
+    private static Optional<String> randomPoseSubjectId(final PhysicsSimulatorService.RandomPoseUpdateRequest request) {
         final Integer targetIndex = request.presetIndex() != null ? request.presetIndex() : request.currentIndex();
         return Optional.of(targetIndex != null ? "preset:" + targetIndex : SUBJECT_RANDOM_POSE);
     }

@@ -142,7 +142,8 @@ public final class NativeSceneBlendingBridge {
     private static Optional<String> playlistSubjectId(final PhysicsSimulatorService.PlaylistMutationRequest request) {
         return PhysicsSimulatorWriteCoordinator.optionalSubject(request.targetId())
                 .or(() -> PhysicsSimulatorWriteCoordinator.optionalSubject(request.name()))
-                .or(() -> request.action() != null ? Optional.of(request.action().name()) : Optional.empty());
+                .or(() ->
+                        request.action() != null ? Optional.of(request.action().name()) : Optional.empty());
     }
 
     /** Package-private transactional entry point used by production dispatch and unit tests. */

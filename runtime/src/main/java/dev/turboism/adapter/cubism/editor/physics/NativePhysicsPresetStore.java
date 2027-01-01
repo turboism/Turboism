@@ -60,7 +60,6 @@ import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -308,9 +307,9 @@ final class NativePhysicsPresetStore {
                 Optional.of("presets-xml"),
                 () -> {
                     try (TempFiles.Handle tempFile = TempFiles.create(TEMP_FILE_PREFIX, XML_SUFFIX)) {
-                        Files.write(tempFile.path(), xmlBytes);
+                        final File file = Files.write(tempFile.path(), xmlBytes).toFile();
                         final Catalog catalog = Catalog.open(loader);
-                        invoke(catalog.store(), STORE_MERGE_FILE, tempFile.path().toFile());
+                        invoke(catalog.store(), STORE_MERGE_FILE, file);
                         catalog.persist();
                         return listPresets();
                     } catch (IOException failure) {

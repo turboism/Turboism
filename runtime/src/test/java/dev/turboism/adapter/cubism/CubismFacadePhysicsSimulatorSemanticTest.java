@@ -348,10 +348,7 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
             assertUnconfirmedWrite(events, afterLatch, CubismOperation.UPDATE_EDITOR_UI_STATE, service::openWindow);
             assertUnconfirmedWrite(events, afterLatch, CubismOperation.UPDATE_EDITOR_UI_STATE, service::closeWindow);
             assertUnconfirmedWrite(
-                    events,
-                    afterLatch,
-                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
-                    () -> service.simulate(simReq));
+                    events, afterLatch, CubismOperation.UPDATE_PHYSICS_SETTINGS, () -> service.simulate(simReq));
             assertUnconfirmedWrite(
                     events,
                     afterLatch,
@@ -882,7 +879,8 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
                 timeline.clear();
                 delegate.mutationCount.set(0);
                 final IllegalStateException thrown = assertThrows(IllegalStateException.class, call.action()::run);
-                assertTrue(thrown.getMessage().contains("sim-blocked-" + call.operation().name()));
+                assertTrue(thrown.getMessage()
+                        .contains("sim-blocked-" + call.operation().name()));
                 assertEquals(0, delegate.mutationCount.get(), "Vetoed call must not mutate for " + call.operation());
                 assertEquals(1, timeline.size(), "Only BeforeVeto may fire when cancelled for " + call.operation());
                 final PhysicsSimulatorLifecycleEvent.BeforeVeto vetoEvent =
@@ -901,7 +899,8 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
                 delegate.mutationCount.set(0);
                 completionLatch.set(new CountDownLatch(2));
                 call.action().run();
-                assertEquals(1, delegate.mutationCount.get(), "Admitted call must execute once for " + call.operation());
+                assertEquals(
+                        1, delegate.mutationCount.get(), "Admitted call must execute once for " + call.operation());
                 assertTrue(completionLatch.get().await(5, TimeUnit.SECONDS), "Expected Afters for " + call.operation());
                 int vetoIndex = -1;
                 int semanticBeforeIndex = -1;
