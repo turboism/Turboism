@@ -32,7 +32,7 @@ from ci_coverage_tests.manifest_and_parser import (
     reachable,
     workflow_gates,
 )
-from ci_coverage_tests.ruleset_workflow_checks import (
+from ci_coverage_tests.ruleset_contract_checks import (
     check_audit_rulesets_workflow_contract,
     check_main_ruleset_merge_queue_contract,
 )
