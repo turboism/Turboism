@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
-import dev.turboism.adapter.cubism.optimization.RuntimeTransformerLifecycle;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;

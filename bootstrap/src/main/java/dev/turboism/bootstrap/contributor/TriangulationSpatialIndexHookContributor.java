@@ -1,6 +1,6 @@
 package dev.turboism.bootstrap.contributor;
 
-import dev.turboism.adapter.cubism.optimization.RuntimeTransformerLifecycle;
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationSpatialIndexTransformer;
 import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.ReportedHookContributor;

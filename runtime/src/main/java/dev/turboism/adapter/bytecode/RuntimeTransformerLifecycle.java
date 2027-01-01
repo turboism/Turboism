@@ -1,23 +1,21 @@
-package dev.turboism.adapter.cubism.optimization;
+package dev.turboism.adapter.bytecode;
 
 import dev.turboism.mapping.verification.ArtifactJarSession;
 import java.io.IOException;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
-import java.util.Collection;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * Unified event-driven transformer registration, {@link ArtifactJarSession} static verification,
- * and {@link BatchRetransform} lifecycle helper shared across {@code :runtime} installers.
+ * Unified event-driven transformer registration and {@link ArtifactJarSession} static verification
+ * lifecycle helper shared across {@code :runtime} installers.
  *
  * <p>All runtime installers register transformers through this class instead of calling
- * {@link Instrumentation#addTransformer(ClassFileTransformer, boolean)} directly so routing,
- * batching, and teardown semantics stay centralized without introducing a reverse dependency on
+ * {@link Instrumentation#addTransformer(ClassFileTransformer, boolean)} directly so routing and
+ * teardown semantics stay centralized without introducing a reverse dependency on
  * {@code :bootstrap}.</p>
  */
 public final class RuntimeTransformerLifecycle {
@@ -113,44 +111,6 @@ public final class RuntimeTransformerLifecycle {
             return false;
         }
         return instrumentation.removeTransformer(transformer);
-    }
-
-    /**
-     * Defers {@code participant} into the active {@link BatchRetransform} weave batch, or runs it
-     * inline when no weave batch is active on the calling thread.
-     *
-     * @param participant weave participant
-     * @throws Exception when inline execution fails
-     */
-    public static void deferOrWeave(final BatchRetransform.Participant participant) throws Exception {
-        BatchRetransform.deferOrWeave(participant);
-    }
-
-    /**
-     * Restores {@code targets} via {@link BatchRetransform#restoreOrDefer}.
-     *
-     * @param instrumentation active instrumentation handle
-     * @param targets classes to restore
-     * @param onSuccess callback run after restoration succeeds
-     * @param failureWrapper optional failure wrapper
-     */
-    public static void restoreOrDefer(
-            final Instrumentation instrumentation,
-            final Collection<Class<?>> targets,
-            final Runnable onSuccess,
-            final Function<Throwable, RuntimeException> failureWrapper) {
-        BatchRetransform.restoreOrDefer(instrumentation, targets, onSuccess, failureWrapper);
-    }
-
-    /**
-     * Restores {@code targets} best-effort via {@link BatchRetransform#restoreBestEffortOrDefer}.
-     *
-     * @param instrumentation active instrumentation handle
-     * @param targets classes to restore
-     */
-    public static void restoreBestEffortOrDefer(
-            final Instrumentation instrumentation, final Collection<Class<?>> targets) {
-        BatchRetransform.restoreBestEffortOrDefer(instrumentation, targets);
     }
 
     /**

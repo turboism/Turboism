@@ -57,7 +57,7 @@ class HookRoutingArchitectureTest {
      */
     private static final Set<String> APPROVED_ADD_TRANSFORMER_FILES = Set.of(
             "bootstrap/src/main/java/dev/turboism/bootstrap/HookInstrumentation.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/RuntimeTransformerLifecycle.java",
+            "runtime/src/main/java/dev/turboism/adapter/bytecode/RuntimeTransformerLifecycle.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/triangulation/TriangulationDefinitionLifecycle.java");
 
     @Test

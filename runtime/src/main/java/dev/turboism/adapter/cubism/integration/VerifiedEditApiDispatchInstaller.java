@@ -3,8 +3,8 @@ package dev.turboism.adapter.cubism.integration;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
 
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
-import dev.turboism.adapter.cubism.optimization.RuntimeTransformerLifecycle;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;

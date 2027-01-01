@@ -1,6 +1,6 @@
 package dev.turboism.bootstrap.contributor;
 
-import dev.turboism.adapter.cubism.optimization.RuntimeTransformerLifecycle;
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.adapter.cubism.optimization.atlas.TextureAtlasLoadingTransformer;
 import dev.turboism.adapter.cubism.optimization.triangulation.TextureAtlasTriangleSetTransformer;
 import dev.turboism.bootstrap.HookEnvironment;

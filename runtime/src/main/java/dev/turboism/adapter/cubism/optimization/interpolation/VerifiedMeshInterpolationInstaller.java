@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
-import dev.turboism.adapter.cubism.optimization.RuntimeTransformerLifecycle;
 import java.lang.instrument.Instrumentation;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;

@@ -2,11 +2,9 @@ package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
-import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.IllegalClassFormatException;
@@ -78,7 +76,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
     private final Set<ClassFileTransformer> transformersWithLazyTargets =
             Collections.newSetFromMap(new IdentityHashMap<>());
     private final Object lazyLock = new Object();
-    private volatile PreparedTargets prePreparedTargets;
+    private volatile VerifiedHookInstallerSupport.PreparedTargets prePreparedTargets;
     private volatile boolean eagerRetransformFinished;
     private volatile boolean lazyFailed;
     private volatile boolean effectsConfirmed;
@@ -214,7 +212,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
                 // A binding pass collects the weave so the phase can retransform in hook order.
                 WeaveDeferral.defer(installed.hook());
             } else if (BatchRetransform.isWeaveBatchActive()) {
-                installed.hook().deferToBatchRetransform();
+                VerifiedHookInstallerSupport.deferToBatchRetransform(installed.hook(), context.instrumentation());
             } else {
                 installed.hook().weave();
             }
@@ -367,35 +365,6 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         return spec.plan().parallelPrepare();
     }
 
-    private void deferToBatchRetransform() throws Exception {
-        BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
-            @Override
-            public Instrumentation instrumentation() {
-                return context.instrumentation();
-            }
-
-            @Override
-            public List<Class<?>> prepareAndRegister() throws Exception {
-                return VerifiedInstall.this.prepareAndRegister();
-            }
-
-            @Override
-            public void finishAfterRetransform() throws Exception {
-                VerifiedInstall.this.finishAfterRetransform();
-            }
-
-            @Override
-            public void weave() throws Exception {
-                VerifiedInstall.this.weave();
-            }
-
-            @Override
-            public void resetAfterBatchRollback() {
-                VerifiedInstall.this.resetAfterBatchRollback();
-            }
-        });
-    }
-
     /**
      * Runs read-only target creation and modifiability verification without publishing any
      * {@link HostSlotRegistry} slots, installing the bridge, or registering transformers.
@@ -408,24 +377,8 @@ public final class VerifiedInstall<T> implements AutoCloseable {
     void prepareReadOnly() throws Exception {
         prePreparedTargets = null;
         final Instrumentation instrumentation = context.instrumentation();
-        checkInstallPreconditions(instrumentation);
-        prePreparedTargets = prepareTargets(instrumentation);
-    }
-
-    private void checkInstallPreconditions(final Instrumentation instrumentation) {
-        final WeaveSpec.Options options = spec.options();
-        if (options.requirePremain() && context.attachmentMode() != AttachmentMode.PREMAIN) {
-            throw new IllegalStateException(
-                    options.premainOnlyMessage() != null
-                            ? options.premainOnlyMessage()
-                            : spec.feature() + " lifecycle hook is premain-only.");
-        }
-        if (!instrumentation.isRetransformClassesSupported()) {
-            throw new IllegalStateException(
-                    options.retransformUnavailableMessage() != null
-                            ? options.retransformUnavailableMessage()
-                            : spec.feature() + " host cannot be transformed");
-        }
+        VerifiedHookInstallerSupport.checkInstallPreconditions(spec, context, instrumentation);
+        prePreparedTargets = VerifiedHookInstallerSupport.prepareTargets(spec, context, contract, instrumentation);
     }
 
     /**
@@ -439,14 +392,16 @@ public final class VerifiedInstall<T> implements AutoCloseable {
      */
     public List<Class<?>> prepareAndRegister() throws Exception {
         final Instrumentation instrumentation = context.instrumentation();
-        checkInstallPreconditions(instrumentation);
+        VerifiedHookInstallerSupport.checkInstallPreconditions(spec, context, instrumentation);
         // Preparation first: every target is built and attested from the artifact before the bridge
         // publishes a single slot, so a refused weave never leaves a callback behind. Registration then
         // happens after the bridge, because a woven site calling an unpublished slot is the one ordering
         // that can fault inside the host.
-        final PreparedTargets prePrepared = prePreparedTargets;
+        final VerifiedHookInstallerSupport.PreparedTargets prePrepared = prePreparedTargets;
         prePreparedTargets = null;
-        final PreparedTargets prepared = prePrepared != null ? prePrepared : prepareTargets(instrumentation);
+        final VerifiedHookInstallerSupport.PreparedTargets prepared = prePrepared != null
+                ? prePrepared
+                : VerifiedHookInstallerSupport.prepareTargets(spec, context, contract, instrumentation);
         registered.addAll(prepared.targets());
         // Building the plan may have defined target or dependency classes the phase snapshot cannot
         // answer for; drop the snapshot if any observed class is missing so later readers enumerate fresh.
@@ -546,39 +501,10 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         return bridgeHandle.isMaterialized();
     }
 
-    private PreparedTargets prepareTargets(final Instrumentation instrumentation) throws Exception {
-        if (context.artifact() == null) {
-            return prepareTargetsFromSource(instrumentation, new WeaveSource(spec.feature(), context, null));
-        }
-        try (ArtifactJarSession.JarHandle jarHandle = ArtifactJarSession.openJar(context.artifact())) {
-            return prepareTargetsFromSource(instrumentation, new WeaveSource(spec.feature(), context, jarHandle.jar()));
-        }
-    }
-
-    private PreparedTargets prepareTargetsFromSource(final Instrumentation instrumentation, final WeaveSource source)
-            throws Exception {
-        final List<WeaveTarget> prepared = new ArrayList<>();
-        final long prepareStartedAt = System.nanoTime();
-        try {
-            for (final WeaveTarget target : spec.plan().targets().create(contract, source)) {
-                if (target.type() != null && !instrumentation.isModifiableClass(target.type())) {
-                    throw new IllegalStateException(spec.feature() + " target unmodifiable: "
-                            + target.type().getName());
-                }
-                prepared.add(target);
-            }
-        } finally {
-            HookInstallCostProbe.recordStep("prepareMs", System.nanoTime() - prepareStartedAt);
-        }
-        return new PreparedTargets(List.copyOf(prepared), source.loadedClasses());
-    }
-
     /** Package-private test hook reporting whether pre-prepared targets are currently retained. */
     boolean hasPrePreparedTargets() {
         return prePreparedTargets != null;
     }
-
-    private record PreparedTargets(List<WeaveTarget> targets, List<Class<?>> loadedClasses) {}
 
     /**
      * Verifies every target's weave proof and confirms post-weave effects after retransformation.
@@ -597,11 +523,12 @@ public final class VerifiedInstall<T> implements AutoCloseable {
                 throw new IllegalStateException(spec.feature() + " lazy load-time weave failed");
             }
             if (pendingLazyOwners.isEmpty()) {
-                verifyWeave();
+                VerifiedHookInstallerSupport.verifyWeave(spec, registered);
                 confirmNow = !effectsConfirmed;
                 effectsConfirmed = true;
             } else {
-                verifyEagerTargets();
+                VerifiedHookInstallerSupport.verifyEagerTargets(
+                        spec.feature(), registered, transformersWithLazyTargets);
                 confirmNow = false;
             }
         }
@@ -610,44 +537,6 @@ public final class VerifiedInstall<T> implements AutoCloseable {
             final long effectsStartedAt = System.nanoTime();
             spec.effects().confirmed(this);
             HookInstallCostProbe.recordStep("effectsMs", System.nanoTime() - effectsStartedAt);
-        }
-    }
-
-    private void verifyEagerTargets() {
-        for (final WeaveTarget target : registered) {
-            if (target.isLazyLoadTarget()) {
-                continue;
-            }
-            final String failure = target.failure().get();
-            if (failure != null) {
-                throw new IllegalStateException(spec.feature() + " rewrite was not admitted: " + failure);
-            }
-            if (transformersWithLazyTargets.contains(target.transformer())) {
-                continue;
-            }
-            final int matches = target.matches().getAsInt();
-            if (target.expectedMatches() >= 0 && matches != target.expectedMatches()) {
-                throw new IllegalStateException(spec.feature() + " rewrite was not admitted: matched " + matches
-                        + " site(s) in " + target.displayName() + ", expected " + target.expectedMatches());
-            }
-        }
-    }
-
-    private void verifyWeave() {
-        for (final WeaveTarget target : registered) {
-            final String failure = target.failure().get();
-            if (failure != null) {
-                throw new IllegalStateException(spec.feature() + " rewrite was not admitted: " + failure);
-            }
-            final int matches = target.matches().getAsInt();
-            if (target.expectedMatches() >= 0 && matches != target.expectedMatches()) {
-                throw new IllegalStateException(spec.feature() + " rewrite was not admitted: matched " + matches
-                        + " site(s) in " + target.displayName() + ", expected " + target.expectedMatches());
-            }
-        }
-        final String unproven = spec.plan().postCheck().unsatisfied(registered);
-        if (unproven != null) {
-            throw new IllegalStateException(spec.feature() + " post-check failed: " + unproven);
         }
     }
 
@@ -811,7 +700,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
                 }
                 if (pendingLazyOwners.isEmpty() && eagerRetransformFinished) {
                     try {
-                        verifyWeave();
+                        VerifiedHookInstallerSupport.verifyWeave(spec, registered);
                         spec.effects().confirmed(VerifiedInstall.this);
                         effectsConfirmed = true;
                     } catch (Throwable verificationFailure) {
