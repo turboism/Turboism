@@ -348,11 +348,12 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
         }
         final ArrayList<Float> after = new ArrayList<>(before);
         after.set(index, value);
-        after.sort(Float::compare);
+        final ArrayList<Float> desired = new ArrayList<>(after);
+        desired.sort(Float::compare);
         mutate(
                 target,
                 "Move Parameter Binding Point",
-                after,
+                desired,
                 grid -> callSites
                         .keyformGridRearrangeKeys()
                         .invoke(grid, parameterGuid(), List.copyOf(before), List.copyOf(after)));
@@ -469,6 +470,21 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                     if (!Boolean.TRUE.equals(callSites.undoAdd().invoke(edit, undo[0], Boolean.TRUE))) {
                         throw new IllegalStateException("Cubism rejected the parameter-binding Undo entry.");
                     }
+                    ExtendedInterpolationSync.recordUndo(resolver, objectSource, edit, label);
+                    if (ExtendedInterpolationSync.isSupported(resolver, objectSource)
+                            && coordinator.claimRootUndoListener(
+                                    binding, edit, "parameter-binding.ext-interp:" + family + ":" + target.id())) {
+                        final Object extListener =
+                                resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
+                                    ExtendedInterpolationSync.rebuild(resolver, objectSource);
+                                    return null;
+                                });
+                        final Object extAccepted = callSites.undoAddListener().invoke(edit, extListener);
+                        if (Boolean.FALSE.equals(extAccepted)) {
+                            throw new IllegalStateException(
+                                    "Cubism rejected the parameter-binding extended-interpolation Undo listener.");
+                        }
+                    }
                     // Native GroupUndo fires its root event after every child has restored
                     // the source bank. Refreshing here once avoids evaluating intermediate
                     // banks and repeatedly rebuilding all unrelated mesh instances.
@@ -493,6 +509,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                         throw new IllegalStateException("Binding source changed before mutation.");
                     }
                     mutation.accept(grid);
+                    ExtendedInterpolationSync.rebuild(resolver, objectSource);
                     coordinator.evaluateStoredSource(
                             binding,
                             modelSource,
@@ -519,6 +536,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                     if (targetLookup.find(identity, modelSource, model, target) != objectSource)
                         throw new IllegalStateException("Binding recovery source identity changed.");
                     if (undo[0] != null) callSites.undoExecuteUndo().invoke(undo[0]);
+                    ExtendedInterpolationSync.rebuild(resolver, objectSource);
                     callSites.modelSourceUpdateInstances().invoke(modelSource);
                 })
                 .restored(() -> coordinator.isCreatedTargetRestored(binding, objectSource)

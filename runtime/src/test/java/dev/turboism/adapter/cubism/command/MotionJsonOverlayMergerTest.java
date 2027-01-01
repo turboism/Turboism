@@ -569,6 +569,210 @@ final class MotionJsonOverlayMergerTest {
         assertEquals("new_1", userData.get(2).get("Value").asText());
     }
 
+    @Test
+    void hasExistingContentRecognizesNonNegativeMetaFadeTimesAndIgnoresInvalidValues() {
+        assertTrue(MotionJsonOverlayMerger.hasExistingContent(
+                "{\"Version\":3,\"Meta\":{\"Duration\":0.0,\"FadeInTime\":0.5},\"Curves\":[]}"));
+        assertTrue(MotionJsonOverlayMerger.hasExistingContent(
+                "{\"Version\":3,\"Meta\":{\"Duration\":0.0,\"FadeOutTime\":0.25},\"Curves\":[]}"));
+        assertTrue(MotionJsonOverlayMerger.hasExistingContent(
+                "{\"Version\":3,\"Meta\":{\"Duration\":0.0,\"FadeInTime\":0.0},\"Curves\":[]}"));
+        assertTrue(MotionJsonOverlayMerger.hasExistingContent(
+                "{\"Version\":3,\"Meta\":{\"Duration\":0.0,\"FadeOutTime\":-0.0},\"Curves\":[]}"));
+
+        // Negative, non-finite, null, or non-numeric fade times on an empty track do not count as existing content
+        assertFalse(
+                MotionJsonOverlayMerger.hasExistingContent(
+                        "{\"Version\":3,\"Meta\":{\"Duration\":0.0,\"FadeInTime\":-1.0,\"FadeOutTime\":-0.001},\"Curves\":[]}"));
+        assertFalse(
+                MotionJsonOverlayMerger.hasExistingContent(
+                        "{\"Version\":3,\"Meta\":{\"Duration\":0.0,\"FadeInTime\":1e400,\"FadeOutTime\":-1e400},\"Curves\":[]}"));
+        assertFalse(
+                MotionJsonOverlayMerger.hasExistingContent(
+                        "{\"Version\":3,\"Meta\":{\"Duration\":0.0,\"FadeInTime\":\"NaN\",\"FadeOutTime\":\"Infinity\"},\"Curves\":[]}"));
+        assertFalse(
+                MotionJsonOverlayMerger.hasExistingContent(
+                        "{\"Version\":3,\"Meta\":{\"Duration\":0.0,\"FadeInTime\":null,\"FadeOutTime\":\"0.5\"},\"Curves\":[]}"));
+
+        // mergeIfExistingContent still short-circuits when empty track only has invalid fade times
+        assertEquals(
+                Optional.empty(),
+                MotionJsonOverlayMerger.mergeIfExistingContent(
+                        "{\"Version\":3,\"Meta\":{\"Duration\":0.0,\"FadeInTime\":-1.0,\"FadeOutTime\":1e400},\"Curves\":[]}",
+                        "{not-json"));
+    }
+
+    @Test
+    void mergePreservesOverridesCrossCompletesAndFiltersMetaFadeTimes() throws Exception {
+        // 1. Both sides present in incoming and existing -> incoming wins for both
+        String bothExisting = """
+                {
+                  "Version": 3,
+                  "Meta": { "Duration": 1.0, "Fps": 30.0, "FadeInTime": 0.2, "FadeOutTime": 0.4 },
+                  "Curves": [
+                    { "Target": "Parameter", "Id": "ParamAngleX", "Segments": [0.0, 0.0, 0, 1.0, 10.0] }
+                  ]
+                }
+                """;
+        String bothIncoming = """
+                {
+                  "Version": 3,
+                  "Meta": { "Duration": 1.0, "Fps": 30.0, "FadeInTime": 0.75, "FadeOutTime": 0.35 },
+                  "Curves": [
+                    { "Target": "Parameter", "Id": "ParamAngleY", "Segments": [0.0, 0.0, 0, 1.0, 5.0] }
+                  ]
+                }
+                """;
+        JsonNode bothMeta = MAPPER.readTree(MotionJsonOverlayMerger.merge(bothExisting, bothIncoming))
+                .get("Meta");
+        assertEquals(0.75d, bothMeta.get("FadeInTime").asDouble(), 1e-9);
+        assertEquals(0.35d, bothMeta.get("FadeOutTime").asDouble(), 1e-9);
+
+        // 2. Incoming omits both -> falls back to existing for both
+        String incomingNoFade = """
+                {
+                  "Version": 3,
+                  "Meta": { "Duration": 1.0, "Fps": 30.0 },
+                  "Curves": [
+                    { "Target": "Parameter", "Id": "ParamAngleY", "Segments": [0.0, 0.0, 0, 1.0, 5.0] }
+                  ]
+                }
+                """;
+        JsonNode fallbackMeta = MAPPER.readTree(MotionJsonOverlayMerger.merge(bothExisting, incomingNoFade))
+                .get("Meta");
+        assertEquals(0.2d, fallbackMeta.get("FadeInTime").asDouble(), 1e-9);
+        assertEquals(0.4d, fallbackMeta.get("FadeOutTime").asDouble(), 1e-9);
+
+        // 3. Single-side override: incoming sets only FadeInTime -> preserves existing FadeOutTime
+        String incomingOnlyFadeIn = """
+                {
+                  "Version": 3,
+                  "Meta": { "Duration": 1.0, "Fps": 30.0, "FadeInTime": 0.0 },
+                  "Curves": [
+                    { "Target": "Parameter", "Id": "ParamAngleY", "Segments": [0.0, 0.0, 0, 1.0, 5.0] }
+                  ]
+                }
+                """;
+        JsonNode singleOverrideMeta = MAPPER.readTree(MotionJsonOverlayMerger.merge(bothExisting, incomingOnlyFadeIn))
+                .get("Meta");
+        assertTrue(singleOverrideMeta.has("FadeInTime"));
+        assertEquals(0.0d, singleOverrideMeta.get("FadeInTime").asDouble(), 1e-9);
+        assertEquals(0.4d, singleOverrideMeta.get("FadeOutTime").asDouble(), 1e-9);
+
+        // 4. Cross-completion: existing has only FadeOutTime, incoming has only FadeInTime -> both emitted
+        String existingOnlyFadeOut = """
+                {
+                  "Version": 3,
+                  "Meta": { "Duration": 1.0, "Fps": 30.0, "FadeOutTime": 0.8 },
+                  "Curves": [
+                    { "Target": "Parameter", "Id": "ParamAngleX", "Segments": [0.0, 0.0, 0, 1.0, 10.0] }
+                  ]
+                }
+                """;
+        JsonNode crossMeta1 = MAPPER.readTree(MotionJsonOverlayMerger.merge(existingOnlyFadeOut, incomingOnlyFadeIn))
+                .get("Meta");
+        assertEquals(0.0d, crossMeta1.get("FadeInTime").asDouble(), 1e-9);
+        assertEquals(0.8d, crossMeta1.get("FadeOutTime").asDouble(), 1e-9);
+
+        // 5. Cross-completion (reverse): existing has only FadeInTime, incoming has only FadeOutTime -> both emitted
+        String existingOnlyFadeIn = """
+                {
+                  "Version": 3,
+                  "Meta": { "Duration": 1.0, "Fps": 30.0, "FadeInTime": 0.3 },
+                  "Curves": [
+                    { "Target": "Parameter", "Id": "ParamAngleX", "Segments": [0.0, 0.0, 0, 1.0, 10.0] }
+                  ]
+                }
+                """;
+        String incomingOnlyFadeOut = """
+                {
+                  "Version": 3,
+                  "Meta": { "Duration": 1.0, "Fps": 30.0, "FadeOutTime": 0.9 },
+                  "Curves": [
+                    { "Target": "Parameter", "Id": "ParamAngleY", "Segments": [0.0, 0.0, 0, 1.0, 5.0] }
+                  ]
+                }
+                """;
+        JsonNode crossMeta2 = MAPPER.readTree(MotionJsonOverlayMerger.merge(existingOnlyFadeIn, incomingOnlyFadeOut))
+                .get("Meta");
+        assertEquals(0.3d, crossMeta2.get("FadeInTime").asDouble(), 1e-9);
+        assertEquals(0.9d, crossMeta2.get("FadeOutTime").asDouble(), 1e-9);
+
+        // 6. Negative, non-finite (1e400), and non-numeric incoming fade values fall back to existing
+        String incomingInvalidFade = """
+                {
+                  "Version": 3,
+                  "Meta": { "Duration": 1.0, "Fps": 30.0, "FadeInTime": -1.0, "FadeOutTime": 1e400 },
+                  "Curves": [
+                    { "Target": "Parameter", "Id": "ParamAngleY", "Segments": [0.0, 0.0, 0, 1.0, 5.0] }
+                  ]
+                }
+                """;
+        JsonNode filteredFallbackMeta = MAPPER.readTree(
+                        MotionJsonOverlayMerger.merge(bothExisting, incomingInvalidFade))
+                .get("Meta");
+        assertEquals(0.2d, filteredFallbackMeta.get("FadeInTime").asDouble(), 1e-9);
+        assertEquals(0.4d, filteredFallbackMeta.get("FadeOutTime").asDouble(), 1e-9);
+
+        String incomingStringNaN = """
+                {
+                  "Version": 3,
+                  "Meta": { "Duration": 1.0, "Fps": 30.0, "FadeInTime": "NaN", "FadeOutTime": "Infinity" },
+                  "Curves": [
+                    { "Target": "Parameter", "Id": "ParamAngleY", "Segments": [0.0, 0.0, 0, 1.0, 5.0] }
+                  ]
+                }
+                """;
+        JsonNode stringFallbackMeta = MAPPER.readTree(MotionJsonOverlayMerger.merge(bothExisting, incomingStringNaN))
+                .get("Meta");
+        assertEquals(0.2d, stringFallbackMeta.get("FadeInTime").asDouble(), 1e-9);
+        assertEquals(0.4d, stringFallbackMeta.get("FadeOutTime").asDouble(), 1e-9);
+
+        // 7. When neither side has a valid non-negative fade time, both fields are omitted from outMeta
+        String existingInvalidFade = """
+                {
+                  "Version": 3,
+                  "Meta": { "Duration": 1.0, "Fps": 30.0, "FadeInTime": -0.5, "FadeOutTime": -1e400 },
+                  "Curves": [
+                    { "Target": "Parameter", "Id": "ParamAngleX", "Segments": [0.0, 0.0, 0, 1.0, 10.0] }
+                  ]
+                }
+                """;
+        JsonNode omittedMeta = MAPPER.readTree(MotionJsonOverlayMerger.merge(existingInvalidFade, incomingInvalidFade))
+                .get("Meta");
+        assertFalse(omittedMeta.has("FadeInTime"));
+        assertFalse(omittedMeta.has("FadeOutTime"));
+    }
+
+    @Test
+    void mergeIfExistingContentProtectsEmptyTrackSceneFadeTimeAgainstSingleSidedIncoming() throws Exception {
+        String emptyTrackWithFadeOut = """
+                {
+                  "Version": 3,
+                  "Meta": { "Duration": 0.0, "Fps": 30.0, "FadeOutTime": 0.65 },
+                  "Curves": []
+                }
+                """;
+        String incomingOnlyFadeIn = """
+                {
+                  "Version": 3,
+                  "Meta": { "Duration": 1.0, "Fps": 30.0, "FadeInTime": 0.25 },
+                  "Curves": [
+                    { "Target": "Parameter", "Id": "ParamAngleX", "Segments": [0.0, 0.0, 0, 1.0, 15.0] }
+                  ]
+                }
+                """;
+
+        Optional<String> mergedOpt =
+                MotionJsonOverlayMerger.mergeIfExistingContent(emptyTrackWithFadeOut, incomingOnlyFadeIn);
+        assertTrue(mergedOpt.isPresent(), "empty track with configured Meta.FadeOutTime must not short-circuit");
+        JsonNode root = MAPPER.readTree(mergedOpt.get());
+        JsonNode meta = root.get("Meta");
+        assertEquals(0.25d, meta.get("FadeInTime").asDouble(), 1e-9);
+        assertEquals(0.65d, meta.get("FadeOutTime").asDouble(), 1e-9);
+        assertEquals(1, meta.get("CurveCount").asInt());
+    }
+
     private static String buildSyntheticMotionJson(
             final int curveCount,
             final int frameCount,
