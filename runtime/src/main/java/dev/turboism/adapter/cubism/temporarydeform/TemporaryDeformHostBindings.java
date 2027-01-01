@@ -1,16 +1,15 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.HostMemberReflector;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.security.ProtectionDomain;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -493,93 +492,121 @@ final class TemporaryDeformHostBindings {
         }
     }
 
+    static Method publicMethod(final Class<?> type, final String methodName, final Class<?>... paramTypes)
+            throws NoSuchMethodException {
+        final Method method = optionalPublicMethod(type, methodName, paramTypes);
+        if (method == null) {
+            throw new NoSuchMethodException(type.getName() + "#" + methodName);
+        }
+        return method;
+    }
+
+    static Method optionalPublicMethod(final Class<?> type, final String methodName, final Class<?>... paramTypes) {
+        for (final Method method : HostMemberReflector.overloads(type, methodName, paramTypes.length)) {
+            if (Arrays.equals(method.getParameterTypes(), paramTypes)) {
+                return method;
+            }
+        }
+        return null;
+    }
+
+    static HostHandles.HostField optionalHostField(final Class<?> type, final String fieldName) {
+        try {
+            return HostHandles.field(HostMemberReflector.declaredFieldUp(type, fieldName));
+        } catch (NoSuchFieldException ignored) {
+            return null;
+        }
+    }
+
     static Object invokePublic(
             final Object target, final String methodName, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
-        final Method method = HostHandleBinder.publicMethod(target.getClass(), methodName, paramTypes);
+        final Method method = publicMethod(target.getClass(), methodName, paramTypes);
         return invokeMethod(method, target, args);
     }
 
     static Object invokePublicStatic(
             final Class<?> type, final String methodName, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
-        final Method method = HostHandleBinder.publicMethod(type, methodName, paramTypes);
+        final Method method = publicMethod(type, methodName, paramTypes);
         return invokeMethod(method, null, args);
     }
 
     static Object invokeDeclared(
             final Object target, final String methodName, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
-        final Method method = HostHandleBinder.declaredMethodMember(target.getClass(), methodName, paramTypes);
+        final Method method = HostMemberReflector.declaredMethodUpMember(target.getClass(), methodName, paramTypes);
         return invokeMethod(method, target, args);
     }
 
     static Object invokeDeclaredStatic(
             final Class<?> type, final String methodName, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
-        final Method method = HostHandleBinder.declaredMethodMember(type, methodName, paramTypes);
+        final Method method = HostMemberReflector.declaredMethodUpMember(type, methodName, paramTypes);
         return invokeMethod(method, null, args);
     }
 
     static Object invokeMethod(final Method method, final Object target, final Object... args)
             throws ReflectiveOperationException {
-        try {
-            return HostHandleBinder.invokeMethod(method, target, args);
-        } catch (InvocationTargetException wrapped) {
-            throw wrapThrowable(wrapped.getCause() != null ? wrapped.getCause() : wrapped);
+        final MethodHandle handle = HostMemberReflector.unreflectMethod(method);
+        if (target == null) {
+            return invokeHandle(handle, args);
         }
+        final Object[] full = new Object[args.length + 1];
+        full[0] = target;
+        System.arraycopy(args, 0, full, 1, args.length);
+        return invokeHandle(handle, full);
     }
 
     static Object constructPublic(final Class<?> type, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
-        final Constructor<?> ctor = HostHandleBinder.publicConstructor(type, paramTypes);
-        try {
-            return HostHandleBinder.newInstance(ctor, args);
-        } catch (InvocationTargetException wrapped) {
-            throw wrapThrowable(wrapped.getCause() != null ? wrapped.getCause() : wrapped);
-        }
+        final MethodHandle handle = HostHandles.publicDeclaredConstructor(
+                type, MethodType.genericMethodType(paramTypes.length), paramTypes);
+        return invokeHandle(handle, args);
     }
 
     static Object readFieldUp(final Object target, final String fieldName) throws ReflectiveOperationException {
-        final Field field = HostHandleBinder.findField(target.getClass(), fieldName);
-        if (field == null) {
-            throw new NoSuchFieldException(target.getClass().getName() + "." + fieldName);
+        final HostHandles.HostField field =
+                HostHandles.field(HostMemberReflector.declaredFieldUp(target.getClass(), fieldName));
+        try {
+            return field.get(target);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw wrapThrowable(failure);
         }
-        return field.get(target);
     }
 
     static void writeDeclaredField(final Object target, final String fieldName, final Object value)
             throws ReflectiveOperationException {
-        final Field field = HostHandleBinder.declaredField(target.getClass(), fieldName);
-        field.set(target, value);
+        final HostHandles.HostField field =
+                HostHandles.field(HostMemberReflector.declaredFieldUp(target.getClass(), fieldName));
+        try {
+            field.set(target, value);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw wrapThrowable(failure);
+        }
     }
 
     static Object readStaticFieldReflect(final Class<?> type, final String fieldName)
             throws ReflectiveOperationException {
-        final Field field = HostHandleBinder.findField(type, fieldName);
-        if (field == null) {
-            throw new NoSuchFieldException(type.getName() + "." + fieldName);
+        final HostHandles.HostField field = HostHandles.field(HostMemberReflector.declaredFieldUp(type, fieldName));
+        try {
+            return field.get(null);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw wrapThrowable(failure);
         }
-        return field.get(null);
     }
 
-    static Method findDeclaredZeroArgByReturnTypeName(final Class<?> type, final String returnTypeName) {
-        for (final Method method : HostHandleBinder.declaredMethods(type)) {
-            if (method.getParameterCount() == 0
-                    && returnTypeName.equals(method.getReturnType().getName())) {
-                return HostHandleBinder.open(method);
-            }
-        }
-        return null;
+    static MethodHandle findDeclaredZeroArgByReturnType(final Class<?> type, final Class<?> returnType)
+            throws ReflectiveOperationException {
+        return HostHandles.optionalSingleNoArgVirtualByReturn(type, returnType, MT_OBJ_TO_OBJ);
     }
 
     static Method findPublicMethodByNameAndArity(final Class<?> type, final String name, final int arity) {
-        for (final Method method : HostHandleBinder.publicMethods(type)) {
-            if (method.getName().equals(name) && method.getParameterCount() == arity) {
-                return method;
-            }
-        }
-        return null;
+        final var overloads = HostMemberReflector.overloads(type, name, arity);
+        return overloads.isEmpty() ? null : overloads.get(0);
     }
 
     static ReflectiveOperationException wrapThrowable(final Throwable failure) {

@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.temporarydeform;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.lang.invoke.MethodHandle;
@@ -77,7 +76,8 @@ final class NativeTargetHostSupport {
         }
         final Method move = cachedFallbackMove != null
                 ? cachedFallbackMove
-                : HostHandleBinder.publicMethod(ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
+                : TemporaryDeformHostBindings.publicMethod(
+                        ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
         TemporaryDeformHostBindings.invokeMethod(move, ref, targetVec, FULL_WEIGHT);
         return move;
     }
@@ -97,7 +97,7 @@ final class NativeTargetHostSupport {
                 vec = TemporaryDeformHostBindings.invokeHandle(boundPos, ref);
             } else {
                 if (fallbackPos == null) {
-                    fallbackPos = HostHandleBinder.publicMethod(ref.getClass(), HOST_CANVAS_POS_METHOD);
+                    fallbackPos = TemporaryDeformHostBindings.publicMethod(ref.getClass(), HOST_CANVAS_POS_METHOD);
                 }
                 vec = TemporaryDeformHostBindings.invokeMethod(fallbackPos, ref);
             }
@@ -117,7 +117,8 @@ final class NativeTargetHostSupport {
         if (mh != null) {
             return TemporaryDeformHostBindings.invokeHandle(mh, source);
         }
-        final Method getGuid = HostHandleBinder.optionalPublicMethod(source.getClass(), CONTROLLABLE_SOURCE_GET_GUID);
+        final Method getGuid =
+                TemporaryDeformHostBindings.optionalPublicMethod(source.getClass(), CONTROLLABLE_SOURCE_GET_GUID);
         return getGuid != null ? TemporaryDeformHostBindings.invokeMethod(getGuid, source) : null;
     }
 
@@ -145,7 +146,7 @@ final class NativeTargetHostSupport {
         if (guidClass.isEmpty()) {
             return null;
         }
-        final Method editableFormMethod = HostHandleBinder.optionalPublicMethod(
+        final Method editableFormMethod = TemporaryDeformHostBindings.optionalPublicMethod(
                 actionContext.getClass(), HOST_EDITABLE_FORM, guidClass.get(), boolean.class);
         return editableFormMethod != null
                 ? TemporaryDeformHostBindings.invokeMethod(editableFormMethod, actionContext, guid, false)
@@ -182,7 +183,7 @@ final class NativeTargetHostSupport {
     }
 
     static void propagateModelChanges(final Object model) throws ReflectiveOperationException {
-        final Method update = HostHandleBinder.optionalPublicMethod(model.getClass(), MODEL_UPDATE_METHOD);
+        final Method update = TemporaryDeformHostBindings.optionalPublicMethod(model.getClass(), MODEL_UPDATE_METHOD);
         if (update != null) {
             TemporaryDeformHostBindings.invokeMethod(update, model);
         }

@@ -1,0 +1,197 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "classes": {
+    "cColor": "@type.CColor",
+    "cPoint": "@type.CPoint",
+    "gVector2": "@graphics3d.type.GVector2",
+    "gRectF": "@graphics3d.type.GRectF",
+    "cImageResource": "@graphics.CImageResource",
+    "gTexture2D": "@graphics3d.texture.GTexture2D",
+    "gTexture": "@graphics3d.texture.GTexture",
+    "gEntity": "@graphics3d.entity.GEntity",
+    "gSceneGraph": "@graphics3d.sceneGraph.GSceneGraph",
+    "editableMesh": "@graphics3d.editableMesh.GEditableMesh2",
+    "editableMeshHandler": "@graphics3d.editableMesh.GEditableMeshHandler",
+    "mEdge": "@graphics3d.editableMesh.MEdge",
+    "mPoint2": "@graphics3d.editableMesh.MPoint2",
+    "cButton": "@ui.control.CButton",
+    "cWidget": "@ui.CWidget"
+  },
+  "bindings": {
+    "cColorCtorRgb": {
+      "owner": "@class:cColor",
+      "descriptor": "(III)V",
+      "kind": "construct"
+    },
+    "cPointCtorIntInt": {
+      "owner": "@class:cPoint",
+      "descriptor": "(II)V",
+      "kind": "construct"
+    },
+    "gVector2CtorFloatFloat": {
+      "owner": "@class:gVector2",
+      "descriptor": "(FF)V",
+      "kind": "construct"
+    },
+    "gVector2GetX": {
+      "owner": "@class:gVector2",
+      "member": "getX",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "gVector2GetY": {
+      "owner": "@class:gVector2",
+      "member": "getY",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "gRectFCtor": {
+      "owner": "@class:gRectF",
+      "descriptor": "(FFFF)V",
+      "kind": "construct"
+    },
+    "cImageResourceCtor": {
+      "owner": "@class:cImageResource",
+      "descriptor": "(Ljava/awt/image/BufferedImage;Z)V",
+      "kind": "construct"
+    },
+    "gTexture2DCtor": {
+      "owner": "@class:gTexture2D",
+      "descriptor": "(Lcom/live2d/graphics/CImageResource;Lcom/live2d/type/CAffine;Z)V",
+      "kind": "construct"
+    },
+    "gTextureSetPreload": {
+      "owner": "@class:gTexture",
+      "member": "setPreload",
+      "descriptor": "(Z)V",
+      "kind": "virtual"
+    },
+    "gTextureReinitTexture": {
+      "owner": "@class:gTexture",
+      "member": "reinitTexture",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "gEntityGetParentEntity": {
+      "owner": "@class:gEntity",
+      "member": "getParentEntity",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;",
+      "kind": "virtual"
+    },
+    "gEntitySetEnabled": {
+      "owner": "@class:gEntity",
+      "member": "setEnabled",
+      "descriptor": "(Z)V",
+      "kind": "virtual"
+    },
+    "gSceneGraphSetVolatile": {
+      "owner": "@class:gSceneGraph",
+      "member": "setVolatile",
+      "descriptor": "(Lcom/live2d/graphics3d/entity/GEntity;)V",
+      "kind": "virtual"
+    },
+    "gSceneGraphGetObjectsOnCanvas": {
+      "owner": "@class:gSceneGraph",
+      "member": "getObjectsOnCanvas",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;",
+      "kind": "virtual"
+    },
+    "editableMeshAddPoint": {
+      "owner": "@class:editableMesh",
+      "member": "addPoint",
+      "descriptor": "(FFLcom/live2d/graphics3d/editableMesh/MPoint2$PointType;J)I",
+      "kind": "virtual"
+    },
+    "editableMeshAddEdge": {
+      "owner": "@class:editableMesh",
+      "member": "addEdge",
+      "descriptor": "(IILcom/live2d/graphics3d/editableMesh/MEdge$EdgeType;ZZ)Ljava/lang/Integer;",
+      "kind": "virtual"
+    },
+    "editableMeshGetEdges": {
+      "owner": "@class:editableMesh",
+      "member": "getEdges",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "editableMeshGetAllPointRef": {
+      "owner": "@class:editableMesh",
+      "member": "getAllPointRef",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "editableMeshGetHandler": {
+      "owner": "@class:editableMesh",
+      "member": "getHandler",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/GEditableMeshHandler;",
+      "kind": "virtual"
+    },
+    "editableMeshSetPositionUpdated": {
+      "owner": "@class:editableMesh",
+      "member": "setPositionUpdated",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "editableMeshSetEdgeUpdated": {
+      "owner": "@class:editableMesh",
+      "member": "setEdgeUpdated",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "editableMeshGetMeshGuid": {
+      "owner": "@class:editableMesh",
+      "member": "getMeshGuid",
+      "descriptor": "()Lcom/live2d/type/GEditableMeshGuid;",
+      "kind": "virtual"
+    },
+    "editableMeshGetGlPositions": {
+      "owner": "@class:editableMesh",
+      "member": "getGlPositions",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "editableMeshGetLockedEdges": {
+      "owner": "@class:editableMesh",
+      "member": "getLockedEdges",
+      "descriptor": "()[I",
+      "kind": "virtual"
+    },
+    "editableMeshGetNormalEdges": {
+      "owner": "@class:editableMesh",
+      "member": "getNormalEdges",
+      "descriptor": "()[I",
+      "kind": "virtual"
+    },
+    "editableMeshGetUserTriangulationEdges": {
+      "owner": "@class:editableMesh",
+      "member": "getUserTriangulationEdges",
+      "descriptor": "()[I",
+      "kind": "virtual"
+    },
+    "editableMeshGetAutoTriangulationEdges": {
+      "owner": "@class:editableMesh",
+      "member": "getAutoTriangulationEdges",
+      "descriptor": "()[I",
+      "kind": "virtual"
+    },
+    "mEdgeGetIndex1": {
+      "owner": "@class:mEdge",
+      "member": "getIndex1",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "mEdgeGetIndex2": {
+      "owner": "@class:mEdge",
+      "member": "getIndex2",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "mEdgeGetType": {
+      "owner": "@class:mEdge",
+      "member": "getType",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/MEdge$EdgeType;",
+      "kind": "virtual"
+    }
+  }
+}
