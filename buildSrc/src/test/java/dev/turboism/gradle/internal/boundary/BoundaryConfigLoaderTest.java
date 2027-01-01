@@ -551,4 +551,50 @@ class BoundaryConfigLoaderTest {
                 assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(negativeLimit, Set.of()));
         assertTrue(negEx.getMessage().contains("expected non-negative integer"));
     }
+
+    @Test
+    void loadsRuntimeAndBootstrapPackageEdgeRatchets(@TempDir Path tempDir) throws IOException {
+        Path file = tempDir.resolve("ratchets.json");
+        Files.writeString(
+                file,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [],"
+                        + "\"runtimeTopPackages\": {\"core\": 1000},"
+                        + "\"packageEdgeRatchets\": {"
+                        + "\":bootstrap\": {\"dev.turboism.bootstrap.installer\": {\"maxOutgoing\": 3, \"maxIncoming\": 2}},"
+                        + "\":runtime\": {\"dev.turboism.adapter.cubism.editor\": {\"maxOutgoing\": 33, \"maxIncoming\": 6}}"
+                        + "},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000},"
+                        + "\"sharedPluginLibraries\": {\":plugins:shared:io-utils\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        BoundaryConfigLoader.RatchetsConfig config = BoundaryConfigLoader.loadRatchets(
+                file, Set.of(":bootstrap", ":runtime", ":plugins:demo", ":plugins:shared:io-utils"));
+        assertEquals(
+                3,
+                config.packageEdgeRatchets()
+                        .get(":bootstrap")
+                        .get("dev.turboism.bootstrap.installer")
+                        .maxOutgoing());
+        assertEquals(
+                2,
+                config.packageEdgeRatchets()
+                        .get(":bootstrap")
+                        .get("dev.turboism.bootstrap.installer")
+                        .maxIncoming());
+        assertEquals(
+                33,
+                config.packageEdgeRatchets()
+                        .get(":runtime")
+                        .get("dev.turboism.adapter.cubism.editor")
+                        .maxOutgoing());
+        assertEquals(
+                6,
+                config.packageEdgeRatchets()
+                        .get(":runtime")
+                        .get("dev.turboism.adapter.cubism.editor")
+                        .maxIncoming());
+    }
 }

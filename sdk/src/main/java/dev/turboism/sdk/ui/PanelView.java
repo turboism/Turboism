@@ -602,12 +602,8 @@ public sealed interface PanelView
          */
         public Text {
             value = Objects.requireNonNull(value, "value");
-            if (Float.isNaN(fontScale) || fontScale < 0.5f || fontScale > 3.0f) {
-                throw new IllegalArgumentException("fontScale must be between 0.5 and 3.0");
-            }
-            if (inlineLabel != null && !value.equals(inlineLabel.fallbackText())) {
-                throw new IllegalArgumentException("value must equal inlineLabel.fallbackText()");
-            }
+            UiContracts.requireFontScale(fontScale);
+            UiContracts.requireInlineLabelMatch(value, "value", inlineLabel);
         }
 
         /**
@@ -736,8 +732,6 @@ public sealed interface PanelView
      * @param maxHeight the max height
      */
     record ScaledImage(byte[] pngBytes, String altText, int maxWidth, int maxHeight) implements PanelView {
-        private static final int MAX_DISPLAY_DIMENSION = 4096;
-
         /**
          * Creates a new {@code ScaledImage} instance.
          *
@@ -749,8 +743,8 @@ public sealed interface PanelView
         public ScaledImage {
             pngBytes = UiContracts.checkedPngBytes(pngBytes);
             altText = Objects.requireNonNull(altText, "altText");
-            requireDisplayDimension(maxWidth, "maxWidth");
-            requireDisplayDimension(maxHeight, "maxHeight");
+            UiContracts.requireDisplayDimension(maxWidth, "maxWidth");
+            UiContracts.requireDisplayDimension(maxHeight, "maxHeight");
         }
 
         /**
@@ -781,12 +775,6 @@ public sealed interface PanelView
         public String toString() {
             return "ScaledImage[pngBytes=" + pngBytes.length + " bytes, altText=" + altText + ", maxWidth=" + maxWidth
                     + ", maxHeight=" + maxHeight + "]";
-        }
-
-        private static void requireDisplayDimension(final int value, final String name) {
-            if (value < 1 || value > MAX_DISPLAY_DIMENSION) {
-                throw new IllegalArgumentException(name + " must be between 1 and " + MAX_DISPLAY_DIMENSION);
-            }
         }
     }
 
@@ -822,8 +810,8 @@ public sealed interface PanelView
             kind = Objects.requireNonNull(kind, "kind");
             altText = Objects.requireNonNull(altText, "altText");
             fallbackText = Objects.requireNonNull(fallbackText, "fallbackText");
-            ScaledImage.requireDisplayDimension(maxWidth, "maxWidth");
-            ScaledImage.requireDisplayDimension(maxHeight, "maxHeight");
+            UiContracts.requireDisplayDimension(maxWidth, "maxWidth");
+            UiContracts.requireDisplayDimension(maxHeight, "maxHeight");
         }
     }
 
@@ -883,16 +871,10 @@ public sealed interface PanelView
          */
         public Padded {
             child = Objects.requireNonNull(child, "child");
-            requireInset(top, "top");
-            requireInset(left, "left");
-            requireInset(bottom, "bottom");
-            requireInset(right, "right");
-        }
-
-        private static void requireInset(final int value, final String name) {
-            if (value < 0) {
-                throw new IllegalArgumentException(name + " must be non-negative");
-            }
+            UiContracts.requireInset(top, "top");
+            UiContracts.requireInset(left, "left");
+            UiContracts.requireInset(bottom, "bottom");
+            UiContracts.requireInset(right, "right");
         }
     }
 
@@ -1113,9 +1095,7 @@ public sealed interface PanelView
             id = requireText(id, "id");
             label = requireText(label, "label");
             actionId = requireText(actionId, "actionId");
-            if (inlineLabel != null && !label.equals(inlineLabel.fallbackText())) {
-                throw new IllegalArgumentException("label must equal inlineLabel.fallbackText()");
-            }
+            UiContracts.requireInlineLabelMatch(label, "label", inlineLabel);
         }
 
         /**
@@ -1157,7 +1137,13 @@ public sealed interface PanelView
          * @param actionId the action ID
          */
         public Toggle(final String id, final UiInlineLabel inlineLabel, final boolean selected, final String actionId) {
-            this(id, requireInlineLabel(inlineLabel).fallbackText(), selected, false, actionId, inlineLabel);
+            this(
+                    id,
+                    UiContracts.requireInlineLabel(inlineLabel).fallbackText(),
+                    selected,
+                    false,
+                    actionId,
+                    inlineLabel);
         }
 
         /**
@@ -1175,11 +1161,13 @@ public sealed interface PanelView
                 final boolean selected,
                 final boolean grayed,
                 final String actionId) {
-            this(id, requireInlineLabel(inlineLabel).fallbackText(), selected, grayed, actionId, inlineLabel);
-        }
-
-        private static UiInlineLabel requireInlineLabel(final UiInlineLabel value) {
-            return Objects.requireNonNull(value, "inlineLabel");
+            this(
+                    id,
+                    UiContracts.requireInlineLabel(inlineLabel).fallbackText(),
+                    selected,
+                    grayed,
+                    actionId,
+                    inlineLabel);
         }
     }
 
@@ -1276,9 +1264,7 @@ public sealed interface PanelView
          * @param children the children
          */
         public Grid {
-            if (columns < 1 || columns > 12) {
-                throw new IllegalArgumentException("columns must be between 1 and 12");
-            }
+            UiContracts.requireGridColumns(columns);
             children = UiContracts.immutableChildren(children);
         }
     }
@@ -1303,9 +1289,7 @@ public sealed interface PanelView
          */
         public Centered {
             child = Objects.requireNonNull(child, "child");
-            if (preferredWidth < 0 || preferredHeight < 0) {
-                throw new IllegalArgumentException("preferred dimensions must be non-negative");
-            }
+            UiContracts.requirePreferredDimensions(preferredWidth, preferredHeight);
         }
 
         /**
@@ -1419,9 +1403,7 @@ public sealed interface PanelView
          */
         public SeriesSpec {
             name = requireText(name, "name");
-            if (maxPoints < 2) {
-                throw new IllegalArgumentException("maxPoints must be at least 2");
-            }
+            UiContracts.requireChartMaxPoints(maxPoints);
             unit = Objects.requireNonNull(unit, "unit");
             format = Objects.requireNonNull(format, "format");
         }

@@ -99,4 +99,32 @@ class PackageCouplingRatchetCheckerTest {
         assertTrue(violations.get(0).contains("dev.turboism.sdk.hub"));
         assertTrue(violations.get(0).contains("2 outgoing cross-package edge(s) exceed limit 1"));
     }
+
+    @Test
+    void enforcesRuntimeAndBootstrapHubCouplingRatchetsIndependently() {
+        Map<String, Set<String>> runtimeAdjacency = Map.of(
+                "dev.turboism.adapter.cubism.editor",
+                Set.of("dev.turboism.adapter.cubism.core", "dev.turboism.adapter.cubism.edit"),
+                "dev.turboism.adapter.cubism.core",
+                Set.of(),
+                "dev.turboism.adapter.cubism.edit",
+                Set.of());
+        List<String> runtimeViolations = PackageCouplingRatchetChecker.checkAdjacency(
+                ":runtime",
+                runtimeAdjacency,
+                Map.of("dev.turboism.adapter.cubism.editor", new PackageEdgeLimit(1, 0)),
+                true);
+        assertEquals(1, runtimeViolations.size());
+        assertTrue(runtimeViolations.get(0).contains(":runtime"));
+        assertTrue(runtimeViolations.get(0).contains("dev.turboism.adapter.cubism.editor"));
+
+        Map<String, Set<String>> bootstrapAdjacency = Map.of(
+                "dev.turboism.bootstrap.installer",
+                Set.of("dev.turboism.bootstrap"),
+                "dev.turboism.bootstrap",
+                Set.of());
+        List<String> bootstrapViolations = PackageCouplingRatchetChecker.checkAdjacency(
+                ":bootstrap", bootstrapAdjacency, Map.of("dev.turboism.bootstrap", new PackageEdgeLimit(0, 1)), true);
+        assertTrue(bootstrapViolations.isEmpty());
+    }
 }
