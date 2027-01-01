@@ -1417,7 +1417,7 @@
       }, {
         "ref": "REPARENT_ALIASES"
       }, {
-        "values": [ "cubism.editor-model.art-path-source.class", "cubism.editor-model.model-source.parts", "cubism.editor-model.model.parts", "cubism.editor-model.part.class", "cubism.editor-model.part.source", "cubism.editor-model.part-source.class", "cubism.editor-model.part-source.id", "cubism.editor-model.part-id.value", "cubism.editor-model.part-source.set-default-order", "cubism.editor-model.part-source.default-order", "cubism.editor-model.parameter-controllable-source.handler", "cubism.editor-model.parameter-controllable-handler.class", "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit", "cubism.editor-model.complete-pack.update-part-palette", "cubism.editor-model.complete-pack.update-deformer-palette" ]
+        "values": [ "cubism.editor-model.art-path-source.class", "cubism.editor-model.model-source.root-part", "cubism.editor-model.model-source.parts", "cubism.editor-model.model.parts", "cubism.editor-model.part.class", "cubism.editor-model.part.source", "cubism.editor-model.part-source.class", "cubism.editor-model.part-source.id", "cubism.editor-model.part-id.value", "cubism.editor-model.part-source.set-default-order", "cubism.editor-model.part-source.default-order", "cubism.editor-model.parameter-controllable-source.handler", "cubism.editor-model.parameter-controllable-handler.class", "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit", "cubism.editor-model.complete-pack.update-part-palette", "cubism.editor-model.complete-pack.update-deformer-palette" ]
       } ]
     }, {
       "name": "MOVE_OBJECT_REMOVE_CHILD_ALIASES",

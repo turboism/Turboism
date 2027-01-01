@@ -106,11 +106,49 @@ public final class ApngEncoder implements AutoCloseable {
             final boolean transparentBackground,
             final Color backgroundColor)
             throws IOException, InterruptedException {
+        writeFrames(
+                pngFrames,
+                destination,
+                delayMillis,
+                targetWidth,
+                targetHeight,
+                transparentBackground,
+                backgroundColor,
+                null);
+    }
+
+    /**
+     * Encodes a sequence of lossless PNG frame files directly into a true-color RGBA animated PNG,
+     * reporting frame progress synchronously to {@code progress} when provided.
+     *
+     * @param pngFrames ordered staged PNG frame files, never {@code null} or empty
+     * @param destination file to write, never {@code null}
+     * @param delayMillis per-frame delay in milliseconds
+     * @param targetWidth requested output width in pixels, at least 1
+     * @param targetHeight requested output height in pixels, at least 1
+     * @param transparentBackground {@code true} to keep alpha, {@code false} to flatten onto
+     *     {@code backgroundColor}
+     * @param backgroundColor matte color when {@code transparentBackground} is {@code false}
+     * @param progress optional progress listener invoked synchronously after each frame
+     * @throws IOException when a frame cannot be read or the destination cannot be written
+     * @throws InterruptedException when the calling thread is interrupted between frames
+     */
+    public static void writeFrames(
+            final List<Path> pngFrames,
+            final Path destination,
+            final int delayMillis,
+            final int targetWidth,
+            final int targetHeight,
+            final boolean transparentBackground,
+            final Color backgroundColor,
+            final ExportProgressListener progress)
+            throws IOException, InterruptedException {
         Objects.requireNonNull(pngFrames, "pngFrames");
         Objects.requireNonNull(destination, "destination");
         if (pngFrames.isEmpty()) {
             throw new IOException("recorded animation has no frames");
         }
+        final int total = pngFrames.size();
         try (var encoder = new ApngEncoder(destination, targetWidth, targetHeight)) {
             OrderedParallelFramePipeline.processInOrder(
                     pngFrames,
@@ -120,7 +158,12 @@ public final class ApngEncoder implements AutoCloseable {
                                 decoded, targetWidth, targetHeight, transparentBackground, backgroundColor);
                         return compressFrameStateless(prepared, targetWidth, targetHeight);
                     },
-                    (index, compressed) -> encoder.appendCompressed(compressed, delayMillis));
+                    (index, compressed) -> {
+                        encoder.appendCompressed(compressed, delayMillis);
+                        if (progress != null) {
+                            progress.onProgress(ExportProgressListener.Phase.ENCODING, index + 1, total);
+                        }
+                    });
         }
     }
 

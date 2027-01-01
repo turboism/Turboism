@@ -193,11 +193,16 @@ final class SkinningWeightWorkbenchUiTest {
 
                 captureScreenshot(dialog, captureDir, "skinning-workbench-transfer.png");
 
-                // Apply transfer -> commits once and clears overlay
+                // Apply transfer -> commits once, clears overlay, and preserves apply feedback
                 final WeightTransferApplyResult applyResult = transfer.applyTransferNow();
                 assertNotNull(applyResult);
                 assertEquals(1, applyTransferCalls.get());
                 assertTrue(publishedScene.get().isEmpty(), "Overlay must clear after apply");
+                assertTrue(transfer.previewTextForTest().contains("Transfer Applied:"));
+                assertTrue(transfer.previewTextForTest().contains("Changed weights: 4"));
+                assertTrue(transfer.previewTextForTest().contains("Glue_Coat_New"));
+                assertTrue(transfer.statusTextForTest()
+                        .contains("Transfer applied: 2 Glues updated (1 created), 4 weights changed"));
 
                 // BudgetExceededException reporting
                 throwBudget.set(true);
@@ -228,12 +233,143 @@ final class SkinningWeightWorkbenchUiTest {
                 assertTrue(cleanup.resultTextForTest().contains("#2"));
                 throwEmptyVertex.set(false);
 
-                // Valid cleanup apply
+                // Valid cleanup apply -> preserves apply summary and completion status
                 cleanup.applyPreset(SkinningCleanupPreset.LIMIT_4);
                 final WeightCleanupResult applied = cleanup.executeCleanup(false);
                 assertNotNull(applied);
                 assertFalse(applied.dryRun());
                 assertEquals(1, applyCleanupCalls.get());
+                assertTrue(cleanup.resultTextForTest().contains("Cleanup Applied:"));
+                assertTrue(cleanup.resultTextForTest().contains("Pruned bindings: 5"));
+                assertTrue(
+                        cleanup.statusTextForTest().contains("Cleanup applied: pruned 5 bindings across 3 vertices"));
+            } finally {
+                dialog.dispose();
+            }
+        });
+    }
+
+    @Test
+    void preservesGlueSelectionAcrossFilterAndRefreshAndResetsOnModelSwitchOrManualRefresh() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires Xvfb display");
+
+        final Properties bundle = loadBundle("en");
+        final SkinningModelSnapshot snapshot1 = sampleSnapshot();
+        final SkinningModelSnapshot snapshot2 = new SkinningModelSnapshot(
+                "model-hero-2",
+                "HeroCharacter_v3",
+                snapshot1.artMeshes(),
+                snapshot1.glues(),
+                snapshot1.sourcePositionsByMeshId(),
+                snapshot1.keyformPositionsByMeshId());
+        final AtomicReference<Optional<SkinningModelSnapshot>> activeSnapshot =
+                new AtomicReference<>(Optional.of(snapshot1));
+
+        final SkinningWeightTransferService service = new SkinningWeightTransferService() {
+            @Override
+            public WeightTransferPreview previewWeightTransfer(final WeightTransferRequest request) {
+                return new WeightTransferPreview(
+                        request.sourceArtMeshId(),
+                        request.targetArtMeshId(),
+                        request.mode(),
+                        request.geometrySpace(),
+                        4,
+                        0,
+                        List.of(),
+                        false,
+                        List.of("Glue_Coat_L"),
+                        0,
+                        4,
+                        4);
+            }
+
+            @Override
+            public WeightTransferApplyResult applyWeightTransfer(final WeightTransferRequest request) {
+                return new WeightTransferApplyResult(
+                        request.sourceArtMeshId(),
+                        request.targetArtMeshId(),
+                        request.mode(),
+                        request.geometrySpace(),
+                        true,
+                        4,
+                        0,
+                        List.of(),
+                        false,
+                        List.of("Glue_Coat_L"),
+                        List.of(),
+                        4,
+                        4);
+            }
+
+            @Override
+            public WeightCleanupResult cleanupWeights(final WeightCleanupRequest request) {
+                return new WeightCleanupResult(
+                        request.artMeshId(), request.dryRun(), true, 4, 2, 3, 0, List.of("Glue_Coat_L"), 8, 5);
+            }
+        };
+
+        final SkinningCanvasOverlayCoordinator coordinator = new SkinningCanvasOverlayCoordinator();
+        SwingUtilities.invokeAndWait(() -> {
+            final SkinningWeightWorkbenchDialog dialog = new SkinningWeightWorkbenchDialog(
+                    null,
+                    snapshot1,
+                    key -> bundle.getProperty(key, key),
+                    List::of,
+                    activeSnapshot::get,
+                    () -> Optional.of(service),
+                    coordinator,
+                    null,
+                    () -> {});
+            try {
+                final WeightTransferPanel transfer = dialog.transferPanel();
+                final WeightCleanupPanel cleanup = dialog.cleanupPanel();
+
+                // Select Glue on Transfer tab, apply transfer -> selection and transfer feedback preserved, cleanup
+                // reset
+                transfer.selectTargetGlueIdsForTest(List.of("Glue_Sleeve_L"));
+                assertEquals(List.of("Glue_Sleeve_L"), transfer.selectedTargetGlueIdsForTest());
+                assertNotNull(cleanup.executeCleanup(true));
+                assertTrue(cleanup.resultTextForTest().contains("Dry-Run Preview:"));
+
+                assertNotNull(transfer.applyTransferNow());
+                assertEquals(List.of("Glue_Sleeve_L"), transfer.selectedTargetGlueIdsForTest());
+                assertTrue(transfer.previewTextForTest().contains("Transfer Applied:"));
+                assertTrue(transfer.statusTextForTest().contains("Transfer applied:"));
+                assertEquals(bundle.getProperty("cleanup.preview.empty"), cleanup.resultTextForTest());
+                assertEquals(bundle.getProperty("cleanup.status.ready"), cleanup.statusTextForTest());
+
+                // Select Glue on Cleanup tab, filter matching query, apply cleanup -> selection and cleanup feedback
+                // preserved
+                cleanup.artMeshSelectorForTest().selectArtMeshId("ArtMesh_Coat_Retopo");
+                cleanup.selectGlueIdsForTest(List.of("Glue_Coat_L"));
+                assertEquals(List.of("Glue_Coat_L"), cleanup.selectedGlueIdsForTest());
+                cleanup.setGlueFilterForTest("Coat");
+                assertEquals(List.of("Glue_Coat_L"), cleanup.selectedGlueIdsForTest());
+
+                assertNotNull(cleanup.executeCleanup(false));
+                assertEquals(List.of("Glue_Coat_L"), cleanup.selectedGlueIdsForTest());
+                assertTrue(cleanup.resultTextForTest().contains("Cleanup Applied:"));
+                assertTrue(cleanup.statusTextForTest().contains("Cleanup applied:"));
+                assertEquals(bundle.getProperty("transfer.preview.empty"), transfer.previewTextForTest());
+                assertEquals(bundle.getProperty("transfer.status.ready"), transfer.statusTextForTest());
+
+                // Manual refresh resets both tabs
+                dialog.refreshFromActiveModel();
+                assertEquals(bundle.getProperty("cleanup.preview.empty"), cleanup.resultTextForTest());
+                assertEquals(bundle.getProperty("cleanup.status.ready"), cleanup.statusTextForTest());
+                assertEquals(List.of("Glue_Coat_L"), cleanup.selectedGlueIdsForTest());
+
+                // Model switch during commit resets feedback instead of keeping old model summary
+                activeSnapshot.set(Optional.of(snapshot2));
+                assertNotNull(transfer.applyTransferNow());
+                assertEquals("model-hero-2", dialog.boundModelId());
+                assertEquals(bundle.getProperty("transfer.preview.empty"), transfer.previewTextForTest());
+                assertEquals(bundle.getProperty("transfer.status.ready"), transfer.statusTextForTest());
+
+                // Empty snapshot during commit marks model unavailable
+                activeSnapshot.set(Optional.empty());
+                assertNotNull(transfer.applyTransferNow());
+                assertTrue(dialog.isModelUnavailable());
             } finally {
                 dialog.dispose();
             }
