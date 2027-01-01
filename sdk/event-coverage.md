@@ -192,7 +192,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   `bindModelImage`, `rebindModelImage`, and model-image input writes such as
   `EditorTextureModelImageInputAccess`) are intentionally outside atlas-layout
   scope and are covered by `ModelImageLifecycleEvent`.
-- `sdk.cubism.event.ModelImageLifecycleEvent` — model-image and raw-image
+- `sdk.cubism.modeling.ModelImageLifecycleEvent` — model-image and raw-image
   library membership, image-group scoping, ArtMesh binding/rebind, and
   model-image input/memo mutations (`ADD_MODEL_IMAGE_GROUP`,
   `REMOVE_MODEL_IMAGE`, `REMOVE_RAW_IMAGE`, `WITH_IMAGE_GROUP`,

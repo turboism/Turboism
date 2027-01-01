@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.texture;
 
+import dev.turboism.adapter.cubism.editor.texture.lifecycle.ModelImageLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.runtime.work.FatalErrors;

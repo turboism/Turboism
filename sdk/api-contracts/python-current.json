@@ -34864,635 +34864,6 @@
           "is_dataclass": false,
           "methods": {}
         },
-        "ModelImageLifecycleEvent": {
-          "bases": [
-            "TurboismEvent"
-          ],
-          "fields": {},
-          "is_dataclass": false,
-          "methods": {
-            "art_mesh_id": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "_sdk_cubism_id.ArtMeshId | None"
-              }
-            ],
-            "group_name": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "str | None"
-              }
-            ],
-            "model_identity": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "str"
-              }
-            ],
-            "model_image_id": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "_sdk_cubism_id.ModelImageId | None"
-              }
-            ],
-            "operation": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "ModelImageLifecycleEvent.Operation"
-              }
-            ],
-            "raw_image_id": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "_sdk_cubism_id.RawImageId | None"
-              }
-            ],
-            "remove_previous_inputs": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "bool | None"
-              }
-            ],
-            "sync_source_uvs": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "bool | None"
-              }
-            ]
-          }
-        },
-        "ModelImageLifecycleEvent.After": {
-          "bases": [
-            "SdkRecord",
-            "ModelImageLifecycleEvent"
-          ],
-          "dataclass_options": {
-            "eq": true,
-            "frozen": true,
-            "init": true,
-            "kw_only": false,
-            "order": false,
-            "slots": false
-          },
-          "fields": {
-            "art_mesh_id": {
-              "annotation": "_sdk_cubism_id.ArtMeshId | None",
-              "has_default": true,
-              "order": 4,
-              "value": null
-            },
-            "group_name": {
-              "annotation": "str | None",
-              "has_default": true,
-              "order": 5,
-              "value": null
-            },
-            "model_identity": {
-              "annotation": "str",
-              "has_default": true,
-              "order": 1,
-              "value": null
-            },
-            "model_image_id": {
-              "annotation": "_sdk_cubism_id.ModelImageId | None",
-              "has_default": true,
-              "order": 2,
-              "value": null
-            },
-            "operation": {
-              "annotation": "ModelImageLifecycleEvent.Operation",
-              "has_default": true,
-              "order": 0,
-              "value": null
-            },
-            "raw_image_id": {
-              "annotation": "_sdk_cubism_id.RawImageId | None",
-              "has_default": true,
-              "order": 3,
-              "value": null
-            },
-            "remove_previous_inputs": {
-              "annotation": "bool | None",
-              "has_default": true,
-              "order": 7,
-              "value": null
-            },
-            "succeeded": {
-              "annotation": "bool",
-              "has_default": true,
-              "order": 8,
-              "value": null
-            },
-            "sync_source_uvs": {
-              "annotation": "bool | None",
-              "has_default": true,
-              "order": 6,
-              "value": null
-            }
-          },
-          "is_dataclass": true,
-          "methods": {}
-        },
-        "ModelImageLifecycleEvent.Before": {
-          "bases": [
-            "SdkRecord",
-            "ModelImageLifecycleEvent"
-          ],
-          "dataclass_options": {
-            "eq": true,
-            "frozen": true,
-            "init": true,
-            "kw_only": false,
-            "order": false,
-            "slots": false
-          },
-          "fields": {
-            "art_mesh_id": {
-              "annotation": "_sdk_cubism_id.ArtMeshId | None",
-              "has_default": true,
-              "order": 4,
-              "value": null
-            },
-            "group_name": {
-              "annotation": "str | None",
-              "has_default": true,
-              "order": 5,
-              "value": null
-            },
-            "model_identity": {
-              "annotation": "str",
-              "has_default": true,
-              "order": 1,
-              "value": null
-            },
-            "model_image_id": {
-              "annotation": "_sdk_cubism_id.ModelImageId | None",
-              "has_default": true,
-              "order": 2,
-              "value": null
-            },
-            "operation": {
-              "annotation": "ModelImageLifecycleEvent.Operation",
-              "has_default": true,
-              "order": 0,
-              "value": null
-            },
-            "raw_image_id": {
-              "annotation": "_sdk_cubism_id.RawImageId | None",
-              "has_default": true,
-              "order": 3,
-              "value": null
-            },
-            "remove_previous_inputs": {
-              "annotation": "bool | None",
-              "has_default": true,
-              "order": 7,
-              "value": null
-            },
-            "sync_source_uvs": {
-              "annotation": "bool | None",
-              "has_default": true,
-              "order": 6,
-              "value": null
-            }
-          },
-          "is_dataclass": true,
-          "methods": {}
-        },
-        "ModelImageLifecycleEvent.BeforeVeto": {
-          "bases": [
-            "ModelImageLifecycleEvent",
-            "CancellableEvent"
-          ],
-          "fields": {},
-          "is_dataclass": false,
-          "methods": {
-            "__init__": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [
-                  {
-                    "annotation": "ModelImageLifecycleEvent.Operation",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "operation"
-                  },
-                  {
-                    "annotation": "str",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "model_identity"
-                  },
-                  {
-                    "annotation": "_sdk_cubism_id.ModelImageId | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "model_image_id"
-                  },
-                  {
-                    "annotation": "_sdk_cubism_id.RawImageId | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "raw_image_id"
-                  },
-                  {
-                    "annotation": "_sdk_cubism_id.ArtMeshId | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "art_mesh_id"
-                  },
-                  {
-                    "annotation": "str | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "group_name"
-                  },
-                  {
-                    "annotation": "bool | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "sync_source_uvs"
-                  },
-                  {
-                    "annotation": "bool | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "remove_previous_inputs"
-                  }
-                ],
-                "return_annotation": "None"
-              }
-            ],
-            "art_mesh_id": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "_sdk_cubism_id.ArtMeshId | None"
-              }
-            ],
-            "cancel": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [
-                  {
-                    "annotation": "str",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "reason"
-                  }
-                ],
-                "return_annotation": "None"
-              }
-            ],
-            "cancellation_reason": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "str | None"
-              }
-            ],
-            "group_name": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "str | None"
-              }
-            ],
-            "is_cancelled": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "bool"
-              }
-            ],
-            "model_identity": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "str"
-              }
-            ],
-            "model_image_id": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "_sdk_cubism_id.ModelImageId | None"
-              }
-            ],
-            "open_callback": [
-              {
-                "is_async": false,
-                "kind": "staticmethod",
-                "params": [
-                  {
-                    "annotation": "ModelImageLifecycleEvent.Operation",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "operation"
-                  },
-                  {
-                    "annotation": "str",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "model_identity"
-                  },
-                  {
-                    "annotation": "_sdk_cubism_id.ModelImageId | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "model_image_id"
-                  },
-                  {
-                    "annotation": "_sdk_cubism_id.RawImageId | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "raw_image_id"
-                  },
-                  {
-                    "annotation": "_sdk_cubism_id.ArtMeshId | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "art_mesh_id"
-                  },
-                  {
-                    "annotation": "str | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "group_name"
-                  },
-                  {
-                    "annotation": "bool | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "sync_source_uvs"
-                  },
-                  {
-                    "annotation": "bool | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "remove_previous_inputs"
-                  }
-                ],
-                "return_annotation": "ModelImageLifecycleEvent.BeforeVeto.Callback"
-              }
-            ],
-            "operation": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "ModelImageLifecycleEvent.Operation"
-              }
-            ],
-            "raw_image_id": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "_sdk_cubism_id.RawImageId | None"
-              }
-            ],
-            "remove_previous_inputs": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "bool | None"
-              }
-            ],
-            "sync_source_uvs": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "bool | None"
-              }
-            ]
-          }
-        },
-        "ModelImageLifecycleEvent.BeforeVeto.Callback": {
-          "bases": [
-            "ClosableSdkObject"
-          ],
-          "fields": {},
-          "is_dataclass": false,
-          "methods": {
-            "close": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "None"
-              }
-            ],
-            "event": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "ModelImageLifecycleEvent.BeforeVeto"
-              }
-            ]
-          }
-        },
-        "ModelImageLifecycleEvent.On": {
-          "bases": [
-            "SdkRecord",
-            "ModelImageLifecycleEvent"
-          ],
-          "dataclass_options": {
-            "eq": true,
-            "frozen": true,
-            "init": true,
-            "kw_only": false,
-            "order": false,
-            "slots": false
-          },
-          "fields": {
-            "art_mesh_id": {
-              "annotation": "_sdk_cubism_id.ArtMeshId | None",
-              "has_default": true,
-              "order": 4,
-              "value": null
-            },
-            "group_name": {
-              "annotation": "str | None",
-              "has_default": true,
-              "order": 5,
-              "value": null
-            },
-            "model_identity": {
-              "annotation": "str",
-              "has_default": true,
-              "order": 1,
-              "value": null
-            },
-            "model_image_id": {
-              "annotation": "_sdk_cubism_id.ModelImageId | None",
-              "has_default": true,
-              "order": 2,
-              "value": null
-            },
-            "operation": {
-              "annotation": "ModelImageLifecycleEvent.Operation",
-              "has_default": true,
-              "order": 0,
-              "value": null
-            },
-            "raw_image_id": {
-              "annotation": "_sdk_cubism_id.RawImageId | None",
-              "has_default": true,
-              "order": 3,
-              "value": null
-            },
-            "remove_previous_inputs": {
-              "annotation": "bool | None",
-              "has_default": true,
-              "order": 7,
-              "value": null
-            },
-            "sync_source_uvs": {
-              "annotation": "bool | None",
-              "has_default": true,
-              "order": 6,
-              "value": null
-            }
-          },
-          "is_dataclass": true,
-          "methods": {}
-        },
-        "ModelImageLifecycleEvent.Operation": {
-          "bases": [
-            "SdkEnum"
-          ],
-          "fields": {
-            "ADD_MODEL_IMAGE_GROUP": {
-              "annotation": "ModelImageLifecycleEvent.Operation",
-              "has_default": false,
-              "order": 0,
-              "value": [
-                "dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent$Operation",
-                "ADD_MODEL_IMAGE_GROUP"
-              ]
-            },
-            "BIND_MODEL_IMAGE": {
-              "annotation": "ModelImageLifecycleEvent.Operation",
-              "has_default": false,
-              "order": 6,
-              "value": [
-                "dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent$Operation",
-                "BIND_MODEL_IMAGE"
-              ]
-            },
-            "REBIND_MODEL_IMAGE": {
-              "annotation": "ModelImageLifecycleEvent.Operation",
-              "has_default": false,
-              "order": 7,
-              "value": [
-                "dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent$Operation",
-                "REBIND_MODEL_IMAGE"
-              ]
-            },
-            "REGISTER_IMAGE_AND_BIND": {
-              "annotation": "ModelImageLifecycleEvent.Operation",
-              "has_default": false,
-              "order": 4,
-              "value": [
-                "dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent$Operation",
-                "REGISTER_IMAGE_AND_BIND"
-              ]
-            },
-            "REGISTER_IMAGE_AND_REBIND": {
-              "annotation": "ModelImageLifecycleEvent.Operation",
-              "has_default": false,
-              "order": 5,
-              "value": [
-                "dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent$Operation",
-                "REGISTER_IMAGE_AND_REBIND"
-              ]
-            },
-            "REMOVE_MODEL_IMAGE": {
-              "annotation": "ModelImageLifecycleEvent.Operation",
-              "has_default": false,
-              "order": 1,
-              "value": [
-                "dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent$Operation",
-                "REMOVE_MODEL_IMAGE"
-              ]
-            },
-            "REMOVE_RAW_IMAGE": {
-              "annotation": "ModelImageLifecycleEvent.Operation",
-              "has_default": false,
-              "order": 2,
-              "value": [
-                "dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent$Operation",
-                "REMOVE_RAW_IMAGE"
-              ]
-            },
-            "SET_MODEL_IMAGE_MEMO": {
-              "annotation": "ModelImageLifecycleEvent.Operation",
-              "has_default": false,
-              "order": 10,
-              "value": [
-                "dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent$Operation",
-                "SET_MODEL_IMAGE_MEMO"
-              ]
-            },
-            "SWITCH_MODEL_IMAGE_RAW_SOURCE": {
-              "annotation": "ModelImageLifecycleEvent.Operation",
-              "has_default": false,
-              "order": 8,
-              "value": [
-                "dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent$Operation",
-                "SWITCH_MODEL_IMAGE_RAW_SOURCE"
-              ]
-            },
-            "UPDATE_MODEL_IMAGE_LAYER_INPUTS": {
-              "annotation": "ModelImageLifecycleEvent.Operation",
-              "has_default": false,
-              "order": 9,
-              "value": [
-                "dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent$Operation",
-                "UPDATE_MODEL_IMAGE_LAYER_INPUTS"
-              ]
-            },
-            "WITH_IMAGE_GROUP": {
-              "annotation": "ModelImageLifecycleEvent.Operation",
-              "has_default": false,
-              "order": 3,
-              "value": [
-                "dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent$Operation",
-                "WITH_IMAGE_GROUP"
-              ]
-            }
-          },
-          "is_dataclass": false,
-          "methods": {}
-        },
         "ModelObjectLifecycleEvent": {
           "bases": [
             "TurboismEvent"
@@ -41595,7 +40966,6 @@
         "MeshEditLifecycleEvent",
         "MirrorRelationLifecycleEvent",
         "Mode",
-        "ModelImageLifecycleEvent",
         "ModelObjectLifecycleEvent",
         "ModelTemplateLifecycleEvent",
         "ModelUpdateEvent",
@@ -41621,6 +40991,664 @@
         "TextureAtlasLifecycleEvent",
         "TurboismEvent",
         "WarpDeformerGridEvent"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.event.modelimage": {
+      "classes": {
+        "ModelImageLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "art_mesh_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.ArtMeshId | None"
+              }
+            ],
+            "group_name": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "model_identity": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "model_image_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.ModelImageId | None"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "ModelImageLifecycleEvent.Operation"
+              }
+            ],
+            "raw_image_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.RawImageId | None"
+              }
+            ],
+            "remove_previous_inputs": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ],
+            "sync_source_uvs": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ]
+          }
+        },
+        "ModelImageLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "ModelImageLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "_sdk_cubism_id.ArtMeshId | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "group_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "model_image_id": {
+              "annotation": "_sdk_cubism_id.ModelImageId | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "raw_image_id": {
+              "annotation": "_sdk_cubism_id.RawImageId | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "remove_previous_inputs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "sync_source_uvs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelImageLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "ModelImageLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "_sdk_cubism_id.ArtMeshId | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "group_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "model_image_id": {
+              "annotation": "_sdk_cubism_id.ModelImageId | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "raw_image_id": {
+              "annotation": "_sdk_cubism_id.RawImageId | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "remove_previous_inputs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "sync_source_uvs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelImageLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "ModelImageLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelImageLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_identity"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ModelImageId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_image_id"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.RawImageId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "raw_image_id"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ArtMeshId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "art_mesh_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_name"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "sync_source_uvs"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "remove_previous_inputs"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "art_mesh_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.ArtMeshId | None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "group_name": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "model_identity": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "model_image_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.ModelImageId | None"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "ModelImageLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_identity"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ModelImageId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_image_id"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.RawImageId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "raw_image_id"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ArtMeshId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "art_mesh_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_name"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "sync_source_uvs"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "remove_previous_inputs"
+                  }
+                ],
+                "return_annotation": "ModelImageLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "ModelImageLifecycleEvent.Operation"
+              }
+            ],
+            "raw_image_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.RawImageId | None"
+              }
+            ],
+            "remove_previous_inputs": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ],
+            "sync_source_uvs": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ]
+          }
+        },
+        "ModelImageLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelImageLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "ModelImageLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "ModelImageLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "_sdk_cubism_id.ArtMeshId | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "group_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "model_image_id": {
+              "annotation": "_sdk_cubism_id.ModelImageId | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "raw_image_id": {
+              "annotation": "_sdk_cubism_id.RawImageId | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "remove_previous_inputs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "sync_source_uvs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelImageLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ADD_MODEL_IMAGE_GROUP": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.modelimage.ModelImageLifecycleEvent$Operation",
+                "ADD_MODEL_IMAGE_GROUP"
+              ]
+            },
+            "BIND_MODEL_IMAGE": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.event.modelimage.ModelImageLifecycleEvent$Operation",
+                "BIND_MODEL_IMAGE"
+              ]
+            },
+            "REBIND_MODEL_IMAGE": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.event.modelimage.ModelImageLifecycleEvent$Operation",
+                "REBIND_MODEL_IMAGE"
+              ]
+            },
+            "REGISTER_IMAGE_AND_BIND": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.event.modelimage.ModelImageLifecycleEvent$Operation",
+                "REGISTER_IMAGE_AND_BIND"
+              ]
+            },
+            "REGISTER_IMAGE_AND_REBIND": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.event.modelimage.ModelImageLifecycleEvent$Operation",
+                "REGISTER_IMAGE_AND_REBIND"
+              ]
+            },
+            "REMOVE_MODEL_IMAGE": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.modelimage.ModelImageLifecycleEvent$Operation",
+                "REMOVE_MODEL_IMAGE"
+              ]
+            },
+            "REMOVE_RAW_IMAGE": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.event.modelimage.ModelImageLifecycleEvent$Operation",
+                "REMOVE_RAW_IMAGE"
+              ]
+            },
+            "SET_MODEL_IMAGE_MEMO": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 10,
+              "value": [
+                "dev.turboism.sdk.cubism.event.modelimage.ModelImageLifecycleEvent$Operation",
+                "SET_MODEL_IMAGE_MEMO"
+              ]
+            },
+            "SWITCH_MODEL_IMAGE_RAW_SOURCE": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 8,
+              "value": [
+                "dev.turboism.sdk.cubism.event.modelimage.ModelImageLifecycleEvent$Operation",
+                "SWITCH_MODEL_IMAGE_RAW_SOURCE"
+              ]
+            },
+            "UPDATE_MODEL_IMAGE_LAYER_INPUTS": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 9,
+              "value": [
+                "dev.turboism.sdk.cubism.event.modelimage.ModelImageLifecycleEvent$Operation",
+                "UPDATE_MODEL_IMAGE_LAYER_INPUTS"
+              ]
+            },
+            "WITH_IMAGE_GROUP": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.event.modelimage.ModelImageLifecycleEvent$Operation",
+                "WITH_IMAGE_GROUP"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "BeforeVeto": {
+          "annotation": null
+        },
+        "Callback": {
+          "annotation": null
+        },
+        "Operation": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "BeforeVeto",
+        "Callback",
+        "CancellableEvent",
+        "ClosableSdkObject",
+        "ModelImageLifecycleEvent",
+        "Operation",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord",
+        "TurboismEvent"
       ],
       "functions": {}
     },
@@ -94267,6 +94295,635 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "ModelImageLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "art_mesh_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.ArtMeshId | None"
+              }
+            ],
+            "group_name": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "model_identity": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "model_image_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.ModelImageId | None"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "ModelImageLifecycleEvent.Operation"
+              }
+            ],
+            "raw_image_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.RawImageId | None"
+              }
+            ],
+            "remove_previous_inputs": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ],
+            "sync_source_uvs": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ]
+          }
+        },
+        "ModelImageLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "ModelImageLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "_sdk_cubism_id.ArtMeshId | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "group_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "model_image_id": {
+              "annotation": "_sdk_cubism_id.ModelImageId | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "raw_image_id": {
+              "annotation": "_sdk_cubism_id.RawImageId | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "remove_previous_inputs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "sync_source_uvs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelImageLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "ModelImageLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "_sdk_cubism_id.ArtMeshId | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "group_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "model_image_id": {
+              "annotation": "_sdk_cubism_id.ModelImageId | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "raw_image_id": {
+              "annotation": "_sdk_cubism_id.RawImageId | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "remove_previous_inputs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "sync_source_uvs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelImageLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "ModelImageLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelImageLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_identity"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ModelImageId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_image_id"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.RawImageId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "raw_image_id"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ArtMeshId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "art_mesh_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_name"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "sync_source_uvs"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "remove_previous_inputs"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "art_mesh_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.ArtMeshId | None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "group_name": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "model_identity": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "model_image_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.ModelImageId | None"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "ModelImageLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_identity"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ModelImageId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_image_id"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.RawImageId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "raw_image_id"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ArtMeshId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "art_mesh_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_name"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "sync_source_uvs"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "remove_previous_inputs"
+                  }
+                ],
+                "return_annotation": "ModelImageLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "ModelImageLifecycleEvent.Operation"
+              }
+            ],
+            "raw_image_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.RawImageId | None"
+              }
+            ],
+            "remove_previous_inputs": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ],
+            "sync_source_uvs": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ]
+          }
+        },
+        "ModelImageLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelImageLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "ModelImageLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "ModelImageLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "_sdk_cubism_id.ArtMeshId | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "group_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "model_image_id": {
+              "annotation": "_sdk_cubism_id.ModelImageId | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "raw_image_id": {
+              "annotation": "_sdk_cubism_id.RawImageId | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "remove_previous_inputs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "sync_source_uvs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelImageLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ADD_MODEL_IMAGE_GROUP": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "ADD_MODEL_IMAGE_GROUP"
+              ]
+            },
+            "BIND_MODEL_IMAGE": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "BIND_MODEL_IMAGE"
+              ]
+            },
+            "REBIND_MODEL_IMAGE": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "REBIND_MODEL_IMAGE"
+              ]
+            },
+            "REGISTER_IMAGE_AND_BIND": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "REGISTER_IMAGE_AND_BIND"
+              ]
+            },
+            "REGISTER_IMAGE_AND_REBIND": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "REGISTER_IMAGE_AND_REBIND"
+              ]
+            },
+            "REMOVE_MODEL_IMAGE": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "REMOVE_MODEL_IMAGE"
+              ]
+            },
+            "REMOVE_RAW_IMAGE": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "REMOVE_RAW_IMAGE"
+              ]
+            },
+            "SET_MODEL_IMAGE_MEMO": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 10,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "SET_MODEL_IMAGE_MEMO"
+              ]
+            },
+            "SWITCH_MODEL_IMAGE_RAW_SOURCE": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 8,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "SWITCH_MODEL_IMAGE_RAW_SOURCE"
+              ]
+            },
+            "UPDATE_MODEL_IMAGE_LAYER_INPUTS": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 9,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "UPDATE_MODEL_IMAGE_LAYER_INPUTS"
+              ]
+            },
+            "WITH_IMAGE_GROUP": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "WITH_IMAGE_GROUP"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "ModelingBrush": {
           "bases": [
             "ClosableSdkObject"
@@ -95932,6 +96589,7 @@
         "Descriptor",
         "ImportLifecycleEvent",
         "Kind",
+        "ModelImageLifecycleEvent",
         "ModelingBrush",
         "ModelingGuideLifecycleEvent",
         "ModelingSoloLifecycleEvent",

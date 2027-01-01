@@ -11,6 +11,7 @@ import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupp
 import dev.turboism.adapter.cubism.editor.history.EditorHistoryPort;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
+import dev.turboism.adapter.cubism.editor.texture.lifecycle.ModelImageLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
@@ -21,7 +22,6 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.cubism.event.CubismOperation;
-import dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
@@ -38,10 +38,10 @@ import dev.turboism.sdk.cubism.model.ArtMeshTextureInputs;
 import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
 import dev.turboism.sdk.cubism.model.ModelImageBinding;
 import dev.turboism.sdk.cubism.model.TextureInputBinding;
+import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -73,7 +73,7 @@ final class EditorTextureRegistrationBindingAccess {
     private static final String IMAGE_RESOURCE_HEIGHT = "cubism.editor-model.image-resource.height";
     private static final String GROUP_IMAGES = "cubism.editor-model.model-image-group.model-images";
 
-    private static final String UU_UNDO_CREATE = "cubism.editor-model.uu-undo.local-simple-create";
+    static final String UU_UNDO_CREATE = "cubism.editor-model.uu-undo.local-simple-create";
 
     static final String EXTENSION_INPUTS = "cubism.editor-model.texture-input-extension.inputs";
 
@@ -592,7 +592,7 @@ final class EditorTextureRegistrationBindingAccess {
         return textureInput;
     }
 
-    private void admit(final Object edit, final Object undoable) {
+    void admit(final Object edit, final Object undoable) {
         final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
         if (!(accepted instanceof Boolean admitted) || !admitted) {
             throw new IllegalStateException("Cubism rejected the model image Undo entry.");
@@ -1139,46 +1139,6 @@ final class EditorTextureRegistrationBindingAccess {
         return guid != null && atlasId.value().equals(guidValue(callSites, guid, "texture atlas region"));
     }
 
-    EditorUndoContribution rebindContribution(
-            final EditorAuthoringTransactionCoordinator.Binding binding,
-            final String operationId,
-            final Object meshSource,
-            final String label,
-            final RebindMembers members) {
-        final Object uuUndo = callSites.uuUndoInstance().readStatic();
-        return new EditorUndoContribution(
-                operationId,
-                binding.modelIdentity() + ":art-mesh:" + members.meshId,
-                label,
-                (edit, transactionLabel) -> {
-                    final Object undoable = callSites
-                            .uuUndoLocalSimpleCreate()
-                            .invoke(
-                                    uuUndo,
-                                    transactionLabel,
-                                    Boolean.FALSE,
-                                    resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
-                                        members.applyForward(meshSource);
-                                        return null;
-                                    }),
-                                    resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
-                                        members.applyBackward(meshSource);
-                                        return null;
-                                    }),
-                                    null);
-                    admit(edit, undoable);
-                },
-                () -> members.applyForward(meshSource),
-                () -> members.applied(meshSource),
-                () -> members.applyBackward(meshSource),
-                () -> members.reverted(meshSource),
-                EnumSet.of(
-                        EditorRefreshRequirement.MODEL_INSTANCES,
-                        EditorRefreshRequirement.MARK_DIRTY,
-                        EditorRefreshRequirement.CANVAS),
-                members.detail(binding.pluginId(), operationId));
-    }
-
     ArtMeshTextureInputs snapshotArtMeshTextureInputs(
             final Object source, final ArtMeshId target, final Object extension) {
         final Set<ModelImageId> modelImageIds = new HashSet<>();
@@ -1258,7 +1218,7 @@ final class EditorTextureRegistrationBindingAccess {
         return uvs.clone();
     }
 
-    private Object cachedImageTexture(final Object textureInput) {
+    Object cachedImageTexture(final Object textureInput) {
         final Object param = callSites
                 .cachedImageParamDefault()
                 .invoke(callSites.cachedImageParamCompanion().readStatic());
@@ -1448,180 +1408,6 @@ final class EditorTextureRegistrationBindingAccess {
                             new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
                     Optional.empty(),
                     Optional.empty());
-        }
-    }
-
-    final class RebindMembers {
-        private final String meshId;
-        private final Object extension;
-        private final List<Object> oldInputs;
-        private final Object targetInput;
-        private final List<Object> inputsToRemove;
-        private final Object oldCurrent;
-        private final Object oldTexture;
-        private final Object oldState;
-        private final Object targetState;
-        private final float[] oldUvs;
-        private final boolean syncSourceUvs;
-        private final String targetSummary;
-        private final Object[] newTexture = new Object[1];
-        private final float[][] newUvs = new float[1][];
-
-        RebindMembers(
-                final String meshId,
-                final Object extension,
-                final List<Object> oldInputs,
-                final Object targetInput,
-                final List<Object> inputsToRemove,
-                final Object oldCurrent,
-                final Object oldTexture,
-                final Object oldState,
-                final Object targetState,
-                final float[] oldUvs,
-                final boolean syncSourceUvs,
-                final String targetSummary) {
-            this.meshId = meshId;
-            this.extension = extension;
-            this.oldInputs = oldInputs;
-            this.targetInput = targetInput;
-            this.inputsToRemove = inputsToRemove;
-            this.oldCurrent = oldCurrent;
-            this.oldTexture = oldTexture;
-            this.oldState = oldState;
-            this.targetState = targetState;
-            this.oldUvs = oldUvs;
-            this.syncSourceUvs = syncSourceUvs;
-            this.targetSummary = targetSummary;
-        }
-
-        private void applyForward(final Object meshSource) {
-            if (!containsByIdentity(list(callSites, EXTENSION_INPUTS, extension, "texture input"), targetInput)) {
-                callSites.textureInputExtensionAddInput().invoke(extension, targetInput);
-            }
-            for (final Object obsolete : inputsToRemove) {
-                if (containsByIdentity(list(callSites, EXTENSION_INPUTS, extension, "texture input"), obsolete)) {
-                    callSites.textureInputExtensionRemoveInput().invoke(extension, obsolete);
-                }
-            }
-            callSites.textureInputExtensionSetCurrentInput().invoke(extension, targetInput);
-            if (syncSourceUvs) {
-                callSites.textureInputExtensionUpdateArtMeshSourceUvs().invoke(extension);
-                Object updatedTexture = callSites.artMeshSourceTexture().invoke(meshSource);
-                if (updatedTexture == null) {
-                    updatedTexture = cachedImageTexture(targetInput);
-                    callSites.artMeshSourceSetTexture().invoke(meshSource, updatedTexture);
-                }
-                newTexture[0] = updatedTexture;
-                newUvs[0] = copyUvs(meshSource);
-            } else {
-                newTexture[0] = cachedImageTexture(targetInput);
-                callSites.artMeshSourceSetTexture().invoke(meshSource, newTexture[0]);
-            }
-            callSites.artMeshSourceSetTextureState().invoke(meshSource, targetState);
-        }
-
-        private void applyBackward(final Object meshSource) {
-            final List<Object> currentInputs =
-                    List.copyOf(list(callSites, EXTENSION_INPUTS, extension, "texture input"));
-            for (final Object item : currentInputs) {
-                callSites.textureInputExtensionRemoveInput().invoke(extension, item);
-            }
-            for (final Object original : oldInputs) {
-                callSites.textureInputExtensionAddInput().invoke(extension, original);
-            }
-            callSites.textureInputExtensionSetCurrentInput().invoke(extension, oldCurrent);
-            callSites.artMeshSourceSetTexture().invoke(meshSource, oldTexture);
-            callSites.artMeshSourceSetTextureState().invoke(meshSource, oldState);
-            if (oldUvs != null) {
-                callSites.artMeshSourceSetUvs().invoke(meshSource, oldUvs.clone());
-            }
-        }
-
-        private boolean applied(final Object meshSource) {
-            final List<?> inputs = list(callSites, EXTENSION_INPUTS, extension, "texture input");
-            if (!containsByIdentity(inputs, targetInput)) {
-                return false;
-            }
-            for (final Object obsolete : inputsToRemove) {
-                if (containsByIdentity(inputs, obsolete)) {
-                    return false;
-                }
-            }
-            if (callSites.textureInputExtensionCurrentInput().invoke(extension) != targetInput
-                    || callSites.artMeshSourceTexture().invoke(meshSource) != newTexture[0]
-                    || callSites.artMeshSourceTextureState().invoke(meshSource) != targetState) {
-                return false;
-            }
-            if (syncSourceUvs && newUvs[0] != null) {
-                return Arrays.equals(copyUvs(meshSource), newUvs[0]);
-            }
-            return true;
-        }
-
-        private boolean reverted(final Object meshSource) {
-            final List<?> inputs = list(callSites, EXTENSION_INPUTS, extension, "texture input");
-            if (inputs.size() != oldInputs.size()) {
-                return false;
-            }
-            for (int i = 0; i < oldInputs.size(); i++) {
-                if (inputs.get(i) != oldInputs.get(i)) {
-                    return false;
-                }
-            }
-            if (callSites.textureInputExtensionCurrentInput().invoke(extension) != oldCurrent
-                    || callSites.artMeshSourceTexture().invoke(meshSource) != oldTexture
-                    || callSites.artMeshSourceTextureState().invoke(meshSource) != oldState) {
-                return false;
-            }
-            if (oldUvs != null) {
-                return Arrays.equals(copyUvs(meshSource), oldUvs);
-            }
-            return true;
-        }
-
-        private boolean containsByIdentity(final List<?> list, final Object target) {
-            for (final Object item : list) {
-                if (item == target) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        private HistoryEntryDetail detail(final String pluginId, final String operationId) {
-            final String previousSummary = describeInputSummary(oldCurrent);
-            return new HistoryEntryDetail(
-                    "Rebind texture input on " + meshId + " to " + targetSummary,
-                    HistoryAction.DetailLevel.FULL,
-                    HistoryOrigin.turboism(pluginId, operationId),
-                    List.of(new HistoryTarget("ART_MESH", Optional.of(meshId), Optional.empty())),
-                    List.of(new HistoryChange(
-                            HistoryChange.Operation.SET,
-                            Optional.of(0),
-                            Optional.of("textureInput"),
-                            Optional.of(previousSummary),
-                            Optional.of(targetSummary),
-                            new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
-                    Optional.empty(),
-                    Optional.empty());
-        }
-
-        private String describeInputSummary(final Object input) {
-            if (input == null) return "none";
-            if (callSites.textureInputModelImageClass().isInstance(input)) {
-                final Object guid =
-                        callSites.textureInputModelImageModelImageGuid().invoke(input);
-                return guid == null
-                        ? "model-image:unknown"
-                        : "model-image:" + guidValue(callSites, guid, "model image");
-            }
-            if (callSites.textureInputTextureAtlasRegionClass().isInstance(input)) {
-                final Object guid = callSites.textureAtlasGuid().invoke(input);
-                return guid == null
-                        ? "texture-atlas:unknown"
-                        : "texture-atlas:" + guidValue(callSites, guid, "texture atlas");
-            }
-            return "unknown";
         }
     }
 

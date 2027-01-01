@@ -27,7 +27,6 @@ import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.texture.EditorPsdSnapshotAccess;
 import dev.turboism.adapter.cubism.editor.texture.EditorTextureAccess;
 import dev.turboism.adapter.cubism.editor.texture.GeneratedEditorTextureCallSites;
-import dev.turboism.adapter.cubism.editor.texture.ModelImageLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
@@ -344,12 +343,12 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     }
 
     /**
-     * Binds the session lifecycle event publisher for model-image and raw-image write operations.
+     * Returns the editor texture access delegate owned by this model access.
      *
-     * @param events the lifecycle event publisher owned by the host session
+     * @return the editor texture access delegate
      */
-    public void bindModelImageLifecycleEvents(final ModelImageLifecycleEvents events) {
-        this.textureAccess.bindModelImageLifecycleEvents(events);
+    public EditorTextureAccess textureAccess() {
+        return this.textureAccess;
     }
 
     /**

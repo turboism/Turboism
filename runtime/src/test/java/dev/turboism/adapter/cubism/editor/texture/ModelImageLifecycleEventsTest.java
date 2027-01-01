@@ -5,13 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.texture.lifecycle.ModelImageLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
 import dev.turboism.sdk.cubism.model.ModelImageBinding;
 import dev.turboism.sdk.cubism.model.ModelTextures;
+import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

@@ -1,4 +1,4 @@
-package dev.turboism.sdk.cubism.event;
+package dev.turboism.sdk.cubism.modeling;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -26,8 +26,8 @@ import java.util.Optional;
  * raw-image removal, batch image-group registration scoping, image registration and binding or
  * rebinding, model-image binding and rebinding, raw-source switching, layer-input updates, and
  * model-image memo updates. Texture-atlas layout and page operations remain governed by
- * {@link TextureAtlasLifecycleEvent}, and PSD replacement remains governed by
- * {@link PsdTextureReplaceLifecycleEvent}.</p>
+ * {@link dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent}, and PSD replacement remains governed by
+ * {@link dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent}.</p>
  */
 @CubismEditor(from = "5.0.00")
 public sealed interface ModelImageLifecycleEvent extends TurboismEvent

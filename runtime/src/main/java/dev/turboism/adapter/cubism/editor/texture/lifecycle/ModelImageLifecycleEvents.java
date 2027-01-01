@@ -1,17 +1,17 @@
-package dev.turboism.adapter.cubism.editor.texture;
+package dev.turboism.adapter.cubism.editor.texture.lifecycle;
 
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
-import dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.RawImageId;
+import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
  * Publishes {@link ModelImageLifecycleEvent} states for model-image and raw-image write boundaries
- * under {@link EditorTextureAccess}.
+ * under editor texture access.
  *
  * <p>When no broker is attached, publication is a no-op so unit-level tests stay usable without a
  * session event bus. Publication failures are contained.</p>
