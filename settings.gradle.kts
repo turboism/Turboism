@@ -12,6 +12,7 @@ include(
     "plugins:animation-curve-tools",
     "plugins:deformer-batch-rename",
     "plugins:model-import-3d",
+    "plugins:model-template-workbench",
     "plugins:ui-theme",
     "plugins:cubism-tab-filter",
     "plugins:parameter",

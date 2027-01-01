@@ -848,6 +848,7 @@
     ":plugins:mesh-edit-mirror-axis-enhance": 1000,
     ":plugins:mirror-relation": 1000,
     ":plugins:model-import-3d": 1000,
+    ":plugins:model-template-workbench": 1000,
     ":plugins:modeling-guide": 1000,
     ":plugins:palette-flyout": 1000,
     ":plugins:palette-label-style": 1000,
