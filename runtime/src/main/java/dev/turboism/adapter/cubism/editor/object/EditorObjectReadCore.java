@@ -468,7 +468,9 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
      * @return {@code true} when rotation deformer
      */
     public boolean isRotationDeformerSource(final Object objectSource) {
-        return objectSource != null && handles().rotationSourceClass().isInstance(objectSource);
+        return objectSource != null
+                && handles().hasRotationSourceClass()
+                && handles().rotationSourceClass().isInstance(objectSource);
     }
 
     /**

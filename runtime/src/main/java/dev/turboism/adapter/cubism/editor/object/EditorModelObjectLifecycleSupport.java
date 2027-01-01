@@ -886,7 +886,9 @@ public final class EditorModelObjectLifecycleSupport {
             final Optional<dev.turboism.sdk.cubism.id.DeformerId> targetDeformer) {
         if (targetDeformer.isEmpty()) return Optional.empty();
         final var targetId = targetDeformer.get();
-        final Object source = core.deformerSourceById(identity, modelSource, model, targetId);
+        final Object source = core.handles().hasModelSourceAllDeformers()
+                ? core.deformerSourceById(identity, modelSource, model, targetId)
+                : null;
         final ModelObjectKind parentKind = core.isRotationDeformerSource(source)
                 ? ModelObjectKind.ROTATION_DEFORMER
                 : ModelObjectKind.WARP_DEFORMER;
