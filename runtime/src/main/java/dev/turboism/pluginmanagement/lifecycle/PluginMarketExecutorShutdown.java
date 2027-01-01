@@ -12,8 +12,11 @@ public final class PluginMarketExecutorShutdown {
     private PluginMarketExecutorShutdown() {}
 
     /**
-     * Initiates orderly shutdown on each executor and awaits termination within a bounded deadline,
-     * falling back to {@link ExecutorService#shutdownNow()} and restoring interrupt status if interrupted.
+     * Initiates orderly shutdown on each executor and awaits termination within a bounded deadline
+     * (2s graceful + 1s forced), falling back to {@link ExecutorService#shutdownNow()} and restoring
+     * interrupt status if interrupted.
+     *
+     * <p><strong>Threading:</strong> May block up to ~3s awaiting termination; must be called off the Swing EDT.
      *
      * @param executors executors to shut down and drain
      */
