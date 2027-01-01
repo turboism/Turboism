@@ -834,24 +834,13 @@ public final class VerifiedEditorCommandAdapter
             if (operations == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
             }
-            if (command.command() == EditorFileCommand.REIMPORT_PSD) {
-                // REIMPORT_PSD stages and parses potentially large PSDs on the calling worker thread
-                // and brackets only host pre-checks, native mutation, and palette refreshes on the EDT.
-                return operations.execute(command);
-            }
-            if (command.command() == EditorFileCommand.IMPORT_MOTION) {
-                // IMPORT_MOTION reads, normalizes, and preflights up to MAX_MOTION_IMPORT_BYTES of
-                // motion data on the calling worker thread; the operation itself brackets only the
-                // scene pre-check and the native import on the EDT.
-                return operations.execute(command);
-            }
-            if (command.command() == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
+            if (command.command() == EditorFileCommand.REIMPORT_PSD
+                    || command.command() == EditorFileCommand.IMPORT_MOTION
+                    || command.command() == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
                     || command.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
                     || command.command() == EditorFileCommand.EXPORT_PNG_SEQUENCE
                     || command.command() == EditorFileCommand.EXPORT_EMBEDDED_MODEL) {
-                // EXPORT_EMBEDDED_MODEL brackets only its host snapshot and official MOC export on
-                // the EDT so non-EDT callers keep .cmo3 reads, PNG encoding, and bundle/ZIP I/O off
-                // the UI thread; EDT callers remain reentrant via EditorHostThread.dispatch.
+                // These commands keep I/O and encoding off-EDT, bracketing only host access via EdtDispatch.
                 return operations.execute(command);
             }
             if (command.command() == EditorFileCommand.EXPORT_VIDEO) {
