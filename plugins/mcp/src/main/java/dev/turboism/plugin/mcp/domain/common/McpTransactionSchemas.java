@@ -3,7 +3,7 @@ package dev.turboism.plugin.mcp.domain.common;
 import static dev.turboism.plugin.mcp.support.McpSchemas.immutableMap;
 import static java.util.Map.entry;
 
-import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
+import dev.turboism.plugin.mcp.geometry.pose.McpPreCommitGeometryGate;
 import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;

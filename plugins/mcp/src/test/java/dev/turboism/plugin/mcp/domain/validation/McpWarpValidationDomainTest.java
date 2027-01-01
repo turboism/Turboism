@@ -12,7 +12,7 @@ import dev.turboism.plugin.mcp.domain.keyform.McpWarpHeadVolumePlanTest;
 import dev.turboism.plugin.mcp.domain.keyform.McpWarpRigDomainTest;
 import dev.turboism.plugin.mcp.domain.keyform.McpWarpRigPlan;
 import dev.turboism.plugin.mcp.domain.keyform.McpWarpRigPlanTest;
-import dev.turboism.plugin.mcp.geometry.McpWarpQualityTest;
+import dev.turboism.plugin.mcp.geometry.quality.McpWarpQualityTest;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;

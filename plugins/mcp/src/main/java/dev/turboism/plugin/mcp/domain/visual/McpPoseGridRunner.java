@@ -3,11 +3,11 @@ package dev.turboism.plugin.mcp.domain.visual;
 import static dev.turboism.plugin.mcp.domain.visual.McpPoseGridDomain.*;
 import static dev.turboism.plugin.mcp.domain.visual.McpPoseGridSupport.*;
 
-import dev.turboism.plugin.mcp.geometry.McpHead3dRenderer;
-import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
-import dev.turboism.plugin.mcp.geometry.McpRasterInspectTypes;
 import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
-import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
+import dev.turboism.plugin.mcp.geometry.head3d.McpHead3dRenderer;
+import dev.turboism.plugin.mcp.geometry.pose.McpSoftwarePoseEvaluator;
+import dev.turboism.plugin.mcp.geometry.raster.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.geometry.raster.McpRasterInspectTypes;
 import dev.turboism.plugin.mcp.transport.McpJobEvent;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.json.Json;

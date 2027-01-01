@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.plugin.mcp.domain.common.McpCapabilitiesDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
+import dev.turboism.plugin.mcp.domain.mesh.artpath.McpGlueDomain;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;

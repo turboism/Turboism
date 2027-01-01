@@ -2,8 +2,10 @@ package dev.turboism.plugin.mcp.domain.common;
 
 import static dev.turboism.plugin.mcp.support.McpDomainSupport.envelope;
 import static dev.turboism.plugin.mcp.support.McpJsonSupport.safeMessage;
+import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 
 import dev.turboism.plugin.mcp.support.McpExpectedState;
+import dev.turboism.plugin.mcp.support.McpJsonSchema;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
@@ -246,6 +248,187 @@ final class McpTransactionReadBatchSupport {
 
         static ReadBatchSnapshot error(final Map<String, Object> errorPayload) {
             return new ReadBatchSnapshot(null, List.of(), errorPayload);
+        }
+    }
+
+    static Object resolveValue(final Object value, final Map<String, Map<String, Object>> outputs) {
+        if (value instanceof Map<?, ?> map) {
+            final Map<String, Object> object = McpTransactionDomain.stringKeyedMap(map);
+            if (object.size() == 1 && object.containsKey("$ref")) {
+                final Reference reference = parseReference(object.get("$ref"));
+                final Map<String, Object> source = outputs.get(reference.step());
+                if (source == null) {
+                    throw McpTransactionDomain.rejectedRequest("mcp.transaction.invalid_reference");
+                }
+                return McpTransactionDomain.deepCopy(resolvePointer(source, reference.pointer()));
+            }
+            final Map<String, Object> resolved = new LinkedHashMap<>();
+            object.forEach((key, item) -> resolved.put(key, resolveValue(item, outputs)));
+            return Collections.unmodifiableMap(resolved);
+        }
+        if (value instanceof List<?> list) {
+            final List<Object> resolved = new ArrayList<>(list.size());
+            for (Object item : list) resolved.add(resolveValue(item, outputs));
+            return List.copyOf(resolved);
+        }
+        return value;
+    }
+
+    static void validateReferences(
+            final Object value,
+            final Map<String, Object> inputSchema,
+            final Map<String, McpTransactionDomain.ToolDescriptor> priorDescriptors,
+            final String currentId) {
+        validateReferences(value, inputSchema, priorDescriptors, currentId, List.of());
+    }
+
+    static void validateReferences(
+            final Object value,
+            final Map<String, Object> inputSchema,
+            final Map<String, McpTransactionDomain.ToolDescriptor> priorDescriptors,
+            final String currentId,
+            final List<String> path) {
+        if (value instanceof Map<?, ?> map) {
+            final Map<String, Object> object = McpTransactionDomain.stringKeyedMap(map);
+            if (object.size() == 1 && object.containsKey("$ref")) {
+                final Reference reference = parseReference(object.get("$ref"));
+                final McpTransactionDomain.ToolDescriptor source = priorDescriptors.get(reference.step());
+                if (currentId.equals(reference.step()) || source == null) {
+                    throw McpTransactionDomain.rejectedRequest("mcp.transaction.invalid_reference");
+                }
+                if (!source.outputSchema().isEmpty() && !inputSchema.isEmpty()) {
+                    final List<Map<String, Object>> sourceSchemas =
+                            McpJsonSchema.schemasAtPath(source.outputSchema(), pointerTokens(reference.pointer()));
+                    final List<Map<String, Object>> destinationSchemas = McpJsonSchema.schemasAtPath(inputSchema, path);
+                    if (!McpJsonSchema.compatible(sourceSchemas, destinationSchemas)) {
+                        throw McpTransactionDomain.rejectedRequest("mcp.transaction.reference_schema_incompatible");
+                    }
+                }
+                return;
+            }
+            for (Map.Entry<String, Object> entry : object.entrySet()) {
+                validateReferences(
+                        entry.getValue(), inputSchema, priorDescriptors, currentId, append(path, entry.getKey()));
+            }
+        } else if (value instanceof List<?> list) {
+            for (int index = 0; index < list.size(); index++) {
+                validateReferences(
+                        list.get(index),
+                        inputSchema,
+                        priorDescriptors,
+                        currentId,
+                        append(path, Integer.toString(index)));
+            }
+        }
+    }
+
+    static boolean containsReference(final Object value) {
+        if (value instanceof Map<?, ?> map) {
+            final Map<String, Object> object = McpTransactionDomain.stringKeyedMap(map);
+            if (object.size() == 1 && object.containsKey("$ref")) return true;
+            return object.values().stream().anyMatch(McpTransactionReadBatchSupport::containsReference);
+        }
+        if (value instanceof List<?> list) {
+            return list.stream().anyMatch(McpTransactionReadBatchSupport::containsReference);
+        }
+        return false;
+    }
+
+    private static List<String> append(final List<String> path, final String token) {
+        final ArrayList<String> result = new ArrayList<>(path.size() + 1);
+        result.addAll(path);
+        result.add(token);
+        return List.copyOf(result);
+    }
+
+    private static Reference parseReference(final Object value) {
+        if (value instanceof String shorthand) {
+            final int separator = shorthand.indexOf('#');
+            if (separator <= 0) throw McpTransactionDomain.rejectedRequest("mcp.transaction.invalid_reference");
+            return new Reference(shorthand.substring(0, separator), shorthand.substring(separator + 1));
+        }
+        final Map<String, Object> object = McpTransactionDomain.stringKeyedMap(McpTransactionDomain.requiredMap(value));
+        McpTransactionDomain.only(object, "step", "pointer");
+        return new Reference(
+                McpTransactionDomain.requiredString(object, "step"),
+                McpTransactionDomain.requiredString(object, "pointer"));
+    }
+
+    private static Object resolvePointer(final Object root, final String pointer) {
+        validatePointer(pointer);
+        if (pointer.isEmpty()) return root;
+        Object current = root;
+        for (String encoded : pointer.substring(1).split("/", -1)) {
+            final String token = decodePointerToken(encoded);
+            if (current instanceof Map<?, ?> map) {
+                if (!map.containsKey(token)) {
+                    throw McpTransactionDomain.rejectedRequest("mcp.transaction.invalid_reference");
+                }
+                current = map.get(token);
+            } else if (current instanceof List<?> list) {
+                if (!token.matches("0|[1-9][0-9]*")) {
+                    throw McpTransactionDomain.rejectedRequest("mcp.transaction.invalid_reference");
+                }
+                final int index;
+                try {
+                    index = Integer.parseInt(token);
+                } catch (NumberFormatException failure) {
+                    throw McpTransactionDomain.rejectedRequest("mcp.transaction.invalid_reference");
+                }
+                if (index >= list.size()) {
+                    throw McpTransactionDomain.rejectedRequest("mcp.transaction.invalid_reference");
+                }
+                current = list.get(index);
+            } else {
+                throw McpTransactionDomain.rejectedRequest("mcp.transaction.invalid_reference");
+            }
+        }
+        return current;
+    }
+
+    private static void validatePointer(final String pointer) {
+        pointerTokens(pointer);
+    }
+
+    private static List<String> pointerTokens(final String pointer) {
+        if (pointer == null || (!pointer.isEmpty() && !pointer.startsWith("/"))) {
+            throw McpTransactionDomain.rejectedRequest("mcp.transaction.invalid_reference");
+        }
+        if (pointer.isEmpty()) return List.of();
+        final ArrayList<String> result = new ArrayList<>();
+        for (String token : pointer.substring(1).split("/", -1)) {
+            result.add(decodePointerToken(token));
+        }
+        return List.copyOf(result);
+    }
+
+    private static String decodePointerToken(final String encoded) {
+        final StringBuilder decoded = new StringBuilder(encoded.length());
+        for (int index = 0; index < encoded.length(); index++) {
+            final char character = encoded.charAt(index);
+            if (character != '~') {
+                decoded.append(character);
+                continue;
+            }
+            if (++index >= encoded.length()) {
+                throw McpTransactionDomain.rejectedRequest("mcp.transaction.invalid_reference");
+            }
+            final char escape = encoded.charAt(index);
+            if (escape == '0') decoded.append('~');
+            else if (escape == '1') decoded.append('/');
+            else throw McpTransactionDomain.rejectedRequest("mcp.transaction.invalid_reference");
+        }
+        return decoded.toString();
+    }
+
+    private record Reference(String step, String pointer) {
+        Reference {
+            if (!McpTransactionDomain.STEP_ID
+                    .matcher(Objects.requireNonNull(step, "step"))
+                    .matches()) {
+                throw McpTransactionDomain.rejectedRequest("mcp.transaction.invalid_reference");
+            }
+            validatePointer(Objects.requireNonNull(pointer, "pointer"));
         }
     }
 }

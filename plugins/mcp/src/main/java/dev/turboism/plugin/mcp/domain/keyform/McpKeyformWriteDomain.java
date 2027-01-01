@@ -9,7 +9,7 @@ import dev.turboism.plugin.mcp.domain.common.McpKeyformWritePlan;
 import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
-import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
+import dev.turboism.plugin.mcp.geometry.pose.McpPreCommitGeometryGate;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
@@ -322,7 +322,7 @@ public final class McpKeyformWriteDomain {
             }
             case "subdivide_warp" -> executeSubdivideWarp(model, objectKind, objectId, op);
             case "project_head_volume" ->
-                McpKeyformHead3dProjector.executeProjectHeadVolume(model, objectKind, objectId, op);
+                McpWarpHeadVolumePlan.executeProjectHeadVolume(model, objectKind, objectId, op);
             case "project_head_3d" -> head3dProjector.executeProjectHead3d(model, objectKind, objectId, op);
             default -> throw new IllegalArgumentException("Unsupported manage action: " + action);
         }

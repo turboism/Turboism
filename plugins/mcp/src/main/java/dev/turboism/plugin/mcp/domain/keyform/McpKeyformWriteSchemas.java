@@ -4,9 +4,9 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
 import dev.turboism.plugin.mcp.domain.common.McpHead3dLibrary;
 import dev.turboism.plugin.mcp.domain.common.McpKeyformWritePlan;
-import dev.turboism.plugin.mcp.geometry.McpGeometryTransforms;
-import dev.turboism.plugin.mcp.geometry.McpHead3dProjector;
-import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
+import dev.turboism.plugin.mcp.geometry.head3d.McpHead3dProjector;
+import dev.turboism.plugin.mcp.geometry.pose.McpPreCommitGeometryGate;
+import dev.turboism.plugin.mcp.geometry.quality.McpGeometryTransforms;
 import java.util.*;
 
 /** Closed ordinary-write union; never accepts arbitrary SDK method/property names. */

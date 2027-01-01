@@ -2,8 +2,8 @@ package dev.turboism.plugin.mcp.support;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.turboism.plugin.mcp.domain.mesh.McpImageBindingDomainTest;
-import dev.turboism.plugin.mcp.domain.session.McpMocExportSchemas;
+import dev.turboism.plugin.mcp.domain.mesh.texture.McpImageBindingDomainTest;
+import dev.turboism.plugin.mcp.domain.session.export.McpMocExportSchemas;
 import dev.turboism.sdk.cubism.core.MocVersion;
 import dev.turboism.sdk.cubism.export.RuntimeExportFidelityHandling;
 import dev.turboism.sdk.cubism.export.RuntimeExportFidelityLoss;

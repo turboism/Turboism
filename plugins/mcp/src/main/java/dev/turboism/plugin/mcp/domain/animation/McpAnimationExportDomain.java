@@ -2,8 +2,8 @@ package dev.turboism.plugin.mcp.domain.animation;
 
 import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
-import dev.turboism.plugin.mcp.domain.mesh.McpAtlasDomain;
-import dev.turboism.plugin.mcp.domain.session.McpExportPreflightDomain;
+import dev.turboism.plugin.mcp.domain.mesh.atlas.McpAtlasDomain;
+import dev.turboism.plugin.mcp.domain.session.export.McpExportPreflightDomain;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
@@ -55,7 +55,7 @@ import java.util.function.LongSupplier;
 
 /**
  * Authorized runtime animation asset export pipeline modeled on
- * {@link dev.turboism.plugin.mcp.domain.session.McpMocExportDomain}:
+ * {@link dev.turboism.plugin.mcp.domain.session.export.McpMocExportDomain}:
  * plans, validates, packages, and atomically writes {@code .motion3.json}, {@code .exp3.json},
  * {@code .pose3.json}, {@code .fade.json}, and {@code .userdata3.json} outputs into a bounded
  * deterministic ZIP archive using a same-session WRITE file grant.
