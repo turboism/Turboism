@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.warp-deformer-alt-symmetry
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.8` |
+| 版本 | `0.68.9` |
 | 插件 ID | `dev.turboism.plugin.warp-deformer-alt-symmetry` |
 | 分类 | `modeling` |
 | 标签 | deformer, warp, editing, symmetry |
@@ -111,6 +111,10 @@ interface: none
 | 未显示画布提示 | 检查是否已授予画布提示权限，以及宿主是否提供原生提示表面。 |
 
 ## 更新日志
+
+### 0.68.9
+
+- 将回退拖拽手势监听从直接注册全局 AWT 监听器迁移至 `WarpAltMirrorParticipation.subscribeFallbackGestures`，并在非 EDT 线程执行回退网格对比与镜像写入。
 
 ### 0.68.8
 

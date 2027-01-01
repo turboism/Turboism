@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.warp-deformer-alt-symmetry
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism ネイティブのバウンディングボックスにおける Alt 対�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.8` |
+| バージョン | `0.68.9` |
 | プラグイン ID | `dev.turboism.plugin.warp-deformer-alt-symmetry` |
 | カテゴリ | `modeling` |
 | タグ | deformer, warp, editing, symmetry |
@@ -107,6 +107,10 @@ Cubism ネイティブのバウンディングボックスにおける Alt 対�
 | ヒントが表示されない | キャンバスヒント権限が付与されているか、ホストがネイティブヒント領域を提供しているかを確認してください。 |
 
 ## 変更履歴
+
+### 0.68.9
+
+- フォールバック時のドラッグジェスチャー監視を直接のグローバル AWT リスナーから `WarpAltMirrorParticipation.subscribeFallbackGestures` へ移行し、差分検出とミラー書き込みを EDT 外で実行するようにしました。
 
 ### 0.68.8
 
