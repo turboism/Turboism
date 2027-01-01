@@ -40,6 +40,7 @@ public final class NativeHistoryOperationCatalog {
     private final Map<String, CubismOperation> moveOperations;
     private final Map<String, OperationFamily> operationFamilies;
     private final Map<String, CubismOperation> singleTargetPropertyOperations;
+    private final Map<String, Set<CubismOperation>> singleTargetPropertyFamilyMembers;
     private final Map<OperationPair, CubismOperation> nativePairCombinations;
     private final Map<OperationPair, CubismOperation> compoundPairCombinations;
 
@@ -50,6 +51,7 @@ public final class NativeHistoryOperationCatalog {
             final Map<String, CubismOperation> moveOperations,
             final Map<String, OperationFamily> operationFamilies,
             final Map<String, CubismOperation> singleTargetPropertyOperations,
+            final Map<String, Set<CubismOperation>> singleTargetPropertyFamilyMembers,
             final Map<OperationPair, CubismOperation> nativePairCombinations,
             final Map<OperationPair, CubismOperation> compoundPairCombinations) {
         this.loaded = loaded;
@@ -58,6 +60,7 @@ public final class NativeHistoryOperationCatalog {
         this.moveOperations = Collections.unmodifiableMap(moveOperations);
         this.operationFamilies = Collections.unmodifiableMap(operationFamilies);
         this.singleTargetPropertyOperations = Collections.unmodifiableMap(singleTargetPropertyOperations);
+        this.singleTargetPropertyFamilyMembers = Collections.unmodifiableMap(singleTargetPropertyFamilyMembers);
         this.nativePairCombinations = Collections.unmodifiableMap(nativePairCombinations);
         this.compoundPairCombinations = Collections.unmodifiableMap(compoundPairCombinations);
     }
@@ -220,6 +223,16 @@ public final class NativeHistoryOperationCatalog {
         return singleTargetPropertyOperations;
     }
 
+    /**
+     * Returns the precompiled mapping from single target type to the full set of property-family
+     * operations eligible to fold with a single-target hierarchy parent change.
+     *
+     * @return unmodifiable map of target type to unmodifiable set of property-family member operations
+     */
+    public Map<String, Set<CubismOperation>> singleTargetPropertyFamilyMembers() {
+        return singleTargetPropertyFamilyMembers;
+    }
+
     private CubismOperation combine(
             final CubismOperation current,
             final CubismOperation next,
@@ -239,20 +252,27 @@ public final class NativeHistoryOperationCatalog {
             return null;
         }
         final CubismOperation propertyUpdate = singleTargetPropertyOperations.get(confirmedSingleTargetType);
-        if (propertyUpdate != null
-                && (matchesPair(current, next, CubismOperation.SET_HIERARCHY_PARENT, propertyUpdate)
-                        || matchesPair(current, next, CubismOperation.DETACH_HIERARCHY_PARENT, propertyUpdate))) {
-            return propertyUpdate;
+        if (propertyUpdate != null) {
+            final Set<CubismOperation> familyMembers = singleTargetPropertyFamilyMembers.get(confirmedSingleTargetType);
+            if (matchesHierarchyParentWithFamilyMember(current, next, familyMembers)) {
+                return propertyUpdate;
+            }
         }
         return null;
     }
 
-    private static boolean matchesPair(
-            final CubismOperation left,
-            final CubismOperation right,
-            final CubismOperation first,
-            final CubismOperation second) {
-        return (left == first && right == second) || (left == second && right == first);
+    private static boolean matchesHierarchyParentWithFamilyMember(
+            final CubismOperation left, final CubismOperation right, final Set<CubismOperation> familyMembers) {
+        if (familyMembers == null) {
+            return false;
+        }
+        return (isHierarchyParentOperation(left) && familyMembers.contains(right))
+                || (isHierarchyParentOperation(right) && familyMembers.contains(left));
+    }
+
+    private static boolean isHierarchyParentOperation(final CubismOperation operation) {
+        return operation == CubismOperation.SET_HIERARCHY_PARENT
+                || operation == CubismOperation.DETACH_HIERARCHY_PARENT;
     }
 
     private static NativeHistoryOperationCatalog load() {
@@ -300,12 +320,22 @@ public final class NativeHistoryOperationCatalog {
             final Map<String, OperationFamily> families = parseOperationFamilies(root.path("operationFamilies"));
             final Map<String, CubismOperation> singleTargetPropOps =
                     parseSingleTargetPropertyOperations(root.path("singleTargetPropertyOperations"));
+            final Map<String, Set<CubismOperation>> singleTargetPropFamilyMembers =
+                    compileSingleTargetPropertyFamilyMembers(families, singleTargetPropOps);
             final Map<OperationPair, CubismOperation> nativePairs = new HashMap<>();
             final Map<OperationPair, CubismOperation> compoundPairs = new HashMap<>();
             compileCombinationTables(families, root.path("combinationRules"), nativePairs, compoundPairs);
 
             return new NativeHistoryOperationCatalog(
-                    true, propertyOps, targetOps, moveOps, families, singleTargetPropOps, nativePairs, compoundPairs);
+                    true,
+                    propertyOps,
+                    targetOps,
+                    moveOps,
+                    families,
+                    singleTargetPropOps,
+                    singleTargetPropFamilyMembers,
+                    nativePairs,
+                    compoundPairs);
         } catch (IOException | RuntimeException ignored) {
             return empty();
         }
@@ -361,6 +391,35 @@ public final class NativeHistoryOperationCatalog {
                 throw new IllegalArgumentException("Invalid singleTargetPropertyOperations entry");
             }
             result.put(targetType, CubismOperation.valueOf(value.asText()));
+        }
+        return result;
+    }
+
+    private static Map<String, Set<CubismOperation>> compileSingleTargetPropertyFamilyMembers(
+            final Map<String, OperationFamily> families,
+            final Map<String, CubismOperation> singleTargetPropertyOperations) {
+        if (singleTargetPropertyOperations.isEmpty()) {
+            return Map.of();
+        }
+        final Map<CubismOperation, EnumSet<CubismOperation>> membersByCollapseTarget = new HashMap<>();
+        for (final OperationFamily family : families.values()) {
+            if (family.collapseTo().isEmpty()) {
+                continue;
+            }
+            final CubismOperation target = family.collapseTo().orElseThrow();
+            membersByCollapseTarget
+                    .computeIfAbsent(target, ignored -> EnumSet.noneOf(CubismOperation.class))
+                    .addAll(family.members());
+        }
+        final Map<String, Set<CubismOperation>> result = new LinkedHashMap<>();
+        for (final Map.Entry<String, CubismOperation> entry : singleTargetPropertyOperations.entrySet()) {
+            final CubismOperation propertyUpdate = entry.getValue();
+            final EnumSet<CubismOperation> members = EnumSet.of(propertyUpdate);
+            final EnumSet<CubismOperation> familyMembers = membersByCollapseTarget.get(propertyUpdate);
+            if (familyMembers != null) {
+                members.addAll(familyMembers);
+            }
+            result.put(entry.getKey(), Collections.unmodifiableSet(members));
         }
         return result;
     }
@@ -473,7 +532,7 @@ public final class NativeHistoryOperationCatalog {
 
     private static NativeHistoryOperationCatalog empty() {
         return new NativeHistoryOperationCatalog(
-                false, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+                false, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
     }
 
     private static HistoryEditContext.Kind optionalEditContextKind(final JsonNode node) {
