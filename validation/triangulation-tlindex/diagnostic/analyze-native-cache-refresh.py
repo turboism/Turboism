@@ -2,12 +2,11 @@
 
 import argparse
 import datetime
+import importlib.util
 import json
-from pathlib import Path
 import subprocess
 import tempfile
-
-import importlib.util
+from pathlib import Path
 
 
 def module(name, path):
@@ -56,7 +55,8 @@ def audit(events, windows):
     if len({w["javaThreadId"] for w in windows}) != 1:
         raise ValueError("EDT identity changed")
     if any(w["startEpochMillis"] >= w["endEpochMillis"] for w in windows) or any(
-        a["endEpochMillis"] >= b["startEpochMillis"] for a, b in zip(windows, windows[1:])
+        a["endEpochMillis"] >= b["startEpochMillis"]
+        for a, b in zip(windows, windows[1:], strict=False)
     ):
         raise ValueError("invalid or overlapping windows")
     counts = {

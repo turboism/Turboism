@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import java.lang.instrument.ClassFileTransformer;
@@ -61,7 +62,10 @@ public final class MeshTriangulationHashTransformer implements ClassFileTransfor
             final Class<?> classBeingRedefined,
             final ProtectionDomain domain,
             final byte[] classfileBuffer) {
-        if (classfileBuffer == null || !TARGET_INTERNAL_NAME.equals(className)) return null;
+        if (!AdapterBytecode.matchesOptionalLoaderTarget(
+                TARGET_INTERNAL_NAME, className, null, loader, classfileBuffer)) {
+            return null;
+        }
         try {
             final byte[] patched = patcher.patch(classfileBuffer);
             outcome.set(Outcome.PATCHED);

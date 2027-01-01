@@ -45,44 +45,63 @@ fail() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --publish) publish=1; shift ;;
-    --tlprod-opt-in)
-      [[ $# -ge 2 && -z "$tlprod_opt_in" ]] || fail 'production opt-in may be supplied once'
-      [[ "$2" == TLPROD_EXPLICIT_OPT_IN ]] || fail 'production opt-in token is invalid'
-      tlprod_opt_in="$2"; shift 2 ;;
-    --host-profile)
-      [[ $# -ge 2 ]] || fail 'missing --host-profile value'
-      case "$2" in
-        5303|5302|5203) host_profile="$2" ;;
-        *) fail "unknown host profile: $2" ;;
-      esac
-      shift 2 ;;
-    --fixture-profile)
-      [[ $# -ge 2 ]] || fail 'missing --fixture-profile value'
-      case "$2" in
-        circle100|heavy) fixture_profile="$2" ;;
-        *) fail "unknown fixture profile: $2" ;;
-      esac
-      shift 2 ;;
-    --production-agent)
-      [[ $# -ge 2 ]] || fail 'missing --production-agent value'
-      production_agent="$2"; shift 2 ;;
-    --t039-agent)
-      [[ $# -ge 2 ]] || fail 'missing --t039-agent value'
-      t039_agent="$2"; shift 2 ;;
-    --t039-code-source)
-      [[ $# -ge 2 ]] || fail 'missing --t039-code-source value'
-      t039_code_source="$2"; shift 2 ;;
-    --t039-loader-class)
-      [[ $# -ge 2 ]] || fail 'missing --t039-loader-class value'
-      t039_loader_class="$2"; shift 2 ;;
-    --t039-helper-sha256)
-      [[ $# -ge 2 ]] || fail 'missing --t039-helper-sha256 value'
-      t039_helper_sha256="$2"; shift 2 ;;
-    --t039-t038-helper-sha256)
-      [[ $# -ge 2 ]] || fail 'missing --t039-t038-helper-sha256 value'
-      t039_t038_helper_sha256="$2"; shift 2 ;;
-    *) fail "unknown option: $1" ;;
+  --publish)
+    publish=1
+    shift
+    ;;
+  --tlprod-opt-in)
+    [[ $# -ge 2 && -z "$tlprod_opt_in" ]] || fail 'production opt-in may be supplied once'
+    [[ "$2" == TLPROD_EXPLICIT_OPT_IN ]] || fail 'production opt-in token is invalid'
+    tlprod_opt_in="$2"
+    shift 2
+    ;;
+  --host-profile)
+    [[ $# -ge 2 ]] || fail 'missing --host-profile value'
+    case "$2" in
+    5303 | 5302 | 5203) host_profile="$2" ;;
+    *) fail "unknown host profile: $2" ;;
+    esac
+    shift 2
+    ;;
+  --fixture-profile)
+    [[ $# -ge 2 ]] || fail 'missing --fixture-profile value'
+    case "$2" in
+    circle100 | heavy) fixture_profile="$2" ;;
+    *) fail "unknown fixture profile: $2" ;;
+    esac
+    shift 2
+    ;;
+  --production-agent)
+    [[ $# -ge 2 ]] || fail 'missing --production-agent value'
+    production_agent="$2"
+    shift 2
+    ;;
+  --t039-agent)
+    [[ $# -ge 2 ]] || fail 'missing --t039-agent value'
+    t039_agent="$2"
+    shift 2
+    ;;
+  --t039-code-source)
+    [[ $# -ge 2 ]] || fail 'missing --t039-code-source value'
+    t039_code_source="$2"
+    shift 2
+    ;;
+  --t039-loader-class)
+    [[ $# -ge 2 ]] || fail 'missing --t039-loader-class value'
+    t039_loader_class="$2"
+    shift 2
+    ;;
+  --t039-helper-sha256)
+    [[ $# -ge 2 ]] || fail 'missing --t039-helper-sha256 value'
+    t039_helper_sha256="$2"
+    shift 2
+    ;;
+  --t039-t038-helper-sha256)
+    [[ $# -ge 2 ]] || fail 'missing --t039-t038-helper-sha256 value'
+    t039_t038_helper_sha256="$2"
+    shift 2
+    ;;
+  *) fail "unknown option: $1" ;;
   esac
 done
 
@@ -96,52 +115,52 @@ opacity52_fixture_sha256=331bbb4cbdb1287f5bd063a0661d94c2860534baa7d0f76bb055ed0
 official_jar_sha256_5302=988ef6a8b5fede84bd43c6dc3a9a045d9a6a974986c3f49fb6f567ccf8c84f21
 official_jar_sha256_5203=bcc6e34f448be33d8964f2e17f4eb7fd3780e4a9b7f60525da377c9f35d2b3dd
 if [[ "$host_profile" == 5203 ]]; then
-  [[ "$fixture_profile" == circle100 || "$tlprod_opt_in" == TLPROD_EXPLICIT_OPT_IN ]] \
-    || fail 'the 5203 profile has a single reviewed fixture; --fixture-profile does not apply'
+  [[ "$fixture_profile" == circle100 || "$tlprod_opt_in" == TLPROD_EXPLICIT_OPT_IN ]] ||
+    fail 'the 5203 profile has a single reviewed fixture; --fixture-profile does not apply'
   official_jar_sha256="$official_jar_sha256_5203"
 elif [[ "$host_profile" == 5302 ]]; then
   official_jar_sha256="$official_jar_sha256_5302"
 fi
 case "$fixture_profile" in
-  heavy)
-    heavy_fixture_env_key="TURBOISM_ATLAS_IMAGE_SHADOW_FIXTURE_HEAVY_$host_profile"
-    fixture_env_key="$heavy_fixture_env_key"
-    fixture="${!heavy_fixture_env_key:-}"
-    fixture_name="$heavy_fixture_name"
-    fixture_sha256="$heavy_fixture_sha256"
-    ;;
-  *)
-    if [[ "$host_profile" == 5203 ]]; then
-      fixture_env_key=TURBOISM_HOST_VALIDATION_FIXTURE_5203
-      turboism_select_fixture 5203 || exit 2
-      fixture="${fixture_src:-}"
-      fixture_name="$opacity52_fixture_name"
-      fixture_sha256="$opacity52_fixture_sha256"
-    elif [[ "$host_profile" == 5302 ]]; then
-      fixture_env_key=TURBOISM_HOST_VALIDATION_FIXTURE_5302
-      turboism_select_fixture 5302 || exit 2
-      fixture="${fixture_src:-}"
-      fixture_name="$circle100_fixture_name"
-      fixture_sha256="$circle100_fixture_sha256"
-    else
-      fixture_env_key="$circle100_fixture_env_key"
-      turboism_select_fixture 5303 || exit 2
-      fixture="${fixture_src:-}"
-      fixture_name="$circle100_fixture_name"
-      fixture_sha256="$circle100_fixture_sha256"
-    fi
-    ;;
+heavy)
+  heavy_fixture_env_key="TURBOISM_ATLAS_IMAGE_SHADOW_FIXTURE_HEAVY_$host_profile"
+  fixture_env_key="$heavy_fixture_env_key"
+  fixture="${!heavy_fixture_env_key:-}"
+  fixture_name="$heavy_fixture_name"
+  fixture_sha256="$heavy_fixture_sha256"
+  ;;
+*)
+  if [[ "$host_profile" == 5203 ]]; then
+    fixture_env_key=TURBOISM_HOST_VALIDATION_FIXTURE_5203
+    turboism_select_fixture 5203 || exit 2
+    fixture="${fixture_src:-}"
+    fixture_name="$opacity52_fixture_name"
+    fixture_sha256="$opacity52_fixture_sha256"
+  elif [[ "$host_profile" == 5302 ]]; then
+    fixture_env_key=TURBOISM_HOST_VALIDATION_FIXTURE_5302
+    turboism_select_fixture 5302 || exit 2
+    fixture="${fixture_src:-}"
+    fixture_name="$circle100_fixture_name"
+    fixture_sha256="$circle100_fixture_sha256"
+  else
+    fixture_env_key="$circle100_fixture_env_key"
+    turboism_select_fixture 5303 || exit 2
+    fixture="${fixture_src:-}"
+    fixture_name="$circle100_fixture_name"
+    fixture_sha256="$circle100_fixture_sha256"
+  fi
+  ;;
 esac
 [[ -n "$fixture" ]] || fail "$fixture_profile fixture requires $fixture_env_key in ignored .env/environment"
 [[ "$fixture" = /* ]] || fail "fixture path must be absolute: $fixture"
 if [[ "$host_profile" == 5303 || "$host_profile" == 5302 ]]; then
-  [[ "$(basename -- "$fixture")" == "$fixture_name" ]] \
-    || fail "fixture source basename mismatch: $fixture"
+  [[ "$(basename -- "$fixture")" == "$fixture_name" ]] ||
+    fail "fixture source basename mismatch: $fixture"
 fi
 [[ -f "$fixture" && ! -L "$fixture" ]] || fail "fixture source is not a regular non-symlink file"
 fixture="$(realpath -e -- "$fixture")"
-[[ "$(sha256sum "$fixture" | cut -d' ' -f1)" == "$fixture_sha256" ]] \
-  || fail "allowlisted $fixture_name hash mismatch: $fixture"
+[[ "$(sha256sum "$fixture" | cut -d' ' -f1)" == "$fixture_sha256" ]] ||
+  fail "allowlisted $fixture_name hash mismatch: $fixture"
 
 mkdir -p "$root/build/atlas-image-shadow-scene"
 work="$(mktemp -d "$root/build/atlas-image-shadow-scene/compile.XXXXXX")"
@@ -173,11 +192,11 @@ cp "$root/validation/shared/probe-host-mappings.json" "$prod_classes/META-INF/tu
 
 # Keep the official host JAR and all T039 sources out of both ordinary test classpaths.
 driver_jar="$work/atlas-image-shadow-scene-driver.jar"
-printf 'Manifest-Version: 1.0\nPremain-Class: dev.turboism.validation.atlasimage.shadow.T040ShadowSceneDriverAgent\nCan-Redefine-Classes: false\nCan-Retransform-Classes: false\n\n' > "$work/driver.mf"
+printf 'Manifest-Version: 1.0\nPremain-Class: dev.turboism.validation.atlasimage.shadow.T040ShadowSceneDriverAgent\nCan-Redefine-Classes: false\nCan-Retransform-Classes: false\n\n' >"$work/driver.mf"
 "$jar_bin" --create --file "$driver_jar" --manifest "$work/driver.mf" -C "$prod_classes" .
 cp -a "$prod_classes/." "$selfcheck_jar_classes/"
 cp -a "$selfcheck_classes/." "$selfcheck_jar_classes/"
-printf 'Manifest-Version: 1.0\nMain-Class: dev.turboism.validation.atlasimage.shadow.T040SelfCheck\n\n' > "$work/selfcheck.mf"
+printf 'Manifest-Version: 1.0\nMain-Class: dev.turboism.validation.atlasimage.shadow.T040SelfCheck\n\n' >"$work/selfcheck.mf"
 selfcheck_jar="$work/t040-selfcheck.jar"
 "$jar_bin" --create --file "$selfcheck_jar" --manifest "$work/selfcheck.mf" \
   -C "$selfcheck_jar_classes" .
@@ -196,13 +215,13 @@ source_hash_file="$work/source.sha256"
 (
   cd "$scene_dir"
   find . -type f -not -path './build/*' -print0 | sort -z | xargs -0 sha256sum
-) > "$source_hash_file"
+) >"$source_hash_file"
 
 artifact_sha256="$work/artifact.sha256"
 driver_sha256="$(sha256sum "$driver_jar" | cut -d' ' -f1)"
 printf '%s  %s\n' "$driver_sha256" "$driver_jar" | tee "$artifact_sha256"
 printf 'status=OFFLINE_PASS\ndriverArtifact=%s\ndriverSha256=%s\n' \
-  "$driver_jar" "$driver_sha256" > "$work/verified.properties"
+  "$driver_jar" "$driver_sha256" >"$work/verified.properties"
 printf 'T040_SHADOW_SCENE_BUILD PASS evidence=%s driver=%s driverSha256=%s hostExecuted=false\n' \
   "$work" "$driver_jar" "$driver_sha256"
 
@@ -214,30 +233,30 @@ if [[ "$publish" == 1 ]]; then
     [[ -n "$t039_agent" ]] || fail '--publish requires explicit --t039-agent'
     [[ -n "$t039_code_source" ]] || fail '--publish requires explicit --t039-code-source'
     [[ -n "$t039_loader_class" ]] || fail '--publish requires explicit --t039-loader-class'
-    [[ "$t039_helper_sha256" =~ ^[0-9a-f]{64}$ ]] \
-      || fail '--publish requires lowercase T039 helper SHA-256'
-    [[ "$t039_t038_helper_sha256" =~ ^[0-9a-f]{64}$ ]] \
-      || fail '--publish requires lowercase T038 helper SHA-256'
+    [[ "$t039_helper_sha256" =~ ^[0-9a-f]{64}$ ]] ||
+      fail '--publish requires lowercase T039 helper SHA-256'
+    [[ "$t039_t038_helper_sha256" =~ ^[0-9a-f]{64}$ ]] ||
+      fail '--publish requires lowercase T038 helper SHA-256'
     # The T039 agent owns the target-byte contract and blocks the session on any mismatch.
     # The builder forwards these two digests and only enforces their shape, so a reviewed
     # rebuild of that target class needs no builder edit.
-    [[ "$t039_class_sha256" =~ ^[0-9a-f]{64}$ ]] \
-      || fail '--publish requires lowercase T039 target-class SHA-256'
-    [[ "$t039_shape_sha256" =~ ^[0-9a-f]{64}$ ]] \
-      || fail '--publish requires lowercase T039 target-shape SHA-256'
-    [[ "$t039_code_source" == */Live2D_Cubism.jar ]] \
-      || fail 'T039 code source must name Live2D_Cubism.jar'
-    [[ -f "$t039_code_source" && ! -L "$t039_code_source" ]] \
-      || fail 'T039 code source is not a regular non-symlink file'
+    [[ "$t039_class_sha256" =~ ^[0-9a-f]{64}$ ]] ||
+      fail '--publish requires lowercase T039 target-class SHA-256'
+    [[ "$t039_shape_sha256" =~ ^[0-9a-f]{64}$ ]] ||
+      fail '--publish requires lowercase T039 target-shape SHA-256'
+    [[ "$t039_code_source" == */Live2D_Cubism.jar ]] ||
+      fail 'T039 code source must name Live2D_Cubism.jar'
+    [[ -f "$t039_code_source" && ! -L "$t039_code_source" ]] ||
+      fail 'T039 code source is not a regular non-symlink file'
     t039_code_source="$(realpath -e -- "$t039_code_source")"
     [[ "$(basename -- "$t039_code_source")" == Live2D_Cubism.jar ]] || fail 'T039 code source basename mismatch'
-    [[ "$(sha256sum "$t039_code_source" | cut -d' ' -f1)" == "$official_jar_sha256" ]] \
-      || fail 'T039 code source official JAR hash mismatch'
+    [[ "$(sha256sum "$t039_code_source" | cut -d' ' -f1)" == "$official_jar_sha256" ]] ||
+      fail 'T039 code source official JAR hash mismatch'
   else
-    [[ -z "$t039_agent" && -z "$t039_code_source" && -z "$t039_loader_class"
-      && -z "$t039_helper_sha256" && -z "$t039_t038_helper_sha256"
-      && -z "$t039_class_sha256" && -z "$t039_shape_sha256" ]] \
-      || fail 'the non-5303 profile forbids every --t039-* input'
+    [[ -z "$t039_agent" && -z "$t039_code_source" && -z "$t039_loader_class" &&
+      -z "$t039_helper_sha256" && -z "$t039_t038_helper_sha256" &&
+      -z "$t039_class_sha256" && -z "$t039_shape_sha256" ]] ||
+      fail 'the non-5303 profile forbids every --t039-* input'
   fi
   for artifact in "$production_agent" ${t039_agent:+"$t039_agent"}; do
     [[ -f "$artifact" && ! -L "$artifact" ]] || fail "publish artifact is not a regular non-symlink file: $artifact"
@@ -276,7 +295,7 @@ if [[ "$publish" == 1 ]]; then
   mv -- "$bundle_tmp" "$bundle_root"
   trap - EXIT
   manifest_tmp="$(mktemp "$delivery_root/.bundle.manifest.XXXXXX")"
-  cat > "$manifest_tmp" <<EOF
+  cat >"$manifest_tmp" <<EOF
 schemaVersion=1
 scene=atlas-image-shadow:$host_profile
 worktreeId=$worktree_id
@@ -291,7 +310,7 @@ fixtureSha256=$fixture_sha256
 officialJarSha256=$official_jar_sha256
 EOF
   if [[ "$host_profile" == 5303 ]]; then
-    cat >> "$manifest_tmp" <<EOF
+    cat >>"$manifest_tmp" <<EOF
 t039Agent=$bundle_root/t039-shadow-agent.jar
 t039AgentSha256=$t039_agent_sha256
 t039Profile=5303
@@ -307,7 +326,7 @@ t039ShadowMode=shadow-ready
 t039ShadowOptIn=T039_SHADOW_EXPLICIT_OPT_IN
 EOF
   fi
-  printf 'runnable=false\n' >> "$manifest_tmp"
+  printf 'runnable=false\n' >>"$manifest_tmp"
   ln -- "$manifest_tmp" "$manifest"
   rm -f -- "$manifest_tmp"
   printf 'publishedManifest=%s\npublishedBundle=%s\n' "$manifest" "$bundle_root"

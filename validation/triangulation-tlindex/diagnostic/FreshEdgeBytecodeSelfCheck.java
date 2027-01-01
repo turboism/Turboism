@@ -1,5 +1,6 @@
 package dev.turboism.validation.tlindex.diagnostic;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import org.objectweb.asm.*;
@@ -120,15 +121,16 @@ public final class FreshEdgeBytecodeSelfCheck implements Opcodes {
     private static String execute(Class<?> type, int mask, int throwAt) throws Exception {
         Edge.created = 0;
         Edge.throwAt = throwAt;
-        type.getField("mask").setInt(null, mask);
-        type.getField("sink").set(null, null);
+        ProbeReflect.publicField(type, "mask").setInt(null, mask);
+        ProbeReflect.publicField(type, "sink").set(null, null);
         String failure = "none";
         try {
-            type.getMethod("c").invoke(type.getConstructor().newInstance());
+            ProbeReflect.publicMethod(type, "c")
+                    .invoke(ProbeReflect.publicConstructor(type).newInstance());
         } catch (InvocationTargetException e) {
             failure = e.getCause().getClass().getName();
         }
-        Object sink = type.getField("sink").get(null);
+        Object sink = ProbeReflect.publicField(type, "sink").get(null);
         String result = sink == null
                 ? "null"
                 : ((List<?>) sink)

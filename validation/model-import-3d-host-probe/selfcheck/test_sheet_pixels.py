@@ -1,8 +1,8 @@
 """Reference and synthetic pixel controls; no native raster evidence."""
 
-from pathlib import Path
 import runpy
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 API = runpy.run_path(str(ROOT / "validation/model-import-3d-host-probe/verify-sheet-pixels.py"))

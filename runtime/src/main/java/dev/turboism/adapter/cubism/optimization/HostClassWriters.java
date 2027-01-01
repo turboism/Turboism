@@ -14,9 +14,10 @@ import org.objectweb.asm.MethodVisitor;
  * Thin optimization-package facade delegating reader, writer, and rewrite factories to
  * {@link AdapterBytecode}.
  *
- * <p>All ASM reader and writer construction lives in the leaf {@code dev.turboism.adapter.bytecode}
- * package; this class preserves compatibility for existing callers under
- * {@code adapter.cubism.optimization}.</p>
+ * <p><strong>Deprecated compatibility facade:</strong> new code must call {@link AdapterBytecode}
+ * directly. This facade is retained strictly for the existing legacy callers under
+ * {@code adapter.cubism.optimization}; {@code FrameWriterNoClassForNameGuardTest} enforces that no
+ * new files reference {@code HostClassWriters}.</p>
  */
 public final class HostClassWriters {
 

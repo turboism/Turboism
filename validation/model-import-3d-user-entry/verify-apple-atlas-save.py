@@ -27,7 +27,7 @@ def verify(r, artifacts):
         and len({m["input"]["atlas"] for m in old_metadata}) == 1,
         "complete original atlas binding",
     )
-    for old, new in zip(old_metadata, new_metadata):
+    for old, new in zip(old_metadata, new_metadata, strict=False):
         require(
             {k: v for k, v in old.items() if k != "input"}
             == {k: v for k, v in new.items() if k != "input"}
@@ -39,7 +39,7 @@ def verify(r, artifacts):
     require(
         len(repack["before"]["meshes"]) == len(packed["meshes"]) == 98, "complete repack inventory"
     )
-    for before, after in zip(repack["before"]["meshes"], packed["meshes"]):
+    for before, after in zip(repack["before"]["meshes"], packed["meshes"], strict=False):
         for field in (
             "id",
             "sourceGuid",

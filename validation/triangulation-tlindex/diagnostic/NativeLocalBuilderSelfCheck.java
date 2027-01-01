@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
@@ -179,8 +180,10 @@ public final class NativeLocalBuilderSelfCheck implements Opcodes {
     }
 
     private static List<?> edges(final Object list) throws Exception {
-        final Object collection = list.getClass().getMethod("b").invoke(list);
-        return List.copyOf((List<?>) collection.getClass().getMethod("a").invoke(collection));
+        final Object collection =
+                ProbeReflect.publicMethod(list.getClass(), "b").invoke(list);
+        return List.copyOf(
+                (List<?>) ProbeReflect.publicMethod(collection.getClass(), "a").invoke(collection));
     }
 
     private static void one(final Path jar) throws Exception {
@@ -188,18 +191,18 @@ public final class NativeLocalBuilderSelfCheck implements Opcodes {
             final Class<?> listType = loader.loadClass(TL.replace('/', '.'));
             final Class<?> point = loader.loadClass((P + "TriPoint").replace('/', '.'));
             final Class<?> triangle = loader.loadClass(L.replace('/', '.'));
-            final Object list = listType.getConstructor().newInstance();
-            final var field = listType.getDeclaredField("b");
+            final Object list = ProbeReflect.publicConstructor(listType).newInstance();
+            final var field = ProbeReflect.declaredField(listType, "b");
             field.setAccessible(true);
             @SuppressWarnings("unchecked")
             final LinkedHashSet<Object> backing = (LinkedHashSet<Object>) field.get(list);
             final Object[] points = new Object[102];
             for (int i = 0; i < points.length; i++) {
-                points[i] = point.getConstructor(float.class, float.class, int.class)
+                points[i] = ProbeReflect.publicConstructor(point, float.class, float.class, int.class)
                         .newInstance((float) i, (float) (i % 7), i);
             }
             for (int i = 0; i < 100; i++) {
-                backing.add(triangle.getConstructor(point, point, point)
+                backing.add(ProbeReflect.publicConstructor(triangle, point, point, point)
                         .newInstance(points[i], points[i + 1], points[i + 2]));
             }
             require(backing.size() == 100, "native fixture cardinality");

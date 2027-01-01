@@ -8,6 +8,7 @@ import runpy
 import struct
 import tempfile
 from pathlib import Path
+
 import numpy as np
 from PIL import Image
 
@@ -70,7 +71,7 @@ with tempfile.TemporaryDirectory(prefix="mi3d-surface-atlas-") as tmp:
         entryHistory=h1,
         restoredHistory=h1,
     )
-    for i, frame in enumerate(capture["frames"]):
+    for _i, frame in enumerate(capture["frames"]):
         (root / "atlas-capture" / frame["artifact"]).write_bytes(
             (a.reopen_artifacts / frame["artifact"]).read_bytes()
         )

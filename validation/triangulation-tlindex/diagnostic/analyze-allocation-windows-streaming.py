@@ -5,8 +5,8 @@ import argparse
 import collections
 import hashlib
 import json
-from pathlib import Path
 import runpy
+from pathlib import Path
 
 HELPERS = runpy.run_path(str(Path(__file__).with_name("analyze-command-allocation-gc.py")))
 MEMORY = runpy.run_path(str(Path(__file__).with_name("analyze-memory-window-gc.py")))
@@ -52,7 +52,7 @@ def summarize(events, windows):
             )
             for n in names
         )
-        for window, total in zip(windows, totals):
+        for window, total in zip(windows, totals, strict=False):
             # Same inclusive convention as the inherited analyzer, not a disjoint partition.
             if not window["startEpochMillis"] <= stamp <= window["endEpochMillis"]:
                 continue
@@ -67,7 +67,7 @@ def summarize(events, windows):
             if put:
                 total["buckets"][cls] += weight
     result = HELPERS["summarize"](other, windows)
-    for row, total in zip(result, totals):
+    for row, total in zip(result, totals, strict=False):
         counts = collections.Counter(row["eventCounts"])
         counts.update(total["counts"])
         row["eventCounts"] = dict(counts)

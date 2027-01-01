@@ -2,8 +2,8 @@
 
 import copy
 import hashlib
-from pathlib import Path
 import runpy
+from pathlib import Path
 
 W = runpy.run_path(str(Path(__file__).with_name("verify-whole-import.py")))
 C = W["CUBE"]
@@ -64,7 +64,7 @@ def packed(capture, raw_reference, cube, *, texture=None, padded=False):
         len(observed["snapshots"]) == len(observed["state"]["meshes"]) == 6, "six packed meshes"
     )
     for i, (mesh, source_mesh) in enumerate(
-        zip(observed["state"]["meshes"], raw_reference["state"]["meshes"])
+        zip(observed["state"]["meshes"], raw_reference["state"]["meshes"], strict=False)
     ):
         source = raw_reference["snapshots"][i]
         snapshot = observed["snapshots"][i]

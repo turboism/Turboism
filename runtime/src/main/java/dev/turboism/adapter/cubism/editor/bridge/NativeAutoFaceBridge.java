@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.editor.bridge;
 
+import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_UNDO_LISTENER_CLASS;
+
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
@@ -8,6 +10,7 @@ import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.AutoFace;
 import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
 import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
 import dev.turboism.sdk.cubism.model.AutoFaceMotionRequest;
@@ -17,6 +20,8 @@ import java.lang.reflect.Array;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -24,11 +29,15 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Verifies local Auto Facial Motion ONNX model files without network downloads or native ONNX
- * runtime initialization, and executes headless facial deformer creation and XY/4-corner facial
- * motion generation inside native Editor Undo.
+ * runtime initialization, executes headless facial deformer creation with per-part division
+ * configuration and XY/4-corner facial motion generation inside native Editor Undo, and manages
+ * event-driven 7-region XY motion strength slider sessions backed by native
+ * {@code AutoFaceDeformerSliderUndo}.
  */
 public final class NativeAutoFaceBridge {
 
@@ -49,31 +58,28 @@ public final class NativeAutoFaceBridge {
     private static final String MOTION_ACTION_NAME = "Turboism: Auto-Generate Facial Motion";
     private static final String MOTION_REFUSAL_LABEL = "AutoFace.generateMotion";
 
-    private static final String ALIAS_MODEL_SOURCE_PARTS = "cubism.editor-model.model-source.parts";
-    private static final String ALIAS_PART_SOURCE_CLASS = "cubism.editor-model.part-source.class";
-    private static final String ALIAS_PART_SOURCE_ID = "cubism.editor-model.part-source.id";
-    private static final String ALIAS_DEFORMER_SOURCE_GUID = "cubism.editor-model.deformer-source.guid";
-
-    private static final String ALIAS_DEFORMER_SLOT_CLASS = "cubism.editor-model.auto-face-deformer-slot.class";
-    private static final String ALIAS_DEFORMER_SLOT_VALUE_OF = "cubism.editor-model.auto-face-deformer-slot.value-of";
-    private static final String ALIAS_DEFORMER_CREATOR_CREATE = "cubism.editor-model.auto-face-deformer-creator.create";
-    private static final String ALIAS_DEFORMER_CREATOR_RUN = "cubism.editor-model.auto-face-deformer-creator.run";
+    private static final String SLIDER_READ_LABEL = "Read Auto Facial Motion sliders";
+    private static final String SLIDER_WRITE_LABEL = "Adjust Auto Facial Motion sliders";
+    private static final String SLIDER_OPERATION_ID = "cubism.model.auto-face.adjust-motion-sliders";
+    private static final String SLIDER_ACTION_NAME = "Turboism: Adjust Auto Facial Motion Sliders";
+    private static final String SLIDER_REFUSAL_LABEL = "AutoFace.adjustMotionSliders";
 
     private static final String ALIAS_MOTION_SLOT_CLASS = "cubism.editor-model.auto-face-motion-slot.class";
-    private static final String ALIAS_MOTION_SLOT_VALUE_OF = "cubism.editor-model.auto-face-motion-slot.value-of";
-    private static final String ALIAS_MOTION_CONTEXT_CREATE = "cubism.editor-model.auto-face-motion-context.create";
-    private static final String ALIAS_MOTION_GENERATOR_CREATE = "cubism.editor-model.auto-face-motion-generator.create";
-    private static final String ALIAS_MOTION_GENERATOR_APPLY = "cubism.editor-model.auto-face-motion-generator.apply";
-    private static final String ALIAS_KEYFORM_GRID = "cubism.editor-model.parameter-controllable.keyform-grid";
-    private static final String ALIAS_KEYFORM_GRID_BINDINGS = "cubism.editor-model.keyform-grid.bindings";
-    private static final String ALIAS_KEYFORM_BINDING_PARAM_ID = "cubism.editor-model.keyform-binding.parameter-id";
-    private static final String ALIAS_KEYFORM_BINDING_KEYS = "cubism.editor-model.keyform-binding.keys";
+
+    private static final AutoFace.MotionSliderRange DEFAULT_SLIDER_RANGE = new AutoFace.MotionSliderRange(
+            AutoFace.MotionSliderAdjustmentRequest.MIN_INTENSITY, AutoFace.MotionSliderAdjustmentRequest.MAX_INTENSITY);
+    private static final int DEFAULT_INTENSITY = 10;
+    private static final int DEFAULT_NOSE_Y_INTENSITY = 0;
+
+    private static final Map<Object, MotionSliderSession> ACTIVE_SESSIONS =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private NativeAutoFaceBridge() {}
 
     /**
      * Checks local ONNX model file presence on disk without initiating any network download or
      * initializing {@code ai.onnxruntime.OrtEnvironment}.
+     *
      * @return model status result
      */
     public static AutoFaceModelStatus modelStatus() {
@@ -98,7 +104,35 @@ public final class NativeAutoFaceBridge {
     }
 
     /**
-     * Performs generate deformers on the active editor adapter.
+     * Invalidates any active motion slider session associated with {@code model}.
+     *
+     * @param model native model instance
+     */
+    public static void invalidateSession(final Object model) {
+        if (model == null) {
+            return;
+        }
+        final MotionSliderSession removed = ACTIVE_SESSIONS.remove(model);
+        if (removed != null) {
+            removed.invalidate();
+        }
+    }
+
+    /** Invalidates and clears all active motion slider sessions (called on document/adapter close). */
+    public static void clearSessions() {
+        synchronized (ACTIVE_SESSIONS) {
+            for (final MotionSliderSession session : ACTIVE_SESSIONS.values()) {
+                if (session != null) {
+                    session.invalidate();
+                }
+            }
+            ACTIVE_SESSIONS.clear();
+        }
+    }
+
+    /**
+     * Generates facial deformers for the requested part assignments while preserving Cubism's
+     * native per-part default conversion divisions and applying any custom {@code divisionOverrides}.
      *
      * @param resolver resolver
      * @param modelGuard model guard
@@ -127,24 +161,38 @@ public final class NativeAutoFaceBridge {
                     NativeExtensionBridgeSupport.resolveModelingContext(
                             resolver, "Editor modeling context for Auto Facial Motion is unavailable.");
             final Map<Object, Object> nativeParts = new LinkedHashMap<>();
+            final Map<Object, Object> nativeDivisions = new LinkedHashMap<>();
             for (final Map.Entry<AutoFacePartSlot, PartId> entry :
                     request.partAssignments().entrySet()) {
+                final AutoFacePartSlot slot = entry.getKey();
                 final Object nativeSlot = NativeExtensionBridgeSupport.withHandles(
-                        resolver,
-                        h -> h.autoFaceDeformerSlotValueOf()
-                                .invokeStatic(entry.getKey().name()));
+                        resolver, h -> h.autoFaceDeformerSlotValueOf().invokeStatic(slot.name()));
                 if (nativeSlot == null
                         || !NativeExtensionBridgeSupport.withHandles(
                                 resolver, h -> h.autoFaceDeformerSlotClass().isInstance(nativeSlot))) {
-                    throw new IllegalStateException("Native AutoFace deformer slot is unavailable: " + entry.getKey());
+                    throw new IllegalStateException("Native AutoFace deformer slot is unavailable: " + slot);
                 }
                 final Object partSource = resolvePartSource(resolver, modelSource, entry.getValue());
                 nativeParts.put(nativeSlot, partSource);
+
+                final Object divisionsHolder = NativeExtensionBridgeSupport.withHandles(
+                        resolver, h -> h.autoFaceDeformerDivisionsCreate().construct(nativeSlot));
+                if (divisionsHolder == null) {
+                    throw new IllegalStateException(
+                            "Native AutoFace deformer divisions object is unavailable: " + slot);
+                }
+                final AutoFaceDeformerRequest.Divisions override =
+                        request.divisionOverrides().get(slot);
+                if (override != null) {
+                    applyDivisionOverride(resolver, divisionsHolder, override);
+                }
+                nativeDivisions.put(nativeSlot, divisionsHolder);
             }
             final Object creator = NativeExtensionBridgeSupport.withHandles(
                     resolver,
                     h -> h.autoFaceDeformerCreatorCreate()
-                            .construct(context.completePack(), model, context.editMode(), nativeParts, Map.of()));
+                            .construct(
+                                    context.completePack(), model, context.editMode(), nativeParts, nativeDivisions));
             final Set<Object> beforeDeformerGuids = collectDeformerGuids(resolver, model);
             final String subjectId = identity + ":auto-face:deformers";
 
@@ -174,7 +222,8 @@ public final class NativeAutoFaceBridge {
     }
 
     /**
-     * Performs generate motion on the active editor adapter.
+     * Generates XY (and optional 4-corner) facial motion keyforms inside native Editor Undo and
+     * binds an event-driven 7-region XY motion slider session for the active model.
      *
      * @param resolver resolver
      * @param modelGuard model guard
@@ -256,6 +305,11 @@ public final class NativeAutoFaceBridge {
                                     context.editMode(),
                                     motionContext,
                                     Boolean.valueOf(request.generateFourCorners())));
+            initializeGeneratorSlidersAndEvaluators(
+                    resolver, generator, context.editMode(), motionContext, request.generateFourCorners());
+
+            final MotionSliderSession newSession =
+                    new MotionSliderSession(identity, generator, request.generateFourCorners());
             final String subjectId =
                     identity + ":auto-face:motion:" + request.xParameterId().value() + ":"
                             + request.yParameterId().value();
@@ -269,17 +323,407 @@ public final class NativeAutoFaceBridge {
                                 NativeExtensionBridgeSupport.withHandles(
                                         resolver,
                                         h -> h.autoFaceMotionGeneratorApply().invoke(generator, slotArray, edit));
+                                registerSessionUndoInvalidation(resolver, edit, model, newSession);
                                 NativeExtensionBridgeSupport.refreshModel(resolver, modelSource);
                             })
                             .mutate(() -> {})
                             .verifyApplied(() -> verifyMotionGenerated(
                                     resolver, assignedWarpSources, request.xParameterId(), request.yParameterId()))
                             .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
-                            .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, MOTION_ACTION_NAME))
+                            .afterCommit(() -> {
+                                activateSession(model, newSession);
+                                authoringRuntime.notifyCommitted(subjectId, MOTION_ACTION_NAME);
+                            })
                             .build());
             modelGuard.requireCurrent(identity, model);
             return null;
         });
+    }
+
+    /**
+     * Reads the current 7-region XY motion strength slider snapshot and active session status for
+     * the current model.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param identity identity
+     * @param model model
+     * @return current 7-region XY motion slider state
+     */
+    public static AutoFace.MotionSliderState motionSliders(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model) {
+        return EditorHostThread.dispatch(SLIDER_READ_LABEL, () -> {
+            modelGuard.requireCurrent(identity, model);
+            final MotionSliderSession session = activeSessionFor(identity, model);
+            final AutoFace.MotionSliderState state =
+                    session != null ? readLiveSliderState(resolver, session) : readStaticSliderState(resolver);
+            modelGuard.requireCurrent(identity, model);
+            return state;
+        });
+    }
+
+    /**
+     * Adjusts one or more of the 7 facial motion region XY strength sliders for the active
+     * post-generation session inside native Editor Undo ({@code AutoFaceDeformerSliderUndo})
+     * without re-running ONNX inference.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param request slider adjustment request
+     * @return updated 7-region XY motion slider state
+     */
+    public static AutoFace.MotionSliderState adjustMotionSliders(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final AutoFace.MotionSliderAdjustmentRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (authoringRuntime == null) {
+            throw new UnsupportedOperationException(
+                    "Auto Facial Motion slider adjustment requires a verified authoring transaction runtime.");
+        }
+        return EditorHostThread.dispatch(SLIDER_WRITE_LABEL, () -> {
+            modelGuard.requireCurrent(identity, model);
+            final MotionSliderSession session = activeSessionFor(identity, model);
+            if (session == null) {
+                throw new IllegalStateException(
+                        "No active Auto Facial Motion slider session for this model; run generateMotion first.");
+            }
+            final Map<?, ?> slidersMap = readGeneratorSlidersMap(resolver, session.generator());
+            if (slidersMap == null || slidersMap.isEmpty()) {
+                session.invalidate();
+                ACTIVE_SESSIONS.remove(model, session);
+                throw new IllegalStateException(
+                        "Auto Facial Motion slider controls are unavailable; run generateMotion again.");
+            }
+
+            final List<PlannedSliderAdjustment> adjustments = new ArrayList<>();
+            planAxisAdjustments(resolver, slidersMap, request.xIntensities(), true, adjustments);
+            planAxisAdjustments(resolver, slidersMap, request.yIntensities(), false, adjustments);
+
+            final String subjectId = identity + ":auto-face:motion-sliders";
+            authoringRuntime
+                    .authoringWriter()
+                    .apply(EditorAuthoringWrite.of(SLIDER_OPERATION_ID, SLIDER_ACTION_NAME)
+                            .subject(subjectId)
+                            .refusalLabel(SLIDER_REFUSAL_LABEL)
+                            .admit((edit, transactionLabel) -> {
+                                for (final PlannedSliderAdjustment adj : adjustments) {
+                                    NativeExtensionBridgeSupport.withHandles(resolver, h -> {
+                                        h.autoFaceMotionSliderSetUpdating().invoke(adj.sliderObj(), Boolean.TRUE);
+                                        h.sliderSetValue().invoke(adj.sliderControl(), Integer.valueOf(adj.value()));
+                                        h.autoFaceMotionSliderSetUpdating().invoke(adj.sliderObj(), Boolean.FALSE);
+                                        final Object sliderUndo =
+                                                h.autoFaceSliderUndoCreate().construct(adj.sliderObj());
+                                        EditorAuthoringWrite.requireUndoAccepted(
+                                                h.undoAdd().invoke(edit, sliderUndo, Boolean.TRUE), transactionLabel);
+                                        h.autoFaceMotionGeneratorApply()
+                                                .invoke(session.generator(), adj.affectedSlots(), edit);
+                                        h.autoFaceMotionSliderCommitState().invoke(adj.sliderObj());
+                                        return null;
+                                    });
+                                }
+                                NativeExtensionBridgeSupport.refreshModel(resolver, modelSource);
+                            })
+                            .mutate(() -> {})
+                            .verifyApplied(() -> verifySliderValues(resolver, adjustments))
+                            .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                            .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, SLIDER_ACTION_NAME))
+                            .build());
+            modelGuard.requireCurrent(identity, model);
+            return readLiveSliderState(resolver, session);
+        });
+    }
+
+    private static void applyDivisionOverride(
+            final VerifiedMemberResolver resolver,
+            final Object divisionsHolder,
+            final AutoFaceDeformerRequest.Divisions override) {
+        NativeExtensionBridgeSupport.withHandles(resolver, h -> {
+            setSlidableInt(
+                    h, h.autoFaceDeformerDivisionsBezierX().invoke(divisionsHolder), override.bezierX(), "bezierX");
+            setSlidableInt(
+                    h, h.autoFaceDeformerDivisionsBezierY().invoke(divisionsHolder), override.bezierY(), "bezierY");
+            setSlidableInt(
+                    h,
+                    h.autoFaceDeformerDivisionsConversionX().invoke(divisionsHolder),
+                    override.conversionX(),
+                    "conversionX");
+            setSlidableInt(
+                    h,
+                    h.autoFaceDeformerDivisionsConversionY().invoke(divisionsHolder),
+                    override.conversionY(),
+                    "conversionY");
+            return null;
+        });
+    }
+
+    private static void setSlidableInt(
+            final GeneratedEditorBridgeExtensionsCallSites handles,
+            final Object control,
+            final int value,
+            final String label) {
+        if (control == null) {
+            throw new IllegalStateException("Native AutoFace CSlidableInt control is unavailable: " + label);
+        }
+        handles.slidableIntSetValue().invoke(control, Integer.valueOf(value));
+    }
+
+    private static void initializeGeneratorSlidersAndEvaluators(
+            final VerifiedMemberResolver resolver,
+            final Object generator,
+            final Object editMode,
+            final Object motionContext,
+            final boolean generateFourCorners) {
+        NativeExtensionBridgeSupport.withHandles(resolver, h -> {
+            Object rawSliders = h.autoFaceMotionGeneratorSlidersField().read(generator);
+            if (!(rawSliders instanceof Map<?, ?> map) || map.isEmpty()) {
+                final Object xMap = generateFourCorners
+                        ? h.autoFaceMotionGeneratorXIntensitiesCorners().readStatic()
+                        : h.autoFaceMotionGeneratorXIntensitiesXy().readStatic();
+                final Object yMap = generateFourCorners
+                        ? h.autoFaceMotionGeneratorYIntensitiesCorners().readStatic()
+                        : h.autoFaceMotionGeneratorYIntensitiesXy().readStatic();
+                final Object sliderFactory =
+                        h.autoFaceMotionSliderFactoryInstance().readStatic();
+                if (sliderFactory != null && xMap != null && yMap != null) {
+                    rawSliders = h.autoFaceMotionSliderFactoryCreate()
+                            .invoke(sliderFactory, generator, editMode, xMap, yMap);
+                    if (rawSliders != null) {
+                        h.autoFaceMotionGeneratorSlidersField().write(generator, rawSliders);
+                    }
+                }
+            }
+            final Object rawEvaluators =
+                    h.autoFaceMotionGeneratorEvaluatorsField().read(generator);
+            if (!(rawEvaluators instanceof List<?> list) || list.isEmpty()) {
+                final Object evaluatorFactory =
+                        h.autoFaceMotionEvaluatorFactoryInstance().readStatic();
+                if (evaluatorFactory != null && rawSliders != null) {
+                    final Object evaluators = h.autoFaceMotionEvaluatorFactoryCreate()
+                            .invoke(evaluatorFactory, rawSliders, motionContext, Boolean.valueOf(generateFourCorners));
+                    if (evaluators != null) {
+                        h.autoFaceMotionGeneratorEvaluatorsField().write(generator, evaluators);
+                    }
+                }
+            }
+            return null;
+        });
+    }
+
+    private static void registerSessionUndoInvalidation(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final Object model,
+            final MotionSliderSession session) {
+        if (edit == null) {
+            return;
+        }
+        final Object listener = resolver.createFunctionalProxy(ALIAS_UNDO_LISTENER_CLASS, ignored -> {
+            session.invalidate();
+            ACTIVE_SESSIONS.remove(model, session);
+            return null;
+        });
+        NativeExtensionBridgeSupport.withHandles(resolver, h -> {
+            h.undoAddListener().invoke(edit, listener);
+            return null;
+        });
+    }
+
+    private static void activateSession(final Object model, final MotionSliderSession newSession) {
+        final MotionSliderSession previous = ACTIVE_SESSIONS.put(model, newSession);
+        if (previous != null && previous != newSession) {
+            previous.invalidate();
+        }
+    }
+
+    private static MotionSliderSession activeSessionFor(final String identity, final Object model) {
+        final MotionSliderSession session = ACTIVE_SESSIONS.get(model);
+        if (session == null) {
+            return null;
+        }
+        if (session.isInvalidated() || !Objects.equals(identity, session.identity())) {
+            ACTIVE_SESSIONS.remove(model, session);
+            return null;
+        }
+        return session;
+    }
+
+    private static Map<?, ?> readGeneratorSlidersMap(final VerifiedMemberResolver resolver, final Object generator) {
+        final Object raw = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.autoFaceMotionGeneratorSlidersField().read(generator));
+        return raw instanceof Map<?, ?> map ? map : null;
+    }
+
+    private static AutoFace.MotionSliderState readLiveSliderState(
+            final VerifiedMemberResolver resolver, final MotionSliderSession session) {
+        final Map<?, ?> slidersMap = readGeneratorSlidersMap(resolver, session.generator());
+        if (slidersMap == null || slidersMap.isEmpty()) {
+            return readStaticSliderState(resolver);
+        }
+        final EnumMap<AutoFace.MotionRegion, Integer> xValues = new EnumMap<>(AutoFace.MotionRegion.class);
+        final EnumMap<AutoFace.MotionRegion, Integer> yValues = new EnumMap<>(AutoFace.MotionRegion.class);
+        int min = DEFAULT_SLIDER_RANGE.min();
+        int max = DEFAULT_SLIDER_RANGE.max();
+        boolean rangeCaptured = false;
+
+        for (final AutoFace.MotionRegion region : AutoFace.MotionRegion.values()) {
+            final Object nativeRegion = resolveNativeRegion(resolver, region);
+            final Object pair = slidersMap.get(nativeRegion);
+            if (pair == null) {
+                xValues.put(region, DEFAULT_INTENSITY);
+                yValues.put(region, defaultYIntensity(region));
+                continue;
+            }
+            final Object xSliderObj = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.autoFaceMotionSliderPairXSlider().invoke(pair));
+            final Object ySliderObj = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.autoFaceMotionSliderPairYSlider().invoke(pair));
+            final Object xControl = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.autoFaceMotionSliderControl().invoke(xSliderObj));
+            final Object yControl = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.autoFaceMotionSliderControl().invoke(ySliderObj));
+            if (!rangeCaptured && xControl != null) {
+                min = readInt(
+                        NativeExtensionBridgeSupport.withHandles(
+                                resolver, h -> h.sliderGetMin().invoke(xControl)),
+                        min);
+                max = readInt(
+                        NativeExtensionBridgeSupport.withHandles(
+                                resolver, h -> h.sliderGetMax().invoke(xControl)),
+                        max);
+                rangeCaptured = true;
+            }
+            xValues.put(
+                    region,
+                    xControl == null
+                            ? DEFAULT_INTENSITY
+                            : readInt(
+                                    NativeExtensionBridgeSupport.withHandles(
+                                            resolver, h -> h.sliderGetValue().invoke(xControl)),
+                                    DEFAULT_INTENSITY));
+            yValues.put(
+                    region,
+                    yControl == null
+                            ? defaultYIntensity(region)
+                            : readInt(
+                                    NativeExtensionBridgeSupport.withHandles(
+                                            resolver, h -> h.sliderGetValue().invoke(yControl)),
+                                    defaultYIntensity(region)));
+        }
+        return new AutoFace.MotionSliderState(true, new AutoFace.MotionSliderRange(min, max), xValues, yValues);
+    }
+
+    private static AutoFace.MotionSliderState readStaticSliderState(final VerifiedMemberResolver resolver) {
+        final Object rawX = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.autoFaceMotionGeneratorXIntensitiesXy().readStatic());
+        final Object rawY = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.autoFaceMotionGeneratorYIntensitiesXy().readStatic());
+        final Map<?, ?> xMap = rawX instanceof Map<?, ?> m ? m : Map.of();
+        final Map<?, ?> yMap = rawY instanceof Map<?, ?> m ? m : Map.of();
+
+        final EnumMap<AutoFace.MotionRegion, Integer> xValues = new EnumMap<>(AutoFace.MotionRegion.class);
+        final EnumMap<AutoFace.MotionRegion, Integer> yValues = new EnumMap<>(AutoFace.MotionRegion.class);
+        for (final AutoFace.MotionRegion region : AutoFace.MotionRegion.values()) {
+            final Object nativeRegion = resolveNativeRegion(resolver, region);
+            xValues.put(region, readInt(xMap.get(nativeRegion), DEFAULT_INTENSITY));
+            yValues.put(region, readInt(yMap.get(nativeRegion), defaultYIntensity(region)));
+        }
+        return new AutoFace.MotionSliderState(false, DEFAULT_SLIDER_RANGE, xValues, yValues);
+    }
+
+    private static void planAxisAdjustments(
+            final VerifiedMemberResolver resolver,
+            final Map<?, ?> slidersMap,
+            final Map<AutoFace.MotionRegion, Integer> requested,
+            final boolean isX,
+            final List<PlannedSliderAdjustment> out) {
+        for (final Map.Entry<AutoFace.MotionRegion, Integer> entry : requested.entrySet()) {
+            final AutoFace.MotionRegion region = entry.getKey();
+            final int value = entry.getValue();
+            final Object nativeRegion = resolveNativeRegion(resolver, region);
+            final Object pair = slidersMap.get(nativeRegion);
+            if (pair == null) {
+                throw new IllegalStateException("Native AutoFace motion slider pair is unavailable for " + region);
+            }
+            final Object sliderObj = NativeExtensionBridgeSupport.withHandles(
+                    resolver,
+                    h -> isX
+                            ? h.autoFaceMotionSliderPairXSlider().invoke(pair)
+                            : h.autoFaceMotionSliderPairYSlider().invoke(pair));
+            if (sliderObj == null) {
+                throw new IllegalStateException("Native AutoFace motion slider is unavailable for " + region);
+            }
+            final Object sliderControl = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.autoFaceMotionSliderControl().invoke(sliderObj));
+            if (sliderControl == null) {
+                throw new IllegalStateException("Native AutoFace CSlider control is unavailable for " + region);
+            }
+            final int min = readInt(
+                    NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.sliderGetMin().invoke(sliderControl)),
+                    DEFAULT_SLIDER_RANGE.min());
+            final int max = readInt(
+                    NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.sliderGetMax().invoke(sliderControl)),
+                    DEFAULT_SLIDER_RANGE.max());
+            if (value < min || value > max) {
+                throw new IllegalArgumentException((isX ? "xIntensities." : "yIntensities.") + region.name()
+                        + " must be between " + min + " and " + max + ", got " + value);
+            }
+            final Object affectedSlots = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.autoFaceMotionSliderAffectedSlots().invokeStatic(sliderObj, nativeRegion));
+            if (affectedSlots == null) {
+                throw new IllegalStateException("Native AutoFace affected motion slots unavailable for " + region);
+            }
+            out.add(new PlannedSliderAdjustment(sliderObj, sliderControl, affectedSlots, value));
+        }
+    }
+
+    private static boolean verifySliderValues(
+            final VerifiedMemberResolver resolver, final List<PlannedSliderAdjustment> adjustments) {
+        for (final PlannedSliderAdjustment adj : adjustments) {
+            final int actual = readInt(
+                    NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.sliderGetValue().invoke(adj.sliderControl())),
+                    Integer.MIN_VALUE);
+            if (actual != adj.value()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Object resolveNativeRegion(
+            final VerifiedMemberResolver resolver, final AutoFace.MotionRegion region) {
+        final Object nativeRegion = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.autoFaceMotionRegionValueOf().invokeStatic(region.name()));
+        if (nativeRegion == null
+                || !NativeExtensionBridgeSupport.withHandles(
+                        resolver, h -> h.autoFaceMotionRegionClass().isInstance(nativeRegion))) {
+            throw new IllegalStateException("Native AutoFace motion region is unavailable: " + region);
+        }
+        return nativeRegion;
+    }
+
+    private static int defaultYIntensity(final AutoFace.MotionRegion region) {
+        return region == AutoFace.MotionRegion.NOSE_MINUS || region == AutoFace.MotionRegion.NOSE_PLUS
+                ? DEFAULT_NOSE_Y_INTENSITY
+                : DEFAULT_INTENSITY;
+    }
+
+    private static int readInt(final Object raw, final int fallback) {
+        return raw instanceof Number n ? n.intValue() : fallback;
     }
 
     private static Class<?> loadVerifiedClass(final VerifiedMemberResolver resolver, final String alias) {
@@ -435,4 +879,39 @@ public final class NativeAutoFaceBridge {
     }
 
     private record WarpDeformerTarget(Object source, Object guid) {}
+
+    private record PlannedSliderAdjustment(Object sliderObj, Object sliderControl, Object affectedSlots, int value) {}
+
+    private static final class MotionSliderSession {
+        private final String identity;
+        private final Object generator;
+        private final boolean generateFourCorners;
+        private final AtomicBoolean invalidated = new AtomicBoolean();
+
+        private MotionSliderSession(final String identity, final Object generator, final boolean generateFourCorners) {
+            this.identity = identity;
+            this.generator = generator;
+            this.generateFourCorners = generateFourCorners;
+        }
+
+        private String identity() {
+            return identity;
+        }
+
+        private Object generator() {
+            return generator;
+        }
+
+        private boolean generateFourCorners() {
+            return generateFourCorners;
+        }
+
+        private boolean isInvalidated() {
+            return invalidated.get();
+        }
+
+        private void invalidate() {
+            invalidated.set(true);
+        }
+    }
 }

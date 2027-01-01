@@ -82,6 +82,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
     private volatile boolean lazyFailed;
     private volatile boolean effectsConfirmed;
     private volatile Runnable lazyFailureCallback;
+    private volatile boolean restoreAllLoadedLazyTargets;
     private volatile boolean closed;
     private boolean restored;
 
@@ -288,6 +289,32 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         this.lazyFailureCallback = callback;
     }
 
+    /**
+     * Marks this handle so {@link #close()} restores every currently loaded, modifiable lazy target
+     * under the host loader even when no lazy load-time transform event was observed locally.
+     */
+    public void restoreLoadedLazyTargetsOnClose() {
+        this.restoreAllLoadedLazyTargets = true;
+    }
+
+    /**
+     * Retransforms any currently loaded, modifiable lazy targets declared by this handle that are
+     * not yet present in {@code alreadyWovenOwners}.
+     *
+     * <p>Intended for hooks whose pre-loaded targets wait for an event-driven readiness milestone
+     * (such as host Look-and-Feel initialization) before running a single deferred retransform.</p>
+     *
+     * @param alreadyWovenOwners internal class names already transformed on load
+     * @throws Exception when retransformation fails
+     */
+    public void retransformLoadedLazyTargets(final Set<String> alreadyWovenOwners) throws Exception {
+        if (closed || lazyFailed) {
+            return;
+        }
+        VerifiedHookInstallerSupport.retransformLoadedLazyTargets(
+                context.instrumentation(), context.hostLoader(), registered, alreadyWovenOwners);
+    }
+
     /** Closes and resets handle state so a failed batched retransform can replay this hook alone. */
     public synchronized void resetAfterBatchRollback() {
         close();
@@ -456,25 +483,30 @@ public final class VerifiedInstall<T> implements AutoCloseable {
     }
 
     private PreparedTargets prepareTargets(final Instrumentation instrumentation) throws Exception {
-        final List<WeaveTarget> prepared = new ArrayList<>();
-        final List<Class<?>> loadedClasses;
-        try (ArtifactJarSession.JarHandle jarHandle = ArtifactJarSession.openJar(context.artifact())) {
-            final WeaveSource source = new WeaveSource(spec.feature(), context, jarHandle.jar());
-            final long prepareStartedAt = System.nanoTime();
-            try {
-                for (final WeaveTarget target : spec.plan().targets().create(contract, source)) {
-                    if (target.type() != null && !instrumentation.isModifiableClass(target.type())) {
-                        throw new IllegalStateException(spec.feature() + " target unmodifiable: "
-                                + target.type().getName());
-                    }
-                    prepared.add(target);
-                }
-            } finally {
-                HookInstallCostProbe.recordStep("prepareMs", System.nanoTime() - prepareStartedAt);
-            }
-            loadedClasses = source.loadedClasses();
+        if (context.artifact() == null) {
+            return prepareTargetsFromSource(instrumentation, new WeaveSource(spec.feature(), context, null));
         }
-        return new PreparedTargets(List.copyOf(prepared), loadedClasses);
+        try (ArtifactJarSession.JarHandle jarHandle = ArtifactJarSession.openJar(context.artifact())) {
+            return prepareTargetsFromSource(instrumentation, new WeaveSource(spec.feature(), context, jarHandle.jar()));
+        }
+    }
+
+    private PreparedTargets prepareTargetsFromSource(final Instrumentation instrumentation, final WeaveSource source)
+            throws Exception {
+        final List<WeaveTarget> prepared = new ArrayList<>();
+        final long prepareStartedAt = System.nanoTime();
+        try {
+            for (final WeaveTarget target : spec.plan().targets().create(contract, source)) {
+                if (target.type() != null && !instrumentation.isModifiableClass(target.type())) {
+                    throw new IllegalStateException(spec.feature() + " target unmodifiable: "
+                            + target.type().getName());
+                }
+                prepared.add(target);
+            }
+        } finally {
+            HookInstallCostProbe.recordStep("prepareMs", System.nanoTime() - prepareStartedAt);
+        }
+        return new PreparedTargets(List.copyOf(prepared), source.loadedClasses());
     }
 
     /** Package-private test hook reporting whether pre-prepared targets are currently retained. */
@@ -561,6 +593,15 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         bridgeHandle.clearLazySlotInitializers();
         RuntimeDiagnostics.error(
                 "bootstrap", spec.feature() + " lazy load-time weave failed for " + className + ": " + detail, cause);
+        try {
+            removeEveryTransformer();
+        } catch (Throwable removalFailure) {
+            FatalErrors.rethrowIfFatal(removalFailure);
+            RuntimeDiagnostics.error(
+                    "bootstrap",
+                    spec.feature() + " lazy failure transformer removal failed for " + className,
+                    removalFailure);
+        }
         try {
             spec.effects().withdrawn(this);
         } catch (Throwable withdrawalFailure) {
@@ -731,11 +772,8 @@ public final class VerifiedInstall<T> implements AutoCloseable {
                 final ProtectionDomain protectionDomain,
                 final byte[] classfileBuffer)
                 throws IllegalClassFormatException {
-            if (module != null) {
-                return delegate.transform(
-                        module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
-            }
-            return delegate.transform(loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+            return delegate.transform(
+                    module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
         }
     }
 
@@ -797,13 +835,15 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         final List<WeaveTarget> reverse = new ArrayList<>(registered);
         Collections.reverse(reverse);
         Throwable failure = null;
-        for (final WeaveTarget target : reverse) {
-            final ClassFileTransformer original = target.transformer();
-            final ClassFileTransformer registeredTransformer = registeredTransformers.get(original);
-            if (registeredTransformer == null) continue;
-            final Throwable removal = attempt(() -> remove(registeredTransformer));
-            if (removal == null) registeredTransformers.remove(original);
-            failure = FatalErrors.mergeForCleanup(failure, removal);
+        synchronized (lazyLock) {
+            for (final WeaveTarget target : reverse) {
+                final ClassFileTransformer original = target.transformer();
+                final ClassFileTransformer registeredTransformer = registeredTransformers.get(original);
+                if (registeredTransformer == null) continue;
+                final Throwable removal = attempt(() -> remove(registeredTransformer));
+                if (removal == null) registeredTransformers.remove(original);
+                failure = FatalErrors.mergeForCleanup(failure, removal);
+            }
         }
         if (failure != null) {
             throw FatalErrors.propagate(failure);
@@ -833,29 +873,12 @@ public final class VerifiedInstall<T> implements AutoCloseable {
      * handle reports an unproven restoration and stays open for a retry.</p>
      */
     private Set<Class<?>> collectRestoreOwners() {
-        final Set<Class<?>> owners = new LinkedHashSet<>();
-        for (final WeaveTarget target : registered) {
-            if (target.type() != null) {
-                owners.add(target.type());
-            }
-        }
-        if (!wovenLazyOwners.isEmpty()) {
-            final Set<String> binaryNames = new LinkedHashSet<>(wovenLazyOwners.size());
-            for (final String internalName : wovenLazyOwners) {
-                binaryNames.add(internalName.replace('/', '.'));
-            }
-            final LoadedClassIndex fresh = LoadedClassIndex.captureFresh(context.instrumentation());
-            owners.addAll(fresh.select(binaryNames, context.hostLoader()));
-            for (final String binaryName : binaryNames) {
-                for (final Class<?> candidate : fresh.named(binaryName)) {
-                    final ClassLoader candidateLoader = candidate.getClassLoader();
-                    if (candidateLoader == null || candidateLoader == ClassLoader.getPlatformClassLoader()) {
-                        owners.add(candidate);
-                    }
-                }
-            }
-        }
-        return owners;
+        return VerifiedHookInstallerSupport.collectRestoreOwners(
+                context.instrumentation(),
+                context.hostLoader(),
+                registered,
+                wovenLazyOwners,
+                restoreAllLoadedLazyTargets);
     }
 
     private void restoreOriginalDefinitions() throws Exception {
@@ -865,6 +888,11 @@ public final class VerifiedInstall<T> implements AutoCloseable {
             return;
         }
         final Class<?>[] targets = owners.toArray(Class<?>[]::new);
+        for (final Class<?> owner : targets) {
+            if (!context.instrumentation().isModifiableClass(owner)) {
+                throw new IllegalStateException(spec.feature() + " owner is not modifiable: " + owner.getName());
+            }
+        }
         final Throwable batchFailure = attempt(() -> context.instrumentation().retransformClasses(targets));
         if (batchFailure == null) {
             restored = registeredTransformers.isEmpty();

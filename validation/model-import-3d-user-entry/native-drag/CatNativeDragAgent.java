@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelimport3d.nativeprobe;
 
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.awt.*;
 import java.awt.event.MouseEvent;
 import java.lang.instrument.Instrumentation;
@@ -258,9 +259,10 @@ public final class CatNativeDragAgent {
         output.setProperty(
                 "documentUid", call(call(view, "getDoc"), "getDocumentUID").toString());
         output.setProperty("viewClass", view.getClass().getName());
-        Class<?> wrapper = pinned("com.live2d.ui.event.m", HOST_SHA);
-        Class<?> drag = pinned("com.live2d.ui.event.l", HOST_SHA);
-        Class<?> inputType = pinned("com.live2d.ui.event.h", HOST_SHA);
+        ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
+        Class<?> wrapper = pinned(hostMappings.resolveClassOrThrow("editor.uiEventMouse"), HOST_SHA);
+        Class<?> drag = pinned(hostMappings.resolveClassOrThrow("editor.uiEventDrag"), HOST_SHA);
+        Class<?> inputType = pinned(hostMappings.resolveClassOrThrow("editor.uiEventInput"), HOST_SHA);
         return new Target(
                 app,
                 view,
@@ -271,8 +273,8 @@ public final class CatNativeDragAgent {
                 y,
                 wrapper.getConstructor(MouseEvent.class),
                 drag.getConstructor(MouseEvent.class),
-                drag.getMethod("a", MouseEvent.class),
-                drag.getMethod("b", MouseEvent.class),
+                drag.getMethod(hostMappings.resolveMethodOrThrow("editor.uiEventDrag", "drag"), MouseEvent.class),
+                drag.getMethod(hostMappings.resolveMethodOrThrow("editor.uiEventDrag", "release"), MouseEvent.class),
                 view.getClass().getMethod("onInputEvent", inputType),
                 new Object[1]);
     }
@@ -743,10 +745,13 @@ public final class CatNativeDragAgent {
                         public org.objectweb.asm.MethodVisitor visitMethod(
                                 int access, String name, String desc, String sig, String[] exceptions) {
                             var base = super.visitMethod(access, name, desc, sig, exceptions);
+                            String graphicsCtx = ProbeHostMappingResolver.loadDefault()
+                                    .resolveClassInternalOrThrow("modelImport3d.graphicsContext");
                             boolean drawing = name.equals("preDraw_exe")
                                     && desc.equals(
-                                            "(Lcom/live2d/graphics3d/a;Lcom/live2d/graphics3d/material/GMaterial;Lcom/live2d/graphics3d/type/GMatrix44;)V");
-                            boolean invalidate = name.equals("init_exe") && desc.equals("(Lcom/live2d/graphics3d/a;)V")
+                                            "(L" + graphicsCtx
+                                                    + ";Lcom/live2d/graphics3d/material/GMaterial;Lcom/live2d/graphics3d/type/GMatrix44;)V");
+                            boolean invalidate = name.equals("init_exe") && desc.equals("(L" + graphicsCtx + ";)V")
                                     || name.equals("setGlProgramID") && desc.equals("(I)V");
                             return new org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9, base) {
                                 public void visitCode() {

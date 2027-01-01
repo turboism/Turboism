@@ -10,8 +10,9 @@ accuracy everywhere or texture/occlusion equivalence.
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import struct
+from pathlib import Path
+
 import numpy as np
 
 SOURCE_SHA = "4d0688298a366bfd5501918a7afac5dfd4f6aa35445a4f73077435045ba02ee7"

@@ -57,7 +57,7 @@ def verify(saved, reopened, save_run, reopen_run, prepared, save_artifacts, reop
         "complete reopen frame namespace",
     )
     identities = {m["id"]: m["sourceGuid"] for m in saved["imported"]["meshes"]}
-    for i, (frame, pose) in enumerate(zip(frames, POSES)):
+    for i, (frame, pose) in enumerate(zip(frames, POSES, strict=False)):
         name = f"source-texture-render/{i}.png"
         file = reopen_artifacts / name
         require(not file.is_symlink(), "regular reopen frame")
@@ -89,7 +89,7 @@ def verify(saved, reopened, save_run, reopen_run, prepared, save_artifacts, reop
             {o["artMeshId"]: o["sourceGuid"] for o in frame["lastObservation"]} == identities,
             "complete reopened evaluated identities",
         )
-        for request, actual in zip(frame["requested"], frame["lastObservation"]):
+        for request, actual in zip(frame["requested"], frame["lastObservation"], strict=False):
             require(
                 request["artMeshId"] == actual["artMeshId"]
                 and request["sourceGuid"] == actual["sourceGuid"]

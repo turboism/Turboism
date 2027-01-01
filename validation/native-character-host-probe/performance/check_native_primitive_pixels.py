@@ -7,9 +7,10 @@ Uses fixture plan exports once, never rebuilds or reruns import. Requires numpy 
 import argparse
 import csv
 import json
-import re
 import math
+import re
 from pathlib import Path
+
 import numpy as np
 from PIL import Image
 

@@ -48,7 +48,7 @@ def points_close(actual, expected, limit):
             isinstance(p, list)
             and len(p) == 2
             and (p[0] - e[0]) ** 2 + (p[1] - e[1]) ** 2 <= limit * limit
-            for p, e in zip(actual, expected)
+            for p, e in zip(actual, expected, strict=False)
         )
     )
 

@@ -4,11 +4,11 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import signal
 import sqlite3
 import subprocess
 import time
+from pathlib import Path
 
 PINS = {
     "5203": "bcc6e34f448be33d8964f2e17f4eb7fd3780e4a9b7f60525da377c9f35d2b3dd",

@@ -2,8 +2,8 @@
 
 import copy
 import importlib.util
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
     "audit", Path(__file__).with_name("analyze-native-mesh-scope-events.py")

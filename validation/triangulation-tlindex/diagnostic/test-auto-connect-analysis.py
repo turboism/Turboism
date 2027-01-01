@@ -1,9 +1,9 @@
 import datetime
 import importlib.util
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
     "auto_connect", Path(__file__).with_name("analyze-auto-connect.py")
@@ -60,7 +60,7 @@ class AutoConnectAnalysisTest(unittest.TestCase):
                 "type": "jdk.ExecutionSample",
                 "values": {
                     "startTime": datetime.datetime.fromtimestamp(
-                        100 + i + 0.5, datetime.timezone.utc
+                        100 + i + 0.5, datetime.UTC
                     ).isoformat(),
                     "stackTrace": {
                         "frames": [

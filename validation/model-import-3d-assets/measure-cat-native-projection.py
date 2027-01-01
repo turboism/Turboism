@@ -6,6 +6,7 @@ import hashlib
 import json
 import struct
 from pathlib import Path
+
 import numpy as np
 
 SOURCE_SHA = "4d0688298a366bfd5501918a7afac5dfd4f6aa35445a4f73077435045ba02ee7"
@@ -102,7 +103,7 @@ def measure(report_path, source, groups_path, out):
             row = actual[f"ArtMesh3D{i}"]
             require(row["live"]["values"] == row["consumed"]["values"], "native consumed pose")
             values = {r[1]: r[2] for r in row["consumed"]["values"]}
-            for label, wanted in zip(("Pitch", "Yaw", "Roll"), frame["XYZ"]):
+            for label, wanted in zip(("Pitch", "Yaw", "Roll"), frame["XYZ"], strict=False):
                 require(
                     [v for n, v in values.items() if n.startswith("Param3D" + label)] == [wanted],
                     "requested XYZ consumption",

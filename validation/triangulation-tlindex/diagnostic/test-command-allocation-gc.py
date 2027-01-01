@@ -4,9 +4,9 @@
 import csv
 import datetime
 import importlib.util
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
     "audit", Path(__file__).with_name("analyze-command-allocation-gc.py")
@@ -16,7 +16,7 @@ spec.loader.exec_module(audit)
 
 
 def event(kind, millis, **values):
-    stamp = datetime.datetime.fromtimestamp(millis / 1000, datetime.timezone.utc).isoformat()
+    stamp = datetime.datetime.fromtimestamp(millis / 1000, datetime.UTC).isoformat()
     return {"type": kind, "values": dict(startTime=stamp, **values)}
 
 

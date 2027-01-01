@@ -1,9 +1,10 @@
 """Synthetic inverse-plane raster controls, not native rendering evidence."""
 
 import math
-from pathlib import Path
 import runpy
 import unittest
+from pathlib import Path
+
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[3]

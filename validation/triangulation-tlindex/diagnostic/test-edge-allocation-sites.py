@@ -4,9 +4,8 @@ import datetime
 import importlib.util
 import io
 import json
-from pathlib import Path
 import unittest
-
+from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
     "allocation_sites", Path(__file__).with_name("analyze-edge-allocation-sites.py")
@@ -24,7 +23,7 @@ def frame(owner, name="c", descriptor="()V", bci=301):
 
 
 def event(weight, stack=(), owner=sites.EDGE, offset=0):
-    time = datetime.datetime.fromtimestamp((EPOCH + offset) / 1000, datetime.timezone.utc)
+    time = datetime.datetime.fromtimestamp((EPOCH + offset) / 1000, datetime.UTC)
     return {
         "type": "jdk.ObjectAllocationSample",
         "values": {

@@ -7,9 +7,9 @@ import csv
 import datetime
 import hashlib
 import json
-from pathlib import Path
 import re
 import runpy
+from pathlib import Path
 
 
 def epoch(value):

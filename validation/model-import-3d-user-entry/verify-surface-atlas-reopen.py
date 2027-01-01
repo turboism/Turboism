@@ -61,7 +61,7 @@ def verify(r, saved, glb, run, reader):
             a["pose"] == b["pose"]
             and a["artifactBytes"] == b["artifactBytes"]
             and a["artifactSha256"] == b["artifactSha256"]
-            for a, b in zip(old, new)
+            for a, b in zip(old, new, strict=False)
         ),
         "all nine packed save/new-process reopen PNGs byte-identical",
     )

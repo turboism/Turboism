@@ -133,7 +133,6 @@ def verify(controller, bundle, prepared_source, output, save_controller, save_bu
         require(sha(controller / "sources" / name) == digest, "frozen source identity")
     archive = root / "queue/evidence/final-task/turboism-home-logs-state.tar"
     artifacts = output / "artifacts"
-    expected_local = {PREFIX + f"apple-locals/{i}.xy" for i in range(98)}
     expected_png = {PREFIX + f"source-texture-render/{i}.png" for i in range(11)}
     report_name = PREFIX + "report.json"
     wanted = expected_png | {report_name}

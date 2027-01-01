@@ -5,9 +5,9 @@ import hashlib
 import importlib.util
 import json
 import os
-from pathlib import Path
 import sys
 import zipfile
+from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent
 ROOT = SOURCE.parents[2]

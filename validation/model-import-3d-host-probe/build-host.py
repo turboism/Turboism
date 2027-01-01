@@ -5,13 +5,13 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import time
 import zipfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PROBE = Path("validation/model-import-3d-host-probe")
@@ -351,7 +351,7 @@ def build(args):
     terminal = {"status": "FAIL", "hostExecuted": False}
 
     def command(purpose, argv, env=None):
-        log = "command-%02d.log" % len(commands)
+        log = f"command-{len(commands):02d}.log"
         record = {
             "purpose": purpose,
             "argv": list(map(str, argv)),

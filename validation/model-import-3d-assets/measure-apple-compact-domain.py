@@ -4,9 +4,10 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import struct
 import subprocess
+from pathlib import Path
+
 import numpy as np
 
 
@@ -164,7 +165,7 @@ def run(reference, report, attributed, out, core_capture=None):
     rows = [json.loads(line) for line in (out / "measure.log").read_text().splitlines()]
     if [r["index"] for r in rows] != list(range(353)):
         raise ValueError("complete actual raster inventory")
-    for row, pose in zip(rows, poses):
+    for row, pose in zip(rows, poses, strict=False):
         row["pose"] = pose
     result = dict(
         status="SOURCE_DEPTH_DOMAIN_DIAGNOSTIC_NOT_NATIVE_ACCEPTANCE",

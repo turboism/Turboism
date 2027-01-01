@@ -3,6 +3,8 @@ package dev.turboism.validation.tlindex.diagnostic;
 import dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationEdgeBridge;
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle;
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationEdgeIndexTransformer;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.reflect.Constructor;
 import java.net.URL;
@@ -52,7 +54,9 @@ public final class LazyEdgeProductionIntegrationSelfCheck implements Opcodes {
             "kotlin._Assertions",
             "kotlin.jvm.internal.Intrinsics");
     /** The angle singleton moved from {@code K} to {@code L}; exactly one is defined per host. */
-    private static final List<String> ANGLE_SINGLETONS = List.of("com.live2d.util.K", "com.live2d.util.L");
+    private static final List<String> ANGLE_SINGLETONS = List.of(
+            ProbeHostMappingResolver.loadDefault().resolveClassOrThrow("triangulation.vector2d"),
+            ProbeHostMappingResolver.loadDefault().resolveClassOrThrow("triangulation.point2d"));
     /** Independent cold callers that must share exactly one published capture. */
     private static final int COLD_WORKERS = 8;
     /** Each stage reports one receipt; the weave returns a single composed result. */
@@ -80,11 +84,10 @@ public final class LazyEdgeProductionIntegrationSelfCheck implements Opcodes {
 
     private static TriangulationEdgeIndexTransformer transformer(
             Consumer<String> receipt, TriangulationDefinitionLifecycle owner) throws Exception {
-        Constructor<TriangulationEdgeIndexTransformer> constructor =
-                TriangulationEdgeIndexTransformer.class.getDeclaredConstructor(
-                        Consumer.class, TriangulationDefinitionLifecycle.class);
+        Constructor<TriangulationEdgeIndexTransformer> constructor = ProbeReflect.declaredConstructor(
+                TriangulationEdgeIndexTransformer.class, Consumer.class, TriangulationDefinitionLifecycle.class);
         constructor.setAccessible(true);
-        return constructor.newInstance(receipt, owner);
+        return ProbeReflect.construct(constructor, receipt, owner);
     }
 
     /**
@@ -187,17 +190,17 @@ public final class LazyEdgeProductionIntegrationSelfCheck implements Opcodes {
                 var loader = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader())) {
             require(owner.startupReason().equals("SUPPORTED_OWNED_PREMAIN"), owner.startupReason());
             require(
-                    Class.forName(LazyTriangulationEdgeBridge.class.getName(), false, loader)
+                    ProbeReflect.loadClass(LazyTriangulationEdgeBridge.class.getName(), false, loader)
                             == LazyTriangulationEdgeBridge.class,
                     "official loader resolves a different bridge");
             TriangulationEdgeIndexTransformer weave = transformer(receipts::add, owner);
             owner.instrumentation().addTransformer(weave, false);
             owner.instrumentation().addTransformer(observer, true);
             try {
-                Class<?> host = Class.forName(H.replace('/', '.'), false, loader);
-                host.getDeclaredMethods();
-                host.getDeclaredFields();
-                host.getDeclaredConstructors();
+                Class<?> host = ProbeReflect.loadClass(H.replace('/', '.'), false, loader);
+                ProbeReflect.declaredMethods(host);
+                ProbeReflect.declaredFields(host);
+                ProbeReflect.declaredConstructors(host);
                 require(
                         weave.lazyEdgeOutcome() == TriangulationEdgeIndexTransformer.Outcome.PATCHED,
                         "production lazy weave declined: " + weave.lazyEdgeDiagnostic());

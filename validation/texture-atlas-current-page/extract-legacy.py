@@ -4,9 +4,9 @@ Usage: python3 extract-legacy.py /path/to/CubismTextureAtlasLayoutTool.java /tmp
 This is not a native benchmark, nor coverage of legacy automatic/parallel writeback.
 """
 
-from pathlib import Path
 import hashlib
 import sys
+from pathlib import Path
 
 source = Path(sys.argv[1]).read_bytes()
 expected = "0171475d7df32be11d9f281e23838972222e2cd8c1f7687cf969304a9edf9620"

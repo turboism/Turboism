@@ -6,9 +6,9 @@ import csv
 import datetime
 import hashlib
 import json
-from pathlib import Path
 import re
 import statistics
+from pathlib import Path
 
 
 def require(condition, message):
@@ -66,7 +66,7 @@ def analyze(marker_path, sample_path, jfr_path=None):
             for phase in ("operation-start", "operation-end", "retained-start", "retained-end")
         )
     require(len(markers) == len(expected), "incomplete resource protocol")
-    for marker, (phase, operation) in zip(markers, expected):
+    for marker, (phase, operation) in zip(markers, expected, strict=False):
         require(
             marker["phase"] == phase and int(marker["operation"]) == operation,
             "unexpected resource phase/operation",
@@ -74,7 +74,7 @@ def analyze(marker_path, sample_path, jfr_path=None):
         for key in ("epochMillis", "monotonicNanos", "heapUsedBytes"):
             marker[key] = int(marker[key])
         require(marker["heapUsedBytes"] >= 0, "invalid heap sample")
-    for before, after in zip(markers, markers[1:]):
+    for before, after in zip(markers, markers[1:], strict=False):
         require(after["monotonicNanos"] > before["monotonicNanos"], "unordered monotonic markers")
         require(after["epochMillis"] >= before["epochMillis"], "wall clock moved backwards")
 
@@ -93,7 +93,7 @@ def analyze(marker_path, sample_path, jfr_path=None):
     }
     require(len(java_ids) == 1, "Java process identity changed or absent")
     require(
-        all(b["epochMs"] > a["epochMs"] for a, b in zip(samples, samples[1:])),
+        all(b["epochMs"] > a["epochMs"] for a, b in zip(samples, samples[1:], strict=False)),
         "unordered process samples",
     )
 
@@ -124,7 +124,7 @@ def analyze(marker_path, sample_path, jfr_path=None):
                 )
             )
     windows = []
-    for start, end in zip(markers[::2], markers[1::2]):
+    for start, end in zip(markers[::2], markers[1::2], strict=False):
         duration = (end["monotonicNanos"] - start["monotonicNanos"]) / 1e9
         phase = start["phase"].removesuffix("-start")
         if phase != "operation":
@@ -141,7 +141,9 @@ def analyze(marker_path, sample_path, jfr_path=None):
             "observedDurationSeconds": wall,
             "startUnsampledMillis": rows[0]["epochMs"] - start["epochMillis"],
             "endUnsampledMillis": end["epochMillis"] - rows[-1]["epochMs"],
-            "maxSampleGapMillis": max(b["epochMs"] - a["epochMs"] for a, b in zip(rows, rows[1:])),
+            "maxSampleGapMillis": max(
+                b["epochMs"] - a["epochMs"] for a, b in zip(rows, rows[1:], strict=False)
+            ),
             "epochMinusMonotonicDurationMillis": end["epochMillis"]
             - start["epochMillis"]
             - duration * 1000,
@@ -174,7 +176,7 @@ def analyze(marker_path, sample_path, jfr_path=None):
             user = system = 0
             transitions = 0
             peak_cpu = 0
-            for i, (a, b) in enumerate(zip(snapshots, snapshots[1:])):
+            for i, (a, b) in enumerate(zip(snapshots, snapshots[1:], strict=False)):
                 transitions += len(a.keys() ^ b.keys())
                 du = sum(b[k]["userTicks"] - a[k]["userTicks"] for k in a.keys() & b.keys())
                 ds = sum(b[k]["systemTicks"] - a[k]["systemTicks"] for k in a.keys() & b.keys())

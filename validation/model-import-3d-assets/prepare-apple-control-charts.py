@@ -11,6 +11,7 @@ import importlib.util
 import json
 import struct
 from pathlib import Path
+
 import numpy as np
 
 OBJ_SHA = "afbb79c4d618431ee505f1dbac4553401f36669b4a71b28336975768f73bca34"
@@ -105,15 +106,15 @@ def run(obj, glb, subdivision, out):
         source_params = []
         for corners in original:
             identity = lookup[tuple(sorted(corners[:, 0]))]
-            parameter_by_vertex = dict(zip(geometric[identity], params[identity]))
+            parameter_by_vertex = dict(zip(geometric[identity], params[identity], strict=False))
             source_charts.append(face_charts[identity])
             source_params.append([parameter_by_vertex[int(c)] for c in corners[:, 0]])
         source_params = np.array(source_params)
         source_charts = np.array(source_charts)
         # Verify chart continuity by source vertex identity within each chart, not texture UV equality.
         chart_vertices = {}
-        for chart, face, uv in zip(source_charts, original, source_params):
-            for corner, p in zip(face, uv):
+        for chart, face, uv in zip(source_charts, original, source_params, strict=False):
+            for corner, p in zip(face, uv, strict=False):
                 key = (int(chart), int(corner[0]))
                 value = tuple(p)
                 if key in chart_vertices:

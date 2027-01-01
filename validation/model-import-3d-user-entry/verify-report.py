@@ -5,10 +5,10 @@ import argparse
 import copy
 import hashlib
 import json
-from pathlib import Path
 import re
 import runpy
 import struct
+from pathlib import Path
 
 G = runpy.run_path(
     str(Path(__file__).resolve().parents[1] / "model-import-3d-host-probe/verify-cube-geometry.py")
@@ -142,7 +142,7 @@ def verify(r, cube, run, texture=None, *, padded=False):
     ids = [s["artMeshId"] for s in snapshots]
     require(len(ids) == len(set(ids)) == 6, "six unique meshes")
     source, patches = G["cube_source"](cube)
-    for s, vertices, patch in zip(snapshots, source, patches):
+    for s, vertices, patch in zip(snapshots, source, patches, strict=False):
         # Rename only random public axis IDs to the oracle's fixed labels after
         # checking their actual definitions. No geometry/UV fitting or reordering.
         normalized = copy.deepcopy(s)

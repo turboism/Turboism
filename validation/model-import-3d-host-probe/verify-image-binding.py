@@ -478,7 +478,7 @@ def verify_image_binding(r, verify_snapshot, common):
 
     # (4) Rejection matrix: exact exception classes, call-before baseline equality,
     # and the target's bound input must be untouched by every rejected call.
-    for row, (name, exception) in zip(rejections, REJECTIONS):
+    for row, (name, exception) in zip(rejections, REJECTIONS, strict=False):
         require(
             row["id"] == name and row["exception"] == exception,
             "rejection " + name + " did not raise " + exception,

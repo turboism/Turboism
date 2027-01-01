@@ -32,6 +32,7 @@ import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.ArtPaths;
+import dev.turboism.sdk.cubism.model.AutoFace;
 import dev.turboism.sdk.cubism.model.AutoYureConfig;
 import dev.turboism.sdk.cubism.model.BlendShapeOperations;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
@@ -162,6 +163,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             ArtPaths.class.getName() + "#createBrush",
             ArtPaths.class.getName() + "#setDefaultBrushSetting",
             ArtPaths.class.getName() + "#updateBrush",
+            AutoFace.class.getName() + "#adjustMotionSliders",
             CubismModel.class.getName() + "#bakeMotionSync",
             CubismModel.class.getName() + "#bakeMotionSyncAsync",
             CubismModel.class.getName() + "#bakePhysics",

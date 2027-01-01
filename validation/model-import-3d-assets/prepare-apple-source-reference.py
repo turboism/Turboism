@@ -3,11 +3,12 @@
 
 import argparse
 import hashlib
+import io
 import json
 import struct
-import io
 import subprocess
 from pathlib import Path
+
 import numpy as np
 from PIL import Image
 

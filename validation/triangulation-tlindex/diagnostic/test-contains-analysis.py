@@ -1,7 +1,7 @@
 import importlib.util
 import json
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
     "analysis", Path(__file__).with_name("analyze-contains-probe.py")

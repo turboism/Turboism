@@ -3,10 +3,10 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import struct
 import sys
 import zipfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/sdk-api"))
@@ -104,7 +104,7 @@ def instructions(code, pool):
                 if count < 0 or count > (len(code) - cursor.pos) // 8:
                     raise ValueError("invalid lookupswitch")
                 pairs = [struct.unpack(">ii", cursor.take(8)) for _ in range(count)]
-                if any(a[0] >= b[0] for a, b in zip(pairs, pairs[1:])):
+                if any(a[0] >= b[0] for a, b in zip(pairs, pairs[1:], strict=False)):
                     raise ValueError("unordered lookupswitch")
                 item["switchTargets"] = [offset + target for _, target in pairs]
         elif opcode == 196:
