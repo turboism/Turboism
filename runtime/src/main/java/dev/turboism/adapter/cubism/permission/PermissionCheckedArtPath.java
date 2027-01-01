@@ -235,7 +235,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     @Override
     public void setVisible(final boolean visible) {
         facade.requireModelWrite("artPath.setVisible");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_VISIBLE,
                 delegate.id().value(),
                 delegate::visible,
@@ -245,7 +246,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     @Override
     public void setLocked(final boolean locked) {
         facade.requireModelWrite("artPath.setLocked");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_LOCKED,
                 delegate.id().value(),
                 delegate::locked,
@@ -255,7 +257,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     @Override
     public void setOpacity(final float opacity) {
         facade.requireModelWrite("artPath.setOpacity");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_OPACITY,
                 delegate.id().value(),
                 delegate::getOpacity,
@@ -265,7 +268,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     @Override
     public void setDrawOrder(final int drawOrder) {
         facade.requireModelWrite("artPath.setDrawOrder");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_DRAW_ORDER,
                 delegate.id().value(),
                 delegate::drawOrder,
@@ -276,7 +280,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     public void setControlPoints(final List<ArtPathPoint> controlPoints) {
         facade.requireModelWrite("artPath.setControlPoints");
         final List<ArtPathPoint> copy = List.copyOf(Objects.requireNonNull(controlPoints, "controlPoints"));
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_CONTROL_POINTS,
                 delegate.id().value(),
                 delegate::controlPoints,
@@ -287,7 +292,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     public void setBrushGuid(final Optional<String> brushGuid) {
         facade.requireModelWrite("artPath.setBrushGuid");
         final Optional<String> target = Objects.requireNonNull(brushGuid, "brushGuid");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_BRUSH_GUID,
                 delegate.id().value(),
                 delegate::brushGuid,
@@ -297,7 +303,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     @Override
     public void setCurveType(final String curveType) {
         facade.requireModelWrite("artPath.setCurveType");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_CURVE_TYPE,
                 delegate.id().value(),
                 delegate::curveType,
@@ -307,7 +314,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     @Override
     public void setClosed(final boolean closed) {
         facade.requireModelWrite("artPath.setClosed");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_CLOSED,
                 delegate.id().value(),
                 delegate::closed,
@@ -318,7 +326,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     public void setLineAlignment(final ArtPathLineAlignment alignment) {
         facade.requireModelWrite("artPath.setLineAlignment");
         final ArtPathLineAlignment target = Objects.requireNonNull(alignment, "alignment");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_LINE_ALIGNMENT,
                 delegate.id().value(),
                 delegate::lineAlignment,
@@ -331,7 +340,8 @@ final class PermissionCheckedArtPath implements ArtPath {
         if (divNum < 1 || divNum > 200) {
             throw new IllegalArgumentException("divNum must be in [1, 200], got: " + divNum);
         }
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_DIV_NUM,
                 delegate.id().value(),
                 delegate::divNum,
@@ -342,7 +352,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     public void setClippingMaskIds(final List<ArtMeshId> maskIds) {
         facade.requireModelWrite("artPath.setClippingMaskIds");
         final List<ArtMeshId> copy = List.copyOf(Objects.requireNonNull(maskIds, "maskIds"));
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_CLIPPING_MASKS,
                 delegate.id().value(),
                 delegate::clippingMaskIds,
@@ -352,7 +363,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     @Override
     public void setInvertClippingMask(final boolean inverted) {
         facade.requireModelWrite("artPath.setInvertClippingMask");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_INVERT_CLIPPING_MASK,
                 delegate.id().value(),
                 delegate::invertClippingMask,
@@ -366,7 +378,8 @@ final class PermissionCheckedArtPath implements ArtPath {
         if (target == ColorComposition.UNKNOWN) {
             throw new IllegalArgumentException("color composition must be a concrete mode");
         }
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_COLOR_COMPOSITION,
                 delegate.id().value(),
                 delegate::blendMode,
@@ -377,7 +390,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     public void setMultiplyColor(final Color color) {
         facade.requireModelWrite("artPath.setMultiplyColor");
         final Color target = Objects.requireNonNull(color, "color");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_MULTIPLY_COLOR,
                 delegate.id().value(),
                 delegate::multiplyColor,
@@ -388,7 +402,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     public void setScreenColor(final Color color) {
         facade.requireModelWrite("artPath.setScreenColor");
         final Color target = Objects.requireNonNull(color, "color");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_SCREEN_COLOR,
                 delegate.id().value(),
                 delegate::screenColor,
@@ -398,7 +413,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     @Override
     public void setUserData(final String userData) {
         facade.requireModelWrite("artPath.setUserData");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_USER_DATA,
                 delegate.id().value(),
                 delegate::userData,
@@ -466,7 +482,8 @@ final class PermissionCheckedArtPath implements ArtPath {
             public void setControlPoints(final List<ArtPathPoint> controlPoints) {
                 facade.requireModelWrite("artPath.ordinaryKeyform.setControlPoints");
                 final List<ArtPathPoint> input = List.copyOf(controlPoints);
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.SET_ART_PATH_CONTROL_POINTS,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -476,7 +493,8 @@ final class PermissionCheckedArtPath implements ArtPath {
             @Override
             public void setDrawOrder(final int drawOrder) {
                 facade.requireModelWrite("artPath.ordinaryKeyform.setDrawOrder");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.SET_ART_PATH_DRAW_ORDER,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -486,7 +504,8 @@ final class PermissionCheckedArtPath implements ArtPath {
             @Override
             public void setOpacity(final float opacity) {
                 facade.requireModelWrite("artPath.ordinaryKeyform.setOpacity");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.SET_ART_PATH_OPACITY,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -497,7 +516,8 @@ final class PermissionCheckedArtPath implements ArtPath {
             public void setMultiplyColor(final Color color) {
                 facade.requireModelWrite("artPath.ordinaryKeyform.setMultiplyColor");
                 final Color input = Objects.requireNonNull(color, "color");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.SET_ART_PATH_MULTIPLY_COLOR,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -508,7 +528,8 @@ final class PermissionCheckedArtPath implements ArtPath {
             public void setScreenColor(final Color color) {
                 facade.requireModelWrite("artPath.ordinaryKeyform.setScreenColor");
                 final Color input = Objects.requireNonNull(color, "color");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.SET_ART_PATH_SCREEN_COLOR,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -522,7 +543,8 @@ final class PermissionCheckedArtPath implements ArtPath {
             final ArtPathAuthoringSnapshot expected, final List<ArtPathKeyformValues> edits) {
         facade.requireModelWrite("artPath.setOrdinaryKeyformValues");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_CONTROL_POINTS,
                 delegate.id().value(),
                 delegate::authoringSnapshot,
@@ -547,7 +569,8 @@ final class PermissionCheckedArtPath implements ArtPath {
         facade.requireModelWrite("artPath.bindPointToArtMesh");
         final ArtMeshId target = Objects.requireNonNull(targetArtMeshId, "targetArtMeshId");
         final TriangleSurfacePoint point = Objects.requireNonNull(surfacePoint, "surfacePoint");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ART_PATH_POINT_BINDINGS,
                 delegate.id().value(),
                 delegate::pointBindings,
@@ -557,7 +580,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     @Override
     public void unbindPoint(final int pointIndex) {
         facade.requireModelWrite("artPath.unbindPoint");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ART_PATH_POINT_BINDINGS,
                 delegate.id().value(),
                 delegate::pointBindings,
@@ -567,7 +591,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     @Override
     public void unbindAllPoints() {
         facade.requireModelWrite("artPath.unbindAllPoints");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ART_PATH_POINT_BINDINGS,
                 delegate.id().value(),
                 delegate::pointBindings,

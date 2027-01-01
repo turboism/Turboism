@@ -11,6 +11,8 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.cubism.event.AliasLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
@@ -21,6 +23,7 @@ import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
+import dev.turboism.sdk.cubism.event.GlueLifecycleEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
@@ -107,7 +110,13 @@ public final class NativeEditIngressSession implements AutoCloseable {
                                     PartOpacityEvent.On.class,
                                     PartOpacityEvent.After.class,
                                     PartNameEvent.On.class,
-                                    PartNameEvent.After.class))
+                                    PartNameEvent.After.class,
+                                    ArtPathLifecycleEvent.On.class,
+                                    ArtPathLifecycleEvent.After.class,
+                                    AliasLifecycleEvent.On.class,
+                                    AliasLifecycleEvent.After.class,
+                                    GlueLifecycleEvent.On.class,
+                                    GlueLifecycleEvent.After.class))
                     .toList();
 
     /** Observer notified on the host event thread when a standalone {@code CUndoManager} mutates. */

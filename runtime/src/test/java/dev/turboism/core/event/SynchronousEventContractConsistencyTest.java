@@ -124,6 +124,9 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(EditSessionLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(TemporaryDeformLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.AliasLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.GlueLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent.BeforeVeto.class);
@@ -178,6 +181,9 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.AliasLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.GlueLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent.Before.class,
                 ModelUpdateEvent.Before.class,
                 dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent.Before.class,

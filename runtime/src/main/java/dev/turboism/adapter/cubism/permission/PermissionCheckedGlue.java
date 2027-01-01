@@ -92,22 +92,31 @@ final class PermissionCheckedGlue implements dev.turboism.sdk.cubism.model.Glue 
     @Override
     public void setIntensity(final float intensity) {
         facade.requireModelWrite("glue.setIntensity");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_GLUE_PROPERTIES, delegate.id().value(), () -> delegate.setIntensity(intensity));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_GLUE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setIntensity(intensity));
     }
 
     @Override
     public void setDrawableA(final dev.turboism.sdk.cubism.id.ArtMeshId id) {
         facade.requireModelWrite("glue.setDrawableA");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_GLUE_PROPERTIES, delegate.id().value(), () -> delegate.setDrawableA(id));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_GLUE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setDrawableA(id));
     }
 
     @Override
     public void setDrawableB(final dev.turboism.sdk.cubism.id.ArtMeshId id) {
         facade.requireModelWrite("glue.setDrawableB");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_GLUE_PROPERTIES, delegate.id().value(), () -> delegate.setDrawableB(id));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_GLUE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setDrawableB(id));
     }
 
     @Override
@@ -119,7 +128,8 @@ final class PermissionCheckedGlue implements dev.turboism.sdk.cubism.model.Glue 
     @Override
     public void setVertexBindings(final List<dev.turboism.sdk.cubism.model.GlueVertexBinding> bindings) {
         facade.requireModelWrite("glue.setVertexBindings");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_GLUE_PROPERTIES,
                 delegate.id().value(),
                 () -> delegate.setVertexBindings(bindings));
@@ -170,7 +180,8 @@ final class PermissionCheckedGlue implements dev.turboism.sdk.cubism.model.Glue 
             @Override
             public void setIntensity(final float intensity) {
                 facade.requireModelWrite("glue.ordinaryKeyform.setIntensity");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.UPDATE_GLUE_PROPERTIES,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -185,7 +196,8 @@ final class PermissionCheckedGlue implements dev.turboism.sdk.cubism.model.Glue 
             final List<dev.turboism.sdk.cubism.model.GlueKeyformValues> edits) {
         facade.requireModelWrite("glue.setOrdinaryKeyformValues");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_GLUE_PROPERTIES,
                 delegate.id().value(),
                 delegate::authoringSnapshot,

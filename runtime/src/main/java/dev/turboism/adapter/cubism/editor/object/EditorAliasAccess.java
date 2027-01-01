@@ -10,7 +10,9 @@ import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCo
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.adapter.cubism.model.AliasLifecycleEvents;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
+import dev.turboism.sdk.cubism.event.AliasLifecycleEvent;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAliasSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -68,6 +70,15 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
      */
     public void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
         this.modelObjectLifecycleEvents = events;
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for direct Alias writes.
+     *
+     * @param events Alias lifecycle event publisher
+     */
+    public void bindAliasLifecycleEvents(final AliasLifecycleEvents events) {
+        this.aliasLifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     /**
@@ -917,15 +928,19 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
             if (!Float.isFinite(opacity) || opacity < 0.0f || opacity > 1.0f) {
                 throw new IllegalArgumentException("keyform opacity must be finite and between 0 and 1");
             }
-            owner.setOrdinaryKeyformValues(
-                    owner.authoringSnapshot(),
-                    List.of(new AliasKeyformValues(
-                            toCoordinates(selection.coordinates()),
-                            selection.formGuid(),
-                            Optional.of(opacity),
-                            Optional.empty(),
-                            Optional.empty(),
-                            Optional.empty())));
+            AliasLifecycleEvents.runGuardedKeyform(
+                    aliasLifecycleEvents,
+                    AliasLifecycleEvent.Operation.SET_KEYFORM_OPACITY,
+                    () -> Optional.of(new AliasId(owner.rawLifecycleReference().id())),
+                    () -> owner.setOrdinaryKeyformValues(
+                            owner.authoringSnapshot(),
+                            List.of(new AliasKeyformValues(
+                                    toCoordinates(selection.coordinates()),
+                                    selection.formGuid(),
+                                    Optional.of(opacity),
+                                    Optional.empty(),
+                                    Optional.empty(),
+                                    Optional.empty()))));
         }
 
         @Override
@@ -933,41 +948,55 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
             if (drawOrder < 0 || drawOrder > 1000) {
                 throw new IllegalArgumentException("keyform draw order must be between 0 and 1000");
             }
-            owner.setOrdinaryKeyformValues(
-                    owner.authoringSnapshot(),
-                    List.of(new AliasKeyformValues(
-                            toCoordinates(selection.coordinates()),
-                            selection.formGuid(),
-                            Optional.empty(),
-                            Optional.of(drawOrder),
-                            Optional.empty(),
-                            Optional.empty())));
+            AliasLifecycleEvents.runGuardedKeyform(
+                    aliasLifecycleEvents,
+                    AliasLifecycleEvent.Operation.SET_KEYFORM_DRAW_ORDER,
+                    () -> Optional.of(new AliasId(owner.rawLifecycleReference().id())),
+                    () -> owner.setOrdinaryKeyformValues(
+                            owner.authoringSnapshot(),
+                            List.of(new AliasKeyformValues(
+                                    toCoordinates(selection.coordinates()),
+                                    selection.formGuid(),
+                                    Optional.empty(),
+                                    Optional.of(drawOrder),
+                                    Optional.empty(),
+                                    Optional.empty()))));
         }
 
         @Override
         public void setMultiplyColor(final Color color) {
-            owner.setOrdinaryKeyformValues(
-                    owner.authoringSnapshot(),
-                    List.of(new AliasKeyformValues(
-                            toCoordinates(selection.coordinates()),
-                            selection.formGuid(),
-                            Optional.empty(),
-                            Optional.empty(),
-                            Optional.of(Objects.requireNonNull(color, "color")),
-                            Optional.empty())));
+            final Color checked = Objects.requireNonNull(color, "color");
+            AliasLifecycleEvents.runGuardedKeyform(
+                    aliasLifecycleEvents,
+                    AliasLifecycleEvent.Operation.SET_KEYFORM_MULTIPLY_COLOR,
+                    () -> Optional.of(new AliasId(owner.rawLifecycleReference().id())),
+                    () -> owner.setOrdinaryKeyformValues(
+                            owner.authoringSnapshot(),
+                            List.of(new AliasKeyformValues(
+                                    toCoordinates(selection.coordinates()),
+                                    selection.formGuid(),
+                                    Optional.empty(),
+                                    Optional.empty(),
+                                    Optional.of(checked),
+                                    Optional.empty()))));
         }
 
         @Override
         public void setScreenColor(final Color color) {
-            owner.setOrdinaryKeyformValues(
-                    owner.authoringSnapshot(),
-                    List.of(new AliasKeyformValues(
-                            toCoordinates(selection.coordinates()),
-                            selection.formGuid(),
-                            Optional.empty(),
-                            Optional.empty(),
-                            Optional.empty(),
-                            Optional.of(Objects.requireNonNull(color, "color")))));
+            final Color checked = Objects.requireNonNull(color, "color");
+            AliasLifecycleEvents.runGuardedKeyform(
+                    aliasLifecycleEvents,
+                    AliasLifecycleEvent.Operation.SET_KEYFORM_SCREEN_COLOR,
+                    () -> Optional.of(new AliasId(owner.rawLifecycleReference().id())),
+                    () -> owner.setOrdinaryKeyformValues(
+                            owner.authoringSnapshot(),
+                            List.of(new AliasKeyformValues(
+                                    toCoordinates(selection.coordinates()),
+                                    selection.formGuid(),
+                                    Optional.empty(),
+                                    Optional.empty(),
+                                    Optional.empty(),
+                                    Optional.of(checked)))));
         }
     }
 

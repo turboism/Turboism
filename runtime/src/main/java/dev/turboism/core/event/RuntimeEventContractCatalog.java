@@ -9,9 +9,11 @@ import dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AliasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
@@ -28,6 +30,7 @@ import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
+import dev.turboism.sdk.cubism.event.GlueLifecycleEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent;
@@ -116,6 +119,9 @@ public final class RuntimeEventContractCatalog {
             EditSessionLifecycleEvent.class,
             TemporaryDeformLifecycleEvent.class,
             ModelObjectLifecycleEvent.class,
+            ArtPathLifecycleEvent.class,
+            AliasLifecycleEvent.class,
+            GlueLifecycleEvent.class,
             AuthoringTransactionLifecycleEvent.class,
             ExternalAppLinkLifecycleEvent.class,
             PhysicsSettingsLifecycleEvent.class,
@@ -197,6 +203,9 @@ public final class RuntimeEventContractCatalog {
             EditSessionLifecycleEvent.class,
             TemporaryDeformLifecycleEvent.class,
             ModelObjectLifecycleEvent.class,
+            ArtPathLifecycleEvent.class,
+            AliasLifecycleEvent.class,
+            GlueLifecycleEvent.class,
             AuthoringTransactionLifecycleEvent.class,
             PhysicsSettingsLifecycleEvent.class,
             PhysicsBakeLifecycleEvent.class,

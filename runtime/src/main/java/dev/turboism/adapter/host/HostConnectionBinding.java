@@ -360,6 +360,9 @@ final class HostConnectionBinding {
             editorAccess.bindModelTemplateLifecycleEvents(coordinators.modelTemplateLifecycleEvents());
             editorAccess.bindPsdTextureReplaceLifecycleEvents(coordinators.psdTextureReplaceLifecycleEvents());
             editorAccess.bindModelObjectLifecycleEvents(coordinators.modelObjectLifecycleEvents());
+            editorAccess.bindArtPathLifecycleEvents(coordinators.artPathLifecycleEvents());
+            editorAccess.bindAliasLifecycleEvents(coordinators.aliasLifecycleEvents());
+            editorAccess.bindGlueLifecycleEvents(coordinators.glueLifecycleEvents());
             editorAccess.bindMeshEditLifecycleEvents(coordinators.meshEditLifecycleEvents());
             editorAccess.bindTextureAtlasLifecycleEvents(
                     coordinators.textureAtlasLayouts().lifecycleEvents());

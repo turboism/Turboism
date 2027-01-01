@@ -360,6 +360,33 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         this.deformPathBridge.bindModelObjectLifecycle(port);
     }
 
+    /**
+     * Binds the session lifecycle event publisher for direct ArtPath and brush-preset writes.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindArtPathLifecycleEvents(final dev.turboism.adapter.cubism.model.ArtPathLifecycleEvents events) {
+        this.objectReadAccess.bindArtPathLifecycleEvents(Objects.requireNonNull(events, "events"));
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for direct Alias writes.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindAliasLifecycleEvents(final dev.turboism.adapter.cubism.model.AliasLifecycleEvents events) {
+        this.aliasAccess.bindAliasLifecycleEvents(Objects.requireNonNull(events, "events"));
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for direct Glue writes.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindGlueLifecycleEvents(final dev.turboism.adapter.cubism.model.GlueLifecycleEvents events) {
+        this.objectReadAccess.bindGlueLifecycleEvents(Objects.requireNonNull(events, "events"));
+    }
+
     private volatile java.util.function.Supplier<dev.turboism.core.event.RuntimeEventBroker> eventBrokerSupplier =
             () -> null;
 

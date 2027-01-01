@@ -82,6 +82,12 @@ final class HostSessionCoordinators {
     private final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection textureAtlasSelection;
     private final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutDispatcher
             textureAtlasAutoLayoutDispatch;
+    private final dev.turboism.adapter.cubism.model.ArtPathLifecycleEvents artPathLifecycleEvents =
+            new dev.turboism.adapter.cubism.model.ArtPathLifecycleEvents();
+    private final dev.turboism.adapter.cubism.model.AliasLifecycleEvents aliasLifecycleEvents =
+            new dev.turboism.adapter.cubism.model.AliasLifecycleEvents();
+    private final dev.turboism.adapter.cubism.model.GlueLifecycleEvents glueLifecycleEvents =
+            new dev.turboism.adapter.cubism.model.GlueLifecycleEvents();
     /**
      * Observes edits the Cubism user interface performed, which never enter the Turboism facade.
      * The listener itself only signals this session; every host read and publication is posted to
@@ -98,7 +104,12 @@ final class HostSessionCoordinators {
                     javax.swing.SwingUtilities::invokeLater,
                     editorObjectLifecycle.historyEvents(),
                     new dev.turboism.adapter.cubism.lifecycle.NativeHistoryObjectStatePublisher(
-                            editorObjectLifecycle.drawable(), editorObjectLifecycle.deformer(), partLifecycle)::publish,
+                            editorObjectLifecycle.drawable(),
+                            editorObjectLifecycle.deformer(),
+                            partLifecycle,
+                            artPathLifecycleEvents,
+                            aliasLifecycleEvents,
+                            glueLifecycleEvents)::publish,
                     this::hasLegacyHistoryOrLifecycleHooks);
 
     private final ProjectFileLifecycleCoordinator projectFileLifecycle = new ProjectFileLifecycleCoordinator();
@@ -170,6 +181,12 @@ final class HostSessionCoordinators {
                     editSessionLifecycleEvents::attachEventBroker, editSessionLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     modelObjectLifecycleEvents::attachEventBroker, modelObjectLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    artPathLifecycleEvents::attachEventBroker, artPathLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    aliasLifecycleEvents::attachEventBroker, aliasLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    glueLifecycleEvents::attachEventBroker, glueLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     authoringTransactionLifecycleEvents::attachEventBroker,
                     authoringTransactionLifecycleEvents::detachEventBroker),
@@ -394,6 +411,18 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents() {
         return modelObjectLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.model.ArtPathLifecycleEvents artPathLifecycleEvents() {
+        return artPathLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.model.AliasLifecycleEvents aliasLifecycleEvents() {
+        return aliasLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.model.GlueLifecycleEvents glueLifecycleEvents() {
+        return glueLifecycleEvents;
     }
 
     dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents

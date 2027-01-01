@@ -830,6 +830,38 @@
     "method": "selectedObjects",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/event/AliasLifecycleEvent",
+    "method": "aliasId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AliasLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AliasLifecycleEvent$BeforeVeto",
+    "method": "aliasId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AliasLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AliasLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AliasLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AliasLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AliasLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/event/AnimationParameterBookmarkLifecycleEvent",
     "method": "operation",
     "readOnly": true
@@ -947,6 +979,46 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/AnimationResourceLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtPathLifecycleEvent",
+    "method": "artPathId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtPathLifecycleEvent",
+    "method": "brushGuid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtPathLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtPathLifecycleEvent$BeforeVeto",
+    "method": "artPathId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtPathLifecycleEvent$BeforeVeto",
+    "method": "brushGuid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtPathLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtPathLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtPathLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtPathLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtPathLifecycleEvent$BeforeVeto$Callback",
     "method": "event",
     "readOnly": true
   }, {
@@ -1343,6 +1415,38 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/event/ExternalAppLinkLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/GlueLifecycleEvent",
+    "method": "glueId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/GlueLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/GlueLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/GlueLifecycleEvent$BeforeVeto",
+    "method": "glueId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/GlueLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/GlueLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/GlueLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/GlueLifecycleEvent$BeforeVeto$Callback",
     "method": "event",
     "readOnly": true
   }, {
@@ -2099,30 +2203,6 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/WarpDeformerGridEvent$Before$Callback",
-    "method": "event",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent",
-    "method": "descriptor",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto",
-    "method": "cancellationReason",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto",
-    "method": "descriptor",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto",
-    "method": "isCancelled",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto",
-    "method": "openCallback",
-    "readOnly": false
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto$Callback",
     "method": "event",
     "readOnly": true
   }, {
@@ -5963,6 +6043,30 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/modeling/DeformBrushLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent",
+    "method": "descriptor",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto",
+    "method": "descriptor",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto$Callback",
     "method": "event",
     "readOnly": true
   }, {

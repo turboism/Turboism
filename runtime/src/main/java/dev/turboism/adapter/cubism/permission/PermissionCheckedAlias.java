@@ -108,7 +108,8 @@ final class PermissionCheckedAlias implements Alias {
     public void setReferenceObject(final ModelObjectReference target) {
         facade.requireModelWrite("alias.setReferenceObject");
         final ModelObjectReference checked = Objects.requireNonNull(target, "target");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ALIAS_PROPERTIES,
                 delegate.id().value(),
                 () -> delegate.setReferenceObject(checked));
@@ -129,8 +130,11 @@ final class PermissionCheckedAlias implements Alias {
     @Override
     public void setVisible(final boolean visible) {
         facade.requireModelWrite("alias.setVisible");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_ALIAS_PROPERTIES, delegate.id().value(), () -> delegate.setVisible(visible));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_ALIAS_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setVisible(visible));
     }
 
     @Override
@@ -142,8 +146,11 @@ final class PermissionCheckedAlias implements Alias {
     @Override
     public void setLocked(final boolean locked) {
         facade.requireModelWrite("alias.setLocked");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_ALIAS_PROPERTIES, delegate.id().value(), () -> delegate.setLocked(locked));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_ALIAS_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setLocked(locked));
     }
 
     @Override
@@ -167,7 +174,8 @@ final class PermissionCheckedAlias implements Alias {
     @Override
     public void setOpacity(final float opacity) {
         facade.requireModelWrite("alias.setOpacity");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ALIAS_PROPERTIES,
                 delegate.id().value(),
                 delegate::getOpacity,
@@ -183,7 +191,8 @@ final class PermissionCheckedAlias implements Alias {
     @Override
     public void setDrawOrder(final int drawOrder) {
         facade.requireModelWrite("alias.setDrawOrder");
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ALIAS_PROPERTIES,
                 delegate.id().value(),
                 delegate::drawOrder,
@@ -199,8 +208,11 @@ final class PermissionCheckedAlias implements Alias {
     @Override
     public void setUseOffscreen(final boolean value) {
         facade.requireModelWrite("alias.setUseOffscreen");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_ALIAS_PROPERTIES, delegate.id().value(), () -> delegate.setUseOffscreen(value));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_ALIAS_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setUseOffscreen(value));
     }
 
     @Override
@@ -212,7 +224,8 @@ final class PermissionCheckedAlias implements Alias {
     @Override
     public void setInvertClippingMask(final boolean value) {
         facade.requireModelWrite("alias.setInvertClippingMask");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ALIAS_PROPERTIES,
                 delegate.id().value(),
                 () -> delegate.setInvertClippingMask(value));
@@ -228,8 +241,11 @@ final class PermissionCheckedAlias implements Alias {
     public void setMaskIds(final List<ArtMeshId> ids) {
         facade.requireModelWrite("alias.setMaskIds");
         final List<ArtMeshId> copy = List.copyOf(Objects.requireNonNull(ids, "ids"));
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_ALIAS_PROPERTIES, delegate.id().value(), () -> delegate.setMaskIds(copy));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_ALIAS_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setMaskIds(copy));
     }
 
     @Override
@@ -251,7 +267,8 @@ final class PermissionCheckedAlias implements Alias {
         if (checked == ColorComposition.UNKNOWN) {
             throw new IllegalArgumentException("color composition must be a concrete mode");
         }
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ALIAS_PROPERTIES,
                 delegate.id().value(),
                 () -> delegate.setColorComposition(checked));
@@ -267,7 +284,8 @@ final class PermissionCheckedAlias implements Alias {
     public void setAlphaComposition(final AlphaComposition composition) {
         facade.requireModelWrite("alias.setAlphaComposition");
         final AlphaComposition checked = Objects.requireNonNull(composition, "composition");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ALIAS_PROPERTIES,
                 delegate.id().value(),
                 () -> delegate.setAlphaComposition(checked));
@@ -283,7 +301,8 @@ final class PermissionCheckedAlias implements Alias {
     public void setMultiplyColor(final Color color) {
         facade.requireModelWrite("alias.setMultiplyColor");
         final Color checked = Objects.requireNonNull(color, "color");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ALIAS_PROPERTIES,
                 delegate.id().value(),
                 () -> delegate.setMultiplyColor(checked));
@@ -299,8 +318,11 @@ final class PermissionCheckedAlias implements Alias {
     public void setScreenColor(final Color color) {
         facade.requireModelWrite("alias.setScreenColor");
         final Color checked = Objects.requireNonNull(color, "color");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_ALIAS_PROPERTIES, delegate.id().value(), () -> delegate.setScreenColor(checked));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_ALIAS_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setScreenColor(checked));
     }
 
     @Override
@@ -347,7 +369,8 @@ final class PermissionCheckedAlias implements Alias {
             @Override
             public void setOpacity(final float opacity) {
                 facade.requireModelWrite("alias.ordinaryKeyform.setOpacity");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.UPDATE_ALIAS_PROPERTIES,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -357,7 +380,8 @@ final class PermissionCheckedAlias implements Alias {
             @Override
             public void setDrawOrder(final int drawOrder) {
                 facade.requireModelWrite("alias.ordinaryKeyform.setDrawOrder");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.UPDATE_ALIAS_PROPERTIES,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -368,7 +392,8 @@ final class PermissionCheckedAlias implements Alias {
             public void setMultiplyColor(final Color color) {
                 facade.requireModelWrite("alias.ordinaryKeyform.setMultiplyColor");
                 final Color checked = Objects.requireNonNull(color, "color");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.UPDATE_ALIAS_PROPERTIES,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -379,7 +404,8 @@ final class PermissionCheckedAlias implements Alias {
             public void setScreenColor(final Color color) {
                 facade.requireModelWrite("alias.ordinaryKeyform.setScreenColor");
                 final Color checked = Objects.requireNonNull(color, "color");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.UPDATE_ALIAS_PROPERTIES,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -392,7 +418,8 @@ final class PermissionCheckedAlias implements Alias {
     public void setOrdinaryKeyformValues(final AliasAuthoringSnapshot expected, final List<AliasKeyformValues> edits) {
         facade.requireModelWrite("alias.setOrdinaryKeyformValues");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ALIAS_PROPERTIES,
                 delegate.id().value(),
                 delegate::authoringSnapshot,

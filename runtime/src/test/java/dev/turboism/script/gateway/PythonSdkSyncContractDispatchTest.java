@@ -559,6 +559,46 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 12b. ArtPathLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("art-path-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent.Operation.SET_VISIBLE,
+                    Optional.of(new dev.turboism.sdk.cubism.id.ArtPathId("ArtPath1")),
+                    Optional.empty())) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("art-path-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 12c. AliasLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.event.AliasLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("alias-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.event.AliasLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.event.AliasLifecycleEvent.Operation.SET_OPACITY,
+                    Optional.of(new dev.turboism.sdk.cubism.model.AliasId("Alias1")))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("alias-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 12d. GlueLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.event.GlueLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("glue-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.event.GlueLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.event.GlueLifecycleEvent.Operation.SET_INTENSITY,
+                    Optional.of(new dev.turboism.sdk.cubism.model.GlueId("Glue1")))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("glue-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             // 13. AuthoringTransactionLifecycleEvent.BeforeVeto
             testedVetoTypes.add(AuthoringTransactionLifecycleEvent.BeforeVeto.class);
             cancelReasonToApply.set("authoring-tx-vetoed");
@@ -1286,6 +1326,16 @@ final class PythonSdkSyncContractDispatchTest {
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty()),
+                new dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent.Operation.SET_VISIBLE,
+                        Optional.of(new dev.turboism.sdk.cubism.id.ArtPathId("ArtPath1")),
+                        Optional.empty()),
+                new dev.turboism.sdk.cubism.event.AliasLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.event.AliasLifecycleEvent.Operation.SET_OPACITY,
+                        Optional.of(new dev.turboism.sdk.cubism.model.AliasId("Alias1"))),
+                new dev.turboism.sdk.cubism.event.GlueLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.event.GlueLifecycleEvent.Operation.SET_INTENSITY,
+                        Optional.of(new dev.turboism.sdk.cubism.model.GlueId("Glue1"))),
                 new AuthoringTransactionLifecycleEvent.Before(
                         AuthoringTransactionLifecycleEvent.Kind.EXECUTE, "test.plugin", "tx-1", "tx-id-1"),
                 new PhysicsSettingsLifecycleEvent.Before(

@@ -8,7 +8,9 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.adapter.cubism.model.GlueLifecycleEvents;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
+import dev.turboism.sdk.cubism.event.GlueLifecycleEvent;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorDeformerInspectorSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
@@ -62,6 +64,7 @@ public final class EditorDeformerAndGlueReadViews {
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents = new ModelObjectLifecycleEvents();
+    volatile GlueLifecycleEvents glueLifecycleEvents = new GlueLifecycleEvents();
 
     /**
      * Binds the session lifecycle event publisher for direct model-object structural writes.
@@ -70,6 +73,15 @@ public final class EditorDeformerAndGlueReadViews {
      */
     public void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
         this.modelObjectLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for direct Glue writes.
+     *
+     * @param events Glue lifecycle event publisher
+     */
+    public void bindGlueLifecycleEvents(final GlueLifecycleEvents events) {
+        this.glueLifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     /**
@@ -1068,19 +1080,31 @@ public final class EditorDeformerAndGlueReadViews {
         @Override
         public void setIntensity(final float intensity) {
             final GlueRef value = current();
-            inspector.setGlueIntensity(identity, modelSource, model, value, intensity);
+            GlueLifecycleEvents.runGuarded(
+                    glueLifecycleEvents,
+                    GlueLifecycleEvent.Operation.SET_INTENSITY,
+                    Optional.of(new GlueId(value.id())),
+                    () -> inspector.setGlueIntensity(identity, modelSource, model, value, intensity));
         }
 
         @Override
         public void setDrawableA(final ArtMeshId id) {
             final GlueRef value = current();
-            inspector.setGlueDrawableA(identity, modelSource, model, value, id);
+            GlueLifecycleEvents.runGuarded(
+                    glueLifecycleEvents,
+                    GlueLifecycleEvent.Operation.SET_DRAWABLE_A,
+                    Optional.of(new GlueId(value.id())),
+                    () -> inspector.setGlueDrawableA(identity, modelSource, model, value, id));
         }
 
         @Override
         public void setDrawableB(final ArtMeshId id) {
             final GlueRef value = current();
-            inspector.setGlueDrawableB(identity, modelSource, model, value, id);
+            GlueLifecycleEvents.runGuarded(
+                    glueLifecycleEvents,
+                    GlueLifecycleEvent.Operation.SET_DRAWABLE_B,
+                    Optional.of(new GlueId(value.id())),
+                    () -> inspector.setGlueDrawableB(identity, modelSource, model, value, id));
         }
 
         @Override
@@ -1118,7 +1142,11 @@ public final class EditorDeformerAndGlueReadViews {
         @Override
         public void setVertexBindings(final List<dev.turboism.sdk.cubism.model.GlueVertexBinding> bindings) {
             final GlueRef value = current();
-            inspector.setGlueVertexBindings(identity, modelSource, model, value, bindings);
+            GlueLifecycleEvents.runGuarded(
+                    glueLifecycleEvents,
+                    GlueLifecycleEvent.Operation.SET_VERTEX_BINDINGS,
+                    Optional.of(new GlueId(value.id())),
+                    () -> inspector.setGlueVertexBindings(identity, modelSource, model, value, bindings));
         }
 
         @Override
@@ -1170,27 +1198,56 @@ public final class EditorDeformerAndGlueReadViews {
         @Override
         public dev.turboism.sdk.cubism.model.GlueKeyform ordinaryKeyform(
                 final List<dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Coordinate> coordinates) {
-            return EditorGlueKeyformAccess.open(
+            final dev.turboism.sdk.cubism.model.GlueKeyform inner = EditorGlueKeyformAccess.open(
                     resolver,
                     new GlueId(ref.id()),
                     () -> current().source(),
                     coordinates,
                     this::requireAuthoringTransaction,
                     glueKeyformWriter());
+            return new dev.turboism.sdk.cubism.model.GlueKeyform() {
+                @Override
+                public List<dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Coordinate> coordinates() {
+                    return inner.coordinates();
+                }
+
+                @Override
+                public dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Form snapshot() {
+                    return inner.snapshot();
+                }
+
+                @Override
+                public boolean defaultKeyform() {
+                    return inner.defaultKeyform();
+                }
+
+                @Override
+                public void setIntensity(final float intensity) {
+                    GlueLifecycleEvents.runGuardedKeyform(
+                            glueLifecycleEvents,
+                            GlueLifecycleEvent.Operation.SET_KEYFORM_INTENSITY,
+                            () -> Optional.of(new GlueId(ref.id())),
+                            () -> inner.setIntensity(intensity));
+                }
+            };
         }
 
         @Override
         public void setOrdinaryKeyformValues(
                 final dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot expected,
                 final List<dev.turboism.sdk.cubism.model.GlueKeyformValues> edits) {
-            EditorGlueKeyformAccess.writeValues(
-                    resolver,
-                    new GlueId(ref.id()),
-                    () -> current().source(),
-                    expected,
-                    edits,
-                    this::requireAuthoringTransaction,
-                    glueKeyformWriter());
+            GlueLifecycleEvents.runGuardedKeyform(
+                    glueLifecycleEvents,
+                    GlueLifecycleEvent.Operation.SET_ORDINARY_KEYFORM_VALUES,
+                    () -> Optional.of(new GlueId(ref.id())),
+                    () -> EditorGlueKeyformAccess.writeValues(
+                            resolver,
+                            new GlueId(ref.id()),
+                            () -> current().source(),
+                            expected,
+                            edits,
+                            this::requireAuthoringTransaction,
+                            glueKeyformWriter()));
         }
 
         private void requireAuthoringTransaction() {

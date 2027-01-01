@@ -1802,6 +1802,15 @@
       "eventType": "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.model-object.intercept" ]
     }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.art-path.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.AliasLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.alias.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.GlueLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.glue.intercept" ]
+    }, {
       "eventType": "dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.authoring-transaction.intercept" ]
     }, {
@@ -2135,6 +2144,15 @@
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.AliasLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.GlueLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent",
