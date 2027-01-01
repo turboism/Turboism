@@ -1,5 +1,7 @@
 package dev.turboism.plugin.skinningweighttools.domain;
 
+import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService.GeometrySpace;
 import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService.WeightTransferPreview;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.ui.CanvasOverlayCapabilityStatus;
@@ -7,7 +9,11 @@ import dev.turboism.sdk.ui.CanvasOverlayScene;
 import dev.turboism.sdk.ui.CanvasOverlaySurface;
 import dev.turboism.sdk.ui.OverlayContribution;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiFunction;
 
 /**
  * Event-driven coordinator managing the {@link CanvasOverlaySurface} handle used to highlight
@@ -36,7 +42,10 @@ public final class SkinningCanvasOverlayCoordinator {
         UNAVAILABLE
     }
 
+    private record TargetGeometryKey(String modelId, String artMeshId, GeometrySpace space) {}
+
     private final Object lock = new Object();
+    private final Map<TargetGeometryKey, List<Point2>> targetPositionCache = new HashMap<>();
     private CanvasOverlaySurface surface;
 
     /** Creates an unbound overlay coordinator. */
@@ -117,7 +126,8 @@ public final class SkinningCanvasOverlayCoordinator {
     }
 
     /**
-     * Publishes unmatched vertex highlights from {@code preview} onto the modeling canvas.
+     * Publishes unmatched vertex highlights from {@code preview} onto the modeling canvas using
+     * vertex coordinates embedded in {@code snapshot}.
      *
      * @param preview weight transfer preview
      * @param snapshot model snapshot providing vertex coordinates
@@ -126,20 +136,58 @@ public final class SkinningCanvasOverlayCoordinator {
      */
     public PublishStatus publishUnmatchedPreview(
             final WeightTransferPreview preview, final SkinningModelSnapshot snapshot, final PluginLogger logger) {
+        return publishUnmatchedPreview(preview, snapshot, null, logger);
+    }
+
+    /**
+     * Publishes unmatched vertex highlights from {@code preview} onto the modeling canvas, lazily
+     * resolving single-target vertex coordinates via {@code targetPositionResolver} only when
+     * unmatched vertices exist and a render-ready overlay surface is attached.
+     *
+     * <p>Resolved coordinates are cached per {@code (modelId, targetArtMeshId, geometrySpace)}
+     * until {@link #invalidateGeometryCache()} or {@link #detachSurface()} is called.</p>
+     *
+     * @param preview weight transfer preview
+     * @param snapshot model snapshot providing model ID and optional pre-populated coordinates
+     * @param targetPositionResolver optional on-demand single-target coordinate resolver
+     * @param logger optional plugin logger
+     * @return publish status indicating whether canvas markers were rendered or degraded to text
+     */
+    public PublishStatus publishUnmatchedPreview(
+            final WeightTransferPreview preview,
+            final SkinningModelSnapshot snapshot,
+            final BiFunction<String, GeometrySpace, List<Point2>> targetPositionResolver,
+            final PluginLogger logger) {
         Objects.requireNonNull(preview, "preview");
         Objects.requireNonNull(snapshot, "snapshot");
-        final CanvasOverlayScene scene = UnmatchedVertexOverlayBuilder.build(preview, snapshot);
         final CanvasOverlaySurface current;
         synchronized (lock) {
             current = this.surface;
         }
+        if (preview.unmatchedVertexIndices().isEmpty()) {
+            if (current != null) {
+                try {
+                    if (current.isRenderReady()) {
+                        current.clearScene();
+                    }
+                } catch (final RuntimeException ex) {
+                    if (logger != null) {
+                        logger.warn("Failed to clear unmatched vertex overlay: " + ex.getMessage());
+                    }
+                }
+            }
+            return PublishStatus.CLEARED;
+        }
         if (current == null) {
-            return scene.isEmpty() ? PublishStatus.CLEARED : PublishStatus.UNAVAILABLE;
+            return PublishStatus.UNAVAILABLE;
         }
         try {
             if (!current.isRenderReady()) {
-                return scene.isEmpty() ? PublishStatus.CLEARED : PublishStatus.UNAVAILABLE;
+                return PublishStatus.UNAVAILABLE;
             }
+            final List<Point2> targetPositions = resolveTargetPositions(
+                    snapshot, preview.targetArtMeshId(), preview.geometrySpace(), targetPositionResolver);
+            final CanvasOverlayScene scene = UnmatchedVertexOverlayBuilder.build(preview, targetPositions);
             if (scene.isEmpty()) {
                 current.clearScene();
                 return PublishStatus.CLEARED;
@@ -151,6 +199,16 @@ public final class SkinningCanvasOverlayCoordinator {
                 logger.warn("Failed to publish unmatched vertex overlay: " + ex.getMessage());
             }
             return PublishStatus.UNAVAILABLE;
+        }
+    }
+
+    /**
+     * Clears all cached single-target vertex positions (invoked on model invalidation events,
+     * snapshot rebind, or plugin disable).
+     */
+    public void invalidateGeometryCache() {
+        synchronized (lock) {
+            targetPositionCache.clear();
         }
     }
 
@@ -180,10 +238,45 @@ public final class SkinningCanvasOverlayCoordinator {
      */
     public CanvasOverlaySurface detachSurface() {
         synchronized (lock) {
+            targetPositionCache.clear();
             final CanvasOverlaySurface detached = this.surface;
             this.surface = null;
             return detached;
         }
+    }
+
+    private List<Point2> resolveTargetPositions(
+            final SkinningModelSnapshot snapshot,
+            final String targetArtMeshId,
+            final GeometrySpace space,
+            final BiFunction<String, GeometrySpace, List<Point2>> targetPositionResolver) {
+        if (targetArtMeshId == null || targetArtMeshId.isBlank()) {
+            return List.of();
+        }
+        final GeometrySpace effectiveSpace = space == null ? GeometrySpace.SOURCE : space;
+        final List<Point2> fromSnapshot = snapshot.vertexPositions(targetArtMeshId, effectiveSpace);
+        if (!fromSnapshot.isEmpty()) {
+            return fromSnapshot;
+        }
+        final TargetGeometryKey key = new TargetGeometryKey(snapshot.modelId(), targetArtMeshId, effectiveSpace);
+        synchronized (lock) {
+            final List<Point2> cached = targetPositionCache.get(key);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        if (targetPositionResolver == null) {
+            return List.of();
+        }
+        final List<Point2> resolved = targetPositionResolver.apply(targetArtMeshId, effectiveSpace);
+        if (resolved == null || resolved.isEmpty()) {
+            return List.of();
+        }
+        final List<Point2> immutable = List.copyOf(resolved);
+        synchronized (lock) {
+            targetPositionCache.put(key, immutable);
+        }
+        return immutable;
     }
 
     /**

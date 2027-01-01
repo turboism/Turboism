@@ -1,5 +1,7 @@
 package dev.turboism.plugin.skinningweighttools.domain;
 
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Drawable;
@@ -136,48 +138,76 @@ public record SkinningModelSnapshot(
     }
 
     /**
-     * Captures an immutable snapshot from a live {@link CubismModel}.
+     * Captures an immutable metadata-only snapshot from a live {@link CubismModel} inside a
+     * thread-confined {@link CubismModel.ReadScope}.
+     *
+     * <p>Geometry is intentionally omitted so opening or refreshing the workbench on large models
+     * avoids eager per-ArtMesh geometry/keyform decoding; single-target vertex coordinates are
+     * resolved lazily on dry-run preview via
+     * {@link #readTargetVertexPositions(CubismModel, String, GeometrySpace)}.</p>
      *
      * @param model active Cubism model
-     * @return immutable snapshot for UI rendering and overlay coordinate lookup
+     * @return immutable metadata snapshot for UI rendering
      */
     public static SkinningModelSnapshot capture(final CubismModel model) {
         Objects.requireNonNull(model, "model");
-        final String id = model.id().value();
-        final String name = safeString(model::name, id);
+        try (CubismModel.ReadScope ignored = model.openReadScope()) {
+            final String id = model.id().value();
+            final String name = safeString(model::name, id);
 
-        final List<ArtMeshItem> meshes = new ArrayList<>();
-        final Map<String, List<Point2>> sourcePos = new LinkedHashMap<>();
-        final Map<String, List<Point2>> keyformPos = new LinkedHashMap<>();
-
-        final List<Drawable> drawables = safeDrawables(model);
-        for (final Drawable drawable : drawables) {
-            final String meshId = drawable.id().value();
-            final String meshName = safeString(drawable::name, meshId);
-            final List<Point2> srcPts = readSourcePositions(drawable);
-            final List<Point2> kfPts = readKeyformPositions(drawable);
-            if (!srcPts.isEmpty()) {
-                sourcePos.put(meshId, srcPts);
+            final List<Drawable> drawables = safeDrawables(model);
+            final List<ArtMeshItem> meshes = new ArrayList<>(drawables.size());
+            for (final Drawable drawable : drawables) {
+                final String meshId = drawable.id().value();
+                final String meshName = safeString(drawable::name, meshId);
+                meshes.add(new ArtMeshItem(meshId, meshName, -1));
             }
-            if (!kfPts.isEmpty()) {
-                keyformPos.put(meshId, kfPts);
+
+            final List<Glue> glues = safeGlues(model);
+            final List<GlueItem> glueItems = new ArrayList<>(glues.size());
+            for (final Glue glue : glues) {
+                final String glueId = glue.id().value();
+                final String glueName = safeString(glue::name, glueId);
+                final String drawA = safeString(() -> glue.drawableAId().value(), "");
+                final String drawB = safeString(() -> glue.drawableBId().value(), "");
+                final int bindingCount = safeBindingCount(glue);
+                glueItems.add(new GlueItem(glueId, glueName, drawA, drawB, bindingCount));
             }
-            final int count = !srcPts.isEmpty() ? srcPts.size() : (!kfPts.isEmpty() ? kfPts.size() : -1);
-            meshes.add(new ArtMeshItem(meshId, meshName, count));
-        }
 
-        final List<GlueItem> glueItems = new ArrayList<>();
-        final List<Glue> glues = safeGlues(model);
-        for (final Glue glue : glues) {
-            final String glueId = glue.id().value();
-            final String glueName = safeString(glue::name, glueId);
-            final String drawA = safeString(() -> glue.drawableAId().value(), "");
-            final String drawB = safeString(() -> glue.drawableBId().value(), "");
-            final int bindingCount = safeBindingCount(glue);
-            glueItems.add(new GlueItem(glueId, glueName, drawA, drawB, bindingCount));
+            return new SkinningModelSnapshot(id, name, meshes, glueItems, Map.of(), Map.of());
         }
+    }
 
-        return new SkinningModelSnapshot(id, name, meshes, glueItems, sourcePos, keyformPos);
+    /**
+     * Reads vertex positions for a single target ArtMesh in the requested {@link GeometrySpace}
+     * inside a thread-confined {@link CubismModel.ReadScope}.
+     *
+     * <p>Only the requested geometry space is queried: {@link GeometrySpace#SOURCE} reads
+     * {@code authoringSnapshot().sourceGeometry().positions()} and
+     * {@link GeometrySpace#CURRENT_KEYFORM} reads {@code geometry().positions()}.</p>
+     *
+     * @param model active Cubism model
+     * @param artMeshId target ArtMesh ID
+     * @param space requested geometry space (defaults to {@link GeometrySpace#SOURCE} if {@code null})
+     * @return immutable vertex positions, or empty list when unavailable
+     */
+    public static List<Point2> readTargetVertexPositions(
+            final CubismModel model, final String artMeshId, final GeometrySpace space) {
+        if (model == null || artMeshId == null || artMeshId.isBlank()) {
+            return List.of();
+        }
+        final GeometrySpace effective = space == null ? GeometrySpace.SOURCE : space;
+        try (CubismModel.ReadScope ignored = model.openReadScope()) {
+            final Drawable drawable = safeFindDrawable(model, artMeshId);
+            if (drawable == null) {
+                return List.of();
+            }
+            return effective == GeometrySpace.CURRENT_KEYFORM
+                    ? readKeyformPositions(drawable)
+                    : readSourcePositions(drawable);
+        } catch (final RuntimeException ignored) {
+            return List.of();
+        }
     }
 
     /**
@@ -272,9 +302,18 @@ public record SkinningModelSnapshot(
         }
     }
 
+    private static Drawable safeFindDrawable(final CubismModel model, final String artMeshId) {
+        try {
+            return model.drawables().find(new ArtMeshId(artMeshId));
+        } catch (final RuntimeException ignored) {
+            return null;
+        }
+    }
+
     private static List<Point2> readSourcePositions(final Drawable drawable) {
         try {
-            final ArtMeshGeometry geometry = drawable.authoringSnapshot().sourceGeometry();
+            final ArtMeshAuthoringSnapshot authoring = drawable.authoringSnapshot();
+            final ArtMeshGeometry geometry = authoring != null ? authoring.sourceGeometry() : null;
             return geometry != null ? List.copyOf(geometry.positions()) : List.of();
         } catch (final RuntimeException ignored) {
             return List.of();

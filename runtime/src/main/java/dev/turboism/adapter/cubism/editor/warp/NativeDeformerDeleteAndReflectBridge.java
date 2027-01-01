@@ -188,8 +188,6 @@ final class NativeDeformerDeleteAndReflectBridge {
                                                                             model,
                                                                             edit);
                                                                 }
-                                                                NativeDeformerLifecycleBridge.refreshModel(
-                                                                        editorResolver, modelSource);
                                                             })))
                                             .mutate(() -> NativeDeformerLifecycleBridge.refreshModel(
                                                     editorResolver, modelSource))

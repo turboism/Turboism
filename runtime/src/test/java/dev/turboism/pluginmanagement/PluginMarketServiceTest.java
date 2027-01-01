@@ -1732,7 +1732,22 @@ class PluginMarketServiceTest {
                 assertTrue(installResult.accepted(), installResult.toString());
             } finally {
                 releaseDownload.countDown();
+                market.close();
+                awaitMarketExecutorsTerminated(market);
             }
+        }
+    }
+
+    private static final long EXECUTOR_TERMINATION_TIMEOUT_SECONDS = 5L;
+
+    private static void awaitMarketExecutorsTerminated(final PluginMarketService market) throws Exception {
+        for (final String fieldName : List.of("marketExecutor", "readExecutor", "metricsExecutor")) {
+            final var field = PluginMarketService.class.getDeclaredField(fieldName);
+            field.setAccessible(true);
+            final ExecutorService executor = (ExecutorService) field.get(market);
+            assertTrue(
+                    executor.awaitTermination(EXECUTOR_TERMINATION_TIMEOUT_SECONDS, TimeUnit.SECONDS),
+                    fieldName + " did not terminate before TempDir cleanup");
         }
     }
 

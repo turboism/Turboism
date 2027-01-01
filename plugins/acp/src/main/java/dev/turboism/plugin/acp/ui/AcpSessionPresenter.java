@@ -541,13 +541,6 @@ final class AcpSessionPresenter {
         confirmDeleteSession(item, true);
     }
 
-    void requestDeleteSession(final String sessionId) {
-        if (!window.acceptingEvents.get() || window.prompting || sessionId == null || sessionId.isBlank()) return;
-        final AcpSessionItem item = findSessionItem(sessionId);
-        if (item == null) return;
-        confirmDeleteSession(item, false);
-    }
-
     private void confirmDeleteSession(final AcpSessionItem item, final boolean fromSwipe) {
         if (!window.acceptingEvents.get() || window.prompting || item == null) return;
         final boolean confirmed = deleteSessionConfirmer.test(item);
@@ -557,15 +550,6 @@ final class AcpSessionPresenter {
         } else if (fromSwipe) {
             window.sessionList.animateSwipeSnapBack();
         }
-    }
-
-    private AcpSessionItem findSessionItem(final String sessionId) {
-        final AcpSessionItem cached = window.sessionDisplay.get(sessionId);
-        if (cached != null) return cached;
-        for (AcpSessionItem item : window.allSessions) {
-            if (sessionId.equals(item.sessionId())) return item;
-        }
-        return new AcpSessionItem(sessionId, sessionId, "");
     }
 
     private boolean showDeleteSessionConfirmDialog(final AcpSessionItem item) {
