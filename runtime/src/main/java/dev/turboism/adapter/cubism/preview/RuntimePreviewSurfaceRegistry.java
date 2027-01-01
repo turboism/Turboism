@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.preview;
 
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.io.png.FastPngEncoder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.action.UiActionEvent;
@@ -24,6 +25,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -698,9 +700,19 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
 
     private PreviewFrame readFrame(final Surface surface, final PreviewCaptureOptions options) throws Exception {
         final BufferedImage image = readBufferedImage(surface, options.includeAlpha());
+        return new PreviewFrame(image.getWidth(), image.getHeight(), encodePreviewFramePng(image));
+    }
+
+    static byte[] encodePreviewFramePng(final BufferedImage image) throws IOException {
+        final byte[] fast = FastPngEncoder.encodeLosslessIfSupported(image);
+        if (fast != null) {
+            return fast;
+        }
         final ByteArrayOutputStream encoded = new ByteArrayOutputStream();
-        if (!ImageIO.write(image, "png", encoded)) throw new IllegalStateException("PNG encoder unavailable");
-        return new PreviewFrame(image.getWidth(), image.getHeight(), encoded.toByteArray());
+        if (!ImageIO.write(image, "png", encoded)) {
+            throw new IllegalStateException("PNG encoder unavailable");
+        }
+        return encoded.toByteArray();
     }
 
     private PreviewRawFrame readRawFrame(final Surface surface) throws Exception {

@@ -5,6 +5,7 @@ import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
 import java.awt.Color;
 import java.awt.Component;
@@ -408,7 +409,7 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         if (closed.get() || !flushScheduled.compareAndSet(false, true)) {
             return;
         }
-        SwingUtilities.invokeLater(this::flushReadyOnEdt);
+        EdtDispatch.postDeferred("clip-mask-picker-bridge", this::flushReadyOnEdt);
     }
 
     private void flushReadyOnEdt() {

@@ -676,7 +676,7 @@ public final class VerifiedEditorCommandAdapter
         return state.isTypedFileCommandsInitialized();
     }
 
-    private VerifiedCommandCallSites requireCallSites() {
+    private GeneratedCommandCallSites requireCallSites() {
         return state.requireCallSites();
     }
 

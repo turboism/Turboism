@@ -100,124 +100,6 @@ def _render_alias_indexes(
         lines.extend(["    }", ""])
 
 
-LAZY_TABLE_FQCN = "dev.turboism.adapter.cubism.editor.host.EditorDynamicCallSiteTable"
-
-
-def _render_lazy_bundle_java_source(bundle: BundleSpec) -> str:
-    """Render a lazily bound AutoCloseable handle table backed by EditorDynamicCallSiteTable."""
-    used_types = {entry.kind.java_type for entry in bundle.entries}
-    imports = [
-        LAZY_TABLE_FQCN,
-        "dev.turboism.mapping.verification.VerifiedMemberResolver",
-        "java.util.Objects",
-    ]
-    for java_type in sorted(used_types):
-        imports.append(f"dev.turboism.mapping.verification.{java_type}")
-    imports = sorted(set(imports))
-
-    lines: list[str] = [f"package {bundle.package_name};", ""]
-    for imp in imports:
-        if (
-            not imp.startswith(bundle.package_name + ".")
-            or "." in imp[len(bundle.package_name) + 1 :]
-        ):
-            lines.append(f"import {imp};")
-    lines.extend(
-        [
-            "",
-            "/**",
-            f" * {escape_javadoc(bundle.description)}",
-            " *",
-            f" * <p>Generated at build time from {{@code call-site-bundles/{bundle.resource_name}}}.",
-            " * Lazily binds each declared verified handle on first access through",
-            " * {@link EditorDynamicCallSiteTable} and releases all bound handles when",
-            " * {@link #close()} is invoked.</p>",
-            " */",
-            f"public final class {bundle.class_name} implements AutoCloseable {{",
-            "",
-            "    private final EditorDynamicCallSiteTable table;",
-            "",
-            "    /**",
-            "     * Wraps an existing {@link EditorDynamicCallSiteTable} so callers share one lazy",
-            "     * handle cache and close lifecycle.",
-            "     *",
-            "     * @param table shared dynamic call-site table",
-            "     */",
-            f"    public {bundle.class_name}(final EditorDynamicCallSiteTable table) {{",
-            '        this.table = Objects.requireNonNull(table, "table");',
-            "    }",
-            "",
-            "    /**",
-            f"     * Opens a standalone lazily bound handle table for {{@code {bundle.resource_name}}}.",
-            "     *",
-            "     * @param resolver verified member resolver",
-            "     * @return lazily bound handle table",
-            "     */",
-            f"    public static {bundle.class_name} bind(final VerifiedMemberResolver resolver) {{",
-            f"        return open(resolver, {bundle.class_name}.class.getName());",
-            "    }",
-            "",
-            "    /**",
-            f"     * Opens a standalone lazily bound handle table for {{@code {bundle.resource_name}}}.",
-            "     *",
-            "     * @param resolver verified member resolver",
-            "     * @return lazily bound handle table",
-            "     */",
-            f"    public static {bundle.class_name} open(final VerifiedMemberResolver resolver) {{",
-            f"        return open(resolver, {bundle.class_name}.class.getName());",
-            "    }",
-            "",
-            "    /**",
-            f"     * Opens a standalone lazily bound handle table for {{@code {bundle.resource_name}}} with",
-            "     * a custom owner name for closed-state diagnostics.",
-            "     *",
-            "     * @param resolver verified member resolver",
-            "     * @param ownerName owning call-site table class name used in closed-state exceptions",
-            "     * @return lazily bound handle table",
-            "     */",
-            f"    public static {bundle.class_name} open(final VerifiedMemberResolver resolver, final String ownerName) {{",
-            f"        return new {bundle.class_name}(new EditorDynamicCallSiteTable(resolver, ownerName));",
-            "    }",
-            "",
-            "    /** @return backing dynamic call-site table */",
-            "    public EditorDynamicCallSiteTable table() {",
-            "        return table;",
-            "    }",
-            "",
-            "    /** @return whether the underlying dynamic call-site table has been closed */",
-            "    public boolean isClosed() {",
-            "        return table.isClosed();",
-            "    }",
-            "",
-            "    /** @return number of lazily bound handles currently cached in the backing table */",
-            "    public int boundHandleCount() {",
-            "        return table.boundHandleCount();",
-            "    }",
-            "",
-            "    @Override",
-            "    public void close() {",
-            "        table.close();",
-            "    }",
-            "",
-        ]
-    )
-
-    for entry in bundle.entries:
-        escaped_alias = escape_java(entry.alias)
-        lines.extend(
-            [
-                f"    /** @return lazily bound handle for {{@code {escape_javadoc(entry.alias)}}} */",
-                f"    public {entry.kind.java_type} {entry.name}() {{",
-                f'        return table.{entry.kind.lazy_require_method}("{escaped_alias}");',
-                "    }",
-                "",
-            ]
-        )
-
-    lines.extend(["}", ""])
-    return "\n".join(lines)
-
-
 def render_bundle_java_source(
     bundle: BundleSpec,
     kind_specs: dict[str, KindSpec],
@@ -225,8 +107,6 @@ def render_bundle_java_source(
     error_cls: type[Exception],
 ) -> str:
     """Render one strongly-typed AutoCloseable VerifiedCallSiteBundle Java class."""
-    if bundle.lazy:
-        return _render_lazy_bundle_java_source(bundle)
     resolved_sub_tables = _resolve_sub_tables(bundle, bundles_by_resource, error_cls)
 
     needs_require = any(entry.optional and entry.strict for entry in bundle.entries) or bool(
@@ -406,6 +286,7 @@ def render_bundle_java_source(
 
 def render_registry_java_source(bundles: list[BundleSpec]) -> str:
     """Render the central GeneratedCallSiteBundleRegistry for static & 21-JAR verification."""
+    by_resource = {bundle.resource_name: bundle for bundle in bundles}
     lines: list[str] = [
         f"package {REGISTRY_PACKAGE};",
         "",
@@ -433,9 +314,16 @@ def render_registry_java_source(bundles: list[BundleSpec]) -> str:
         "    /** One generated handle entry inside a call-site bundle. */",
         "    public record EntryDescriptor(String name, String alias, HandleKind kind, boolean optional) {}",
         "",
+        "    /** One composed sub-table entry inside a composite call-site bundle. */",
+        "    public record SubTableDescriptor(String name, String resourceName, String qualifiedClassName) {}",
+        "",
         "    /** Metadata for one generated call-site bundle class. */",
         "    public record BundleDescriptor(",
-        "            String resourceName, String packageName, String className, List<EntryDescriptor> entries) {",
+        "            String resourceName,",
+        "            String packageName,",
+        "            String className,",
+        "            List<EntryDescriptor> entries,",
+        "            List<SubTableDescriptor> subTables) {",
         "        /** @return fully-qualified Java class name */",
         "        public String qualifiedClassName() {",
         '            return packageName + "." + className;',
@@ -464,7 +352,7 @@ def render_registry_java_source(bundles: list[BundleSpec]) -> str:
                 ]
             )
             if not bundle.entries:
-                lines.append("                List.of());")
+                lines.append("                List.of(),")
             else:
                 lines.append("                List.of(")
                 for e_idx, entry in enumerate(bundle.entries):
@@ -473,6 +361,19 @@ def render_registry_java_source(bundles: list[BundleSpec]) -> str:
                     lines.append(
                         f'                        new EntryDescriptor("{escape_java(entry.name)}", '
                         f'"{escape_java(entry.alias)}", HandleKind.{entry.kind.enum_name}, {opt_lit}){e_comma}'
+                    )
+                lines.append("                ),")
+            if not bundle.sub_tables:
+                lines.append("                List.of());")
+            else:
+                lines.append("                List.of(")
+                for s_idx, sub_ref in enumerate(bundle.sub_tables):
+                    s_comma = "," if s_idx + 1 < len(bundle.sub_tables) else ""
+                    child = by_resource[sub_ref.resource_name]
+                    child_fqcn = f"{child.package_name}.{child.class_name}"
+                    lines.append(
+                        f'                        new SubTableDescriptor("{escape_java(sub_ref.name)}", '
+                        f'"{escape_java(sub_ref.resource_name)}", "{escape_java(child_fqcn)}"){s_comma}'
                     )
                 lines.append("                ));")
             lines.append("    }")

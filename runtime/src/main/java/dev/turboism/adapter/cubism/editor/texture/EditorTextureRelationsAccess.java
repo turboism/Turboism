@@ -62,7 +62,7 @@ final class EditorTextureRelationsAccess {
     private static final String ART_MESH_CLASS = "cubism.editor-model.art-mesh.class";
 
     private final VerifiedMemberResolver resolver;
-    private final EditorTextureCallSites callSites;
+    private final GeneratedEditorTextureCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final LongSupplier generationSupplier;
@@ -80,10 +80,11 @@ final class EditorTextureRelationsAccess {
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final LongSupplier generationSupplier,
-            final EditorTextureCallSites sharedCallSites) {
+            final GeneratedEditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
+        this.callSites =
+                sharedCallSites != null ? sharedCallSites : GeneratedEditorTextureCallSites.bind(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.generationSupplier = Objects.requireNonNull(generationSupplier, "generationSupplier");
     }
@@ -677,7 +678,7 @@ final class EditorTextureRelationsAccess {
     }
 
     private void requireInstance(final String alias, final Object value, final String label) {
-        if (!callSites.classCheck(alias).isInstance(value)) {
+        if (!EditorTextureAccessSupport.classCheck(callSites, alias).isInstance(value)) {
             throw unavailable("" + label + " has an invalid verified host type.");
         }
     }

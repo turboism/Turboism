@@ -1356,7 +1356,7 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         }
     }
 
-    VerifiedCommandCallSites callSites(final VerifiedMemberResolver targetResolver) {
+    GeneratedCommandCallSites callSites(final VerifiedMemberResolver targetResolver) {
         return requireSupport().callSites(targetResolver);
     }
 

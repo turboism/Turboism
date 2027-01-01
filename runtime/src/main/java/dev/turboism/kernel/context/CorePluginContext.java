@@ -610,8 +610,9 @@ public final class CorePluginContext implements PluginContext, SdkBoundaryNarrow
              * @return assembled dependencies
              */
             public Dependencies build() {
-                final RuntimeEventBroker effectiveBroker =
-                        eventBroker != null ? eventBroker : new RuntimeEventBroker(runtimeScheduler);
+                final RuntimeEventBroker effectiveBroker = eventBroker != null
+                        ? eventBroker
+                        : new RuntimeEventBroker(runtimeScheduler, dev.turboism.ui.host.EdtDispatch::postDeferred);
                 final dev.turboism.core.event.PluginEventOwnerKey effectiveOwner =
                         eventOwner != null ? eventOwner : effectiveBroker.pluginOwner(descriptor.id());
                 final List<PluginPermission> derivedPermissions =

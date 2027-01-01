@@ -83,17 +83,17 @@ abstract class EditorObjectHierarchyLowLevelSupport {
 
     EditorAuthoringWriter authoringWriter;
 
-    EditorObjectCallSites sharedObjectCallSites;
+    GeneratedEditorObjectCallSites sharedObjectCallSites;
 
-    volatile EditorObjectHierarchyEditCallSites callSites;
+    volatile GeneratedEditorObjectHierarchyEditCallSites callSites;
 
     volatile boolean closed;
 
-    EditorObjectHierarchyEditCallSites handles() {
+    GeneratedEditorObjectHierarchyEditCallSites handles() {
         if (closed) {
             throw new IllegalStateException("EditorObjectHierarchyEditAccess is closed.");
         }
-        EditorObjectHierarchyEditCallSites current = callSites;
+        GeneratedEditorObjectHierarchyEditCallSites current = callSites;
         if (current != null) {
             return current;
         }
@@ -103,7 +103,7 @@ abstract class EditorObjectHierarchyLowLevelSupport {
             }
             current = callSites;
             if (current == null) {
-                current = EditorObjectHierarchyEditCallSites.bind(resolver, sharedObjectCallSites);
+                current = GeneratedEditorObjectHierarchyEditCallSites.bind(resolver);
                 callSites = current;
             }
             return current;
@@ -113,7 +113,7 @@ abstract class EditorObjectHierarchyLowLevelSupport {
     /** Releases any prebound native call-site handles held by this hierarchy edit adapter. */
     public synchronized void close() {
         closed = true;
-        final EditorObjectHierarchyEditCallSites current = callSites;
+        final GeneratedEditorObjectHierarchyEditCallSites current = callSites;
         callSites = null;
         if (current != null) {
             current.close();
@@ -612,9 +612,10 @@ abstract class EditorObjectHierarchyLowLevelSupport {
             final String registeredAlias,
             final boolean present) {
         final Set<Object> sources = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        for (Object item :
-                iterable(handles().registeredSite(registeredAlias).invoke(modelSource), "Created source set"))
-            sources.add(item);
+        for (Object item : iterable(
+                EditorObjectCallSiteRouting.registeredSite(handles(), registeredAlias)
+                        .invoke(modelSource),
+                "Created source set")) sources.add(item);
         final var children = new java.util.IdentityHashMap<Object, Set<Object>>();
         for (Object parent : parents) {
             if (children.containsKey(parent)) continue;
@@ -632,8 +633,9 @@ abstract class EditorObjectHierarchyLowLevelSupport {
     }
 
     boolean registered(final String alias, final Object modelSource, final Object objectSource) {
-        for (Object existing :
-                iterable(handles().registeredSite(alias).invoke(modelSource), "Editor source collection")) {
+        for (Object existing : iterable(
+                EditorObjectCallSiteRouting.registeredSite(handles(), alias).invoke(modelSource),
+                "Editor source collection")) {
             if (existing == objectSource) return true;
         }
         return false;
@@ -654,7 +656,7 @@ abstract class EditorObjectHierarchyLowLevelSupport {
 
     void refresh(final Object app, final String paletteAlias) {
         final Object completePack = handles().appControllerCompletePack().invoke(app);
-        handles().paletteSite(paletteAlias).invoke(completePack, Boolean.TRUE);
+        EditorObjectCallSiteRouting.paletteSite(handles(), paletteAlias).invoke(completePack, Boolean.TRUE);
         handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
     }
 
@@ -860,7 +862,7 @@ abstract class EditorObjectHierarchyLowLevelSupport {
             }
             default -> throw new IllegalArgumentException("Unsupported Editor object ID family: " + family);
         }
-        handles().idSetterSite(setterAlias).invoke(source, idConstructor.construct(id));
+        EditorObjectCallSiteRouting.idSetterSite(handles(), setterAlias).invoke(source, idConstructor.construct(id));
     }
 
     String objectId(final Object source) {

@@ -9,7 +9,6 @@ import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
-import javax.swing.SwingUtilities;
 
 /**
  * Manages native Cubism floating palette frames, dock-back transitions, and frame-disposal merge
@@ -286,18 +285,20 @@ public final class NativeFloatingPanelBridge {
         // The dispose transformer fires before the host method returns. Defer the
         // merge with two EDT hops (matching the approved legacy sequence) so the
         // host's own post-dispose cleanup cannot overwrite our docking result.
-        SwingUtilities.invokeLater(() -> SwingUtilities.invokeLater(() -> {
-            if (!hostActive.getAsBoolean() || hostGeneration.getAsLong() != disposedGeneration) {
-                return;
-            }
-            try {
-                mergeDisposedFrameEntries(frame, entries);
-            } catch (RuntimeException | Error failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                dev.turboism.runtime.log.RuntimeDiagnostics.error(
-                        "floating-panels", "Floating-frame merge failed safely", failure);
-            }
-        }));
+        dev.turboism.ui.host.EdtDispatch.postDeferred(
+                "floating-panel-dispose-hop-1",
+                () -> dev.turboism.ui.host.EdtDispatch.postDeferred("floating-panel-dispose-hop-2", () -> {
+                    if (!hostActive.getAsBoolean() || hostGeneration.getAsLong() != disposedGeneration) {
+                        return;
+                    }
+                    try {
+                        mergeDisposedFrameEntries(frame, entries);
+                    } catch (RuntimeException | Error failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                                "floating-panels", "Floating-frame merge failed safely", failure);
+                    }
+                }));
     }
 
     /**

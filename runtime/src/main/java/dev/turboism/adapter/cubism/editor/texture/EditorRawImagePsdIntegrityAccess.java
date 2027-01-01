@@ -30,7 +30,7 @@ final class EditorRawImagePsdIntegrityAccess implements AutoCloseable {
     static final int MAX_TREE_DEPTH = 256;
 
     private final VerifiedMemberResolver resolver;
-    private final EditorTextureCallSites callSites;
+    private final GeneratedEditorTextureCallSites callSites;
     private final boolean ownsCallSites;
 
     EditorRawImagePsdIntegrityAccess(final VerifiedMemberResolver resolver) {
@@ -38,10 +38,11 @@ final class EditorRawImagePsdIntegrityAccess implements AutoCloseable {
     }
 
     EditorRawImagePsdIntegrityAccess(
-            final VerifiedMemberResolver resolver, final EditorTextureCallSites sharedCallSites) {
+            final VerifiedMemberResolver resolver, final GeneratedEditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
+        this.callSites =
+                sharedCallSites != null ? sharedCallSites : GeneratedEditorTextureCallSites.bind(this.resolver);
     }
 
     @Override
@@ -203,7 +204,14 @@ final class EditorRawImagePsdIntegrityAccess implements AutoCloseable {
 
     private LayerIdObservation readLayerId(final String identifierAlias, final Object entry, final String label) {
         try {
-            final Object identifier = callSites.methodByAlias(identifierAlias).invoke(entry);
+            final Object identifier = (switch (identifierAlias) {
+                        case "cubism.editor-model.layer-group.layer-identifier" ->
+                            callSites.layerGroupLayerIdentifier();
+                        case "cubism.editor-model.layer.layer-identifier" -> callSites.layerLayerIdentifier();
+                        default ->
+                            throw new IllegalArgumentException("Unknown layer identifier alias: " + identifierAlias);
+                    })
+                    .invoke(entry);
             if (identifier == null) {
                 return LayerIdObservation.unavailable(
                         label + " has no verified CLayerIdentifier; editor layer-entry GUID is not a fallback");
@@ -479,7 +487,7 @@ final class EditorRawImagePsdIntegrityAccess implements AutoCloseable {
     }
 
     private void requireInstance(final String alias, final Object value, final String label) {
-        if (!callSites.classCheck(alias).isInstance(value)) {
+        if (!EditorTextureAccessSupport.classCheck(callSites, alias).isInstance(value)) {
             throw unavailable(label + " has an invalid verified host type");
         }
     }

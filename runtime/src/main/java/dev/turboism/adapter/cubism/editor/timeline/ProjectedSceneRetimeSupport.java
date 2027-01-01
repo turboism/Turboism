@@ -610,20 +610,20 @@ final class ProjectedSceneRetimeSupport {
     }
 
     private boolean readLiveLockMarker() {
-        if (core.handles().sceneMovie().sceneSourceLockMarker == null) {
+        if (!core.handles().sceneMovie().hasSceneSourceLockMarker()) {
             return false;
         }
-        final Object flag = core.handles().sceneMovie().sceneSourceLockMarker.invoke(scene.sceneSource);
+        final Object flag = core.handles().sceneMovie().sceneSourceLockMarker().invoke(scene.sceneSource);
         return flag instanceof Boolean b && b;
     }
 
     private Map<Integer, String> readLiveMarkers() {
         final HashMap<Integer, String> copy = new HashMap<>();
-        if (core.handles().sceneMovie().sceneSourceMarker == null) {
+        if (!core.handles().sceneMovie().hasSceneSourceMarker()) {
             copy.putAll(scene.markers);
             return copy;
         }
-        final Object raw = core.handles().sceneMovie().sceneSourceMarker.invoke(scene.sceneSource);
+        final Object raw = core.handles().sceneMovie().sceneSourceMarker().invoke(scene.sceneSource);
         if (raw instanceof Map<?, ?> map) {
             for (final Map.Entry<?, ?> entry : map.entrySet()) {
                 if (entry.getKey() instanceof Integer k && entry.getValue() instanceof String v) {

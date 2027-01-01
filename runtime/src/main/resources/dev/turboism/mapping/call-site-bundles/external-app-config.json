@@ -1,0 +1,25 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.externalapp",
+  "className": "GeneratedExternalAppConfigCallSites",
+  "description": "Prebound verified call-site handle table for Cubism Editor external-app config access.",
+  "strictAccessors": true,
+  "entries": {
+    "configInstance": {
+      "alias": "cubism.editor-command.config.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "configRead": {
+      "alias": "cubism.editor-command.config.read",
+      "kind": "method",
+      "optional": true
+    },
+    "configWrite": {
+      "alias": "cubism.editor-command.config.write",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

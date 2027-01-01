@@ -1,0 +1,85 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.ui.menu",
+  "className": "GeneratedTopMenuCallSites",
+  "description": "Prebound call-site handles for top menu host operations.",
+  "strictAccessors": true,
+  "entries": {
+    "appControllerInstance": {
+      "kind": "staticMethod",
+      "alias": "cubism.ui-top-menu.app-controller.instance",
+      "optional": true
+    },
+    "appControllerMainFrame": {
+      "kind": "method",
+      "alias": "cubism.ui-top-menu.app-controller.main-frame",
+      "optional": true
+    },
+    "mainFrameWindow": {
+      "kind": "method",
+      "alias": "cubism.ui-top-menu.main-frame.window",
+      "optional": true
+    },
+    "menuAdd": {
+      "kind": "method",
+      "alias": "cubism.ui-top-menu.menu.add",
+      "optional": true
+    },
+    "menuBarAdd": {
+      "kind": "method",
+      "alias": "cubism.ui-top-menu.menu-bar.add",
+      "optional": true
+    },
+    "menuBarMenus": {
+      "kind": "method",
+      "alias": "cubism.ui-top-menu.menu-bar.menus",
+      "optional": true
+    },
+    "menuBarSwing": {
+      "kind": "method",
+      "alias": "cubism.ui-top-menu.menu-bar.swing",
+      "optional": true
+    },
+    "menuCreate": {
+      "kind": "constructor",
+      "alias": "cubism.ui-top-menu.menu.create",
+      "optional": true
+    },
+    "menuItemCreate": {
+      "kind": "constructor",
+      "alias": "cubism.ui-top-menu.menu-item.create",
+      "optional": true
+    },
+    "menuSwing": {
+      "kind": "method",
+      "alias": "cubism.ui-top-menu.menu.swing",
+      "optional": true
+    },
+    "widgetName": {
+      "kind": "method",
+      "alias": "cubism.ui-top-menu.widget.name",
+      "optional": true
+    },
+    "widgetRepaint": {
+      "kind": "method",
+      "alias": "cubism.ui-top-menu.widget.repaint",
+      "optional": true
+    },
+    "widgetRevalidate": {
+      "kind": "method",
+      "alias": "cubism.ui-top-menu.widget.revalidate",
+      "optional": true
+    },
+    "widgetSetName": {
+      "kind": "method",
+      "alias": "cubism.ui-top-menu.widget.set-name",
+      "optional": true
+    },
+    "windowMenuBar": {
+      "kind": "method",
+      "alias": "cubism.ui-top-menu.window.menu-bar",
+      "optional": true
+    }
+  }
+}

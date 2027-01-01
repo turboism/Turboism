@@ -45,6 +45,7 @@ import dev.turboism.sdk.runtime.CubismLogService;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
 import dev.turboism.test.concurrent.Await;
 import dev.turboism.testkit.RuntimeTestKit;
+import dev.turboism.ui.host.EdtDispatch;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -70,7 +71,8 @@ final class EventBusLanesAffinityResilienceTest {
     void criticalLifecycleEventsDeliverFirstAndNeverDropWhenNormalLaneSaturates() throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8);
         final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
-        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, diagnostics::add);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(
+                scheduler, 64, diagnostics::add, ignored -> {}, Duration.ofSeconds(1), EdtDispatch::postDeferred);
         final RuntimeEventBroker.Owner subscriber = broker.admit("dev.example.stress");
         final CountDownLatch blockerEntered = new CountDownLatch(1);
         final CountDownLatch releaseBlocker = new CountDownLatch(1);
@@ -139,7 +141,8 @@ final class EventBusLanesAffinityResilienceTest {
     void coalescedHighFrequencyEventsKeepOnlyLatestSnapshotWithoutMailboxSaturation() throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8);
         final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
-        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 8, diagnostics::add);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(
+                scheduler, 8, diagnostics::add, ignored -> {}, Duration.ofSeconds(1), EdtDispatch::postDeferred);
         final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.publisher");
         final RuntimeEventBroker.Owner subscriber = broker.admit("dev.example.coalesce");
         final CountDownLatch blockerEntered = new CountDownLatch(1);
@@ -185,7 +188,7 @@ final class EventBusLanesAffinityResilienceTest {
     @Test
     void publicEventBusInterfaceSupportsPriorityAndThreadAffinityOverloadsWithBackwardCompatibility() throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8);
-        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, EdtDispatch::postDeferred);
         final RuntimeEventBroker.Owner owner = broker.admit("dev.example.public-bus");
         final EventBus eventBus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
         final List<String> order = new CopyOnWriteArrayList<>();
@@ -234,7 +237,8 @@ final class EventBusLanesAffinityResilienceTest {
     void threadAffinityRoutesUiToEdtAndAsyncToWorkerWithDoublePermissionCheckAndQuiescence() throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8);
         final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
-        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, diagnostics::add);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(
+                scheduler, 64, diagnostics::add, ignored -> {}, Duration.ofSeconds(1), EdtDispatch::postDeferred);
         final RuntimeEventBroker.Owner owner = broker.admit("dev.example.affinity");
         final AtomicBoolean logPermissionGranted = new AtomicBoolean(true);
         final PermissionChecker dynamicChecker = (permissionId, operation) -> {
@@ -318,7 +322,7 @@ final class EventBusLanesAffinityResilienceTest {
     void awaitPendingDeliveriesOnEdtDrainsUiEventsExactlyOnceAndPreservesQuiescence() throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 2, 8);
         try {
-            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, EdtDispatch::postDeferred);
             final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.edt.publisher");
             final RuntimeEventBroker.Owner subscriber = broker.admit("dev.example.edt.subscriber");
             final AtomicInteger uiDeliveryCount = new AtomicInteger();
@@ -370,7 +374,7 @@ final class EventBusLanesAffinityResilienceTest {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 2, 8);
         final CountDownLatch releaseSlow = new CountDownLatch(1);
         try {
-            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, EdtDispatch::postDeferred);
             final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.multi.publisher");
             final RuntimeEventBroker.Owner slowOwner = broker.admit("dev.example.multi.slow");
             final RuntimeEventBroker.Owner healthyOwner = broker.admit("dev.example.multi.healthy");
@@ -424,7 +428,8 @@ final class EventBusLanesAffinityResilienceTest {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 2, 8);
         try {
             final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
-            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, diagnostics::add);
+            final RuntimeEventBroker broker = new RuntimeEventBroker(
+                    scheduler, 64, diagnostics::add, ignored -> {}, Duration.ofSeconds(1), EdtDispatch::postDeferred);
             final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.resilient.publisher");
             final RuntimeEventBroker.Owner faultyOwner = broker.admit("dev.example.resilient.faulty");
             final RuntimeEventBroker.Owner loopingOwner = broker.admit("dev.example.resilient.looping");
@@ -489,7 +494,7 @@ final class EventBusLanesAffinityResilienceTest {
     void awaitQuiescenceOnEdtCooperativelyDrainsPendingUiHandoffWithoutDeadlock() throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8);
         try {
-            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, EdtDispatch::postDeferred);
             final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.quiesce.publisher");
             final RuntimeEventBroker.Owner subscriber = broker.admit("dev.example.quiesce.subscriber");
             final CountDownLatch blockerEntered = new CountDownLatch(1);
@@ -661,7 +666,8 @@ final class EventBusLanesAffinityResilienceTest {
     @Test
     void rejectsUiThreadAffinityForAllSynchronousEventsAndFamilyRoots() {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8);
-        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, ignored -> {});
+        final RuntimeEventBroker broker = new RuntimeEventBroker(
+                scheduler, 64, ignored -> {}, ignored -> {}, Duration.ofSeconds(1), EdtDispatch::postDeferred);
         final RuntimeEventBroker.Owner owner = broker.admit("dev.example.affinity");
         final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
 
@@ -707,7 +713,8 @@ final class EventBusLanesAffinityResilienceTest {
     @Test
     void rejectsPublishDispatchPathMismatches() {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8);
-        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, ignored -> {});
+        final RuntimeEventBroker broker = new RuntimeEventBroker(
+                scheduler, 64, ignored -> {}, ignored -> {}, Duration.ofSeconds(1), EdtDispatch::postDeferred);
         assertThrows(IllegalArgumentException.class, () -> broker.publishRuntime(projectFileAfter()));
         assertThrows(IllegalArgumentException.class, () -> broker.publishRuntime(editorExitAfter()));
         assertThrows(IllegalArgumentException.class, () -> broker.publishRuntimeSync(editorStartupAfter()));
@@ -730,7 +737,8 @@ final class EventBusLanesAffinityResilienceTest {
         final AtomicInteger eventDrainSubmissions = new AtomicInteger();
         final RuntimeScheduler scheduler = countingEventScheduler(subscriberPluginId, eventDrainSubmissions);
         try {
-            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, ignored -> {});
+            final RuntimeEventBroker broker = new RuntimeEventBroker(
+                    scheduler, 64, ignored -> {}, ignored -> {}, Duration.ofSeconds(1), EdtDispatch::postDeferred);
             final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.ui.batch.publisher");
             final RuntimeEventBroker.Owner subscriber = broker.admit(subscriberPluginId);
             final CountDownLatch blockerEntered = new CountDownLatch(1);
@@ -823,7 +831,8 @@ final class EventBusLanesAffinityResilienceTest {
         final AtomicInteger eventDrainSubmissions = new AtomicInteger();
         final RuntimeScheduler scheduler = countingEventScheduler(subscriberPluginId, eventDrainSubmissions);
         try {
-            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, ignored -> {});
+            final RuntimeEventBroker broker = new RuntimeEventBroker(
+                    scheduler, 64, ignored -> {}, ignored -> {}, Duration.ofSeconds(1), EdtDispatch::postDeferred);
             final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.ui.mixed.publisher");
             final RuntimeEventBroker.Owner subscriber = broker.admit(subscriberPluginId);
             final CountDownLatch blockerEntered = new CountDownLatch(1);
@@ -888,7 +897,8 @@ final class EventBusLanesAffinityResilienceTest {
         final RuntimeScheduler scheduler = countingEventScheduler(subscriberPluginId, eventDrainSubmissions);
         final int totalUiEvents = EventDeliveryPipeline.MAX_UI_DELIVERIES_PER_EDT_TURN + 10;
         try {
-            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 128, ignored -> {});
+            final RuntimeEventBroker broker = new RuntimeEventBroker(
+                    scheduler, 128, ignored -> {}, ignored -> {}, Duration.ofSeconds(1), EdtDispatch::postDeferred);
             final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.ui.yield.publisher");
             final RuntimeEventBroker.Owner subscriber = broker.admit(subscriberPluginId);
             final CountDownLatch blockerEntered = new CountDownLatch(1);
@@ -955,7 +965,13 @@ final class EventBusLanesAffinityResilienceTest {
         try {
             // Part 1: mid-batch permission revocation during consecutive UI drain.
             final List<RuntimeEventBroker.DeliveryDiagnostic> revokeDiagnostics = new CopyOnWriteArrayList<>();
-            final RuntimeEventBroker revokeBroker = new RuntimeEventBroker(scheduler, 64, revokeDiagnostics::add);
+            final RuntimeEventBroker revokeBroker = new RuntimeEventBroker(
+                    scheduler,
+                    64,
+                    revokeDiagnostics::add,
+                    ignored -> {},
+                    Duration.ofSeconds(1),
+                    EdtDispatch::postDeferred);
             final RuntimeEventBroker.Owner revokeOwner = revokeBroker.admit("dev.example.ui.revoke");
             final AtomicBoolean logPermissionGranted = new AtomicBoolean(true);
             final PermissionChecker dynamicChecker = (permissionId, operation) -> {
@@ -1002,7 +1018,12 @@ final class EventBusLanesAffinityResilienceTest {
             // Part 2: mid-batch slow-route quarantine during consecutive UI drain.
             final List<RuntimeEventBroker.DeliveryDiagnostic> quarantineDiagnostics = new CopyOnWriteArrayList<>();
             final RuntimeEventBroker quarantineBroker = new RuntimeEventBroker(
-                    scheduler, 64, quarantineDiagnostics::add, ignored -> {}, Duration.ofMillis(25));
+                    scheduler,
+                    64,
+                    quarantineDiagnostics::add,
+                    ignored -> {},
+                    Duration.ofMillis(25),
+                    EdtDispatch::postDeferred);
             final RuntimeEventBroker.Owner publisher = quarantineBroker.admit("dev.example.ui.quarantine.publisher");
             final RuntimeEventBroker.Owner slowUiOwner = quarantineBroker.admit("dev.example.ui.quarantine");
             final CountDownLatch quarantineBlockerEntered = new CountDownLatch(1);
@@ -1066,7 +1087,8 @@ final class EventBusLanesAffinityResilienceTest {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 2, 8);
         final int totalUiEvents = EventDeliveryPipeline.MAX_UI_DELIVERIES_PER_EDT_TURN + 15;
         try {
-            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 128, ignored -> {});
+            final RuntimeEventBroker broker = new RuntimeEventBroker(
+                    scheduler, 128, ignored -> {}, ignored -> {}, Duration.ofSeconds(1), EdtDispatch::postDeferred);
             final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.edt.burst.publisher");
             final RuntimeEventBroker.Owner subscriber = broker.admit("dev.example.edt.burst.subscriber");
             final List<String> delivered = new CopyOnWriteArrayList<>();

@@ -26,40 +26,35 @@ final class VerifiedCommandAdapterLazyInitTest {
     private static final String OWNER = SampleCommandHost.class.getName().replace('.', '/');
 
     @Test
-    void verifiedCommandCallSitesBindsLazilyAndEnforcesClose() {
+    void generatedCommandCallSitesPrebindsAndEnforcesClose() {
         final VerifiedMemberResolver resolver = createResolver();
-        try (VerifiedCommandCallSites sites =
-                VerifiedCommandCallSites.open(resolver, "cubism.ui-top-menu.app-controller.instance")) {
-            assertEquals(0, sites.boundHandleCount());
+        try (GeneratedCommandCallSites sites = GeneratedCommandCallSites.bind(resolver)) {
             assertFalse(sites.isClosed());
 
-            final VerifiedMethodCallSite app = sites.appInstance();
-            assertEquals(1, sites.boundHandleCount());
-            assertSame(app, sites.appInstance());
+            final VerifiedMethodCallSite app =
+                    CommandAppInstanceRouting.appInstance(sites, "cubism.ui-top-menu.app-controller.instance");
+            assertSame(app, CommandAppInstanceRouting.appInstance(sites, "cubism.ui-top-menu.app-controller.instance"));
             assertEquals("cmd-app", app.invokeStatic());
 
             final SampleCommandHost host = new SampleCommandHost();
             final VerifiedFieldHandle writable = sites.animationLipsyncSyncTrackGuidWritableField();
-            assertEquals(2, sites.boundHandleCount());
             writable.write(host, "guid-updated");
             assertEquals("guid-updated", host.syncTrackGuid);
 
             sites.close();
             assertTrue(sites.isClosed());
-            assertEquals(0, sites.boundHandleCount());
-            assertThrows(VerifiedAccessException.class, sites::appInstance);
-            assertThrows(VerifiedAccessException.class, sites::animationLipsyncSyncTrackGuidWritableField);
+            assertThrows(VerifiedAccessException.class, app::invokeStatic);
+            assertThrows(VerifiedAccessException.class, () -> writable.write(host, "guid-after-close"));
         }
     }
 
     @Test
-    void verifiedCommandCallSitesThrowsWhenAppInstanceAliasIsNull() {
+    void commandAppInstanceRoutingThrowsWhenAppInstanceAliasIsNull() {
         final VerifiedMemberResolver resolver = createResolver();
-        try (VerifiedCommandCallSites sites = VerifiedCommandCallSites.open(resolver)) {
-            assertEquals(0, sites.boundHandleCount());
-            final VerifiedAccessException ex = assertThrows(VerifiedAccessException.class, sites::appInstance);
+        try (GeneratedCommandCallSites sites = GeneratedCommandCallSites.bind(resolver)) {
+            final VerifiedAccessException ex = assertThrows(
+                    VerifiedAccessException.class, () -> CommandAppInstanceRouting.appInstance(sites, null));
             assertEquals("app-controller.instance", ex.alias());
-            assertEquals(0, sites.boundHandleCount());
         }
     }
 

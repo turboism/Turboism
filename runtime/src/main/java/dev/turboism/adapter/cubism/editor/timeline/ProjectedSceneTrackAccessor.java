@@ -156,16 +156,16 @@ final class ProjectedSceneTrackAccessor {
     }
 
     boolean readLiveBezierRestricted() {
-        if (core.handles().sceneMovie().sceneSourceMovieInfo == null
-                || core.handles().sceneMovie().movieInfoBezierRestricted == null) {
+        if (!core.handles().sceneMovie().hasSceneSourceMovieInfo()
+                || !core.handles().sceneMovie().hasMovieInfoBezierRestricted()) {
             return false;
         }
-        final Object info = core.handles().sceneMovie().sceneSourceMovieInfo.invoke(scene.sceneSource);
+        final Object info = core.handles().sceneMovie().sceneSourceMovieInfo().invoke(scene.sceneSource);
         if (info == null) {
             return false;
         }
         final Object flag =
-                core.handles().sceneMovie().movieInfoBezierRestricted.invoke(info);
+                core.handles().sceneMovie().movieInfoBezierRestricted().invoke(info);
         return flag instanceof Boolean b && b;
     }
 

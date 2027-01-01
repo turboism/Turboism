@@ -455,6 +455,65 @@ final class MeshMirrorLinkedDeletionTest {
         assertTrue(diagnostics.contains(stage("PARTICIPATION_EMPTY kind=EDGES")));
     }
 
+    @Test
+    void eraserBatchEdgeDeletionBuildsOnlyOneMeshFrameIndexPerContext() {
+        final List<String> diagnostics = install();
+        final int edgePairs = 40;
+        final Point[] points = new Point[(edgePairs + 1) * 2];
+        for (int i = 0; i <= edgePairs; i++) {
+            final float x = 10.0f + i * 2.0f;
+            points[i * 2] = point(i * 2, -x, 0.0f);
+            points[i * 2 + 1] = point(i * 2 + 1, x, 0.0f);
+        }
+        final Mesh mesh = new Mesh(points);
+        final List<Edge> sources = new ArrayList<>();
+        final List<Edge> expectedCounterparts = new ArrayList<>();
+        for (int i = 0; i < edgePairs; i++) {
+            final Edge source = new Edge(i * 2, (i + 1) * 2, "SOFT");
+            final Edge counterpart = new Edge(i * 2 + 1, (i + 1) * 2 + 1, "SOFT");
+            mesh.edges.add(source);
+            mesh.edges.add(counterpart);
+            sources.add(new Edge(i * 2, (i + 1) * 2, "SOFT"));
+            expectedCounterparts.add(counterpart);
+        }
+        final Pack pack = new Pack(mesh);
+
+        NativeMeshMirrorBridge.mirrorDeleteEraserEdges(sources, pack, pack.undo);
+
+        assertEquals(expectedCounterparts, mesh.handler.removed, diagnostics.toString());
+        assertEquals(1, pack.undo.added.size());
+        // One read during dispatch (resolveInProcess) + one read during applyEraserEdgeDeletions,
+        // NOT once per edge (which would be 40+ reads).
+        assertTrue(
+                mesh.allPointRefCalls <= 2,
+                "expected at most 2 getAllPointRef() calls across dispatch+apply, got " + mesh.allPointRefCalls);
+        assertTrue(
+                mesh.getEdgesCalls <= 2,
+                "expected at most 2 getEdges() calls across dispatch+apply, got " + mesh.getEdgesCalls);
+        assertTrue(diagnostics.contains(stage("PARTICIPATION_APPLIED kind=ERASER_EDGES count=" + edgePairs)));
+    }
+
+    @Test
+    void counterpartEdgeMatchesExactTypeWhenSameEndpointsHaveMultipleEdges() {
+        final List<String> diagnostics = install();
+        final Mesh mesh = new Mesh(
+                point(0, -2.0f, 0.0f), point(1, -1.0f, 0.0f),
+                point(2, 1.0f, 0.0f), point(3, 2.0f, 0.0f));
+        final Edge sourceHard = new Edge(0, 1, "HARD");
+        final Edge counterpartSoft = new Edge(2, 3, "SOFT");
+        final Edge counterpartHard = new Edge(2, 3, "HARD");
+        mesh.edges.add(sourceHard);
+        mesh.edges.add(counterpartSoft);
+        mesh.edges.add(counterpartHard);
+        final Pack pack = new Pack(mesh);
+
+        NativeMeshMirrorBridge.rememberEdgeUndoGroup(pack.undo);
+        NativeMeshMirrorBridge.mirrorDeleteEdge(sourceHard, pack);
+
+        assertEquals(List.of(counterpartHard), mesh.handler.removed, diagnostics.toString());
+        assertTrue(diagnostics.contains(stage("PARTICIPATION_APPLIED kind=EDGES count=1")));
+    }
+
     private static List<String> install() {
         return install(true);
     }
@@ -662,6 +721,8 @@ final class MeshMirrorLinkedDeletionTest {
         private final List<Point> points;
         final List<Object> edges = new ArrayList<>();
         final Handler handler = new Handler();
+        int allPointRefCalls;
+        int getEdgesCalls;
 
         Mesh(final Point... points) {
             this.points = List.of(points);
@@ -672,6 +733,7 @@ final class MeshMirrorLinkedDeletionTest {
         }
 
         public List<Point> getAllPointRef() {
+            allPointRefCalls++;
             return points;
         }
 
@@ -684,6 +746,7 @@ final class MeshMirrorLinkedDeletionTest {
         }
 
         public List<Object> getEdges() {
+            getEdgesCalls++;
             return edges;
         }
 

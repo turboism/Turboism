@@ -140,7 +140,7 @@ class EditorWritePostconditionAllowlistTest {
     private static final Pattern WRITE_ALIAS_PATTERN =
             Pattern.compile("\\.(?:set|add|remove|delete|replace|clear)-|\\.(?:clear|replace)$");
     private static final Set<String> DIRECT_EDIT_MODE_BEGIN_ALLOWLIST =
-            Set.of("EditorTimelineAccessCore", "NativePhysicsBakeBridge");
+            Set.of("EditorTimelineAccessCore", "NativePhysicsBakeBridge", "SceneDocumentAuthoringWriter");
     private static final Map<String, String> NON_TRANSACTIONAL_DISPATCH_WRITE_READBACK_SITES = Map.of(
             "EditorModelEditLevelAccess#cubism.editor-model.app-controller.set-edit-level",
             "currentLevel(",
@@ -313,6 +313,10 @@ class EditorWritePostconditionAllowlistTest {
                 if (source.contains("rawPoints instanceof Object[] array ? array.length : values.length")) {
                     violations.add(simpleName + ": silent fallback when ALIAS_SEQ_POINTS is not an array is forbidden");
                 }
+            } else if ("SceneDocumentAuthoringWriter".equals(simpleName)) {
+                if (!source.contains("contribution.applied().getAsBoolean()")) {
+                    violations.add(simpleName + ": missing contribution.applied().getAsBoolean() readback guard");
+                }
             }
         }
         assertEquals(
@@ -326,24 +330,16 @@ class EditorWritePostconditionAllowlistTest {
     void everyNonTransactionalDispatchWriteSiteIsAllowlistedAndVerifiesReadback() throws IOException {
         final Set<String> discoveredSites = new TreeSet<>();
         final List<String> violations = new ArrayList<>();
+        final Path javaRoot = repositoryRoot().resolve("runtime/src/main/java");
         final Map<Path, Map<String, String>> packageCallSiteAliases = new java.util.HashMap<>();
-        for (final Path file : productionJavaFiles()) {
-            final String fileName = file.getFileName().toString();
-            if (!fileName.endsWith("CallSites.java")) continue;
-            final String csSource = Files.readString(file);
+        for (final dev.turboism.mapping.verification.GeneratedCallSiteBundleRegistry.BundleDescriptor bundle :
+                dev.turboism.mapping.verification.GeneratedCallSiteBundleRegistry.all()) {
+            final Path pkgDir = javaRoot.resolve(bundle.packageName().replace('.', '/'));
             final Map<String, String> map =
-                    packageCallSiteAliases.computeIfAbsent(file.getParent(), ignored -> new java.util.HashMap<>());
-            final Matcher bindMatcher = Pattern.compile(
-                            "this\\.(\\w+)\\s*=\\s*bundle\\.bind(?:Static)?(?:Optional)?\\(\"([^\"]+)\"\\)")
-                    .matcher(csSource);
-            while (bindMatcher.find()) {
-                map.put(bindMatcher.group(1), bindMatcher.group(2));
-            }
-            final Matcher lazyMatcher = Pattern.compile(
-                            "VerifiedMethodCallSite\\s+(\\w+)\\s*\\(\\s*\\)\\s*\\{\\s*return\\s+table\\.require(?:Static)?Method\\(\"([^\"]+)\"\\);\\s*\\}")
-                    .matcher(csSource);
-            while (lazyMatcher.find()) {
-                map.put(lazyMatcher.group(1), lazyMatcher.group(2));
+                    packageCallSiteAliases.computeIfAbsent(pkgDir, ignored -> new java.util.HashMap<>());
+            for (final dev.turboism.mapping.verification.GeneratedCallSiteBundleRegistry.EntryDescriptor entry :
+                    bundle.entries()) {
+                map.put(entry.name(), entry.alias());
             }
         }
         final Pattern preboundInvoke = Pattern.compile("\\.(\\w+)\\(\\)\\s*\\.invoke(?:Static)?\\s*\\(");

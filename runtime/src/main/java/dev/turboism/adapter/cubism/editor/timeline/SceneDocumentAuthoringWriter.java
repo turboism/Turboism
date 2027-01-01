@@ -52,7 +52,7 @@ final class SceneDocumentAuthoringWriter implements EditorAuthoringWriter {
                 || !core.resolver.hasAlias(ALIAS_SCENE_DOCUMENT_SCENE_SOURCE)) {
             return null;
         }
-        final TimelineSceneMovieCallSites sceneMovie = core.handles().sceneMovie();
+        final GeneratedTimelineSceneMovieCallSites sceneMovie = core.handles().sceneMovie();
         if (!sceneMovie.animationFileContentClass().isInstance(fileContent)) {
             return null;
         }

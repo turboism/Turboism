@@ -1,0 +1,65 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.timeline",
+  "className": "GeneratedTimelinePasteParameterCallSites",
+  "description": "Prebound call-site handles for timeline pasteParameter operations.",
+  "strictAccessors": true,
+  "entries": {
+    "attrFRangeMax": {
+      "kind": "method",
+      "alias": "cubism.editor-model.attr-f.range-max",
+      "optional": true
+    },
+    "attrFRangeMin": {
+      "kind": "method",
+      "alias": "cubism.editor-model.attr-f.range-min",
+      "optional": true
+    },
+    "effectManagerEffects": {
+      "kind": "method",
+      "alias": "cubism.editor-model.effect-manager.effects",
+      "optional": true
+    },
+    "effectParameterAddAttr": {
+      "kind": "method",
+      "alias": "cubism.editor-model.effect-parameter.add-attr",
+      "optional": true
+    },
+    "effectParameterAttrByParamId": {
+      "kind": "method",
+      "alias": "cubism.editor-model.effect-parameter.attr-by-param-id",
+      "optional": true
+    },
+    "effectParameterClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.effect-parameter.class",
+      "optional": true
+    },
+    "modelSourceParameterSourceSet": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-source.parameter-source-set",
+      "optional": true
+    },
+    "parameterIdCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.parameter-id.create",
+      "optional": true
+    },
+    "parameterSourceMaximum": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-source.maximum",
+      "optional": true
+    },
+    "parameterSourceMinimum": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-source.minimum",
+      "optional": true
+    },
+    "parameterSourceSetGetById": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-source-set.get-by-id",
+      "optional": true
+    }
+  }
+}

@@ -1158,7 +1158,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         private void repaint() {
             if (repaintPending) return;
             repaintPending = true;
-            SwingUtilities.invokeLater(() -> {
+            EdtDispatch.postDeferred("physics-editor-coordinator", () -> {
                 repaintPending = false;
                 final Summary summary = summary();
                 header.putClientProperty(STATE_MARKER, summary.state());

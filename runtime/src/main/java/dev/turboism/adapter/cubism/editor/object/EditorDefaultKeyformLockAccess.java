@@ -18,7 +18,7 @@ public final class EditorDefaultKeyformLockAccess implements AutoCloseable {
     private static final String ACTION_NAME = "Turboism: Set Default Keyform Lock";
 
     private final VerifiedMemberResolver resolver;
-    private final EditorObjectCallSites callSites;
+    private final GeneratedEditorObjectCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
@@ -49,10 +49,10 @@ public final class EditorDefaultKeyformLockAccess implements AutoCloseable {
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final EditorAuthoringWriter authoringWriter,
-            final EditorObjectCallSites sharedCallSites) {
+            final GeneratedEditorObjectCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorObjectCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : GeneratedEditorObjectCallSites.bind(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
     }
@@ -95,7 +95,7 @@ public final class EditorDefaultKeyformLockAccess implements AutoCloseable {
             return true;
         }
         try {
-            final Object value = EditorObjectCallSites.withHandles(
+            final Object value = EditorObjectCallSiteScope.withHandles(
                     resolver, h -> h.modelSourceDefaultKeyformLocked().invoke(modelSource));
             return !(value instanceof Boolean locked) || locked;
         } catch (final RuntimeException ignored) {
@@ -186,8 +186,9 @@ public final class EditorDefaultKeyformLockAccess implements AutoCloseable {
         });
         final Object factory =
                 callSites.undoLocalSimpleFactoryInstanceStaticField().readStatic();
-        final Object valueUndo =
-                callSites.methodByAlias(factoryAlias).invoke(factory, ACTION_NAME, Boolean.FALSE, redo, undo, updated);
+        final Object valueUndo = callSites
+                .undoLocalSimpleFactoryCreate()
+                .invoke(factory, ACTION_NAME, Boolean.FALSE, redo, undo, updated);
         final Object accepted = callSites.undoAdd().invoke(edit, valueUndo, Boolean.TRUE);
         if (!(accepted instanceof Boolean value) || !value) {
             throw new IllegalStateException("Cubism rejected the default-keyform lock Undo entry.");

@@ -4,12 +4,12 @@ import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.sdk.appearance.DeformerPart;
 import dev.turboism.ui.appearance.DeformerPalette;
+import dev.turboism.ui.host.EdtDispatch;
 import java.lang.instrument.Instrumentation;
 import java.lang.instrument.UnmodifiableClassException;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import javax.swing.SwingUtilities;
 
 /** The theme can load before the runtime installs the Cubism drawing hooks. */
 public final class DeformerColors implements AutoCloseable {
@@ -83,7 +83,7 @@ public final class DeformerColors implements AutoCloseable {
                                     instrumentation.retransformClasses(targets);
                                     throw new IllegalStateException(UNSUPPORTED);
                                 }
-                                SwingUtilities.invokeLater(repaint);
+                                EdtDispatch.postDeferred("deformer-colors", repaint);
                             }
 
                             @Override
@@ -116,7 +116,7 @@ public final class DeformerColors implements AutoCloseable {
                     throw new IllegalStateException(UNSUPPORTED);
                 }
             }
-            SwingUtilities.invokeLater(repaint);
+            EdtDispatch.postDeferred("deformer-colors", repaint);
         } catch (ClassNotFoundException | UnmodifiableClassException failure) {
             transformer.publish(previous);
             throw new IllegalStateException(UNSUPPORTED, failure);
@@ -136,7 +136,7 @@ public final class DeformerColors implements AutoCloseable {
                             List.of(targets),
                             () -> {
                                 transformer.release();
-                                SwingUtilities.invokeLater(repaint);
+                                EdtDispatch.postDeferred("deformer-colors", repaint);
                             },
                             failure -> new IllegalStateException(UNSUPPORTED, failure));
                     BatchRetransform.afterRestore(transformer::release);

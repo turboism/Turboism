@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas.cache;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.util.ArrayList;
 import java.util.List;
@@ -8,7 +9,6 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
-import java.util.concurrent.LinkedBlockingQueue;
 
 /**
  * Bounded parallel {@link AtlasPageScheduler} that executes independent page rebuilds on daemon
@@ -121,14 +121,11 @@ final class ParallelAtlasPageScheduler implements AtlasPageScheduler {
     }
 
     private static int defaultWorkerCount() {
-        return Math.min(Math.max(MIN_WORKERS, Runtime.getRuntime().availableProcessors()), MAX_WORKERS);
+        return OptimizationRuntimeSignals.WorkerPools.clampWorkers(MIN_WORKERS, MAX_WORKERS);
     }
 
     private static ExecutorService createWorkerPool(final int workers) {
-        return RuntimeThreads.fixedLane(
-                workers,
-                new LinkedBlockingQueue<>(),
-                RuntimeThreads.daemonThreads(
-                        THREAD_PREFIX, RuntimeThreads.contextClassLoader(ParallelAtlasPageScheduler.class)));
+        return OptimizationRuntimeSignals.WorkerPools.fixedUnbounded(
+                workers, THREAD_PREFIX, ParallelAtlasPageScheduler.class);
     }
 }

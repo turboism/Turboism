@@ -1,0 +1,120 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.ui",
+  "className": "GeneratedCxStatusBarCallSites",
+  "description": "Prebound call-site handles for Cubism status bar host access.",
+  "strictAccessors": true,
+  "entries": {
+    "appControllerCurrentViewContext": {
+      "kind": "method",
+      "alias": "cubism.ui-canvas-hint.app-controller.current-view-context",
+      "optional": true
+    },
+    "appControllerInstance": {
+      "kind": "staticMethod",
+      "alias": "cubism.ui-status-bar.app-controller.instance",
+      "optional": true
+    },
+    "appControllerMainFrame": {
+      "kind": "method",
+      "alias": "cubism.ui-status-bar.app-controller.main-frame",
+      "optional": true
+    },
+    "containerAdd": {
+      "kind": "method",
+      "alias": "cubism.ui-status-bar.container.add",
+      "optional": true
+    },
+    "containerChildren": {
+      "kind": "method",
+      "alias": "cubism.ui-status-bar.container.children",
+      "optional": true
+    },
+    "containerClass": {
+      "kind": "class",
+      "alias": "cubism.ui-status-bar.container.class",
+      "optional": true
+    },
+    "containerRemove": {
+      "kind": "method",
+      "alias": "cubism.ui-status-bar.container.remove",
+      "optional": true
+    },
+    "frameContentPane": {
+      "kind": "method",
+      "alias": "cubism.ui-status-bar.frame.content-pane",
+      "optional": true
+    },
+    "labelClass": {
+      "kind": "class",
+      "alias": "cubism.ui-status-bar.label.class",
+      "optional": true
+    },
+    "labelCreate": {
+      "kind": "constructor",
+      "alias": "cubism.ui-status-bar.label.create",
+      "optional": true
+    },
+    "labelSetText": {
+      "kind": "method",
+      "alias": "cubism.ui-status-bar.label.set-text",
+      "optional": true
+    },
+    "labelText": {
+      "kind": "method",
+      "alias": "cubism.ui-status-bar.label.text",
+      "optional": true
+    },
+    "mainFrameControllerFrame": {
+      "kind": "method",
+      "alias": "cubism.ui-status-bar.main-frame-controller.frame",
+      "optional": true
+    },
+    "memoryViewerClass": {
+      "kind": "class",
+      "alias": "cubism.ui-status-bar.memory-viewer.class",
+      "optional": true
+    },
+    "positionCreate": {
+      "kind": "constructor",
+      "alias": "cubism.ui-canvas-hint.position.create",
+      "optional": true
+    },
+    "viewContextClass": {
+      "kind": "class",
+      "alias": "cubism.ui-canvas-hint.view-context.class",
+      "optional": true
+    },
+    "viewContextShowHint": {
+      "kind": "method",
+      "alias": "cubism.ui-canvas-hint.view-context.show-hint",
+      "optional": true
+    },
+    "viewContextShowHintWithAction": {
+      "kind": "method",
+      "alias": "cubism.ui-canvas-hint.view-context.show-hint-with-action",
+      "optional": true
+    },
+    "widgetRepaint": {
+      "kind": "method",
+      "alias": "cubism.ui-status-bar.widget.repaint",
+      "optional": true
+    },
+    "widgetRevalidate": {
+      "kind": "method",
+      "alias": "cubism.ui-status-bar.widget.revalidate",
+      "optional": true
+    },
+    "widgetSetName": {
+      "kind": "method",
+      "alias": "cubism.ui-status-bar.widget.set-name",
+      "optional": true
+    },
+    "widgetSetTooltip": {
+      "kind": "method",
+      "alias": "cubism.ui-status-bar.widget.set-tooltip",
+      "optional": true
+    }
+  }
+}

@@ -62,14 +62,14 @@ final class EditorTextureModelImageInputAccess {
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
     private final EditorTextureRelationsAccess relationAccess;
-    private final EditorTextureCallSites callSites;
+    private final GeneratedEditorTextureCallSites callSites;
 
     EditorTextureModelImageInputAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final EditorAuthoringWriter authoringWriter,
             final EditorTextureRelationsAccess relationAccess,
-            final EditorTextureCallSites callSites) {
+            final GeneratedEditorTextureCallSites callSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringWriter = authoringWriter;
@@ -528,7 +528,7 @@ final class EditorTextureModelImageInputAccess {
     }
 
     private void requireInstance(final String alias, final Object value, final String label) {
-        if (!callSites.classCheck(alias).isInstance(value)) {
+        if (!EditorTextureAccessSupport.classCheck(callSites, alias).isInstance(value)) {
             throw new IllegalStateException(label + " has an invalid verified host type.");
         }
     }

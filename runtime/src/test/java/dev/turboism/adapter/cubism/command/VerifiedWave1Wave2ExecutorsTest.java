@@ -11,7 +11,7 @@ import dev.turboism.adapter.cubism.command.fade.VerifiedFadeCommandAliases;
 import dev.turboism.adapter.cubism.command.keyform.AutoBlend4CornerPropertySupport;
 import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
 import dev.turboism.adapter.cubism.command.lipsync.VerifiedAnimationLipSyncAliases;
-import dev.turboism.adapter.cubism.command.modeling.VerifiedModelingScaleCallSites;
+import dev.turboism.adapter.cubism.command.modeling.ModelingScaleSelectorContract;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandAliases;
 import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.core.event.PluginEventBus;
@@ -4383,71 +4383,71 @@ class VerifiedWave1Wave2ExecutorsTest {
 
             selectors.addAll(List.of(
                     StaticSelector.method(
-                            VerifiedModelingScaleCallSites.MODELING_MODEL_GET_OBJECT,
+                            ModelingScaleSelectorContract.MODELING_MODEL_GET_OBJECT,
                             modelC,
                             "getObject",
                             "(Ljava/lang/String;)L" + ctrlInstC + ";",
                             PUB),
                     StaticSelector.method(
-                            VerifiedModelingScaleCallSites.MODELING_CONTROLLABLE_CURRENT_KEYFORM,
+                            ModelingScaleSelectorContract.MODELING_CONTROLLABLE_CURRENT_KEYFORM,
                             ctrlInstC,
                             "getCurrentKeyform",
                             "()Ljava/lang/Object;",
                             PUB),
                     StaticSelector.classSelector(
-                            VerifiedModelingScaleCallSites.MODELING_WARP_DEFORMER_FORM_CLASS, warpFormC),
+                            ModelingScaleSelectorContract.MODELING_WARP_DEFORMER_FORM_CLASS, warpFormC),
                     StaticSelector.method(
-                            VerifiedModelingScaleCallSites.MODELING_DRAWABLE_FORM_BOUNDS_RECT,
+                            ModelingScaleSelectorContract.MODELING_DRAWABLE_FORM_BOUNDS_RECT,
                             formC,
                             "getBoundsRect",
                             "()L" + grectFC + ";",
                             PUB),
                     StaticSelector.constructor(
-                            VerifiedModelingScaleCallSites.MODELING_GRECTF_CTOR, grectFC, "(FFFF)V", PUB),
+                            ModelingScaleSelectorContract.MODELING_GRECTF_CTOR, grectFC, "(FFFF)V", PUB),
                     StaticSelector.method(
-                            VerifiedModelingScaleCallSites.MODELING_GRECTF_GET_CENTER,
+                            ModelingScaleSelectorContract.MODELING_GRECTF_GET_CENTER,
                             grectFC,
                             "getCenter",
                             "()L" + gvec2C + ";",
                             PUB),
                     StaticSelector.constructor(
-                            VerifiedModelingScaleCallSites.MODELING_CAFFINE_CTOR, caffineC, "()V", PUB),
+                            ModelingScaleSelectorContract.MODELING_CAFFINE_CTOR, caffineC, "()V", PUB),
                     StaticSelector.method(
-                            VerifiedModelingScaleCallSites.MODELING_CAFFINE_TRANSLATE,
+                            ModelingScaleSelectorContract.MODELING_CAFFINE_TRANSLATE,
                             caffineC,
                             "translate",
                             "(FF)V",
                             PUB),
                     StaticSelector.method(
-                            VerifiedModelingScaleCallSites.MODELING_CAFFINE_SCALE, caffineC, "scale", "(FF)V", PUB),
+                            ModelingScaleSelectorContract.MODELING_CAFFINE_SCALE, caffineC, "scale", "(FF)V", PUB),
                     StaticSelector.constructor(
-                            VerifiedModelingScaleCallSites.MODELING_AFFINE_TRANSFORM_CTOR,
+                            ModelingScaleSelectorContract.MODELING_AFFINE_TRANSFORM_CTOR,
                             affineTxC,
                             "(L" + caffineC + ";)V",
                             PUB),
                     StaticSelector.staticMethod(
-                            VerifiedModelingScaleCallSites.MODELING_ACFORM_TRANSFORM_DEFAULT,
+                            ModelingScaleSelectorContract.MODELING_ACFORM_TRANSFORM_DEFAULT,
                             formTxC,
                             "transformDefault",
                             "(Ljava/lang/Object;L" + affineTxC
                                     + ";Ljava/lang/Object;ILjava/lang/Object;)Ljava/lang/Object;",
                             PUB_STATIC),
                     StaticSelector.staticMethod(
-                            VerifiedModelingScaleCallSites.MODELING_COPYABLE_COPY_DEFAULT,
+                            ModelingScaleSelectorContract.MODELING_COPYABLE_COPY_DEFAULT,
                             formTxC,
                             "copyDefault",
                             "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;ILjava/lang/Object;)V",
                             PUB_STATIC),
                     StaticSelector.classSelector(
-                            VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_CLASS, rotFormC),
+                            ModelingScaleSelectorContract.MODELING_ROTATION_DEFORMER_FORM_CLASS, rotFormC),
                     StaticSelector.method(
-                            VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_GET_SCALE,
+                            ModelingScaleSelectorContract.MODELING_ROTATION_DEFORMER_FORM_GET_SCALE,
                             rotFormC,
                             "getScale",
                             "()F",
                             PUB),
                     StaticSelector.method(
-                            VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_SET_SCALE,
+                            ModelingScaleSelectorContract.MODELING_ROTATION_DEFORMER_FORM_SET_SCALE,
                             rotFormC,
                             "setScale",
                             "(F)V",

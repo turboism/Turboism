@@ -26,7 +26,7 @@ final class EditorModelStatisticsAccess implements AutoCloseable {
             TargetClassTable.load(STATISTICS_TABLE).keySet();
 
     private final VerifiedMemberResolver resolver;
-    private final EditorCoreCallSites callSites;
+    private final GeneratedEditorCoreCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorCurrentGuard currentGuard;
 
@@ -37,10 +37,10 @@ final class EditorModelStatisticsAccess implements AutoCloseable {
     EditorModelStatisticsAccess(
             final VerifiedMemberResolver resolver,
             final EditorCurrentGuard currentGuard,
-            final EditorCoreCallSites sharedCallSites) {
+            final GeneratedEditorCoreCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorCoreCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : GeneratedEditorCoreCallSites.bind(this.resolver);
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
     }
 
