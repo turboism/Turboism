@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.PluginServices;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.surface.HostPanelItem;
@@ -216,31 +217,218 @@ final class PhysicsStepResponseDiagnosticsPluginTest {
                 "unchanged expanded state must not call updateSectionedContent");
         assertEquals(1, requests.size());
 
-        // Same-group revision change with existing graph: starting simulation retains current graph (0 renders),
-        // and completion renders the updated graph once (total = 1 render for the full cycle).
+        // Same-group revision change with existing graph: starting simulation retains current graph
+        // while updating the recalculate section header to an in-progress label (1 in-place render),
+        // and completion renders the updated graph and restores the recalculate label (2 renders total).
         final int updatesBeforeParamEdit = surface.updateCount.get();
         surface.pushState(new PhysicsSimulatorParameterState(
                 "Hair", List.of("ParamAngleX"), List.of("ParamHairFront"), "PhysicsSetting1", "rev-3"));
         assertEquals(2, requests.size());
         assertEquals(
-                updatesBeforeParamEdit,
+                updatesBeforeParamEdit + 1,
                 surface.updateCount.get(),
-                "starting simulation while current group graph exists must not destroy and rebuild subtree");
-        assertInstanceOf(
+                "starting same-group recalculation must update recalculate header while retaining current graph");
+        final HostPanelItem.ResponseGraph retainedGraph = assertInstanceOf(
                 HostPanelItem.ResponseGraph.class,
                 surface.sections.get(0).items().get(0));
+        assertEquals("PhysicsSetting1:rev-2", retainedGraph.revisionKey());
+        assertEquals("↻ Recalculating step response…", surface.sections.get(1).title());
 
         futures.get(1).complete(sampleResult(1.12F, 0.04F, 1.35F));
         assertEquals(
-                updatesBeforeParamEdit + 1,
+                updatesBeforeParamEdit + 2,
                 surface.updateCount.get(),
-                "completing simulation must trigger exactly one updateSectionedContent call");
+                "completing simulation must trigger one updateSectionedContent call");
         final HostPanelItem.ResponseGraph updatedGraph = assertInstanceOf(
                 HostPanelItem.ResponseGraph.class,
                 surface.sections.get(0).items().get(0));
         assertEquals("PhysicsSetting1:rev-3", updatedGraph.revisionKey());
+        assertEquals("↻ Recalculate Step Response", surface.sections.get(1).title());
 
         plugin.disable();
+    }
+
+    @Test
+    void distinguishesSimulationFailuresFromServiceUnavailabilityAndLogsErrors() throws Exception {
+        final RecordingPersistence persistence = new RecordingPersistence(false);
+        final List<Consumer<HostPanelSurfaceEvent>> surfaceListeners = new ArrayList<>();
+        final HostPanelSurfaceService surfaceService = (surfaceId, listener) -> {
+            surfaceListeners.add(listener);
+            return () -> surfaceListeners.remove(listener);
+        };
+        final RecordingPluginLogger logger = new RecordingPluginLogger();
+        final AtomicInteger callIndex = new AtomicInteger();
+        final List<CompletableFuture<PhysicsSimulatorService.TransientSimulationResult>> futures = new ArrayList<>();
+        final PhysicsSimulatorService simulatorService = (PhysicsSimulatorService) Proxy.newProxyInstance(
+                PhysicsSimulatorService.class.getClassLoader(),
+                new Class<?>[] {PhysicsSimulatorService.class},
+                (proxy, method, args) -> {
+                    if ("simulateTransientAsync".equals(method.getName())) {
+                        final int call = callIndex.getAndIncrement();
+                        if (call == 0) {
+                            throw new IllegalStateException("sync-boom");
+                        }
+                        if (call == 1) {
+                            return null;
+                        }
+                        final CompletableFuture<PhysicsSimulatorService.TransientSimulationResult> future =
+                                new CompletableFuture<>();
+                        futures.add(future);
+                        return future;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+
+        final PhysicsStepResponseDiagnosticsPlugin plugin = new PhysicsStepResponseDiagnosticsPlugin(persistence);
+        plugin.init(contextWith(surfaceService, simulatorService, logger, defaultLocalization()));
+        plugin.enable();
+
+        final FakePanelSurface surface = new FakePanelSurface(new PhysicsSimulatorParameterState(
+                "Hair", List.of("ParamAngleX"), List.of("ParamHairFront"), "PhysicsSetting1", "rev-1"));
+        surfaceListeners.forEach(l -> l.accept(new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.OPENED, surface)));
+
+        // Call 0: synchronous RuntimeException -> Status.FAILED + error log.
+        assertEquals(
+                "Step-response simulation failed. Click Recalculate to retry",
+                assertInstanceOf(
+                                HostPanelItem.Text.class,
+                                surface.sections.get(0).items().get(0))
+                        .text());
+        assertEquals(1, logger.errors.size());
+        assertTrue(logger.errors.get(0).contains("PhysicsSetting1"));
+        assertInstanceOf(IllegalStateException.class, logger.errorCauses.get(0));
+
+        // Call 1: null CompletionStage -> Status.FAILED + warn log.
+        surface.clickSection(PhysicsStepResponseDiagnosticsPlugin.SECTION_RECALCULATE);
+        assertEquals(
+                "Step-response simulation failed. Click Recalculate to retry",
+                assertInstanceOf(
+                                HostPanelItem.Text.class,
+                                surface.sections.get(0).items().get(0))
+                        .text());
+        assertEquals(1, logger.warnings.size());
+        assertTrue(logger.warnings.get(0).contains("PhysicsSetting1"));
+
+        // Call 2: asynchronous failure -> Status.FAILED + error log.
+        surface.clickSection(PhysicsStepResponseDiagnosticsPlugin.SECTION_RECALCULATE);
+        final RuntimeException asyncBoom = new RuntimeException("async-boom");
+        futures.get(0).completeExceptionally(asyncBoom);
+        assertEquals(
+                "Step-response simulation failed. Click Recalculate to retry",
+                assertInstanceOf(
+                                HostPanelItem.Text.class,
+                                surface.sections.get(0).items().get(0))
+                        .text());
+        assertEquals(2, logger.errors.size());
+        assertTrue(logger.errors.get(1).contains("PhysicsSetting1"));
+        assertEquals(asyncBoom, logger.errorCauses.get(1));
+
+        // Call 3: asynchronous null result -> Status.FAILED + warn log.
+        surface.clickSection(PhysicsStepResponseDiagnosticsPlugin.SECTION_RECALCULATE);
+        futures.get(1).complete(null);
+        assertEquals(
+                "Step-response simulation failed. Click Recalculate to retry",
+                assertInstanceOf(
+                                HostPanelItem.Text.class,
+                                surface.sections.get(0).items().get(0))
+                        .text());
+        assertEquals(2, logger.warnings.size());
+
+        // Call 4: unavailable result -> Status.UNAVAILABLE without error/warn log.
+        surface.clickSection(PhysicsStepResponseDiagnosticsPlugin.SECTION_RECALCULATE);
+        futures.get(2)
+                .complete(new PhysicsSimulatorService.TransientSimulationResult(
+                        false, 60, 210, false, List.of(), List.of(), List.of(), List.of()));
+        assertEquals(
+                "Physics simulator service unavailable",
+                assertInstanceOf(
+                                HostPanelItem.Text.class,
+                                surface.sections.get(0).items().get(0))
+                        .text());
+        assertEquals(2, logger.errors.size());
+        assertEquals(2, logger.warnings.size());
+
+        plugin.disable();
+
+        // Missing simulatorService -> Status.UNAVAILABLE.
+        final PhysicsStepResponseDiagnosticsPlugin noServicePlugin =
+                new PhysicsStepResponseDiagnosticsPlugin(new RecordingPersistence(false));
+        noServicePlugin.init(contextWith(surfaceService, null, logger, defaultLocalization()));
+        noServicePlugin.enable();
+        final FakePanelSurface noServiceSurface = new FakePanelSurface(new PhysicsSimulatorParameterState(
+                "Hair", List.of("ParamAngleX"), List.of("ParamHairFront"), "PhysicsSetting1", "rev-1"));
+        surfaceListeners.forEach(
+                l -> l.accept(new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.OPENED, noServiceSurface)));
+        assertEquals(
+                "Physics simulator service unavailable",
+                assertInstanceOf(
+                                HostPanelItem.Text.class,
+                                noServiceSurface.sections.get(0).items().get(0))
+                        .text());
+        noServicePlugin.disable();
+    }
+
+    @Test
+    void formatsSeriesTooltipViaLocalizationAndFallsBackToEnglishWhenKeyMissing() throws Exception {
+        final List<Consumer<HostPanelSurfaceEvent>> surfaceListeners = new ArrayList<>();
+        final HostPanelSurfaceService surfaceService = (surfaceId, listener) -> {
+            surfaceListeners.add(listener);
+            return () -> surfaceListeners.remove(listener);
+        };
+        final List<PhysicsSimulatorService.TransientSimulationRequest> requests = new ArrayList<>();
+        final List<CompletableFuture<PhysicsSimulatorService.TransientSimulationResult>> futures = new ArrayList<>();
+        final PhysicsSimulatorService simulatorService = fakeSimulatorService(requests, futures);
+
+        final PluginLocalization zhLocalization = (PluginLocalization) Proxy.newProxyInstance(
+                PluginLocalization.class.getClassLoader(),
+                new Class<?>[] {PluginLocalization.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isAvailable" -> true;
+                    case "contains" -> "diagnostics.series-tooltip".equals(args[0]);
+                    case "format" -> {
+                        final Object[] params = (Object[]) args[1];
+                        yield params[0] + ": 峰值 " + params[1] + "%（到达 " + params[2] + "%），稳定 " + params[3];
+                    }
+                    case "text" -> args.length >= 2 ? args[1] : String.valueOf(args[0]);
+                    default -> "";
+                });
+
+        final PhysicsStepResponseDiagnosticsPlugin localizedPlugin =
+                new PhysicsStepResponseDiagnosticsPlugin(new RecordingPersistence(false));
+        localizedPlugin.init(contextWith(surfaceService, simulatorService, NoopPluginLogger.INSTANCE, zhLocalization));
+        localizedPlugin.enable();
+
+        final FakePanelSurface surface = new FakePanelSurface(new PhysicsSimulatorParameterState(
+                "Hair", List.of("ParamAngleX"), List.of("ParamHairFront"), "PhysicsSetting1", "rev-1"));
+        surfaceListeners.forEach(l -> l.accept(new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.OPENED, surface)));
+        futures.get(0).complete(sampleResult(1.28F, 0.08F, 1.42F));
+
+        final HostPanelItem.ResponseGraph localizedGraph = assertInstanceOf(
+                HostPanelItem.ResponseGraph.class,
+                surface.sections.get(0).items().get(0));
+        assertEquals(
+                "ParamHairFront: 峰值 128%（到达 128%），稳定 1.42s",
+                localizedGraph.outputSeries().get(0).summaryTooltip());
+        localizedPlugin.disable();
+
+        // Missing key falls back to English template.
+        final PhysicsStepResponseDiagnosticsPlugin fallbackPlugin =
+                new PhysicsStepResponseDiagnosticsPlugin(new RecordingPersistence(false));
+        fallbackPlugin.init(contextWith(surfaceService, simulatorService));
+        fallbackPlugin.enable();
+        final FakePanelSurface fallbackSurface = new FakePanelSurface(new PhysicsSimulatorParameterState(
+                "Hair", List.of("ParamAngleX"), List.of("ParamHairFront"), "PhysicsSetting1", "rev-1"));
+        surfaceListeners.forEach(
+                l -> l.accept(new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.OPENED, fallbackSurface)));
+        futures.get(1).complete(sampleResult(1.28F, 0.08F, 1.42F));
+
+        final HostPanelItem.ResponseGraph fallbackGraph = assertInstanceOf(
+                HostPanelItem.ResponseGraph.class,
+                fallbackSurface.sections.get(0).items().get(0));
+        assertEquals(
+                "ParamHairFront: peak 128% (reach 128%), settle 1.42s",
+                fallbackGraph.outputSeries().get(0).summaryTooltip());
+        fallbackPlugin.disable();
     }
 
     @Test
@@ -299,28 +487,70 @@ final class PhysicsStepResponseDiagnosticsPluginTest {
 
     private static PluginContext contextWith(
             final HostPanelSurfaceService surfaceService, final PhysicsSimulatorService simulatorService) {
-        final var services = PluginServices.builder()
-                .install(HostPanelSurfaceService.class, surfaceService)
-                .install(PhysicsSimulatorService.class, simulatorService)
-                .build();
-        final PluginLocalization localization = (PluginLocalization) Proxy.newProxyInstance(
-                PluginLocalization.class.getClassLoader(),
-                new Class<?>[] {PluginLocalization.class},
-                (proxy, method, args) -> {
-                    if ("text".equals(method.getName()) && args != null && args.length >= 2) {
-                        return args[1];
-                    }
-                    return args != null && args.length > 0 ? String.valueOf(args[0]) : "";
-                });
+        return contextWith(surfaceService, simulatorService, NoopPluginLogger.INSTANCE, defaultLocalization());
+    }
+
+    private static PluginContext contextWith(
+            final HostPanelSurfaceService surfaceService,
+            final PhysicsSimulatorService simulatorService,
+            final PluginLogger logger,
+            final PluginLocalization localization) {
+        final PluginServices.Builder servicesBuilder =
+                PluginServices.builder().install(HostPanelSurfaceService.class, surfaceService);
+        if (simulatorService != null) {
+            servicesBuilder.install(PhysicsSimulatorService.class, simulatorService);
+        }
+        final var services = servicesBuilder.build();
         return (PluginContext) Proxy.newProxyInstance(
                 PluginContext.class.getClassLoader(), new Class<?>[] {PluginContext.class}, (proxy, method, args) -> {
                     return switch (method.getName()) {
                         case "services" -> services;
-                        case "logger" -> NoopPluginLogger.INSTANCE;
+                        case "logger" -> logger;
                         case "localization" -> localization;
                         default -> throw new UnsupportedOperationException(method.getName());
                     };
                 });
+    }
+
+    private static PluginLocalization defaultLocalization() {
+        return (PluginLocalization) Proxy.newProxyInstance(
+                PluginLocalization.class.getClassLoader(),
+                new Class<?>[] {PluginLocalization.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isAvailable" -> true;
+                    case "contains" -> false;
+                    case "text" -> args != null && args.length >= 2 ? args[1] : String.valueOf(args[0]);
+                    default -> args != null && args.length > 0 ? String.valueOf(args[0]) : "";
+                });
+    }
+
+    private static final class RecordingPluginLogger implements PluginLogger {
+        private final List<String> warnings = new ArrayList<>();
+        private final List<String> errors = new ArrayList<>();
+        private final List<Throwable> errorCauses = new ArrayList<>();
+
+        @Override
+        public void debug(final String message) {}
+
+        @Override
+        public void info(final String message) {}
+
+        @Override
+        public void warn(final String message) {
+            warnings.add(message);
+        }
+
+        @Override
+        public void error(final String message) {
+            errors.add(message);
+            errorCauses.add(null);
+        }
+
+        @Override
+        public void error(final String message, final Throwable throwable) {
+            errors.add(message);
+            errorCauses.add(throwable);
+        }
     }
 
     private static final class RecordingPersistence implements CollapseStateStore.Persistence {
