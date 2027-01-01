@@ -1,13 +1,17 @@
 package dev.turboism.plugin.frameanimation.slice;
 
 import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
+import dev.turboism.sdk.io.LosslessPngEncoder;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
+import java.awt.image.DataBuffer;
+import java.awt.image.DataBufferInt;
+import java.awt.image.SinglePixelPackedSampleModel;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.util.Objects;
-import javax.imageio.ImageIO;
+import java.util.concurrent.CancellationException;
 
 /**
  * Preprocesses frame images to conform to the SDK's image budget and format requirements.
@@ -66,22 +70,54 @@ public final class FrameImageProcessor {
     }
 
     /**
-     * Encodes a BufferedImage to a PNG byte array.
+     * Encodes a BufferedImage to a lossless PNG byte array via {@link LosslessPngEncoder}.
      *
      * @param image the image
      * @return the png bytes representation
      */
     public static byte[] toPngBytes(final BufferedImage image) {
         Objects.requireNonNull(image, "image");
-        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        final int width = image.getWidth();
+        final int height = image.getHeight();
+        int[] argb = extractDirectArgb(image, width, height);
+        if (argb == null) {
+            argb = new int[width * height];
+            image.getRGB(0, 0, width, height, argb, 0, width);
+        }
         try {
-            if (!ImageIO.write(image, "PNG", out)) {
-                throw new IllegalStateException("no PNG ImageWriter available");
-            }
+            return LosslessPngEncoder.encodeArgb(argb, width, height);
+        } catch (InterruptedIOException e) {
+            Thread.currentThread().interrupt();
+            throw new CancellationException();
         } catch (IOException e) {
             throw new IllegalStateException("failed to encode image to PNG", e);
         }
-        return out.toByteArray();
+    }
+
+    private static int[] extractDirectArgb(final BufferedImage image, final int width, final int height) {
+        if (image.getType() != BufferedImage.TYPE_INT_ARGB) {
+            return null;
+        }
+        final var raster = image.getRaster();
+        if (raster.getMinX() != 0
+                || raster.getMinY() != 0
+                || raster.getSampleModelTranslateX() != 0
+                || raster.getSampleModelTranslateY() != 0) {
+            return null;
+        }
+        if (!(raster.getSampleModel() instanceof SinglePixelPackedSampleModel sampleModel)
+                || sampleModel.getScanlineStride() != width) {
+            return null;
+        }
+        final DataBuffer buffer = raster.getDataBuffer();
+        if (!(buffer instanceof DataBufferInt intBuffer) || intBuffer.getOffset() != 0) {
+            return null;
+        }
+        final int[] data = intBuffer.getData();
+        if ((long) width * height > data.length) {
+            return null;
+        }
+        return data;
     }
 
     /**
