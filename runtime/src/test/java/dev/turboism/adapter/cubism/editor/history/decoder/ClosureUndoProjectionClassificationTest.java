@@ -5,6 +5,7 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
@@ -17,6 +18,8 @@ import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -519,12 +522,29 @@ class ClosureUndoProjectionClassificationTest {
             assertEquals("parameterBookmark", bookmarkRule.property());
             assertEquals(CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS, bookmarkRule.operation());
         }
-        assertTrue(matchRule(
+        assertFalse(
+                matchRule(
+                                catalog,
+                                NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
+                                "5.3.05",
+                                "com.live2d.cubism.doc.model.k")
+                        .isPresent(),
+                "Targetless redo closure com.live2d.cubism.doc.model.k must not match lambda.controllable-label-color");
+        final var labelColorRule = matchRule(
                         catalog,
                         NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
                         "5.3.05",
-                        "com.live2d.cubism.doc.model.k")
-                .isPresent());
+                        "com.live2d.cubism.doc.model.l")
+                .orElseThrow();
+        assertEquals("lambda.controllable-label-color", labelColorRule.id());
+        assertEquals("EDITOR_OBJECT", labelColorRule.targetType());
+        assertEquals("editor-object", labelColorRule.fallbackId());
+        assertEquals("labelColor", labelColorRule.property());
+        assertEquals(CubismOperation.EXECUTE_EDITOR_COMMAND, labelColorRule.operation());
+        assertEquals(Optional.of("a"), labelColorRule.captureField());
+        assertEquals(
+                Set.of("ART_MESH", "ART_PATH", "ALIAS", "PART", "GLUE", "WARP_DEFORMER", "ROTATION_DEFORMER"),
+                labelColorRule.allowedTargetTypes());
         assertTrue(matchRule(
                         catalog,
                         NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
@@ -883,6 +903,195 @@ class ClosureUndoProjectionClassificationTest {
         assertEquals(0, invocations.get(), "No closure callback may ever be invoked");
     }
 
+    @Test
+    void stage2LabelColorLambdaProjectsAllSevenControllableTypesFromSecondaryUndoClosureAndFallsBackSafely()
+            throws Exception {
+        final VerifiedMemberResolver resolver = resolver(fullSelectors(), "5.3.05");
+        final Set<String> controllableTypes =
+                Set.of("ART_MESH", "ART_PATH", "ALIAS", "PART", "GLUE", "WARP_DEFORMER", "ROTATION_DEFORMER");
+        final NativeHistoryClosureRuleCatalog testCatalog = new NativeHistoryClosureRuleCatalog(
+                true,
+                List.of(new NativeHistoryClosureRuleCatalog.ClosureRule(
+                        "lambda.controllable-label-color",
+                        NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
+                        "EDITOR_OBJECT",
+                        "editor-object",
+                        "labelColor",
+                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        Optional.of("a"),
+                        controllableTypes,
+                        List.of(new NativeHistoryClosureRuleCatalog.VersionVariant(
+                                NativeHistoryClosureRuleCatalog.VersionRange.parse("5.0.00-5.3.05"),
+                                Set.of(LabelColorUndoLambdaClosure.class.getName()))))));
+        final GenericUndoableDecoder decoder = new GenericUndoableDecoder(testCatalog);
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+        final AtomicInteger invocations = new AtomicInteger();
+
+        record LabelColorCase(
+                Object captured,
+                String expectedType,
+                String expectedId,
+                String expectedName,
+                CubismOperation expectedOp) {}
+
+        final List<LabelColorCase> cases = List.of(
+                new LabelColorCase(
+                        new ArtMeshDouble("ArtMesh1", "FaceMesh"),
+                        "ART_MESH",
+                        "ArtMesh1",
+                        "FaceMesh",
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES),
+                new LabelColorCase(
+                        new ArtPathDouble("ArtPath1", "HairLine"),
+                        "ART_PATH",
+                        "ArtPath1",
+                        "HairLine",
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES),
+                new LabelColorCase(
+                        new AliasDouble("Alias1", "HairAlias"),
+                        "ALIAS",
+                        "Alias1",
+                        "HairAlias",
+                        CubismOperation.UPDATE_ALIAS_PROPERTIES),
+                new LabelColorCase(
+                        new PartDouble("Part1", "HeadPart"),
+                        "PART",
+                        "Part1",
+                        "HeadPart",
+                        CubismOperation.UPDATE_PART_PROPERTIES),
+                new LabelColorCase(
+                        new GlueDouble("Glue1", "NeckGlue"),
+                        "GLUE",
+                        "Glue1",
+                        "NeckGlue",
+                        CubismOperation.UPDATE_GLUE_PROPERTIES),
+                new LabelColorCase(
+                        new WarpDeformerDouble("Warp1", "HeadWarp"),
+                        "WARP_DEFORMER",
+                        "Warp1",
+                        "HeadWarp",
+                        CubismOperation.UPDATE_DEFORMER_PROPERTIES),
+                new LabelColorCase(
+                        new RotationDeformerDouble("Rot1", "ArmRot"),
+                        "ROTATION_DEFORMER",
+                        "Rot1",
+                        "ArmRot",
+                        CubismOperation.UPDATE_DEFORMER_PROPERTIES));
+
+        // Realistic LambdaUndo structure: redoFunc (primaryClosure) is targetless, undoFunc (secondaryClosure)
+        // carries the ACParameterControllableHandler subclass in field 'a'.
+        for (final LabelColorCase tc : cases) {
+            final HistoryEntryDetail detail = decode(
+                    decoder,
+                    registry,
+                    resolver,
+                    new LambdaUndoDouble(
+                            invocations,
+                            null,
+                            new LabelColorUndoLambdaClosure(invocations, tc.captured()),
+                            new LabelColorRedoLambdaClosure(invocations)),
+                    "Label color edit");
+            assertStage2Classified(
+                    detail,
+                    GenericUndoableDecoder.DIAGNOSTIC_LAMBDA_UNDO_CLASSIFIED,
+                    tc.expectedType(),
+                    tc.expectedId(),
+                    tc.expectedName(),
+                    "labelColor",
+                    tc.expectedOp());
+            assertEquals(
+                    Optional.of(tc.expectedId()),
+                    NativeHistoryOperations.resolve(detail).subjectId(),
+                    "Expected real subjectId for " + tc.expectedType());
+        }
+
+        // Fail-closed fallback 1: captured field 'a' is null -> EDITOR_OBJECT / editor-object
+        final HistoryEntryDetail nullCapture = decode(
+                decoder,
+                registry,
+                resolver,
+                new LambdaUndoDouble(
+                        invocations,
+                        null,
+                        new LabelColorUndoLambdaClosure(invocations, null),
+                        new LabelColorRedoLambdaClosure(invocations)),
+                "Label color null capture");
+        assertStage2Classified(
+                nullCapture,
+                GenericUndoableDecoder.DIAGNOSTIC_LAMBDA_UNDO_CLASSIFIED,
+                "EDITOR_OBJECT",
+                "editor-object",
+                null,
+                "labelColor",
+                CubismOperation.EXECUTE_EDITOR_COMMAND);
+
+        // Fail-closed fallback 2: captured field 'a' projects to a valid type NOT in allowedTargetTypes (MODEL_IMAGE)
+        final HistoryEntryDetail disallowedTarget = decode(
+                decoder,
+                registry,
+                resolver,
+                new LambdaUndoDouble(
+                        invocations,
+                        null,
+                        new LabelColorUndoLambdaClosure(invocations, new ModelImageDouble("img-disallowed", "Tex")),
+                        new LabelColorRedoLambdaClosure(invocations)),
+                "Label color disallowed target");
+        assertStage2Classified(
+                disallowedTarget,
+                GenericUndoableDecoder.DIAGNOSTIC_LAMBDA_UNDO_CLASSIFIED,
+                "EDITOR_OBJECT",
+                "editor-object",
+                null,
+                "labelColor",
+                CubismOperation.EXECUTE_EDITOR_COMMAND);
+
+        assertEquals(0, invocations.get(), "No closure callback may ever be invoked during label-color decoding");
+
+        // Verify parse() supports allowedTargetTypes and rejects invalid/empty definitions
+        final String validJson = """
+                {
+                  "format": "turboism.editor-history-closure-rules/v1",
+                  "schemaVersion": 1,
+                  "rules": [
+                    {
+                      "id": "lambda.test-allowlist",
+                      "entryKind": "LAMBDA_UNDO",
+                      "targetType": "EDITOR_OBJECT",
+                      "fallbackId": "editor-object",
+                      "property": "labelColor",
+                      "operation": "EXECUTE_EDITOR_COMMAND",
+                      "captureField": "a",
+                      "allowedTargetTypes": [ "ART_MESH", "PART" ],
+                      "variants": [
+                        { "versions": "5.0.00-5.3.05", "closureClasses": [ "com.example.UndoClosure" ] }
+                      ]
+                    }
+                  ]
+                }
+                """;
+        final NativeHistoryClosureRuleCatalog parsed = NativeHistoryClosureRuleCatalog.parse(
+                new ByteArrayInputStream(validJson.getBytes(StandardCharsets.UTF_8)));
+        assertEquals(Set.of("ART_MESH", "PART"), parsed.rules().get(0).allowedTargetTypes());
+
+        final String emptyAllowlistJson = validJson.replace("[ \"ART_MESH\", \"PART\" ]", "[]");
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> NativeHistoryClosureRuleCatalog.parse(
+                        new ByteArrayInputStream(emptyAllowlistJson.getBytes(StandardCharsets.UTF_8))));
+
+        final String nonArrayAllowlistJson = validJson.replace("[ \"ART_MESH\", \"PART\" ]", "\"ART_MESH\"");
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> NativeHistoryClosureRuleCatalog.parse(
+                        new ByteArrayInputStream(nonArrayAllowlistJson.getBytes(StandardCharsets.UTF_8))));
+
+        final String withoutCaptureFieldJson = validJson.replace("\"captureField\": \"a\",", "");
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> NativeHistoryClosureRuleCatalog.parse(
+                        new ByteArrayInputStream(withoutCaptureFieldJson.getBytes(StandardCharsets.UTF_8))));
+    }
+
     private static Optional<NativeHistoryClosureRuleCatalog.ClosureRule> matchRule(
             final NativeHistoryClosureRuleCatalog catalog,
             final NativeHistoryClosureRuleCatalog.EntryKind kind,
@@ -1005,13 +1214,18 @@ class ClosureUndoProjectionClassificationTest {
                 "()Ljava/lang/Object;"));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.local-simple-undo.class", internal(LocalSimpleUndoDouble.class)));
-        // Core ID/GUID/deformer
+        // Core ID/GUID/controllable sources
         s.add(method("cubism.editor-model.guid.value", GuidDouble.class, "getValue", "()Ljava/lang/String;"));
         s.add(method("cubism.editor-model.id.value", IdDouble.class, "getValue", "()Ljava/lang/String;"));
+        s.add(method("cubism.editor-model.part-id.value", IdDouble.class, "getValue", "()Ljava/lang/String;"));
+        s.add(StaticSelector.classSelector("cubism.editor-model.part-source.class", internal(PartDouble.class)));
+        s.add(method("cubism.editor-model.part-source.id", PartDouble.class, "getPartId", desc(IdDouble.class)));
+        s.add(StaticSelector.classSelector("cubism.editor-model.art-mesh-source.class", internal(ArtMeshDouble.class)));
+        s.add(StaticSelector.classSelector("cubism.editor-model.art-path-source.class", internal(ArtPathDouble.class)));
+        s.add(StaticSelector.classSelector("cubism.editor-model.alias-source.class", internal(AliasDouble.class)));
+        s.add(StaticSelector.classSelector("cubism.editor-model.glue-source.class", internal(GlueDouble.class)));
         s.add(StaticSelector.classSelector(
-                "cubism.editor-model.part-source.class", internal(SelectionUndoDouble.class)));
-        s.add(StaticSelector.classSelector(
-                "cubism.editor-model.art-mesh-source.class", internal(SelectionUndoDouble.class)));
+                "cubism.editor-model.rotation-source.class", internal(RotationDeformerDouble.class)));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-model.deformer-source.class", internal(WarpDeformerDouble.class)));
         s.add(StaticSelector.classSelector(
@@ -1022,12 +1236,12 @@ class ClosureUndoProjectionClassificationTest {
                 "cubism.editor-model.deformer-source.id", WarpDeformerDouble.class, "getId", desc(IdDouble.class)));
         s.add(method(
                 "cubism.editor-model.parameter-controllable-source.id",
-                WarpDeformerDouble.class,
+                ControllableDouble.class,
                 "getId",
                 desc(IdDouble.class)));
         s.add(method(
                 "cubism.editor-model.parameter-controllable-source.local-name",
-                WarpDeformerDouble.class,
+                ControllableDouble.class,
                 "getName",
                 "()Ljava/lang/String;"));
         s.add(method(
@@ -1289,6 +1503,21 @@ class ClosureUndoProjectionClassificationTest {
         }
     }
 
+    public static final class LabelColorRedoLambdaClosure extends SafeClosureDouble {
+        LabelColorRedoLambdaClosure(final AtomicInteger invocations) {
+            super(invocations);
+        }
+    }
+
+    public static final class LabelColorUndoLambdaClosure extends SafeClosureDouble {
+        private final Object a;
+
+        LabelColorUndoLambdaClosure(final AtomicInteger invocations, final Object captured) {
+            super(invocations);
+            this.a = captured;
+        }
+    }
+
     public static final class AutoYureConfigLambdaClosure extends SafeClosureDouble {
         AutoYureConfigLambdaClosure(final AtomicInteger invocations) {
             super(invocations);
@@ -1331,11 +1560,11 @@ class ClosureUndoProjectionClassificationTest {
         }
     }
 
-    public static final class WarpDeformerDouble {
+    public abstract static class ControllableDouble {
         private final IdDouble id;
         private final String name;
 
-        WarpDeformerDouble(final String id, final String name) {
+        ControllableDouble(final String id, final String name) {
             this.id = new IdDouble(id);
             this.name = name;
         }
@@ -1346,6 +1575,52 @@ class ClosureUndoProjectionClassificationTest {
 
         public String getName() {
             return name;
+        }
+    }
+
+    public static final class WarpDeformerDouble extends ControllableDouble {
+        WarpDeformerDouble(final String id, final String name) {
+            super(id, name);
+        }
+    }
+
+    public static final class RotationDeformerDouble extends ControllableDouble {
+        RotationDeformerDouble(final String id, final String name) {
+            super(id, name);
+        }
+    }
+
+    public static final class ArtMeshDouble extends ControllableDouble {
+        ArtMeshDouble(final String id, final String name) {
+            super(id, name);
+        }
+    }
+
+    public static final class ArtPathDouble extends ControllableDouble {
+        ArtPathDouble(final String id, final String name) {
+            super(id, name);
+        }
+    }
+
+    public static final class AliasDouble extends ControllableDouble {
+        AliasDouble(final String id, final String name) {
+            super(id, name);
+        }
+    }
+
+    public static final class GlueDouble extends ControllableDouble {
+        GlueDouble(final String id, final String name) {
+            super(id, name);
+        }
+    }
+
+    public static final class PartDouble extends ControllableDouble {
+        PartDouble(final String id, final String name) {
+            super(id, name);
+        }
+
+        public IdDouble getPartId() {
+            return getId();
         }
     }
 
