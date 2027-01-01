@@ -847,7 +847,11 @@ public final class VerifiedEditorCommandAdapter
             }
             if (command.command() == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
                     || command.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
-                    || command.command() == EditorFileCommand.EXPORT_PNG_SEQUENCE) {
+                    || command.command() == EditorFileCommand.EXPORT_PNG_SEQUENCE
+                    || command.command() == EditorFileCommand.EXPORT_EMBEDDED_MODEL) {
+                // EXPORT_EMBEDDED_MODEL brackets only its host snapshot and official MOC export on
+                // the EDT so non-EDT callers keep .cmo3 reads, PNG encoding, and bundle/ZIP I/O off
+                // the UI thread; EDT callers remain reentrant via EditorHostThread.dispatch.
                 return operations.execute(command);
             }
             if (command.command() == EditorFileCommand.EXPORT_VIDEO) {

@@ -9,6 +9,7 @@ import dev.turboism.adapter.cubism.command.export.NizimaThreeBundleZipExporter;
 import dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks;
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.editor.EditorMocExportBundleLayout;
+import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceVetoedException;
 import dev.turboism.adapter.cubism.editor.timeline.EditorAnimationModelReplacementService;
@@ -60,6 +61,7 @@ final class VerifiedSnapshotCommandExecutor {
 
     private static final String CSV_MODEL_IDS_OP = "cubism.file.csv-import-model-ids";
     private static final String CSV_PARAM_IDS_OP = "cubism.file.csv-import-model-ids-parameter";
+    static final String EMBEDDED_MODEL_EXPORT_HOST_SNAPSHOT_LABEL = "Cubism embedded model export host snapshot";
 
     private final VerifiedEditorFileCommandOperations ops;
     private final CsvParameterReplaceSupport csvSupport;
@@ -996,10 +998,20 @@ final class VerifiedSnapshotCommandExecutor {
         }
     }
 
+    /**
+     * Exports an embedded model bundle (SDK loose files or NIZIMA 3-ZIP archives).
+     *
+     * <p>Non-EDT callers run validation, {@code .cmo3} reading, PNG encoding, and bundle/ZIP I/O
+     * off the Swing EDT, bracketing only the host snapshot and official MOC export via
+     * {@link EditorHostThread#dispatch}. Callers already on the Swing EDT remain reentrant without
+     * deadlock, but do not gain UI freeze avoidance.
+     */
     EditorCommandResult exportEmbeddedModel(final ResolvedEditorFileCommand command) {
         if (!command.bundleScoped() || !ops.admit(command)) return rejected(command);
         final Path bundleRoot = command.file().getParent();
         if (bundleRoot == null) return rejected(command);
+        final Path fileName = command.file().getFileName();
+        if (fileName == null) return rejected(command);
         if (ops.editorModelResolver == null
                 || !ops.editorModelResolver.authorizesFeature(
                         EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
@@ -1013,14 +1025,6 @@ final class VerifiedSnapshotCommandExecutor {
                         VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODEL_SOURCE)) {
             return unavailable(command);
         }
-        final Object source = ops.activeModelSource();
-        if (source == null) return invalidState(command);
-        final Object currentModel = ops.callSites(ops.editorModelResolver)
-                .modelSourceCurrentInstance()
-                .invoke(source);
-        if (currentModel == null) return invalidState(command);
-        final Path fileName = command.file().getFileName();
-        if (fileName == null) return rejected(command);
         final String mocFileName = fileName.toString();
         final String baseName = EditorMocExportBundleLayout.deriveBaseNameFromMocPath(command.file());
         final CubismMocExportSettings settings = command.options().orElse(null)
@@ -1034,12 +1038,34 @@ final class VerifiedSnapshotCommandExecutor {
                                 EditorMocExportSelectorContract.DISPLAY_INFO_ALIASES),
                         hasAllIn(ops.editorModelResolver, EditorMocExportSelectorContract.MODEL_JSON_ALIASES),
                         hasAllIn(ops.editorModelResolver, EditorMocExportSelectorContract.PHYSICS_JSON_ALIASES));
+        final boolean isNizima = settings.exportType().orElse(CubismMocExportType.SDK) == CubismMocExportType.NIZIMA;
+        final record EmbeddedModelExportHostSnapshot(Object source, Object currentModel, String documentId) {}
+        final EmbeddedModelExportHostSnapshot hostSnapshot =
+                EditorHostThread.dispatch(EMBEDDED_MODEL_EXPORT_HOST_SNAPSHOT_LABEL, () -> {
+                    final ActiveModelingContext ctx = ops.activeModelingContext();
+                    if (ctx == null) return null;
+                    final Object source = ctx.modelSource();
+                    final Object currentModel = ops.callSites(ops.editorModelResolver)
+                            .modelSourceCurrentInstance()
+                            .invoke(source);
+                    if (currentModel == null) return null;
+                    final String documentId = isNizima
+                            ? null
+                            : (ctx.modelingDocument() != null
+                                    ? dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge
+                                            .resolveModelDocumentId(ctx.modelingDocument())
+                                    : (baseName != null && !baseName.isBlank() ? baseName : "model"));
+                    return new EmbeddedModelExportHostSnapshot(source, currentModel, documentId);
+                });
+        if (hostSnapshot == null) return invalidState(command);
+        final Object source = hostSnapshot.source();
+        final Object currentModel = hostSnapshot.currentModel();
         final EditorMocExportAccess access = new EditorMocExportAccess(ops.editorModelResolver);
         final Predicate<Path> writeAdmitter = outputPath -> EditorFileUsePointGuard.admitBundleWrite(
                         bundleRoot, outputPath, command.overwritePolicy())
                 .allowed();
         final NizimaThreeBundleZipExporter.Outcome outcome;
-        if (settings.exportType().orElse(CubismMocExportType.SDK) == CubismMocExportType.NIZIMA) {
+        if (isNizima) {
             outcome = NizimaThreeBundleZipExporter.writeNizimaExport(
                     bundleRoot,
                     () -> access.exportMoc(baseName, null, source, currentModel, settings),
@@ -1068,14 +1094,9 @@ final class VerifiedSnapshotCommandExecutor {
                     access.exportMoc(baseName, effectiveMocFileName, source, currentModel, settings);
             final EditorMocExportBundleLayout layout =
                     EditorMocExportBundleLayout.fromExport(baseName, effectiveMocFileName, export);
-            final ActiveModelingContext ctx = ops.activeModelingContext();
-            final String documentId = ctx != null && ctx.modelingDocument() != null
-                    ? dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.resolveModelDocumentId(
-                            ctx.modelingDocument())
-                    : (baseName != null && !baseName.isBlank() ? baseName : "model");
             outcome = NizimaThreeBundleZipExporter.writeSdkLooseBundle(
                     bundleRoot,
-                    documentId,
+                    hostSnapshot.documentId(),
                     command.file(),
                     effectiveMocPath,
                     export,
