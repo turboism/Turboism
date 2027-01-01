@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "description": "Maps runtime Cubism adapter classes that combine an EDT skip-wait branch with event-driven AWT/Hierarchy/Window listener waits to their public SDK thread-affinity manifest entries, and documents audited internal non-SDK EDT optimization exemptions.",
+  "sdkMappings": {
+    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/ow/NativeOwWindowController.java": [ {
+      "owner": "dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService",
+      "method": "openWindow"
+    }, {
+      "owner": "dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService",
+      "method": "closeWindow"
+    }, {
+      "owner": "dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService",
+      "method": "openProject"
+    } ],
+    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/physics/NativePhysicsWindowController.java": [ {
+      "owner": "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",
+      "method": "openWindow"
+    } ],
+    "runtime/src/main/java/dev/turboism/adapter/cubism/textureatlas/RuntimeTextureAtlasEditorSession.java": [ {
+      "owner": "dev/turboism/sdk/cubism/textureatlas/TextureAtlasEditorSession",
+      "method": "openEditor"
+    }, {
+      "owner": "dev/turboism/sdk/cubism/textureatlas/TextureAtlasEditorSession",
+      "method": "confirmEditor"
+    }, {
+      "owner": "dev/turboism/sdk/cubism/textureatlas/TextureAtlasEditorSession",
+      "method": "cancelEditor"
+    } ]
+  },
+  "exemptions": {
+    "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages.java": {
+      "rationale": "Internal non-SDK texture-atlas preview cache; EventQueue.isDispatchThread() is an in-place EDT cleanup optimization rather than a public SDK window wait."
+    }
+  }
+}

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -14,6 +15,9 @@ import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.motionsync.MotionSyncService;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
+import dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession;
+import dev.turboism.sdk.cubism.textureatlas.TextureAtlasSummary;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
@@ -31,6 +35,7 @@ import dev.turboism.sdk.ui.UserFileHandleState;
 import dev.turboism.sdk.ui.UserFileMode;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.lang.reflect.Proxy;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,6 +60,9 @@ final class PythonSdkGatewayOffEdtDispatchTest {
     private static final String OWNER_ID = "exec:off-edt-dispatch-test";
     private static final String MODEL_BINARY = CubismModel.class.getName();
     private static final String MOTION_SYNC_BINARY = MotionSyncService.class.getName();
+    private static final String TEXTURE_ATLAS_BINARY = TextureAtlasEditorSession.class.getName();
+    private static final String PHYSICS_SIM_BINARY = PhysicsSimulatorService.class.getName();
+    private static final String OW_POSE_BINARY = NativeExpressionPoseService.class.getName();
 
     private static final String BAKE_MOTION_SYNC_GRANT_KEY = MODEL_BINARY
             + "#bakeMotionSync:(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest;)"
@@ -83,6 +91,25 @@ final class PythonSdkGatewayOffEdtDispatchTest {
     private static final String CONTROL_OW_AUDIO_KEY = MOTION_SYNC_BINARY
             + "#controlOwAudio:(Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$OwAudioControlRequest;)"
             + "Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$OwAudioPreviewState;:M";
+    private static final String ATLAS_OPEN_EDITOR_KEY = TEXTURE_ATLAS_BINARY + "#openEditor:()Z:M";
+    private static final String ATLAS_CONFIRM_EDITOR_KEY = TEXTURE_ATLAS_BINARY + "#confirmEditor:()Z:M";
+    private static final String ATLAS_CANCEL_EDITOR_KEY = TEXTURE_ATLAS_BINARY + "#cancelEditor:()Z:M";
+    private static final String ATLAS_IS_WINDOW_OPEN_KEY = TEXTURE_ATLAS_BINARY + "#isWindowOpen:()Z:M";
+    private static final String PHYSICS_OPEN_WINDOW_KEY = PHYSICS_SIM_BINARY
+            + "#openWindow:()Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$SimulatorWindowState;:M";
+    private static final String PHYSICS_CLOSE_WINDOW_KEY = PHYSICS_SIM_BINARY + "#closeWindow:()Z:M";
+    private static final String OW_OPEN_WINDOW_KEY = OW_POSE_BINARY
+            + "#openWindow:()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;:M";
+    private static final String OW_CLOSE_WINDOW_KEY = OW_POSE_BINARY
+            + "#closeWindow:()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;:M";
+    private static final String OW_OPEN_PROJECT_PATH_KEY = OW_POSE_BINARY
+            + "#openProject:(Ljava/nio/file/Path;)"
+            + "Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;:M";
+    private static final String OW_OPEN_PROJECT_HANDLE_KEY = OW_POSE_BINARY
+            + "#openProject:(Ldev/turboism/sdk/ui/UserFileHandle;)"
+            + "Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;:M";
+    private static final String OW_WINDOW_STATE_KEY = OW_POSE_BINARY
+            + "#windowState:()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;:M";
 
     @Test
     void generatedDispatcherMarksSyncBakeMethodsAsForbiddingUiThread() {
@@ -910,6 +937,426 @@ final class PythonSdkGatewayOffEdtDispatchTest {
                 }
             }
         };
+    }
+
+    @Test
+    void generatedDispatcherMarksWindowLifecycleMethodsAsUiThreadExempt() {
+        final GeneratedSdkDispatcher dispatcher = GeneratedSdkDispatcher.INSTANCE;
+
+        final List<String> exemptKeys = List.of(
+                ATLAS_OPEN_EDITOR_KEY,
+                ATLAS_CONFIRM_EDITOR_KEY,
+                ATLAS_CANCEL_EDITOR_KEY,
+                PHYSICS_OPEN_WINDOW_KEY,
+                OW_OPEN_WINDOW_KEY,
+                OW_CLOSE_WINDOW_KEY,
+                OW_OPEN_PROJECT_HANDLE_KEY);
+
+        for (final String key : exemptKeys) {
+            final int id = dispatcher.resolveMethodIdByKey(key);
+            assertTrue(id >= 0, "Expected methodId for " + key);
+            assertFalse(dispatcher.requiresUiThread(id), "Expected requiresUiThread=false for " + key);
+            assertFalse(dispatcher.forbidsUiThread(id), "Expected forbidsUiThread=false for " + key);
+            assertFalse(dispatcher.isReadOnly(id), "Expected isReadOnly=false for " + key);
+        }
+
+        // Raw Path overload is intentionally omitted from Python SDK admission in favor of UserFileHandle.
+        assertEquals(-1, dispatcher.resolveMethodIdByKey(OW_OPEN_PROJECT_PATH_KEY));
+
+        // PhysicsSimulatorService.closeWindow has no async wait branch and stays UI-thread-bound;
+        // read-only window state queries also stay UI-thread-bound.
+        for (final String key : List.of(PHYSICS_CLOSE_WINDOW_KEY, ATLAS_IS_WINDOW_OPEN_KEY, OW_WINDOW_STATE_KEY)) {
+            final int id = dispatcher.resolveMethodIdByKey(key);
+            assertTrue(id >= 0, "Expected methodId for " + key);
+            assertTrue(dispatcher.requiresUiThread(id), "Expected requiresUiThread=true for " + key);
+            assertFalse(dispatcher.forbidsUiThread(id), "Expected forbidsUiThread=false for " + key);
+        }
+    }
+
+    @Test
+    void backgroundRpcInvokesWindowLifecycleMethodsOffEdtAndEnforcesPermissions() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final AtomicInteger invocations = new AtomicInteger();
+            final AtomicInteger eventDrivenWaits = new AtomicInteger();
+            final AtomicReference<Thread> lastInvocationThread = new AtomicReference<>();
+
+            final TextureAtlasEditorSession atlas =
+                    stubTextureAtlasSession(invocations, eventDrivenWaits, lastInvocationThread);
+            final PhysicsSimulatorService physics =
+                    stubPhysicsSimulatorService(invocations, eventDrivenWaits, lastInvocationThread);
+            final NativeExpressionPoseService ow =
+                    stubExpressionPoseService(invocations, eventDrivenWaits, lastInvocationThread);
+
+            final long atlasHandle = handles.register(OWNER_ID, atlas, TEXTURE_ATLAS_BINARY);
+            final long physicsHandle = handles.register(OWNER_ID, physics, PHYSICS_SIM_BINARY);
+            final long owHandle = handles.register(OWNER_ID, ow, OW_POSE_BINARY);
+
+            final UserFileHandle readGrant = stubReadGrant();
+            final long grantHandle = handles.register(OWNER_ID, readGrant, UserFileHandle.class.getName());
+
+            final PluginContext context = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(List.of(
+                            perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                            perm(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                            perm(PermissionIds.TURBOISM_FILE_READ)))
+                    .build();
+
+            final PythonSdkGatewaySession writeSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    context,
+                    Set.of(
+                            PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                            PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+                            PermissionIds.TURBOISM_FILE_READ),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final GeneratedSdkDispatcher dispatcher = GeneratedSdkDispatcher.INSTANCE;
+            final int atlasOpenId = dispatcher.resolveMethodIdByKey(ATLAS_OPEN_EDITOR_KEY);
+            final int atlasConfirmId = dispatcher.resolveMethodIdByKey(ATLAS_CONFIRM_EDITOR_KEY);
+            final int atlasCancelId = dispatcher.resolveMethodIdByKey(ATLAS_CANCEL_EDITOR_KEY);
+            final int physOpenId = dispatcher.resolveMethodIdByKey(PHYSICS_OPEN_WINDOW_KEY);
+            final int owOpenId = dispatcher.resolveMethodIdByKey(OW_OPEN_WINDOW_KEY);
+            final int owCloseId = dispatcher.resolveMethodIdByKey(OW_CLOSE_WINDOW_KEY);
+            final int owOpenHandleId = dispatcher.resolveMethodIdByKey(OW_OPEN_PROJECT_HANDLE_KEY);
+
+            final Object handleWireArg = writeSession.toWire(readGrant);
+
+            final CompletableFuture<Void> rpcFuture = CompletableFuture.runAsync(() -> {
+                final Thread workerThread = Thread.currentThread();
+                assertFalse(SwingUtilities.isEventDispatchThread());
+                try {
+                    assertEquals(Boolean.TRUE, writeSession.handleInvoke(atlasOpenId, atlasHandle, List.of()));
+                    assertSame(workerThread, lastInvocationThread.get());
+                    assertEquals(Boolean.TRUE, writeSession.handleInvoke(atlasConfirmId, atlasHandle, List.of()));
+                    assertSame(workerThread, lastInvocationThread.get());
+                    assertEquals(Boolean.TRUE, writeSession.handleInvoke(atlasCancelId, atlasHandle, List.of()));
+                    assertSame(workerThread, lastInvocationThread.get());
+
+                    final Map<?, ?> physMap = assertInstanceOf(
+                            Map.class, writeSession.handleInvoke(physOpenId, physicsHandle, List.of()));
+                    assertSame(workerThread, lastInvocationThread.get());
+                    final Map<?, ?> physFields = assertInstanceOf(Map.class, physMap.get("f"));
+                    assertEquals(Boolean.TRUE, physFields.get("open"));
+
+                    final Map<?, ?> owOpenMap =
+                            assertInstanceOf(Map.class, writeSession.handleInvoke(owOpenId, owHandle, List.of()));
+                    assertSame(workerThread, lastInvocationThread.get());
+                    assertEquals(
+                            Boolean.TRUE,
+                            assertInstanceOf(Map.class, owOpenMap.get("f")).get("open"));
+
+                    final Map<?, ?> owCloseMap =
+                            assertInstanceOf(Map.class, writeSession.handleInvoke(owCloseId, owHandle, List.of()));
+                    assertSame(workerThread, lastInvocationThread.get());
+                    assertEquals(
+                            Boolean.FALSE,
+                            assertInstanceOf(Map.class, owCloseMap.get("f")).get("open"));
+
+                    final Map<?, ?> owHandleMap = assertInstanceOf(
+                            Map.class, writeSession.handleInvoke(owOpenHandleId, owHandle, List.of(handleWireArg)));
+                    assertSame(workerThread, lastInvocationThread.get());
+                    assertEquals(
+                            Boolean.TRUE,
+                            assertInstanceOf(Map.class, owHandleMap.get("f")).get("project_loaded"));
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+            rpcFuture.get(5, TimeUnit.SECONDS);
+            assertEquals(7, invocations.get());
+            assertEquals(7, eventDrivenWaits.get(), "All 7 off-EDT calls must complete event-driven wait path");
+
+            // Read-only narrowed session must still be blocked for all 7 admitted mutating window lifecycle methods.
+            final PythonSdkGatewaySession readOnlySession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    context,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_FILE_READ),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleInvoke(atlasOpenId, atlasHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleInvoke(atlasConfirmId, atlasHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleInvoke(atlasCancelId, atlasHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleInvoke(physOpenId, physicsHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class, () -> readOnlySession.handleInvoke(owOpenId, owHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleInvoke(owCloseId, owHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleInvoke(owOpenHandleId, owHandle, List.of(handleWireArg)));
+            assertEquals(7, invocations.get(), "Blocked read-only calls must never reach window services");
+            assertTrue(grantHandle > 0);
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void windowLifecycleExemptMethodsAllowEdtInvocationWithoutForbidsUiThreadRejection() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final AtomicInteger invocations = new AtomicInteger();
+            final AtomicInteger eventDrivenWaits = new AtomicInteger();
+            final AtomicReference<Thread> lastInvocationThread = new AtomicReference<>();
+
+            final long atlasHandle = handles.register(
+                    OWNER_ID,
+                    stubTextureAtlasSession(invocations, eventDrivenWaits, lastInvocationThread),
+                    TEXTURE_ATLAS_BINARY);
+            final long physicsHandle = handles.register(
+                    OWNER_ID,
+                    stubPhysicsSimulatorService(invocations, eventDrivenWaits, lastInvocationThread),
+                    PHYSICS_SIM_BINARY);
+            final long owHandle = handles.register(
+                    OWNER_ID,
+                    stubExpressionPoseService(invocations, eventDrivenWaits, lastInvocationThread),
+                    OW_POSE_BINARY);
+            final UserFileHandle readGrant = stubReadGrant();
+            handles.register(OWNER_ID, readGrant, UserFileHandle.class.getName());
+
+            final PluginContext context = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(List.of(
+                            perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                            perm(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                            perm(PermissionIds.TURBOISM_FILE_READ)))
+                    .build();
+
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    context,
+                    Set.of(
+                            PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                            PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+                            PermissionIds.TURBOISM_FILE_READ),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final GeneratedSdkDispatcher dispatcher = GeneratedSdkDispatcher.INSTANCE;
+            final int atlasOpenId = dispatcher.resolveMethodIdByKey(ATLAS_OPEN_EDITOR_KEY);
+            final int atlasConfirmId = dispatcher.resolveMethodIdByKey(ATLAS_CONFIRM_EDITOR_KEY);
+            final int atlasCancelId = dispatcher.resolveMethodIdByKey(ATLAS_CANCEL_EDITOR_KEY);
+            final int physOpenId = dispatcher.resolveMethodIdByKey(PHYSICS_OPEN_WINDOW_KEY);
+            final int owOpenId = dispatcher.resolveMethodIdByKey(OW_OPEN_WINDOW_KEY);
+            final int owCloseId = dispatcher.resolveMethodIdByKey(OW_CLOSE_WINDOW_KEY);
+            final int owOpenHandleId = dispatcher.resolveMethodIdByKey(OW_OPEN_PROJECT_HANDLE_KEY);
+
+            final Object handleWireArg = session.toWire(readGrant);
+
+            // Direct Swing EDT invocation must NOT be rejected by FORBIDS_UI_THREAD; it runs the
+            // non-blocking EDT fast-path safely on the EDT without throwing IllegalStateException.
+            SwingUtilities.invokeAndWait(() -> {
+                assertTrue(SwingUtilities.isEventDispatchThread());
+                try {
+                    assertEquals(Boolean.FALSE, session.handleInvoke(atlasOpenId, atlasHandle, List.of()));
+                    assertEquals(Boolean.FALSE, session.handleInvoke(atlasConfirmId, atlasHandle, List.of()));
+                    assertEquals(Boolean.FALSE, session.handleInvoke(atlasCancelId, atlasHandle, List.of()));
+                    assertInstanceOf(Map.class, session.handleInvoke(physOpenId, physicsHandle, List.of()));
+                    assertInstanceOf(Map.class, session.handleInvoke(owOpenId, owHandle, List.of()));
+                    assertInstanceOf(Map.class, session.handleInvoke(owCloseId, owHandle, List.of()));
+                    assertInstanceOf(Map.class, session.handleInvoke(owOpenHandleId, owHandle, List.of(handleWireArg)));
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+            assertEquals(7, invocations.get(), "All 7 admitted UI_THREAD_EXEMPT methods must succeed on EDT");
+            assertEquals(0, eventDrivenWaits.get(), "EDT path must remain non-blocking");
+        } finally {
+            scope.close();
+        }
+    }
+
+    private static void awaitSimulatedEdtLifecycleEvent(final AtomicInteger eventDrivenWaits) {
+        final CompletableFuture<Boolean> eventFired = new CompletableFuture<>();
+        SwingUtilities.invokeLater(() -> eventFired.complete(Boolean.TRUE));
+        try {
+            assertTrue(eventFired.get(3, TimeUnit.SECONDS));
+            eventDrivenWaits.incrementAndGet();
+        } catch (Exception ex) {
+            throw new RuntimeException(ex);
+        }
+    }
+
+    private static TextureAtlasEditorSession stubTextureAtlasSession(
+            final AtomicInteger invocations,
+            final AtomicInteger eventDrivenWaits,
+            final AtomicReference<Thread> lastInvocationThread) {
+        return new TextureAtlasEditorSession() {
+            @Override
+            public Optional<TextureAtlasSummary> summary() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<TextureAtlasSummary> selectedTexture() {
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean openEditor() {
+                return runWindowOp();
+            }
+
+            @Override
+            public boolean confirmEditor() {
+                return runWindowOp();
+            }
+
+            @Override
+            public boolean cancelEditor() {
+                return runWindowOp();
+            }
+
+            private boolean runWindowOp() {
+                invocations.incrementAndGet();
+                lastInvocationThread.set(Thread.currentThread());
+                if (SwingUtilities.isEventDispatchThread()) {
+                    return false;
+                }
+                awaitSimulatedEdtLifecycleEvent(eventDrivenWaits);
+                return true;
+            }
+        };
+    }
+
+    private static PhysicsSimulatorService stubPhysicsSimulatorService(
+            final AtomicInteger invocations,
+            final AtomicInteger eventDrivenWaits,
+            final AtomicReference<Thread> lastInvocationThread) {
+        return (PhysicsSimulatorService) Proxy.newProxyInstance(
+                PhysicsSimulatorService.class.getClassLoader(),
+                new Class<?>[] {PhysicsSimulatorService.class},
+                (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return switch (method.getName()) {
+                            case "toString" -> "StubPhysicsSimulatorService";
+                            case "hashCode" -> System.identityHashCode(proxy);
+                            case "equals" -> proxy == args[0];
+                            default -> null;
+                        };
+                    }
+                    if ("openWindow".equals(method.getName())) {
+                        invocations.incrementAndGet();
+                        lastInvocationThread.set(Thread.currentThread());
+                        final boolean opened;
+                        if (SwingUtilities.isEventDispatchThread()) {
+                            opened = false;
+                        } else {
+                            awaitSimulatedEdtLifecycleEvent(eventDrivenWaits);
+                            opened = true;
+                        }
+                        return new PhysicsSimulatorService.SimulatorWindowState(
+                                true,
+                                opened,
+                                PhysicsSimulatorService.SimulatorTab.PHYSICS,
+                                "",
+                                true,
+                                false,
+                                false,
+                                false,
+                                false,
+                                false,
+                                false,
+                                false,
+                                60,
+                                1.0f,
+                                PhysicsSimulatorService.PreviewMode.MODE_A,
+                                false,
+                                false,
+                                false,
+                                PhysicsSimulatorService.FadeType.NONE,
+                                0,
+                                0,
+                                "",
+                                "");
+                    }
+                    throw new UnsupportedOperationException("Unexpected call: " + method.getName());
+                });
+    }
+
+    private static NativeExpressionPoseService stubExpressionPoseService(
+            final AtomicInteger invocations,
+            final AtomicInteger eventDrivenWaits,
+            final AtomicReference<Thread> lastInvocationThread) {
+        return (NativeExpressionPoseService) Proxy.newProxyInstance(
+                NativeExpressionPoseService.class.getClassLoader(),
+                new Class<?>[] {NativeExpressionPoseService.class},
+                (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return switch (method.getName()) {
+                            case "toString" -> "StubNativeExpressionPoseService";
+                            case "hashCode" -> System.identityHashCode(proxy);
+                            case "equals" -> proxy == args[0];
+                            default -> null;
+                        };
+                    }
+                    return switch (method.getName()) {
+                        case "windowState" ->
+                            new NativeExpressionPoseService.ViewerWindowState(
+                                    true, false, false, false, "", "", 0, false, "", false);
+                        case "openWindow" -> {
+                            invocations.incrementAndGet();
+                            lastInvocationThread.set(Thread.currentThread());
+                            if (SwingUtilities.isEventDispatchThread()) {
+                                yield new NativeExpressionPoseService.ViewerWindowState(
+                                        true, false, false, false, "", "", 0, false, "", false);
+                            }
+                            awaitSimulatedEdtLifecycleEvent(eventDrivenWaits);
+                            yield new NativeExpressionPoseService.ViewerWindowState(
+                                    true, true, true, false, "", "", 0, false, "", false);
+                        }
+                        case "closeWindow" -> {
+                            invocations.incrementAndGet();
+                            lastInvocationThread.set(Thread.currentThread());
+                            if (!SwingUtilities.isEventDispatchThread()) {
+                                awaitSimulatedEdtLifecycleEvent(eventDrivenWaits);
+                            }
+                            yield new NativeExpressionPoseService.ViewerWindowState(
+                                    true, false, false, false, "", "", 0, false, "", false);
+                        }
+                        case "openProject" -> {
+                            invocations.incrementAndGet();
+                            lastInvocationThread.set(Thread.currentThread());
+                            final String pathLabel =
+                                    args[0] instanceof Path p ? p.toString() : ((UserFileHandle) args[0]).displayName();
+                            if (SwingUtilities.isEventDispatchThread()) {
+                                yield new NativeExpressionPoseService.ViewerWindowState(
+                                        true, false, false, false, "", "", 0, false, "", false);
+                            }
+                            awaitSimulatedEdtLifecycleEvent(eventDrivenWaits);
+                            yield new NativeExpressionPoseService.ViewerWindowState(
+                                    true, true, true, true, pathLabel, "", 0, false, "demo.model3.json", false);
+                        }
+                        default -> throw new UnsupportedOperationException("Unexpected call: " + method.getName());
+                    };
+                });
     }
 
     private static MotionSyncService stubMotionSyncService(

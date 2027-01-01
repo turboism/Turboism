@@ -45,6 +45,12 @@ from code_quality.common import (  # noqa: F401
     java_sources,
     load_validation_guardrail_allowlist,
 )
+from code_quality.edt_affinity_guard import (  # noqa: F401
+    ADAPTER_CUBISM_SCAN_ROOT,
+    EDT_AFFINITY_GUARD_CONFIG_REL_PATH,
+    THREAD_AFFINITY_MANIFEST_REL_PATH,
+    check_edt_affinity_guard,
+)
 from code_quality.host_mapping import (  # noqa: F401
     ADAPTER_CLASS_FOR_NAME_PATTERN,
     ADAPTER_CLASS_VALUE_PATTERN,
@@ -228,6 +234,7 @@ CHECKS = {
     "adapter-reflection-guardrail": check_adapter_reflection_guardrail,
     "python-runtime-docstrings": check_python_runtime_docstrings,
     "validation-catalog": check_validation_catalog,
+    "edt-affinity-guard": check_edt_affinity_guard,
 }
 
 
