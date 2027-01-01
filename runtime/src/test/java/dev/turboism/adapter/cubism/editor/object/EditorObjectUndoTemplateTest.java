@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.editor.object;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,15 +51,14 @@ final class EditorObjectUndoTemplateTest {
         "artPathProperty, ArtPath Undo admission failed",
         "glueKeyformProperty, Glue Undo admission failed"
     })
-    void undoAdmissionRejectionThrowsExactMessageForEachWritePath(
-            final String path, final String expectedMessage) {
+    void undoAdmissionRejectionThrowsExactMessageForEachWritePath(final String path, final String expectedMessage) {
         onEdt(f -> {
             f.host.rejectAdmission = true;
             final AtomicReference<IllegalStateException> caught = new AtomicReference<>();
-            final var result = f.coordinator.execute(
-                    f.binding, AuthoringTransactionOptions.of("reject " + path), () -> {
-                        final IllegalStateException ex = assertThrows(
-                                IllegalStateException.class, () -> invokeWritePath(f, path));
+            final var result =
+                    f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("reject " + path), () -> {
+                        final IllegalStateException ex =
+                                assertThrows(IllegalStateException.class, () -> invokeWritePath(f, path));
                         caught.set(ex);
                         throw ex;
                     });
@@ -74,8 +72,8 @@ final class EditorObjectUndoTemplateTest {
     @Test
     void deferPanelsUsesEvaluateStoredSourceWithoutPrematureRefresh() {
         onEdt(f -> {
-            final var result = f.coordinator.execute(
-                    f.binding, AuthoringTransactionOptions.of("defer panels batch"), () -> {
+            final var result =
+                    f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("defer panels batch"), () -> {
                         f.coordinator.batchStoredSourceWrites(f.binding, () -> {
                             final AtomicBoolean meshApplied = new AtomicBoolean();
                             f.writeAccess.writeArtMeshProperty(
@@ -138,8 +136,8 @@ final class EditorObjectUndoTemplateTest {
     @Test
     void nonDeferredPropertyWriteCallsImmediateUpdateAndRefreshAndRegistersUndoListener() {
         onEdt(f -> {
-            final var result = f.coordinator.execute(
-                    f.binding, AuthoringTransactionOptions.of("immediate refresh"), () -> {
+            final var result =
+                    f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("immediate refresh"), () -> {
                         final AtomicBoolean applied = new AtomicBoolean();
                         f.writeAccess.writeArtMeshProperty(
                                 UndoKind.BASIC_SETTING,
@@ -173,8 +171,8 @@ final class EditorObjectUndoTemplateTest {
     void writeArtMeshPropertyCaptureAfterDetectsBindingChange() {
         onEdt(f -> {
             // Control case: unchanged binding keeps pending detail ("history.capture.before-unavailable").
-            final var unchanged = f.coordinator.execute(
-                    f.binding, AuthoringTransactionOptions.of("unchanged binding"), () -> {
+            final var unchanged =
+                    f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("unchanged binding"), () -> {
                         final AtomicBoolean applied = new AtomicBoolean();
                         f.writeAccess.writeArtMeshProperty(
                                 UndoKind.KEYFORM_EDIT,
@@ -191,14 +189,15 @@ final class EditorObjectUndoTemplateTest {
                     });
             assertEquals(AuthoringTransactionOutcome.COMMITTED, unchanged.outcome(), unchanged.toString());
             assertNotNull(f.host.lastCommittedDetail);
-            assertEquals(Optional.of("history.capture.before-unavailable"), f.host.lastCommittedDetail.degradationCode());
+            assertEquals(
+                    Optional.of("history.capture.before-unavailable"), f.host.lastCommittedDetail.degradationCode());
 
             // Binding changed before commit-time captureAfter: lambda throws
             // IllegalStateException("Artmesh capture binding changed"), which EditorUndoContribution.captureActual
             // catches and degrades to "history.capture.after-unavailable".
             f.host.lastCommittedDetail = null;
-            final var changed = f.coordinator.execute(
-                    f.binding, AuthoringTransactionOptions.of("binding change"), () -> {
+            final var changed =
+                    f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("binding change"), () -> {
                         final AtomicBoolean applied = new AtomicBoolean();
                         f.writeAccess.writeArtMeshProperty(
                                 UndoKind.KEYFORM_EDIT,
@@ -224,83 +223,92 @@ final class EditorObjectUndoTemplateTest {
                     });
             assertEquals(AuthoringTransactionOutcome.COMMITTED, changed.outcome(), changed.toString());
             assertNotNull(f.host.lastCommittedDetail);
-            assertEquals(Optional.of("history.capture.after-unavailable"), f.host.lastCommittedDetail.degradationCode());
+            assertEquals(
+                    Optional.of("history.capture.after-unavailable"), f.host.lastCommittedDetail.degradationCode());
         });
     }
 
     private static void invokeWritePath(final Fixture f, final String path) {
         final AtomicBoolean applied = new AtomicBoolean();
         switch (path) {
-            case "warpKeyforms" -> f.writeAccess.writeWarpKeyforms(
-                    f.model,
-                    f.source,
-                    "Set Warp keyforms",
-                    () -> applied.set(true),
-                    applied::get,
-                    () -> applied.set(false),
-                    () -> !applied.get());
-            case "rotationKeyforms" -> f.writeAccess.writeRotationKeyforms(
-                    f.model,
-                    f.source,
-                    "Set Rotation keyforms",
-                    () -> applied.set(true),
-                    applied::get,
-                    () -> applied.set(false),
-                    () -> !applied.get());
-            case "warpGridHandler" -> f.writeAccess.writeWarpGrid(
-                    f.model,
-                    f.source,
-                    Optional.empty(),
-                    () -> applied.set(true),
-                    applied::get,
-                    () -> applied.set(false),
-                    () -> !applied.get());
-            case "warpGridBezier" -> f.writeAccess.writeWarpGrid(
-                    f.model,
-                    f.source,
-                    Optional.of(new StubExtension()),
-                    () -> applied.set(true),
-                    applied::get,
-                    () -> applied.set(false),
-                    () -> !applied.get());
-            case "rotationForm" -> f.writeAccess.writeRotationForm(
-                    f.model,
-                    f.source,
-                    () -> applied.set(true),
-                    applied::get,
-                    () -> applied.set(false),
-                    () -> !applied.get());
-            case "artMeshProperty" -> f.writeAccess.writeArtMeshProperty(
-                    UndoKind.KEYFORM_EDIT,
-                    f.model,
-                    f.source,
-                    f.source,
-                    "drawOrder",
-                    "Set ArtMesh draw order",
-                    () -> applied.set(true),
-                    applied::get,
-                    () -> applied.set(false),
-                    () -> !applied.get());
-            case "artPathProperty" -> f.writeAccess.writeArtPathProperty(
-                    UndoKind.KEYFORM_EDIT,
-                    f.model,
-                    f.source,
-                    "drawOrder",
-                    "Set ArtPath draw order",
-                    () -> applied.set(true),
-                    applied::get,
-                    () -> applied.set(false),
-                    () -> !applied.get());
-            case "glueKeyformProperty" -> f.writeAccess.writeGlueKeyformProperty(
-                    UndoKind.KEYFORM_EDIT,
-                    f.model,
-                    f.source,
-                    "keyformValuesBatch",
-                    "Set Glue keyforms",
-                    () -> applied.set(true),
-                    applied::get,
-                    () -> applied.set(false),
-                    () -> !applied.get());
+            case "warpKeyforms" ->
+                f.writeAccess.writeWarpKeyforms(
+                        f.model,
+                        f.source,
+                        "Set Warp keyforms",
+                        () -> applied.set(true),
+                        applied::get,
+                        () -> applied.set(false),
+                        () -> !applied.get());
+            case "rotationKeyforms" ->
+                f.writeAccess.writeRotationKeyforms(
+                        f.model,
+                        f.source,
+                        "Set Rotation keyforms",
+                        () -> applied.set(true),
+                        applied::get,
+                        () -> applied.set(false),
+                        () -> !applied.get());
+            case "warpGridHandler" ->
+                f.writeAccess.writeWarpGrid(
+                        f.model,
+                        f.source,
+                        Optional.empty(),
+                        () -> applied.set(true),
+                        applied::get,
+                        () -> applied.set(false),
+                        () -> !applied.get());
+            case "warpGridBezier" ->
+                f.writeAccess.writeWarpGrid(
+                        f.model,
+                        f.source,
+                        Optional.of(new StubExtension()),
+                        () -> applied.set(true),
+                        applied::get,
+                        () -> applied.set(false),
+                        () -> !applied.get());
+            case "rotationForm" ->
+                f.writeAccess.writeRotationForm(
+                        f.model,
+                        f.source,
+                        () -> applied.set(true),
+                        applied::get,
+                        () -> applied.set(false),
+                        () -> !applied.get());
+            case "artMeshProperty" ->
+                f.writeAccess.writeArtMeshProperty(
+                        UndoKind.KEYFORM_EDIT,
+                        f.model,
+                        f.source,
+                        f.source,
+                        "drawOrder",
+                        "Set ArtMesh draw order",
+                        () -> applied.set(true),
+                        applied::get,
+                        () -> applied.set(false),
+                        () -> !applied.get());
+            case "artPathProperty" ->
+                f.writeAccess.writeArtPathProperty(
+                        UndoKind.KEYFORM_EDIT,
+                        f.model,
+                        f.source,
+                        "drawOrder",
+                        "Set ArtPath draw order",
+                        () -> applied.set(true),
+                        applied::get,
+                        () -> applied.set(false),
+                        () -> !applied.get());
+            case "glueKeyformProperty" ->
+                f.writeAccess.writeGlueKeyformProperty(
+                        UndoKind.KEYFORM_EDIT,
+                        f.model,
+                        f.source,
+                        "keyformValuesBatch",
+                        "Set Glue keyforms",
+                        () -> applied.set(true),
+                        applied::get,
+                        () -> applied.set(false),
+                        () -> !applied.get());
             default -> throw new IllegalArgumentException("Unknown write path: " + path);
         }
     }
@@ -408,8 +416,7 @@ final class EditorObjectUndoTemplateTest {
             final StringBuilder desc = new StringBuilder("(");
             for (final Class<?> p : params) desc.append(typeDesc(p));
             desc.append(")").append(typeDesc(m.getReturnType()));
-            return StaticSelector.method(
-                    alias, internal(owner), name, desc.toString(), StaticSelector.ACCESS_PUBLIC);
+            return StaticSelector.method(alias, internal(owner), name, desc.toString(), StaticSelector.ACCESS_PUBLIC);
         } catch (NoSuchMethodException e) {
             throw new AssertionError(e);
         }
@@ -537,8 +544,7 @@ final class EditorObjectUndoTemplateTest {
 
         @Override
         public boolean isCurrent(final Binding binding) {
-            return binding.hostThread() == Thread.currentThread()
-                    && "model-a".equals(binding.modelIdentity());
+            return binding.hostThread() == Thread.currentThread() && "model-a".equals(binding.modelIdentity());
         }
 
         @Override

@@ -308,9 +308,7 @@ abstract class EditorObjectPropertyWriteSupport {
                         Optional.empty())),
                 Optional.empty(),
                 Optional.of(
-                        warp
-                                ? "history.capture.warp-keyforms-summary"
-                                : "history.capture.rotation-keyforms-summary"));
+                        warp ? "history.capture.warp-keyforms-summary" : "history.capture.rotation-keyforms-summary"));
         mutateWithUndo(
                 new UndoTarget(
                         binding,
@@ -374,8 +372,8 @@ abstract class EditorObjectPropertyWriteSupport {
                     if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                         throw new IllegalStateException(target.admissionFailure());
                     }
-                    final Object listener = resolver.createFunctionalProxy(
-                            "cubism.editor-model.undo-listener.class", ignored -> {
+                    final Object listener =
+                            resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
                                 update.run();
                                 return null;
                             });

@@ -631,8 +631,8 @@ class EditorArtMeshKeyformTransactionTest {
             final var parent = f.source.parent;
             f.host.rejectAdmission = true;
             final var caught = new java.util.concurrent.atomic.AtomicReference<IllegalStateException>();
-            final var result = f.coordinator.execute(
-                    f.binding, AuthoringTransactionOptions.of("reject parent admission"), () -> {
+            final var result =
+                    f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("reject parent admission"), () -> {
                         final IllegalStateException ex = assertThrows(
                                 IllegalStateException.class, () -> f.mesh.setTargetDeformer(Optional.empty()));
                         caught.set(ex);
