@@ -1,0 +1,19 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.2.00",
+  "classes": {
+    "intRange": {
+      "default": "kotlin/ranges/IntRange",
+      "external": true
+    }
+  },
+  "bindings": {
+    "intRange.ctor": {
+      "owner": "@class:intRange",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(II)V"
+    }
+  }
+}

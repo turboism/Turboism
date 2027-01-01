@@ -115,7 +115,27 @@ SDK_FAMILY_BOUNDARIES: tuple[tuple[str, tuple[str, ...]], ...] = (
         ("cubism.editor-model.parameter-controller.write",),
     ),
     (
+        "dev.turboism.sdk.cubism.model.AnimationScene#bakeParameterControllers",
+        ("cubism.editor-model.parameter-controller.write",),
+    ),
+    (
         "dev.turboism.sdk.cubism.model.AnimationScene#previewBakeParameterControllers",
+        ("cubism.editor-model.parameter-controller.write",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.AnimationScene#hasParameterControllerPreviewCacheForFrame",
+        ("cubism.editor-model.parameter-controller.read",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.AnimationScene#countParameterControllerPreviewCachedFrames",
+        ("cubism.editor-model.parameter-controller.read",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.AnimationScene#refreshParameterControllerPreviewCache",
+        ("cubism.editor-model.parameter-controller.write",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.AnimationScene#clearParameterControllerPreviewCache",
         ("cubism.editor-model.parameter-controller.write",),
     ),
     (
