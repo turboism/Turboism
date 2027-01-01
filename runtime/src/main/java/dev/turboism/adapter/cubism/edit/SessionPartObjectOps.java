@@ -121,7 +121,7 @@ final class SessionPartObjectOps implements PartObjectOps {
                     ops.modelHandler(access),
                     List.of(source),
                     access.model(),
-                    Boolean.TRUE);
+                    Boolean.valueOf(request.reflectMotionOnChildren()));
             ops.addUndo(access, undo, "Turboism: Delete Object");
             ops.finishWrite(access);
             ops.recordMutation(
