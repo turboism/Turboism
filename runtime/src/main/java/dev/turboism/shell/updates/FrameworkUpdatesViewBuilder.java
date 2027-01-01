@@ -221,10 +221,9 @@ final class FrameworkUpdatesViewBuilder {
                     runtime.homeDirectory(),
                     new dev.turboism.pluginmanagement.PluginCatalogClient(),
                     runtime.pendingOperations(),
-                    () -> dev.turboism.pluginmanagement.UpdatePreferencesStore.toFrameworkChannel(
-                            discovery.updateChannel()),
+                    () -> dev.turboism.update.UpdatePreferencesStore.toFrameworkChannel(discovery.updateChannel()),
                     runtime.cubismVersionSupplier(),
-                    dev.turboism.internal.update.FrameworkBuildInfo.current().apiVersion());
+                    dev.turboism.core.FrameworkBuildInfo.current().apiVersion());
         }
         return null;
     }
