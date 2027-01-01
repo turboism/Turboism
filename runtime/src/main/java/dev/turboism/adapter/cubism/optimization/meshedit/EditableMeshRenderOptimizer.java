@@ -1127,9 +1127,7 @@ public final class EditableMeshRenderOptimizer {
             try {
                 if (ft == int.class) {
                     return new FieldSlot(
-                            FieldKind.INT,
-                            field.unreflectGetter(MethodType.methodType(int.class, Object.class)),
-                            null);
+                            FieldKind.INT, field.unreflectGetter(MethodType.methodType(int.class, Object.class)), null);
                 }
                 if (ft == float.class) {
                     return new FieldSlot(
@@ -1343,10 +1341,7 @@ public final class EditableMeshRenderOptimizer {
             if (mh == null) {
                 final Class<?> entryClass = weightEntry.getClass();
                 mh = HostTableHandleBinder.forLoader(HOST_BINDINGS, entryClass.getClassLoader())
-                        .virtual(
-                                entryClass,
-                                "weightEntry.getWeight",
-                                MethodType.methodType(float.class, Object.class));
+                        .virtual(entryClass, "weightEntry.getWeight", MethodType.methodType(float.class, Object.class));
                 entryGetWeight = mh;
             }
             return (float) mh.invokeExact(weightEntry);

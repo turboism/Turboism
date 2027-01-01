@@ -559,7 +559,8 @@ public final class ImageSavePreEncoder {
                     layerClass,
                     binder.optionalVirtual("layerGetImageResource", objectUnary),
                     binder.virtual("imageResourceIsDisposed", MethodType.methodType(boolean.class, Object.class)),
-                    binder.staticCall("imageResourceGetImageFileBuf", MethodType.methodType(byte[].class, Object.class)),
+                    binder.staticCall(
+                            "imageResourceGetImageFileBuf", MethodType.methodType(byte[].class, Object.class)),
                     binder.staticCall(
                             "imageResourceSetImageFileBuf",
                             MethodType.methodType(void.class, Object.class, byte[].class)),

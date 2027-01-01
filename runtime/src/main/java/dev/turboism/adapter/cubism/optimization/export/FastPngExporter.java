@@ -789,7 +789,8 @@ public final class FastPngExporter {
      */
     private static byte[] encodePageDirectly(final Object writable) {
         try {
-            final Object image = resolveWritableHandles(writable.getClass()).getPageImage.invokeExact(writable);
+            final Object image =
+                    resolveWritableHandles(writable.getClass()).getPageImage.invokeExact(writable);
             if (!(image instanceof BufferedImage buffered)) {
                 return null;
             }

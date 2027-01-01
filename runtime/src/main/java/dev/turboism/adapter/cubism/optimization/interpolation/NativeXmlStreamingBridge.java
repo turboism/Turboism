@@ -121,9 +121,9 @@ public final class NativeXmlStreamingBridge {
                     MethodType.methodType(void.class, Object.class, Object.class, OutputStream.class));
             Object archiveFormatInstance = binder.getter("archiveFormat.instance", MethodType.methodType(Object.class))
                     .invokeExact();
-            mainTag = (String) binder.virtual(
-                            "archiveFormat.getTagMainXml", MethodType.methodType(String.class, Object.class))
-                    .invokeExact(archiveFormatInstance);
+            mainTag = (String)
+                    binder.virtual("archiveFormat.getTagMainXml", MethodType.methodType(String.class, Object.class))
+                            .invokeExact(archiveFormatInstance);
             unit = binder.getter("kotlinUnit.instance", MethodType.methodType(Object.class))
                     .invokeExact();
         }

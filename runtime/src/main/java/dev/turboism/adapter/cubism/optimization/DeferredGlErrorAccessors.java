@@ -48,9 +48,7 @@ public record DeferredGlErrorAccessors(
                                     int.class,
                                     Object.class)),
                     binder.construct(
-                            exceptionClass,
-                            "glException.ctor",
-                            MethodType.methodType(exceptionClass, String.class)));
+                            exceptionClass, "glException.ctor", MethodType.methodType(exceptionClass, String.class)));
         } catch (Throwable absent) {
             FatalErrors.rethrowIfFatal(absent);
             return null;

@@ -461,7 +461,8 @@ public final class NativeMeshInterpolationBridge {
             Class<?> vectorClass = host("com.live2d.graphics3d.type.GVector2", loader, artifact);
             Class<?> calculatorClass = host(OptimizationDeformHostNames.CALCULATOR_CLASS, loader, artifact);
             Class<?> constants = host(OptimizationDeformHostNames.CONSTANTS, loader, artifact);
-            MethodHandle radians = binder.getter(constants, "mathConstants.radians", MethodType.methodType(double.class));
+            MethodHandle radians =
+                    binder.getter(constants, "mathConstants.radians", MethodType.methodType(double.class));
             try {
                 ellipse = binder.getter(typeClass, "interpolationType.ellipse", MethodType.methodType(Object.class))
                         .invokeExact();
@@ -473,8 +474,8 @@ public final class NativeMeshInterpolationBridge {
                 FatalErrors.rethrowIfFatal(failure);
                 throw new IllegalStateException("Failed to read interpolation type constants", failure);
             }
-            MethodHandle inserted =
-                    binder.virtual(keyClass, "extensionKey.inserted", MethodType.methodType(boolean.class, Object.class));
+            MethodHandle inserted = binder.virtual(
+                    keyClass, "extensionKey.inserted", MethodType.methodType(boolean.class, Object.class));
             MethodHandle value =
                     binder.virtual(keyClass, "extensionKey.value", MethodType.methodType(float.class, Object.class));
             MethodHandle interval =
@@ -483,7 +484,9 @@ public final class NativeMeshInterpolationBridge {
                     binder.virtual(keyClass, "extensionKey.fraction", MethodType.methodType(float.class, Object.class));
             MethodHandle vector = binder.construct(vectorClass, "vector2.ctor", MethodType.methodType(Object.class));
             MethodHandle vectorSet = binder.virtual(
-                    vectorClass, "vector2.set", MethodType.methodType(void.class, Object.class, float.class, float.class));
+                    vectorClass,
+                    "vector2.set",
+                    MethodType.methodType(void.class, Object.class, float.class, float.class));
             MethodHandle vectorX =
                     binder.virtual(vectorClass, "vector2.getX", MethodType.methodType(float.class, Object.class));
             MethodHandle vectorY =
@@ -528,20 +531,26 @@ public final class NativeMeshInterpolationBridge {
             final LocalFormState local;
             final Consumer<Object> directUpdated;
 
-            FormAccess(Class<?> type, HostTableHandleBinder binder, String formKey) throws ReflectiveOperationException {
+            FormAccess(Class<?> type, HostTableHandleBinder binder, String formKey)
+                    throws ReflectiveOperationException {
                 this.type = type;
                 local = LocalFormState.bind(type);
                 rotation = type.getName().endsWith(".CRotationDeformerForm");
                 MethodHandle positions = rotation
                         ? null
-                        : binder.virtual(type, formKey + ".getPositions", MethodType.methodType(float[].class, Object.class));
+                        : binder.virtual(
+                                type, formKey + ".getPositions", MethodType.methodType(float[].class, Object.class));
                 MethodHandle originX = rotation
                         ? binder.virtual(
-                                type, "rotationDeformerForm.getOriginX", MethodType.methodType(float.class, Object.class))
+                                type,
+                                "rotationDeformerForm.getOriginX",
+                                MethodType.methodType(float.class, Object.class))
                         : null;
                 MethodHandle originY = rotation
                         ? binder.virtual(
-                                type, "rotationDeformerForm.getOriginY", MethodType.methodType(float.class, Object.class))
+                                type,
+                                "rotationDeformerForm.getOriginY",
+                                MethodType.methodType(float.class, Object.class))
                         : null;
                 MethodHandle setOriginX = rotation
                         ? binder.virtual(
@@ -555,10 +564,13 @@ public final class NativeMeshInterpolationBridge {
                                 "rotationDeformerForm.setOriginY",
                                 MethodType.methodType(void.class, Object.class, float.class))
                         : null;
-                MethodHandle owner = binder.virtual(type, "form.getSource", MethodType.methodType(Object.class, Object.class));
+                MethodHandle owner =
+                        binder.virtual(type, "form.getSource", MethodType.methodType(Object.class, Object.class));
                 MethodHandle zero = binder.virtual(type, "form.zero", MethodType.methodType(void.class, Object.class));
                 MethodHandle blend = binder.virtual(
-                        type, "blendable.blend", MethodType.methodType(void.class, Object.class, Object.class, float.class));
+                        type,
+                        "blendable.blend",
+                        MethodType.methodType(void.class, Object.class, Object.class, float.class));
                 MethodHandle postBlend =
                         binder.virtual(type, "form.postBlend", MethodType.methodType(void.class, Object.class));
                 MethodHandle updated =
@@ -640,11 +652,12 @@ public final class NativeMeshInterpolationBridge {
             if (!isHostTypeVisibleToBridge(owner)) {
                 return null;
             }
-            String bindingId = switch (methodName) {
-                case "getX" -> "vector2.getX";
-                case "getY" -> "vector2.getY";
-                default -> null;
-            };
+            String bindingId =
+                    switch (methodName) {
+                        case "getX" -> "vector2.getX";
+                        case "getY" -> "vector2.getY";
+                        default -> null;
+                    };
             if (bindingId == null) {
                 return null;
             }

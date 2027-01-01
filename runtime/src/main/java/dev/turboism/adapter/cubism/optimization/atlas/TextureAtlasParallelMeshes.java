@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
 import dev.turboism.core.reflect.CodeSources;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -525,9 +524,8 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             final MethodType objToObj = MethodType.methodType(Object.class, Object.class);
             final MethodType objToInt = MethodType.methodType(int.class, Object.class);
             final MethodType objListToVoid = MethodType.methodType(void.class, Object.class, List.class);
-            final Object progressProvider =
-                    binder.getter("triProgress.companion", MethodType.methodType(Object.class))
-                            .invokeExact();
+            final Object progressProvider = binder.getter("triProgress.companion", MethodType.methodType(Object.class))
+                    .invokeExact();
             final Object progress = binder.virtual("triProgressCompanion.defaultProgress", objToObj)
                     .invokeExact(progressProvider);
             final Class<?> artMesh = binder.loadClass("artMeshSource");
@@ -550,10 +548,12 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
                     binder.virtual("editableMesh.getCacheVersionGlIndices", objToInt),
                     binder.virtual("editableMesh.getPointCount", objToInt),
                     binder.virtual("triSolverBase.context", objToObj),
-                    binder.virtual("triSolverBase.solve", MethodType.methodType(void.class, Object.class, Object.class)),
+                    binder.virtual(
+                            "triSolverBase.solve", MethodType.methodType(void.class, Object.class, Object.class)),
                     binder.virtual("triContext.setPoints", objListToVoid),
                     binder.virtual(
-                            "triContext.addEdge", MethodType.methodType(void.class, Object.class, int.class, int.class)),
+                            "triContext.addEdge",
+                            MethodType.methodType(void.class, Object.class, int.class, int.class)),
                     binder.virtual("triContext.setContours", objListToVoid),
                     binder.virtual("triContext.triangles", MethodType.methodType(int[][].class, Object.class))));
         }

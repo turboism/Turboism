@@ -276,8 +276,7 @@ public final class HostHandles {
      * @param parameterTypes exact parameter types
      * @return {@code true} when a matching method is declared directly on {@code owner}
      */
-    public static boolean hasDeclaredMethod(
-            final Class<?> owner, final String name, final Class<?>... parameterTypes) {
+    public static boolean hasDeclaredMethod(final Class<?> owner, final String name, final Class<?>... parameterTypes) {
         return HostHandleIntrospection.hasDeclaredMethod(owner, name, parameterTypes);
     }
 
@@ -629,8 +628,7 @@ public final class HostHandles {
      * @throws HostMemberRefused when no public constructor matches, the module is closed, or the shape mismatches
      */
     public static MethodHandle publicDeclaredConstructor(
-            final Class<?> owner, final MethodType shape, final Class<?>... parameterTypes)
-            throws HostMemberRefused {
+            final Class<?> owner, final MethodType shape, final Class<?>... parameterTypes) throws HostMemberRefused {
         return HostHandleIntrospection.publicDeclaredConstructor(owner, shape, parameterTypes);
     }
 
@@ -644,8 +642,8 @@ public final class HostHandles {
      * @return a handle of exactly {@code shape}
      * @throws HostMemberRefused when the synthetic method is absent or cannot be opened
      */
-    public static MethodHandle turboismInjectedStatic(
-            final Class<?> owner, final String name, final MethodType shape) throws HostMemberRefused {
+    public static MethodHandle turboismInjectedStatic(final Class<?> owner, final String name, final MethodType shape)
+            throws HostMemberRefused {
         return HostHandleIntrospection.turboismInjectedStatic(owner, name, shape);
     }
 
@@ -659,8 +657,8 @@ public final class HostHandles {
      * @return a handle of exactly {@code shape}
      * @throws HostMemberRefused when the synthetic method is absent or cannot be opened
      */
-    public static MethodHandle turboismInjectedVirtual(
-            final Class<?> owner, final String name, final MethodType shape) throws HostMemberRefused {
+    public static MethodHandle turboismInjectedVirtual(final Class<?> owner, final String name, final MethodType shape)
+            throws HostMemberRefused {
         return HostHandleIntrospection.turboismInjectedVirtual(owner, name, shape);
     }
 
@@ -675,8 +673,7 @@ public final class HostHandles {
      * @throws HostMemberRefused when {@code enumType} is not an enum or neither factory exists
      */
     public static MethodHandle enumValueOf(
-            final Class<?> enumType, final String customFactoryName, final MethodType shape)
-            throws HostMemberRefused {
+            final Class<?> enumType, final String customFactoryName, final MethodType shape) throws HostMemberRefused {
         return HostHandleIntrospection.enumValueOf(enumType, customFactoryName, shape);
     }
 

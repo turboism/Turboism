@@ -350,8 +350,8 @@ final class HostHandlesDeclarativeGateTest {
         violations.addAll(findConvergedPrefixViolations("Track2b", track2bCounts));
         violations.addAll(findConvergedPrefixViolations("Track3b", track3bCounts));
 
-        for (final String resource : List.of(
-                RATCHET_RESOURCE, HOST_HANDLE_BINDER_RATCHET_RESOURCE, FIELD_REFLECTION_RATCHET_RESOURCE)) {
+        for (final String resource :
+                List.of(RATCHET_RESOURCE, HOST_HANDLE_BINDER_RATCHET_RESOURCE, FIELD_REFLECTION_RATCHET_RESOURCE)) {
             final Map<String, Map<String, Integer>> manifest = loadRatchetManifest(resource);
             for (final Map.Entry<String, Map<String, Integer>> mod : manifest.entrySet()) {
                 for (final String cls : mod.getValue().keySet()) {
@@ -441,7 +441,11 @@ final class HostHandlesDeclarativeGateTest {
                 "java/lang/Object",
                 null);
         final MethodVisitor mv3b = track3bWriter.visitMethod(
-                Opcodes.ACC_STATIC, "bad", "(Ljava/lang/reflect/Field;Ljava/lang/Object;)Ljava/lang/Object;", null, null);
+                Opcodes.ACC_STATIC,
+                "bad",
+                "(Ljava/lang/reflect/Field;Ljava/lang/Object;)Ljava/lang/Object;",
+                null,
+                null);
         mv3b.visitCode();
         mv3b.visitVarInsn(Opcodes.ALOAD, 0);
         mv3b.visitVarInsn(Opcodes.ALOAD, 1);
@@ -456,8 +460,7 @@ final class HostHandlesDeclarativeGateTest {
         assertEquals(1, findConvergedPrefixViolations("Track3b", track3bCounts).size());
     }
 
-    private static List<String> findConvergedPrefixViolations(
-            final String track, final Map<String, Integer> counts) {
+    private static List<String> findConvergedPrefixViolations(final String track, final Map<String, Integer> counts) {
         final List<String> violations = new ArrayList<>();
         for (final Map.Entry<String, Integer> entry : counts.entrySet()) {
             if (entry.getValue() > 0 && isConvergedDeclarativePrefix(entry.getKey())) {

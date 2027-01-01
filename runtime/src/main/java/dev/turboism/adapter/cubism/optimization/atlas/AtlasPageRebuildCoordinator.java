@@ -345,9 +345,7 @@ public final class AtlasPageRebuildCoordinator {
         private final MethodHandle getEdgeFill;
 
         private ConfirmTaskHandles(
-                final MethodHandle atlasGetter,
-                final MethodHandle taeModelGetter,
-                final MethodHandle getEdgeFill) {
+                final MethodHandle atlasGetter, final MethodHandle taeModelGetter, final MethodHandle getEdgeFill) {
             this.atlasGetter = atlasGetter;
             this.taeModelGetter = taeModelGetter;
             this.getEdgeFill = getEdgeFill;
@@ -373,9 +371,7 @@ public final class AtlasPageRebuildCoordinator {
                 }
                 final MethodHandle edgeFill = binder.virtual(taeClass, "dataModel.edgeFill", UNARY_BOOLEAN);
                 return new ConfirmTaskHandles(
-                        foundAtlas.unreflectGetter(UNARY_OBJECT),
-                        foundModel.unreflectGetter(UNARY_OBJECT),
-                        edgeFill);
+                        foundAtlas.unreflectGetter(UNARY_OBJECT), foundModel.unreflectGetter(UNARY_OBJECT), edgeFill);
             } catch (final HostHandles.HostMemberRefused | LinkageError | RuntimeException failure) {
                 return null;
             }

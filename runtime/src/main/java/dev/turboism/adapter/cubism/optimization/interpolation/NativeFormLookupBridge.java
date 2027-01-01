@@ -246,9 +246,7 @@ public final class NativeFormLookupBridge {
             forms = binder.virtual(
                     sourceType, "controllableSource.getKeyforms", MethodType.methodType(List.class, Object.class));
             extended = binder.virtual(
-                    extension,
-                    "extension.getNormalExtendedKeyforms",
-                    MethodType.methodType(List.class, Object.class));
+                    extension, "extension.getNormalExtendedKeyforms", MethodType.methodType(List.class, Object.class));
             guid = binder.virtual(formType, "form.getGuid", MethodType.methodType(Object.class, Object.class));
         }
     }

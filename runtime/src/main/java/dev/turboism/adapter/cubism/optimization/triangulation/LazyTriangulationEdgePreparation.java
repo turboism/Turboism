@@ -303,10 +303,7 @@ final class LazyTriangulationEdgePreparation {
                 "immutable angle threshold field");
         require(
                 HostHandles.hasDeclaredField(
-                        math,
-                        OptimizationMeshHostNames.MATH_SINGLETON,
-                        math,
-                        Modifier.STATIC | Modifier.FINAL),
+                        math, OptimizationMeshHostNames.MATH_SINGLETON, math, Modifier.STATIC | Modifier.FINAL),
                 "angle threshold singleton link");
         require(
                 HostHandles.hasDeclaredMethod(host, OptimizationCommonHostNames.HOST_METHOD_D, void.class, 0),
@@ -323,7 +320,12 @@ final class LazyTriangulationEdgePreparation {
                 "builder return link");
         require(
                 HostHandles.hasDeclaredMethod(
-                        collection, OptimizationMeshHostNames.COLLECTION_METHOD_A, boolean.class, 0, edge, boolean.class),
+                        collection,
+                        OptimizationMeshHostNames.COLLECTION_METHOD_A,
+                        boolean.class,
+                        0,
+                        edge,
+                        boolean.class),
                 "builder membership link");
         require(
                 HostHandles.hasDeclaredMethod(
@@ -333,9 +335,7 @@ final class LazyTriangulationEdgePreparation {
                 HostHandles.hasDeclaredMethod(
                         host, OptimizationMeshHostNames.HOST_METHOD_A, java.util.List.class, 0, face, face, edge),
                 "host membership link");
-        require(
-                HostHandles.hasDeclaredField(types.get(ASSERTIONS), "ENABLED", boolean.class, 0),
-                "assertion link");
+        require(HostHandles.hasDeclaredField(types.get(ASSERTIONS), "ENABLED", boolean.class, 0), "assertion link");
         require(
                 HostHandles.hasDeclaredMethod(
                         types.get(INTRINSICS), "checkNotNullParameter", void.class, 0, Object.class, String.class),

@@ -93,10 +93,12 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
         final MethodType objectUnary = MethodType.methodType(Object.class, Object.class);
         final MethodType intUnary = MethodType.methodType(int.class, Object.class);
         image = binder.getter(resourceClass, "imageResource.image", objectUnary);
-        png = binder.getter(resourceClass, "imageResource.imageFileBuf", MethodType.methodType(byte[].class, Object.class));
+        png = binder.getter(
+                resourceClass, "imageResource.imageFileBuf", MethodType.methodType(byte[].class, Object.class));
         resourceType = binder.getter(resourceClass, "imageResource.type", objectUnary);
         defaultType = binder.field(resourceClass, "imageResource.defaultColorType");
-        pixels = binder.virtual(imageClass, "writableImage.getIntBuffer", MethodType.methodType(int[].class, Object.class));
+        pixels = binder.virtual(
+                imageClass, "writableImage.getIntBuffer", MethodType.methodType(int[].class, Object.class));
         width = binder.virtual(imageClass, "writableImage.getWidth", intUnary);
         height = binder.virtual(imageClass, "writableImage.getHeight", intUnary);
         imageType = binder.virtual(imageClass, "writableImage.getType", objectUnary);
@@ -142,8 +144,7 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
                     || imageType.invokeExact(currentImage) != format) return null;
             final byte[] encoded = (byte[]) png.invokeExact(resource);
             final int[] argb = (int[]) pixels.invokeExact(currentImage);
-            final int w = (int) width.invokeExact(currentImage),
-                    h = (int) height.invokeExact(currentImage);
+            final int w = (int) width.invokeExact(currentImage), h = (int) height.invokeExact(currentImage);
             if (archiveImage == null) {
                 decoded.increment();
                 cache.remember(resource, currentImage, encoded, w, h, argb);

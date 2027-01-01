@@ -119,8 +119,7 @@ public final class AtlasRebuildParallelizer {
 
         TextureManagerHandles(final Class<?> managerClass) throws HostHandles.HostMemberRefused {
             this.managerClass = managerClass;
-            final HostTableHandleBinder binder =
-                    HostTableHandleBinder.forLoader(TABLE, managerClass.getClassLoader());
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, managerClass.getClassLoader());
             this.getTextureAtlases = binder.virtual(managerClass, "textureManager.getTextureAtlases", UNARY_OBJECT);
         }
     }

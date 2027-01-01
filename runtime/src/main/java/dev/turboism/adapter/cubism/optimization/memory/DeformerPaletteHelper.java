@@ -162,9 +162,7 @@ final class DeformerPaletteHelper {
         modelSourceGetRootPart = binder.optionalVirtual("modelSourceGetRootPart", objUnary);
 
         final MethodHandle primaryGetSource = binder.optionalVirtual("objGetSource", objUnary);
-        objGetSource = primaryGetSource != null
-                ? primaryGetSource
-                : binder.virtual("objGetSourceFallback", objUnary);
+        objGetSource = primaryGetSource != null ? primaryGetSource : binder.virtual("objGetSourceFallback", objUnary);
 
         final Class<?> controllableSourceClass = binder.loadClass("controllableSource");
         sourceGetGuid = binder.virtualZeroArgReference(controllableSourceClass, "sourceGetGuid", objUnary, false)
@@ -172,7 +170,8 @@ final class DeformerPaletteHelper {
         sourceGetTargetDeformerGuid = binder.virtualZeroArgReference(
                         controllableSourceClass, "sourceGetTargetDeformerGuid", objUnary, false)
                 .handle();
-        sourceGetId = binder.virtualZeroArgReference(controllableSourceClass, "sourceGetId", objUnary, false).handle();
+        sourceGetId = binder.virtualZeroArgReference(controllableSourceClass, "sourceGetId", objUnary, false)
+                .handle();
         sourceGetLocalName = binder.virtual("sourceGetLocalName", MethodType.methodType(String.class, Object.class));
         sourceIsVisible = binder.virtual("sourceIsVisible", MethodType.methodType(boolean.class, Object.class));
         sourceIsLocked = binder.virtual("sourceIsLocked", MethodType.methodType(boolean.class, Object.class));
@@ -431,8 +430,7 @@ final class DeformerPaletteHelper {
         return h;
     }
 
-    private static HostHandles.HostField resolveInitFlagField(
-            final Class<?> panelClass, final String configuredName) {
+    private static HostHandles.HostField resolveInitFlagField(final Class<?> panelClass, final String configuredName) {
         HostHandles.HostField lastMutableBool = null;
         for (final HostHandles.HostField f : HostHandles.declaredInstanceFields(panelClass)) {
             if (f.type() == boolean.class) {

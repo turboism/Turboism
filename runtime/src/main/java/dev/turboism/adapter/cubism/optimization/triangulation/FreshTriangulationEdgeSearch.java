@@ -21,9 +21,8 @@ public final class FreshTriangulationEdgeSearch {
         if (type.getSuperclass() != Object.class) return result(type, false, "SUPERCLASS_REJECTED", null);
         final Class<?> equalsOwner;
         try {
-            equalsOwner = HostHandles.hasDeclaredMethod(type, "equals", boolean.class, 0, Object.class)
-                    ? type
-                    : Object.class;
+            equalsOwner =
+                    HostHandles.hasDeclaredMethod(type, "equals", boolean.class, 0, Object.class) ? type : Object.class;
         } catch (SecurityException | LinkageError uncertain) {
             return result(type, false, "METADATA_UNAVAILABLE", null);
         }

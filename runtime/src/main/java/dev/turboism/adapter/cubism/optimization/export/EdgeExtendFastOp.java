@@ -647,8 +647,8 @@ public final class EdgeExtendFastOp {
         try {
             MethodHandle invoke = progressInvoke;
             if (invoke == null) {
-                final HostTableHandleBinder binder =
-                        HostTableHandleBinder.forLoader(TABLE, progress.getClass().getClassLoader());
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(
+                        TABLE, progress.getClass().getClassLoader());
                 invoke = binder.virtual(progress.getClass(), "function2.invoke", PROGRESS_INVOKE_SHAPE);
                 progressInvoke = invoke;
             }

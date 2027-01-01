@@ -224,8 +224,7 @@ public final class HostTableHandleBinder {
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(bindingId, "bindingId");
         Objects.requireNonNull(shape, "shape");
-        final HostBindingTable.BindingSpec spec =
-                resolveSingleSpec(bindingId, HostBindingTable.MemberKind.VIRTUAL);
+        final HostBindingTable.BindingSpec spec = resolveSingleSpec(bindingId, HostBindingTable.MemberKind.VIRTUAL);
         return HostHandles.virtualZeroArgReference(owner, spec.member(), spec.descriptor(), shape, excludeList);
     }
 
@@ -241,13 +240,11 @@ public final class HostTableHandleBinder {
      * @throws HostHandles.HostMemberRefused when no matching method can be bound
      */
     public HostHandles.ResolvedMethod staticZeroArgReference(
-            final Class<?> owner, final String bindingId, final MethodType shape)
-            throws HostHandles.HostMemberRefused {
+            final Class<?> owner, final String bindingId, final MethodType shape) throws HostHandles.HostMemberRefused {
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(bindingId, "bindingId");
         Objects.requireNonNull(shape, "shape");
-        final HostBindingTable.BindingSpec spec =
-                resolveSingleSpec(bindingId, HostBindingTable.MemberKind.STATIC_CALL);
+        final HostBindingTable.BindingSpec spec = resolveSingleSpec(bindingId, HostBindingTable.MemberKind.STATIC_CALL);
         return HostHandles.staticZeroArgReference(owner, spec.member(), spec.descriptor(), shape);
     }
 

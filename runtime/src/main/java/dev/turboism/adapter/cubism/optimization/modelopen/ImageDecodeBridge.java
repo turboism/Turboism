@@ -1010,8 +1010,7 @@ public final class ImageDecodeBridge {
                     binder.virtual(texImageClass, "textureImage.getImageResource", OBJ_GETTER);
             final MethodHandle getIsTextureInputModelImageMode =
                     binder.optionalGetter(managerClass, "textureManager.isTextureInputModelImageMode", OBJ_GETTER);
-            final MethodHandle getModelImageGuid =
-                    optionalZeroArgRef(binder, modelImageClass, "modelImage.getGuid");
+            final MethodHandle getModelImageGuid = optionalZeroArgRef(binder, modelImageClass, "modelImage.getGuid");
 
             final PredecodeHandles resolved = new PredecodeHandles(
                     loader,
@@ -1050,7 +1049,8 @@ public final class ImageDecodeBridge {
                     .handle();
             MethodHandle needsPredecode = null;
             try {
-                needsPredecode = HostHandles.turboismInjectedVirtual(imageResClass, METHOD_NEEDS_PREDECODE, BOOL_GETTER);
+                needsPredecode =
+                        HostHandles.turboismInjectedVirtual(imageResClass, METHOD_NEEDS_PREDECODE, BOOL_GETTER);
             } catch (final HostHandles.HostMemberRefused ignored) {
                 // Optional fast precheck added by ImageDecodePatcher.
             }
@@ -1101,8 +1101,7 @@ public final class ImageDecodeBridge {
     }
 
     private static ModelSourceHandles resolveModelSourceHandles(final Class<?> modelSourceClass) {
-        final HostTableHandleBinder binder =
-                HostTableHandleBinder.forLoader(TABLE, modelSourceClass.getClassLoader());
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, modelSourceClass.getClassLoader());
         final MethodHandle getTextureManager =
                 optionalZeroArgRef(binder, modelSourceClass, "modelSource.getTextureManager");
         if (getTextureManager == null) {
@@ -1167,7 +1166,8 @@ public final class ImageDecodeBridge {
                 }
             }
         }
-        final MethodHandle nullableGetter = resolveZeroArgMethod(inputDataClass, METHOD_GET_MODEL_IMAGE_OR_NULL, modelImageClass);
+        final MethodHandle nullableGetter =
+                resolveZeroArgMethod(inputDataClass, METHOD_GET_MODEL_IMAGE_OR_NULL, modelImageClass);
         if (nullableGetter != null) {
             return nullableGetter;
         }
@@ -1195,8 +1195,8 @@ public final class ImageDecodeBridge {
     private static MethodHandle resolveZeroArgMethod(
             final Class<?> targetClass, final String methodName, final Class<?> requiredReturnType) {
         try {
-            final HostHandles.ResolvedMethod resolved =
-                    HostHandles.virtualZeroArgReference(targetClass, methodName, "()Ljava/lang/Object;", OBJ_GETTER, false);
+            final HostHandles.ResolvedMethod resolved = HostHandles.virtualZeroArgReference(
+                    targetClass, methodName, "()Ljava/lang/Object;", OBJ_GETTER, false);
             if (requiredReturnType != null && !requiredReturnType.isAssignableFrom(resolved.returnType())) {
                 return null;
             }

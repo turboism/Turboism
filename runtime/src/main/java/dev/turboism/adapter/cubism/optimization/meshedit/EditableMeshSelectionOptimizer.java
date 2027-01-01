@@ -165,8 +165,8 @@ public final class EditableMeshSelectionOptimizer {
 
         static SelectorAccess resolve(final Class<?> artMeshSelectionClass) {
             try {
-                final HostTableHandleBinder binder =
-                        HostTableHandleBinder.forLoader("meshedit-accelerators", artMeshSelectionClass.getClassLoader());
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(
+                        "meshedit-accelerators", artMeshSelectionClass.getClassLoader());
                 final Class<?> meshPointRef = binder.loadClass("meshPointRef");
                 return new SelectorAccess(
                         binder.virtual(

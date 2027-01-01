@@ -529,7 +529,8 @@ public final class EditSubtreeBridge implements AutoCloseable {
                         MethodType.methodType(float[].class, Object.class, Object.class, int.class)));
         slots.put(
                 ROT_SCRATCH_PROPERTY,
-                HostSlotRegistry.bindBridgeMethod(this, "rotationScratch", MethodType.methodType(float[].class, int.class)));
+                HostSlotRegistry.bindBridgeMethod(
+                        this, "rotationScratch", MethodType.methodType(float[].class, int.class)));
         slots.put(MESH_KEYFORM_EPOCH_PROPERTY, meshKeyformEpoch);
         slots.put(GRID_MUTATION_EPOCH_PROPERTY, gridMutationEpoch);
         slots.put(LOCAL_MESH_EPOCH_PROPERTY, localMeshEpoch);
@@ -540,11 +541,13 @@ public final class EditSubtreeBridge implements AutoCloseable {
         slots.put(FAST_MESH_TRANSFORM_THREAD_PROPERTY, fastMeshTransformThread);
         slots.put(
                 DEFORMER_MUTATION_PROPERTY,
-                HostSlotRegistry.bindBridgeMethod(this, "recordDeformerMutated", MethodType.methodType(void.class, Object.class)));
+                HostSlotRegistry.bindBridgeMethod(
+                        this, "recordDeformerMutated", MethodType.methodType(void.class, Object.class)));
         slots.put(KEYFORM_UNHANDLED_PROPERTY, KEYFORM_UNHANDLED);
         slots.put(
                 KEYFORM_INDICES_IN_RANGE_PROPERTY,
-                HostSlotRegistry.bindBridgeMethod(this, "fastKeyIndicesInRange", MethodType.methodType(List.class, Object.class)));
+                HostSlotRegistry.bindBridgeMethod(
+                        this, "fastKeyIndicesInRange", MethodType.methodType(List.class, Object.class)));
         slots.put(
                 KEYFORM_FIND_PROPERTY,
                 HostSlotRegistry.bindBridgeMethod(

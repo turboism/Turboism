@@ -221,9 +221,12 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
         if (!hasReviewedShape(triangle, point, vector)) return Optional.empty();
         final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, triangle.getClassLoader());
         final MethodHandle[] corners = new MethodHandle[] {
-            binder.virtualZeroArgReference(triangle, "triTriangle.cornerA", CORNER_TYPE, false).handle(),
-            binder.virtualZeroArgReference(triangle, "triTriangle.cornerB", CORNER_TYPE, false).handle(),
-            binder.virtualZeroArgReference(triangle, "triTriangle.cornerC", CORNER_TYPE, false).handle()
+            binder.virtualZeroArgReference(triangle, "triTriangle.cornerA", CORNER_TYPE, false)
+                    .handle(),
+            binder.virtualZeroArgReference(triangle, "triTriangle.cornerB", CORNER_TYPE, false)
+                    .handle(),
+            binder.virtualZeroArgReference(triangle, "triTriangle.cornerC", CORNER_TYPE, false)
+                    .handle()
         };
         return Optional.of(new CornerHash(
                 triangle,

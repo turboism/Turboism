@@ -227,8 +227,8 @@ final class HostHandleIntrospection {
         try {
             final Method exact = findMethod(owner, name, descriptor);
             final String decl = declaration(owner, name, descriptor);
-            final MethodHandle handle = adapt(
-                    open(exact, LookupFactory.PRIVATE, lookup -> lookup.unreflect(exact), decl), shape, decl);
+            final MethodHandle handle =
+                    adapt(open(exact, LookupFactory.PRIVATE, lookup -> lookup.unreflect(exact), decl), shape, decl);
             return new ResolvedMethod(handle, exact.getReturnType());
         } catch (final HostMemberRefused refused) {
             if (refused.reason() != Refusal.MEMBER_ABSENT) {
@@ -243,8 +243,7 @@ final class HostHandleIntrospection {
     }
 
     static MethodHandle publicDeclaredConstructor(
-            final Class<?> owner, final MethodType shape, final Class<?>... parameterTypes)
-            throws HostMemberRefused {
+            final Class<?> owner, final MethodType shape, final Class<?>... parameterTypes) throws HostMemberRefused {
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(shape, "shape");
         final Class<?>[] params = parameterTypes == null ? new Class<?>[0] : parameterTypes;
@@ -262,8 +261,8 @@ final class HostHandleIntrospection {
         return HostHandles.construct(ctor, shape);
     }
 
-    static MethodHandle turboismInjectedStatic(
-            final Class<?> owner, final String name, final MethodType shape) throws HostMemberRefused {
+    static MethodHandle turboismInjectedStatic(final Class<?> owner, final String name, final MethodType shape)
+            throws HostMemberRefused {
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(shape, "shape");
@@ -273,8 +272,8 @@ final class HostHandleIntrospection {
         return bindMethod(LookupFactory.PRIVATE, owner, name, shape.descriptorString(), shape);
     }
 
-    static MethodHandle turboismInjectedVirtual(
-            final Class<?> owner, final String name, final MethodType shape) throws HostMemberRefused {
+    static MethodHandle turboismInjectedVirtual(final Class<?> owner, final String name, final MethodType shape)
+            throws HostMemberRefused {
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(shape, "shape");
@@ -288,8 +287,7 @@ final class HostHandleIntrospection {
         return bindMethod(LookupFactory.PRIVATE, owner, name, descriptor, shape);
     }
 
-    static MethodHandle enumValueOf(
-            final Class<?> enumType, final String customFactoryName, final MethodType shape)
+    static MethodHandle enumValueOf(final Class<?> enumType, final String customFactoryName, final MethodType shape)
             throws HostMemberRefused {
         Objects.requireNonNull(enumType, "enumType");
         Objects.requireNonNull(shape, "shape");
@@ -407,8 +405,7 @@ final class HostHandleIntrospection {
         throw new HostMemberRefused(Refusal.MEMBER_ABSENT, declaration(owner, name, descriptor), null);
     }
 
-    static Field findField(final Class<?> owner, final String name, final String descriptor)
-            throws HostMemberRefused {
+    static Field findField(final Class<?> owner, final String name, final String descriptor) throws HostMemberRefused {
         Class<?> current = owner;
         while (current != null) {
             final Field candidate;

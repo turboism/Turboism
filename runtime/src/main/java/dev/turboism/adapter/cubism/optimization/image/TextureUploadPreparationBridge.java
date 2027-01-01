@@ -71,8 +71,8 @@ public final class TextureUploadPreparationBridge implements AutoCloseable {
             throw new IllegalArgumentException("unattested profile class");
         this.profileClass = profileClass;
         final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, profileClass.getClassLoader());
-        desktopProfile = binder.virtual(
-                profileClass, "glProfile.isGL2GL3", MethodType.methodType(boolean.class, Object.class));
+        desktopProfile =
+                binder.virtual(profileClass, "glProfile.isGL2GL3", MethodType.methodType(boolean.class, Object.class));
     }
 
     /**

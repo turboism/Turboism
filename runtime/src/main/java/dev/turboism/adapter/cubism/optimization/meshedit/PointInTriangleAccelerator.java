@@ -53,8 +53,8 @@ public final class PointInTriangleAccelerator {
     });
     private static final MethodType DOUBLE_CTOR_TYPE = MethodType.methodType(
             Object.class, int.class, double.class, int.class, double.class, int.class, double.class);
-    private static final MethodType FLOAT_CTOR_TYPE = MethodType.methodType(
-            Object.class, int.class, float.class, int.class, float.class, int.class, float.class);
+    private static final MethodType FLOAT_CTOR_TYPE =
+            MethodType.methodType(Object.class, int.class, float.class, int.class, float.class, int.class, float.class);
     private static final ReflectCaches.PerClassCache<MethodHandle> DOUBLE_RESULT_CTOR = ReflectCaches.perClass(
             hostClass -> resolveResultCtor(hostClass.getClassLoader(), "pointInTriangleD.ctor", DOUBLE_CTOR_TYPE));
     private static final ReflectCaches.PerClassCache<MethodHandle> FLOAT_RESULT_CTOR = ReflectCaches.perClass(

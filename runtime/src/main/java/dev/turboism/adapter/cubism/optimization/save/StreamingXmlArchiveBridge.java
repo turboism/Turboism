@@ -280,8 +280,8 @@ public final class StreamingXmlArchiveBridge {
         final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(SAVE_BINDING_TABLE, loader);
         final MethodHandle optionName =
                 binder.virtual(optionClass, "compressOptionName", MethodType.methodType(String.class, Object.class));
-        final MethodHandle getZipLevel =
-                binder.virtual(optionClass, "compressOptionGetZipLevel", MethodType.methodType(int.class, Object.class));
+        final MethodHandle getZipLevel = binder.virtual(
+                optionClass, "compressOptionGetZipLevel", MethodType.methodType(int.class, Object.class));
         final MethodHandle addEntryBytes = writerClass != null
                 ? binder.optionalVirtual(writerClass, "archiveWriterAddEntryBytes", ADD_ENTRY_BYTES_SHAPE)
                 : null;

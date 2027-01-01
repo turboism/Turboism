@@ -128,8 +128,8 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
                 this,
                 "populateMorphKeys",
                 MethodType.methodType(boolean.class, Object.class, Object.class, Object.class));
-        morphInvalidateHandle = HostSlotRegistry.bindBridgeMethod(
-                this, "invalidateMorphCache", MethodType.methodType(void.class));
+        morphInvalidateHandle =
+                HostSlotRegistry.bindBridgeMethod(this, "invalidateMorphCache", MethodType.methodType(void.class));
     }
 
     /** Publishes incremental selection and invalidation callbacks into {@link System#getProperties()}. */

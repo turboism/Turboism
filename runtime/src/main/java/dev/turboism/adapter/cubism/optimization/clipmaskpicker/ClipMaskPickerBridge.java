@@ -141,7 +141,9 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
 
         this.artMeshIcon16Field = binder.field(this.artMeshSourceType, "artMeshIcon16Field");
         this.artMeshSetIcon16 = binder.virtual(
-                this.artMeshSourceType, "artMeshSetIcon16", MethodType.methodType(void.class, Object.class, Object.class));
+                this.artMeshSourceType,
+                "artMeshSetIcon16",
+                MethodType.methodType(void.class, Object.class, Object.class));
         this.artMeshGetTexture = binder.virtual(this.artMeshSourceType, "artMeshGetTexture", objectUnary);
         this.gTexture2DGetSrcImageResource =
                 binder.virtual(this.gTexture2DType, "gTexture2DGetSrcImageResource", objectUnary);
@@ -173,8 +175,8 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         this.executor = RuntimeThreads.fixedLane(
                 this.workerCount, WORKER_QUEUE_CAPACITY, RuntimeThreads.daemonThreads(WORKER_THREAD_PREFIX));
 
-        this.treeInitHandle =
-                HostSlotRegistry.bindBridgeMethod(this, "onTreeCreated", MethodType.methodType(void.class, Object.class));
+        this.treeInitHandle = HostSlotRegistry.bindBridgeMethod(
+                this, "onTreeCreated", MethodType.methodType(void.class, Object.class));
         this.iconHandle = HostSlotRegistry.bindBridgeMethod(
                 this, "resolveIcon16", MethodType.methodType(Object.class, Object.class, Object.class));
     }

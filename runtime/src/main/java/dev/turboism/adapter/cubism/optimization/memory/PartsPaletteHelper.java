@@ -227,8 +227,8 @@ final class PartsPaletteHelper {
         final HostHandles.ResolvedMethod controllableGuidMethod =
                 optionalZeroArgRef(binder, controllableClass, "controllableGetGuid", objUnary);
         controllableGetGuid = controllableGuidMethod == null ? null : controllableGuidMethod.handle();
-        idGetString = binder.virtual(
-                idMethod.returnType(), "idGetString", MethodType.methodType(String.class, Object.class));
+        idGetString =
+                binder.virtual(idMethod.returnType(), "idGetString", MethodType.methodType(String.class, Object.class));
         controllableGetName = binder.virtual("controllableGetName", MethodType.methodType(String.class, Object.class));
         // The tree node caches visibility and lock state in its own eye and lock cells.
         // The palette therefore must rebuild when either flag changes.
@@ -244,7 +244,8 @@ final class PartsPaletteHelper {
         partGetGuid = partGuidMethod == null ? null : partGuidMethod.handle();
         modelGetPart = partGuidMethod == null
                 ? null
-                : optionalModelLookup(binder, modelClass, "modelGetPart", partClass, partGuidMethod.returnType(), objBinary);
+                : optionalModelLookup(
+                        binder, modelClass, "modelGetPart", partClass, partGuidMethod.returnType(), objBinary);
         partGetDrawOrder = modelGetPart == null ? null : binder.optionalVirtual("partGetDrawOrder", intUnary);
         final Class<?> aliasSourceClass = binder.optionalClass("aliasSource");
         final HostHandles.ResolvedMethod aliasGuidMethod = aliasSourceClass == null
@@ -264,7 +265,10 @@ final class PartsPaletteHelper {
                 optionalZeroArgRef(binder, artMeshClass, "artMeshGetColorComp", objUnary);
         artMeshGetColorComp = colorCompMethod == null ? null : colorCompMethod.handle();
         artMeshGetClipGuids = binder.virtualZeroArgReference(
-                        artMeshClass, "artMeshGetClipGuids", MethodType.methodType(Collection.class, Object.class), false)
+                        artMeshClass,
+                        "artMeshGetClipGuids",
+                        MethodType.methodType(Collection.class, Object.class),
+                        false)
                 .handle();
         artMeshGetInvertMask =
                 binder.virtual("artMeshGetInvertMask", MethodType.methodType(boolean.class, Object.class));
@@ -282,15 +286,13 @@ final class PartsPaletteHelper {
         drawableGetDrawOrder = binder.optionalVirtual("drawableGetDrawOrder", intUnary);
 
         textFieldGetText = binder.virtual("textFieldGetText", MethodType.methodType(String.class, Object.class));
-        twoStateGetState = binder.virtualZeroArgReference(twoStateClass, "twoStateGetState", objUnary, false).handle();
+        twoStateGetState = binder.virtualZeroArgReference(twoStateClass, "twoStateGetState", objUnary, false)
+                .handle();
         checkBoxIsSelected = binder.virtual("checkBoxIsSelected", MethodType.methodType(boolean.class, Object.class));
     }
 
     private static HostHandles.ResolvedMethod optionalZeroArgRef(
-            final HostTableHandleBinder binder,
-            final Class<?> owner,
-            final String bindingId,
-            final MethodType shape) {
+            final HostTableHandleBinder binder, final Class<?> owner, final String bindingId, final MethodType shape) {
         try {
             return binder.virtualZeroArgReference(owner, bindingId, shape, false);
         } catch (final HostHandles.HostMemberRefused | IllegalStateException ignored) {

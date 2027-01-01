@@ -191,10 +191,8 @@ final class EditableMeshTopologySupport {
                 final HostTableHandleBinder binder =
                         HostTableHandleBinder.forLoader("meshedit-accelerators", type.getClassLoader());
                 return new MeshHandles(
-                        binder.virtual(
-                                type, "editableMesh.getPoints", MethodType.methodType(List.class, Object.class)),
-                        binder.virtual(
-                                type, "editableMesh.getEdges", MethodType.methodType(List.class, Object.class)),
+                        binder.virtual(type, "editableMesh.getPoints", MethodType.methodType(List.class, Object.class)),
+                        binder.virtual(type, "editableMesh.getEdges", MethodType.methodType(List.class, Object.class)),
                         binder.virtual(
                                 type, "editableMesh.edgeEditVersion", MethodType.methodType(int.class, Object.class)),
                         binder.virtual(

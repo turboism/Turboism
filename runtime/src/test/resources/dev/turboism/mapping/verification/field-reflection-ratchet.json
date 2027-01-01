@@ -48,6 +48,6 @@
       "dev/turboism/ui/panel/SharedComponentExpansionState": 2,
       "dev/turboism/ui/table/SceneTableHostProfile": 1
     },
-    "bootstrap": {}
+    "bootstrap": { }
   }
 }
