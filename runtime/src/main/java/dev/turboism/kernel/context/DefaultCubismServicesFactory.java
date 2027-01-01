@@ -474,6 +474,9 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                     dependencies.descriptor().id(), permissionChecker, activeScope, pluginTasks, psdExportService);
             dependencies.disposableScope().register(psdReplaceService);
         }
+        final java.util.function.Supplier<
+                        dev.turboism.adapter.cubism.command.RuntimeEditorCommandService.ExportIdentity>
+                activeIdentitySupplier = () -> activeExportIdentity(hostAdapters.projectWorkspace());
         final dev.turboism.adapter.cubism.command.RuntimeEditorCommandService editorCommandService =
                 new dev.turboism.adapter.cubism.command.RuntimeEditorCommandService(
                         editorCommands,
@@ -482,10 +485,17 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                         () -> !scopeClosed.get(),
                         editorObjectLifecycle.semantic(),
                         editorObjectLifecycle.exportLifecycle(),
-                        () -> activeExportIdentity(hostAdapters.projectWorkspace()));
+                        editorObjectLifecycle.importLifecycle(),
+                        activeIdentitySupplier);
         final dev.turboism.sdk.cubism.model.PartPackageService partPackageService =
                 new dev.turboism.adapter.cubism.command.RuntimePartPackageService(
-                        editorCommandService, editorCommands, editorFiles, permissionGate, () -> !scopeClosed.get());
+                        editorCommandService,
+                        editorCommands,
+                        editorFiles,
+                        permissionGate,
+                        () -> !scopeClosed.get(),
+                        editorObjectLifecycle.importLifecycle(),
+                        activeIdentitySupplier);
         final CubismFacadeImpl facade = CubismFacadeImpl.builder(dependencies.hostSnapshotSource(), permissionGate)
                 .modelAccess(pluginModelAccess)
                 .coreRuntime(coreRuntimeInfo)
