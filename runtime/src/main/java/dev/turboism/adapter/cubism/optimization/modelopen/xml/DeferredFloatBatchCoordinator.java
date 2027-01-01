@@ -284,6 +284,9 @@ public final class DeferredFloatBatchCoordinator {
                 }
                 final Future<?> future = batch.future;
                 if (future != null) {
+                    if (Thread.interrupted()) {
+                        interrupted = true;
+                    }
                     while (true) {
                         try {
                             future.get();
@@ -443,7 +446,7 @@ public final class DeferredFloatBatchCoordinator {
             return;
         }
         Throwable failure = null;
-        boolean interrupted = false;
+        boolean interrupted = Thread.interrupted();
         while (true) {
             try {
                 future.get();
@@ -482,6 +485,9 @@ public final class DeferredFloatBatchCoordinator {
             if (future == null) {
                 markBatchCompleted(batch);
                 continue;
+            }
+            if (Thread.interrupted()) {
+                interrupted = true;
             }
             while (true) {
                 try {
