@@ -1283,8 +1283,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             // Session with {MODEL_READ} only
             final long readOnlyTempHandle = extractHandleId(
                     readOnlySession.handleInvoke(facadeTempSnapshotsId, readOnlyFacadeHandle, List.of()));
-            assertEquals(
-                    Boolean.FALSE, readOnlySession.handleInvoke(tempIsAvailableId, readOnlyTempHandle, List.of()));
+            assertEquals(Boolean.FALSE, readOnlySession.handleInvoke(tempIsAvailableId, readOnlyTempHandle, List.of()));
             assertNotNull(readOnlySession.handleInvoke(tempStateId, readOnlyTempHandle, List.of()));
             final CubismPermissionException gwTempReadOnlySaveEx = assertThrows(
                     CubismPermissionException.class,
@@ -1319,8 +1318,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             // Session with {MODEL_READ, EDIT} (no MODEL_WRITE)
             final long readEditTempHandle = extractHandleId(
                     readEditSession.handleInvoke(facadeTempSnapshotsId, readEditFacadeHandle, List.of()));
-            assertEquals(
-                    Boolean.FALSE, readEditSession.handleInvoke(tempIsAvailableId, readEditTempHandle, List.of()));
+            assertEquals(Boolean.FALSE, readEditSession.handleInvoke(tempIsAvailableId, readEditTempHandle, List.of()));
             assertNotNull(readEditSession.handleInvoke(tempStateId, readEditTempHandle, List.of()));
             assertPassesPermissionGate(() -> readEditSession.handleInvoke(tempSaveId, readEditTempHandle, List.of(0)));
             assertPassesPermissionGate(() -> readEditSession.handleInvoke(tempShowId, readEditTempHandle, List.of(0)));
@@ -1419,8 +1417,8 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                         + missingAfterRemoval);
 
         // Guard self-check 2: synthetic facade exposing an unregistered Cubism service interface must fail
-        final List<String> syntheticMissing = findUncoveredCubismFacadeServices(
-                SyntheticUncoveredCubismFacade.class, Set.of(), Set.of(), Map.of());
+        final List<String> syntheticMissing =
+                findUncoveredCubismFacadeServices(SyntheticUncoveredCubismFacade.class, Set.of(), Set.of(), Map.of());
         assertTrue(
                 syntheticMissing.stream()
                         .anyMatch(entry -> entry.contains(ModelingTempSnapshotService.class.getName())
