@@ -1,11 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.Arrays;
 
@@ -37,25 +35,6 @@ public final class SubdivisionUtilsAccelerator {
     private static final float THREE = 3.0f;
     private static final long EMPTY_EDGE_KEY = -1L;
     private static final long KEY_MIX_MULT = 0x9E3779B97F4A7C15L;
-
-    private static final String SUBDIV_DEFORMER_CLASS = OptimizationMeshHostNames.SUBDIV_DEFORMER_CLASS;
-    private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
-    private static final String GET_POSITIONS = "getPositions";
-    private static final String GET_INDICES = "getIndices";
-    private static final String GET_UVS = "getUvs";
-    private static final String SET_UVS = "setUvs";
-    private static final String SET_POSITIONS = "setPositions";
-    private static final String SET_INDICES = "setIndices";
-    private static final String GET_POSITIONS_BUFFER = "getPositionsBuffer";
-    private static final String GET_UVS_BUFFER = "getUvsBuffer";
-    private static final String GET_INDICES_BUFFER = "getIndicesBuffer";
-    private static final String MARK_BUFFER_UPDATED = OptimizationMeshHostNames.MARK_BUFFER_UPDATED;
-    private static final String DEFORMER_APPLY_FORM = OptimizationMeshHostNames.DEFORMER_APPLY_FORM;
-    private static final String DEFORMER_TRANSFORM = "transform";
-    private static final String SET_X = "setX";
-    private static final String SET_Y = "setY";
-    private static final String GET_X = "getX";
-    private static final String GET_Y = "getY";
 
     private static final ReflectCaches.PerClassCache<HostBindings> BINDINGS = ReflectCaches.perClass(sourceClass -> {
         return resolveBindings(sourceClass);
@@ -994,17 +973,8 @@ public final class SubdivisionUtilsAccelerator {
 
     private static HostBindings resolveBindings(final Class<?> sourceClass) {
         try {
-            final ClassLoader loader = sourceClass.getClassLoader();
-            final Class<?> formClass =
-                    HostClassCache.load(loader, "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm", false);
-            final Class<?> glMeshClass = HostClassCache.load(loader, OptimizationMeshHostNames.GL_MESH_CLASS, false);
-            final Class<?> floatBufClass =
-                    HostClassCache.load(loader, OptimizationMeshHostNames.FLOAT_BUF_CLASS, false);
-            final Class<?> intBufClass = HostClassCache.load(loader, OptimizationMeshHostNames.INT_BUF_CLASS, false);
-            final Class<?> deformerClass = HostClassCache.load(loader, SUBDIV_DEFORMER_CLASS, false);
-            final Class<?> vecClass = HostClassCache.load(loader, GVECTOR2_CLASS, false);
-
-            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+            final HostTableHandleBinder binder =
+                    HostTableHandleBinder.forLoader("meshedit-accelerators", sourceClass.getClassLoader());
             final MethodType objToFloatArray = MethodType.methodType(float[].class, Object.class);
             final MethodType objToIntArray = MethodType.methodType(int[].class, Object.class);
             final MethodType objFloatArrayToVoid = MethodType.methodType(void.class, Object.class, float[].class);
@@ -1015,55 +985,30 @@ public final class SubdivisionUtilsAccelerator {
             final MethodType objToFloat = MethodType.methodType(float.class, Object.class);
 
             return new HostBindings(
-                    lookup.findVirtual(sourceClass, GET_POSITIONS, MethodType.methodType(float[].class))
-                            .asType(objToFloatArray),
-                    lookup.findVirtual(sourceClass, GET_INDICES, MethodType.methodType(int[].class))
-                            .asType(objToIntArray),
-                    lookup.findVirtual(sourceClass, GET_UVS, MethodType.methodType(float[].class))
-                            .asType(objToFloatArray),
-                    lookup.findVirtual(formClass, GET_POSITIONS, MethodType.methodType(float[].class))
-                            .asType(objToFloatArray),
-                    lookup.findConstructor(
-                                    deformerClass,
-                                    MethodType.methodType(void.class, float[].class, int[].class, int.class))
-                            .asType(MethodType.methodType(Object.class, float[].class, int[].class, int.class)),
-                    lookup.findVirtual(
-                                    deformerClass,
-                                    DEFORMER_APPLY_FORM,
-                                    MethodType.methodType(void.class, float[].class))
-                            .asType(objFloatArrayToVoid),
-                    lookup.findVirtual(
-                                    deformerClass,
-                                    DEFORMER_TRANSFORM,
-                                    MethodType.methodType(vecClass, vecClass, vecClass, int.class))
-                            .asType(MethodType.methodType(
-                                    void.class, Object.class, Object.class, Object.class, int.class)),
-                    lookup.findConstructor(vecClass, MethodType.methodType(void.class))
-                            .asType(MethodType.methodType(Object.class)),
-                    lookup.findVirtual(vecClass, SET_X, MethodType.methodType(void.class, float.class))
-                            .asType(objFloatToVoid),
-                    lookup.findVirtual(vecClass, SET_Y, MethodType.methodType(void.class, float.class))
-                            .asType(objFloatToVoid),
-                    lookup.findVirtual(vecClass, GET_X, MethodType.methodType(float.class))
-                            .asType(objToFloat),
-                    lookup.findVirtual(vecClass, GET_Y, MethodType.methodType(float.class))
-                            .asType(objToFloat),
-                    lookup.findVirtual(glMeshClass, SET_UVS, MethodType.methodType(void.class, float[].class))
-                            .asType(objFloatArrayToVoid),
-                    lookup.findVirtual(glMeshClass, SET_POSITIONS, MethodType.methodType(void.class, float[].class))
-                            .asType(objFloatArrayToVoid),
-                    lookup.findVirtual(glMeshClass, SET_INDICES, MethodType.methodType(void.class, int[].class))
-                            .asType(objIntArrayToVoid),
-                    lookup.findVirtual(glMeshClass, GET_POSITIONS_BUFFER, MethodType.methodType(floatBufClass))
-                            .asType(objToObj),
-                    lookup.findVirtual(glMeshClass, GET_UVS_BUFFER, MethodType.methodType(floatBufClass))
-                            .asType(objToObj),
-                    lookup.findVirtual(glMeshClass, GET_INDICES_BUFFER, MethodType.methodType(intBufClass))
-                            .asType(objToObj),
-                    lookup.findVirtual(floatBufClass, MARK_BUFFER_UPDATED, MethodType.methodType(void.class))
-                            .asType(objToVoid),
-                    lookup.findVirtual(intBufClass, MARK_BUFFER_UPDATED, MethodType.methodType(void.class))
-                            .asType(objToVoid));
+                    binder.virtual(sourceClass, "artMeshSource.getPositions", objToFloatArray),
+                    binder.virtual(sourceClass, "artMeshSource.getIndices", objToIntArray),
+                    binder.virtual(sourceClass, "artMeshSource.getUvs", objToFloatArray),
+                    binder.virtual("artMeshForm.getPositions", objToFloatArray),
+                    binder.construct(
+                            "subdivDeformer.ctor",
+                            MethodType.methodType(Object.class, float[].class, int[].class, int.class)),
+                    binder.virtual("subdivDeformer.applyForm", objFloatArrayToVoid),
+                    binder.virtual(
+                            "subdivDeformer.transform",
+                            MethodType.methodType(void.class, Object.class, Object.class, Object.class, int.class)),
+                    binder.construct("gVector2.ctor", MethodType.methodType(Object.class)),
+                    binder.virtual("gVector2.setX", objFloatToVoid),
+                    binder.virtual("gVector2.setY", objFloatToVoid),
+                    binder.virtual("gVector2.getX", objToFloat),
+                    binder.virtual("gVector2.getY", objToFloat),
+                    binder.virtual("glMesh.setUvs", objFloatArrayToVoid),
+                    binder.virtual("glMesh.setPositions", objFloatArrayToVoid),
+                    binder.virtual("glMesh.setIndices", objIntArrayToVoid),
+                    binder.virtual("glMesh.getPositionsBuffer", objToObj),
+                    binder.virtual("glMesh.getUvsBuffer", objToObj),
+                    binder.virtual("glMesh.getIndicesBuffer", objToObj),
+                    binder.virtual("floatBuf.markUpdated", objToVoid),
+                    binder.virtual("intBuf.markUpdated", objToVoid));
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;

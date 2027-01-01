@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -488,11 +488,10 @@ public final class EditSubtreeBridge implements AutoCloseable {
     }
 
     private Map<String, Object> buildSlotMap() throws ReflectiveOperationException {
-        final MethodHandles.Lookup lookup = MethodHandles.lookup();
         final Map<String, Object> slots = new LinkedHashMap<>();
         slots.put(
                 EDIT_SUBTREE_UPDATE_MODEL_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "tryFastCoreUpdate",
                         MethodType.methodType(
@@ -505,7 +504,7 @@ public final class EditSubtreeBridge implements AutoCloseable {
                                 Object.class)));
         slots.put(
                 EDIT_SUBTREE_END_MODEL_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "afterCoreUpdate",
                         MethodType.methodType(
@@ -518,19 +517,11 @@ public final class EditSubtreeBridge implements AutoCloseable {
                                 Object.class)));
         slots.put(
                 EDIT_SUBTREE_SKIP_MESH_APPEARANCE_PROPERTY,
-                lookup.bind(
-                        this,
-                        "shouldSkipCleanArtMeshAppearance",
-                        MethodType.methodType(boolean.class, Object.class, Object.class)));
+                bindSelf("shouldSkipCleanArtMeshAppearance", boolean.class, Object.class, Object.class));
         slots.put(
                 WARP_REINIT_POS_PROPERTY,
-                lookup.bind(
-                        this,
-                        "reinitWarpPositions",
-                        MethodType.methodType(float[].class, Object.class, Object.class, int.class)));
-        slots.put(
-                ROT_SCRATCH_PROPERTY,
-                lookup.bind(this, "rotationScratch", MethodType.methodType(float[].class, int.class)));
+                bindSelf("reinitWarpPositions", float[].class, Object.class, Object.class, int.class));
+        slots.put(ROT_SCRATCH_PROPERTY, bindSelf("rotationScratch", float[].class, int.class));
         slots.put(MESH_KEYFORM_EPOCH_PROPERTY, meshKeyformEpoch);
         slots.put(GRID_MUTATION_EPOCH_PROPERTY, gridMutationEpoch);
         slots.put(LOCAL_MESH_EPOCH_PROPERTY, localMeshEpoch);
@@ -539,20 +530,18 @@ public final class EditSubtreeBridge implements AutoCloseable {
         slots.put(LOCAL_DEFORMER_EPOCH_PROPERTY, localDeformerEpoch);
         slots.put(LOCAL_GLUE_EPOCH_PROPERTY, localGlueEpoch);
         slots.put(FAST_MESH_TRANSFORM_THREAD_PROPERTY, fastMeshTransformThread);
-        slots.put(
-                DEFORMER_MUTATION_PROPERTY,
-                lookup.bind(this, "recordDeformerMutated", MethodType.methodType(void.class, Object.class)));
+        slots.put(DEFORMER_MUTATION_PROPERTY, bindSelf("recordDeformerMutated", void.class, Object.class));
         slots.put(KEYFORM_UNHANDLED_PROPERTY, KEYFORM_UNHANDLED);
-        slots.put(
-                KEYFORM_INDICES_IN_RANGE_PROPERTY,
-                lookup.bind(this, "fastKeyIndicesInRange", MethodType.methodType(List.class, Object.class)));
+        slots.put(KEYFORM_INDICES_IN_RANGE_PROPERTY, bindSelf("fastKeyIndicesInRange", List.class, Object.class));
         slots.put(
                 KEYFORM_FIND_PROPERTY,
-                lookup.bind(
-                        this,
-                        "findKeyformFast",
-                        MethodType.methodType(Object.class, Object.class, Object.class, int.class)));
+                bindSelf("findKeyformFast", Object.class, Object.class, Object.class, int.class));
         return Map.copyOf(slots);
+    }
+
+    private MethodHandle bindSelf(final String name, final Class<?> ret, final Class<?>... params)
+            throws ReflectiveOperationException {
+        return HostSlotRegistry.bindBridgeMethod(this, name, MethodType.methodType(ret, params));
     }
 
     private boolean tryFastCoreUpdate(

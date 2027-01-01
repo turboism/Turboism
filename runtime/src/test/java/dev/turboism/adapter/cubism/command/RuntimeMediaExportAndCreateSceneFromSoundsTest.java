@@ -204,7 +204,7 @@ final class RuntimeMediaExportAndCreateSceneFromSoundsTest {
     }
 
     @Test
-    void createSceneFromSoundsThroughVerifiedOperationsPassesLinkedSoundResourcesAndReusesRegisteredOnes()
+    void createSceneFromSoundsThroughVerifiedOperationsBakesLipSyncCopiesTransformAndReusesRegisteredAudio()
             throws Exception {
         final Path wav = tempDir.resolve("dialogue.wav");
         Files.writeString(wav, "RIFF");
@@ -214,74 +214,302 @@ final class RuntimeMediaExportAndCreateSceneFromSoundsTest {
                 new PluginWorkExecutorRegistry(1, 32, ignored -> {}, Clock.systemUTC()),
                 ignored -> {});
         try {
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrackCompanion.nextLipSyncParams =
+                    List.of("ParamMouthOpenY");
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.failSoundLevelForFile = null;
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.defaultDuration = 10;
+
             final VerifiedEditorFileCommandOperationsTest.FakeHost host =
                     new VerifiedEditorFileCommandOperationsTest.FakeHost();
             host.app.viewContext = host.sceneView;
-            final VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
-            final EditorCommandAdapter verifiedAdapter = new EditorCommandAdapter() {
-                @Override
-                public Set<EditorCommand> available() {
-                    return Set.of();
-                }
+            host.sceneDoc.width = 1280;
+            host.sceneDoc.height = 720;
+            host.track.visualEffect.xy.value =
+                    new VerifiedEditorFileCommandOperationsTest.FakeHost.FakeVector2(12f, 34f);
+            host.track.visualEffect.anchorXY.value =
+                    new VerifiedEditorFileCommandOperationsTest.FakeHost.FakeVector2(5f, 6f);
+            host.track.visualEffect.scaleX.sequence.baseValue = 1.5;
+            host.track.visualEffect.scaleY.sequence.baseValue = 0.75;
 
-                @Override
-                public EditorCommandResult execute(final EditorCommand command) {
-                    return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.id());
-                }
-
-                @Override
-                public EditorCommandResult execute(final ResolvedEditorFileCommand command) {
-                    return ops.execute(command);
-                }
-
-                @Override
-                public EditorCommandResult execute(final EditorParameterizedRequest command) {
-                    return ops.execute(command);
-                }
-
-                @Override
-                public EditorCommandResult executeCreateSceneFromSounds(
-                        final List<File> soundFiles, final Optional<String> targetModelName) {
-                    return ops.executeCreateSceneFromSounds(soundFiles, targetModelName);
-                }
-            };
-            final CubismPermissionGate gate = new CubismPermissionGate(
-                    "test.plugin",
-                    List.of(
-                            Stubs.permission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "plugin", "test"),
-                            Stubs.permission(PermissionIds.TURBOISM_FILE_READ, "plugin", "test")),
-                    ignored -> {},
-                    Clock.systemUTC());
             final RuntimeUserFileAccessService files = fileService(wav, scheduler, scope);
-            final RuntimeEditorCommandService service = new RuntimeEditorCommandService(verifiedAdapter, gate, files);
-
+            final RuntimeEditorCommandService service = verifiedCreateSceneService(host, "5.3.05", files);
             final UserFileHandle readGrant = requestGrant(files, "dialogue", UserFileMode.READ);
             final EditorCreateSceneFromSoundsRequest request =
                     new EditorCreateSceneFromSoundsRequest(List.of(readGrant));
 
             final EditorCommandResult first = service.execute(request);
             assertEquals(EditorCommandResult.Status.EXECUTED, first.status());
-            assertEquals(
-                    1, VerifiedEditorFileCommandOperationsTest.FakeHost.FakeTimelineHelper.INSTANCE.lastSounds.size());
-            final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeLinkedSound firstSound =
-                    VerifiedEditorFileCommandOperationsTest.FakeHost.FakeTimelineHelper.INSTANCE.lastSounds.get(0);
-            assertEquals(wav.toRealPath().toFile(), firstSound.srcFile);
             assertEquals(1, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
             assertEquals(-1, host.sceneDoc.animation.resourceManager.rootGroup.lastInsertIndex);
+            assertEquals(1, host.sceneDoc.content.addedScenes.size());
+            assertEquals(List.of(Boolean.TRUE), host.sceneDoc.content.addedOpenFlags);
+            assertEquals(1, host.sceneDoc.content.sceneDocs.size());
+            assertEquals(1, host.sceneDoc.editMode.committedGroups.size());
+            assertEquals(1, host.sceneDoc.content.completePack.updateManager.updatedContents.size());
+            assertEquals(1, host.sceneDoc.content.lastModifiedUpdates);
+
+            final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSceneSource createdScene =
+                    host.sceneDoc.content.addedScenes.get(0);
+            assertEquals("dialogue", createdScene.sceneName);
+            assertEquals(1280, createdScene.canvas.pixelWidth);
+            assertEquals(720, createdScene.canvas.pixelHeight);
+            assertEquals(10, createdScene.movieInfo.duration);
+            assertEquals(10, createdScene.movieInfo.workspaceEnd);
+            assertEquals(2, createdScene.tracks.size());
+            final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack soundTrack =
+                    (VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack) createdScene.tracks.get(0);
+            final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrack modelTrack =
+                    (VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrack) createdScene.tracks.get(1);
+            assertEquals(wav.toRealPath().toFile(), soundTrack.soundResource.srcFile);
+            assertEquals(1, soundTrack.soundLevelCalls);
+            assertEquals(10, modelTrack.duration);
+            assertEquals(12f, modelTrack.visualEffect.xy.value.x);
+            assertEquals(34f, modelTrack.visualEffect.xy.value.y);
+            assertEquals(5f, modelTrack.visualEffect.anchorXY.value.x);
+            assertEquals(6f, modelTrack.visualEffect.anchorXY.value.y);
+            assertEquals(1.5, modelTrack.visualEffect.scaleX.sequence.baseValue);
+            assertEquals(0.75, modelTrack.visualEffect.scaleY.sequence.baseValue);
+            // Frames 0, 2, 4, 6, 8, 10 -> 6 keyframes baked + 1 optimizeCurve call
+            assertEquals(6, modelTrack.lipSyncEffect.soundLevelAttr.sequence.keyframes.size());
+            assertEquals(1, modelTrack.lipSyncEffect.soundLevelAttr.sequence.optimizeCount);
+
+            final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeLinkedSound firstSound =
+                    soundTrack.soundResource;
 
             // Second call with the same audio file must reuse the registered CResource_Linked_Sound
             final EditorCommandResult second = service.execute(request);
             assertEquals(EditorCommandResult.Status.EXECUTED, second.status());
             assertEquals(1, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
-            org.junit.jupiter.api.Assertions.assertSame(
-                    firstSound,
-                    VerifiedEditorFileCommandOperationsTest.FakeHost.FakeTimelineHelper.INSTANCE.lastSounds.get(0));
+            assertEquals(2, host.sceneDoc.content.addedScenes.size());
+            final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSceneSource secondScene =
+                    host.sceneDoc.content.addedScenes.get(1);
+            final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack secondSoundTrack =
+                    (VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack) secondScene.tracks.get(0);
+            org.junit.jupiter.api.Assertions.assertSame(firstSound, secondSoundTrack.soundResource);
         } finally {
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrackCompanion.nextLipSyncParams =
+                    List.of("ParamMouthOpenY");
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.failSoundLevelForFile = null;
             scope.close();
             if (!scheduler.isClosed()) {
                 scheduler.shutdown();
             }
         }
+    }
+
+    @Test
+    void createSceneFromSoundsSkipsLipSyncWhenModelLacksLipSyncParameters() throws Exception {
+        final Path wav = tempDir.resolve("narration.wav");
+        Files.writeString(wav, "RIFF");
+        try {
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrackCompanion.nextLipSyncParams = List.of();
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.failSoundLevelForFile = null;
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.defaultDuration = 12;
+
+            final VerifiedEditorFileCommandOperationsTest.FakeHost host =
+                    new VerifiedEditorFileCommandOperationsTest.FakeHost();
+            host.app.viewContext = host.sceneView;
+            final VerifiedTypedEditorCommandOperations ops = host.ops("5.0.00");
+
+            final EditorCommandResult result =
+                    ops.executeCreateSceneFromSounds(List.of(wav.toRealPath().toFile()), Optional.empty());
+            assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+            assertEquals(1, host.sceneDoc.content.addedScenes.size());
+            final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSceneSource scene =
+                    host.sceneDoc.content.addedScenes.get(0);
+            final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack soundTrack =
+                    (VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack) scene.tracks.get(0);
+            final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrack modelTrack =
+                    (VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrack) scene.tracks.get(1);
+            assertEquals(0, soundTrack.soundLevelCalls);
+            assertTrue(modelTrack.lipSyncEffect.soundLevelAttr.sequence.keyframes.isEmpty());
+            assertEquals(0, modelTrack.lipSyncEffect.soundLevelAttr.sequence.optimizeCount);
+            assertEquals(12, modelTrack.duration);
+            assertEquals(12, scene.movieInfo.duration);
+            assertEquals(1, host.sceneDoc.editMode.committedGroups.size());
+        } finally {
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrackCompanion.nextLipSyncParams =
+                    List.of("ParamMouthOpenY");
+        }
+    }
+
+    @Test
+    void createSceneFromSoundsRollsBackRootGroupAndSceneDocsOnMidBatchFailure() throws Exception {
+        final Path preExistingWav = tempDir.resolve("existing.wav");
+        final Path firstWav = tempDir.resolve("line1.wav");
+        final Path failingWav = tempDir.resolve("line2.wav");
+        Files.writeString(preExistingWav, "RIFF");
+        Files.writeString(firstWav, "RIFF");
+        Files.writeString(failingWav, "RIFF");
+        try {
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrackCompanion.nextLipSyncParams =
+                    List.of("ParamMouthOpenY");
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.defaultDuration = 8;
+
+            // Case 1: getSoundLevel throws on the second audio file
+            final VerifiedEditorFileCommandOperationsTest.FakeHost host1 =
+                    new VerifiedEditorFileCommandOperationsTest.FakeHost();
+            host1.app.viewContext = host1.sceneView;
+            final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeLinkedSound preExisting =
+                    new VerifiedEditorFileCommandOperationsTest.FakeHost.FakeLinkedSound(
+                            preExistingWav.toRealPath().toFile());
+            host1.sceneDoc.animation.resourceManager.rootGroup.add(preExisting, -1);
+
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.failSoundLevelForFile =
+                    failingWav.toRealPath().toFile();
+            final EditorCommandResult failedOnLipSync = host1.ops("5.3.05")
+                    .executeCreateSceneFromSounds(
+                            List.of(
+                                    firstWav.toRealPath().toFile(),
+                                    failingWav.toRealPath().toFile()),
+                            Optional.empty());
+            assertEquals(EditorCommandResult.Status.FAILED, failedOnLipSync.status());
+            assertEquals(1, host1.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+            org.junit.jupiter.api.Assertions.assertSame(
+                    preExisting, host1.sceneDoc.animation.resourceManager.rootGroup.entries.get(0));
+            assertTrue(host1.sceneDoc.content.sceneDocs.isEmpty());
+            assertTrue(host1.sceneDoc.content.addedScenes.isEmpty());
+            assertTrue(!host1.sceneDoc.editMode.isEditing());
+            assertEquals(1, host1.sceneDoc.editMode.cancelCount);
+            assertTrue(host1.sceneDoc.editMode.committedGroups.isEmpty());
+
+            // Case 2: addScene throws on the second scene after first scene was already added
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.failSoundLevelForFile = null;
+            final VerifiedEditorFileCommandOperationsTest.FakeHost host2 =
+                    new VerifiedEditorFileCommandOperationsTest.FakeHost();
+            host2.app.viewContext = host2.sceneView;
+            host2.sceneDoc.animation.resourceManager.rootGroup.add(preExisting, -1);
+            host2.sceneDoc.content.failOnAddSceneCall = 2;
+
+            final EditorCommandResult failedOnAddScene = host2.ops("5.3.05")
+                    .executeCreateSceneFromSounds(
+                            List.of(
+                                    firstWav.toRealPath().toFile(),
+                                    failingWav.toRealPath().toFile()),
+                            Optional.empty());
+            assertEquals(EditorCommandResult.Status.FAILED, failedOnAddScene.status());
+            assertEquals(1, host2.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+            org.junit.jupiter.api.Assertions.assertSame(
+                    preExisting, host2.sceneDoc.animation.resourceManager.rootGroup.entries.get(0));
+            assertTrue(host2.sceneDoc.content.sceneDocs.isEmpty());
+            assertEquals(1, host2.sceneDoc.content.deletedScenes.size());
+            assertTrue(!host2.sceneDoc.editMode.isEditing());
+            assertEquals(1, host2.sceneDoc.editMode.cancelCount);
+            assertTrue(host2.sceneDoc.editMode.committedGroups.isEmpty());
+        } finally {
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.failSoundLevelForFile = null;
+        }
+    }
+
+    @Test
+    void createSceneFromSoundsSupportsAtomicGroupUndoAndRedoPreservingPreExistingResources() throws Exception {
+        final Path existingWav = tempDir.resolve("reused.wav");
+        final Path newWav = tempDir.resolve("fresh.wav");
+        Files.writeString(existingWav, "RIFF");
+        Files.writeString(newWav, "RIFF");
+        try {
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrackCompanion.nextLipSyncParams =
+                    List.of("ParamMouthOpenY");
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.failSoundLevelForFile = null;
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.defaultDuration = 6;
+
+            final VerifiedEditorFileCommandOperationsTest.FakeHost host =
+                    new VerifiedEditorFileCommandOperationsTest.FakeHost();
+            host.app.viewContext = host.sceneView;
+            final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeLinkedSound preExisting =
+                    new VerifiedEditorFileCommandOperationsTest.FakeHost.FakeLinkedSound(
+                            existingWav.toRealPath().toFile());
+            host.sceneDoc.animation.resourceManager.rootGroup.add(preExisting, -1);
+
+            final EditorCommandResult result = host.ops("5.3.05")
+                    .executeCreateSceneFromSounds(
+                            List.of(
+                                    existingWav.toRealPath().toFile(),
+                                    newWav.toRealPath().toFile()),
+                            Optional.empty());
+            assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+            assertEquals(2, host.sceneDoc.content.sceneDocs.size());
+            assertEquals(2, host.sceneDoc.content.addedScenes.size());
+            assertEquals(List.of(Boolean.FALSE, Boolean.TRUE), host.sceneDoc.content.addedOpenFlags);
+            assertEquals(2, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+            assertEquals(1, host.sceneDoc.editMode.committedGroups.size());
+            assertEquals(1, host.sceneDoc.content.completePack.updateManager.updatedContents.size());
+            assertEquals(1, host.sceneDoc.content.lastModifiedUpdates);
+
+            final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeGroupUndo groupUndo =
+                    host.sceneDoc.editMode.committedGroups.get(0);
+
+            // Undo: deletes both scenes and removes ONLY the newly added sound resource
+            groupUndo.undo();
+            assertTrue(host.sceneDoc.content.sceneDocs.isEmpty());
+            assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+            assertEquals(1, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+            org.junit.jupiter.api.Assertions.assertSame(
+                    preExisting, host.sceneDoc.animation.resourceManager.rootGroup.entries.get(0));
+            assertEquals(2, host.sceneDoc.content.completePack.updateManager.updatedContents.size());
+            assertEquals(2, host.sceneDoc.content.lastModifiedUpdates);
+
+            // Redo: restores both scenes and re-inserts the newly added sound resource
+            groupUndo.redo();
+            assertEquals(2, host.sceneDoc.content.sceneDocs.size());
+            assertEquals(2, host.sceneDoc.content.addedScenes.size());
+            assertEquals(2, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+            assertEquals(3, host.sceneDoc.content.completePack.updateManager.updatedContents.size());
+            assertEquals(3, host.sceneDoc.content.lastModifiedUpdates);
+
+            // Second Undo: confirms redo re-tracked added docs and resource entries accurately
+            groupUndo.undo();
+            assertTrue(host.sceneDoc.content.sceneDocs.isEmpty());
+            assertEquals(1, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+            org.junit.jupiter.api.Assertions.assertSame(
+                    preExisting, host.sceneDoc.animation.resourceManager.rootGroup.entries.get(0));
+        } finally {
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrackCompanion.nextLipSyncParams =
+                    List.of("ParamMouthOpenY");
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.failSoundLevelForFile = null;
+        }
+    }
+
+    private static RuntimeEditorCommandService verifiedCreateSceneService(
+            final VerifiedEditorFileCommandOperationsTest.FakeHost host,
+            final String version,
+            final RuntimeUserFileAccessService files) {
+        final VerifiedTypedEditorCommandOperations ops = host.ops(version);
+        final EditorCommandAdapter verifiedAdapter = new EditorCommandAdapter() {
+            @Override
+            public Set<EditorCommand> available() {
+                return Set.of();
+            }
+
+            @Override
+            public EditorCommandResult execute(final EditorCommand command) {
+                return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.id());
+            }
+
+            @Override
+            public EditorCommandResult execute(final ResolvedEditorFileCommand command) {
+                return ops.execute(command);
+            }
+
+            @Override
+            public EditorCommandResult execute(final EditorParameterizedRequest command) {
+                return ops.execute(command);
+            }
+
+            @Override
+            public EditorCommandResult executeCreateSceneFromSounds(
+                    final List<File> soundFiles, final Optional<String> targetModelName) {
+                return ops.executeCreateSceneFromSounds(soundFiles, targetModelName);
+            }
+        };
+        final CubismPermissionGate gate = new CubismPermissionGate(
+                "test.plugin",
+                List.of(
+                        Stubs.permission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "plugin", "test"),
+                        Stubs.permission(PermissionIds.TURBOISM_FILE_READ, "plugin", "test")),
+                ignored -> {},
+                Clock.systemUTC());
+        return new RuntimeEditorCommandService(verifiedAdapter, gate, files);
     }
 
     @Test

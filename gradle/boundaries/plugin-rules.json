@@ -262,6 +262,16 @@
         "message": "skinningweighttools.domain must not import ui"
       } ]
     },
+    ":plugins:model-template-workbench": {
+      "rootPackage": "dev.turboism.plugin.modeltemplateworkbench",
+      "allowedRootFiles": [ "ModelTemplateWorkbenchPlugin.java" ],
+      "classifiedSubPackages": [ "domain", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "domain/",
+        "forbiddenPrefixes": [ "ui/" ],
+        "message": "modeltemplateworkbench.domain must not import ui"
+      } ]
+    },
     ":plugins:atlas-dalsoo-polygon": {
       "rootPackage": "dev.turboism.plugin.atlasdalsoo",
       "allowedRootFiles": [ "PolygonLayoutSettingsBinding.java", "TextureAtlasDalsooPlugin.java", "TextureAtlasPolygonAutoLayoutService.java" ],

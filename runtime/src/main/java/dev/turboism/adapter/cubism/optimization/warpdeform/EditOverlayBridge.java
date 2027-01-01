@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.optimization.warpdeform.support.OverlayStateT
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.OverlayStateTrackers.LineOverlayState;
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.OverlayStateTrackers.WeightMapOverlayState;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
@@ -310,13 +311,19 @@ public final class EditOverlayBridge implements AutoCloseable {
         return lifecycle.isOperational();
     }
 
+    private MethodHandle bindSlot(final String name, final MethodType type) throws ReflectiveOperationException {
+        return HostSlotRegistry.bindBridgeMethod(this, name, type);
+    }
+
     private Map<String, Object> buildSlotMap() throws ReflectiveOperationException {
-        final MethodHandles.Lookup lookup = MethodHandles.lookup();
         final Map<String, Object> slots = new LinkedHashMap<>();
+        final MethodType boolObj = MethodType.methodType(boolean.class, Object.class);
+        final MethodType voidObj = MethodType.methodType(void.class, Object.class);
+        final MethodType meshSelType =
+                MethodType.methodType(boolean.class, Object.class, Object.class, boolean.class, boolean.class);
         slots.put(
                 DRAW_CORNER_TRIANGLE_PROPERTY,
-                lookup.bind(
-                        this,
+                bindSlot(
                         "drawCornerTriangle",
                         MethodType.methodType(
                                 boolean.class,
@@ -329,8 +336,7 @@ public final class EditOverlayBridge implements AutoCloseable {
                                 Object.class)));
         slots.put(
                 DRAW_MAJOR_LINES_PROPERTY,
-                lookup.bind(
-                        this,
+                bindSlot(
                         "drawMajorLines",
                         MethodType.methodType(
                                 boolean.class,
@@ -342,8 +348,7 @@ public final class EditOverlayBridge implements AutoCloseable {
                                 boolean.class)));
         slots.put(
                 DRAW_DETAIL_LINES_PROPERTY,
-                lookup.bind(
-                        this,
+                bindSlot(
                         "drawDetailLines",
                         MethodType.methodType(
                                 boolean.class,
@@ -355,14 +360,12 @@ public final class EditOverlayBridge implements AutoCloseable {
                                 boolean.class)));
         slots.put(
                 DRAW_SELECTED_POINT_UPLOAD_PROPERTY,
-                lookup.bind(
-                        this,
+                bindSlot(
                         "shouldUploadSelectedPointBuffer",
                         MethodType.methodType(boolean.class, Object.class, Object.class, boolean.class)));
         slots.put(
                 DRAW_SOFT_SELECTION_PROPERTY,
-                lookup.bind(
-                        this,
+                bindSlot(
                         "drawSoftSelectionBody",
                         MethodType.methodType(
                                 boolean.class,
@@ -374,8 +377,7 @@ public final class EditOverlayBridge implements AutoCloseable {
                                 int.class)));
         slots.put(
                 EDIT_OVERLAY_ELIDE_PROPERTY,
-                lookup.bind(
-                        this,
+                bindSlot(
                         "tryElideDeformerOverlay",
                         MethodType.methodType(
                                 boolean.class,
@@ -387,44 +389,17 @@ public final class EditOverlayBridge implements AutoCloseable {
                                 Object.class)));
         slots.put(
                 EDIT_OVERLAY_RECORD_PROPERTY,
-                lookup.bind(
-                        this,
+                bindSlot(
                         "recordDeformerOverlay",
                         MethodType.methodType(
                                 void.class, Object.class, boolean.class, boolean.class, Object.class, Object.class)));
-        slots.put(
-                EDIT_LEGACY_OVERLAY_ELIDE_PROPERTY,
-                lookup.bind(this, "tryElideLegacyDeformerOverlay", MethodType.methodType(boolean.class, Object.class)));
-        slots.put(
-                EDIT_LEGACY_OVERLAY_RECORD_PROPERTY,
-                lookup.bind(this, "recordLegacyDeformerOverlay", MethodType.methodType(void.class, Object.class)));
-        slots.put(
-                EDIT_SELECTION_DRAW_ELIDE_PROPERTY,
-                lookup.bind(this, "tryElideSelectionDraw", MethodType.methodType(boolean.class, Object.class)));
-        slots.put(
-                EDIT_SELECTION_DRAW_RECORD_PROPERTY,
-                lookup.bind(this, "recordSelectionDraw", MethodType.methodType(void.class, Object.class)));
-        slots.put(
-                EDIT_SELECTION_MESH_ELIDE_PROPERTY,
-                lookup.bind(
-                        this,
-                        "tryElideArtMeshSelectionUpdate",
-                        MethodType.methodType(
-                                boolean.class, Object.class, Object.class, boolean.class, boolean.class)));
-        slots.put(
-                EDIT_SELECTION_MESH_CREATE_ELIDE_PROPERTY,
-                lookup.bind(
-                        this,
-                        "canElideArtMeshSelectionCreate",
-                        MethodType.methodType(
-                                boolean.class, Object.class, Object.class, boolean.class, boolean.class)));
-        slots.put(
-                EDIT_SELECTION_SET_VOLATILE_ELIDE_PROPERTY,
-                lookup.bind(
-                        this,
-                        "shouldElideArtMeshSetVolatile",
-                        MethodType.methodType(
-                                boolean.class, Object.class, Object.class, boolean.class, boolean.class)));
+        slots.put(EDIT_LEGACY_OVERLAY_ELIDE_PROPERTY, bindSlot("tryElideLegacyDeformerOverlay", boolObj));
+        slots.put(EDIT_LEGACY_OVERLAY_RECORD_PROPERTY, bindSlot("recordLegacyDeformerOverlay", voidObj));
+        slots.put(EDIT_SELECTION_DRAW_ELIDE_PROPERTY, bindSlot("tryElideSelectionDraw", boolObj));
+        slots.put(EDIT_SELECTION_DRAW_RECORD_PROPERTY, bindSlot("recordSelectionDraw", voidObj));
+        slots.put(EDIT_SELECTION_MESH_ELIDE_PROPERTY, bindSlot("tryElideArtMeshSelectionUpdate", meshSelType));
+        slots.put(EDIT_SELECTION_MESH_CREATE_ELIDE_PROPERTY, bindSlot("canElideArtMeshSelectionCreate", meshSelType));
+        slots.put(EDIT_SELECTION_SET_VOLATILE_ELIDE_PROPERTY, bindSlot("shouldElideArtMeshSetVolatile", meshSelType));
         return Map.copyOf(slots);
     }
 

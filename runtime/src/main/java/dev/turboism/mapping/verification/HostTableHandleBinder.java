@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandles;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -77,6 +78,19 @@ public final class HostTableHandleBinder {
      */
     public String descriptor(final String id) {
         return cubismVersion != null ? table.descriptor(cubismVersion, id) : table.baselineDescriptor(id);
+    }
+
+    /**
+     * Resolves the declared member name for {@code bindingId}.
+     *
+     * @param bindingId binding key declared in the table's {@code bindings} block
+     * @return resolved member name string
+     */
+    public String memberName(final String bindingId) {
+        if (cubismVersion != null) {
+            return table.requireBinding(cubismVersion, bindingId).member();
+        }
+        return table.bindingCandidates(bindingId).get(0).member();
     }
 
     /**
@@ -193,6 +207,68 @@ public final class HostTableHandleBinder {
     }
 
     /**
+     * Resolves a zero-argument reference-returning instance method binding against an
+     * already-loaded {@code owner}, trying the exact verified descriptor first and falling back to
+     * a same-named zero-argument reference overload for narrowed or external return types.
+     *
+     * @param owner already-loaded host or external owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @param excludeList whether to skip overloads returning {@link java.util.List}
+     * @return bound handle paired with the discovered declared return type
+     * @throws HostHandles.HostMemberRefused when no matching method can be bound
+     */
+    public HostHandles.ResolvedMethod virtualZeroArgReference(
+            final Class<?> owner, final String bindingId, final MethodType shape, final boolean excludeList)
+            throws HostHandles.HostMemberRefused {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(bindingId, "bindingId");
+        Objects.requireNonNull(shape, "shape");
+        final HostBindingTable.BindingSpec spec = resolveSingleSpec(bindingId, HostBindingTable.MemberKind.VIRTUAL);
+        return HostHandles.virtualZeroArgReference(owner, spec.member(), spec.descriptor(), shape, excludeList);
+    }
+
+    /**
+     * Resolves a zero-argument reference-returning static method binding against an already-loaded
+     * {@code owner}, trying the exact verified descriptor first and falling back to a same-named
+     * zero-argument static reference overload for external return types.
+     *
+     * @param owner already-loaded host or external owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound handle paired with the discovered declared return type
+     * @throws HostHandles.HostMemberRefused when no matching method can be bound
+     */
+    public HostHandles.ResolvedMethod staticZeroArgReference(
+            final Class<?> owner, final String bindingId, final MethodType shape) throws HostHandles.HostMemberRefused {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(bindingId, "bindingId");
+        Objects.requireNonNull(shape, "shape");
+        final HostBindingTable.BindingSpec spec = resolveSingleSpec(bindingId, HostBindingTable.MemberKind.STATIC_CALL);
+        return HostHandles.staticZeroArgReference(owner, spec.member(), spec.descriptor(), shape);
+    }
+
+    private HostBindingTable.BindingSpec resolveSingleSpec(
+            final String bindingId, final HostBindingTable.MemberKind expectedKind) {
+        final HostBindingTable.BindingSpec spec;
+        if (cubismVersion != null) {
+            spec = table.requireBinding(cubismVersion, bindingId);
+        } else {
+            final List<HostBindingTable.BindingSpec> candidates = table.bindingCandidates(bindingId);
+            if (candidates.isEmpty()) {
+                throw new IllegalStateException(
+                        "host binding table '" + table.name() + "' has no candidates for binding '" + bindingId + "'");
+            }
+            spec = candidates.get(0);
+        }
+        if (spec.kind() != expectedKind) {
+            throw new IllegalStateException("binding '" + bindingId + "' in table '" + table.name() + "' has kind "
+                    + spec.kind().jsonName() + " but caller requested " + expectedKind.jsonName());
+        }
+        return spec;
+    }
+
+    /**
      * Resolves a required static method binding declared under {@code bindingId}.
      *
      * @param bindingId binding key in the table's {@code bindings} block
@@ -286,6 +362,21 @@ public final class HostTableHandleBinder {
     public MethodHandle optionalConstruct(final String bindingId, final MethodType shape)
             throws HostHandles.HostMemberRefused {
         return bindHandle(null, bindingId, HostBindingTable.MemberKind.CONSTRUCT, shape, true);
+    }
+
+    /**
+     * Resolves an optional constructor binding against an already-loaded {@code owner}.
+     *
+     * @param owner already-loaded host owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}, or {@code null} when absent
+     * @throws HostHandles.HostMemberRefused when binding is refused for a non-absence reason
+     */
+    public MethodHandle optionalConstruct(final Class<?> owner, final String bindingId, final MethodType shape)
+            throws HostHandles.HostMemberRefused {
+        Objects.requireNonNull(owner, "owner");
+        return bindHandle(owner, bindingId, HostBindingTable.MemberKind.CONSTRUCT, shape, true);
     }
 
     /**
@@ -384,6 +475,21 @@ public final class HostTableHandleBinder {
     }
 
     /**
+     * Resolves an optional field setter binding against an already-loaded {@code owner}.
+     *
+     * @param owner already-loaded host owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}, or {@code null} when absent
+     * @throws HostHandles.HostMemberRefused when binding is refused for a non-absence reason
+     */
+    public MethodHandle optionalSetter(final Class<?> owner, final String bindingId, final MethodType shape)
+            throws HostHandles.HostMemberRefused {
+        Objects.requireNonNull(owner, "owner");
+        return bindHandle(owner, bindingId, HostBindingTable.MemberKind.SETTER, shape, true);
+    }
+
+    /**
      * Resolves a required {@link HostHandles.HostField} binding declared under {@code bindingId}.
      *
      * @param bindingId binding key in the table's {@code bindings} block
@@ -431,6 +537,120 @@ public final class HostTableHandleBinder {
             throws HostHandles.HostMemberRefused {
         Objects.requireNonNull(owner, "owner");
         return bindField(owner, bindingId, true);
+    }
+
+    /**
+     * Returns whether the declared owner class for {@code bindingId} loads against the binder's
+     * classloader and exposes an accessible public instance method matching the table's virtual
+     * binding.
+     *
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @return {@code true} when a matching public instance method exists on the resolved owner
+     */
+    public boolean isPublicVirtual(final String bindingId) {
+        Objects.requireNonNull(bindingId, "bindingId");
+        for (final HostBindingTable.BindingSpec spec : candidatesForCheck(bindingId)) {
+            if (spec.kind() != HostBindingTable.MemberKind.VIRTUAL) {
+                continue;
+            }
+            try {
+                final Class<?> owner = HostClassCache.load(loader, spec.owner().replace('/', '.'), false);
+                if (HostHandles.isPublicVirtual(owner, spec.member(), spec.descriptor())) {
+                    return true;
+                }
+            } catch (final ClassNotFoundException ignored) {
+                // Try remaining version candidates if any.
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns whether {@code owner} exposes an accessible public instance method matching the
+     * table's virtual binding {@code bindingId}.
+     *
+     * @param owner already-loaded host owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @return {@code true} when a matching public instance method exists on {@code owner}
+     */
+    public boolean isPublicVirtual(final Class<?> owner, final String bindingId) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(bindingId, "bindingId");
+        for (final HostBindingTable.BindingSpec spec : candidatesForCheck(bindingId)) {
+            if (spec.kind() == HostBindingTable.MemberKind.VIRTUAL
+                    && HostHandles.isPublicVirtual(owner, spec.member(), spec.descriptor())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns whether {@code owner} declares or inherits a {@code public} instance method
+     * matching the table's virtual binding {@code bindingId}, without requiring {@code owner}
+     * itself to be publicly accessible to generated bytecode.
+     *
+     * @param owner already-loaded host owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @return {@code true} when a matching {@code public} instance method exists on {@code owner}
+     */
+    public boolean hasPublicVirtualMethod(final Class<?> owner, final String bindingId) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(bindingId, "bindingId");
+        for (final HostBindingTable.BindingSpec spec : candidatesForCheck(bindingId)) {
+            if (spec.kind() == HostBindingTable.MemberKind.VIRTUAL
+                    && HostHandles.hasPublicVirtualMethod(owner, spec.member(), spec.descriptor())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns whether {@code owner} declares or inherits an abstract public instance method
+     * matching the table's virtual binding {@code bindingId}.
+     *
+     * @param owner already-loaded host owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @return {@code true} when a matching abstract public instance method exists on {@code owner}
+     */
+    public boolean isAbstractVirtual(final Class<?> owner, final String bindingId) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(bindingId, "bindingId");
+        for (final HostBindingTable.BindingSpec spec : candidatesForCheck(bindingId)) {
+            if (spec.kind() == HostBindingTable.MemberKind.VIRTUAL
+                    && HostHandles.isAbstractVirtual(owner, spec.member(), spec.descriptor())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns whether {@code owner} exposes an accessible public constructor matching the table's
+     * constructor binding {@code bindingId}.
+     *
+     * @param owner already-loaded host owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @return {@code true} when a matching public constructor exists on {@code owner}
+     */
+    public boolean isPublicConstruct(final Class<?> owner, final String bindingId) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(bindingId, "bindingId");
+        for (final HostBindingTable.BindingSpec spec : candidatesForCheck(bindingId)) {
+            if (spec.kind() == HostBindingTable.MemberKind.CONSTRUCT
+                    && HostHandles.isPublicConstructor(owner, spec.descriptor())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private List<HostBindingTable.BindingSpec> candidatesForCheck(final String bindingId) {
+        if (cubismVersion != null) {
+            return table.optionalBinding(cubismVersion, bindingId).map(List::of).orElse(List.of());
+        }
+        return table.bindingCandidates(bindingId);
     }
 
     private MethodHandle bindHandle(

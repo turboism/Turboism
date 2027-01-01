@@ -1,13 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.image;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.sdk.plugin.Registration;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
@@ -49,17 +48,19 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
         return value == null ? configuredDefault : Boolean.parseBoolean(value);
     }
 
+    private static final String TABLE = "image-readback";
+
     private final PngArchiveReuseCache cache = new PngArchiveReuseCache(1024);
     private final Class<?> resourceClass;
     private final Class<?> imageClass;
-    private final Field image;
-    private final Field png;
-    private final Field resourceType;
-    private final Field defaultType;
-    private final Method pixels;
-    private final Method width;
-    private final Method height;
-    private final Method imageType;
+    private final MethodHandle image;
+    private final MethodHandle png;
+    private final MethodHandle resourceType;
+    private final HostHandles.HostField defaultType;
+    private final MethodHandle pixels;
+    private final MethodHandle width;
+    private final MethodHandle height;
+    private final MethodHandle imageType;
     private final AtomicBoolean active = new AtomicBoolean();
     private final LongAdder decoded = new LongAdder();
     private final LongAdder archiveChecks = new LongAdder();
@@ -88,14 +89,19 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
                 || resourceClass.getClassLoader() != imageClass.getClassLoader()) {
             throw new IllegalArgumentException("image archive classes do not match the attested profile");
         }
-        image = field(resourceClass, "image");
-        png = field(resourceClass, "imageFileBuf");
-        resourceType = field(resourceClass, "type");
-        defaultType = field(resourceClass, "DEFAULT_COLOR_TYPE");
-        pixels = HostHandleBinder.publicMethod(imageClass, hostSymbol("writableImage.getIntBuffer"));
-        width = HostHandleBinder.publicMethod(imageClass, hostSymbol("cImage.getWidth"));
-        height = HostHandleBinder.publicMethod(imageClass, hostSymbol("cImage.getHeight"));
-        imageType = HostHandleBinder.publicMethod(imageClass, hostSymbol("writableImage.getType"));
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, resourceClass.getClassLoader());
+        final MethodType objectUnary = MethodType.methodType(Object.class, Object.class);
+        final MethodType intUnary = MethodType.methodType(int.class, Object.class);
+        image = binder.getter(resourceClass, "imageResource.image", objectUnary);
+        png = binder.getter(
+                resourceClass, "imageResource.imageFileBuf", MethodType.methodType(byte[].class, Object.class));
+        resourceType = binder.getter(resourceClass, "imageResource.type", objectUnary);
+        defaultType = binder.field(resourceClass, "imageResource.defaultColorType");
+        pixels = binder.virtual(
+                imageClass, "writableImage.getIntBuffer", MethodType.methodType(int[].class, Object.class));
+        width = binder.virtual(imageClass, "writableImage.getWidth", intUnary);
+        height = binder.virtual(imageClass, "writableImage.getHeight", intUnary);
+        imageType = binder.virtual(imageClass, "writableImage.getType", objectUnary);
     }
 
     /**
@@ -128,18 +134,17 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
         if (!active.get() || !enabledByPreference()) return null;
         try {
             if (resource == null || resource.getClass() != resourceClass || !Thread.holdsLock(resource)) return null;
-            final Object currentImage = image.get(resource);
+            final Object currentImage = image.invokeExact(resource);
             if (currentImage == null
                     || currentImage.getClass() != imageClass
                     || (archiveImage != null && archiveImage != currentImage)) return null;
             final Object format = defaultType.get(null);
             if (format == null
-                    || resourceType.get(resource) != format
-                    || HostHandleBinder.invokeMethod(imageType, currentImage) != format) return null;
-            final byte[] encoded = (byte[]) png.get(resource);
-            final int[] argb = (int[]) HostHandleBinder.invokeMethod(pixels, currentImage);
-            final int w = (int) HostHandleBinder.invokeMethod(width, currentImage),
-                    h = (int) HostHandleBinder.invokeMethod(height, currentImage);
+                    || resourceType.invokeExact(resource) != format
+                    || imageType.invokeExact(currentImage) != format) return null;
+            final byte[] encoded = (byte[]) png.invokeExact(resource);
+            final int[] argb = (int[]) pixels.invokeExact(currentImage);
+            final int w = (int) width.invokeExact(currentImage), h = (int) height.invokeExact(currentImage);
             if (archiveImage == null) {
                 decoded.increment();
                 cache.remember(resource, currentImage, encoded, w, h, argb);
@@ -202,11 +207,5 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
                 HostSlotRegistry.remove(properties, STATS_PROPERTY, counters);
             }
         cache.clear();
-    }
-
-    private static Field field(final Class<?> owner, final String name) throws ReflectiveOperationException {
-        final Field field = HostHandleBinder.declaredField(owner, name);
-        if (!field.trySetAccessible()) throw new IllegalAccessException("image archive field unavailable: " + name);
-        return field;
     }
 }

@@ -40,11 +40,13 @@ final class MotionJsonOverlayMerger {
     private MotionJsonOverlayMerger() {}
 
     /**
-     * Reports whether an exported target-track {@code .motion3.json} snapshot contains any curves
-     * or user-data events that require overlay merging.
+     * Reports whether an exported target-track {@code .motion3.json} snapshot contains any curves,
+     * user-data events, or configured non-negative scene fade times ({@code Meta.FadeInTime} /
+     * {@code Meta.FadeOutTime}) that require overlay merging.
      *
      * @param existingJson exported target-track JSON snapshot, may be {@code null} or blank
-     * @return {@code true} when at least one non-empty curve or user-data entry is present
+     * @return {@code true} when at least one non-empty curve, user-data entry, or non-negative
+     *     scene fade time is present
      */
     static boolean hasExistingContent(final String existingJson) {
         final ObjectNode root = parseExistingRootIfValid(existingJson);
@@ -53,7 +55,8 @@ final class MotionJsonOverlayMerger {
 
     /**
      * Parses {@code existingJson} at most once and merges it with {@code incomingJson} only when
-     * the existing target-track snapshot contains at least one non-empty curve or user-data entry.
+     * the existing target-track snapshot contains at least one non-empty curve, user-data entry,
+     * or configured non-negative scene fade time ({@code Meta.FadeInTime} / {@code Meta.FadeOutTime}).
      *
      * @param existingJson exported target-track JSON snapshot, may be {@code null}, blank, or malformed
      * @param incomingJson incoming {@code .motion3.json} (original file or normalized {@code .mtn})
@@ -114,7 +117,15 @@ final class MotionJsonOverlayMerger {
             }
         }
         final JsonNode userData = root.get("UserData");
-        return userData != null && userData.isArray() && !userData.isEmpty();
+        if (userData != null && userData.isArray() && !userData.isEmpty()) {
+            return true;
+        }
+        return hasExistingMetaFadeTime(root.get("Meta"));
+    }
+
+    private static boolean hasExistingMetaFadeTime(final JsonNode meta) {
+        return readOptionalNonNegativeDouble(meta, "FadeInTime") != null
+                || readOptionalNonNegativeDouble(meta, "FadeOutTime") != null;
     }
 
     private static String merge(final ObjectNode existingRoot, final String incomingJson) {
@@ -200,6 +211,8 @@ final class MotionJsonOverlayMerger {
         final boolean loop = readBoolean(incomingMeta, "Loop", readBoolean(existingMeta, "Loop", false));
         final boolean areBeziersRestricted = readBoolean(
                 incomingMeta, "AreBeziersRestricted", readBoolean(existingMeta, "AreBeziersRestricted", true));
+        final Double fadeInTime = resolveMetaFadeTime(incomingMeta, existingMeta, "FadeInTime");
+        final Double fadeOutTime = resolveMetaFadeTime(incomingMeta, existingMeta, "FadeOutTime");
 
         final ObjectNode outMeta = MAPPER.createObjectNode();
         outMeta.put("Duration", duration);
@@ -211,6 +224,12 @@ final class MotionJsonOverlayMerger {
         outMeta.put("TotalPointCount", totalPoints);
         outMeta.put("UserDataCount", outUserData.size());
         outMeta.put("TotalUserDataSize", totalUserDataSize);
+        if (fadeInTime != null) {
+            outMeta.put("FadeInTime", fadeInTime);
+        }
+        if (fadeOutTime != null) {
+            outMeta.put("FadeOutTime", fadeOutTime);
+        }
 
         outRoot.set("Meta", outMeta);
         outRoot.set("Curves", outCurves);
@@ -538,6 +557,26 @@ final class MotionJsonOverlayMerger {
         }
         final double value = node.asDouble();
         return Double.isFinite(value) ? value : null;
+    }
+
+    private static Double resolveMetaFadeTime(
+            final JsonNode incomingMeta, final JsonNode existingMeta, final String field) {
+        final Double incoming = readOptionalNonNegativeDouble(incomingMeta, field);
+        return incoming != null ? incoming : readOptionalNonNegativeDouble(existingMeta, field);
+    }
+
+    private static Double readOptionalNonNegativeDouble(final JsonNode meta, final String field) {
+        if (meta == null || !meta.isObject()) {
+            return null;
+        }
+        final JsonNode node = meta.get(field);
+        if (node != null && node.isNumber()) {
+            final double value = node.asDouble();
+            if (Double.isFinite(value) && value >= 0.0d) {
+                return value == 0.0d ? 0.0d : value;
+            }
+        }
+        return null;
     }
 
     private static double readNonNegativeDouble(final JsonNode meta, final String field, final double fallback) {

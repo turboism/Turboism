@@ -71,6 +71,11 @@
       "alias": "cubism.editor-model.art-mesh-source.inverted-mask",
       "optional": true
     },
+    "artMeshSourceKeyforms": {
+      "kind": "method",
+      "alias": "cubism.editor-model.art-mesh-source.keyforms",
+      "optional": true
+    },
     "artMeshSourcePositions": {
       "kind": "method",
       "alias": "cubism.editor-model.art-mesh-source.positions",
@@ -144,6 +149,11 @@
     "artPathSourceDivNum": {
       "kind": "method",
       "alias": "cubism.editor-model.art-path-source.div-num",
+      "optional": true
+    },
+    "artPathSourceKeyforms": {
+      "kind": "method",
+      "alias": "cubism.editor-model.art-path-source.keyforms",
       "optional": true
     },
     "artPathSourceLineAlgorithm": {
@@ -331,6 +341,16 @@
       "alias": "cubism.editor-model.extended-interpolation.morph-forms",
       "optional": true
     },
+    "extendedInterpolationSetupForms": {
+      "kind": "method",
+      "alias": "cubism.editor-model.extended-interpolation.setup-forms",
+      "optional": true
+    },
+    "extendedInterpolationUpdateForms": {
+      "kind": "method",
+      "alias": "cubism.editor-model.extended-interpolation.update-forms",
+      "optional": true
+    },
     "floatColorAlpha": {
       "kind": "method",
       "alias": "cubism.editor-model.float-color.alpha",
@@ -381,6 +401,11 @@
       "alias": "cubism.editor-model.form-guid.create",
       "optional": true
     },
+    "formGuidValue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.form-guid.value",
+      "optional": true
+    },
     "formSetGuid": {
       "kind": "method",
       "alias": "cubism.editor-model.form.set-guid",
@@ -414,6 +439,11 @@
     "glueSourceClass": {
       "kind": "class",
       "alias": "cubism.editor-model.glue-source.class",
+      "optional": true
+    },
+    "glueSourceKeyforms": {
+      "kind": "method",
+      "alias": "cubism.editor-model.glue-source.keyforms",
       "optional": true
     },
     "glueSourceLocalName": {
@@ -696,6 +726,71 @@
       "alias": "cubism.editor-model.modeling-document.selector",
       "optional": true
     },
+    "morphAuthoringUtilsCreateKey": {
+      "kind": "method",
+      "alias": "cubism.editor-model.morph-authoring-utils.create-key",
+      "optional": true
+    },
+    "morphAuthoringUtilsInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.morph-authoring-utils.instance",
+      "optional": true
+    },
+    "morphTargetChangeParameter": {
+      "kind": "method",
+      "alias": "cubism.editor-model.morph-target.change-parameter",
+      "optional": true
+    },
+    "morphTargetKeyValue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.morph-target.key-value",
+      "optional": true
+    },
+    "morphTargetKeyformGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.morph-target.keyform-guid",
+      "optional": true
+    },
+    "morphTargetParameterGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.morph-target.parameter-guid",
+      "optional": true
+    },
+    "morphTargetSetCanAddKey": {
+      "kind": "method",
+      "alias": "cubism.editor-model.morph-target-set.can-add-key",
+      "optional": true
+    },
+    "morphTargetSetClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.morph-target-set.class",
+      "optional": true
+    },
+    "morphTargetSetConstraints": {
+      "kind": "method",
+      "alias": "cubism.editor-model.morph-target-set.constraints",
+      "optional": true
+    },
+    "morphTargetSetCreateUndo": {
+      "kind": "method",
+      "alias": "cubism.editor-model.morph-target-set.create-undo",
+      "optional": true
+    },
+    "morphTargetSetMorphTargets": {
+      "kind": "method",
+      "alias": "cubism.editor-model.morph-target-set.morph-targets",
+      "optional": true
+    },
+    "morphTargetSetRemove": {
+      "kind": "method",
+      "alias": "cubism.editor-model.morph-target-set.remove",
+      "optional": true
+    },
+    "morphTargetUtilsInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.morph-target-utils.instance",
+      "optional": true
+    },
     "parameterControllableHandlerChangeTargetDeformerGuid": {
       "kind": "method",
       "alias": "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid",
@@ -719,6 +814,11 @@
     "parameterControllableKeyformGrid": {
       "kind": "method",
       "alias": "cubism.editor-model.parameter-controllable.keyform-grid",
+      "optional": true
+    },
+    "parameterControllableMorphTargetSet": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable.morph-target-set",
       "optional": true
     },
     "parameterControllableSourceExtensions": {
@@ -1271,6 +1371,11 @@
       "alias": "cubism.editor-model.rotation-source.create",
       "optional": true
     },
+    "rotationSourceKeyforms": {
+      "kind": "method",
+      "alias": "cubism.editor-model.rotation-source.keyforms",
+      "optional": true
+    },
     "rotationSourceSetBaseAngle": {
       "kind": "method",
       "alias": "cubism.editor-model.rotation-source.set-base-angle",
@@ -1281,6 +1386,11 @@
       "alias": "cubism.editor-model.selector.clear-sub-selection",
       "optional": true
     },
+    "semanticFormGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-history.semantic.form.guid",
+      "optional": true
+    },
     "simpleUndoCreate": {
       "kind": "constructor",
       "alias": "cubism.editor-model.simple-undo.create",
@@ -1289,6 +1399,11 @@
     "undoAdd": {
       "kind": "method",
       "alias": "cubism.editor-model.undo.add",
+      "optional": true
+    },
+    "undoAddListener": {
+      "kind": "method",
+      "alias": "cubism.editor-model.undo.add-listener",
       "optional": true
     },
     "undoGroupUndo": {

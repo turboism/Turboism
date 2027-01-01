@@ -3,7 +3,21 @@
   "schemaVersion": 1,
   "supportedSince": "5.0.00",
   "classes": {
-    "completePack": "@cubism.pack.CECompletePack"
+    "completePack": "@cubism.pack.CECompletePack",
+    "entity": "@graphics3d.entity.GEntity",
+    "editableMesh": "@graphics3d.editableMesh.GEditableMesh2",
+    "point": "@graphics3d.editableMesh.MPoint2",
+    "edge": "@graphics3d.editableMesh.MEdge",
+    "color": "@type.CColor",
+    "selection": "@graphics3d.editableMesh.GEditableMeshSelection",
+    "pointSelector": "@doc.selection.PointSelector",
+    "weightEntry": "@doc.selection.o",
+    "editablePointRef": "@graphics3d.editableMesh.a",
+    "actionPointRef": {
+      "default": "@cubism.view.context.actionManager.Z.b",
+      "optional": true,
+      "supportedSince": "5.3.04"
+    }
   },
   "bindings": {
     "completePack.getCurrentEditMode": {
@@ -11,6 +25,140 @@
       "kind": "virtual",
       "member": "getCurrentEditMode",
       "descriptor": "()Lcom/live2d/doc/IEditMode;"
+    },
+    "entity.setEnabled": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "setEnabled",
+      "descriptor": "(Z)V"
+    },
+    "mesh.getPoints": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "getPoints",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "mesh.getEdges": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "getEdges",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "mesh.posVersion": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "get_postion_edit_version",
+      "descriptor": "()I"
+    },
+    "mesh.edgeVersion": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "get_edge_edit_version",
+      "descriptor": "()I"
+    },
+    "point.getIndex": {
+      "owner": "@class:point",
+      "kind": "virtual",
+      "member": "getIndex",
+      "descriptor": "()I"
+    },
+    "point.getX": {
+      "owner": "@class:point",
+      "kind": "virtual",
+      "member": "getX",
+      "descriptor": "()F"
+    },
+    "point.getY": {
+      "owner": "@class:point",
+      "kind": "virtual",
+      "member": "getY",
+      "descriptor": "()F"
+    },
+    "edge.getIndex1": {
+      "owner": "@class:edge",
+      "kind": "virtual",
+      "member": "getIndex1",
+      "descriptor": "()I"
+    },
+    "edge.getIndex2": {
+      "owner": "@class:edge",
+      "kind": "virtual",
+      "member": "getIndex2",
+      "descriptor": "()I"
+    },
+    "edge.getType": {
+      "owner": "@class:edge",
+      "kind": "virtual",
+      "member": "getType",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/MEdge$EdgeType;"
+    },
+    "color.getRed": {
+      "owner": "@class:color",
+      "kind": "virtual",
+      "member": "getRed",
+      "descriptor": "()F"
+    },
+    "color.getGreen": {
+      "owner": "@class:color",
+      "kind": "virtual",
+      "member": "getGreen",
+      "descriptor": "()F"
+    },
+    "color.getBlue": {
+      "owner": "@class:color",
+      "kind": "virtual",
+      "member": "getBlue",
+      "descriptor": "()F"
+    },
+    "color.getAlpha": {
+      "owner": "@class:color",
+      "kind": "virtual",
+      "member": "getAlpha",
+      "descriptor": "()F"
+    },
+    "selection.getPointSelector": {
+      "owner": "@class:selection",
+      "kind": "virtual",
+      "member": "getPointSelector",
+      "descriptor": "()Lcom/live2d/doc/selection/PointSelector;"
+    },
+    "pointSelector.getSelectedCount": {
+      "owner": "@class:pointSelector",
+      "kind": "virtual",
+      "member": "getSelectedCount",
+      "descriptor": "()I"
+    },
+    "pointSelector.getSelectedWithWeight": {
+      "owner": "@class:pointSelector",
+      "kind": "virtual",
+      "member": "getSelectedPointWithWeight",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "weightEntry.getRef": {
+      "owner": "@class:weightEntry",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/doc/selection/IPointRef;"
+    },
+    "weightEntry.getWeight": {
+      "owner": "@class:weightEntry",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()F"
+    },
+    "editablePointRef.getIndex": {
+      "owner": "@class:editablePointRef",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()I"
+    },
+    "actionPointRef.getIndex": {
+      "owner": "@class:actionPointRef",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()I",
+      "optional": true,
+      "supportedSince": "5.3.04"
     }
   }
 }

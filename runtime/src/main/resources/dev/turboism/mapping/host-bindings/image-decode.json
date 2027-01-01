@@ -1,0 +1,150 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "classes": {
+    "modelSource": "@cubism.doc.model.CModelSource",
+    "artMeshSource": "@cubism.doc.model.drawable.artMesh.CArtMeshSource",
+    "textureManager": "@cubism.doc.model.texture.CTextureManager",
+    "textureAtlas": "@cubism.doc.model.texture.textureAtlas.CTextureAtlas",
+    "modelImage": "@cubism.doc.model.texture.modelImage.CModelImage",
+    "textureGroup": "@cubism.doc.model.texture.TextureImageGroup",
+    "textureImage": "@cubism.doc.model.texture.CTextureImage",
+    "imageResource": "@graphics.CImageResource",
+    "writableImage": "@graphics.CWritableImage",
+    "gTexture2d": "@graphics3d.texture.GTexture2D"
+  },
+  "bindings": {
+    "modelSource.getTextureManager": {
+      "owner": "@class:modelSource",
+      "member": "getTextureManager",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/texture/CTextureManager;",
+      "kind": "virtual"
+    },
+    "modelSource.getAllArtMeshes": {
+      "owner": "@class:modelSource",
+      "member": "getAllArtMeshes",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "artMesh.getTextureInputExtension": {
+      "owner": "@class:artMeshSource",
+      "member": "getTextureInputExtension",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/extension/textureInput/CTextureInputExtension;",
+      "kind": "virtual"
+    },
+    "artMesh.getTexture": {
+      "owner": "@class:artMeshSource",
+      "member": "getTexture",
+      "descriptor": "()Lcom/live2d/graphics3d/texture/GTexture;",
+      "kind": "virtual"
+    },
+    "textureManager.getTextureAtlases": {
+      "owner": "@class:textureManager",
+      "member": "getTextureAtlases",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "textureManager.getAllModelImages": {
+      "owner": "@class:textureManager",
+      "member": "getAllModelImages",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "textureManager.getTextureList": {
+      "owner": "@class:textureManager",
+      "member": "getTextureList",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/texture/TextureImageGroup;",
+      "kind": "virtual"
+    },
+    "textureManager.isTextureInputModelImageMode": {
+      "owner": "@class:textureManager",
+      "member": "isTextureInputModelImageMode",
+      "descriptor": "Ljava/lang/Boolean;",
+      "kind": "getter"
+    },
+    "textureAtlas.getCachedAtlasImage": {
+      "owner": "@class:textureAtlas",
+      "member": "getCachedAtlasImage",
+      "descriptor": "()Lcom/live2d/graphics/CImageResource;",
+      "kind": "virtual"
+    },
+    "modelImage.getGuid": {
+      "owner": "@class:modelImage",
+      "member": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CModelImageGuid;",
+      "kind": "virtual"
+    },
+    "modelImage.getFilteredImage": {
+      "owner": "@class:modelImage",
+      "member": "getFilteredImage",
+      "descriptor": "()Lcom/live2d/graphics/CImageResource;",
+      "kind": "virtual"
+    },
+    "modelImage.rawFilteredImage": {
+      "owner": "@class:modelImage",
+      "member": "_filteredImage",
+      "descriptor": "Lcom/live2d/graphics/CImageResource;",
+      "kind": "getter"
+    },
+    "textureGroup.getChildren": {
+      "owner": "@class:textureGroup",
+      "member": "getChildren",
+      "descriptor": "()Lcom/live2d/type/CArrayList;",
+      "kind": "virtual"
+    },
+    "textureImage.getImageResource": {
+      "owner": "@class:textureImage",
+      "member": "getImageResource",
+      "descriptor": "()Lcom/live2d/graphics/CImageResource;",
+      "kind": "virtual"
+    },
+    "imageResource.isDisposed": {
+      "owner": "@class:imageResource",
+      "member": "isDisposed",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "imageResource.getWidth": {
+      "owner": "@class:imageResource",
+      "member": "getWidth",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "imageResource.getHeight": {
+      "owner": "@class:imageResource",
+      "member": "getHeight",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "imageResource.getImageOrNullIfDisposed": {
+      "owner": "@class:imageResource",
+      "member": "getImageOrNullIfDisposed",
+      "descriptor": "()Lcom/live2d/graphics/CWritableImage;",
+      "kind": "virtual"
+    },
+    "writableImage.getJBufferedImage": {
+      "owner": "@class:writableImage",
+      "member": "getJBufferedImage",
+      "descriptor": "()Ljava/awt/image/BufferedImage;",
+      "kind": "virtual"
+    },
+    "gTexture2d.getSrcImageResource": {
+      "owner": "@class:gTexture2d",
+      "member": "getSrcImageResource",
+      "descriptor": "()Lcom/live2d/graphics/CImageResource;",
+      "kind": "virtual"
+    },
+    "gTexture2d.getMipmapLevel": {
+      "owner": "@class:gTexture2d",
+      "member": "getMipmapLevel",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "gTexture2d.isPremultiplied": {
+      "owner": "@class:gTexture2d",
+      "member": "isPremultiplied",
+      "descriptor": "Z",
+      "kind": "getter"
+    }
+  }
+}

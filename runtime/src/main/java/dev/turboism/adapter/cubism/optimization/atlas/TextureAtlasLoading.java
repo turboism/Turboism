@@ -1,10 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
 import dev.turboism.adapter.cubism.optimization.TextureAtlasLoadingState;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.awt.Dialog;
 import java.awt.EventQueue;
@@ -13,10 +12,7 @@ import java.awt.Graphics;
 import java.awt.KeyboardFocusManager;
 import java.awt.Window;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.invoke.WrongMethodTypeException;
-import java.lang.reflect.Method;
 import java.text.MessageFormat;
 import java.util.Arrays;
 import java.util.Locale;
@@ -41,8 +37,7 @@ public final class TextureAtlasLoading {
     private static final String COUNT = "loading.count";
     private static final String LOG_COMPONENT = "texture-atlas-loading";
     private static final String DISPLAY_FAILURE = "Could not display texture atlas loading progress";
-    private static final String SET_PREVIEW_METHOD = hostSymbol("atlasEditLayer.setPreviewImgCubism");
-    private static final String WRITABLE_IMAGE_CLASS = "com.live2d.graphics.CWritableImage";
+    private static final String HOST_BINDING_TABLE = "atlas-preview-images";
     private static final int VERTICAL_PADDING = 18;
     private static final int HORIZONTAL_PADDING = 24;
     private static final int COUNT_WIDTH_SAMPLE = 99_999;
@@ -58,13 +53,10 @@ public final class TextureAtlasLoading {
     private static final ReflectCaches.PerClassCache<Optional<MethodHandle>> SET_PREVIEW_CACHE =
             ReflectCaches.perClass(layerClass -> {
                 try {
-                    final Class<?> writableClass = layerClass.getClassLoader().loadClass(WRITABLE_IMAGE_CLASS);
-                    final Method setter = HostHandleBinder.publicMethod(layerClass, SET_PREVIEW_METHOD, writableClass);
-                    return Optional.of(MethodHandles.lookup().unreflect(setter).asType(SET_PREVIEW_TYPE));
-                } catch (ReflectiveOperationException
-                        | LinkageError
-                        | SecurityException
-                        | WrongMethodTypeException failure) {
+                    final HostTableHandleBinder binder =
+                            HostTableHandleBinder.forLoader(HOST_BINDING_TABLE, layerClass.getClassLoader());
+                    return Optional.of(binder.virtual(layerClass, "editLayerSetPreviewImg", SET_PREVIEW_TYPE));
+                } catch (HostHandles.HostMemberRefused | LinkageError | RuntimeException failure) {
                     return Optional.empty();
                 }
             });

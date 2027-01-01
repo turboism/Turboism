@@ -1,16 +1,14 @@
 package dev.turboism.adapter.cubism.optimization.geometry;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.core.reflect.HostAccessorFactory;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.invoke.VarHandle;
-import java.lang.reflect.Field;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
@@ -34,7 +32,6 @@ final class MatrixScratchAccessorEmitter {
     private static final String GET_EULER_METHOD = "getEulerAngles";
     private static final String GET_SCALE_METHOD = "getScale";
     private static final String VECTOR3_DESCRIPTOR = "()L" + VECTOR3_OWNER + ";";
-    private static final String STATIC_MATRIX_FIELD = hostSymbol("gTransform.internalStaticMatrixLocalToParentField");
     private static final String STATIC_MATRIX_DESCRIPTOR = "L" + MatrixScratchTransformer.MATRIX + ";";
     private static final String MATRIX_CONSTRUCTOR_DESCRIPTOR = "()V";
     private static final String MATRIX_DATA_METHOD = OptimizationMeshHostNames.MATRIX_DATA_METHOD;
@@ -175,12 +172,14 @@ final class MatrixScratchAccessorEmitter {
         }
     }
 
-    static Object compileHostAccessor(final ClassLoader loader, final Class<?> transformType) {
+    static Object compileHostAccessor(
+            final ClassLoader loader, final HostTableHandleBinder binder, final Class<?> transformType) {
         try {
-            final Field staticField = HostHandleBinder.declaredField(transformType, STATIC_MATRIX_FIELD);
-            final MethodHandles.Lookup privateLookup =
-                    MethodHandles.privateLookupIn(transformType, MethodHandles.lookup());
-            final VarHandle staticMatrixVarHandle = privateLookup.unreflectVarHandle(staticField);
+            final HostHandles.HostField staticField = binder.optionalField(transformType, "transformStaticMatrixField");
+            final VarHandle staticMatrixVarHandle = staticField != null ? staticField.varHandle() : null;
+            if (staticMatrixVarHandle == null) {
+                return null;
+            }
             final String internalName = HostAccessorFactory.hiddenClassName(transformType, "MatrixHostAccessor");
             final MethodHandles.Lookup hiddenLookup =
                     HostAccessorFactory.defineHiddenLookup(transformType, buildAccessorClass(loader, internalName));
