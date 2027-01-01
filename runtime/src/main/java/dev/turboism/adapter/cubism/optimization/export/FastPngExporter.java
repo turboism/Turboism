@@ -1018,10 +1018,8 @@ public final class FastPngExporter {
             this.writableClass = writableClass;
             final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, writableClass.getClassLoader());
             this.getPageImage = binder.virtual(writableClass, "writableImage.getJBufferedImage", OBJ_UNARY);
-            this.writePage = binder.virtual(
-                    writableClass,
-                    "writableImage.writeImageAsPng",
-                    MethodType.methodType(void.class, Object.class, OutputStream.class));
+            final MethodType writeType = MethodType.methodType(void.class, Object.class, OutputStream.class);
+            this.writePage = binder.virtual(writableClass, "writableImage.writeImageAsPng", writeType);
         }
     }
 }

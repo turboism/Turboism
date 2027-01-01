@@ -536,48 +536,31 @@ public final class NativeMeshInterpolationBridge {
                 this.type = type;
                 local = LocalFormState.bind(type);
                 rotation = type.getName().endsWith(".CRotationDeformerForm");
-                MethodHandle positions = rotation
-                        ? null
-                        : binder.virtual(
-                                type, formKey + ".getPositions", MethodType.methodType(float[].class, Object.class));
-                MethodHandle originX = rotation
-                        ? binder.virtual(
-                                type,
-                                "rotationDeformerForm.getOriginX",
-                                MethodType.methodType(float.class, Object.class))
-                        : null;
-                MethodHandle originY = rotation
-                        ? binder.virtual(
-                                type,
-                                "rotationDeformerForm.getOriginY",
-                                MethodType.methodType(float.class, Object.class))
-                        : null;
+                MethodHandle positions = rotation ? null : bind(binder, type, formKey + ".getPositions", float[].class);
+                MethodHandle originX =
+                        rotation ? bind(binder, type, "rotationDeformerForm.getOriginX", float.class) : null;
+                MethodHandle originY =
+                        rotation ? bind(binder, type, "rotationDeformerForm.getOriginY", float.class) : null;
                 MethodHandle setOriginX = rotation
-                        ? binder.virtual(
-                                type,
-                                "rotationDeformerForm.setOriginX",
-                                MethodType.methodType(void.class, Object.class, float.class))
+                        ? bind(binder, type, "rotationDeformerForm.setOriginX", void.class, float.class)
                         : null;
                 MethodHandle setOriginY = rotation
-                        ? binder.virtual(
-                                type,
-                                "rotationDeformerForm.setOriginY",
-                                MethodType.methodType(void.class, Object.class, float.class))
+                        ? bind(binder, type, "rotationDeformerForm.setOriginY", void.class, float.class)
                         : null;
-                MethodHandle owner =
-                        binder.virtual(type, "form.getSource", MethodType.methodType(Object.class, Object.class));
-                MethodHandle zero = binder.virtual(type, "form.zero", MethodType.methodType(void.class, Object.class));
-                MethodHandle blend = binder.virtual(
-                        type,
-                        "blendable.blend",
-                        MethodType.methodType(void.class, Object.class, Object.class, float.class));
-                MethodHandle postBlend =
-                        binder.virtual(type, "form.postBlend", MethodType.methodType(void.class, Object.class));
-                MethodHandle updated =
-                        binder.virtual(type, "form.setUpdated", MethodType.methodType(void.class, Object.class));
+                MethodHandle owner = bind(binder, type, "form.getSource", Object.class);
+                MethodHandle zero = bind(binder, type, "form.zero", void.class);
+                MethodHandle blend = bind(binder, type, "blendable.blend", void.class, Object.class, float.class);
+                MethodHandle postBlend = bind(binder, type, "form.postBlend", void.class);
+                MethodHandle updated = bind(binder, type, "form.setUpdated", void.class);
                 handles = new FormHandles(
                         positions, owner, zero, blend, postBlend, updated, originX, originY, setOriginX, setOriginY);
                 directUpdated = directUpdate(type);
+            }
+
+            private static MethodHandle bind(
+                    HostTableHandleBinder binder, Class<?> type, String id, Class<?> ret, Class<?>... extra)
+                    throws ReflectiveOperationException {
+                return binder.virtual(type, id, MethodType.methodType(ret, Object.class, extra));
             }
 
             float[] readPositions(Object form) throws Throwable {

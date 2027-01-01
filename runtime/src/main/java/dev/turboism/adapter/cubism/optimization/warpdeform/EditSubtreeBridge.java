@@ -517,20 +517,11 @@ public final class EditSubtreeBridge implements AutoCloseable {
                                 Object.class)));
         slots.put(
                 EDIT_SUBTREE_SKIP_MESH_APPEARANCE_PROPERTY,
-                HostSlotRegistry.bindBridgeMethod(
-                        this,
-                        "shouldSkipCleanArtMeshAppearance",
-                        MethodType.methodType(boolean.class, Object.class, Object.class)));
+                bindSelf("shouldSkipCleanArtMeshAppearance", boolean.class, Object.class, Object.class));
         slots.put(
                 WARP_REINIT_POS_PROPERTY,
-                HostSlotRegistry.bindBridgeMethod(
-                        this,
-                        "reinitWarpPositions",
-                        MethodType.methodType(float[].class, Object.class, Object.class, int.class)));
-        slots.put(
-                ROT_SCRATCH_PROPERTY,
-                HostSlotRegistry.bindBridgeMethod(
-                        this, "rotationScratch", MethodType.methodType(float[].class, int.class)));
+                bindSelf("reinitWarpPositions", float[].class, Object.class, Object.class, int.class));
+        slots.put(ROT_SCRATCH_PROPERTY, bindSelf("rotationScratch", float[].class, int.class));
         slots.put(MESH_KEYFORM_EPOCH_PROPERTY, meshKeyformEpoch);
         slots.put(GRID_MUTATION_EPOCH_PROPERTY, gridMutationEpoch);
         slots.put(LOCAL_MESH_EPOCH_PROPERTY, localMeshEpoch);
@@ -539,22 +530,18 @@ public final class EditSubtreeBridge implements AutoCloseable {
         slots.put(LOCAL_DEFORMER_EPOCH_PROPERTY, localDeformerEpoch);
         slots.put(LOCAL_GLUE_EPOCH_PROPERTY, localGlueEpoch);
         slots.put(FAST_MESH_TRANSFORM_THREAD_PROPERTY, fastMeshTransformThread);
-        slots.put(
-                DEFORMER_MUTATION_PROPERTY,
-                HostSlotRegistry.bindBridgeMethod(
-                        this, "recordDeformerMutated", MethodType.methodType(void.class, Object.class)));
+        slots.put(DEFORMER_MUTATION_PROPERTY, bindSelf("recordDeformerMutated", void.class, Object.class));
         slots.put(KEYFORM_UNHANDLED_PROPERTY, KEYFORM_UNHANDLED);
-        slots.put(
-                KEYFORM_INDICES_IN_RANGE_PROPERTY,
-                HostSlotRegistry.bindBridgeMethod(
-                        this, "fastKeyIndicesInRange", MethodType.methodType(List.class, Object.class)));
+        slots.put(KEYFORM_INDICES_IN_RANGE_PROPERTY, bindSelf("fastKeyIndicesInRange", List.class, Object.class));
         slots.put(
                 KEYFORM_FIND_PROPERTY,
-                HostSlotRegistry.bindBridgeMethod(
-                        this,
-                        "findKeyformFast",
-                        MethodType.methodType(Object.class, Object.class, Object.class, int.class)));
+                bindSelf("findKeyformFast", Object.class, Object.class, Object.class, int.class));
         return Map.copyOf(slots);
+    }
+
+    private MethodHandle bindSelf(final String name, final Class<?> ret, final Class<?>... params)
+            throws ReflectiveOperationException {
+        return HostSlotRegistry.bindBridgeMethod(this, name, MethodType.methodType(ret, params));
     }
 
     private boolean tryFastCoreUpdate(
