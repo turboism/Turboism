@@ -62274,6 +62274,12 @@
               "order": 2,
               "value": null
             },
+            "point_corner": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
             "point_value": {
               "annotation": "Point2 | None",
               "has_default": true,
