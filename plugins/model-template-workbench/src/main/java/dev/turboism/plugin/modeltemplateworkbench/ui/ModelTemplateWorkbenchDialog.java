@@ -39,19 +39,10 @@ import java.awt.GraphicsEnvironment;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.text.MessageFormat;
-import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -81,8 +72,7 @@ public final class ModelTemplateWorkbenchDialog {
     private final Supplier<ModelTemplateService> templateServiceResolver;
     private final Supplier<UserFileAccessService> userFileServiceResolver;
     private final Supplier<EditorCommandService> editorCommandServiceResolver;
-    private final UiScheduler uiScheduler;
-    private final BooleanSupplier generationActive;
+    private final TemplateWorkbenchAsyncCoordinator async;
     private final PluginLogger logger;
 
     private final CardLayout cardLayout = new CardLayout();
@@ -98,22 +88,6 @@ public final class ModelTemplateWorkbenchDialog {
     private final JButton refreshCatalogButton;
     private final JButton applyButton;
     private final JLabel resultStatusLabel = new JLabel();
-
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
-        final Thread thread = new Thread(runnable, "model-template-workbench-worker");
-        thread.setDaemon(true);
-        return thread;
-    });
-    private final AtomicLong catalogGeneration = new AtomicLong();
-    private final AtomicLong previewGeneration = new AtomicLong();
-    private final AtomicBoolean closed = new AtomicBoolean(false);
-    private final AtomicInteger pendingAsyncTasks = new AtomicInteger(0);
-    private final Object mutationLock = new Object();
-    private final Map<ModelTemplateLifecycleEvent.Operation, Integer> inFlightSelfMutations =
-            new EnumMap<>(ModelTemplateLifecycleEvent.Operation.class);
-    private final Map<ModelTemplateLifecycleEvent.Operation, Integer> consumedInFlightSelfEvents =
-            new EnumMap<>(ModelTemplateLifecycleEvent.Operation.class);
-    private final List<PendingSelfMutation> pendingSelfMutations = new ArrayList<>();
 
     private boolean legacyFallbackActive;
 
@@ -133,8 +107,7 @@ public final class ModelTemplateWorkbenchDialog {
         this.userFileServiceResolver = Objects.requireNonNull(userFileServiceResolver, "userFileServiceResolver");
         this.editorCommandServiceResolver =
                 Objects.requireNonNull(editorCommandServiceResolver, "editorCommandServiceResolver");
-        this.uiScheduler = Objects.requireNonNull(uiScheduler, "uiScheduler");
-        this.generationActive = Objects.requireNonNull(generationActive, "generationActive");
+        this.async = new TemplateWorkbenchAsyncCoordinator(uiScheduler, generationActive, dialog::isDisplayable);
         this.logger = logger;
 
         this.catalogPanel = new TemplateCatalogPanel(text, this::onTemplateSelected);
@@ -161,7 +134,7 @@ public final class ModelTemplateWorkbenchDialog {
         dialog.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosed(final WindowEvent event) {
-                closeAndCancelWork();
+                async.closeAndCancelWork();
                 if (onClosed != null) {
                     onClosed.run();
                 }
@@ -257,7 +230,7 @@ public final class ModelTemplateWorkbenchDialog {
      * Disposes the backing Swing dialog and cancels all in-flight asynchronous work.
      */
     public void dispose() {
-        closeAndCancelWork();
+        async.closeAndCancelWork();
         dialog.dispose();
     }
 
@@ -267,7 +240,7 @@ public final class ModelTemplateWorkbenchDialog {
      * @return {@code true} when async work is pending
      */
     public boolean hasPendingAsyncWorkForTest() {
-        return pendingAsyncTasks.get() > 0;
+        return async.hasPendingAsyncWorkForTest();
     }
 
     /**
@@ -277,17 +250,7 @@ public final class ModelTemplateWorkbenchDialog {
      * @return future completing after prior worker tasks finish
      */
     public CompletableFuture<Void> drainWorkerForTest() {
-        final CompletableFuture<Void> barrier = new CompletableFuture<>();
-        if (closed.get() || worker.isShutdown()) {
-            barrier.complete(null);
-            return barrier;
-        }
-        try {
-            worker.execute(() -> barrier.complete(null));
-        } catch (final RejectedExecutionException ignored) {
-            barrier.complete(null);
-        }
-        return barrier;
+        return async.drainWorkerForTest();
     }
 
     /**
@@ -392,28 +355,27 @@ public final class ModelTemplateWorkbenchDialog {
             markPreviewStale();
             return;
         }
-        if (consumeSelfMutationEvent(operation, templateId)) {
+        if (async.consumeSelfMutationEvent(operation, templateId)) {
             return;
         }
         refreshCatalog();
     }
 
     private void refreshCatalog(final String preferredSelectionId) {
-        final long gen = catalogGeneration.incrementAndGet();
-        previewGeneration.incrementAndGet();
-        submitAsyncTask(() -> {
-            if (catalogGeneration.get() != gen) {
+        final long gen = async.nextCatalogGeneration();
+        async.submitAsyncTask(() -> {
+            if (!async.isCurrentCatalogGeneration(gen)) {
                 return;
             }
             try {
                 final ModelTemplateService service = templateServiceResolver.get();
                 final TemplateCatalog catalog =
                         service == null ? ModelTemplateService.unavailable().list() : service.list();
-                if (catalogGeneration.get() != gen) {
+                if (!async.isCurrentCatalogGeneration(gen)) {
                     return;
                 }
-                dispatchAsyncResult(() -> {
-                    if (catalogGeneration.get() != gen) {
+                async.dispatchAsyncResult(() -> {
+                    if (!async.isCurrentCatalogGeneration(gen)) {
                         return;
                     }
                     if (!catalog.available()) {
@@ -453,21 +415,21 @@ public final class ModelTemplateWorkbenchDialog {
                     }
                 });
             } catch (final UnsupportedOperationException ex) {
-                if (catalogGeneration.get() != gen) {
+                if (!async.isCurrentCatalogGeneration(gen)) {
                     return;
                 }
-                dispatchAsyncResult(() -> {
-                    if (catalogGeneration.get() == gen) {
+                async.dispatchAsyncResult(() -> {
+                    if (async.isCurrentCatalogGeneration(gen)) {
                         switchToLegacyFallback();
                     }
                 });
             } catch (final RuntimeException ex) {
-                if (catalogGeneration.get() != gen) {
+                if (!async.isCurrentCatalogGeneration(gen)) {
                     return;
                 }
                 final String formatted = TemplateWorkbenchErrorFormatter.formatThrowable(ex, text);
-                dispatchAsyncResult(() -> {
-                    if (catalogGeneration.get() == gen) {
+                async.dispatchAsyncResult(() -> {
+                    if (async.isCurrentCatalogGeneration(gen)) {
                         setResultStatus(formatted, true);
                         logWarn(formatted);
                     }
@@ -493,8 +455,8 @@ public final class ModelTemplateWorkbenchDialog {
      */
     public void triggerCreate(final TemplateMetadataInput input) {
         Objects.requireNonNull(input, "input");
-        submitAsyncTask(() -> {
-            beginSelfMutation(ModelTemplateLifecycleEvent.Operation.CREATE);
+        async.submitAsyncTask(() -> {
+            async.beginSelfMutation(ModelTemplateLifecycleEvent.Operation.CREATE);
             String createdId = null;
             boolean succeeded = false;
             try {
@@ -504,16 +466,16 @@ public final class ModelTemplateWorkbenchDialog {
                                 input.name(), input.author(), input.description(), input.overwrite()));
                 createdId = created.id();
                 succeeded = true;
-                endSelfMutation(ModelTemplateLifecycleEvent.Operation.CREATE, createdId, true);
-                dispatchAsyncResult(() -> {
-                    clearPendingSelfMutation(ModelTemplateLifecycleEvent.Operation.CREATE, created.id());
+                async.endSelfMutation(ModelTemplateLifecycleEvent.Operation.CREATE, createdId, true);
+                async.dispatchAsyncResult(() -> {
+                    async.clearPendingSelfMutation(ModelTemplateLifecycleEvent.Operation.CREATE, created.id());
                     refreshCatalog(created.id());
                     setResultStatus(MessageFormat.format(text.apply("status.created"), created.name()), false);
                 });
             } catch (final RuntimeException ex) {
-                endSelfMutation(ModelTemplateLifecycleEvent.Operation.CREATE, createdId, succeeded);
+                async.endSelfMutation(ModelTemplateLifecycleEvent.Operation.CREATE, createdId, succeeded);
                 final String formatted = TemplateWorkbenchErrorFormatter.formatThrowable(ex, text);
-                dispatchAsyncResult(() -> {
+                async.dispatchAsyncResult(() -> {
                     setResultStatus(formatted, true);
                     logWarn(formatted);
                 });
@@ -602,12 +564,13 @@ public final class ModelTemplateWorkbenchDialog {
             setResultStatus(text.apply("error.cannotDeleteOfficial"), true);
             return false;
         }
-        beginSelfMutation(ModelTemplateLifecycleEvent.Operation.DELETE);
+        async.beginSelfMutation(ModelTemplateLifecycleEvent.Operation.DELETE);
         boolean deleted = false;
         try {
             deleted = templateServiceResolver.get().delete(entry.id());
-            endSelfMutation(ModelTemplateLifecycleEvent.Operation.DELETE, entry.id(), deleted);
-            dispatchIfActive(() -> clearPendingSelfMutation(ModelTemplateLifecycleEvent.Operation.DELETE, entry.id()));
+            async.endSelfMutation(ModelTemplateLifecycleEvent.Operation.DELETE, entry.id(), deleted);
+            async.dispatchIfActive(
+                    () -> async.clearPendingSelfMutation(ModelTemplateLifecycleEvent.Operation.DELETE, entry.id()));
             refreshCatalog();
             if (deleted) {
                 setResultStatus(MessageFormat.format(text.apply("status.deleted"), entry.name()), false);
@@ -616,7 +579,7 @@ public final class ModelTemplateWorkbenchDialog {
             }
             return deleted;
         } catch (final RuntimeException ex) {
-            endSelfMutation(ModelTemplateLifecycleEvent.Operation.DELETE, entry.id(), false);
+            async.endSelfMutation(ModelTemplateLifecycleEvent.Operation.DELETE, entry.id(), false);
             final String formatted = TemplateWorkbenchErrorFormatter.formatThrowable(ex, text);
             setResultStatus(formatted, true);
             logWarn(formatted);
@@ -785,7 +748,7 @@ public final class ModelTemplateWorkbenchDialog {
     private void onTemplateSelected(final TemplateEntry entry) {
         updateDeleteButtonState(entry);
         if (entry == null) {
-            previewGeneration.incrementAndGet();
+            async.cancelPendingPreview();
             mappingPreviewPanel.clearPreview(text.apply("mapping.placeholder.selectTemplate"));
             applyButton.setEnabled(false);
             return;
@@ -798,10 +761,10 @@ public final class ModelTemplateWorkbenchDialog {
     }
 
     private void refreshPreviewFor(final TemplateEntry entry) {
-        final long gen = previewGeneration.incrementAndGet();
+        final long gen = async.nextPreviewGeneration();
         applyButton.setEnabled(false);
-        submitAsyncTask(() -> {
-            if (previewGeneration.get() != gen) {
+        async.submitAsyncTask(() -> {
+            if (!async.isCurrentPreviewGeneration(gen)) {
                 return;
             }
             try {
@@ -809,11 +772,11 @@ public final class ModelTemplateWorkbenchDialog {
                 final TemplatePreview preview = service == null
                         ? ModelTemplateService.unavailable().preview(new PreviewRequest(entry.id(), List.of()))
                         : service.preview(new PreviewRequest(entry.id(), List.of()));
-                if (previewGeneration.get() != gen) {
+                if (!async.isCurrentPreviewGeneration(gen)) {
                     return;
                 }
-                dispatchAsyncResult(() -> {
-                    if (previewGeneration.get() != gen) {
+                async.dispatchAsyncResult(() -> {
+                    if (!async.isCurrentPreviewGeneration(gen)) {
                         return;
                     }
                     if (!preview.available()) {
@@ -825,21 +788,21 @@ public final class ModelTemplateWorkbenchDialog {
                     applyButton.setEnabled(true);
                 });
             } catch (final UnsupportedOperationException ex) {
-                if (previewGeneration.get() != gen) {
+                if (!async.isCurrentPreviewGeneration(gen)) {
                     return;
                 }
-                dispatchAsyncResult(() -> {
-                    if (previewGeneration.get() == gen) {
+                async.dispatchAsyncResult(() -> {
+                    if (async.isCurrentPreviewGeneration(gen)) {
                         switchToLegacyFallback();
                     }
                 });
             } catch (final RuntimeException ex) {
-                if (previewGeneration.get() != gen) {
+                if (!async.isCurrentPreviewGeneration(gen)) {
                     return;
                 }
                 final String formatted = TemplateWorkbenchErrorFormatter.formatThrowable(ex, text);
-                dispatchAsyncResult(() -> {
-                    if (previewGeneration.get() == gen) {
+                async.dispatchAsyncResult(() -> {
+                    if (async.isCurrentPreviewGeneration(gen)) {
                         mappingPreviewPanel.clearPreview(formatted);
                         applyButton.setEnabled(false);
                         setResultStatus(formatted, true);
@@ -906,8 +869,8 @@ public final class ModelTemplateWorkbenchDialog {
     }
 
     private void completeTemplateImport(final TemplateMetadataInput input, final byte[] cmo3Bytes) {
-        submitAsyncTask(() -> {
-            beginSelfMutation(ModelTemplateLifecycleEvent.Operation.IMPORT);
+        async.submitAsyncTask(() -> {
+            async.beginSelfMutation(ModelTemplateLifecycleEvent.Operation.IMPORT);
             String importedId = null;
             boolean succeeded = false;
             try {
@@ -917,16 +880,16 @@ public final class ModelTemplateWorkbenchDialog {
                                 input.name(), input.author(), input.description(), cmo3Bytes, null, input.overwrite()));
                 importedId = imported.id();
                 succeeded = true;
-                endSelfMutation(ModelTemplateLifecycleEvent.Operation.IMPORT, importedId, true);
-                dispatchAsyncResult(() -> {
-                    clearPendingSelfMutation(ModelTemplateLifecycleEvent.Operation.IMPORT, imported.id());
+                async.endSelfMutation(ModelTemplateLifecycleEvent.Operation.IMPORT, importedId, true);
+                async.dispatchAsyncResult(() -> {
+                    async.clearPendingSelfMutation(ModelTemplateLifecycleEvent.Operation.IMPORT, imported.id());
                     refreshCatalog(imported.id());
                     setResultStatus(MessageFormat.format(text.apply("status.imported"), imported.name()), false);
                 });
             } catch (final RuntimeException ex) {
-                endSelfMutation(ModelTemplateLifecycleEvent.Operation.IMPORT, importedId, succeeded);
+                async.endSelfMutation(ModelTemplateLifecycleEvent.Operation.IMPORT, importedId, succeeded);
                 final String formatted = TemplateWorkbenchErrorFormatter.formatThrowable(ex, text);
-                dispatchAsyncResult(() -> {
+                async.dispatchAsyncResult(() -> {
                     setResultStatus(formatted, true);
                     logWarn(formatted);
                 });
@@ -939,141 +902,9 @@ public final class ModelTemplateWorkbenchDialog {
                 .anyMatch(e -> e.scope() == Scope.LOCAL && e.name().equalsIgnoreCase(name));
     }
 
-    private void closeAndCancelWork() {
-        if (closed.compareAndSet(false, true)) {
-            catalogGeneration.incrementAndGet();
-            previewGeneration.incrementAndGet();
-            worker.shutdownNow();
-            synchronized (mutationLock) {
-                inFlightSelfMutations.clear();
-                consumedInFlightSelfEvents.clear();
-                pendingSelfMutations.clear();
-            }
-        }
-    }
-
-    private boolean isActive() {
-        return !closed.get() && generationActive.getAsBoolean() && dialog.isDisplayable();
-    }
-
-    private void submitAsyncTask(final Runnable workerTask) {
-        if (closed.get() || !generationActive.getAsBoolean() || worker.isShutdown()) {
-            return;
-        }
-        pendingAsyncTasks.incrementAndGet();
-        try {
-            worker.execute(() -> {
-                try {
-                    if (closed.get() || !generationActive.getAsBoolean()) {
-                        return;
-                    }
-                    workerTask.run();
-                } finally {
-                    pendingAsyncTasks.decrementAndGet();
-                }
-            });
-        } catch (final RejectedExecutionException ignored) {
-            pendingAsyncTasks.decrementAndGet();
-        }
-    }
-
-    private void dispatchAsyncResult(final Runnable edtTask) {
-        if (closed.get() || !generationActive.getAsBoolean()) {
-            return;
-        }
-        pendingAsyncTasks.incrementAndGet();
-        try {
-            uiScheduler.runOnUiThread(() -> {
-                try {
-                    if (isActive()) {
-                        edtTask.run();
-                    }
-                } finally {
-                    pendingAsyncTasks.decrementAndGet();
-                }
-            });
-        } catch (final RuntimeException ex) {
-            pendingAsyncTasks.decrementAndGet();
-            throw ex;
-        }
-    }
-
     private void dispatchIfActive(final Runnable task) {
-        if (closed.get() || !generationActive.getAsBoolean()) {
-            return;
-        }
-        uiScheduler.runOnUiThread(() -> {
-            if (isActive()) {
-                task.run();
-            }
-        });
+        async.dispatchIfActive(task);
     }
-
-    private void beginSelfMutation(final ModelTemplateLifecycleEvent.Operation operation) {
-        synchronized (mutationLock) {
-            inFlightSelfMutations.merge(operation, 1, Integer::sum);
-        }
-    }
-
-    private void endSelfMutation(
-            final ModelTemplateLifecycleEvent.Operation operation, final String templateId, final boolean succeeded) {
-        synchronized (mutationLock) {
-            final int remaining = Math.max(0, inFlightSelfMutations.getOrDefault(operation, 0) - 1);
-            if (remaining == 0) {
-                inFlightSelfMutations.remove(operation);
-            } else {
-                inFlightSelfMutations.put(operation, remaining);
-            }
-            final int consumed = consumedInFlightSelfEvents.getOrDefault(operation, 0);
-            if (consumed > 0) {
-                if (consumed == 1) {
-                    consumedInFlightSelfEvents.remove(operation);
-                } else {
-                    consumedInFlightSelfEvents.put(operation, consumed - 1);
-                }
-            } else if (succeeded && templateId != null && !templateId.isBlank()) {
-                pendingSelfMutations.add(new PendingSelfMutation(operation, templateId));
-            }
-        }
-    }
-
-    private boolean consumeSelfMutationEvent(
-            final ModelTemplateLifecycleEvent.Operation operation, final String templateId) {
-        synchronized (mutationLock) {
-            if (inFlightSelfMutations.getOrDefault(operation, 0) > 0) {
-                consumedInFlightSelfEvents.merge(operation, 1, Integer::sum);
-                return true;
-            }
-            if (templateId != null) {
-                for (int i = 0; i < pendingSelfMutations.size(); i++) {
-                    final PendingSelfMutation pending = pendingSelfMutations.get(i);
-                    if (pending.operation() == operation && templateId.equals(pending.templateId())) {
-                        pendingSelfMutations.remove(i);
-                        return true;
-                    }
-                }
-            }
-            return false;
-        }
-    }
-
-    private void clearPendingSelfMutation(
-            final ModelTemplateLifecycleEvent.Operation operation, final String templateId) {
-        if (templateId == null) {
-            return;
-        }
-        synchronized (mutationLock) {
-            for (int i = 0; i < pendingSelfMutations.size(); i++) {
-                final PendingSelfMutation pending = pendingSelfMutations.get(i);
-                if (pending.operation() == operation && templateId.equals(pending.templateId())) {
-                    pendingSelfMutations.remove(i);
-                    return;
-                }
-            }
-        }
-    }
-
-    private record PendingSelfMutation(ModelTemplateLifecycleEvent.Operation operation, String templateId) {}
 
     private void setResultStatus(final String message, final boolean warning) {
         resultStatusLabel.setText(message == null ? "" : message);
