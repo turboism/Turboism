@@ -99,6 +99,10 @@ jobs:
           TURBOISM_SDK_API_BASE_REF: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || '') }}
         run: xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck checkCompletedCommit --console=plain --init-script gradle/init-ci-cache.gradle.kts
 
+      - name: Verify Gradle configuration cache compatibility
+        if: steps.pr.outputs.docs != 'base' && steps.pr.outputs.docs != 'plugin'
+        run: bash scripts/check-gradle-config-cache.sh
+
       # Only the two exact Python-only task sets can bypass Gradle startup.
       - name: Verify documentation links and repository hygiene
         if: steps.pr.outputs.docs == 'base' || steps.pr.outputs.docs == 'plugin'
@@ -143,12 +147,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The reusable workflow limits path exclusions to optional PR checks.
+  # Host table 21-JAR verification runs on merge queue and main (plus release.yml),
+  # keeping pull requests on one runner while devCheck enforces offline sidecar integrity.
   host-table-jar-verification:
     name: Host table JAR verification
     if: >-
       github.repository == 'turboism/Turboism' &&
-      (github.event_name == 'push' || github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)
+      (github.event_name == 'push' || github.event_name == 'merge_group')
     uses: ./.github/workflows/host-table-jar-verification.yml
     secrets: inherit
     with:
