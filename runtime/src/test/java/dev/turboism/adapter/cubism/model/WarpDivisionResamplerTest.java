@@ -45,9 +45,7 @@ final class WarpDivisionResamplerTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> WarpDivisionResampler.resampleWarpPositions(new float[6], 1, 1, 2, 2));
-        assertThrows(
-                NullPointerException.class,
-                () -> WarpDivisionResampler.resampleWarpPositions(null, 1, 1, 2, 2));
+        assertThrows(NullPointerException.class, () -> WarpDivisionResampler.resampleWarpPositions(null, 1, 1, 2, 2));
     }
 
     @Test
@@ -92,8 +90,7 @@ final class WarpDivisionResamplerTest {
         final FakeExt disabledWithForms = new FakeExt(false, List.of(persistedExt), List.of());
         final FakeExt enabledEmpty = new FakeExt(true, List.of(), List.of());
 
-        final FakeWarpSource source =
-                new FakeWarpSource(List.of(ordinary), List.of(disabledWithForms, enabledEmpty));
+        final FakeWarpSource source = new FakeWarpSource(List.of(ordinary), List.of(disabledWithForms, enabledEmpty));
         final FakeBridge bridge = new FakeBridge();
 
         final WarpDivisionResampler.Plan plan =

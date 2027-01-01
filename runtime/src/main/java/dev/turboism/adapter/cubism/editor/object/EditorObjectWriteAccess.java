@@ -749,7 +749,15 @@ public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupp
             final BooleanSupplier verifyApplied,
             final boolean inspectorRefresh) {
         writeEnvelopeWithSimpleUndos(
-                undoKind, kind, modelSource, undoObjectSources, List.of(), action, mutation, verifyApplied, inspectorRefresh);
+                undoKind,
+                kind,
+                modelSource,
+                undoObjectSources,
+                List.of(),
+                action,
+                mutation,
+                verifyApplied,
+                inspectorRefresh);
     }
 
     @Override

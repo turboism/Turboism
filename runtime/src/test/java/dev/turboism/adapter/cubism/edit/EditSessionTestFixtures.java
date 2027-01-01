@@ -719,7 +719,9 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.modeling-document.selector", (t, a) -> selector);
             on("cubism.editor-model.selector.clear-sub-selection", (t, a) -> null);
             on("cubism.editor-model.extended-interpolation.enabled", (t, a) -> ((ExtendedInterpolationExt) t).enabled);
-            on("cubism.editor-model.extended-interpolation.forms", (t, a) -> ((ExtendedInterpolationExt) t).normalForms);
+            on(
+                    "cubism.editor-model.extended-interpolation.forms",
+                    (t, a) -> ((ExtendedInterpolationExt) t).normalForms);
             on(
                     "cubism.editor-model.extended-interpolation.morph-forms",
                     (t, a) -> ((ExtendedInterpolationExt) t).morphForms);

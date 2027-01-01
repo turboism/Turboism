@@ -52,8 +52,7 @@ final class SessionWarpDeformerDivisionTest {
         fixture.warp.extensions = extensions;
 
         final EditSession session = fixture.open();
-        assertTrue(session.deformers()
-                .editWarpDeformer(editDivisions(Optional.of(4), Optional.of(5))));
+        assertTrue(session.deformers().editWarpDeformer(editDivisions(Optional.of(4), Optional.of(5))));
 
         assertEquals(4, fixture.warp.col);
         assertEquals(5, fixture.warp.row);
@@ -71,9 +70,7 @@ final class SessionWarpDeformerDivisionTest {
         // Verify extended interpolation SimpleUndo and sub-selection cleanup ran
         assertEquals(
                 1,
-                fixture.access
-                        .callsOf("cubism.editor-model.simple-undo.create")
-                        .size());
+                fixture.access.callsOf("cubism.editor-model.simple-undo.create").size());
         assertEquals(
                 ext,
                 fixture.access
@@ -81,11 +78,7 @@ final class SessionWarpDeformerDivisionTest {
                         .get(0)
                         .arguments()
                         .get(1));
-        assertEquals(
-                2,
-                fixture.access
-                        .callsOf("cubism.editor-model.undo.add")
-                        .size());
+        assertEquals(2, fixture.access.callsOf("cubism.editor-model.undo.add").size());
         assertEquals(
                 1,
                 fixture.access
@@ -93,9 +86,7 @@ final class SessionWarpDeformerDivisionTest {
                         .size());
         assertEquals(
                 4,
-                fixture.access
-                        .callsOf("cubism.editor-model.form.set-updated")
-                        .size());
+                fixture.access.callsOf("cubism.editor-model.form.set-updated").size());
         assertEquals(
                 1,
                 fixture.access
@@ -124,15 +115,13 @@ final class SessionWarpDeformerDivisionTest {
 
         final EditSession session = fixture.open();
         // Decrease both axes: 2x3 -> 1x2
-        assertTrue(session.deformers()
-                .editWarpDeformer(editDivisions(Optional.of(1), Optional.of(2))));
+        assertTrue(session.deformers().editWarpDeformer(editDivisions(Optional.of(1), Optional.of(2))));
         assertEquals(1, fixture.warp.col);
         assertEquals(2, fixture.warp.row);
         assertArrayEquals(rectGrid(1, 2, 0f, 0f, 20f, 30f), ordinaryForm.positions, 1.0e-4f);
 
         // Single-axis change: column only 1x2 -> 3x2
-        assertTrue(session.deformers()
-                .editWarpDeformer(editDivisions(Optional.of(3), Optional.empty())));
+        assertTrue(session.deformers().editWarpDeformer(editDivisions(Optional.of(3), Optional.empty())));
         assertEquals(3, fixture.warp.col);
         assertEquals(2, fixture.warp.row);
         assertArrayEquals(rectGrid(3, 2, 0f, 0f, 20f, 30f), ordinaryForm.positions, 1.0e-4f);
@@ -199,15 +188,12 @@ final class SessionWarpDeformerDivisionTest {
         fixture.warp.extensions = extensions;
 
         final EditSession session = fixture.open();
-        assertTrue(session.deformers()
-                .editWarpDeformer(editDivisions(Optional.of(3), Optional.of(4))));
+        assertTrue(session.deformers().editWarpDeformer(editDivisions(Optional.of(3), Optional.of(4))));
 
         assertArrayEquals(rectGrid(3, 4, 5f, 10f, 45f, 70f), persistedMorph.positions, 1.0e-4f);
         assertEquals(
                 1,
-                fixture.access
-                        .callsOf("cubism.editor-model.simple-undo.create")
-                        .size());
+                fixture.access.callsOf("cubism.editor-model.simple-undo.create").size());
     }
 
     @Test

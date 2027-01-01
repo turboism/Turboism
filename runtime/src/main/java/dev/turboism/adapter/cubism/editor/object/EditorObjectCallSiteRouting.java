@@ -575,7 +575,8 @@ final class EditorObjectCallSiteRouting {
             public void clearSubSelection() {
                 try {
                     final Object app = handles.appControllerInstance().invokeStatic();
-                    final Object document = handles.appControllerCurrentDocument().invoke(app);
+                    final Object document =
+                            handles.appControllerCurrentDocument().invoke(app);
                     if (document == null) {
                         return;
                     }

@@ -285,12 +285,11 @@ final class SessionDeformerOps implements DeformerOps {
                         final int newRows = request.warpDivV().orElse(oldRows);
                         if ((request.warpDivH().isPresent() && newCols <= 0)
                                 || (request.warpDivV().isPresent() && newRows <= 0)) {
-                            throw new IllegalArgumentException(
-                                    "Warp deformer divisions must be positive integers (col="
-                                            + newCols
-                                            + ", row="
-                                            + newRows
-                                            + ").");
+                            throw new IllegalArgumentException("Warp deformer divisions must be positive integers (col="
+                                    + newCols
+                                    + ", row="
+                                    + newRows
+                                    + ").");
                         }
                         final boolean divisionsChanged = newCols != oldCols || newRows != oldRows;
                         final WarpDivisionResampler.HostBridge warpBridge =
@@ -333,15 +332,11 @@ final class SessionDeformerOps implements DeformerOps {
                         if (divisionsChanged) {
                             if (newCols != oldCols) {
                                 access.invoke(
-                                        "cubism.editor-model.warp-source.set-col",
-                                        source,
-                                        Integer.valueOf(newCols));
+                                        "cubism.editor-model.warp-source.set-col", source, Integer.valueOf(newCols));
                             }
                             if (newRows != oldRows) {
                                 access.invoke(
-                                        "cubism.editor-model.warp-source.set-row",
-                                        source,
-                                        Integer.valueOf(newRows));
+                                        "cubism.editor-model.warp-source.set-row", source, Integer.valueOf(newRows));
                             }
                             WarpDivisionResampler.applyResizes(
                                     warpBridge, source, divisionPlan.formResizes(), true, true);
@@ -686,7 +681,8 @@ final class SessionDeformerOps implements DeformerOps {
 
             @Override
             public List<?> sourceExtensions(final Object source) {
-                final Object raw = access.invoke("cubism.editor-model.parameter-controllable-source.extensions", source);
+                final Object raw =
+                        access.invoke("cubism.editor-model.parameter-controllable-source.extensions", source);
                 return raw instanceof List<?> list ? list : List.of();
             }
 

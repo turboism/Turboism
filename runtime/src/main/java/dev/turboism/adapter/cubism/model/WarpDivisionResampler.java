@@ -155,8 +155,7 @@ public final class WarpDivisionResampler {
         for (final Object stored : ordinaryForms) {
             final float[] raw = bridge.warpFormPositions(stored);
             if (raw == null || raw.length != expectedOldLength) {
-                throw new IllegalStateException(
-                        "Stored Warp keyform length does not match source grid dimensions.");
+                throw new IllegalStateException("Stored Warp keyform length does not match source grid dimensions.");
             }
             final float[] oldPos = raw.clone();
             final boolean useCallerNext = activeNext != null && (stored == activeForm || ordinaryForms.size() == 1);
@@ -217,8 +216,7 @@ public final class WarpDivisionResampler {
         if (activeForm != null && !activeIncluded) {
             final float[] rawActive = activeOriginal != null ? activeOriginal : bridge.warpFormPositions(activeForm);
             if (rawActive == null || rawActive.length != expectedOldLength) {
-                throw new IllegalStateException(
-                        "Active Warp keyform length does not match source grid dimensions.");
+                throw new IllegalStateException("Active Warp keyform length does not match source grid dimensions.");
             }
             final float[] orig = rawActive.clone();
             final float[] next = activeNext != null
@@ -275,14 +273,13 @@ public final class WarpDivisionResampler {
             final float[] oldPositions, final int oldRows, final int oldCols, final int newRows, final int newCols) {
         Objects.requireNonNull(oldPositions, "oldPositions");
         if (oldRows <= 0 || oldCols <= 0 || newRows <= 0 || newCols <= 0) {
-            throw new IllegalArgumentException(
-                    "Warp grid divisions must be positive (old=" + oldCols + "x" + oldRows + ", new=" + newCols + "x"
-                            + newRows + ").");
+            throw new IllegalArgumentException("Warp grid divisions must be positive (old=" + oldCols + "x" + oldRows
+                    + ", new=" + newCols + "x" + newRows + ").");
         }
         final int expectedOld = expectedPositionsLength(oldRows, oldCols);
         if (oldPositions.length != expectedOld) {
-            throw new IllegalStateException("Warp positions length " + oldPositions.length
-                    + " does not match expected " + expectedOld + " for " + oldCols + "x" + oldRows + ".");
+            throw new IllegalStateException("Warp positions length " + oldPositions.length + " does not match expected "
+                    + expectedOld + " for " + oldCols + "x" + oldRows + ".");
         }
         final int oldStride = oldCols + 1;
         final int newStride = newCols + 1;
