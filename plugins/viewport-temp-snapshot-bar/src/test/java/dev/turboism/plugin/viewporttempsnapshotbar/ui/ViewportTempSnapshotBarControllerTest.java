@@ -1,5 +1,6 @@
 package dev.turboism.plugin.viewporttempsnapshotbar.ui;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -367,6 +368,105 @@ final class ViewportTempSnapshotBarControllerTest {
         assertEquals(0, openPanelRegistrations.get());
     }
 
+    @Test
+    void publishClosesPreviousContributionBeforeRegisteringReplacement() {
+        final FakeTempSnapshotService service = new FakeTempSnapshotService(allEmptyState());
+        final List<HorizontalPanelContribution> published = new ArrayList<>();
+        final Map<String, ActionRegistry.Action> actions = new LinkedHashMap<>();
+        final FakeEventBus eventBus = new FakeEventBus();
+        final AtomicInteger openPanelRegistrations = new AtomicInteger();
+        final AtomicInteger maxOpenPanelRegistrations = new AtomicInteger();
+        final List<String> panelLifecycleEvents = new ArrayList<>();
+
+        final PluginContext context = fakeContext(
+                service,
+                published,
+                actions,
+                eventBus,
+                new AtomicReference<>(),
+                true,
+                openPanelRegistrations,
+                maxOpenPanelRegistrations,
+                panelLifecycleEvents,
+                new ArrayList<>());
+
+        try (ViewportTempSnapshotBarController controller = new ViewportTempSnapshotBarController(context)) {
+            controller.start();
+            assertEquals(1, openPanelRegistrations.get());
+            assertEquals(1, maxOpenPanelRegistrations.get());
+
+            // Trigger two state transitions that republish the horizontal strip
+            actions.get(ViewportTempSnapshotBarViewBuilder.ACTION_SLOT_SAVE.get(0))
+                    .handler()
+                    .accept(emptyActionContext());
+            eventBus.publish(new ProjectDocumentLifecycleEvent.After(
+                    ProjectDocumentLifecycleEvent.Operation.CLOSE, true, Optional.empty(), Optional.empty()));
+
+            assertEquals(1, openPanelRegistrations.get());
+            assertEquals(1, maxOpenPanelRegistrations.get());
+            assertEquals(List.of("register:1", "close:1", "register:2", "close:2", "register:3"), panelLifecycleEvents);
+        }
+        assertEquals(0, openPanelRegistrations.get());
+        assertEquals(
+                List.of("register:1", "close:1", "register:2", "close:2", "register:3", "close:3"),
+                panelLifecycleEvents);
+    }
+
+    @Test
+    void disableCompletesAllRemainingCleanupAndResetsStateWhenListenerDisposalThrows() {
+        final FakeTempSnapshotService service = new FakeTempSnapshotService(allEmptyState());
+        final List<HorizontalPanelContribution> published = new ArrayList<>();
+        final Map<String, ActionRegistry.Action> actions = new LinkedHashMap<>();
+        final FakeEventBus eventBus = new FakeEventBus();
+        eventBus.failOnCloseForType = ProjectDocumentLifecycleEvent.After.class;
+        final AtomicReference<Runnable> uiReadyCallback = new AtomicReference<>();
+        final AtomicInteger openPanelRegistrations = new AtomicInteger();
+        final List<String> errorLogs = new ArrayList<>();
+
+        final PluginContext context = fakeContext(
+                service,
+                published,
+                actions,
+                eventBus,
+                uiReadyCallback,
+                true,
+                openPanelRegistrations,
+                new AtomicInteger(),
+                new ArrayList<>(),
+                errorLogs);
+
+        final ViewportTempSnapshotBarPlugin plugin = new ViewportTempSnapshotBarPlugin();
+        plugin.init(context);
+        plugin.enable();
+
+        assertEquals(11, actions.size());
+        assertEquals(2, eventBus.totalListeners());
+        assertEquals(1, openPanelRegistrations.get());
+        assertTrue(uiReadyCallback.get() != null);
+
+        // Even though ProjectDocumentLifecycleEvent.After's close() throws, disable() does not throw,
+        // still unregisters all remaining listeners, actions, and panel contribution, and logs the failure.
+        assertDoesNotThrow(plugin::disable);
+
+        assertTrue(actions.isEmpty());
+        assertEquals(0, eventBus.totalListeners());
+        assertEquals(0, openPanelRegistrations.get());
+        assertEquals(null, uiReadyCallback.get());
+        assertFalse(errorLogs.isEmpty());
+
+        // Plugin state is cleanly reset so re-enabling and shutting down work normally
+        eventBus.failOnCloseForType = null;
+        assertDoesNotThrow(plugin::enable);
+        assertEquals(11, actions.size());
+        assertEquals(2, eventBus.totalListeners());
+        assertEquals(1, openPanelRegistrations.get());
+
+        assertDoesNotThrow(plugin::shutdown);
+        assertTrue(actions.isEmpty());
+        assertEquals(0, eventBus.totalListeners());
+        assertEquals(0, openPanelRegistrations.get());
+    }
+
     private static TempSnapshotState allEmptyState() {
         return stateOf(
                 new TempSnapshotSlotState(0, false, false, false),
@@ -515,13 +615,19 @@ final class ViewportTempSnapshotBarControllerTest {
 
     private static final class FakeEventBus implements EventBus {
         private final Map<Class<?>, List<Consumer<TurboismEvent>>> listeners = new LinkedHashMap<>();
+        private Class<?> failOnCloseForType;
 
         @Override
         @SuppressWarnings("unchecked")
         public <T extends TurboismEvent> Registration subscribe(final Class<T> type, final Consumer<T> listener) {
             final Consumer<TurboismEvent> wrapped = event -> listener.accept((T) event);
             listeners.computeIfAbsent(type, ignored -> new ArrayList<>()).add(wrapped);
-            return () -> listeners.getOrDefault(type, List.of()).remove(wrapped);
+            return () -> {
+                listeners.getOrDefault(type, List.of()).remove(wrapped);
+                if (type.equals(failOnCloseForType)) {
+                    throw new IllegalStateException("simulated listener close failure for " + type.getSimpleName());
+                }
+            };
         }
 
         @Override
@@ -556,6 +662,30 @@ final class ViewportTempSnapshotBarControllerTest {
             final AtomicReference<Runnable> uiReadyCallback,
             final boolean uiHostAvailable,
             final AtomicInteger openPanelRegistrations) {
+        return fakeContext(
+                tempSnapshotService,
+                published,
+                actions,
+                eventBus,
+                uiReadyCallback,
+                uiHostAvailable,
+                openPanelRegistrations,
+                new AtomicInteger(),
+                new ArrayList<>(),
+                new ArrayList<>());
+    }
+
+    private static PluginContext fakeContext(
+            final ModelingTempSnapshotService tempSnapshotService,
+            final List<HorizontalPanelContribution> published,
+            final Map<String, ActionRegistry.Action> actions,
+            final FakeEventBus eventBus,
+            final AtomicReference<Runnable> uiReadyCallback,
+            final boolean uiHostAvailable,
+            final AtomicInteger openPanelRegistrations,
+            final AtomicInteger maxOpenPanelRegistrations,
+            final List<String> panelLifecycleEvents,
+            final List<String> errorLogs) {
         final PluginLogger noopLogger = new PluginLogger() {
             @Override
             public void debug(final String message) {}
@@ -567,12 +697,17 @@ final class ViewportTempSnapshotBarControllerTest {
             public void warn(final String message) {}
 
             @Override
-            public void error(final String message) {}
+            public void error(final String message) {
+                errorLogs.add(message);
+            }
 
             @Override
-            public void error(final String message, final Throwable throwable) {}
+            public void error(final String message, final Throwable throwable) {
+                errorLogs.add(message + ": " + throwable.getMessage());
+            }
         };
 
+        final AtomicInteger panelSequence = new AtomicInteger();
         final UiHostCapabilityService uiHost = uiHostAvailable
                 ? (UiHostCapabilityService) Proxy.newProxyInstance(
                         UiHostCapabilityService.class.getClassLoader(),
@@ -581,10 +716,14 @@ final class ViewportTempSnapshotBarControllerTest {
                             case "isAvailable" -> true;
                             case "contributeHorizontalPanel" -> {
                                 published.add((HorizontalPanelContribution) args[0]);
-                                openPanelRegistrations.incrementAndGet();
+                                final int id = panelSequence.incrementAndGet();
+                                panelLifecycleEvents.add("register:" + id);
+                                final int openNow = openPanelRegistrations.incrementAndGet();
+                                maxOpenPanelRegistrations.accumulateAndGet(openNow, Math::max);
                                 final AtomicBoolean closed = new AtomicBoolean(false);
                                 yield (Registration) () -> {
                                     if (closed.compareAndSet(false, true)) {
+                                        panelLifecycleEvents.add("close:" + id);
                                         openPanelRegistrations.decrementAndGet();
                                     }
                                 };

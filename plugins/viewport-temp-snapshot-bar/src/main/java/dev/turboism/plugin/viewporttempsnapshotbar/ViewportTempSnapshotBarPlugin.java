@@ -40,16 +40,25 @@ public final class ViewportTempSnapshotBarPlugin extends AbstractTurboismPlugin 
     public synchronized void disable() {
         final ViewportTempSnapshotBarController current = controller;
         controller = null;
+        Exception aggregated = null;
         if (current != null) {
-            current.close();
+            try {
+                current.close();
+            } catch (Exception e) {
+                aggregated = e;
+            }
         }
         try {
             super.disable();
         } catch (Exception e) {
-            if (e instanceof RuntimeException runtime) {
-                throw runtime;
+            if (aggregated == null) {
+                aggregated = e;
+            } else if (aggregated != e) {
+                aggregated.addSuppressed(e);
             }
-            throw new IllegalStateException("ViewportTempSnapshotBarPlugin disable failed", e);
+        }
+        if (aggregated != null && logger != null) {
+            logger.error("ViewportTempSnapshotBarPlugin disable encountered cleanup failure", aggregated);
         }
         if (logger != null) {
             logger.info("ViewportTempSnapshotBarPlugin disabled");
@@ -62,10 +71,9 @@ public final class ViewportTempSnapshotBarPlugin extends AbstractTurboismPlugin 
         try {
             super.shutdown();
         } catch (Exception e) {
-            if (e instanceof RuntimeException runtime) {
-                throw runtime;
+            if (logger != null) {
+                logger.error("ViewportTempSnapshotBarPlugin shutdown encountered cleanup failure", e);
             }
-            throw new IllegalStateException("ViewportTempSnapshotBarPlugin shutdown failed", e);
         }
         if (logger != null) {
             logger.info("ViewportTempSnapshotBarPlugin shutdown");

@@ -11,7 +11,6 @@ import dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationStatus;
 import dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotState;
 import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.i18n.PluginLocalization;
-import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
@@ -19,6 +18,7 @@ import dev.turboism.sdk.ui.HorizontalToolbarContribution;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.toolbar.HorizontalPanelContribution;
 import dev.turboism.sdk.ui.toolbar.HorizontalStripView;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -54,7 +54,7 @@ public final class ViewportTempSnapshotBarController implements AutoCloseable {
     private final PluginLogger logger;
     private final UiHostCapabilityService uiHost;
     private final ViewportTempSnapshotBarViewBuilder viewBuilder;
-    private final DisposableScope scope = new DisposableScope();
+    private final List<ResourceHandle> registrations = new ArrayList<>();
 
     private Registration activeContribution;
     private HorizontalStripView lastPublishedView;
@@ -90,17 +90,21 @@ public final class ViewportTempSnapshotBarController implements AutoCloseable {
 
         registerActions();
 
-        scope.register(context.eventBus()
-                .subscribe(
-                        ModelingTempSnapshotLifecycleEvent.After.class,
-                        EventThreadAffinity.UI,
-                        this::onTempSnapshotAfter));
-        scope.register(context.eventBus()
-                .subscribe(
-                        ProjectDocumentLifecycleEvent.After.class,
-                        EventThreadAffinity.UI,
-                        this::onProjectDocumentAfter));
-        scope.register(uiHost.onUiHostReady(this::refreshFromHost));
+        registerResource(
+                "temp-snapshot lifecycle listener",
+                context.eventBus()
+                        .subscribe(
+                                ModelingTempSnapshotLifecycleEvent.After.class,
+                                EventThreadAffinity.UI,
+                                this::onTempSnapshotAfter));
+        registerResource(
+                "project document lifecycle listener",
+                context.eventBus()
+                        .subscribe(
+                                ProjectDocumentLifecycleEvent.After.class,
+                                EventThreadAffinity.UI,
+                                this::onProjectDocumentAfter));
+        registerResource("uiHost ready listener", uiHost.onUiHostReady(this::refreshFromHost));
 
         refreshFromHost();
     }
@@ -198,55 +202,66 @@ public final class ViewportTempSnapshotBarController implements AutoCloseable {
             final int slot = slotIndex;
             final int displayNumber = slotIndex + 1;
             final String toggleActionId = ViewportTempSnapshotBarViewBuilder.ACTION_SLOT_TOGGLE.get(slotIndex);
-            scope.register(context.actions()
-                    .register(
-                            toggleActionId,
-                            ActionRegistry.Action.of(
+            registerResource(
+                    "action " + toggleActionId,
+                    context.actions()
+                            .register(
                                     toggleActionId,
-                                    localizedFormat(
-                                            "tempsnapshot.action.slotToggle",
-                                            "Toggle Temporary Snapshot Slot {0}",
-                                            displayNumber),
-                                    DEFAULT_TOGGLE_SHORTCUTS.get(slotIndex),
-                                    actionContext -> toggleSlot(slot))));
+                                    ActionRegistry.Action.of(
+                                            toggleActionId,
+                                            localizedFormat(
+                                                    "tempsnapshot.action.slotToggle",
+                                                    "Toggle Temporary Snapshot Slot {0}",
+                                                    displayNumber),
+                                            DEFAULT_TOGGLE_SHORTCUTS.get(slotIndex),
+                                            actionContext -> toggleSlot(slot))));
 
             final String saveActionId = ViewportTempSnapshotBarViewBuilder.ACTION_SLOT_SAVE.get(slotIndex);
-            scope.register(context.actions()
-                    .register(
-                            saveActionId,
-                            ActionRegistry.Action.of(
+            registerResource(
+                    "action " + saveActionId,
+                    context.actions()
+                            .register(
                                     saveActionId,
-                                    localizedFormat(
-                                            "tempsnapshot.action.slotSave",
-                                            "Save Temporary Snapshot Slot {0}",
-                                            displayNumber),
-                                    DEFAULT_SAVE_SHORTCUTS.get(slotIndex),
-                                    actionContext -> saveSlot(slot))));
+                                    ActionRegistry.Action.of(
+                                            saveActionId,
+                                            localizedFormat(
+                                                    "tempsnapshot.action.slotSave",
+                                                    "Save Temporary Snapshot Slot {0}",
+                                                    displayNumber),
+                                            DEFAULT_SAVE_SHORTCUTS.get(slotIndex),
+                                            actionContext -> saveSlot(slot))));
         }
 
-        scope.register(context.actions()
-                .register(
-                        ViewportTempSnapshotBarViewBuilder.ACTION_HIDE,
-                        ActionRegistry.Action.of(
+        registerResource(
+                "action " + ViewportTempSnapshotBarViewBuilder.ACTION_HIDE,
+                context.actions()
+                        .register(
                                 ViewportTempSnapshotBarViewBuilder.ACTION_HIDE,
-                                localizedText("tempsnapshot.action.hide", "Hide Temporary Snapshot"),
-                                DEFAULT_HIDE_SHORTCUT,
-                                actionContext -> hideSnapshot())));
-        scope.register(context.actions()
-                .register(
-                        ViewportTempSnapshotBarViewBuilder.ACTION_REFRESH,
-                        ActionRegistry.Action.of(
+                                ActionRegistry.Action.of(
+                                        ViewportTempSnapshotBarViewBuilder.ACTION_HIDE,
+                                        localizedText("tempsnapshot.action.hide", "Hide Temporary Snapshot"),
+                                        DEFAULT_HIDE_SHORTCUT,
+                                        actionContext -> hideSnapshot())));
+        registerResource(
+                "action " + ViewportTempSnapshotBarViewBuilder.ACTION_REFRESH,
+                context.actions()
+                        .register(
                                 ViewportTempSnapshotBarViewBuilder.ACTION_REFRESH,
-                                localizedText("tempsnapshot.action.refresh", "Refresh Temporary Snapshot State"),
-                                DEFAULT_REFRESH_SHORTCUT,
-                                actionContext -> refreshFromHost())));
-        scope.register(context.actions()
-                .register(
-                        ViewportTempSnapshotBarViewBuilder.ACTION_MENU,
-                        ActionRegistry.Action.internalWidget(
+                                ActionRegistry.Action.of(
+                                        ViewportTempSnapshotBarViewBuilder.ACTION_REFRESH,
+                                        localizedText(
+                                                "tempsnapshot.action.refresh", "Refresh Temporary Snapshot State"),
+                                        DEFAULT_REFRESH_SHORTCUT,
+                                        actionContext -> refreshFromHost())));
+        registerResource(
+                "action " + ViewportTempSnapshotBarViewBuilder.ACTION_MENU,
+                context.actions()
+                        .register(
                                 ViewportTempSnapshotBarViewBuilder.ACTION_MENU,
-                                localizedText("tempsnapshot.action.menu", "Temporary Snapshot Menu"),
-                                this::handleMenuAction)));
+                                ActionRegistry.Action.internalWidget(
+                                        ViewportTempSnapshotBarViewBuilder.ACTION_MENU,
+                                        localizedText("tempsnapshot.action.menu", "Temporary Snapshot Menu"),
+                                        this::handleMenuAction)));
     }
 
     private void handleMenuAction(final ActionRegistry.ActionContext actionContext) {
@@ -382,20 +397,30 @@ public final class ViewportTempSnapshotBarController implements AutoCloseable {
         return result;
     }
 
+    private void registerResource(final String label, final Registration registration) {
+        if (registration != null) {
+            registrations.add(new ResourceHandle(label, registration));
+        }
+    }
+
     private void publish(final HorizontalStripView view, final boolean visible) {
         if (activeContribution != null && visible == lastPublishedVisible && Objects.equals(view, lastPublishedView)) {
             return;
         }
+        final Registration previous = activeContribution;
+        activeContribution = null;
+        if (previous != null) {
+            try {
+                previous.close();
+            } catch (Exception e) {
+                logger.error("viewport-temp-snapshot-bar: failed to close previous horizontal panel contribution", e);
+            }
+        }
         final HorizontalPanelContribution contribution = new HorizontalPanelContribution(
                 CONTRIBUTION_ID, view, HorizontalToolbarContribution.HorizontalSide.TOP, visible);
-        final Registration next = uiHost.contributeHorizontalPanel(contribution);
-        final Registration previous = activeContribution;
-        activeContribution = next;
+        activeContribution = uiHost.contributeHorizontalPanel(contribution);
         lastPublishedView = view;
         lastPublishedVisible = visible;
-        if (previous != null) {
-            previous.close();
-        }
     }
 
     @Override
@@ -409,16 +434,43 @@ public final class ViewportTempSnapshotBarController implements AutoCloseable {
         activeContribution = null;
         lastPublishedView = null;
         lastPublishedVisible = false;
+
+        final List<ResourceHandle> toClose = new ArrayList<>(registrations);
+        registrations.clear();
+
+        Exception aggregated = null;
+        final List<String> failedResources = new ArrayList<>();
+
         if (previous != null) {
-            previous.close();
-        }
-        try {
-            scope.close();
-        } catch (Exception e) {
-            if (e instanceof RuntimeException runtime) {
-                throw runtime;
+            try {
+                previous.close();
+            } catch (Exception e) {
+                aggregated = e;
+                failedResources.add("horizontal panel contribution");
             }
-            throw new IllegalStateException("ViewportTempSnapshotBarController close failed", e);
+        }
+
+        for (int i = toClose.size() - 1; i >= 0; i--) {
+            final ResourceHandle handle = toClose.get(i);
+            try {
+                handle.registration().close();
+            } catch (Exception e) {
+                if (aggregated == null) {
+                    aggregated = e;
+                } else if (aggregated != e) {
+                    aggregated.addSuppressed(e);
+                }
+                failedResources.add(handle.label());
+            }
+        }
+
+        if (aggregated != null) {
+            logger.error(
+                    "viewport-temp-snapshot-bar: failed to dispose " + failedResources.size()
+                            + " registration(s) during controller close (" + String.join(", ", failedResources) + ")",
+                    aggregated);
         }
     }
+
+    private record ResourceHandle(String label, Registration registration) {}
 }
