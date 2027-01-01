@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.edit;
 
 import dev.turboism.adapter.cubism.editor.history.EditorHistoryMetadataRegistry;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.edit.CancelSource;
@@ -170,10 +171,32 @@ public final class RuntimeEditSessionManager {
             final DocumentId document,
             final EditSessionOptions options)
             throws EditSessionException {
+        return open(binding, document, options, null);
+    }
+
+    /**
+     * Admits a session on the host UI thread with explicit plugin-generation ownership for
+     * undo-cancel event attribution.
+     *
+     * @param binding the binding
+     * @param document the document
+     * @param options the options
+     * @param owner owning plugin event generation key, or {@code null} to resolve by
+     *     {@code binding.pluginId()}
+     * @return the open session
+     * @throws EditUnavailableException when a session is already active, an ambient authoring
+     *     transaction is live, the binding is stale or not admitted, or the UI lock cannot engage
+     */
+    public EditSession open(
+            final EditorAuthoringTransactionCoordinator.Binding binding,
+            final DocumentId document,
+            final EditSessionOptions options,
+            final PluginEventOwnerKey owner)
+            throws EditSessionException {
         Objects.requireNonNull(binding, "binding");
         Objects.requireNonNull(document, "document");
         Objects.requireNonNull(options, "options");
-        return host.dispatch("edit-session.open", () -> openOnHostThread(binding, document, options));
+        return host.dispatch("edit-session.open", () -> openOnHostThread(binding, document, options, owner));
     }
 
     /**
@@ -255,8 +278,8 @@ public final class RuntimeEditSessionManager {
             result = EditSessionCloseResult.failed(host.diagnosticId(CODE_CANCEL_FAILED, failure));
         }
         disengage(session);
-        notifyUndoCancelled(session, source);
         editScopeGate.set(false);
+        notifyUndoCancelled(session, source, events);
         final boolean succeeded = result.outcome() == EditSessionCloseOutcome.CANCELLED;
         if (succeeded) {
             events.on(kind, document, pluginId, cancelSource);
@@ -329,6 +352,7 @@ public final class RuntimeEditSessionManager {
                     } catch (EditSessionException | RuntimeException reconcileFailure) {
                         session.clearRecordedOperations();
                         disengage(session);
+                        session.closeUndoCancelSubscription();
                         editScopeGate.set(false);
                         events.after(
                                 EditSessionLifecycleEvent.Kind.COMMIT, document, pluginId, false, Optional.empty());
@@ -336,6 +360,7 @@ public final class RuntimeEditSessionManager {
                     }
                     session.clearRecordedOperations();
                     disengage(session);
+                    session.closeUndoCancelSubscription();
                     editScopeGate.set(false);
                     events.after(EditSessionLifecycleEvent.Kind.COMMIT, document, pluginId, false, Optional.empty());
                     return EditSessionCloseResult.failed(host.diagnosticId(
@@ -355,6 +380,7 @@ public final class RuntimeEditSessionManager {
                     failure.addSuppressed(abortFailure);
                 }
                 disengage(session);
+                session.closeUndoCancelSubscription();
                 editScopeGate.set(false);
                 events.after(EditSessionLifecycleEvent.Kind.COMMIT, document, pluginId, false, Optional.empty());
                 return EditSessionCloseResult.failed(host.diagnosticId(CODE_CLOSE_FAILED, failure));
@@ -365,6 +391,7 @@ public final class RuntimeEditSessionManager {
                 // post-session refresh is best-effort; the commit already landed
             }
             disengage(session);
+            session.closeUndoCancelSubscription();
             editScopeGate.set(false);
             flushCommittedOperations(session);
             events.on(EditSessionLifecycleEvent.Kind.COMMIT, document, pluginId, Optional.empty());
@@ -432,7 +459,8 @@ public final class RuntimeEditSessionManager {
     private RuntimeEditSession openOnHostThread(
             final EditorAuthoringTransactionCoordinator.Binding binding,
             final DocumentId document,
-            final EditSessionOptions options)
+            final EditSessionOptions options,
+            final PluginEventOwnerKey owner)
             throws EditSessionException {
         final String pluginId = binding.pluginId();
         final EditSessionLifecycleEvents events = this.lifecycleEvents;
@@ -443,6 +471,9 @@ public final class RuntimeEditSessionManager {
                     CODE_ADMISSION, "Edit session open was vetoed: " + vetoReason.orElseThrow());
         }
         events.before(EditSessionLifecycleEvent.Kind.OPEN, document, pluginId, Optional.empty());
+        final EditSessionLifecycleEvents.UndoCancelSubscription undoCancelSubscription = options.undoCancelListener()
+                .map(listener -> events.registerUndoCancelListener(owner, pluginId, listener))
+                .orElse(null);
         final AtomicReference<RuntimeEditSession> pending = new AtomicReference<>();
         final RuntimeEditSession admitted;
         try {
@@ -507,7 +538,16 @@ public final class RuntimeEditSessionManager {
                     }
                     final RuntimeEditSession session;
                     try {
-                        session = new RuntimeEditSession(this, binding, editToken, document, options, uiLock, before);
+                        session = new RuntimeEditSession(
+                                this,
+                                binding,
+                                editToken,
+                                document,
+                                options,
+                                uiLock,
+                                before,
+                                owner,
+                                undoCancelSubscription);
                     } catch (RuntimeException | Error failure) {
                         // @containment-exempt: cleans up uiLock and aborts native edit before rethrowing with fatal
                         // prioritized
@@ -539,7 +579,10 @@ public final class RuntimeEditSessionManager {
                 }
             }
         } catch (EditSessionException | RuntimeException | Error failure) {
-            // @containment-exempt: publishes paired After(false) outside lock before rethrowing
+            // @containment-exempt: releases undoCancelSubscription and publishes paired After(false) outside lock
+            if (undoCancelSubscription != null) {
+                undoCancelSubscription.close();
+            }
             FatalErrors.rethrowIfFatal(failure);
             events.after(EditSessionLifecycleEvent.Kind.OPEN, document, pluginId, false, Optional.empty());
             throw failure;
@@ -580,19 +623,18 @@ public final class RuntimeEditSessionManager {
         }
     }
 
-    private void notifyUndoCancelled(final RuntimeEditSession session, final CancelSource source) {
+    private void notifyUndoCancelled(
+            final RuntimeEditSession session, final CancelSource source, final EditSessionLifecycleEvents events) {
         if (source == CancelSource.PLUGIN) {
+            session.closeUndoCancelSubscription();
             return;
         }
         final Optional<EditSessionListener> listener = session.options().undoCancelListener();
         if (listener.isEmpty()) {
+            session.closeUndoCancelSubscription();
             return;
         }
-        try {
-            listener.orElseThrow().onUndoCancelled(session, source);
-        } catch (RuntimeException ignored) {
-            // a listener failure must never mask the cancellation outcome
-        }
+        events.notifyUndoCancelled(session.undoCancelSubscription(), session, source, listener.orElseThrow());
     }
 
     private void flushCommittedOperations(final RuntimeEditSession session) {
