@@ -382,25 +382,12 @@ final class ProjectedTrackEffectsSupport {
                         "Resolved LipSync bake range is empty: [" + bakeStart + ", " + bakeEnd + "]");
             }
 
-            boolean hasOutOfRangeBefore = false;
-            boolean hasOutOfRangeAfter = false;
-            final Set<Integer> preservedOutOfRangeFrames = new LinkedHashSet<>();
-            final Object rawExistingFrames =
-                    core.handles().trackCurve().attrKeyFrames().invoke(soundLevelAttr);
-            if (rawExistingFrames instanceof int[] existingFrames) {
-                for (final int frame : existingFrames) {
-                    if (frame < bakeStart) {
-                        hasOutOfRangeBefore = true;
-                        preservedOutOfRangeFrames.add(frame);
-                    } else if (frame > bakeEnd) {
-                        hasOutOfRangeAfter = true;
-                        preservedOutOfRangeFrames.add(frame);
-                    }
-                }
-            }
-            final boolean outOfRangeBefore = hasOutOfRangeBefore;
-            final boolean outOfRangeAfter = hasOutOfRangeAfter;
-            final Set<Integer> preservedFrames = Set.copyOf(preservedOutOfRangeFrames);
+            final ProjectedTrackMotionSyncSupport.OutOfRangeKeyframes outOfRange =
+                    ProjectedTrackMotionSyncSupport.inspectOutOfRangeKeyframesOnEdt(
+                            core, soundLevelAttr, bakeStart, bakeEnd);
+            final boolean outOfRangeBefore = outOfRange.hasBefore();
+            final boolean outOfRangeAfter = outOfRange.hasAfter();
+            final Set<Integer> preservedFrames = outOfRange.preservedFrames();
 
             final Object seqCompanion;
             if (fitCurve) {
@@ -453,7 +440,7 @@ final class ProjectedTrackEffectsSupport {
                                 .trackCurve()
                                 .attrSetOptionParam()
                                 .invoke(soundLevelAttr, OPTION_KEY_LIP_SYNC_VOLUME_TYPE, nativeVolumeType);
-                        ProjectedTrackMotionSyncSupport.applyBakedLipSyncCurveOnEdt(
+                        ProjectedTrackMotionSyncSupport.applyRangeScopedBakedCurveOnEdt(
                                 core,
                                 soundLevelAttr,
                                 valueData,

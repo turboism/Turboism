@@ -970,6 +970,7 @@ final class NativeMotionSyncBridgeTest {
 
         assertEquals(40, result.frameCount());
         assertEquals(SIX_PARAMS.size(), FakeMotionSyncHost.optimizeCurveCallCount.get());
+        assertEquals(0, FakeMotionSyncHost.tempSequenceCreateCount.get());
         assertEquals(0, FakeMotionSyncHost.simplifyCurveCallCount.get());
         assertEquals(0, FakeMotionSyncHost.setValueDataCallCount.get());
         assertEquals(SIX_PARAMS.size(), FakeMotionSyncHost.forceUpdateCallCount.get());
@@ -988,8 +989,8 @@ final class NativeMotionSyncBridgeTest {
     }
 
     @Test
-    void bakeMakingCurveFalseRunsNativeLinearSimplificationAndAppliesSimplifiedSequence() throws Exception {
-        final Path wav = Files.write(tempDir.resolve("linear-simplify.wav"), new byte[] {1, 2, 3, 4});
+    void bakeMakingCurveFalseWritesRangeScopedFramesWithoutReplacingSequence() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("linear-raw.wav"), new byte[] {1, 2, 3, 4});
         final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 30.0f, 40, 40);
         final VerifiedMemberResolver resolver = host.resolver(true, false, true);
 
@@ -1006,17 +1007,248 @@ final class NativeMotionSyncBridgeTest {
 
         assertEquals(40, result.frameCount());
         assertEquals(0, FakeMotionSyncHost.optimizeCurveCallCount.get());
-        assertEquals(SIX_PARAMS.size(), FakeMotionSyncHost.simplifyCurveCallCount.get());
-        assertEquals(SIX_PARAMS.size(), FakeMotionSyncHost.setValueDataCallCount.get());
+        assertEquals(0, FakeMotionSyncHost.simplifyCurveCallCount.get());
+        assertEquals(0, FakeMotionSyncHost.setValueDataCallCount.get());
         assertEquals(SIX_PARAMS.size(), FakeMotionSyncHost.forceUpdateCallCount.get());
-        // Linear simplification keeps frame 0, frame 1 (slope change from 0.0 to ramp), and final frame 35 -> 3 keys
-        assertEquals(SIX_PARAMS.size() * 3, result.keyframesWritten());
+        // Dense output has 36 frames per parameter (40 - offset 4), written directly without attrFSetValueData
+        assertEquals(SIX_PARAMS.size() * 36, result.keyframesWritten());
         for (final FakeAttr attr : host.attributes) {
-            assertEquals(3, attr.values.size());
+            assertEquals(36, attr.values.size());
             assertTrue(attr.values.containsKey(0));
             assertTrue(attr.values.containsKey(1));
             assertTrue(attr.values.containsKey(35));
         }
+    }
+
+    @Test
+    void bakeMakingCurveTruePreservesOutOfRangeBezierAndStepCurvesAndClearsStaleInRangeKeys() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("partial-curve-fit.wav"), new byte[] {1, 2, 3, 4});
+        // 40 resampled frames minus 4-frame offset -> baked range [60, 95]
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 30.0f, 40, 40);
+        for (final FakeAttr attr : host.attributes) {
+            // Out-of-range before [60, 95]: manual Bezier at 10 -> 40 -> 60
+            attr.sequence.setDoubleValueAuto(10, 0.15);
+            attr.sequence.setCurveType(10, FakeCurveType.BEZIER);
+            attr.sequence.point(10).next().setPos(18.5F);
+            attr.sequence.point(10).next().setValue(0.22);
+            attr.sequence.point(10).next().setCorner(true);
+
+            attr.sequence.setDoubleValueAuto(40, 0.45);
+            attr.sequence.setCurveType(40, FakeCurveType.BEZIER);
+            attr.sequence.point(40).prev().setPos(32.0F);
+            attr.sequence.point(40).prev().setValue(0.38);
+            attr.sequence.point(40).next().setPos(48.0F);
+            attr.sequence.point(40).next().setValue(0.51);
+
+            // Boundary frame at bakeStart (60) with custom exterior incoming handle
+            attr.sequence.setDoubleValueAuto(60, 0.25);
+            attr.sequence.point(60).prev().setPos(54.25F);
+            attr.sequence.point(60).prev().setValue(0.19);
+            attr.sequence.point(60).prev().setCorner(true);
+
+            // Stale interior keyframes that must be cleared
+            attr.sequence.setDoubleValueAuto(70, 0.99);
+            attr.sequence.setDoubleValueAuto(80, 0.88);
+
+            // Boundary frame at bakeEnd (95) with custom exterior outgoing handle and STEP curveType
+            attr.sequence.setDoubleValueAuto(95, 0.35);
+            attr.sequence.setCurveType(95, FakeCurveType.STEP);
+            attr.sequence.point(95).next().setPos(103.5F);
+            attr.sequence.point(95).next().setValue(0.74);
+            attr.sequence.point(95).next().setCorner(true);
+
+            // Out-of-range after [60, 95]: STEP segment at 150 -> 190
+            attr.sequence.setDoubleValueAuto(150, 0.77);
+            attr.sequence.setCurveType(150, FakeCurveType.STEP);
+            attr.sequence.point(150).prev().setPos(142.0F);
+            attr.sequence.point(150).prev().setValue(0.66);
+            attr.sequence.setDoubleValueAuto(190, 0.91);
+        }
+        final VerifiedMemberResolver resolver = host.resolver(true, false, true);
+
+        final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                "Default",
+                wav,
+                30.0,
+                60,
+                new MotionSyncSettings.BakeOptions(true, false, 0.0f, 1.0f),
+                Optional.of(new MotionSyncSettings.BakeTarget("AnimA", "scene-1", "track-1")));
+
+        final MotionSyncSettings.BakeResult result = NativeMotionSyncBridge.bake(
+                resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, host.sdkModel(resolver), request);
+
+        assertEquals(SIX_PARAMS.size(), FakeMotionSyncHost.tempSequenceCreateCount.get());
+        assertEquals(SIX_PARAMS.size(), FakeMotionSyncHost.optimizeCurveCallCount.get());
+        assertEquals(0, FakeMotionSyncHost.setValueDataCallCount.get());
+        assertEquals(SIX_PARAMS.size(), FakeMotionSyncHost.forceUpdateCallCount.get());
+        assertEquals(SIX_PARAMS.size() * 2, result.keyframesWritten());
+
+        for (final FakeAttr attr : host.attributes) {
+            // Out-of-range keys, curve types, and handles are untouched
+            assertEquals(0.15, attr.values.get(10), 1e-6);
+            assertEquals(FakeCurveType.BEZIER, attr.sequence.curveType(10));
+            assertEquals(18.5F, attr.sequence.point(10).next().pos(), 1e-5F);
+            assertEquals(0.22, attr.sequence.point(10).next().value(), 1e-6);
+            assertTrue(attr.sequence.point(10).next().corner());
+
+            assertEquals(0.45, attr.values.get(40), 1e-6);
+            assertEquals(FakeCurveType.BEZIER, attr.sequence.curveType(40));
+            assertEquals(32.0F, attr.sequence.point(40).prev().pos(), 1e-5F);
+            assertEquals(0.38, attr.sequence.point(40).prev().value(), 1e-6);
+
+            assertEquals(0.77, attr.values.get(150), 1e-6);
+            assertEquals(FakeCurveType.STEP, attr.sequence.curveType(150));
+            assertEquals(142.0F, attr.sequence.point(150).prev().pos(), 1e-5F);
+            assertEquals(0.66, attr.sequence.point(150).prev().value(), 1e-6);
+            assertEquals(0.91, attr.values.get(190), 1e-6);
+
+            // Stale interior keyframes were cleared
+            assertFalse(attr.values.containsKey(70));
+            assertFalse(attr.values.containsKey(80));
+
+            // Boundary exterior handles and outgoing curveType were restored
+            assertTrue(attr.values.containsKey(60));
+            assertTrue(attr.values.containsKey(95));
+            assertEquals(FakeCurveType.BEZIER, attr.sequence.curveType(60));
+            assertEquals(54.25F, attr.sequence.point(60).prev().pos(), 1e-5F);
+            assertEquals(0.19, attr.sequence.point(60).prev().value(), 1e-6);
+            assertTrue(attr.sequence.point(60).prev().corner());
+            assertEquals(FakeCurveType.STEP, attr.sequence.curveType(95));
+            assertEquals(103.5F, attr.sequence.point(95).next().pos(), 1e-5F);
+            assertEquals(0.74, attr.sequence.point(95).next().value(), 1e-6);
+            assertTrue(attr.sequence.point(95).next().corner());
+        }
+
+        // Single undo restores all pre-bake stale and boundary state atomically
+        host.editMode.lastGroup.undo();
+        for (final FakeAttr attr : host.attributes) {
+            assertEquals(0.99, attr.values.get(70), 1e-6);
+            assertEquals(0.88, attr.values.get(80), 1e-6);
+            assertEquals(0.25, attr.values.get(60), 1e-6);
+            assertEquals(0.35, attr.values.get(95), 1e-6);
+            assertEquals(FakeCurveType.STEP, attr.sequence.curveType(150));
+        }
+    }
+
+    @Test
+    void bakeMakingCurveFalsePreservesOutOfRangeBezierAndStepCurvesAndClearsStaleInRangeKeys() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("partial-raw.wav"), new byte[] {1, 2, 3, 4});
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 30.0f, 40, 40);
+        for (final FakeAttr attr : host.attributes) {
+            attr.sequence.setDoubleValueAuto(10, 0.15);
+            attr.sequence.setCurveType(10, FakeCurveType.BEZIER);
+            attr.sequence.point(10).next().setPos(17.5F);
+            attr.sequence.point(10).next().setValue(0.21);
+            attr.sequence.point(10).next().setCorner(true);
+
+            attr.sequence.setDoubleValueAuto(60, 0.25);
+            attr.sequence.point(60).prev().setPos(53.5F);
+            attr.sequence.point(60).prev().setValue(0.18);
+            attr.sequence.point(60).prev().setCorner(true);
+
+            // Stale interior keyframe
+            attr.sequence.setDoubleValueAuto(75, 0.99);
+
+            attr.sequence.setDoubleValueAuto(95, 0.35);
+            attr.sequence.setCurveType(95, FakeCurveType.STEP);
+            attr.sequence.point(95).next().setPos(104.5F);
+            attr.sequence.point(95).next().setValue(0.72);
+            attr.sequence.point(95).next().setCorner(true);
+
+            attr.sequence.setDoubleValueAuto(150, 0.77);
+            attr.sequence.setCurveType(150, FakeCurveType.STEP);
+        }
+        final VerifiedMemberResolver resolver = host.resolver(true, false, true);
+
+        final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                "Default",
+                wav,
+                30.0,
+                60,
+                new MotionSyncSettings.BakeOptions(false, false, 0.0f, 1.0f),
+                Optional.of(new MotionSyncSettings.BakeTarget("AnimA", "scene-1", "track-1")));
+
+        final MotionSyncSettings.BakeResult result = NativeMotionSyncBridge.bake(
+                resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, host.sdkModel(resolver), request);
+
+        assertEquals(0, FakeMotionSyncHost.optimizeCurveCallCount.get());
+        assertEquals(0, FakeMotionSyncHost.simplifyCurveCallCount.get());
+        assertEquals(0, FakeMotionSyncHost.setValueDataCallCount.get());
+        assertEquals(SIX_PARAMS.size(), FakeMotionSyncHost.forceUpdateCallCount.get());
+        assertEquals(SIX_PARAMS.size() * 36, result.keyframesWritten());
+
+        for (final FakeAttr attr : host.attributes) {
+            assertEquals(0.15, attr.values.get(10), 1e-6);
+            assertEquals(FakeCurveType.BEZIER, attr.sequence.curveType(10));
+            assertEquals(17.5F, attr.sequence.point(10).next().pos(), 1e-5F);
+            assertEquals(0.21, attr.sequence.point(10).next().value(), 1e-6);
+            assertTrue(attr.sequence.point(10).next().corner());
+
+            assertEquals(0.77, attr.values.get(150), 1e-6);
+            assertEquals(FakeCurveType.STEP, attr.sequence.curveType(150));
+
+            // Stale interior key at 75 was overwritten with baked value (not 0.99)
+            assertTrue(Math.abs(attr.values.get(75) - 0.99) > 1e-3);
+
+            // Exterior boundary handles and outgoing curveType preserved
+            assertEquals(53.5F, attr.sequence.point(60).prev().pos(), 1e-5F);
+            assertEquals(0.18, attr.sequence.point(60).prev().value(), 1e-6);
+            assertTrue(attr.sequence.point(60).prev().corner());
+            assertEquals(FakeCurveType.STEP, attr.sequence.curveType(95));
+            assertEquals(104.5F, attr.sequence.point(95).next().pos(), 1e-5F);
+            assertEquals(0.72, attr.sequence.point(95).next().value(), 1e-6);
+            assertTrue(attr.sequence.point(95).next().corner());
+        }
+
+        // Verify sparse in-range stale key clearing via direct ProjectedTrackMotionSyncSupport.commitMotionSyncBake
+        final ProjectedTrack projectedTrack = (ProjectedTrack) host.projectedTrack(resolver);
+        final FakeAttr firstAttr = host.attributes.get(0);
+        firstAttr.sequence.setDoubleValueAuto(65, 0.999);
+        final Map<Integer, Double> sparseFrames = new LinkedHashMap<>();
+        sparseFrames.put(60, 0.1);
+        sparseFrames.put(70, 0.5);
+        final int sparseWritten = ProjectedTrackMotionSyncSupport.commitMotionSyncBake(
+                projectedTrack,
+                Map.of(new ParameterId(firstAttr.paramId), sparseFrames),
+                60,
+                11,
+                new MotionSyncSettings.BakeOptions(false, false, 0.0f, 1.0f));
+        assertEquals(2, sparseWritten);
+        assertFalse(firstAttr.values.containsKey(65), "Stale in-range key at skipped frame 65 must be cleared");
+        assertEquals(0.15, firstAttr.values.get(10), 1e-6);
+        assertEquals(0.77, firstAttr.values.get(150), 1e-6);
+    }
+
+    @Test
+    void bakeWithoutMutableSequenceFallsBackToAttrRemoveAndSetValueAuto() {
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 30.0f, 20, 20);
+        final FakeAttr firstAttr = host.attributes.get(0);
+        firstAttr.setValueAuto(5, 0.12);
+        firstAttr.setValueAuto(20, 0.99);
+        firstAttr.setValueAuto(25, 0.88);
+        firstAttr.setValueAuto(50, 0.77);
+
+        // includeCurveAndBounds = false -> no CMutableSequence handle
+        final VerifiedMemberResolver resolver = host.resolver(true, false, false);
+        final ProjectedTrack track = (ProjectedTrack) host.projectedTrack(resolver);
+        final Map<Integer, Double> sparseFrames = new LinkedHashMap<>();
+        sparseFrames.put(20, 0.25);
+        sparseFrames.put(30, 0.65);
+
+        final int written = ProjectedTrackMotionSyncSupport.commitMotionSyncBake(
+                track,
+                Map.of(new ParameterId(firstAttr.paramId), sparseFrames),
+                20,
+                11,
+                new MotionSyncSettings.BakeOptions(true, false, 0.0f, 1.0f));
+
+        assertEquals(2, written);
+        assertTrue(FakeMotionSyncHost.attrRemoveValueAutoCallCount.get() >= 11);
+        assertEquals(0.12, firstAttr.values.get(5), 1e-6);
+        assertEquals(0.25, firstAttr.values.get(20), 1e-6);
+        assertFalse(firstAttr.values.containsKey(25), "Stale in-range keyframe at 25 must be removed by fallback");
+        assertEquals(0.65, firstAttr.values.get(30), 1e-6);
+        assertEquals(0.77, firstAttr.values.get(50), 1e-6);
     }
 
     @Test
@@ -1435,6 +1667,8 @@ final class NativeMotionSyncBridgeTest {
         static final AtomicInteger simplifyCurveCallCount = new AtomicInteger();
         static final AtomicInteger setValueDataCallCount = new AtomicInteger();
         static final AtomicInteger forceUpdateCallCount = new AtomicInteger();
+        static final AtomicInteger tempSequenceCreateCount = new AtomicInteger();
+        static final AtomicInteger attrRemoveValueAutoCallCount = new AtomicInteger();
         static final AtomicBoolean bakingActiveDuringStage2 = new AtomicBoolean();
         static final AtomicReference<Object> analyzerSettingArg = new AtomicReference<>();
         static volatile Runnable onAnalyzeHook;
@@ -1494,6 +1728,8 @@ final class NativeMotionSyncBridgeTest {
             simplifyCurveCallCount.set(0);
             setValueDataCallCount.set(0);
             forceUpdateCallCount.set(0);
+            tempSequenceCreateCount.set(0);
+            attrRemoveValueAutoCallCount.set(0);
             bakingActiveDuringStage2.set(false);
             analyzerSettingArg.set(null);
             onAnalyzeHook = null;
@@ -2019,6 +2255,8 @@ final class NativeMotionSyncBridgeTest {
                     FakeAttr.class,
                     "setValueAuto",
                     "(ILjava/lang/Object;)V"));
+            selectors.add(
+                    method("cubism.editor-model.attr.remove-value-auto", FakeAttr.class, "removeValueAuto", "(I)Z"));
 
             if (includeCurveAndBounds) {
                 selectors.add(method("cubism.editor-model.track-source.start", FakeTrackSource.class, "start", "()I"));
@@ -2084,6 +2322,73 @@ final class NativeMotionSyncBridgeTest {
                         FakeMutableSequence.class,
                         "forceUpdate",
                         "()V"));
+                selectors.add(StaticSelector.constructor(
+                        "cubism.editor-model.mutable-sequence.create",
+                        internal(FakeMutableSequence.class),
+                        "(Ljava/lang/Object;D)V",
+                        StaticSelector.ACCESS_PUBLIC));
+                selectors.add(method(
+                        "cubism.editor-model.mutable-sequence.clear", FakeMutableSequence.class, "clear", "()V"));
+                selectors.add(method(
+                        "cubism.editor-model.mutable-sequence.remove-double-value-auto",
+                        FakeMutableSequence.class,
+                        "removeDoubleValueAuto",
+                        "(I)Z"));
+                selectors.add(method(
+                        "cubism.editor-model.mutable-sequence.set-double-value-auto",
+                        FakeMutableSequence.class,
+                        "setDoubleValueAuto",
+                        "(ID)V"));
+                selectors.add(method(
+                        "cubism.editor-model.mutable-sequence.points",
+                        FakeMutableSequence.class,
+                        "points",
+                        "()[L" + internal(FakeBezierPoint.class) + ";"));
+                selectors.add(method(
+                        "cubism.editor-model.mutable-sequence.point",
+                        FakeMutableSequence.class,
+                        "point",
+                        "(I)L" + internal(FakeBezierPoint.class) + ";"));
+                selectors.add(method(
+                        "cubism.editor-model.mutable-sequence.curve-type",
+                        FakeMutableSequence.class,
+                        "curveType",
+                        "(I)L" + internal(FakeCurveType.class) + ";"));
+                selectors.add(method(
+                        "cubism.editor-model.mutable-sequence.set-curve-type",
+                        FakeMutableSequence.class,
+                        "setCurveType",
+                        "(IL" + internal(FakeCurveType.class) + ";)V"));
+                selectors.add(method("cubism.editor-model.bezier-point.pos", FakeBezierPoint.class, "pos", "()I"));
+                selectors.add(method("cubism.editor-model.bezier-point.value", FakeBezierPoint.class, "value", "()D"));
+                selectors.add(method(
+                        "cubism.editor-model.bezier-point.prev",
+                        FakeBezierPoint.class,
+                        "prev",
+                        "()L" + internal(FakeBezierCtrlPoint.class) + ";"));
+                selectors.add(method(
+                        "cubism.editor-model.bezier-point.next",
+                        FakeBezierPoint.class,
+                        "next",
+                        "()L" + internal(FakeBezierCtrlPoint.class) + ";"));
+                selectors.add(
+                        method("cubism.editor-model.bezier-ctrl-point.pos", FakeBezierCtrlPoint.class, "pos", "()F"));
+                selectors.add(method(
+                        "cubism.editor-model.bezier-ctrl-point.value", FakeBezierCtrlPoint.class, "value", "()D"));
+                selectors.add(method(
+                        "cubism.editor-model.bezier-ctrl-point.corner", FakeBezierCtrlPoint.class, "corner", "()Z"));
+                selectors.add(method(
+                        "cubism.editor-model.bezier-ctrl-point.set-pos", FakeBezierCtrlPoint.class, "setPos", "(F)V"));
+                selectors.add(method(
+                        "cubism.editor-model.bezier-ctrl-point.set-value",
+                        FakeBezierCtrlPoint.class,
+                        "setValue",
+                        "(D)V"));
+                selectors.add(method(
+                        "cubism.editor-model.bezier-ctrl-point.set-corner",
+                        FakeBezierCtrlPoint.class,
+                        "setCorner",
+                        "(Z)V"));
             }
 
             final Set<String> capabilities = includeReadWrite
@@ -2576,7 +2881,7 @@ final class NativeMotionSyncBridgeTest {
             FakeMotionSyncHost.simpleUndoCount.incrementAndGet();
             this.target = target;
             if (target instanceof FakeAttr attr) {
-                this.snapshot = new TreeMap<>(attr.values);
+                this.snapshot = attr.sequence.snapshot();
             } else if (target instanceof FakeTrackSource track) {
                 this.snapshot = new int[] {track.start, track.duration};
             } else if (target instanceof FakeMovieInfo info) {
@@ -2590,9 +2895,7 @@ final class NativeMotionSyncBridgeTest {
         @SuppressWarnings("unchecked")
         public void undo() {
             if (target instanceof FakeAttr attr) {
-                attr.values.clear();
-                attr.values.putAll((Map<Integer, Double>) snapshot);
-                attr.sequence = new FakeMutableSequence(attr.values);
+                attr.sequence.restore(snapshot);
             } else if (target instanceof FakeTrackSource track) {
                 final int[] saved = (int[]) snapshot;
                 track.start = saved[0];
@@ -2676,7 +2979,24 @@ final class NativeMotionSyncBridgeTest {
                     entries.get(entries.size() - 1).getKey(),
                     entries.get(entries.size() - 1).getValue());
             sequence.values.clear();
-            sequence.values.putAll(fitted);
+            sequence.points.clear();
+            sequence.curveTypes.clear();
+            final List<Map.Entry<Integer, Double>> fittedList = new ArrayList<>(fitted.entrySet());
+            for (int i = 0; i < fittedList.size(); i++) {
+                final int frame = fittedList.get(i).getKey();
+                final double value = fittedList.get(i).getValue();
+                sequence.values.put(frame, value);
+                sequence.points.put(
+                        frame,
+                        new FakeBezierPoint(
+                                frame,
+                                value,
+                                new FakeBezierCtrlPoint(frame - 1.5F, value - 0.05, false),
+                                new FakeBezierCtrlPoint(frame + 1.5F, value + 0.05, false)));
+                if (i < fittedList.size() - 1) {
+                    sequence.curveTypes.put(frame, FakeCurveType.BEZIER);
+                }
+            }
         }
 
         public FakeMutableSequence simplifyCurve(final FakeMutableSequence sequence) {
@@ -2708,16 +3028,166 @@ final class NativeMotionSyncBridgeTest {
         }
     }
 
+    public enum FakeCurveType {
+        LINEAR,
+        BEZIER,
+        STEP
+    }
+
+    public static final class FakeBezierCtrlPoint {
+        float pos;
+        double value;
+        boolean corner;
+
+        FakeBezierCtrlPoint(final float pos, final double value, final boolean corner) {
+            this.pos = pos;
+            this.value = value;
+            this.corner = corner;
+        }
+
+        public float pos() {
+            return pos;
+        }
+
+        public double value() {
+            return value;
+        }
+
+        public boolean corner() {
+            return corner;
+        }
+
+        public void setPos(final float pos) {
+            this.pos = pos;
+        }
+
+        public void setValue(final double value) {
+            this.value = value;
+        }
+
+        public void setCorner(final boolean corner) {
+            this.corner = corner;
+        }
+
+        FakeBezierCtrlPoint copy() {
+            return new FakeBezierCtrlPoint(pos, value, corner);
+        }
+    }
+
+    public static final class FakeBezierPoint {
+        int pos;
+        double value;
+        final FakeBezierCtrlPoint prev;
+        final FakeBezierCtrlPoint next;
+
+        FakeBezierPoint(
+                final int pos, final double value, final FakeBezierCtrlPoint prev, final FakeBezierCtrlPoint next) {
+            this.pos = pos;
+            this.value = value;
+            this.prev = prev;
+            this.next = next;
+        }
+
+        public int pos() {
+            return pos;
+        }
+
+        public double value() {
+            return value;
+        }
+
+        public FakeBezierCtrlPoint prev() {
+            return prev;
+        }
+
+        public FakeBezierCtrlPoint next() {
+            return next;
+        }
+
+        FakeBezierPoint copy() {
+            return new FakeBezierPoint(pos, value, prev.copy(), next.copy());
+        }
+    }
+
     public static final class FakeMutableSequence {
         public static final FakeMutableSequenceCompanion COMPANION = new FakeMutableSequenceCompanion();
         final Map<Integer, Double> values;
+        final Map<Integer, FakeBezierPoint> points = new TreeMap<>();
+        final Map<Integer, FakeCurveType> curveTypes = new TreeMap<>();
+
+        public FakeMutableSequence(final Object attr, final double baseValue) {
+            FakeMotionSyncHost.tempSequenceCreateCount.incrementAndGet();
+            this.values = new TreeMap<>();
+        }
 
         FakeMutableSequence(final Map<Integer, Double> values) {
             this.values = values;
         }
 
+        public void clear() {
+            values.clear();
+            points.clear();
+            curveTypes.clear();
+        }
+
+        public void setDoubleValueAuto(final int frame, final double value) {
+            values.put(frame, value);
+            final FakeBezierPoint existing = points.get(frame);
+            if (existing == null) {
+                points.put(
+                        frame,
+                        new FakeBezierPoint(
+                                frame,
+                                value,
+                                new FakeBezierCtrlPoint(frame - 1.0F, value, false),
+                                new FakeBezierCtrlPoint(frame + 1.0F, value, false)));
+            } else {
+                existing.pos = frame;
+                existing.value = value;
+            }
+        }
+
+        public boolean removeDoubleValueAuto(final int frame) {
+            points.remove(frame);
+            curveTypes.remove(frame);
+            return values.remove(frame) != null;
+        }
+
+        public FakeBezierPoint[] points() {
+            return points.values().toArray(new FakeBezierPoint[0]);
+        }
+
+        public FakeBezierPoint point(final int frame) {
+            return points.get(frame);
+        }
+
+        public FakeCurveType curveType(final int frame) {
+            return curveTypes.get(frame);
+        }
+
+        public void setCurveType(final int frame, final FakeCurveType type) {
+            curveTypes.put(frame, type);
+        }
+
         public void forceUpdate() {
             FakeMotionSyncHost.forceUpdateCallCount.incrementAndGet();
+        }
+
+        Object snapshot() {
+            final Map<Integer, FakeBezierPoint> pointCopies = new TreeMap<>();
+            points.forEach((frame, pt) -> pointCopies.put(frame, pt.copy()));
+            return new Object[] {new TreeMap<>(values), pointCopies, new TreeMap<>(curveTypes)};
+        }
+
+        @SuppressWarnings("unchecked")
+        void restore(final Object snapshot) {
+            final Object[] state = (Object[]) snapshot;
+            values.clear();
+            values.putAll((Map<Integer, Double>) state[0]);
+            points.clear();
+            ((Map<Integer, FakeBezierPoint>) state[1]).forEach((frame, pt) -> points.put(frame, pt.copy()));
+            curveTypes.clear();
+            curveTypes.putAll((Map<Integer, FakeCurveType>) state[2]);
         }
     }
 
@@ -2753,7 +3223,12 @@ final class NativeMotionSyncBridgeTest {
         }
 
         public void setValueAuto(final int frame, final Object value) {
-            values.put(frame, ((Number) value).doubleValue());
+            sequence.setDoubleValueAuto(frame, ((Number) value).doubleValue());
+        }
+
+        public boolean removeValueAuto(final int frame) {
+            FakeMotionSyncHost.attrRemoveValueAutoCallCount.incrementAndGet();
+            return sequence.removeDoubleValueAuto(frame);
         }
 
         public FakeMutableSequence valueData() {
