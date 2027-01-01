@@ -38,13 +38,27 @@ public final class UnmatchedVertexOverlayBuilder {
             return CanvasOverlayScene.EMPTY;
         }
         final List<Point2> positions = snapshot.vertexPositions(preview.targetArtMeshId(), preview.geometrySpace());
-        if (positions.isEmpty()) {
+        return build(preview, positions);
+    }
+
+    /**
+     * Builds an overlay scene plotting all in-range unmatched target vertices from {@code preview}
+     * using pre-resolved target vertex positions.
+     *
+     * @param preview weight transfer preview containing bounded unmatched vertex indices
+     * @param targetPositions target ArtMesh vertex positions in {@code preview.geometrySpace()}
+     * @return immutable overlay scene, or {@link CanvasOverlayScene#EMPTY} when no points can be plotted
+     */
+    public static CanvasOverlayScene build(final WeightTransferPreview preview, final List<Point2> targetPositions) {
+        Objects.requireNonNull(preview, "preview");
+        final List<Integer> unmatched = preview.unmatchedVertexIndices();
+        if (unmatched.isEmpty() || targetPositions == null || targetPositions.isEmpty()) {
             return CanvasOverlayScene.EMPTY;
         }
         final List<Point2> points = new ArrayList<>(unmatched.size());
         for (final Integer idx : unmatched) {
-            if (idx != null && idx >= 0 && idx < positions.size()) {
-                points.add(positions.get(idx));
+            if (idx != null && idx >= 0 && idx < targetPositions.size()) {
+                points.add(targetPositions.get(idx));
             }
         }
         if (points.isEmpty()) {

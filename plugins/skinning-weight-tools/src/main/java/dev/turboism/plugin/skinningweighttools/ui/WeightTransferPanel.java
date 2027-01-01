@@ -5,6 +5,7 @@ import dev.turboism.plugin.skinningweighttools.domain.SkinningErrorFormatter;
 import dev.turboism.plugin.skinningweighttools.domain.SkinningInputParser;
 import dev.turboism.plugin.skinningweighttools.domain.SkinningModelSnapshot;
 import dev.turboism.plugin.skinningweighttools.domain.SkinningModelSnapshot.GlueItem;
+import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService;
 import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService.EmptyVertexPolicy;
 import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService.GeometrySpace;
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -57,6 +59,7 @@ public final class WeightTransferPanel extends JPanel {
 
     private final transient Function<String, String> text;
     private final transient Supplier<Optional<SkinningWeightTransferService>> serviceResolver;
+    private final transient BiFunction<String, GeometrySpace, List<Point2>> targetPositionResolver;
     private final transient SkinningCanvasOverlayCoordinator overlayCoordinator;
     private final transient PluginLogger logger;
     private final transient Runnable onModelMutated;
@@ -109,10 +112,35 @@ public final class WeightTransferPanel extends JPanel {
             final SkinningCanvasOverlayCoordinator overlayCoordinator,
             final PluginLogger logger,
             final Runnable onModelMutated) {
+        this(initialSnapshot, text, selectionReader, serviceResolver, null, overlayCoordinator, logger, onModelMutated);
+    }
+
+    /**
+     * Creates the Weight Transfer panel with an on-demand single-target vertex position resolver.
+     *
+     * @param initialSnapshot initial model snapshot
+     * @param text localization function
+     * @param selectionReader supplier returning currently selected ArtMesh IDs
+     * @param serviceResolver supplier resolving the active {@link SkinningWeightTransferService}
+     * @param targetPositionResolver optional lazy resolver for single-target unmatched vertex positions
+     * @param overlayCoordinator canvas overlay coordinator for unmatched vertex markers
+     * @param logger optional plugin logger
+     * @param onModelMutated callback invoked after a successful apply commit
+     */
+    public WeightTransferPanel(
+            final SkinningModelSnapshot initialSnapshot,
+            final Function<String, String> text,
+            final Supplier<List<String>> selectionReader,
+            final Supplier<Optional<SkinningWeightTransferService>> serviceResolver,
+            final BiFunction<String, GeometrySpace, List<Point2>> targetPositionResolver,
+            final SkinningCanvasOverlayCoordinator overlayCoordinator,
+            final PluginLogger logger,
+            final Runnable onModelMutated) {
         super(new BorderLayout(8, 8));
         this.snapshot = Objects.requireNonNull(initialSnapshot, "initialSnapshot");
         this.text = Objects.requireNonNull(text, "text");
         this.serviceResolver = Objects.requireNonNull(serviceResolver, "serviceResolver");
+        this.targetPositionResolver = targetPositionResolver;
         this.overlayCoordinator = Objects.requireNonNull(overlayCoordinator, "overlayCoordinator");
         this.logger = logger;
         this.onModelMutated = onModelMutated;
@@ -189,7 +217,7 @@ public final class WeightTransferPanel extends JPanel {
             final WeightTransferPreview preview = serviceOpt.get().previewWeightTransfer(request);
             this.lastPreview = preview;
             final SkinningCanvasOverlayCoordinator.PublishStatus overlayStatus =
-                    overlayCoordinator.publishUnmatchedPreview(preview, snapshot, logger);
+                    overlayCoordinator.publishUnmatchedPreview(preview, snapshot, targetPositionResolver, logger);
             previewSummaryArea.setText(formatPreview(preview, overlayStatus));
             previewSummaryArea.setCaretPosition(0);
             setStatusInfo(MessageFormat.format(

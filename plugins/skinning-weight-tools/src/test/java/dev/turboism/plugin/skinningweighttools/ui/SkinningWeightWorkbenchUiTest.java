@@ -12,6 +12,11 @@ import dev.turboism.plugin.skinningweighttools.domain.SkinningCleanupPreset;
 import dev.turboism.plugin.skinningweighttools.domain.SkinningModelSnapshot;
 import dev.turboism.plugin.skinningweighttools.domain.SkinningModelSnapshot.ArtMeshItem;
 import dev.turboism.plugin.skinningweighttools.domain.SkinningModelSnapshot.GlueItem;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
+import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Drawables;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService;
 import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService.BudgetExceededException;
@@ -29,6 +34,8 @@ import dev.turboism.sdk.ui.CanvasOverlayPointerListener;
 import dev.turboism.sdk.ui.CanvasOverlayScene;
 import dev.turboism.sdk.ui.CanvasOverlaySurface;
 import dev.turboism.sdk.ui.OverlayContribution;
+import dev.turboism.test.fake.FakeDrawable;
+import dev.turboism.test.fake.FakeModel;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
 import java.awt.image.BufferedImage;
@@ -231,6 +238,210 @@ final class SkinningWeightWorkbenchUiTest {
                 dialog.dispose();
             }
         });
+    }
+
+    @Test
+    void dryRunPreviewReadsOnlySingleTargetGeometryLazilyAndSkipsWhenNoUnmatchedVertices() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires Xvfb display");
+
+        final Properties bundle = loadBundle("en");
+        final AtomicInteger sourceAuthoringCalls = new AtomicInteger();
+        final AtomicInteger sourceGeometryCalls = new AtomicInteger();
+        final AtomicInteger targetAuthoringCalls = new AtomicInteger();
+        final AtomicInteger targetGeometryCalls = new AtomicInteger();
+        final AtomicInteger extraAuthoringCalls = new AtomicInteger();
+        final AtomicInteger extraGeometryCalls = new AtomicInteger();
+
+        final ArtMeshGeometry sourceGeom = new ArtMeshGeometry(
+                List.of(new Point2(1, 2), new Point2(3, 4), new Point2(5, 6)),
+                List.of(new Point2(0, 0), new Point2(1, 0), new Point2(0, 1)),
+                List.of(0, 1, 2));
+        final ArtMeshGeometry keyformGeom = new ArtMeshGeometry(
+                List.of(new Point2(11, 12), new Point2(13, 14), new Point2(15, 16)),
+                List.of(new Point2(0, 0), new Point2(1, 0), new Point2(0, 1)),
+                List.of(0, 1, 2));
+
+        final FakeModel model = new FakeModel() {
+            @Override
+            public Drawables drawables() {
+                return new Drawables() {
+                    @Override
+                    public List<Drawable> all() {
+                        return List.copyOf(drawables);
+                    }
+
+                    @Override
+                    public Drawable find(final ArtMeshId id) {
+                        for (final Drawable d : drawables) {
+                            if (d.id().equals(id)) {
+                                return d;
+                            }
+                        }
+                        throw new java.util.NoSuchElementException(id.value());
+                    }
+                };
+            }
+        };
+        model.drawables.add(countingGeometryDrawable(
+                "ArtMesh_Source", "Source Coat", sourceGeom, keyformGeom, sourceAuthoringCalls, sourceGeometryCalls));
+        model.drawables.add(countingGeometryDrawable(
+                "ArtMesh_Target", "Target Coat", sourceGeom, keyformGeom, targetAuthoringCalls, targetGeometryCalls));
+        model.drawables.add(countingGeometryDrawable(
+                "ArtMesh_Extra", "Extra Sleeve", sourceGeom, keyformGeom, extraAuthoringCalls, extraGeometryCalls));
+
+        final SkinningModelSnapshot captured = SkinningModelSnapshot.capture(model);
+        assertEquals(0, sourceAuthoringCalls.get());
+        assertEquals(0, sourceGeometryCalls.get());
+        assertEquals(0, targetAuthoringCalls.get());
+        assertEquals(0, targetGeometryCalls.get());
+        assertEquals(0, extraAuthoringCalls.get());
+        assertEquals(0, extraGeometryCalls.get());
+        assertEquals("Target Coat (ArtMesh_Target)", captured.artMeshes().get(1).displayLabel());
+
+        final AtomicReference<List<Integer>> unmatchedIndices = new AtomicReference<>(List.of());
+        final AtomicReference<CanvasOverlayScene> publishedScene = new AtomicReference<>();
+
+        final SkinningWeightTransferService service = new SkinningWeightTransferService() {
+            @Override
+            public WeightTransferPreview previewWeightTransfer(final WeightTransferRequest request) {
+                final List<Integer> unmatched = unmatchedIndices.get();
+                return new WeightTransferPreview(
+                        request.sourceArtMeshId(),
+                        request.targetArtMeshId(),
+                        request.mode(),
+                        request.geometrySpace(),
+                        3 - unmatched.size(),
+                        unmatched.size(),
+                        unmatched,
+                        false,
+                        List.of(),
+                        0,
+                        3,
+                        3 - unmatched.size());
+            }
+
+            @Override
+            public WeightTransferApplyResult applyWeightTransfer(final WeightTransferRequest request) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public WeightCleanupResult cleanupWeights(final WeightCleanupRequest request) {
+                throw new UnsupportedOperationException();
+            }
+        };
+
+        final SkinningCanvasOverlayCoordinator coordinator = new SkinningCanvasOverlayCoordinator();
+        coordinator.attachSurfaceForTest(new CanvasOverlaySurface() {
+            @Override
+            public OverlayContribution contribution() {
+                return new OverlayContribution("test-lazy", "modeling-canvas", 1);
+            }
+
+            @Override
+            public void setScene(final CanvasOverlayScene scene) {
+                publishedScene.set(scene);
+            }
+
+            @Override
+            public Registration setPointerListener(final CanvasOverlayPointerListener listener) {
+                return () -> {};
+            }
+
+            @Override
+            public boolean isRenderReady() {
+                return true;
+            }
+
+            @Override
+            public boolean isPointerDispatchReady() {
+                return false;
+            }
+
+            @Override
+            public void close() {}
+        });
+
+        SwingUtilities.invokeAndWait(() -> {
+            final SkinningWeightWorkbenchDialog dialog = new SkinningWeightWorkbenchDialog(
+                    null,
+                    captured,
+                    key -> bundle.getProperty(key, key),
+                    List::of,
+                    () -> Optional.of(SkinningModelSnapshot.capture(model)),
+                    () -> Optional.of(service),
+                    (artMeshId, space) -> SkinningModelSnapshot.readTargetVertexPositions(model, artMeshId, space),
+                    coordinator,
+                    null,
+                    () -> {});
+            try {
+                final WeightTransferPanel transfer = dialog.transferPanel();
+                assertEquals(3, transfer.sourceSelectorForTest().visibleItemCount());
+                assertEquals(
+                        Optional.of("ArtMesh_Target"),
+                        transfer.targetSelectorForTest().selectedArtMeshId());
+
+                // 1. Empty unmatched list -> 0 geometry reads on any drawable
+                unmatchedIndices.set(List.of());
+                transfer.setTransferOptionsForTest(
+                        TransferMode.INTERPOLATE, GeometrySpace.SOURCE, "0.05", false, "", true);
+                assertNotNull(transfer.runPreviewNow());
+                assertEquals(0, targetAuthoringCalls.get());
+                assertEquals(0, targetGeometryCalls.get());
+                assertEquals(0, sourceAuthoringCalls.get());
+                assertEquals(0, extraAuthoringCalls.get());
+
+                // 2. Non-empty unmatched list in SOURCE space -> 1 authoringSnapshot() call on target only
+                unmatchedIndices.set(List.of(1, 2));
+                assertNotNull(transfer.runPreviewNow());
+                assertEquals(1, targetAuthoringCalls.get());
+                assertEquals(0, targetGeometryCalls.get());
+                assertEquals(0, sourceAuthoringCalls.get());
+                assertEquals(0, sourceGeometryCalls.get());
+                assertEquals(0, extraAuthoringCalls.get());
+                assertEquals(0, extraGeometryCalls.get());
+                assertEquals(
+                        List.of(new Point2(3, 4), new Point2(5, 6)),
+                        publishedScene.get().pointLayers().get(0).points());
+
+                // 3. Switch to CURRENT_KEYFORM -> 1 geometry() call on target only
+                transfer.setTransferOptionsForTest(
+                        TransferMode.INTERPOLATE, GeometrySpace.CURRENT_KEYFORM, "0.05", false, "", true);
+                assertNotNull(transfer.runPreviewNow());
+                assertEquals(1, targetAuthoringCalls.get());
+                assertEquals(1, targetGeometryCalls.get());
+                assertEquals(0, sourceGeometryCalls.get());
+                assertEquals(0, extraGeometryCalls.get());
+                assertEquals(
+                        List.of(new Point2(13, 14), new Point2(15, 16)),
+                        publishedScene.get().pointLayers().get(0).points());
+            } finally {
+                dialog.dispose();
+            }
+        });
+    }
+
+    private static FakeDrawable countingGeometryDrawable(
+            final String id,
+            final String name,
+            final ArtMeshGeometry sourceGeom,
+            final ArtMeshGeometry keyformGeom,
+            final AtomicInteger authoringCalls,
+            final AtomicInteger geometryCalls) {
+        return new FakeDrawable(id, name) {
+            @Override
+            public ArtMeshAuthoringSnapshot authoringSnapshot() {
+                authoringCalls.incrementAndGet();
+                return new ArtMeshAuthoringSnapshot(
+                        id(), "src-" + id, sourceGeom, List.of(), List.of(), List.of(), List.of());
+            }
+
+            @Override
+            public ArtMeshGeometry geometry() {
+                geometryCalls.incrementAndGet();
+                return keyformGeom;
+            }
+        };
     }
 
     private static SkinningModelSnapshot sampleSnapshot() {
