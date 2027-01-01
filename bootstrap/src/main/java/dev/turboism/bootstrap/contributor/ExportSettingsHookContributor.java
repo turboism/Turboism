@@ -38,6 +38,11 @@ public final class ExportSettingsHookContributor implements HookContributor {
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public boolean defersWeave() {
         return true;
     }

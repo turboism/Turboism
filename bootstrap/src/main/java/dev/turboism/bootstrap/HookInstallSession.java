@@ -17,6 +17,15 @@ import java.util.function.Supplier;
 /**
  * Shared install/restore/teardown lifecycle for selector- and profile-driven hook installers whose
  * targets load lazily and need no {@link WeaveSpec} digest attestation.
+ *
+ * <p>When installed inside an active {@link BatchRetransform} weave batch using
+ * {@link #DEFAULT_RETRANSFORM}, this session's {@link BatchRetransform.Participant} advertises
+ * {@link BatchRetransform.Participant#supportsParallelPrepare() supportsParallelPrepare() == true}
+ * and runs transformer construction via {@link Builder#transformerFactory(Supplier)} plus target
+ * internal-name resolution inside {@link BatchRetransform.Participant#prepareReadOnly()}. Any
+ * supplier passed to {@link Builder#transformerFactory(Supplier)} must therefore be thread-safe
+ * and read-only; bridge publication, transformer registration, and loaded-class collection remain
+ * serial on the phase thread inside {@link BatchRetransform.Participant#prepareAndRegister()}.</p>
  */
 public final class HookInstallSession implements AutoCloseable {
 
@@ -477,10 +486,20 @@ public final class HookInstallSession implements AutoCloseable {
         }
 
         /**
-         * Executes {@code transformerFactory}.
+         * Configures the supplier that constructs the {@link ClassFileTransformer} instances for
+         * this session.
          *
-         * @param transformerFactory the transformerFactory
-         * @return the result
+         * <p><strong>Concurrency contract:</strong> when a {@link BatchRetransform} weave batch is
+         * active with {@link #DEFAULT_RETRANSFORM}, {@link HookInstallSession} returns {@code true}
+         * from {@link BatchRetransform.Participant#supportsParallelPrepare()} and invokes this
+         * supplier concurrently on a phase worker thread during
+         * {@link BatchRetransform.Participant#prepareReadOnly()}. Implementations must therefore be
+         * thread-safe, strictly read-only (no bridge publication, instrumentation registration, or
+         * mutation of shared state), and safe to re-invoke if a batch rollback replays the hook
+         * inline.</p>
+         *
+         * @param transformerFactory thread-safe, read-only supplier of transformers to register
+         * @return this builder
          */
         public Builder transformerFactory(final Supplier<List<ClassFileTransformer>> transformerFactory) {
             this.transformerFactory = transformerFactory;

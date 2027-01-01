@@ -31,6 +31,11 @@ public final class MeshTriangulationHashHookContributor implements ReportedHookC
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public boolean closesOnProcessExit() {
         return true;
     }

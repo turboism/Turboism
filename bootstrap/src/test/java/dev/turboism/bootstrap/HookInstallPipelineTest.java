@@ -360,11 +360,6 @@ class HookInstallPipelineTest {
             }
 
             @Override
-            public boolean hasPrecaptureTargets() {
-                return true;
-            }
-
-            @Override
             public Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
                 return List.of(FirstTarget.class, SecondTarget.class, UnmodifiableTarget.class);
             }
@@ -399,11 +394,6 @@ class HookInstallPipelineTest {
 
             @Override
             public boolean admitted(final HookEnvironment environment) {
-                return true;
-            }
-
-            @Override
-            public boolean hasPrecaptureTargets() {
                 return true;
             }
 
@@ -919,11 +909,6 @@ class HookInstallPipelineTest {
             }
 
             @Override
-            public boolean hasPrecaptureTargets() {
-                return true;
-            }
-
-            @Override
             public List<Class<?>> precaptureTargets(final HookEnvironment environment) {
                 precaptureThreads.add(Thread.currentThread().getName());
                 precaptureOverlap.countDown();
@@ -967,11 +952,6 @@ class HookInstallPipelineTest {
 
             @Override
             public boolean defersWeave() {
-                return true;
-            }
-
-            @Override
-            public boolean hasPrecaptureTargets() {
                 return true;
             }
 
@@ -1046,11 +1026,6 @@ class HookInstallPipelineTest {
             }
 
             @Override
-            public boolean hasPrecaptureTargets() {
-                return true;
-            }
-
-            @Override
             public List<Class<?>> precaptureTargets(final HookEnvironment environment) {
                 throw new IllegalStateException("injected precapture failure");
             }
@@ -1073,11 +1048,6 @@ class HookInstallPipelineTest {
 
             @Override
             public boolean admitted(final HookEnvironment environment) {
-                return true;
-            }
-
-            @Override
-            public boolean hasPrecaptureTargets() {
                 return true;
             }
 
@@ -1113,11 +1083,6 @@ class HookInstallPipelineTest {
 
             @Override
             public boolean admitted(final HookEnvironment environment) {
-                return true;
-            }
-
-            @Override
-            public boolean hasPrecaptureTargets() {
                 return true;
             }
 
@@ -1262,17 +1227,17 @@ class HookInstallPipelineTest {
     }
 
     @Test
-    void defaultHasPrecaptureTargetsSkipsPrecapturePassWithoutInvokingPrecaptureTargets() {
+    void defaultHasPrecaptureTargetsInvokesOverriddenPrecaptureTargetsAndSkipsEmptyRetransform() {
         final List<List<Class<?>>> retransformCalls = new ArrayList<>();
         final Instrumentation instrumentation = capturingInstrumentation(retransformCalls, null);
         final HookEnvironment env =
                 HookEnvironment.builder().instrumentation(instrumentation).build();
         final java.util.concurrent.atomic.AtomicInteger precaptureCalls =
                 new java.util.concurrent.atomic.AtomicInteger();
-        final HookContributor defaultContributor = new HookContributor() {
+        final HookContributor customContributor = new HookContributor() {
             @Override
             public String id() {
-                return "default-no-precapture";
+                return "custom-precapture-only";
             }
 
             @Override
@@ -1297,11 +1262,93 @@ class HookInstallPipelineTest {
             }
         };
 
-        assertFalse(defaultContributor.hasPrecaptureTargets());
-        final List<HookContributor> installed = pipeline(new FakeRetransform(events, true, false))
-                .installPhase(List.of(defaultContributor), PHASE, env);
+        assertTrue(
+                customContributor.hasPrecaptureTargets(),
+                "hasPrecaptureTargets must default to true so custom precaptureTargets overrides still run");
+        final List<HookContributor> installed =
+                pipeline(new FakeRetransform(events, true, false)).installPhase(List.of(customContributor), PHASE, env);
 
-        assertEquals(List.of(defaultContributor), installed);
+        assertEquals(List.of(customContributor), installed);
+        assertEquals(
+                1,
+                precaptureCalls.get(),
+                "precaptureTargets must be invoked when hasPrecaptureTargets defaults to true");
+        assertEquals(List.of(List.of(FirstTarget.class)), retransformCalls);
+
+        // Verify a default-true contributor returning empty targets does not trigger retransformation.
+        retransformCalls.clear();
+        final HookContributor emptyDefaultContributor = new HookContributor() {
+            @Override
+            public String id() {
+                return "default-empty-precapture";
+            }
+
+            @Override
+            public Phase phase() {
+                return PHASE;
+            }
+
+            @Override
+            public boolean admitted(final HookEnvironment environment) {
+                return true;
+            }
+
+            @Override
+            public AutoCloseable install(final HookEnvironment environment) {
+                return () -> {};
+            }
+        };
+        assertTrue(emptyDefaultContributor.hasPrecaptureTargets());
+        pipeline(new FakeRetransform(events, true, false)).installPhase(List.of(emptyDefaultContributor), PHASE, env);
+        assertTrue(retransformCalls.isEmpty(), "empty precaptureTargets must not trigger retransformation");
+    }
+
+    @Test
+    void explicitFalseHasPrecaptureTargetsSkipsPrecapturePassWithoutInvokingPrecaptureTargets() {
+        final List<List<Class<?>>> retransformCalls = new ArrayList<>();
+        final Instrumentation instrumentation = capturingInstrumentation(retransformCalls, null);
+        final HookEnvironment env =
+                HookEnvironment.builder().instrumentation(instrumentation).build();
+        final java.util.concurrent.atomic.AtomicInteger precaptureCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final HookContributor optOutContributor = new HookContributor() {
+            @Override
+            public String id() {
+                return "explicit-no-precapture";
+            }
+
+            @Override
+            public Phase phase() {
+                return PHASE;
+            }
+
+            @Override
+            public boolean admitted(final HookEnvironment environment) {
+                return true;
+            }
+
+            @Override
+            public boolean hasPrecaptureTargets() {
+                return false;
+            }
+
+            @Override
+            public Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+                precaptureCalls.incrementAndGet();
+                return List.of(FirstTarget.class);
+            }
+
+            @Override
+            public AutoCloseable install(final HookEnvironment environment) {
+                return () -> {};
+            }
+        };
+
+        assertFalse(optOutContributor.hasPrecaptureTargets());
+        final List<HookContributor> installed =
+                pipeline(new FakeRetransform(events, true, false)).installPhase(List.of(optOutContributor), PHASE, env);
+
+        assertEquals(List.of(optOutContributor), installed);
         assertEquals(
                 0, precaptureCalls.get(), "precaptureTargets must not be invoked when hasPrecaptureTargets is false");
         assertTrue(retransformCalls.isEmpty(), "no precapture retransformation should occur");

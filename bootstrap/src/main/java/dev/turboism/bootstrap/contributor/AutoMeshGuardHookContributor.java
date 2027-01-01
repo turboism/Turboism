@@ -50,6 +50,11 @@ public final class AutoMeshGuardHookContributor implements HookContributor {
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public boolean defersWeave() {
         return true;
     }

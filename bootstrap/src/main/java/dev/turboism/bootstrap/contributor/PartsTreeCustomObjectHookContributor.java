@@ -23,6 +23,11 @@ public final class PartsTreeCustomObjectHookContributor implements HookContribut
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public boolean defersWeave() {
         return true;
     }

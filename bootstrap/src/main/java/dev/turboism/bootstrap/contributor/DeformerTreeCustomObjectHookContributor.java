@@ -23,6 +23,11 @@ public final class DeformerTreeCustomObjectHookContributor implements HookContri
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public boolean defersWeave() {
         return true;
     }

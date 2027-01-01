@@ -93,6 +93,11 @@ public final class MeshMirrorHookContributor implements HookContributor {
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public boolean admitted(final HookEnvironment environment) {
         return hookEnabled(environment.startupPolicy());
     }

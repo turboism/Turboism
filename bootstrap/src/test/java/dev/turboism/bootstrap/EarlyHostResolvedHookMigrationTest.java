@@ -45,8 +45,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Verifies the migration of runtime-independent contributors to {@link HookContributor.Phase#HOST_RESOLVED},
- * default {@link HookContributor#hasPrecaptureTargets()} behavior, and strict no-op passthrough semantics
- * for all Group B native bridges while unbound.
+ * explicit {@link HookContributor#hasPrecaptureTargets()} opt-out across in-tree non-declarative contributors,
+ * and strict no-op passthrough semantics for all Group B native bridges while unbound.
  */
 final class EarlyHostResolvedHookMigrationTest {
 
@@ -118,12 +118,14 @@ final class EarlyHostResolvedHookMigrationTest {
     }
 
     @Test
-    void nonDeclarativeContributorsDefaultToNoPrecaptureTargets() throws Exception {
+    void nonDeclarativeContributorsOptOutOfPrecaptureTargets() throws Exception {
         for (final HookContributor contributor : HookManifest.load(HookManifest.class.getClassLoader())) {
             if (!(contributor instanceof DeclarativeHookContributor)) {
                 assertFalse(
                         contributor.hasPrecaptureTargets(),
-                        "Non-declarative contributor " + contributor.id() + " should not spin precapture executor");
+                        "In-tree non-declarative contributor "
+                                + contributor.id()
+                                + " must explicitly return false from hasPrecaptureTargets()");
             }
         }
     }
