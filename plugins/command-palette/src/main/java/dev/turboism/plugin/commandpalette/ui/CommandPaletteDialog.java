@@ -635,6 +635,12 @@ public final class CommandPaletteDialog {
         return relayoutController != null ? relayoutController.packCountForTest() : 0;
     }
 
+    void onRelayoutForTest(final Runnable listener) {
+        if (relayoutController != null) {
+            relayoutController.setOnRelayoutForTest(listener);
+        }
+    }
+
     /**
      * Moves the list selection by {@code delta} selectable rows, wrapping across section headers.
      *
