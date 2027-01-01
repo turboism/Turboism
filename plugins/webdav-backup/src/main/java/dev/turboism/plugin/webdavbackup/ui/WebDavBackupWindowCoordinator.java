@@ -9,6 +9,7 @@ import dev.turboism.plugin.webdavbackup.webdav.WebDavConfig;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavSyncTarget;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.storage.StoragePath;
 import dev.turboism.sdk.storage.StorageRoot;
 import dev.turboism.sdk.task.PluginTaskKind;
@@ -25,7 +26,12 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /** Coordinates the WebDAV Backup window lifecycle and remote list/restore/probe actions. */
@@ -244,6 +250,12 @@ public final class WebDavBackupWindowCoordinator {
             }
 
             @Override
+            public Registration testConnectionCancelable(
+                    final WebDavConfig candidate, final Consumer<WebDavBackupWindow.ProbeResult> onResult) {
+                return probeConnectionCancelable(candidate, onResult);
+            }
+
+            @Override
             public void retryEvent(final long eventId) {
                 host.retrySyncEvent(eventId);
             }
@@ -458,33 +470,78 @@ public final class WebDavBackupWindowCoordinator {
      * @param onResult callback receiving the probe result
      */
     public void probeConnection(final WebDavConfig candidate, final Consumer<WebDavBackupWindow.ProbeResult> onResult) {
+        probeConnectionCancelable(candidate, onResult);
+    }
+
+    /**
+     * Probes connectivity against the given candidate WebDAV configuration asynchronously and returns
+     * a {@link Registration} handle that cancels both the background task and the in-flight HTTP request
+     * when closed, suppressing any late callback.
+     *
+     * @param candidate WebDAV configuration to verify
+     * @param onResult callback receiving the probe result
+     * @return cancellation handle for the in-flight probe
+     */
+    public Registration probeConnectionCancelable(
+            final WebDavConfig candidate, final Consumer<WebDavBackupWindow.ProbeResult> onResult) {
         Objects.requireNonNull(candidate, "candidate");
         Objects.requireNonNull(onResult, "onResult");
         final PluginContext active = host.currentContext();
         if (active == null) {
             onResult.accept(new WebDavBackupWindow.ProbeResult(false, "WebDAV plugin is not active."));
-            return;
+            return () -> {};
         }
+        final AtomicBoolean cancelled = new AtomicBoolean();
+        final AtomicReference<CompletableFuture<Void>> activeProbe = new AtomicReference<>();
         final TaskSubmission submission = active.tasks()
                 .submit(new PluginTaskRequest(
                         new TaskId("webdav-verify-" + uploadSequence.incrementAndGet()),
                         PluginTaskKind.LONG_RUNNING,
                         PluginTaskPriority.NORMAL,
                         token -> {
+                            if (cancelled.get() || token.isCancellationRequested()) {
+                                return;
+                            }
                             try (WebDavSyncTarget probeTarget = new WebDavSyncTarget(
                                     candidate, reason -> active.logger().warn("webdav-verify " + reason))) {
-                                probeTarget.verify();
+                                final CompletableFuture<Void> probeFuture = probeTarget.verifyAsync();
+                                activeProbe.set(probeFuture);
+                                if (cancelled.get() || token.isCancellationRequested()) {
+                                    probeFuture.cancel(true);
+                                    return;
+                                }
+                                probeFuture.join();
+                                if (!cancelled.get() && !token.isCancellationRequested()) {
+                                    onResult.accept(new WebDavBackupWindow.ProbeResult(
+                                            true,
+                                            active.localization()
+                                                    .text(
+                                                            "settings.test-result.connected",
+                                                            "Connected to the WebDAV server.")));
+                                }
+                            } catch (CancellationException ignored) {
+                                // Cancelled cooperatively by caller; suppress late callback.
+                            } catch (CompletionException failure) {
+                                final Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
+                                if (cancelled.get()
+                                        || token.isCancellationRequested()
+                                        || cause instanceof CancellationException) {
+                                    return;
+                                }
+                                if (cause instanceof ThreadDeath || cause instanceof VirtualMachineError) {
+                                    throw (Error) cause;
+                                }
                                 onResult.accept(new WebDavBackupWindow.ProbeResult(
-                                        true,
-                                        active.localization()
-                                                .text(
-                                                        "settings.test-result.connected",
-                                                        "Connected to the WebDAV server.")));
+                                        false, WebDavErrorMapper.toUserMessage(active.localization(), cause)));
                             } catch (ThreadDeath | VirtualMachineError fatal) {
                                 throw fatal;
                             } catch (RuntimeException | Error failure) {
-                                onResult.accept(new WebDavBackupWindow.ProbeResult(
-                                        false, WebDavErrorMapper.toUserMessage(active.localization(), failure)));
+                                if (!cancelled.get() && !token.isCancellationRequested()) {
+                                    onResult.accept(new WebDavBackupWindow.ProbeResult(
+                                            false, WebDavErrorMapper.toUserMessage(active.localization(), failure)));
+                                }
+                            } finally {
+                                activeProbe.set(null);
                             }
                         }));
         if (!submission.accepted()) {
@@ -497,6 +554,15 @@ public final class WebDavBackupWindowCoordinator {
                             .text(
                                     "window.status.probe-rejected",
                                     "Could not start connection test right now. Please try again.")));
+            return () -> {};
         }
+        return () -> {
+            cancelled.set(true);
+            submission.handle().cancel();
+            final CompletableFuture<Void> current = activeProbe.getAndSet(null);
+            if (current != null) {
+                current.cancel(true);
+            }
+        };
     }
 }

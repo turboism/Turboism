@@ -26,8 +26,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
@@ -217,6 +222,113 @@ public final class WebDavSyncTarget implements BackupSyncTarget, AutoCloseable {
             verifiedCollections.remove(collectionUri);
             throw failure;
         }
+    }
+
+    /**
+     * Starts an asynchronous, cooperatively cancelable connectivity probe (MKCOL + PROPFIND)
+     * using {@link HttpClient#sendAsync}. Cancelling the returned future cancels the currently
+     * in-flight HTTP request immediately without polling or timers.
+     *
+     * @return future completing normally on verified connectivity, or exceptionally on failure/cancellation
+     */
+    public CompletableFuture<Void> verifyAsync() {
+        final URI collectionUri = targetUri(config.remotePath(), null);
+        final AtomicReference<CompletableFuture<?>> inFlight = new AtomicReference<>();
+        final AtomicBoolean cancelled = new AtomicBoolean();
+        final CompletableFuture<Void> result = new CompletableFuture<>() {
+            @Override
+            public boolean cancel(final boolean mayInterruptIfRunning) {
+                cancelled.set(true);
+                final CompletableFuture<?> current = inFlight.getAndSet(null);
+                if (current != null) {
+                    current.cancel(mayInterruptIfRunning);
+                }
+                return super.cancel(mayInterruptIfRunning);
+            }
+        };
+
+        final HttpRequest mkcolRequest = request("MKCOL", collectionUri, HttpRequest.BodyPublishers.noBody())
+                .build();
+        final CompletableFuture<HttpResponse<Void>> mkcolFuture =
+                client.sendAsync(mkcolRequest, HttpResponse.BodyHandlers.discarding());
+        inFlight.set(mkcolFuture);
+        if (cancelled.get()) {
+            mkcolFuture.cancel(true);
+            return result;
+        }
+
+        mkcolFuture.whenComplete((mkcolResponse, mkcolError) -> {
+            inFlight.compareAndSet(mkcolFuture, null);
+            if (cancelled.get() || result.isCancelled()) {
+                return;
+            }
+            if (mkcolError != null) {
+                verifiedCollections.remove(collectionUri);
+                result.completeExceptionally(wrapAsyncFailure("MKCOL", mkcolError));
+                return;
+            }
+            try {
+                rejectRedirect("MKCOL", mkcolResponse);
+                final int created = mkcolResponse.statusCode();
+                if (created == 201) {
+                    verifiedCollections.add(collectionUri);
+                    result.complete(null);
+                    return;
+                }
+                if (created / 100 == 5) {
+                    throw new IllegalStateException("webdav mkcol failed: " + created);
+                }
+                final HttpRequest propfindRequest = request(
+                                "PROPFIND", collectionUri, HttpRequest.BodyPublishers.ofString(DAV_DEPTH_0_PROBE))
+                        .header("Depth", "0")
+                        .header("Content-Type", "application/xml")
+                        .build();
+                final CompletableFuture<HttpResponse<Void>> propfindFuture =
+                        client.sendAsync(propfindRequest, HttpResponse.BodyHandlers.discarding());
+                inFlight.set(propfindFuture);
+                if (cancelled.get() || result.isCancelled()) {
+                    propfindFuture.cancel(true);
+                    return;
+                }
+                propfindFuture.whenComplete((propfindResponse, propfindError) -> {
+                    inFlight.compareAndSet(propfindFuture, null);
+                    if (cancelled.get() || result.isCancelled()) {
+                        return;
+                    }
+                    if (propfindError != null) {
+                        verifiedCollections.remove(collectionUri);
+                        result.completeExceptionally(wrapAsyncFailure("PROPFIND", propfindError));
+                        return;
+                    }
+                    try {
+                        rejectRedirect("PROPFIND", propfindResponse);
+                        final int probed = propfindResponse.statusCode();
+                        if (probed / 100 != 2) {
+                            throw new IllegalStateException(
+                                    "webdav collection unavailable: mkcol=" + created + " propfind=" + probed);
+                        }
+                        verifiedCollections.add(collectionUri);
+                        result.complete(null);
+                    } catch (RuntimeException failure) {
+                        verifiedCollections.remove(collectionUri);
+                        result.completeExceptionally(failure);
+                    }
+                });
+            } catch (RuntimeException failure) {
+                verifiedCollections.remove(collectionUri);
+                result.completeExceptionally(failure);
+            }
+        });
+        return result;
+    }
+
+    private static Throwable wrapAsyncFailure(final String method, final Throwable failure) {
+        final Throwable unwrapped =
+                failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
+        if (unwrapped instanceof CancellationException || unwrapped instanceof RuntimeException) {
+            return unwrapped;
+        }
+        return new IllegalStateException("webdav request failed: " + method, unwrapped);
     }
 
     /**
