@@ -832,17 +832,17 @@ public final class NativePhysicsSimulatorBridge {
     }
 
     static Object getStaticField(final Class<?> owner, final String name) {
-        return NativePhysicsInvokeMethodCache.getStaticField(
+        return NativePhysicsInvokeMethodCache.readStaticField(
                 owner, name, HostHandleBinder::optionalStaticFieldGetter, NativePhysicsSimulatorBridge::fieldGetter);
     }
 
     static Object getField(final Object target, final String name) {
-        return NativePhysicsInvokeMethodCache.getField(
+        return NativePhysicsInvokeMethodCache.readField(
                 target, name, UNAVAILABLE, NativePhysicsSimulatorBridge::fieldGetter);
     }
 
     static boolean setField(final Object target, final String name, final Object value) {
-        return NativePhysicsInvokeMethodCache.setField(
+        return NativePhysicsInvokeMethodCache.writeField(
                 target, name, value, HostHandleBinder::optionalDeclaredFieldSetterUp);
     }
 

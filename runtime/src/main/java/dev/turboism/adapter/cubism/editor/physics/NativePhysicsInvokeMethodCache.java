@@ -41,7 +41,7 @@ final class NativePhysicsInvokeMethodCache {
 
     private NativePhysicsInvokeMethodCache() {}
 
-    static Object getStaticField(
+    static Object readStaticField(
             final Class<?> owner,
             final String name,
             final BiFunction<Class<?>, String, Optional<MethodHandle>> staticLookup,
@@ -73,7 +73,7 @@ final class NativePhysicsInvokeMethodCache {
         }
     }
 
-    static Object getField(
+    static Object readField(
             final Object target,
             final String name,
             final String unavailableMessage,
@@ -110,7 +110,7 @@ final class NativePhysicsInvokeMethodCache {
         }
     }
 
-    static boolean setField(
+    static boolean writeField(
             final Object target,
             final String name,
             final Object value,
