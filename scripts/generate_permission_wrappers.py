@@ -212,7 +212,12 @@ def _render_method(
     param_names = _extract_param_names(method_info, len(param_types))
     params_sig = ", ".join(f"final {t} {n}" for t, n in zip(param_types, param_names, strict=True))
     throws_clause = f" throws {', '.join(throws_types)}" if throws_types else ""
-    header = f"    @Override\n    public {type_params}{ret_type} {method_info.name}({params_sig}){throws_clause} {{"
+    is_deprecated = any(
+        ann.descriptor == "Ljava/lang/Deprecated;"
+        for ann in getattr(method_info.attributes, "visible_annotations", ())
+    )
+    deprecated_line = "    @Deprecated\n" if is_deprecated else ""
+    header = f"    @Override\n{deprecated_line}    public {type_params}{ret_type} {method_info.name}({params_sig}){throws_clause} {{"
 
     target_field = (
         "warp"

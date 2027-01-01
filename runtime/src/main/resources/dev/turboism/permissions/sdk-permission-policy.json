@@ -3953,6 +3953,32 @@
         "name": "order"
       } ]
     }, {
+      "method": "bakeParameterControllers",
+      "descriptor": "()Ldev/turboism/sdk/cubism/model/ParameterControllers$PreviewBakeResult;",
+      "operationId": "model.animationScene.bakeParameterControllers",
+      "access": "WRITE",
+      "requiredAllPermissions": [ "turboism.cubism.model.write" ],
+      "semantic": {
+        "kind": "runSemanticWithOutcome",
+        "operation": "BAKE_PARAMETER_CONTROLLERS",
+        "subject": "delegate.guid()"
+      }
+    }, {
+      "method": "bakeParameterControllers",
+      "descriptor": "(Ljava/util/Collection;)Ldev/turboism/sdk/cubism/model/ParameterControllers$PreviewBakeResult;",
+      "operationId": "model.animationScene.bakeParameterControllers",
+      "access": "WRITE",
+      "requiredAllPermissions": [ "turboism.cubism.model.write" ],
+      "semantic": {
+        "kind": "runSemanticWithOutcome",
+        "operation": "BAKE_PARAMETER_CONTROLLERS",
+        "subject": "delegate.guid()"
+      },
+      "nonNullParams": [ {
+        "index": 0,
+        "name": "headControllerGuids"
+      } ]
+    }, {
       "method": "previewBakeParameterControllers",
       "operationId": "model.animationScene.previewBakeParameterControllers",
       "access": "WRITE",
@@ -3960,6 +3986,36 @@
       "semantic": {
         "kind": "runSemanticWithOutcome",
         "operation": "BAKE_PARAMETER_CONTROLLERS",
+        "subject": "delegate.guid()"
+      }
+    }, {
+      "method": "hasParameterControllerPreviewCacheForFrame",
+      "operationId": "model.animationScene.hasParameterControllerPreviewCacheForFrame",
+      "access": "READ",
+      "requiredAllPermissions": [ "turboism.cubism.model.read" ]
+    }, {
+      "method": "countParameterControllerPreviewCachedFrames",
+      "operationId": "model.animationScene.countParameterControllerPreviewCachedFrames",
+      "access": "READ",
+      "requiredAllPermissions": [ "turboism.cubism.model.read" ]
+    }, {
+      "method": "refreshParameterControllerPreviewCache",
+      "operationId": "model.animationScene.refreshParameterControllerPreviewCache",
+      "access": "WRITE",
+      "requiredAllPermissions": [ "turboism.cubism.model.write" ],
+      "semantic": {
+        "kind": "runSemanticWithOutcome",
+        "operation": "MANAGE_PARAMETER_CONTROLLERS",
+        "subject": "delegate.guid()"
+      }
+    }, {
+      "method": "clearParameterControllerPreviewCache",
+      "operationId": "model.animationScene.clearParameterControllerPreviewCache",
+      "access": "WRITE",
+      "requiredAllPermissions": [ "turboism.cubism.model.write" ],
+      "semantic": {
+        "kind": "runSemanticConfirmed",
+        "operation": "MANAGE_PARAMETER_CONTROLLERS",
         "subject": "delegate.guid()"
       }
     } ]
@@ -6785,6 +6841,32 @@
         "name": "order"
       } ]
     }, {
+      "method": "bake",
+      "descriptor": "()Ldev/turboism/sdk/cubism/model/ParameterControllers$PreviewBakeResult;",
+      "operationId": "model.parameterControllers.bake",
+      "access": "WRITE",
+      "requiredAllPermissions": [ "turboism.cubism.model.write" ],
+      "semantic": {
+        "kind": "runSemanticWithOutcome",
+        "operation": "BAKE_PARAMETER_CONTROLLERS",
+        "subject": "subject"
+      }
+    }, {
+      "method": "bake",
+      "descriptor": "(Ljava/util/Collection;)Ldev/turboism/sdk/cubism/model/ParameterControllers$PreviewBakeResult;",
+      "operationId": "model.parameterControllers.bake",
+      "access": "WRITE",
+      "requiredAllPermissions": [ "turboism.cubism.model.write" ],
+      "semantic": {
+        "kind": "runSemanticWithOutcome",
+        "operation": "BAKE_PARAMETER_CONTROLLERS",
+        "subject": "subject"
+      },
+      "nonNullParams": [ {
+        "index": 0,
+        "name": "headControllerGuids"
+      } ]
+    }, {
       "method": "previewBake",
       "operationId": "model.parameterControllers.previewBake",
       "access": "WRITE",
@@ -6792,6 +6874,36 @@
       "semantic": {
         "kind": "runSemanticWithOutcome",
         "operation": "BAKE_PARAMETER_CONTROLLERS",
+        "subject": "subject"
+      }
+    }, {
+      "method": "hasPreviewCacheForFrame",
+      "operationId": "model.parameterControllers.hasPreviewCacheForFrame",
+      "access": "READ",
+      "requiredAllPermissions": [ "turboism.cubism.model.read" ]
+    }, {
+      "method": "countPreviewCachedFrames",
+      "operationId": "model.parameterControllers.countPreviewCachedFrames",
+      "access": "READ",
+      "requiredAllPermissions": [ "turboism.cubism.model.read" ]
+    }, {
+      "method": "refreshPreviewCache",
+      "operationId": "model.parameterControllers.refreshPreviewCache",
+      "access": "WRITE",
+      "requiredAllPermissions": [ "turboism.cubism.model.write" ],
+      "semantic": {
+        "kind": "runSemanticWithOutcome",
+        "operation": "MANAGE_PARAMETER_CONTROLLERS",
+        "subject": "subject"
+      }
+    }, {
+      "method": "clearPreviewCache",
+      "operationId": "model.parameterControllers.clearPreviewCache",
+      "access": "WRITE",
+      "requiredAllPermissions": [ "turboism.cubism.model.write" ],
+      "semantic": {
+        "kind": "runSemanticConfirmed",
+        "operation": "MANAGE_PARAMETER_CONTROLLERS",
         "subject": "subject"
       }
     } ]
