@@ -492,6 +492,7 @@ final class AcpChatLayoutBuilder {
             window.onCancel.run();
         });
         window.newSession.addActionListener(ignored -> {
+            if (!window.confirmLeaveQuickCommands()) return;
             window.showAgentWorkspace();
             window.sessionPresenter.showSessionCreating(true);
             window.onNewSession.run();
@@ -510,6 +511,10 @@ final class AcpChatLayoutBuilder {
             if (window.sessionList.consumeSuppressedSelection()) return;
             final AcpSessionItem selected = window.sessionList.getSelectedValue();
             if (selected != null) {
+                if (!window.confirmLeaveQuickCommands()) {
+                    restoreActiveSessionSelection();
+                    return;
+                }
                 window.showAgentWorkspace();
                 window.onSelectSession.accept(selected.sessionId());
             }
@@ -532,6 +537,28 @@ final class AcpChatLayoutBuilder {
                         window.applyingSessions = false;
                     }
                 });
+    }
+
+    private void restoreActiveSessionSelection() {
+        window.applyingSessions = true;
+        try {
+            int activeIndex = -1;
+            if (window.activeSessionId != null) {
+                for (int i = 0; i < window.sessions.size(); i++) {
+                    if (window.activeSessionId.equals(window.sessions.get(i).sessionId())) {
+                        activeIndex = i;
+                        break;
+                    }
+                }
+            }
+            if (activeIndex >= 0) {
+                window.sessionList.setSelectedIndex(activeIndex);
+            } else {
+                window.sessionList.clearSelection();
+            }
+        } finally {
+            window.applyingSessions = false;
+        }
     }
 
     JPanel agentContent() {

@@ -48,6 +48,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
@@ -86,6 +87,8 @@ public final class AcpChatWindow extends AcpChatWindowSupport implements AcpChat
     final CardLayout workspaceCards = new CardLayout();
     final JPanel workspacePages = new JPanel(workspaceCards);
     JPanel quickCommandsPage;
+    BooleanSupplier quickCommandsLeaveGuard;
+    private BooleanSupplier quickCommandsDiscardConfirmer = dialogs::confirmDiscardQuickCommandChanges;
 
     final JFrame settingsFrame;
     final JComboBox<AgentItem> agentSelector = new JComboBox<>();
@@ -592,10 +595,29 @@ public final class AcpChatWindow extends AcpChatWindowSupport implements AcpChat
         AcpChatLayoutBuilder.showAndFront(settingsFrame, null);
     }
 
-    void showQuickCommandsPage(final JPanel page) {
+    void setQuickCommandsDiscardConfirmerForTest(final BooleanSupplier confirmer) {
+        this.quickCommandsDiscardConfirmer = Objects.requireNonNull(confirmer, "confirmer");
+    }
+
+    boolean confirmDiscardQuickCommandChanges() {
+        return quickCommandsDiscardConfirmer.getAsBoolean();
+    }
+
+    boolean confirmLeaveQuickCommands() {
+        if (quickCommandsPage == null
+                || !quickCommandsPage.isVisible()
+                || quickCommandsLeaveGuard == null
+                || !quickCommandsLeaveGuard.getAsBoolean()) {
+            return true;
+        }
+        return confirmDiscardQuickCommandChanges();
+    }
+
+    void showQuickCommandsPage(final JPanel page, final BooleanSupplier leaveGuard) {
         if (!acceptingEvents.get()) return;
         if (quickCommandsPage != null) workspacePages.remove(quickCommandsPage);
         quickCommandsPage = Objects.requireNonNull(page, "page");
+        quickCommandsLeaveGuard = Objects.requireNonNull(leaveGuard, "leaveGuard");
         workspacePages.add(quickCommandsPage, WORKSPACE_QUICK_COMMANDS);
         workspaceCards.show(workspacePages, WORKSPACE_QUICK_COMMANDS);
         AcpThemeControls.applyThemeTree(quickCommandsPage);
@@ -606,6 +628,7 @@ public final class AcpChatWindow extends AcpChatWindowSupport implements AcpChat
 
     void showAgentWorkspace() {
         if (!acceptingEvents.get()) return;
+        quickCommandsLeaveGuard = null;
         workspaceCards.show(workspacePages, WORKSPACE_AGENT);
         workspacePages.revalidate();
         workspacePages.repaint();
