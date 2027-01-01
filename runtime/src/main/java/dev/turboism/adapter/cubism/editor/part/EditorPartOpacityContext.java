@@ -35,10 +35,6 @@ final class EditorPartOpacityContext {
             GeneratedEditorPartCallSites::isClosed,
             GeneratedEditorPartCallSites::close);
 
-    static final String BASIC_SETTING_OPERATION_ID = "cubism.part.basic-setting-write";
-    static final String INSPECTOR_OPERATION_ID = "cubism.part.inspector-write";
-    static final String OPACITY_OPERATION_ID = "cubism.part.set-opacity";
-
     static final String ACTION_NAME = "Turboism: Set Part Opacity";
     static final String NAME_ACTION_NAME = "Turboism: Set Part Name";
     static final String SHORT_NAME_ACTION_NAME = "Turboism: Set Part Short Name";

@@ -19,6 +19,10 @@ import java.util.function.Supplier;
 /** Transaction and write-dispatch collaborator for {@link EditorPartOpacityAccess}. */
 final class EditorPartOpacityWriteOps {
 
+    private static final String BASIC_SETTING_OPERATION_ID = "cubism.part.basic-setting-write";
+    private static final String INSPECTOR_OPERATION_ID = "cubism.part.inspector-write";
+    private static final String OPACITY_OPERATION_ID = "cubism.part.set-opacity";
+
     private final EditorPartOpacityContext context;
     private final EditorPartOpacityReadSupport readSupport;
 
@@ -85,7 +89,7 @@ final class EditorPartOpacityWriteOps {
         EditorHostThread.requireHostThread("Cubism Part basic-setting write");
         final Object app = context.part(sites -> sites.appControllerInstance().invokeStatic());
         context.authoringWriter()
-                .apply(EditorAuthoringWrite.of(EditorPartOpacityContext.BASIC_SETTING_OPERATION_ID, actionName)
+                .apply(EditorAuthoringWrite.of(BASIC_SETTING_OPERATION_ID, actionName)
                         .subject("part:" + Integer.toHexString(System.identityHashCode(current.source())) + ":"
                                 + actionName)
                         .refusalLabel(actionName)
@@ -129,7 +133,7 @@ final class EditorPartOpacityWriteOps {
         EditorHostThread.requireHostThread("Cubism Part inspector write");
         final Object app = context.part(sites -> sites.appControllerInstance().invokeStatic());
         context.authoringWriter()
-                .apply(EditorAuthoringWrite.of(EditorPartOpacityContext.INSPECTOR_OPERATION_ID, actionName)
+                .apply(EditorAuthoringWrite.of(INSPECTOR_OPERATION_ID, actionName)
                         .subject("part:" + Integer.toHexString(System.identityHashCode(current.source())) + ":"
                                 + actionName)
                         .refusalLabel(actionName)
@@ -199,8 +203,7 @@ final class EditorPartOpacityWriteOps {
         final float beforeOpacity = readSupport.opacity(current.part());
         final Object app = context.part(sites -> sites.appControllerInstance().invokeStatic());
         context.authoringWriter()
-                .apply(EditorAuthoringWrite.of(
-                                EditorPartOpacityContext.OPACITY_OPERATION_ID, EditorPartOpacityContext.ACTION_NAME)
+                .apply(EditorAuthoringWrite.of(OPACITY_OPERATION_ID, EditorPartOpacityContext.ACTION_NAME)
                         .subject(identity + ":part:" + id.value() + ":opacity")
                         .refusalLabel("Part.setOpacity")
                         .admit((edit, transactionLabel) -> {
