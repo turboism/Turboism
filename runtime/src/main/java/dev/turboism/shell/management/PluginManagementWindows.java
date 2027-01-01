@@ -289,7 +289,7 @@ public final class PluginManagementWindows {
                         this::setOperationBusy,
                         () -> pluginFeedback,
                         () -> refreshPlugins(true),
-                        this.bulkUpdatePreviewConfirmer,
+                        items -> this.bulkUpdatePreviewConfirmer.apply(items),
                         this.customBulkPermissionConfirmer,
                         this.bulkPermissionConfirmer,
                         this::operationCompleted,
@@ -301,7 +301,7 @@ public final class PluginManagementWindows {
                             operationCompleted(result);
                         },
                         pluginsSlot::current,
-                        this.batchUninstallConfirmer,
+                        targets -> this.batchUninstallConfirmer.test(targets),
                         this::selectedPlugins,
                         this::hasEnabledThirdPartyPlugin);
         this.bulkUpdateCoordinator =
