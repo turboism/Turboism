@@ -1,5 +1,7 @@
 package dev.turboism.ui.toolbar;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -82,8 +84,8 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     private static final String NATIVE_ICON_PREFIX = "native:";
     private static final String BUILTIN_TURBOISM_ICON = "builtin:turboism";
     private static final String TURBOISM_WINDOW_ICON_RESOURCE = "dev/turboism/sdk/ui/window/turboism-window-icon.png";
-    private static final String APP_COMPLETE_PACK_METHOD = "getCompletePack";
-    private static final String PACK_ALL_DOCS_METHOD = "getAllDocs";
+    private static final String APP_COMPLETE_PACK_METHOD = hostSymbol("cEAppCtrl.getCompletePack");
+    private static final String PACK_ALL_DOCS_METHOD = hostSymbol("cECompletePack.getAllDocs");
 
     private final VerifiedMemberResolver resolver;
     private final EditorUiPluginResourceRegistry resources;
