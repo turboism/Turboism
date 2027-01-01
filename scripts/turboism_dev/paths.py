@@ -4,9 +4,21 @@ from __future__ import annotations
 
 from pathlib import Path
 
-# Canonical repository root resolved relative to this module's location:
-# <repo_root>/scripts/turboism_dev/paths.py -> parents[2] is <repo_root>
-REPO_ROOT: Path = Path(__file__).resolve().parents[2]
+
+def _find_repo_root(anchor: Path | str) -> Path:
+    """Search upward from ``anchor`` for Turboism repository root markers."""
+    path = Path(anchor).resolve()
+    candidate = path if path.is_dir() else path.parent
+    for current in [candidate, *candidate.parents]:
+        if (current / "gradle/common-java.gradle.kts").is_file():
+            return current
+        if (current / "settings.gradle.kts").is_file() and (current / "scripts").is_dir():
+            return current
+    raise ValueError(f"no Turboism repository root above {path}")
+
+
+# Canonical repository root resolved via upward marker search from this module.
+REPO_ROOT: Path = _find_repo_root(__file__)
 SCRIPTS_DIR: Path = REPO_ROOT / "scripts"
 
 # Deterministic build products live below this untracked root. Paths are kept
@@ -32,14 +44,7 @@ def repo_root(anchor: Path | str | None = None) -> Path:
     """
     if anchor is None:
         return REPO_ROOT
-    path = Path(anchor).resolve()
-    candidate = path if path.is_dir() else path.parent
-    for current in [candidate, *candidate.parents]:
-        if (current / "gradle/common-java.gradle.kts").is_file():
-            return current
-        if (current / "settings.gradle.kts").is_file() and (current / "scripts").is_dir():
-            return current
-    raise ValueError(f"no Turboism repository root above {path}")
+    return _find_repo_root(anchor)
 
 
 def scripts_dir(root: Path | str | None = None) -> Path:

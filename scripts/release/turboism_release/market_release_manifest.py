@@ -13,6 +13,7 @@ from plugin_event_metadata import (
     normalize_event_metadata,
     validate_event_routes,
 )
+from turboism_dev.paths import repo_root
 
 from turboism_release.market_release_io import parse_java_properties
 
@@ -27,7 +28,7 @@ CHANNEL_STABLE = "stable"
 CHANNEL_RANK = {CHANNEL_PREVIEW: 0, CHANNEL_STABLE: 1}
 REQUIRED_LOCALES = ("en", "ja", "ko", "zh-Hans", "zh-Hant")
 REQUIRED_KEYS = ("plugin.name", "plugin.description")
-DEFAULT_REPO_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_REPO_ROOT = repo_root(__file__)
 PRODUCTION_CATALOG_KEY_ID = "turboism-official-v1"
 PRODUCTION_CATALOG_PUBLIC_KEY_PEM = (
     "-----BEGIN PUBLIC KEY-----\n"

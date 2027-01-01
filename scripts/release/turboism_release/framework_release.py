@@ -30,6 +30,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from turboism_dev.paths import scripts_dir
+
 from .candidate import _load_script, developer_artifacts, framework_artifacts
 from .channels import require_version
 from .contracts import ReleaseError, canonical_bytes, read_document, sha256_bytes, write_document
@@ -50,7 +52,7 @@ from .framework_update import (
     strict_json,
 )
 
-SCRIPTS = Path(__file__).resolve().parents[1]
+SCRIPTS = scripts_dir(__file__) / "release"
 
 EVIDENCE_FORMAT = "turboism.framework-bootstrap-evidence"
 BOOTSTRAP_MANIFEST = "bootstrap/manifest.json"

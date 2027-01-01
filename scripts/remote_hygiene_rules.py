@@ -53,7 +53,16 @@ FORBIDDEN_BASENAMES = frozenset(
     }
 )
 FORBIDDEN_CUBISM_JAR_LIST = (
-    Path(__file__).resolve().parents[1] / "packaging" / "forbidden-cubism-jars.txt"
+    (
+        next(
+            p
+            for p in Path(__file__).resolve().parents
+            if (p / "gradle/common-java.gradle.kts").is_file()
+            or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+        )
+    )
+    / "packaging"
+    / "forbidden-cubism-jars.txt"
 )
 
 

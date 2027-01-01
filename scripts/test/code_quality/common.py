@@ -85,6 +85,7 @@ ALL_RULES = (
     "python-runtime-docstrings",
     "validation-catalog",
     "edt-affinity-guard",
+    "script-path-depth",
 )
 
 

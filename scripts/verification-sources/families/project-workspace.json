@@ -1,12 +1,19 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "project-workspace",
-  "records": [ "cubism-5.0.00-project-workspace.json", "cubism-5.0.01-project-workspace.json", "cubism-5.0.02-project-workspace.json", "cubism-5.0.03-project-workspace.json", "cubism-5.0.04-project-workspace.json", "cubism-5.0.05-project-workspace.json", "cubism-5.0.06-project-workspace.json", "cubism-5.1.00-project-workspace.json", "cubism-5.1.01-project-workspace.json", "cubism-5.1.02-project-workspace.json", "cubism-5.1.03-project-workspace.json", "cubism-5.2.00-project-workspace.json", "cubism-5.2.01-project-workspace.json", "cubism-5.2.02-project-workspace.json", "cubism-5.2.03-project-workspace.json", "cubism-5.3.00-project-workspace.json", "cubism-5.3.01-project-workspace.json", "cubism-5.3.02-project-workspace.json", "cubism-5.3.03-project-workspace.json", "cubism-5.3.04-project-workspace.json", "cubism-5.3.05-project-workspace.json" ],
-  "files": [ "dev/turboism/mapping/verification/ProjectWorkspaceVerificationManifest.java" ],
+  "recordSpecs": [
+    {
+      "slug": "project-workspace",
+      "versions": "5.0.00-"
+    }
+  ],
+  "files": [
+    "dev/turboism/mapping/verification/ProjectWorkspaceVerificationManifest.java"
+  ],
   "coverage": true,
-  "packs": [ ],
-  "extraLiterals": [ ],
-  "coverageSources": [ ],
+  "packs": [],
+  "extraLiterals": [],
+  "coverageSources": [],
   "aliases": {
     "className": "ProjectWorkspaceAliases",
     "prefix": "cubism."
@@ -21,12 +28,27 @@
     "label": "project/workspace",
     "javadoc": "Runtime trust root for the Cubism project and workspace read binding.",
     "reviewedVersionsSince": "5.0.00",
-    "extraAliasSets": [ {
-      "name": "ANIMATION_RESOURCE_ALIASES",
-      "visibility": "public",
-      "javadoc": "Verified selector aliases for populating animation {@code ProjectResourceSnapshot} lists.",
-      "aliases": [ "cubism.animation-content.animation", "cubism.animation.resource-manager", "cubism.guid.uuid-string", "cubism.resource-data.guid", "cubism.resource-data.name", "cubism.resource-data.ref", "cubism.resource-file.class", "cubism.resource-file.src-file", "cubism.resource-linked-guide-images.class", "cubism.resource-linked-image.class", "cubism.resource-linked-sound.class", "cubism.resource-manager.ref-list" ]
-    } ],
+    "extraAliasSets": [
+      {
+        "name": "ANIMATION_RESOURCE_ALIASES",
+        "visibility": "public",
+        "javadoc": "Verified selector aliases for populating animation {@code ProjectResourceSnapshot} lists.",
+        "aliases": [
+          "cubism.animation-content.animation",
+          "cubism.animation.resource-manager",
+          "cubism.guid.uuid-string",
+          "cubism.resource-data.guid",
+          "cubism.resource-data.name",
+          "cubism.resource-data.ref",
+          "cubism.resource-file.class",
+          "cubism.resource-file.src-file",
+          "cubism.resource-linked-guide-images.class",
+          "cubism.resource-linked-image.class",
+          "cubism.resource-linked-sound.class",
+          "cubism.resource-manager.ref-list"
+        ]
+      }
+    ],
     "authorizesMethod": true,
     "versionForArtifactMethod": true
   }

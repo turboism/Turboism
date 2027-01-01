@@ -11,6 +11,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from turboism_dev.paths import scripts_dir
+
 from .build_identity import verify_receipt
 from .candidate import _load_script, developer_artifacts, framework_artifacts, plugin_candidates
 from .contracts import ReleaseError, plan_id, read_document, sha256_text, write_document
@@ -26,7 +28,7 @@ from .versions import (
 REPOSITORY = "turboism/Turboism"
 WORKFLOW = ".github/workflows/release.yml"
 PLUGIN_WORKFLOW = ".github/workflows/publish-selected-plugins.yml"
-SCRIPTS = Path(__file__).resolve().parents[1]
+SCRIPTS = scripts_dir(__file__) / "release"
 
 
 def require(condition, message):

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from preview.reviewed_host_artifacts import load_releases
 from turboism_dev import class_pins
+from turboism_dev.family_records import resolve_family_records
 from turboism_dev.java_source import strip_java_noise as _strip_java
 from turboism_dev.json_io import read_json
 from turboism_dev.versions import cubism_version_key as version_key
@@ -58,7 +59,7 @@ def load_families(root: Path) -> tuple[dict[str, list[str]], dict[str, str]]:
         family = doc.get("family")
         if not family or family == "compatibility-catalog":
             continue
-        records = doc.get("records", [])
+        records = resolve_family_records(doc, root=root)
         families[family] = records
         for record in records:
             record_family[record] = family

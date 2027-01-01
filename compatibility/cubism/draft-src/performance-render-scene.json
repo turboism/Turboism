@@ -1,28 +1,6 @@
 {
   "family": "performance-render-scene",
-  "releases": [
-    "5.0.00",
-    "5.0.01",
-    "5.0.02",
-    "5.0.03",
-    "5.0.04",
-    "5.0.05",
-    "5.0.06",
-    "5.1.00",
-    "5.1.01",
-    "5.1.02",
-    "5.1.03",
-    "5.2.00",
-    "5.2.01",
-    "5.2.02",
-    "5.2.03",
-    "5.3.00",
-    "5.3.01",
-    "5.3.02",
-    "5.3.03",
-    "5.3.04",
-    "5.3.05"
-  ],
+  "releases": "5.0.00-",
   "templates": [
     {
       "annotations": {
@@ -52,50 +30,50 @@
   "entries": {
     "cubism.performance.modeling-pre-render-update": [
       {
-        "versions": "5.1.00-5.3.05",
+        "versions": "5.1.00-",
         "template": 1
       }
     ],
     "cubism.performance.reinit-model-instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.performance.render-scene": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.performance.render-system": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.performance.renderer-dispatch": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.performance.scene-traversal": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.performance.update-model-instances": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ]
   },
   "envelopes": [
     {
-      "versions": "5.0.00-5.3.05",
+      "versions": "5.0.00-",
       "value": {
         "cubismVersion": "${version}",
         "format": "turboism.mapping.pack",

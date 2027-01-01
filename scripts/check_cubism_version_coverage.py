@@ -80,6 +80,7 @@ from derive_mcp_version_matrix import (  # noqa: F401
 )
 from materialize_verification_records import materialize_family, read_json
 from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_releases
+from turboism_dev.family_records import resolve_family_records
 from turboism_dev.hashing import sha256_file_and_size as _sha256_and_size
 from turboism_dev.versions import cubism_version_key
 
@@ -252,7 +253,14 @@ def _check_family_bindings(
             failures.append(f"{FAMILIES_RELATIVE}/{fam_path.name}: invalid JSON: {exc}")
             continue
         by_slice: dict[str, set[str]] = {}
-        for rec_name in fam_doc.get("records") or ():
+        try:
+            family_records = resolve_family_records(fam_doc, root=root)
+        except (OSError, ValueError) as exc:
+            failures.append(
+                f"{FAMILIES_RELATIVE}/{fam_path.name}: invalid record specification: {exc}"
+            )
+            continue
+        for rec_name in family_records:
             match = RECORD_FILENAME_RE.match(str(rec_name))
             if not match:
                 failures.append(

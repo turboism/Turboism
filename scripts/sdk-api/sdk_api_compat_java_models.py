@@ -8,7 +8,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+_SCRIPTS_DIR = str(
+    next(p for p in Path(__file__).resolve().parents if (p / "turboism_dev").is_dir())
+)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 

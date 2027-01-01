@@ -7,7 +7,12 @@ from pathlib import Path
 from PIL import Image
 from plugin_icon_badge import export_badge_assets, with_plugin_badge
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = next(
+    p
+    for p in Path(__file__).resolve().parents
+    if (p / "gradle/common-java.gradle.kts").is_file()
+    or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+)
 ASSETS = {
     "boundingbox-warp-mirror": ("META-INF/turboism/icons", ("mirror.png", "mirror_hover.png")),
     "warp-deformer-alt-symmetry": (

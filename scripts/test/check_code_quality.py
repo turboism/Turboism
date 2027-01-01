@@ -177,6 +177,7 @@ from code_quality.source_rules import (  # noqa: F401
     check_naming,
     check_no_timers,
     check_python_runtime_docstrings,
+    check_script_path_depth,
     check_shared_utils,
     check_startup_dialogs,
     check_validation_catalog,
@@ -235,6 +236,7 @@ CHECKS = {
     "python-runtime-docstrings": check_python_runtime_docstrings,
     "validation-catalog": check_validation_catalog,
     "edt-affinity-guard": check_edt_affinity_guard,
+    "script-path-depth": check_script_path_depth,
 }
 
 

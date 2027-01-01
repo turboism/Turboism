@@ -1,28 +1,6 @@
 {
   "family": "deformer-lifecycle",
-  "releases": [
-    "5.0.00",
-    "5.0.01",
-    "5.0.02",
-    "5.0.03",
-    "5.0.04",
-    "5.0.05",
-    "5.0.06",
-    "5.1.00",
-    "5.1.01",
-    "5.1.02",
-    "5.1.03",
-    "5.2.00",
-    "5.2.01",
-    "5.2.02",
-    "5.2.03",
-    "5.3.00",
-    "5.3.01",
-    "5.3.02",
-    "5.3.03",
-    "5.3.04",
-    "5.3.05"
-  ],
+  "releases": "5.0.00-",
   "templates": [
     {
       "annotations": {
@@ -60,7 +38,7 @@
         "template": 0
       },
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ],
@@ -74,7 +52,7 @@
         "template": 1
       },
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
@@ -88,7 +66,7 @@
         "template": 1
       },
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
@@ -102,7 +80,7 @@
         "template": 0
       },
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ],
@@ -116,85 +94,85 @@
         "template": 1
       },
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.constraint-migration-helper.class": [
       {
-        "versions": "5.3.04-5.3.05",
+        "versions": "5.3.04-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.constraint-migration-helper.collect-descendants": [
       {
-        "versions": "5.3.04-5.3.05",
+        "versions": "5.3.04-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.constraint-migration-helper.instance": [
       {
-        "versions": "5.3.04-5.3.05",
+        "versions": "5.3.04-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.constraint-migration-helper.migrate": [
       {
-        "versions": "5.3.04-5.3.05",
+        "versions": "5.3.04-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.copyable-helper.reinit": [
       {
-        "versions": "5.3.04-5.3.05",
+        "versions": "5.3.04-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.deformer-helper.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.deformer-helper.delete-and-reflect": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.deformer-helper.instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.deformer-source.deformer-children": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.form-animation-guard.can-delete": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.form-animation-guard.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.form-animation-guard.instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.keyform-binding-source.keys": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
@@ -206,259 +184,259 @@
     ],
     "cubism.deformer-lifecycle.keyform-utils.add-keys": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.keyform-utils.class": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.keyform-utils.instance": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.keyform-utils.key-param.class": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.keyform-utils.key-param.init": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.model-handler.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.model-handler.delete-and-reflect": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.model-handler.delete-empty-deformer-v51": [
       {
-        "versions": "5.1.00-5.3.05",
+        "versions": "5.1.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.model-handler.undo-add-or-remove-deformer.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.morph-constraint-set.class": [
       {
-        "versions": "5.3.04-5.3.05",
+        "versions": "5.3.04-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.morph-constraint-set.clear": [
       {
-        "versions": "5.3.04-5.3.05",
+        "versions": "5.3.04-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.morph-target-utils.add-morph-target": [
       {
-        "versions": "5.3.04-5.3.05",
+        "versions": "5.3.04-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.morph-target-utils.class": [
       {
-        "versions": "5.3.04-5.3.05",
+        "versions": "5.3.04-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.morph-target-utils.instance": [
       {
-        "versions": "5.3.04-5.3.05",
+        "versions": "5.3.04-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.base.auto-refresh": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.base.class": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.original-shape.base.creation-method": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.base.is-available": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.base.last-updated-time": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.base.lock-auto-refresh": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.base.positions": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.base.set-auto-refresh": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.extension.class": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.original-shape.extension.get-original-shape": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.helper.class": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.original-shape.helper.delete": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.helper.find": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.helper.instance": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.helper.restore": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.helper.update": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.rotation.base-angle": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.rotation.circle-radius-times-scale": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.rotation.class": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.original-shape.rotation.global-angle": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.rotation.global-scale": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.rotation.handle-length": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.rotation.reflect-x": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.rotation.reflect-y": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.undo.class": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.original-shape.undo.init": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.warp.class": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.original-shape.warp.col": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.warp.row": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
@@ -470,67 +448,67 @@
     ],
     "cubism.deformer-lifecycle.param-utils.add-rotation-param-v53": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.param-utils.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.param-utils.instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.parameter-controllable-handler.create-undo-keyform-grid-edit": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.parameter-controllable-source.keyform-grid-source": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.parameter-controllable-source.morph-target-set": [
       {
-        "versions": "5.3.04-5.3.05",
+        "versions": "5.3.04-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.smart-expand.helper.class": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.smart-expand.helper.expand": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.smart-expand.helper.instance": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.warp-deformer-handler.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.warp-deformer-handler.create-undo-keyform": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
@@ -544,37 +522,37 @@
         "template": 1
       },
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.warp-deformer.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.warp-deformer.current-keyform": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.warp-deformer.handler": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.deformer-lifecycle.warp-reshape.helper.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.deformer-lifecycle.warp-reshape.helper.instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
@@ -588,14 +566,14 @@
         "template": 1
       },
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ]
   },
   "envelopes": [
     {
-      "versions": "5.0.00-5.3.05",
+      "versions": "5.0.00-",
       "value": {
         "cubismVersion": "${version}",
         "format": "turboism.mapping.pack",

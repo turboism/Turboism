@@ -36,7 +36,12 @@ if _SCRIPTS_DIR not in sys.path:
 
 from turboism_dev.java_source import strip_kotlin_comments as _strip_kotlin_comments
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = next(
+    p
+    for p in Path(__file__).resolve().parents
+    if (p / "gradle/common-java.gradle.kts").is_file()
+    or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+)
 
 ROOT_FALLBACK_FILES = frozenset(
     {

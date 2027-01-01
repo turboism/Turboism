@@ -38,7 +38,12 @@ if str(_SCRIPTS_DIR) not in sys.path:
 
 from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_releases
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = next(
+    p
+    for p in Path(__file__).resolve().parents
+    if (p / "gradle/common-java.gradle.kts").is_file()
+    or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+)
 BOUNDARIES = Path("compatibility/cubism/version-boundaries.json")
 ENUM_PATH = Path(
     "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorParameterizedCommand.java"

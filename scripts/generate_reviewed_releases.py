@@ -11,7 +11,12 @@ from pathlib import Path
 
 from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_dependencies, load_releases
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = next(
+    p
+    for p in Path(__file__).resolve().parents
+    if (p / "gradle/common-java.gradle.kts").is_file()
+    or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+)
 TEMPLATE = Path("scripts/reviewed-releases/ReviewedHostArtifacts.java.template")
 JAVA_DIR = Path("runtime/src/main/java/dev/turboism/mapping/verification")
 POLICY_JAVA_DIR = Path("core/compatibility-policy/src/main/java/dev/turboism/compatibility/policy")

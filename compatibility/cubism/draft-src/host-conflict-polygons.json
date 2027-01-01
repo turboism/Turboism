@@ -1,13 +1,6 @@
 {
   "family": "host-conflict-polygons",
-  "releases": [
-    "5.3.00",
-    "5.3.01",
-    "5.3.02",
-    "5.3.03",
-    "5.3.04",
-    "5.3.05"
-  ],
+  "releases": "5.3.00-",
   "templates": [
     {
       "annotations": {
@@ -31,74 +24,74 @@
   "entries": {
     "cubism.host-conflict-polygons.clear": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.host-conflict-polygons.get-calc-count": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.host-conflict-polygons.get-vertices": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.host-conflict-polygons.highlight-settings.class": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.host-conflict-polygons.highlight-settings.get-color": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.host-conflict-polygons.highlight-settings.instance": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.host-conflict-polygons.highlight-settings.is-enabled": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.host-conflict-polygons.highlight-settings.set-color": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.host-conflict-polygons.highlight-settings.set-enabled": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.host-conflict-polygons.interface": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.host-conflict-polygons.update": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ]
   },
   "envelopes": [
     {
-      "versions": "5.3.00-5.3.05",
+      "versions": "5.3.00-",
       "value": {
         "cubismVersion": "${version}",
         "format": "turboism.mapping.pack",

@@ -25,7 +25,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPTS_DIR = Path(__file__).resolve().parents[1]
+SCRIPTS_DIR = next(p for p in Path(__file__).resolve().parents if (p / "turboism_dev").is_dir())
 sys.path.insert(0, str(SCRIPTS_DIR / "dev"))
 
 import cleanup_host_artifacts as cleanup  # noqa: E402

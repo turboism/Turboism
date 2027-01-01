@@ -8,7 +8,7 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
-from turboism_dev.paths import COMPATIBILITY_MATRIX
+from turboism_dev.paths import COMPATIBILITY_MATRIX, repo_root, scripts_dir
 
 REPO = "https://github.com/turboism/Turboism"
 MATRIX_URL = "https://turboism.dev/docs/use/compatibility"
@@ -303,7 +303,7 @@ def compatibility_versions(root):
 
     reader = _load_script(
         "release_reviewed_releases",
-        Path(__file__).resolve().parents[2] / "preview/reviewed_host_artifacts.py",
+        scripts_dir(__file__) / "preview/reviewed_host_artifacts.py",
     )
     artifact_versions = [r["version"] for r in reader.load_releases(artifacts_path)]
     require(0 < len(artifact_versions) <= 64, "Invalid reviewed host artifact versions")
@@ -362,7 +362,7 @@ def collapse_ranges(versions, reviewed=None):
             else:
                 runs.append([v])
     else:
-        repo_matrix = Path(__file__).resolve().parents[3] / REVIEWED_HOST_ARTIFACTS
+        repo_matrix = repo_root(__file__) / REVIEWED_HOST_ARTIFACTS
         canonical = None
         if repo_matrix.is_file() and not repo_matrix.is_symlink():
             data = json.loads(repo_matrix.read_text(encoding="utf-8"))

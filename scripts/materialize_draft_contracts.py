@@ -17,8 +17,10 @@ from pathlib import Path
 
 from materialize_verification_records import read_json, select, write_records
 from preview.reviewed_host_artifacts import load_releases
+from turboism_dev.family_records import expand_ranges
+from turboism_dev.paths import repo_root
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = repo_root(__file__)
 SOURCES = Path("compatibility/cubism/draft-src")
 PACKS = Path("compatibility/cubism/mapping-packs/draft")
 BASELINES = PACKS / "baseline"
@@ -183,6 +185,28 @@ def load_records(root: Path) -> dict:
     return records
 
 
+def resolve_draft_releases(source: dict, versions: list[str]) -> list[str]:
+    """Resolve a draft-src family's target releases from an open range, list, or envelopes."""
+    declared = source.get("releases")
+    if declared is None:
+        envelopes = source.get("envelopes")
+        if not isinstance(envelopes, list) or not envelopes:
+            raise ValueError("missing 'releases' and 'envelopes'")
+        covered: set[str] = set()
+        for envelope in envelopes:
+            covered.update(expand(envelope["versions"], versions))
+        resolved = [v for v in versions if v in covered]
+    elif isinstance(declared, str):
+        resolved = expand(declared, versions)
+    elif isinstance(declared, list):
+        resolved = list(declared)
+    else:
+        raise ValueError(f"unsupported 'releases' declaration: {type(declared).__name__}")
+    if not resolved or not set(resolved) <= set(versions):
+        raise ValueError("empty or unreviewed release declaration")
+    return resolved
+
+
 def render(root: Path) -> tuple[dict[str, bytes], dict[str, bytes]]:
     """Handle render for root."""
     versions = [
@@ -200,9 +224,13 @@ def render(root: Path) -> tuple[dict[str, bytes], dict[str, bytes]]:
             continue
         source = read_json(path)
         family = source["family"]
-        if family != path.stem or not set(source["releases"]) <= set(versions):
+        if family != path.stem:
             raise ValueError(f"{path}: invalid family/release declaration")
-        for version in source["releases"]:
+        try:
+            target_releases = resolve_draft_releases(source, versions)
+        except ValueError as exc:
+            raise ValueError(f"{path}: invalid family/release declaration: {exc}") from exc
+        for version in target_releases:
             name = f"cubism-{version}-{family}.json"
             record_name_ = record_name(family, version)
             raw, record = records[record_name_]
@@ -284,8 +312,6 @@ def render(root: Path) -> tuple[dict[str, bytes], dict[str, bytes]]:
 
 def expand(spec: str, versions: list[str]) -> list[str]:
     """Handle expand for spec, versions."""
-    from materialize_verification_records import expand_ranges
-
     return expand_ranges(spec, versions)
 
 

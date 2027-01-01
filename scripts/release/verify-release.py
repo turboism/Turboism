@@ -14,7 +14,9 @@ import zipfile
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
-_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+_SCRIPTS_DIR = str(
+    next(p for p in Path(__file__).resolve().parents if (p / "turboism_dev").is_dir())
+)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
@@ -22,7 +24,16 @@ from turboism_dev.hashing import sha256_file as sha256
 
 STRICT_VERSION = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 FORBIDDEN_CUBISM_JAR_LIST = (
-    Path(__file__).resolve().parents[2] / "packaging" / "forbidden-cubism-jars.txt"
+    (
+        next(
+            p
+            for p in Path(__file__).resolve().parents
+            if (p / "gradle/common-java.gradle.kts").is_file()
+            or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+        )
+    )
+    / "packaging"
+    / "forbidden-cubism-jars.txt"
 )
 
 

@@ -8,7 +8,14 @@ import re
 import sys
 from pathlib import Path, PurePosixPath
 
-ROOT = Path(__file__).resolve().parents[1] / "testing/fixtures/snapshots"
+ROOT = (
+    next(
+        p
+        for p in Path(__file__).resolve().parents
+        if (p / "gradle/common-java.gradle.kts").is_file()
+        or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+    )
+) / "testing/fixtures/snapshots"
 ALLOWED_FAMILIES = {
     "runtime-config",
     "typed-config",

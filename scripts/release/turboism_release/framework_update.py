@@ -19,6 +19,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from turboism_dev.paths import repo_root
+
 from .channels import require_version
 from .contracts import ReleaseError, canonical_bytes, sha256_bytes, validate_document
 
@@ -29,7 +31,7 @@ MAX_ARCHIVE = 1024 * 1024 * 1024
 MAX_TOTAL = 1024 * 1024 * 1024
 SIGNATURE_FORMAT = "turboism-update-manifest-sig-v1"
 PUBLIC_PREFIX = bytes.fromhex("302a300506032b6570032100")
-POLICY = Path(__file__).resolve().parents[3] / "packaging/framework-update-layout.json"
+POLICY = repo_root(__file__) / "packaging/framework-update-layout.json"
 DEVICES = {"con", "prn", "aux", "nul"} | {
     f"{prefix}{n}" for prefix in ("com", "lpt") for n in range(1, 10)
 }

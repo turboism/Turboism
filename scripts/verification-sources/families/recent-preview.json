@@ -1,11 +1,27 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "recent-preview",
-  "records": [ "cubism-5.0.00-project-workspace.json", "cubism-5.0.00-ui-embedded-panel.json", "cubism-5.0.01-project-workspace.json", "cubism-5.0.01-ui-embedded-panel.json", "cubism-5.0.02-project-workspace.json", "cubism-5.0.02-ui-embedded-panel.json", "cubism-5.0.03-project-workspace.json", "cubism-5.0.03-ui-embedded-panel.json", "cubism-5.0.04-project-workspace.json", "cubism-5.0.04-ui-embedded-panel.json", "cubism-5.0.05-project-workspace.json", "cubism-5.0.05-ui-embedded-panel.json", "cubism-5.0.06-project-workspace.json", "cubism-5.0.06-ui-embedded-panel.json", "cubism-5.1.00-project-workspace.json", "cubism-5.1.00-ui-embedded-panel.json", "cubism-5.1.01-project-workspace.json", "cubism-5.1.01-ui-embedded-panel.json", "cubism-5.1.02-project-workspace.json", "cubism-5.1.02-ui-embedded-panel.json", "cubism-5.1.03-project-workspace.json", "cubism-5.1.03-ui-embedded-panel.json", "cubism-5.2.00-project-workspace.json", "cubism-5.2.00-ui-embedded-panel.json", "cubism-5.2.01-project-workspace.json", "cubism-5.2.01-ui-embedded-panel.json", "cubism-5.2.02-project-workspace.json", "cubism-5.2.02-ui-embedded-panel.json", "cubism-5.2.03-project-workspace.json", "cubism-5.2.03-ui-embedded-panel.json", "cubism-5.3.00-project-workspace.json", "cubism-5.3.00-ui-embedded-panel.json", "cubism-5.3.01-project-workspace.json", "cubism-5.3.01-ui-embedded-panel.json", "cubism-5.3.02-project-workspace.json", "cubism-5.3.02-ui-embedded-panel.json", "cubism-5.3.03-project-workspace.json", "cubism-5.3.03-ui-embedded-panel.json", "cubism-5.3.04-project-workspace.json", "cubism-5.3.04-ui-embedded-panel.json", "cubism-5.3.05-project-workspace.json", "cubism-5.3.05-ui-embedded-panel.json" ],
-  "files": [ "dev/turboism/mapping/verification/RecentPreviewVerificationManifest.java" ],
-  "extraLiterals": [ "adapter.recent-preview", "cubism.recent-file.read", "cubism.screenshot.capture", "ui.recent-preview.contribute" ],
-  "packs": [ ],
-  "coverageSources": [ ],
+  "recordSpecs": [
+    {
+      "slug": "project-workspace",
+      "versions": "5.0.00-"
+    },
+    {
+      "slug": "ui-embedded-panel",
+      "versions": "5.0.00-"
+    }
+  ],
+  "files": [
+    "dev/turboism/mapping/verification/RecentPreviewVerificationManifest.java"
+  ],
+  "extraLiterals": [
+    "adapter.recent-preview",
+    "cubism.recent-file.read",
+    "cubism.screenshot.capture",
+    "ui.recent-preview.contribute"
+  ],
+  "packs": [],
+  "coverageSources": [],
   "coverage": false,
   "aliases": {
     "className": "RecentPreviewAliases",
@@ -18,10 +34,30 @@
     "style": "dual-resolver",
     "className": "RecentPreviewVerificationManifest",
     "adapterSliceId": "adapter.recent-preview",
-    "capabilityIds": [ "cubism.recent-file.read", "cubism.screenshot.capture", "ui.recent-preview.contribute" ],
-    "projectMemberAliases": [ "cubism.app-controller.instance", "cubism.app-controller.current-document", "cubism.app-controller.view-context-history", "cubism.view-context.document", "cubism.document.file-content", "cubism.file-content.file" ],
-    "projectAttestationClassAliases": [ "cubism.view-context.class" ],
-    "panelRequiredAliases": [ "cubism.ui-panel.app-controller.instance", "cubism.ui-panel.app-controller.main-frame", "cubism.ui-panel.main-frame.window", "cubism.ui-panel.window.menu-bar", "cubism.ui-panel.menu-bar.menus", "cubism.ui-panel.menu.swing" ],
+    "capabilityIds": [
+      "cubism.recent-file.read",
+      "cubism.screenshot.capture",
+      "ui.recent-preview.contribute"
+    ],
+    "projectMemberAliases": [
+      "cubism.app-controller.instance",
+      "cubism.app-controller.current-document",
+      "cubism.app-controller.view-context-history",
+      "cubism.view-context.document",
+      "cubism.document.file-content",
+      "cubism.file-content.file"
+    ],
+    "projectAttestationClassAliases": [
+      "cubism.view-context.class"
+    ],
+    "panelRequiredAliases": [
+      "cubism.ui-panel.app-controller.instance",
+      "cubism.ui-panel.app-controller.main-frame",
+      "cubism.ui-panel.main-frame.window",
+      "cubism.ui-panel.window.menu-bar",
+      "cubism.ui-panel.menu-bar.menus",
+      "cubism.ui-panel.menu.swing"
+    ],
     "projectCapabilityId": "cubism.project.read"
   }
 }

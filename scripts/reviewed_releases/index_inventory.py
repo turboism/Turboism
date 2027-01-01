@@ -12,6 +12,7 @@ from reviewed_releases.common import (
     facade_attr,
     read_source,
 )
+from turboism_dev.family_records import resolve_family_records
 from turboism_dev.java_source import strip_java_comments as strip_comments
 from turboism_dev.json_io import read_json
 
@@ -117,7 +118,7 @@ def index_template_record_pins(root: Path) -> dict[str, str]:
                 if isinstance(class_name, str) and class_name
                 else family_path.name
             )
-            for record_name in document.get("records") or ():
+            for record_name in resolve_family_records(document, root=root):
                 if isinstance(record_name, str) and record_name:
                     pins.setdefault(record_name, source_name)
     return pins

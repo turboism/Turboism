@@ -32,22 +32,22 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_releases
+from turboism_dev.family_records import (
+    expand_ranges,
+    ranges,
+)
 from turboism_dev.json_io import read_json as _read_json
 from turboism_dev.json_io import write_json as _write_json
+from turboism_dev.paths import repo_root
 
 RELEASES = Path(SOURCE_RELATIVE)
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = repo_root(__file__)
 RECORDS = Path("compatibility/cubism/verification")
 SOURCES = Path("compatibility/cubism/verification-src")
 OUTPUT = Path("build/generated/verification")
 DERIVED = {"verificationId", "cubismVersion", "profileId", "evidencePath", "artifact"}
 SPECIAL = DERIVED | {"selectors", "verifiedAt"}
-# Range grammar: spans join with a comma, closed spans separate endpoints with a
-# hyphen, and a trailing hyphen keeps the span open to the newest release.
-SPAN_SEPARATOR = ","
-RANGE_SEPARATOR = "-"
-OPEN_RANGE_SUFFIX = "-"
 
 
 def unique_object(pairs: list) -> dict:
@@ -73,70 +73,6 @@ def signature(value) -> str:
 def write_json(path: Path, value) -> None:
     """Write json."""
     _write_json(path, value)
-
-
-def span_bounds(span: str, versions: list[str]) -> tuple[int, int]:
-    """Resolve one span to inclusive positions in the reviewed release list.
-
-    A trailing hyphen keeps the span open to the newest admitted release, so a
-    source states "still supported" instead of naming today's last version.
-    """
-    if span.endswith(OPEN_RANGE_SUFFIX):
-        start_version, stop_version = span[:-1], versions[-1]
-    else:
-        ends = span.split(RANGE_SEPARATOR)
-        if len(ends) != 2:
-            raise ValueError(f"unknown range endpoint: {span}")
-        start_version, stop_version = ends
-    if start_version not in versions or stop_version not in versions:
-        raise ValueError(f"unknown range endpoint: {span}")
-    start, stop = versions.index(start_version), versions.index(stop_version)
-    if start > stop:
-        raise ValueError(f"reversed range: {span}")
-    return start, stop
-
-
-def expand_ranges(spec: str, versions: list[str]) -> list[str]:
-    """Handle expand ranges for spec, versions."""
-    result = []
-    for span in spec.split(SPAN_SEPARATOR):
-        if not span.endswith(OPEN_RANGE_SUFFIX) and RANGE_SEPARATOR not in span:
-            if span not in versions:
-                raise ValueError(f"unknown range endpoint: {span}")
-            result.append(span)
-            continue
-        start, stop = span_bounds(span, versions)
-        result.extend(versions[start : stop + 1])
-    if len(set(result)) != len(result):
-        raise ValueError(f"overlapping ranges: {spec}")
-    return result
-
-
-def ranges(selected: list[str], versions: list[str]) -> str:
-    """Collapse selected versions into spans; a supported tail stays open.
-
-    A group that reaches the newest admitted release and holds at least two
-    versions renders as ``<first>-``. Admitting a release then never rewrites
-    the sources of every family that still supports the newest host.
-    """
-    indices = sorted(versions.index(v) for v in selected)
-    groups: list[list[int]] = []
-    for index in indices:
-        if groups and index == groups[-1][-1] + 1:
-            groups[-1].append(index)
-        else:
-            groups.append([index])
-    return SPAN_SEPARATOR.join(_span_text(g, versions) for g in groups)
-
-
-def _span_text(group: list[int], versions: list[str]) -> str:
-    """Render one contiguous group as a single version, a span, or an open span."""
-    first, last = versions[group[0]], versions[group[-1]]
-    if len(group) == 1:
-        return first
-    if group[-1] == len(versions) - 1:
-        return f"{first}{OPEN_RANGE_SUFFIX}"
-    return f"{first}{RANGE_SEPARATOR}{last}"
 
 
 def fold_values(values: dict, versions: list[str], value_key: str = "value") -> list[dict]:

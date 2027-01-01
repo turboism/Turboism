@@ -20,8 +20,11 @@ from typing import Any
 
 from hvq.hostos import HostOs
 
-_SCRIPTS_DIR = Path(__file__).resolve().parents[2]
-if (_SCRIPTS_DIR / "turboism_dev").is_dir() and str(_SCRIPTS_DIR) not in sys.path:
+_SCRIPTS_DIR = next(
+    (parent for parent in Path(__file__).resolve().parents if (parent / "turboism_dev").is_dir()),
+    None,
+)
+if _SCRIPTS_DIR is not None and str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 from turboism_dev.hashing import sha256_bytes  # noqa: E402
@@ -169,8 +172,8 @@ def stage_support_packages(
         raise QueueError("missing canonical runner/helper: hvq")
     hvq_tool = tool_dir / "hvq"
     tdev_src = source_root / "scripts/turboism_dev"
-    if not (tdev_src / "__init__.py").is_file():
-        tdev_src = Path(__file__).resolve().parents[2] / "turboism_dev"
+    if not (tdev_src / "__init__.py").is_file() and _SCRIPTS_DIR is not None:
+        tdev_src = _SCRIPTS_DIR / "turboism_dev"
     for src_dir, dst_dir in (
         (hvq_source, hvq_tool),
         (tdev_src, stage / "tool/scripts/turboism_dev"),

@@ -173,7 +173,12 @@ def load_manifest(path: Path, environment: dict[str, str] | None = None) -> Mani
     if not resources:
         raise SchedulerError("manifest must declare resources")
 
-    root = Path(__file__).resolve().parents[2]
+    root = next(
+        p
+        for p in Path(__file__).resolve().parents
+        if (p / "gradle/common-java.gradle.kts").is_file()
+        or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+    )
     task_values = require_dict(data.get("tasks"), "tasks")
     tasks: dict[str, Task] = {}
     for name, value in sorted(task_values.items()):
@@ -843,7 +848,12 @@ def main(argv: list[str] | None = None) -> int:
             import host_validation_disposition as disposition
 
             return disposition.cli(args)
-        root = Path(__file__).resolve().parents[2]
+        root = next(
+            p
+            for p in Path(__file__).resolve().parents
+            if (p / "gradle/common-java.gradle.kts").is_file()
+            or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+        )
         if args.command in {"list", "plan", "prepare", "run"}:
             return _handle_manifest_command(args, root)
         if args.command == "wait":

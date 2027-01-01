@@ -10,7 +10,13 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-_SCRIPTS_DIR = str(Path(__file__).resolve().parents[2])
+_REPO_ROOT = next(
+    parent
+    for parent in Path(__file__).resolve().parents
+    if (parent / "gradle/common-java.gradle.kts").is_file()
+    or ((parent / "settings.gradle.kts").is_file() and (parent / "scripts").is_dir())
+)
+_SCRIPTS_DIR = str(_REPO_ROOT / "scripts")
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 

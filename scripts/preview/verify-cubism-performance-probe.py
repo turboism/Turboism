@@ -26,8 +26,11 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-_SCRIPTS_DIR = Path(__file__).resolve().parents[1]
-if (_SCRIPTS_DIR / "turboism_dev").is_dir() and str(_SCRIPTS_DIR) not in sys.path:
+_SCRIPTS_DIR = next(
+    (parent for parent in Path(__file__).resolve().parents if (parent / "turboism_dev").is_dir()),
+    None,
+)
+if _SCRIPTS_DIR is not None and str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 import reviewed_host_artifacts  # noqa: E402

@@ -14,7 +14,12 @@ if _RELEASE_DIR not in sys.path:
 
 from turboism_release import changelog as structured  # noqa: E402
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = next(
+    p
+    for p in Path(__file__).resolve().parents
+    if (p / "gradle/common-java.gradle.kts").is_file()
+    or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+)
 
 
 def _cmd_sync(root: Path) -> int:

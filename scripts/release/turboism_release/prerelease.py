@@ -7,6 +7,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from turboism_dev.paths import scripts_dir
+
 from .build_identity import identity, verify_receipt
 from .candidate import _load_script
 from .channels import NIGHTLY, channel_for, resolve_version
@@ -14,7 +16,7 @@ from .contracts import sha256_text
 from .promotion import ensure_tag, find_release, release_by_id, tag_binding, upload_assets
 from .versions import framework_version
 
-SCRIPTS = Path(__file__).resolve().parents[1]
+SCRIPTS = scripts_dir(__file__) / "release"
 RECEIPT = re.compile(r"<!-- turboism-build-v1 (.*?) -->", re.DOTALL)
 
 

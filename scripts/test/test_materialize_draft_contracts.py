@@ -15,6 +15,7 @@ from materialize_draft_contracts import (
     OVERRIDES_FORMAT,
     load_evidence,
     render,
+    resolve_draft_releases,
 )
 
 from scripts.test.reviewed_releases_fixture import table
@@ -139,6 +140,40 @@ class RetainedEvidenceExpansionTest(unittest.TestCase):
             self.assertEqual(
                 "fixture/New", json.loads(evidence[self.FAMILY][newer])["entries"][0]["runtime"]
             )
+
+
+class DeclarativeDraftReleasesTest(unittest.TestCase):
+    """Open-ended release ranges and envelope-derived releases must expand deterministically."""
+
+    VERSIONS = ["5.0.00", "5.1.00", "5.2.00", "5.3.05"]
+
+    def test_open_range_releases_string(self):
+        self.assertEqual(
+            self.VERSIONS,
+            resolve_draft_releases({"releases": "5.0.00-"}, self.VERSIONS),
+        )
+        self.assertEqual(
+            ["5.1.00", "5.2.00", "5.3.05"],
+            resolve_draft_releases({"releases": "5.1.00-"}, self.VERSIONS),
+        )
+
+    def test_omitted_releases_derived_from_envelopes(self):
+        source = {
+            "envelopes": [
+                {"versions": "5.1.00-5.2.00", "value": {}},
+                {"versions": "5.3.05-", "value": {}},
+            ]
+        }
+        self.assertEqual(
+            ["5.1.00", "5.2.00", "5.3.05"],
+            resolve_draft_releases(source, self.VERSIONS),
+        )
+
+    def test_invalid_releases_rejected(self):
+        with self.assertRaises(ValueError):
+            resolve_draft_releases({"releases": "5.9.99-"}, self.VERSIONS)
+        with self.assertRaises(ValueError):
+            resolve_draft_releases({"envelopes": []}, self.VERSIONS)
 
 
 if __name__ == "__main__":
