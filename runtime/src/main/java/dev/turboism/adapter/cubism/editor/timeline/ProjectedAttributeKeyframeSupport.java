@@ -4,7 +4,7 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValu
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSupport.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
-import dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;

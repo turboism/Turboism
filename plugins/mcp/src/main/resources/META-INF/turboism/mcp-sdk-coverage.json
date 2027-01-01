@@ -31,11 +31,11 @@
     "dev.turboism.sdk.cubism.edit.ParameterStructureOps",
     "dev.turboism.sdk.cubism.edit.PartObjectOps",
     "dev.turboism.sdk.cubism.edit.SelectionOps",
-    "dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent",
+    "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent",
     "dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent",
     "dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent",
     "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent",
-    "dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent",
+    "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent",
     "dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent",
     "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent",
     "dev.turboism.sdk.cubism.event.DeformerLockEvent",
@@ -3703,7 +3703,7 @@
       "reason": "Stateful interactive EditSession SPI for in-process plugins; MCP uses stateless bounded authoring tools and AuthoringTransactionService."
     },
     {
-      "sdkMethod": "dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent#kind()Ldev/turboism/sdk/cubism/event/AnimationBakeLifecycleEvent$Kind;",
+      "sdkMethod": "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent#kind()Ldev/turboism/sdk/cubism/animation/AnimationBakeLifecycleEvent$Kind;",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",
       "operation": "",
@@ -3714,7 +3714,7 @@
       "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
     },
     {
-      "sdkMethod": "dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent#mode()Ldev/turboism/sdk/cubism/event/AnimationBakeLifecycleEvent$Mode;",
+      "sdkMethod": "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent#mode()Ldev/turboism/sdk/cubism/animation/AnimationBakeLifecycleEvent$Mode;",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",
       "operation": "",
@@ -3725,7 +3725,7 @@
       "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
     },
     {
-      "sdkMethod": "dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent#modelId()Ljava/util/Optional;",
+      "sdkMethod": "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent#modelId()Ljava/util/Optional;",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",
       "operation": "",
@@ -3736,7 +3736,7 @@
       "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
     },
     {
-      "sdkMethod": "dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent#sceneGuid()Ljava/util/Optional;",
+      "sdkMethod": "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent#sceneGuid()Ljava/util/Optional;",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",
       "operation": "",
@@ -3747,7 +3747,7 @@
       "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
     },
     {
-      "sdkMethod": "dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent#sourceDescription()Ljava/util/Optional;",
+      "sdkMethod": "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent#sourceDescription()Ljava/util/Optional;",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",
       "operation": "",
@@ -3758,7 +3758,7 @@
       "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
     },
     {
-      "sdkMethod": "dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent#trackGuid()Ljava/util/Optional;",
+      "sdkMethod": "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent#trackGuid()Ljava/util/Optional;",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",
       "operation": "",
@@ -3868,7 +3868,7 @@
       "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
     },
     {
-      "sdkMethod": "dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent#animationName()Ljava/util/Optional;",
+      "sdkMethod": "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent#animationName()Ljava/util/Optional;",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",
       "operation": "",
@@ -3879,7 +3879,7 @@
       "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
     },
     {
-      "sdkMethod": "dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent#attributeId()Ljava/util/Optional;",
+      "sdkMethod": "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent#attributeId()Ljava/util/Optional;",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",
       "operation": "",
@@ -3890,7 +3890,7 @@
       "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
     },
     {
-      "sdkMethod": "dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent#frameHint()Ljava/util/OptionalInt;",
+      "sdkMethod": "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent#frameHint()Ljava/util/OptionalInt;",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",
       "operation": "",
@@ -3901,7 +3901,7 @@
       "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
     },
     {
-      "sdkMethod": "dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent#itemCount()Ljava/util/OptionalInt;",
+      "sdkMethod": "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent#itemCount()Ljava/util/OptionalInt;",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",
       "operation": "",
@@ -3912,7 +3912,7 @@
       "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
     },
     {
-      "sdkMethod": "dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent#operation()Ldev/turboism/sdk/cubism/event/AnimationTimelineLifecycleEvent$Operation;",
+      "sdkMethod": "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent#operation()Ldev/turboism/sdk/cubism/animation/AnimationTimelineLifecycleEvent$Operation;",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",
       "operation": "",
@@ -3923,7 +3923,7 @@
       "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
     },
     {
-      "sdkMethod": "dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent#sceneGuid()Ljava/util/Optional;",
+      "sdkMethod": "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent#sceneGuid()Ljava/util/Optional;",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",
       "operation": "",
@@ -3934,7 +3934,7 @@
       "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
     },
     {
-      "sdkMethod": "dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent#scope()Ldev/turboism/sdk/cubism/event/AnimationTimelineLifecycleEvent$Scope;",
+      "sdkMethod": "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent#scope()Ldev/turboism/sdk/cubism/animation/AnimationTimelineLifecycleEvent$Scope;",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",
       "operation": "",
@@ -3945,7 +3945,7 @@
       "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
     },
     {
-      "sdkMethod": "dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent#trackGuid()Ljava/util/Optional;",
+      "sdkMethod": "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent#trackGuid()Ljava/util/Optional;",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",
       "operation": "",

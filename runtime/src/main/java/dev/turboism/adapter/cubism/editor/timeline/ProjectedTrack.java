@@ -7,7 +7,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.ow.MotionSyncBakeCommitTarget;
 import dev.turboism.adapter.cubism.editor.timeline.shift.ProjectedTrackShiftSupport;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
-import dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
@@ -259,17 +259,17 @@ final class ProjectedTrack
 
     @Override
     public List<AnimationParameterGroup> parameterGroups() {
-        return ProjectedTrackParameterGroupSupport.parameterGroups(this);
+        return ProjectedTrackWriteSupport.ParameterGroupSupport.parameterGroups(this);
     }
 
     @Override
     public Optional<AnimationAttribute> visualFrameStepAttribute() {
-        return ProjectedTrackParameterGroupSupport.visualFrameStepAttribute(this);
+        return ProjectedTrackWriteSupport.ParameterGroupSupport.visualFrameStepAttribute(this);
     }
 
     @Override
     public void setVisualFrameStepAttribute(final AnimationAttribute attribute) {
-        ProjectedTrackParameterGroupSupport.setVisualFrameStepAttribute(this, attribute);
+        ProjectedTrackWriteSupport.ParameterGroupSupport.setVisualFrameStepAttribute(this, attribute);
     }
 
     @Override
@@ -791,6 +791,10 @@ final class ProjectedTrack
     }
 
     Optional<String> resolveSceneGuidOnEdt() {
+        if (core.timelineEvents() == dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents.NO_OP
+                && core.bakeEvents() == dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents.NO_OP) {
+            return Optional.empty();
+        }
         return Optional.of(core.guidValue(
                 core.handles().animation().sceneSourceGuid().invoke(sceneSource), "Editor animation scene guid"));
     }
@@ -800,6 +804,9 @@ final class ProjectedTrack
             final OptionalInt startFrame,
             final OptionalInt endFrame,
             final Supplier<T> action) {
+        if (core.timelineEvents() == dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents.NO_OP) {
+            return action.get();
+        }
         return core.timelineEvents()
                 .execute(
                         operation,

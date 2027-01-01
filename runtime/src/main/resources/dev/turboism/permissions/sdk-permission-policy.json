@@ -1820,10 +1820,10 @@
       "eventType": "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.animation-resource.intercept" ]
     }, {
-      "eventType": "dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent$BeforeVeto",
+      "eventType": "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.animation-timeline.intercept" ]
     }, {
-      "eventType": "dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent$BeforeVeto",
+      "eventType": "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.animation-bake.intercept" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent$BeforeVeto",
@@ -2176,10 +2176,10 @@
       "eventType": "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
-      "eventType": "dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent",
+      "eventType": "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
-      "eventType": "dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent",
+      "eventType": "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent",

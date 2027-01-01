@@ -1,4 +1,6 @@
 package dev.turboism.adapter.cubism.editor.timeline;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
@@ -53,7 +55,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
     private final VerifiedMemberResolver resolver;
     private final EditorTimelineAccessCore core;
     private final EditorAnimationResourceAccess resourceAccess;
-    private final EditorAnimationDocumentWriteSupport documentWriteSupport;
+    private final ProjectedSceneWriteSupport.DocumentWriteSupport documentWriteSupport;
     private final AnimationParameterGroupLifecycleEvents parameterGroupLifecycleEvents;
 
     /**
@@ -259,18 +261,17 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             final Supplier<GeneratedEditorTimelineCallSites> sharedHandles) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.core = new EditorTimelineAccessCore(
-                resolver,
-                modelGuard,
-                identity,
-                model,
-                authoringCoordinator,
-                physicsAuthoringRuntime,
-                sharedHandles,
-                null,
-                animationTimelineLifecycleEvents,
-                animationBakeLifecycleEvents);
+                        resolver,
+                        modelGuard,
+                        identity,
+                        model,
+                        authoringCoordinator,
+                        physicsAuthoringRuntime,
+                        sharedHandles,
+                        null)
+                .withLifecycleEvents(animationTimelineLifecycleEvents, animationBakeLifecycleEvents);
         this.resourceAccess = new EditorAnimationResourceAccess(this.core, animationResourceLifecycleEvents);
-        this.documentWriteSupport = new EditorAnimationDocumentWriteSupport(this.core, this::scene);
+        this.documentWriteSupport = new ProjectedSceneWriteSupport.DocumentWriteSupport(this.core, this::scene);
         this.parameterGroupLifecycleEvents = animationParameterGroupLifecycleEvents;
     }
 
@@ -642,7 +643,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                 core.handles().animation().trackSourceRepeat().invoke(trackSource), "Editor animation track repeat");
         final boolean guide = core.flag(
                 core.handles().trackCurve().trackSourceGuide().invoke(trackSource), "Editor animation track guide");
-        final List<Integer> keyframeFrames = core.intArray(
+        final List<Integer> keyframeFrames = TimelineProjectionValues.intArray(
                 core.handles().animation().trackSourceKeyFrames().invoke(trackSource),
                 "Editor animation track keyframes");
         final Map<Integer, String> userDataEvents =

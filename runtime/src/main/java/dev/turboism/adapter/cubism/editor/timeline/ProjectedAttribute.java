@@ -7,8 +7,8 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.timeline.attribute.ProjectedAttributePropertiesSupport;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
-import dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent;
-import dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent.Operation;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent.Operation;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
@@ -177,6 +177,9 @@ final class ProjectedAttribute implements AnimationAttribute, DeferredSemanticLi
 
     <T> T runAttrWrite(
             final Operation operation, final OptionalInt frame, final OptionalInt count, final Supplier<T> action) {
+        if (core.timelineEvents() == dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents.NO_OP) {
+            return action.get();
+        }
         final Optional<String> sceneGuid = Optional.of(core.guidValue(
                 core.handles().animation().sceneSourceGuid().invoke(sceneSource), "Editor animation scene guid"));
         final Optional<String> trackGuid = Optional.of(core.guidValue(

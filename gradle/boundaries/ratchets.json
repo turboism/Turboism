@@ -647,11 +647,11 @@
       "legacyFileLimits": {
         "HostVerificationEvidence.java": 1022,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
-        "cubism/command/VerifiedEditorCommandAdapter.java": 1034,
+        "cubism/command/VerifiedEditorCommandAdapter.java": 1005,
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1053,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1110,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1252,
-        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1367,
+        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1366,
         "cubism/customtree/CustomTreeAdapterCore.java": 1465,
         "cubism/edit/SessionPartObjectOps.java": 1275,
         "cubism/editor/bridge/NativeParameterControllerBridge.java": 1096,
@@ -670,7 +670,7 @@
         "cubism/editor/object/EditorObjectPropertyWriteSupport.java": 1127,
         "cubism/editor/object/EditorObjectReadProjectionSupport.java": 1102,
         "cubism/editor/ow/NativeExpressionPoseBridge.java": 1412,
-        "cubism/editor/ow/NativeMotionSyncBridge.java": 1311,
+        "cubism/editor/ow/NativeMotionSyncBridge.java": 1263,
         "cubism/editor/ow/NativeMotionSyncServiceBridge.java": 1145,
         "cubism/editor/parameter/EditorParameterBindingBatchAccess.java": 1114,
         "cubism/editor/parameter/EditorParameterInterpolationAccess.java": 1411,
@@ -683,10 +683,10 @@
         "cubism/editor/physics/NativePhysicsWindowController.java": 1138,
         "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1580,
         "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1017,
-        "cubism/editor/timeline/EditorAnimationTimelineAccess.java": 1265,
-        "cubism/editor/timeline/EditorTimelineAccessCore.java": 1083,
+        "cubism/editor/timeline/EditorAnimationTimelineAccess.java": 1045,
+        "cubism/editor/timeline/EditorTimelineAccessCore.java": 1081,
         "cubism/editor/timeline/NativeAnimationParameterBookmarkService.java": 1242,
-        "cubism/editor/timeline/ProjectedScene.java": 1110,
+        "cubism/editor/timeline/ProjectedScene.java": 1005,
         "cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java": 1103,
         "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1480,
         "cubism/editor/warp/EditorWarpMirrorAccess.java": 1523,
@@ -971,7 +971,7 @@
       },
       "dev.turboism.sdk.event": {
         "maxOutgoing": 1,
-        "maxIncoming": 18
+        "maxIncoming": 19
       },
       "dev.turboism.sdk.plugin": {
         "maxOutgoing": 51,

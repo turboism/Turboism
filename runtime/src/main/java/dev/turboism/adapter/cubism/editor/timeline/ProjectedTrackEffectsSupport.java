@@ -1,12 +1,13 @@
 package dev.turboism.adapter.cubism.editor.timeline;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValues.*;
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSupport.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
-import dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent;
-import dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormEditEffect;

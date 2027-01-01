@@ -573,11 +573,6 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
         return mediaExports.encodeRenderedVideoOffEdt(command, staging);
     }
 
-    void bindAnimationBakeLifecycleEvents(
-            final dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents events) {
-        mediaExports.bindAnimationBakeLifecycleEvents(events);
-    }
-
     EditorCommandResult createSceneFromSounds(final List<File> soundFiles, final Optional<String> targetSceneName) {
         return mediaExports.createSceneFromSounds(soundFiles, targetSceneName);
     }

@@ -4,7 +4,7 @@ import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.EditorRawImagePsdReimportAccess;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
-import dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -1067,7 +1067,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
     }
 
     private volatile AnimationBakeLifecycleEvents animationBakeLifecycleEvents = AnimationBakeLifecycleEvents.NO_OP;
-
     void bindAnimationBakeLifecycleEvents(final AnimationBakeLifecycleEvents events) {
         this.animationBakeLifecycleEvents = Objects.requireNonNull(events, "events");
     }
@@ -1180,7 +1179,8 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
     }
 
     EditorCommandResult executeCreateSceneFromSounds(final java.util.List<File> soundFiles, final Optional<String> targetModelName) {
-        return fileOps().createSceneFromSounds(soundFiles, targetModelName);
+        return VerifiedAnimationCommandExecutor.withCreateSceneFromSoundsHook(
+                animationBakeLifecycleEvents, () -> fileOps().createSceneFromSounds(soundFiles, targetModelName));
     }
 
     dev.turboism.sdk.cubism.model.PartPackageSummary inspectModelPartPackage(final Path sourceFile) {
@@ -1188,10 +1188,8 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
     }
 
     private VerifiedEditorFileCommandOperations fileOps() {
-        final VerifiedEditorFileCommandOperations ops = new VerifiedEditorFileCommandOperations(
+        return new VerifiedEditorFileCommandOperations(
                 resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
-        ops.bindAnimationBakeLifecycleEvents(animationBakeLifecycleEvents);
-        return ops;
     }
 
     private EditorCommandResult openModel(final ResolvedEditorFileCommand command) {

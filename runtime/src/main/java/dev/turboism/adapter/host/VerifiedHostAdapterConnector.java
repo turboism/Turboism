@@ -1043,12 +1043,6 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                     modelAccess instanceof EditorBackedCubismModelAccess backed
                                             ? backed::animationResourceLifecycleEvents
                                             : null;
-                    final java.util.function.Supplier<
-                                    dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents>
-                            animationBakeLifecycleEventsSupplier =
-                                    modelAccess instanceof EditorBackedCubismModelAccess backed
-                                            ? backed::animationBakeLifecycleEvents
-                                            : null;
                     return new dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter(
                             topMenu == null ? null : topMenu.resolver(),
                             resolver,
@@ -1064,8 +1058,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                             activeModelSupplier,
                             autoDeformerCreator,
                             autoYureApplier,
-                            animationResourceLifecycleEventsSupplier,
-                            animationBakeLifecycleEventsSupplier);
+                            animationResourceLifecycleEventsSupplier);
                 }
 
                 @Override

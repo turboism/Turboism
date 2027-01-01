@@ -1,9 +1,9 @@
-package dev.turboism.adapter.cubism.editor.timeline;
+package dev.turboism.adapter.cubism.editor.transaction;
 
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
-import dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
@@ -118,6 +118,74 @@ public final class AnimationBakeLifecycleEvents {
     }
 
     /**
+     * Consults the synchronous {@link AnimationBakeLifecycleEvent.BeforeVeto} state.
+     *
+     * @param kind bake operation kind
+     * @param mode execution mode
+     * @param targetId primary target identity
+     * @param sceneGuid optional scene GUID
+     * @param trackGuid optional track GUID
+     * @param audioSourceId optional audio source identifier
+     * @return veto reason if cancelled, or empty if admitted
+     */
+    public Optional<String> veto(
+            final AnimationBakeLifecycleEvent.Kind kind,
+            final AnimationBakeLifecycleEvent.Mode mode,
+            final String targetId,
+            final Optional<String> sceneGuid,
+            final Optional<String> trackGuid,
+            final Optional<String> audioSourceId) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(mode, "mode");
+        final String resolvedTarget = resolveTargetId(targetId);
+        final Optional<String> resolvedScene = sceneGuid == null ? Optional.empty() : sceneGuid;
+        final Optional<String> resolvedTrack = trackGuid == null ? Optional.empty() : trackGuid;
+        final Optional<String> resolvedAudio = audioSourceId == null ? Optional.empty() : audioSourceId;
+        return publisher.veto(AnimationBakeLifecycleEvent.BeforeVeto.class, () -> {
+            final AnimationBakeLifecycleEvent.BeforeVeto.Callback callback =
+                    AnimationBakeLifecycleEvent.BeforeVeto.openCallback(
+                            kind, mode, resolvedTarget, resolvedScene, resolvedTrack, resolvedAudio);
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public AnimationBakeLifecycleEvent.BeforeVeto event() {
+                    return callback.event();
+                }
+
+                @Override
+                public void close() {
+                    callback.close();
+                }
+            };
+        });
+    }
+
+    /**
+     * Announces synchronously that an admitted animation bake or settings write is starting.
+     *
+     * @param kind bake operation kind
+     * @param mode execution mode
+     * @param targetId primary target identity
+     * @param sceneGuid optional scene GUID
+     * @param trackGuid optional track GUID
+     * @param audioSourceId optional audio source identifier
+     */
+    public void before(
+            final AnimationBakeLifecycleEvent.Kind kind,
+            final AnimationBakeLifecycleEvent.Mode mode,
+            final String targetId,
+            final Optional<String> sceneGuid,
+            final Optional<String> trackGuid,
+            final Optional<String> audioSourceId) {
+        publisher.publishSync(new AnimationBakeLifecycleEvent.Before(
+                Objects.requireNonNull(kind, "kind"),
+                Objects.requireNonNull(mode, "mode"),
+                resolveTargetId(targetId),
+                sceneGuid == null ? Optional.empty() : sceneGuid,
+                trackGuid == null ? Optional.empty() : trackGuid,
+                audioSourceId == null ? Optional.empty() : audioSourceId));
+    }
+
+    /**
      * Checks {@link AnimationBakeLifecycleEvent.BeforeVeto} synchronously and, if allowed,
      * publishes {@link AnimationBakeLifecycleEvent.Before}. If vetoed, records the veto on
      * {@link DeferredSemanticLifecycleScope} and returns the cancellation reason.
@@ -144,28 +212,13 @@ public final class AnimationBakeLifecycleEvents {
         final Optional<String> resolvedTrack = trackGuid == null ? Optional.empty() : trackGuid;
         final Optional<String> resolvedAudio = audioSourceId == null ? Optional.empty() : audioSourceId;
 
-        final Optional<String> vetoReason = publisher.veto(AnimationBakeLifecycleEvent.BeforeVeto.class, () -> {
-            final AnimationBakeLifecycleEvent.BeforeVeto.Callback callback =
-                    AnimationBakeLifecycleEvent.BeforeVeto.openCallback(
-                            kind, mode, resolvedTarget, resolvedScene, resolvedTrack, resolvedAudio);
-            return new RuntimeEventBroker.CancellableCallback() {
-                @Override
-                public AnimationBakeLifecycleEvent.BeforeVeto event() {
-                    return callback.event();
-                }
-
-                @Override
-                public void close() {
-                    callback.close();
-                }
-            };
-        });
+        final Optional<String> vetoReason =
+                veto(kind, mode, resolvedTarget, resolvedScene, resolvedTrack, resolvedAudio);
         if (vetoReason.isPresent()) {
             DeferredSemanticLifecycleScope.recordVeto();
             return vetoReason;
         }
-        publisher.publishSync(new AnimationBakeLifecycleEvent.Before(
-                kind, mode, resolvedTarget, resolvedScene, resolvedTrack, resolvedAudio));
+        before(kind, mode, resolvedTarget, resolvedScene, resolvedTrack, resolvedAudio);
         return Optional.empty();
     }
 

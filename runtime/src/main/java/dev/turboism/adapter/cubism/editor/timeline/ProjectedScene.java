@@ -6,7 +6,7 @@ import dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetResult;
-import dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
@@ -549,7 +549,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
 
     @Override
     public void setBackground(final Color background) {
-        EditorTimelineAccessCore.validateUnitColor(background);
+        TimelineProjectionValues.validateUnitColor(background);
         editSceneBasicData(
                 AnimationTimelineLifecycleEvent.Operation.SET_SCENE_BACKGROUND_COLOR,
                 "Turboism: Set Scene Background",
@@ -557,7 +557,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
                         .sceneMovie()
                         .movieInfoSetBackground()
                         .invoke(movieInfo(), core.hostColor(background)),
-                () -> EditorTimelineAccessCore.sameColor(
+                () -> TimelineProjectionValues.sameColor(
                         core.colorValue(
                                 core.handles()
                                         .sceneMovie()

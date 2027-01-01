@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.command;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
-import dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -729,80 +729,40 @@ public final class VerifiedEditorCommandAdapter
                 MeshEditLifecycleEvent.Operation operation, String commandId, Supplier<EditorCommandResult> action);
     }
 
-    /**
-     * Binds the session-owned {@link MeshEditCommandLifecycle} interceptor for parameterized mesh commands.
-     *
-     * @param lifecycle the session mesh-edit command lifecycle interceptor
-     */
+    /** Binds the session {@link MeshEditCommandLifecycle} interceptor. */
     public void bindMeshEditCommandLifecycle(final MeshEditCommandLifecycle lifecycle) {
         state.bindMeshEditCommandLifecycle(lifecycle);
     }
 
-    /**
-     * Delegate for starting the external-application WebSocket server from parameterized commands,
-     * decoupling {@code adapter.cubism.command} from {@code adapter.cubism.externalapp}.
-     */
+    /** Delegate for starting the external-application WebSocket server from parameterized commands. */
     @FunctionalInterface
     public interface ExternalAppStartDelegate {
-
-        /**
-         * Starts the external-application WebSocket server with {@code config} through the
-         * session's unified external-app link lifecycle and synchronization path.
-         *
-         * @param config the requested external-application WebSocket server configuration
-         * @return the external-application operation result
-         */
+        /** Starts the external-application WebSocket server with {@code config}. */
         ExternalAppOperationResult start(ExternalAppLinkConfig config);
     }
 
-    /**
-     * Binds the session-owned {@link ExternalAppStartDelegate} for parameterized external-application
-     * settings commands.
-     *
-     * @param delegate the session external-app start delegate
-     */
+    /** Binds the session {@link ExternalAppStartDelegate}. */
     public void bindExternalAppStartDelegate(final ExternalAppStartDelegate delegate) {
         state.bindExternalAppStartDelegate(delegate);
     }
 
-    /**
-     * Binds the session-owned {@link ParameterStructureLifecycleEvents} publisher for parameterized
-     * parameter-group settings commands.
-     *
-     * @param events the session parameter-structure lifecycle publisher
-     */
+    /** Binds the session {@link ParameterStructureLifecycleEvents} publisher. */
     public void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
         bindParameterStructureLifecycleEvents(events, null);
     }
 
-    /**
-     * Binds the session-owned {@link ParameterStructureLifecycleEvents} publisher and canonical
-     * model-identity supplier for parameterized parameter-group settings commands.
-     *
-     * @param events the session parameter-structure lifecycle publisher
-     * @param modelIdentitySupplier optional supplier returning the canonical {@code EditorModelGeneration} identity
-     */
+    /** Binds the session {@link ParameterStructureLifecycleEvents} publisher and model-identity supplier. */
     public void bindParameterStructureLifecycleEvents(
             final ParameterStructureLifecycleEvents events, final Supplier<String> modelIdentitySupplier) {
         state.bindParameterStructureLifecycleEvents(events, modelIdentitySupplier);
     }
 
-    /**
-     * Binds the session-owned {@link TextureAtlasLifecycleEvents} publisher for parameterized
-     * texture-atlas commands.
-     *
-     * @param events the session texture-atlas lifecycle publisher
-     */
+    /** Binds the session {@link TextureAtlasLifecycleEvents} publisher. */
     public void bindTextureAtlasLifecycleEvents(final TextureAtlasLifecycleEvents events) {
         state.bindTextureAtlasLifecycleEvents(events);
     }
 
-    /**
-     * Binds the session-owned {@link AnimationBakeLifecycleEvents} publisher for parameterized
-     * animation-bake commands such as {@code CREATE_SCENE_FROM_SOUNDS}.
-     *
-     * @param events the session animation-bake lifecycle publisher
-     */
+    /** Binds the session {@link AnimationBakeLifecycleEvents} publisher. */
     public void bindAnimationBakeLifecycleEvents(final AnimationBakeLifecycleEvents events) {
         state.bindAnimationBakeLifecycleEvents(events);
     }

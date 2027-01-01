@@ -322,7 +322,7 @@ interface VerifiedParameterizedCommandExecutor {
         private volatile ParameterStructureLifecycleEvents boundParameterStructureLifecycleEvents;
         private volatile Supplier<String> boundParameterStructureModelIdentitySupplier;
         private volatile TextureAtlasLifecycleEvents boundTextureAtlasLifecycleEvents;
-        private volatile dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents
+        private volatile dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents
                 boundAnimationBakeLifecycleEvents;
 
         LazyAdapterState(
@@ -496,7 +496,7 @@ interface VerifiedParameterizedCommandExecutor {
             if (textureAtlasEvents != null) {
                 operations.bindTextureAtlasLifecycleEvents(textureAtlasEvents);
             }
-            final dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents animationBakeEvents =
+            final dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents animationBakeEvents =
                     boundAnimationBakeLifecycleEvents;
             if (animationBakeEvents != null) {
                 operations.bindAnimationBakeLifecycleEvents(animationBakeEvents);
@@ -557,7 +557,7 @@ interface VerifiedParameterizedCommandExecutor {
         }
 
         void bindAnimationBakeLifecycleEvents(
-                final dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents events) {
+                final dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents events) {
             Objects.requireNonNull(events, "events");
             synchronized (initLock) {
                 boundAnimationBakeLifecycleEvents = events;

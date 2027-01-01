@@ -18,9 +18,9 @@ import dev.turboism.sdk.appearance.AppearanceStatus;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
-import dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
-import dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
@@ -634,35 +634,40 @@ final class PythonSdkSyncContractDispatchTest {
 
             // 19b. AnimationTimelineLifecycleEvent.BeforeVeto
             testedVetoTypes.add(AnimationTimelineLifecycleEvent.BeforeVeto.class);
-            vetoCounter.set(0);
+            cancelReasonToApply.set("animation-timeline-vetoed");
             try (var cb = AnimationTimelineLifecycleEvent.BeforeVeto.openCallback(
+                    AnimationTimelineLifecycleEvent.Operation.SET_SCENE_NAME,
                     AnimationTimelineLifecycleEvent.Scope.SCENE,
-                    AnimationTimelineLifecycleEvent.Operation.RENAME_SCENE,
-                    Optional.of("anim.can3"),
+                    "scene-1",
                     Optional.of("scene-1"),
                     Optional.empty(),
                     Optional.empty(),
                     java.util.OptionalInt.empty(),
                     java.util.OptionalInt.empty())) {
-                bus.publishRuntimeSync(cb.event());
-                assertTrue(cb.event().cancelled(), "AnimationTimelineLifecycleEvent.BeforeVeto must be cancelled");
-                assertEquals(1, vetoCounter.get(), "AnimationTimelineLifecycleEvent.BeforeVeto callback count");
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(
+                        Optional.of("animation-timeline-vetoed"), cb.event().cancellationReason());
             }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
             // 19c. AnimationBakeLifecycleEvent.BeforeVeto
             testedVetoTypes.add(AnimationBakeLifecycleEvent.BeforeVeto.class);
-            vetoCounter.set(0);
+            cancelReasonToApply.set("animation-bake-vetoed");
             try (var cb = AnimationBakeLifecycleEvent.BeforeVeto.openCallback(
                     AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
                     AnimationBakeLifecycleEvent.Mode.SYNC,
+                    "track-1",
                     Optional.of("scene-1"),
                     Optional.of("track-1"),
-                    Optional.empty(),
                     Optional.of("sound-1"))) {
-                bus.publishRuntimeSync(cb.event());
-                assertTrue(cb.event().cancelled(), "AnimationBakeLifecycleEvent.BeforeVeto must be cancelled");
-                assertEquals(1, vetoCounter.get(), "AnimationBakeLifecycleEvent.BeforeVeto callback count");
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("animation-bake-vetoed"), cb.event().cancellationReason());
             }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
             // 20. ParameterStructureLifecycleEvent.BeforeVeto
             testedVetoTypes.add(ParameterStructureLifecycleEvent.BeforeVeto.class);
@@ -1308,6 +1313,22 @@ final class PythonSdkSyncContractDispatchTest {
                         Optional.of("res-guid-1"),
                         Optional.empty(),
                         Optional.of("Hero.cmo3")),
+                new AnimationTimelineLifecycleEvent.Before(
+                        AnimationTimelineLifecycleEvent.Operation.SET_SCENE_NAME,
+                        AnimationTimelineLifecycleEvent.Scope.SCENE,
+                        "scene-1",
+                        Optional.of("scene-1"),
+                        Optional.empty(),
+                        Optional.empty(),
+                        java.util.OptionalInt.empty(),
+                        java.util.OptionalInt.empty()),
+                new AnimationBakeLifecycleEvent.Before(
+                        AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
+                        AnimationBakeLifecycleEvent.Mode.SYNC,
+                        "track-1",
+                        Optional.of("scene-1"),
+                        Optional.of("track-1"),
+                        Optional.of("sound-1")),
                 new ParameterStructureLifecycleEvent.Before(
                         ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER,
                         "model-1",

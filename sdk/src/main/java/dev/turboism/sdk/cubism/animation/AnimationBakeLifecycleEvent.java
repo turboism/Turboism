@@ -1,4 +1,4 @@
-package dev.turboism.sdk.cubism.event;
+package dev.turboism.sdk.cubism.animation;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.event.CancellableEvent;
@@ -10,7 +10,7 @@ import java.util.Optional;
  * Tier 1 lifecycle event family emitted around animation baking, effect/MotionSync settings
  * replacement, and audio-driven scene creation ({@code CREATE_SCENE_FROM_SOUNDS}).
  *
- * <p>Modeled on {@link PhysicsBakeLifecycleEvent}, four phases are delivered for each guarded
+ * <p>Modeled on {@link dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent}, four phases are delivered for each guarded
  * animation bake or effect/MotionSync write:
  * <ul>
  *   <li>{@link BeforeVeto} — synchronous intercept before opening a host transaction or starting
@@ -313,7 +313,16 @@ public sealed interface AnimationBakeLifecycleEvent extends TurboismEvent
             Optional<String> audioSourceId)
             implements AnimationBakeLifecycleEvent {
 
-        /** Validates required fields. */
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param kind bake operation kind
+         * @param mode sync or async execution mode
+         * @param targetId primary target identifier
+         * @param sceneGuid optional scene GUID
+         * @param trackGuid optional track GUID
+         * @param audioSourceId optional audio source identifier
+         */
         public Before {
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(mode, "mode");
@@ -351,7 +360,19 @@ public sealed interface AnimationBakeLifecycleEvent extends TurboismEvent
             int createdSceneCount)
             implements AnimationBakeLifecycleEvent {
 
-        /** Validates required fields and non-negative counts. */
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param kind bake operation kind
+         * @param mode sync or async execution mode
+         * @param targetId primary target identifier
+         * @param sceneGuid optional scene GUID
+         * @param trackGuid optional track GUID
+         * @param audioSourceId optional audio source identifier
+         * @param bakedParameterCount number of parameters baked or updated ({@code >= 0})
+         * @param totalKeyframesWritten total keyframes written to the timeline ({@code >= 0})
+         * @param createdSceneCount number of scenes created ({@code >= 0})
+         */
         public On {
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(mode, "mode");
@@ -395,7 +416,20 @@ public sealed interface AnimationBakeLifecycleEvent extends TurboismEvent
             boolean succeeded)
             implements AnimationBakeLifecycleEvent {
 
-        /** Validates required fields and non-negative counts. */
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param kind bake operation kind
+         * @param mode sync or async execution mode
+         * @param targetId primary target identifier
+         * @param sceneGuid optional scene GUID
+         * @param trackGuid optional track GUID
+         * @param audioSourceId optional audio source identifier
+         * @param bakedParameterCount number of parameters baked or updated ({@code >= 0})
+         * @param totalKeyframesWritten total keyframes written to the timeline ({@code >= 0})
+         * @param createdSceneCount number of scenes created ({@code >= 0})
+         * @param succeeded {@code true} if the operation completed without error
+         */
         public After {
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(mode, "mode");

@@ -1,12 +1,10 @@
 package dev.turboism.adapter.cubism.command.lipsync;
 
-import dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
-import dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -229,7 +227,69 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
     private final Supplier<Object> activeAnimation;
     private final Function<EditorModelTrackTarget, Object> resolveLive2DModelTrack;
     private volatile GeneratedCreateSceneFromSoundsCallSites callSites;
-    private volatile AnimationBakeLifecycleEvents bakeLifecycleEvents = AnimationBakeLifecycleEvents.NO_OP;
+    private volatile BakeLifecycleHook bakeLifecycleHook = BakeLifecycleHook.NO_OP;
+    private static final ThreadLocal<BakeLifecycleHook> SCOPED_BAKE_HOOK = new ThreadLocal<>();
+
+    /** Runs {@code action} with {@code hook} bound as the active bake lifecycle hook on the current thread. */
+    public static <T> T withBakeLifecycleHook(final BakeLifecycleHook hook, final Supplier<T> action) {
+        final BakeLifecycleHook previous = SCOPED_BAKE_HOOK.get();
+        SCOPED_BAKE_HOOK.set(hook == null ? BakeLifecycleHook.NO_OP : hook);
+        try {
+            return action.get();
+        } finally {
+            if (previous == null) {
+                SCOPED_BAKE_HOOK.remove();
+            } else {
+                SCOPED_BAKE_HOOK.set(previous);
+            }
+        }
+    }
+
+    /** Lifecycle hook for {@code CREATE_SCENE_FROM_SOUNDS} bake events. */
+    public interface BakeLifecycleHook {
+        /** No-op hook used when no session lifecycle publisher is bound. */
+        BakeLifecycleHook NO_OP = new BakeLifecycleHook() {
+            @Override
+            public Optional<String> checkBeforeVetoAndPublishBefore(
+                    final String targetId, final Optional<String> audioSourceId) {
+                return Optional.empty();
+            }
+
+            @Override
+            public void publishOn(
+                    final String targetId,
+                    final Optional<String> audioSourceId,
+                    final int bakedParameterCount,
+                    final int totalKeyframesWritten,
+                    final int createdSceneCount) {}
+
+            @Override
+            public void publishAfter(
+                    final String targetId,
+                    final Optional<String> audioSourceId,
+                    final int bakedParameterCount,
+                    final int totalKeyframesWritten,
+                    final int createdSceneCount,
+                    final boolean succeeded) {}
+        };
+
+        Optional<String> checkBeforeVetoAndPublishBefore(String targetId, Optional<String> audioSourceId);
+
+        void publishOn(
+                String targetId,
+                Optional<String> audioSourceId,
+                int bakedParameterCount,
+                int totalKeyframesWritten,
+                int createdSceneCount);
+
+        void publishAfter(
+                String targetId,
+                Optional<String> audioSourceId,
+                int bakedParameterCount,
+                int totalKeyframesWritten,
+                int createdSceneCount,
+                boolean succeeded);
+    }
 
     /**
      * Creates a headless executor for creating scenes from audio files.
@@ -284,6 +344,13 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
      * @return command execution result describing success, rejection, unavailability, invalid state, or failure
      */
     public EditorCommandResult execute(final List<File> soundFiles, final Optional<String> targetModelName) {
+        final BakeLifecycleHook scoped = SCOPED_BAKE_HOOK.get();
+        return execute(soundFiles, targetModelName, scoped != null ? scoped : bakeLifecycleHook);
+    }
+
+    public EditorCommandResult execute(
+            final List<File> soundFiles, final Optional<String> targetModelName, final BakeLifecycleHook hook) {
+        final BakeLifecycleHook activeHook = hook == null ? BakeLifecycleHook.NO_OP : hook;
         final String commandId = EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.id();
         if (soundFiles == null || soundFiles.isEmpty() || soundFiles.stream().anyMatch(Objects::isNull)) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
@@ -357,23 +424,19 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
 
         final Set<Object> existingSceneDocs = snapshotSceneDocs(sites, content);
         final Set<Object> existingResourceEntries = snapshotResourceEntries(sites, resourceManager);
-        final AnimationBakeLifecycleEvents bakeEvents = bakeLifecycleEvents;
+        final BakeLifecycleHook bakeHook = activeHook;
         final String targetId = targetModelName.filter(s -> !s.isBlank()).orElse(modelSrcFile.getName());
         final Optional<String> audioSourceId =
                 soundFiles.size() == 1 ? Optional.of(soundFiles.get(0).getPath()) : Optional.empty();
-        final Optional<String> vetoReason = bakeEvents.checkBeforeVetoAndPublishBefore(
-                AnimationBakeLifecycleEvent.Kind.CREATE_SCENE_FROM_SOUNDS,
-                AnimationBakeLifecycleEvent.Mode.SYNC,
-                targetId,
-                Optional.empty(),
-                Optional.empty(),
-                audioSourceId);
+        final Optional<String> vetoReason = bakeHook.checkBeforeVetoAndPublishBefore(targetId, audioSourceId);
         if (vetoReason.isPresent()) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
         }
         boolean editBegun = false;
         boolean succeeded = false;
-        AnimationBakeLifecycleEvents.BakeMetrics metrics = AnimationBakeLifecycleEvents.BakeMetrics.ZERO;
+        int bakedParamsMetric = 0;
+        int totalKeyframesMetric = 0;
+        int createdScenesMetric = 0;
         try {
             final Object groupUndo =
                     sites.sceneEditModeBeginEdit().invoke(editMode, CREATE_SCENE_FROM_SOUNDS_UNDO_LABEL);
@@ -499,17 +562,12 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
             }
             editBegun = false;
             refreshAnimationScenesAndDirty(sites, content);
-            metrics = new AnimationBakeLifecycleEvents.BakeMetrics(
-                    bakedSceneCount, totalBakedKeyframes, immutableBuiltScenes.size());
+            bakedParamsMetric = bakedSceneCount;
+            totalKeyframesMetric = totalBakedKeyframes;
+            createdScenesMetric = immutableBuiltScenes.size();
             succeeded = true;
-            bakeEvents.publishOn(
-                    AnimationBakeLifecycleEvent.Kind.CREATE_SCENE_FROM_SOUNDS,
-                    AnimationBakeLifecycleEvent.Mode.SYNC,
-                    targetId,
-                    Optional.empty(),
-                    Optional.empty(),
-                    audioSourceId,
-                    metrics);
+            bakeHook.publishOn(
+                    targetId, audioSourceId, bakedParamsMetric, totalKeyframesMetric, createdScenesMetric);
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, commandId);
         } catch (RuntimeException failure) {
             rollbackAddedSceneDocs(sites, content, existingSceneDocs);
@@ -519,25 +577,18 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
             }
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
         } finally {
-            bakeEvents.publishAfter(
-                    AnimationBakeLifecycleEvent.Kind.CREATE_SCENE_FROM_SOUNDS,
-                    AnimationBakeLifecycleEvent.Mode.SYNC,
-                    targetId,
-                    Optional.empty(),
-                    Optional.empty(),
-                    audioSourceId,
-                    metrics,
-                    succeeded);
+            bakeHook.publishAfter(
+                    targetId, audioSourceId, bakedParamsMetric, totalKeyframesMetric, createdScenesMetric, succeeded);
         }
     }
 
     /**
-     * Binds the session-owned {@link AnimationBakeLifecycleEvents} publisher.
+     * Binds the session-owned bake lifecycle hook.
      *
-     * @param events animation bake lifecycle event publisher
+     * @param hook bake lifecycle hook
      */
-    public void bindAnimationBakeLifecycleEvents(final AnimationBakeLifecycleEvents events) {
-        this.bakeLifecycleEvents = Objects.requireNonNull(events, "events");
+    public void bindBakeLifecycleHook(final BakeLifecycleHook hook) {
+        this.bakeLifecycleHook = Objects.requireNonNull(hook, "hook");
     }
 
     private record BuiltSceneResult(Object sceneSource, int keyframesWritten) {}

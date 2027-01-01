@@ -227,7 +227,7 @@ final class ProjectedParameterGroup implements AnimationParameterGroup, Deferred
                 return Optional.empty();
             }
             return Optional.of(
-                    ProjectedTrackParameterGroupSupport.projectFrameStepAttribute(core, rawAttr, effectId, track));
+                    ProjectedTrackWriteSupport.ParameterGroupSupport.projectFrameStepAttribute(core, rawAttr, effectId, track));
         });
     }
 
@@ -239,7 +239,7 @@ final class ProjectedParameterGroup implements AnimationParameterGroup, Deferred
             final GeneratedTimelineParameterGroupCallSites tc = core.handles().parameterGroup();
             final Object existing = tc.mvParameterGroupAttrFrameStep().invoke(hostGroup);
             if (existing != null) {
-                return ProjectedTrackParameterGroupSupport.projectFrameStepAttribute(core, existing, effectId, track);
+                return ProjectedTrackWriteSupport.ParameterGroupSupport.projectFrameStepAttribute(core, existing, effectId, track);
             }
             final AnimationParameterGroupLifecycleEvents events = track.projector.parameterGroupLifecycleEvents();
             final Optional<String> trackGuidOpt = AnimationParameterGroupLifecycleEvents.nonBlankOptional(track.guid);
@@ -275,7 +275,7 @@ final class ProjectedParameterGroup implements AnimationParameterGroup, Deferred
                                 events.on(op, trackGuidOpt, groupIdOpt);
                             }
                             succeeded = true;
-                            return ProjectedTrackParameterGroupSupport.projectFrameStepAttribute(
+                            return ProjectedTrackWriteSupport.ParameterGroupSupport.projectFrameStepAttribute(
                                     core, created, effectId, track);
                         } finally {
                             if (events != null) {
@@ -293,7 +293,7 @@ final class ProjectedParameterGroup implements AnimationParameterGroup, Deferred
         EditorHostThread.dispatch("Cubism animation parameter group frame-step write", () -> {
             core.requireWriteAuthorization();
             core.requireCurrent();
-            final Object replacement = ProjectedTrackParameterGroupSupport.unwrapIntegerAttribute(core, attribute);
+            final Object replacement = ProjectedTrackWriteSupport.ParameterGroupSupport.unwrapIntegerAttribute(core, attribute);
             final GeneratedTimelineParameterGroupCallSites tc = core.handles().parameterGroup();
             final Object existing = tc.mvParameterGroupAttrFrameStep().invoke(hostGroup);
             if (existing == replacement) {

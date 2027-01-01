@@ -1,4 +1,4 @@
-package dev.turboism.sdk.cubism.event;
+package dev.turboism.sdk.cubism.animation;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.event.CancellableEvent;
@@ -563,7 +563,18 @@ public sealed interface AnimationTimelineLifecycleEvent extends TurboismEvent
             OptionalInt endFrame)
             implements AnimationTimelineLifecycleEvent {
 
-        /** Validates required fields. */
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param operation logical timeline operation
+         * @param scope target granularity
+         * @param subjectGuid primary subject identifier
+         * @param sceneGuid optional enclosing scene GUID
+         * @param trackGuid optional enclosing track GUID
+         * @param attributeId optional target attribute ID
+         * @param startFrame optional start frame
+         * @param endFrame optional end frame
+         */
         public Before {
             Objects.requireNonNull(operation, "operation");
             Objects.requireNonNull(scope, "scope");
@@ -601,7 +612,18 @@ public sealed interface AnimationTimelineLifecycleEvent extends TurboismEvent
             OptionalInt endFrame)
             implements AnimationTimelineLifecycleEvent {
 
-        /** Validates required fields. */
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param operation logical timeline operation
+         * @param scope target granularity
+         * @param subjectGuid primary subject identifier
+         * @param sceneGuid optional enclosing scene GUID
+         * @param trackGuid optional enclosing track GUID
+         * @param attributeId optional target attribute ID
+         * @param startFrame optional start frame
+         * @param endFrame optional end frame
+         */
         public On {
             Objects.requireNonNull(operation, "operation");
             Objects.requireNonNull(scope, "scope");
@@ -642,7 +664,19 @@ public sealed interface AnimationTimelineLifecycleEvent extends TurboismEvent
             boolean succeeded)
             implements AnimationTimelineLifecycleEvent {
 
-        /** Validates required fields. */
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param operation logical timeline operation
+         * @param scope target granularity
+         * @param subjectGuid primary subject identifier
+         * @param sceneGuid optional enclosing scene GUID
+         * @param trackGuid optional enclosing track GUID
+         * @param attributeId optional target attribute ID
+         * @param startFrame optional start frame
+         * @param endFrame optional end frame
+         * @param succeeded {@code true} if the mutation committed without error
+         */
         public After {
             Objects.requireNonNull(operation, "operation");
             Objects.requireNonNull(scope, "scope");

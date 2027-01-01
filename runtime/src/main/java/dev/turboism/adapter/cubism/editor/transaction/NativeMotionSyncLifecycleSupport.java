@@ -1,10 +1,8 @@
-package dev.turboism.adapter.cubism.editor.ow;
+package dev.turboism.adapter.cubism.editor.transaction;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
-import dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents;
-import dev.turboism.adapter.cubism.editor.timeline.AnimationBakeVetoedException;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.ui.host.EdtDispatch;
 import java.util.Optional;
@@ -17,14 +15,14 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Package-private four-phase {@link AnimationBakeLifecycleEvent} helper for
- * {@link NativeMotionSyncBridge}, keeping bridge files concise and within line-count ratchets.
+ * Four-phase {@link AnimationBakeLifecycleEvent} helper for
+ * {@code NativeMotionSyncBridge}, keeping bridge files concise and within line-count ratchets.
  */
-final class NativeMotionSyncLifecycleSupport {
+public final class NativeMotionSyncLifecycleSupport {
 
     private NativeMotionSyncLifecycleSupport() {}
 
-    static MotionSyncSettings executeReplace(
+    public static MotionSyncSettings executeReplace(
             final AnimationBakeLifecycleEvents events,
             final String identity,
             final Supplier<MotionSyncSettings> action) {
@@ -41,7 +39,7 @@ final class NativeMotionSyncLifecycleSupport {
                         result.settings().size(), 0, 0));
     }
 
-    static MotionSyncSettings.BakeResult executeSyncBake(
+    public static MotionSyncSettings.BakeResult executeSyncBake(
             final AnimationBakeLifecycleEvents events,
             final String identity,
             final MotionSyncSettings.BakeRequest request,
@@ -62,7 +60,7 @@ final class NativeMotionSyncLifecycleSupport {
                         result.parameterKeyframes().size(), result.keyframesWritten(), 0));
     }
 
-    static <S, C> CompletableFuture<MotionSyncSettings.BakeResult> runAsyncPipeline(
+    public static <S, C> CompletableFuture<MotionSyncSettings.BakeResult> runAsyncPipeline(
             final AnimationBakeLifecycleEvents events,
             final AnimationBakeLifecycleEvent.Kind kind,
             final String targetId,
@@ -137,11 +135,11 @@ final class NativeMotionSyncLifecycleSupport {
     }
 
     @FunctionalInterface
-    interface TriFunction<A, B, C, R> {
+    public interface TriFunction<A, B, C, R> {
         R apply(A a, B b, C c);
     }
 
-    static AsyncBakeGuard startAsyncBake(
+    public static AsyncBakeGuard startAsyncBake(
             final AnimationBakeLifecycleEvents events,
             final AnimationBakeLifecycleEvent.Kind kind,
             final String targetId,
@@ -163,7 +161,7 @@ final class NativeMotionSyncLifecycleSupport {
         return events == null ? AnimationBakeLifecycleEvents.NO_OP : events;
     }
 
-    static final class AsyncBakeGuard {
+    public static final class AsyncBakeGuard {
         private final AnimationBakeLifecycleEvents events;
         private final AnimationBakeLifecycleEvent.Kind kind;
         private final String targetId;
@@ -187,7 +185,7 @@ final class NativeMotionSyncLifecycleSupport {
             this.audioSource = audioSource;
         }
 
-        void completeSuccess(final MotionSyncSettings.BakeResult result) {
+        public void completeSuccess(final MotionSyncSettings.BakeResult result) {
             if (completed.compareAndSet(false, true)) {
                 final AnimationBakeLifecycleEvents.BakeMetrics metrics = new AnimationBakeLifecycleEvents.BakeMetrics(
                         result.parameterKeyframes().size(), result.keyframesWritten(), 0);
@@ -205,7 +203,7 @@ final class NativeMotionSyncLifecycleSupport {
             }
         }
 
-        void completeFailure() {
+        public void completeFailure() {
             if (completed.compareAndSet(false, true)) {
                 events.publishAfter(
                         kind,

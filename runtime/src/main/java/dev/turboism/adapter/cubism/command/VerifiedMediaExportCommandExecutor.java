@@ -887,11 +887,6 @@ final class VerifiedMediaExportCommandExecutor {
         };
     }
 
-    void bindAnimationBakeLifecycleEvents(
-            final dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents events) {
-        createSceneFromSoundsExecutor.bindAnimationBakeLifecycleEvents(events);
-    }
-
     EditorCommandResult createSceneFromSounds(final List<File> soundFiles, final Optional<String> targetModelName) {
         return createSceneFromSoundsExecutor.execute(soundFiles, targetModelName);
     }

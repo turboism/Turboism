@@ -4,6 +4,8 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.timeline.loopassist.TimelineLoopEditAssistHook;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -79,8 +81,8 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     private final Supplier<GeneratedEditorTimelineCallSites> sharedHandles;
     private final ThreadLocal<GeneratedEditorTimelineCallSites> undoCallbackHandles = new ThreadLocal<>();
     private final TimelineLoopEditAssistHook loopEditAssistHook;
-    private final AnimationTimelineLifecycleEvents timelineLifecycleEvents;
-    private final AnimationBakeLifecycleEvents bakeLifecycleEvents;
+    private volatile AnimationTimelineLifecycleEvents timelineLifecycleEvents = AnimationTimelineLifecycleEvents.NO_OP;
+    private volatile AnimationBakeLifecycleEvents bakeLifecycleEvents = AnimationBakeLifecycleEvents.NO_OP;
     private volatile GeneratedEditorTimelineCallSites callSites;
     private volatile boolean closed;
 
@@ -133,30 +135,6 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final PhysicsAuthoringRuntime physicsAuthoringRuntime,
             final Supplier<GeneratedEditorTimelineCallSites> sharedHandles,
             final TimelineLoopEditAssistHook loopEditAssistHook) {
-        this(
-                resolver,
-                modelGuard,
-                identity,
-                model,
-                authoringCoordinator,
-                physicsAuthoringRuntime,
-                sharedHandles,
-                loopEditAssistHook,
-                null,
-                null);
-    }
-
-    EditorTimelineAccessCore(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final String identity,
-            final Object model,
-            final EditorAuthoringTransactionCoordinator authoringCoordinator,
-            final PhysicsAuthoringRuntime physicsAuthoringRuntime,
-            final Supplier<GeneratedEditorTimelineCallSites> sharedHandles,
-            final TimelineLoopEditAssistHook loopEditAssistHook,
-            final AnimationTimelineLifecycleEvents timelineLifecycleEvents,
-            final AnimationBakeLifecycleEvents bakeLifecycleEvents) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.identity = Objects.requireNonNull(identity, "identity");
@@ -167,20 +145,17 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         this.loopEditAssistHook = loopEditAssistHook != null
                 ? loopEditAssistHook
                 : TimelineLoopEditAssistHook.forResolver(resolver, this::isLoopMotionEditAssistEnabled);
-        this.timelineLifecycleEvents = timelineLifecycleEvents != null
-                ? timelineLifecycleEvents
-                : AnimationTimelineLifecycleEvents.NO_OP;
-        this.bakeLifecycleEvents =
-                bakeLifecycleEvents != null ? bakeLifecycleEvents : AnimationBakeLifecycleEvents.NO_OP;
     }
 
-    AnimationTimelineLifecycleEvents timelineEvents() {
-        return timelineLifecycleEvents;
+    EditorTimelineAccessCore withLifecycleEvents(
+            final AnimationTimelineLifecycleEvents timeline, final AnimationBakeLifecycleEvents bake) {
+        this.timelineLifecycleEvents = timeline != null ? timeline : AnimationTimelineLifecycleEvents.NO_OP;
+        this.bakeLifecycleEvents = bake != null ? bake : AnimationBakeLifecycleEvents.NO_OP;
+        return this;
     }
 
-    AnimationBakeLifecycleEvents bakeEvents() {
-        return bakeLifecycleEvents;
-    }
+    AnimationTimelineLifecycleEvents timelineEvents() { return timelineLifecycleEvents; }
+    AnimationBakeLifecycleEvents bakeEvents() { return bakeLifecycleEvents; }
 
     private boolean isLoopMotionEditAssistEnabled(final Object sceneSource) {
         return sceneSource != null
@@ -998,7 +973,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     }
 
     List<Integer> keyframeFrames(final Object attribute) {
-        return intArray(
+        return TimelineProjectionValues.intArray(
                 handles().trackCurve().attrKeyFrames().invoke(attribute), "Editor animation attribute keyframes");
     }
 
@@ -1059,14 +1034,6 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         return TimelineProjectionValues.hostColor(handles(), color);
     }
 
-    static void validateUnitColor(final Color color) {
-        TimelineProjectionValues.validateUnitColor(color);
-    }
-
-    static boolean sameColor(final Color actual, final Color expected) {
-        return TimelineProjectionValues.sameColor(actual, expected);
-    }
-
     String guidValue(final Object rawGuid, final String label) {
         if (rawGuid == null) {
             throw unavailable(label + " is unavailable.");
@@ -1086,14 +1053,6 @@ final class EditorTimelineAccessCore implements AutoCloseable {
 
     List<Object> objectArray(final Object value, final String label) {
         return TimelineProjectionValues.objectArray(value, label);
-    }
-
-    List<Integer> intArray(final Object value, final String label) {
-        return TimelineProjectionValues.intArray(value, label);
-    }
-
-    int[] rawIntArray(final Object value, final String label) {
-        return TimelineProjectionValues.rawIntArray(value, label);
     }
 
     String text(final Object value, final String label) {

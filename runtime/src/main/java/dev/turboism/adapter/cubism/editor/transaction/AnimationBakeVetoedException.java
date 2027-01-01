@@ -1,6 +1,6 @@
-package dev.turboism.adapter.cubism.editor.timeline;
+package dev.turboism.adapter.cubism.editor.transaction;
 
-import dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
 import java.util.Objects;
 
 /**

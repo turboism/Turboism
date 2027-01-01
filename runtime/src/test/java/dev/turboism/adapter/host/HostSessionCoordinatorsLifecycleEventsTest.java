@@ -11,9 +11,9 @@ import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushKind;
 import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent;
-import dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
-import dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
@@ -61,7 +61,7 @@ class HostSessionCoordinatorsLifecycleEventsTest {
             final HostSessionCoordinators coordinators =
                     new HostSessionCoordinators(null, () -> Locale.ROOT, ignored -> {});
             final List<PublisherProbe> probes = probesFor(coordinators);
-            assertEquals(19, probes.size(), "Expected all 19 lifecycle event publishers to be covered");
+            assertEquals(21, probes.size(), "Expected all 21 lifecycle event publishers to be covered");
 
             final RuntimeEventBroker brokerA = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
             final RuntimeEventBroker brokerB = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
@@ -647,9 +647,9 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                         () -> coordinators
                                 .animationTimelineLifecycleEvents()
                                 .veto(
+                                        AnimationTimelineLifecycleEvent.Operation.SET_SCENE_NAME,
                                         AnimationTimelineLifecycleEvent.Scope.SCENE,
-                                        AnimationTimelineLifecycleEvent.Operation.RENAME_SCENE,
-                                        Optional.of("anim.can3"),
+                                        "scene-1",
                                         Optional.of("scene-1"),
                                         Optional.empty(),
                                         Optional.empty(),
@@ -658,9 +658,9 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                         () -> coordinators
                                 .animationTimelineLifecycleEvents()
                                 .before(
+                                        AnimationTimelineLifecycleEvent.Operation.SET_SCENE_NAME,
                                         AnimationTimelineLifecycleEvent.Scope.SCENE,
-                                        AnimationTimelineLifecycleEvent.Operation.RENAME_SCENE,
-                                        Optional.of("anim.can3"),
+                                        "scene-1",
                                         Optional.of("scene-1"),
                                         Optional.empty(),
                                         Optional.empty(),
@@ -669,9 +669,9 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                         () -> coordinators
                                 .animationTimelineLifecycleEvents()
                                 .on(
+                                        AnimationTimelineLifecycleEvent.Operation.SET_SCENE_NAME,
                                         AnimationTimelineLifecycleEvent.Scope.SCENE,
-                                        AnimationTimelineLifecycleEvent.Operation.RENAME_SCENE,
-                                        Optional.of("anim.can3"),
+                                        "scene-1",
                                         Optional.of("scene-1"),
                                         Optional.empty(),
                                         Optional.empty(),
@@ -680,9 +680,9 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                         () -> coordinators
                                 .animationTimelineLifecycleEvents()
                                 .after(
+                                        AnimationTimelineLifecycleEvent.Operation.SET_SCENE_NAME,
                                         AnimationTimelineLifecycleEvent.Scope.SCENE,
-                                        AnimationTimelineLifecycleEvent.Operation.RENAME_SCENE,
-                                        Optional.of("anim.can3"),
+                                        "scene-1",
                                         Optional.of("scene-1"),
                                         Optional.empty(),
                                         Optional.empty(),
@@ -701,39 +701,42 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                                 .veto(
                                         AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
                                         AnimationBakeLifecycleEvent.Mode.SYNC,
+                                        "track-1",
                                         Optional.of("scene-1"),
                                         Optional.of("track-1"),
-                                        Optional.empty(),
                                         Optional.of("sound-1")),
                         () -> coordinators
                                 .animationBakeLifecycleEvents()
                                 .before(
                                         AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
                                         AnimationBakeLifecycleEvent.Mode.SYNC,
+                                        "track-1",
                                         Optional.of("scene-1"),
                                         Optional.of("track-1"),
-                                        Optional.empty(),
                                         Optional.of("sound-1")),
                         () -> coordinators
                                 .animationBakeLifecycleEvents()
-                                .on(
+                                .publishOn(
                                         AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
                                         AnimationBakeLifecycleEvent.Mode.SYNC,
+                                        "track-1",
                                         Optional.of("scene-1"),
                                         Optional.of("track-1"),
-                                        Optional.empty(),
-                                        Optional.of("sound-1")),
-                        () -> coordinators
-                                .animationBakeLifecycleEvents()
-                                .after(
-                                        AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
-                                        AnimationBakeLifecycleEvent.Mode.SYNC,
-                                        Optional.of("scene-1"),
-                                        Optional.of("track-1"),
-                                        Optional.empty(),
                                         Optional.of("sound-1"),
-                                        true,
-                                        java.util.OptionalInt.of(4))),
+                                        new dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents
+                                                .BakeMetrics(2, 4, 0)),
+                        () -> coordinators
+                                .animationBakeLifecycleEvents()
+                                .publishAfter(
+                                        AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
+                                        AnimationBakeLifecycleEvent.Mode.SYNC,
+                                        "track-1",
+                                        Optional.of("scene-1"),
+                                        Optional.of("track-1"),
+                                        Optional.of("sound-1"),
+                                        new dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents
+                                                .BakeMetrics(2, 4, 0),
+                                        true)),
                 new PublisherProbe(
                         "animationParameterBookmark",
                         coordinators.animationParameterBookmarkLifecycleEvents()::attachEventBroker,

@@ -1,4 +1,6 @@
 package dev.turboism.sdk.cubism.event;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

@@ -4,7 +4,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.timeline.form.FormAnimationStateMatcher;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
-import dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
@@ -552,6 +552,9 @@ final class ProjectedFormAnimation implements AnimationFormAnimation, DeferredSe
             final String objectGuid,
             final int frame,
             final Supplier<T> action) {
+        if (core.timelineEvents() == dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents.NO_OP) {
+            return action.get();
+        }
         final Optional<String> sceneGuid = Optional.of(core.guidValue(
                 core.handles().animation().sceneSourceGuid().invoke(sceneSource), "Editor animation scene guid"));
         final Optional<String> trackGuid = Optional.of(core.guidValue(
