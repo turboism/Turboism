@@ -89,6 +89,109 @@
       },
       "descriptor": "Z"
     },
+    "panelGetViewContext": {
+      "owner": "@class:deformerPanel",
+      "kind": "virtual",
+      "member": "h",
+      "descriptor": "()Lcom/live2d/cubism/view/context/CEViewContext;",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "g"
+        }
+      }
+    },
+    "panelGetDoc": {
+      "owner": "@class:deformerPanel",
+      "kind": "virtual",
+      "member": "i",
+      "descriptor": "()Lcom/live2d/cubism/doc/modeling/CModelingDocument;",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "h"
+        }
+      }
+    },
+    "panelGetModelSource": {
+      "owner": "@class:deformerPanel",
+      "kind": "virtual",
+      "member": "j",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "i"
+        }
+      }
+    },
+    "panelGetModel": {
+      "owner": "@class:deformerPanel",
+      "kind": "virtual",
+      "member": "k",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/CModel;",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "j"
+        }
+      }
+    },
+    "updateMgrExpandDeformer": {
+      "owner": "@class:updateManager",
+      "kind": "virtual",
+      "member": "expandByObjectGuidDeformerPalette",
+      "descriptor": "(Ljava/util/List;)V",
+      "optional": true
+    },
+    "modelSourceGetRootPart": {
+      "owner": "@class:modelSource",
+      "kind": "virtual",
+      "member": "getRootPart",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/parts/CPartSource;",
+      "optional": true
+    },
+    "objGetSource": {
+      "owner": "@class:controllable",
+      "kind": "virtual",
+      "member": "get_source",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
+    },
+    "objGetSourceFallback": {
+      "owner": "@class:controllable",
+      "kind": "virtual",
+      "member": "getSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;",
+      "optional": true
+    },
+    "handlerSyncSelection": {
+      "owner": "@class:deformerHandler",
+      "kind": "virtual",
+      "member": "h",
+      "descriptor": "()V",
+      "optional": true
+    },
+    "handlerSyncTreeSelection": {
+      "owner": "@class:deformerHandler",
+      "kind": "virtual",
+      "member": "g",
+      "descriptor": "()V",
+      "optional": true
+    },
+    "sourceGetGuid": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CParameterControllableGuid;"
+    },
+    "sourceGetTargetDeformerGuid": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "getTargetDeformerGuid",
+      "descriptor": "()Lcom/live2d/type/CDeformerGuid;"
+    },
+    "sourceGetId": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "getId",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/id/CParameterControllableId;"
+    },
     "packGetUpdateManager": {
       "owner": "@class:completePack",
       "kind": "virtual",

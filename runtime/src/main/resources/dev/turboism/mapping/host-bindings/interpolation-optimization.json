@@ -1,0 +1,349 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "arrayList": "@type.CArrayList",
+    "extension": "@cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension",
+    "extensionKey": "@cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension.b",
+    "interpolationType": "@cubism.doc.model.interpolator.extendedInterpolation.ExtendedInterpolationType",
+    "calculator": "@cubism.doc.model.interpolator.extendedInterpolation.a",
+    "mathConstants": "@jp.noids.util.ap",
+    "vector2": "@graphics3d.type.GVector2",
+    "blendable": "@core.IBlendable",
+    "controllableSource": "@cubism.doc.model.ACParameterControllableSource",
+    "form": "@cubism.doc.model.ACForm",
+    "drawableForm": "@cubism.doc.model.drawable.ACDrawableForm",
+    "deformerForm": "@cubism.doc.model.deformer.ACDeformerForm",
+    "artMeshForm": "@cubism.doc.model.drawable.artMesh.CArtMeshForm",
+    "warpDeformerForm": "@cubism.doc.model.deformer.warp.CWarpDeformerForm",
+    "rotationDeformerForm": "@cubism.doc.model.deformer.rotation.CRotationDeformerForm",
+    "floatColor": "@type.CFloatColor",
+    "xmlWriter": "@serialize.XmlWriter",
+    "archiveWriter": "@serialize.archiver.ArchiveWriter",
+    "archiveFormat": "@serialize.archiver.ArchiveFormat",
+    "compressOption": "@serialize.CompressOption",
+    "jdomDocument": {
+      "default": "org/jdom/Document",
+      "external": true
+    },
+    "jdomFormat": {
+      "default": "org/jdom/output/Format",
+      "external": true
+    },
+    "jdomXmlOutputter": {
+      "default": "org/jdom/output/XMLOutputter",
+      "external": true
+    },
+    "kotlinUnit": {
+      "default": "kotlin/Unit",
+      "external": true
+    },
+    "kotlinFunction2": {
+      "default": "kotlin/jvm/functions/Function2",
+      "external": true
+    }
+  },
+  "bindings": {
+    "arrayList.ctor": {
+      "owner": "@class:arrayList",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "()V"
+    },
+    "extension.getOwner": {
+      "owner": "@class:extension",
+      "kind": "virtual",
+      "member": "getOwner",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
+    },
+    "extension.getNormalExtendedKeyforms": {
+      "owner": "@class:extension",
+      "kind": "virtual",
+      "member": "getNormalExtendedKeyforms",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    "extension.getMorphTargetExtendedKeyforms": {
+      "owner": "@class:extension",
+      "kind": "virtual",
+      "member": "getMorphTargetExtendedKeyforms",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    "controllableSource.getKeyforms": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "getKeyforms",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    "controllableSource.getKeyformMorphTargets": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "getKeyformMorphTargets",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "form.getGuid": {
+      "owner": "@class:form",
+      "kind": "virtual",
+      "member": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CFormGuid;"
+    },
+    "form.getSource": {
+      "owner": "@class:form",
+      "kind": "virtual",
+      "member": "getSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
+    },
+    "form.zero": {
+      "owner": "@class:form",
+      "kind": "virtual",
+      "member": "zero",
+      "descriptor": "()Lcom/live2d/core/IBlendable;"
+    },
+    "blendable.blend": {
+      "owner": "@class:blendable",
+      "kind": "virtual",
+      "member": "blend",
+      "descriptor": "(Lcom/live2d/core/IBlendable;F)V"
+    },
+    "form.postBlend": {
+      "owner": "@class:form",
+      "kind": "virtual",
+      "member": "postBlend",
+      "descriptor": "()V"
+    },
+    "form.setUpdated": {
+      "owner": "@class:form",
+      "kind": "virtual",
+      "member": "setUpdated",
+      "descriptor": "()V"
+    },
+    "drawableForm.getMultiplyColor": {
+      "owner": "@class:drawableForm",
+      "kind": "virtual",
+      "member": "getMultiplyColor",
+      "descriptor": "()Lcom/live2d/type/CFloatColor;"
+    },
+    "drawableForm.getScreenColor": {
+      "owner": "@class:drawableForm",
+      "kind": "virtual",
+      "member": "getScreenColor",
+      "descriptor": "()Lcom/live2d/type/CFloatColor;"
+    },
+    "deformerForm.getMultiplyColor": {
+      "owner": "@class:deformerForm",
+      "kind": "virtual",
+      "member": "getMultiplyColor",
+      "descriptor": "()Lcom/live2d/type/CFloatColor;"
+    },
+    "deformerForm.getScreenColor": {
+      "owner": "@class:deformerForm",
+      "kind": "virtual",
+      "member": "getScreenColor",
+      "descriptor": "()Lcom/live2d/type/CFloatColor;"
+    },
+    "artMeshForm.getPositions": {
+      "owner": "@class:artMeshForm",
+      "kind": "virtual",
+      "member": "getPositions",
+      "descriptor": "()[F"
+    },
+    "warpDeformerForm.getPositions": {
+      "owner": "@class:warpDeformerForm",
+      "kind": "virtual",
+      "member": "getPositions",
+      "descriptor": "()[F"
+    },
+    "rotationDeformerForm.getOriginX": {
+      "owner": "@class:rotationDeformerForm",
+      "kind": "virtual",
+      "member": "getOriginX",
+      "descriptor": "()F"
+    },
+    "rotationDeformerForm.getOriginY": {
+      "owner": "@class:rotationDeformerForm",
+      "kind": "virtual",
+      "member": "getOriginY",
+      "descriptor": "()F"
+    },
+    "rotationDeformerForm.setOriginX": {
+      "owner": "@class:rotationDeformerForm",
+      "kind": "virtual",
+      "member": "setOriginX",
+      "descriptor": "(F)V"
+    },
+    "rotationDeformerForm.setOriginY": {
+      "owner": "@class:rotationDeformerForm",
+      "kind": "virtual",
+      "member": "setOriginY",
+      "descriptor": "(F)V"
+    },
+    "floatColor.getA": {
+      "owner": "@class:floatColor",
+      "kind": "virtual",
+      "member": "getA",
+      "descriptor": "()F"
+    },
+    "floatColor.getR": {
+      "owner": "@class:floatColor",
+      "kind": "virtual",
+      "member": "getR",
+      "descriptor": "()F"
+    },
+    "floatColor.getG": {
+      "owner": "@class:floatColor",
+      "kind": "virtual",
+      "member": "getG",
+      "descriptor": "()F"
+    },
+    "floatColor.getB": {
+      "owner": "@class:floatColor",
+      "kind": "virtual",
+      "member": "getB",
+      "descriptor": "()F"
+    },
+    "mathConstants.radians": {
+      "owner": "@class:mathConstants",
+      "kind": "getter",
+      "member": "c",
+      "descriptor": "D"
+    },
+    "interpolationType.ellipse": {
+      "owner": "@class:interpolationType",
+      "kind": "getter",
+      "member": "ELLIPSE",
+      "descriptor": "Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;"
+    },
+    "interpolationType.snsCurve": {
+      "owner": "@class:interpolationType",
+      "kind": "getter",
+      "member": "SNS_CURVE",
+      "descriptor": "Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;"
+    },
+    "interpolationType.calculator": {
+      "owner": "@class:interpolationType",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/a;"
+    },
+    "extensionKey.value": {
+      "owner": "@class:extensionKey",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()F"
+    },
+    "extensionKey.inserted": {
+      "owner": "@class:extensionKey",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Z"
+    },
+    "extensionKey.interval": {
+      "owner": "@class:extensionKey",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()I"
+    },
+    "extensionKey.fraction": {
+      "owner": "@class:extensionKey",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "()F"
+    },
+    "vector2.ctor": {
+      "owner": "@class:vector2",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "()V"
+    },
+    "vector2.set": {
+      "owner": "@class:vector2",
+      "kind": "virtual",
+      "member": "set",
+      "descriptor": "(FF)V"
+    },
+    "vector2.getX": {
+      "owner": "@class:vector2",
+      "kind": "virtual",
+      "member": "getX",
+      "descriptor": "()F"
+    },
+    "vector2.getY": {
+      "owner": "@class:vector2",
+      "kind": "virtual",
+      "member": "getY",
+      "descriptor": "()F"
+    },
+    "calculator.initialize": {
+      "owner": "@class:calculator",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/util/List;ZLjava/util/List;Ljava/util/List;)V"
+    },
+    "calculator.evaluate": {
+      "owner": "@class:calculator",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(IFLcom/live2d/graphics3d/type/GVector2;)Lcom/live2d/graphics3d/type/GVector2;"
+    },
+    "xmlWriter.getFileWriter": {
+      "owner": "@class:xmlWriter",
+      "kind": "virtual",
+      "member": "getFileWriter",
+      "descriptor": "()Lcom/live2d/serialize/archiver/ArchiveWriter;"
+    },
+    "archiveWriter.addFileEntry": {
+      "owner": "@class:archiveWriter",
+      "kind": "virtual",
+      "member": "addFileEntry",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/serialize/CompressOption;Lkotlin/jvm/functions/Function2;)Ljava/lang/String;"
+    },
+    "archiveFormat.instance": {
+      "owner": "@class:archiveFormat",
+      "kind": "getter",
+      "member": "INSTANCE",
+      "descriptor": "Lcom/live2d/serialize/archiver/ArchiveFormat;"
+    },
+    "archiveFormat.getTagMainXml": {
+      "owner": "@class:archiveFormat",
+      "kind": "virtual",
+      "member": "getTAG_MAIN_XML",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "jdomXmlOutputter.ctor": {
+      "owner": "@class:jdomXmlOutputter",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "()V"
+    },
+    "jdomXmlOutputter.setFormat": {
+      "owner": "@class:jdomXmlOutputter",
+      "kind": "virtual",
+      "member": "setFormat",
+      "descriptor": "(Lorg/jdom/output/Format;)V"
+    },
+    "jdomXmlOutputter.output": {
+      "owner": "@class:jdomXmlOutputter",
+      "kind": "virtual",
+      "member": "output",
+      "descriptor": "(Lorg/jdom/Document;Ljava/io/OutputStream;)V"
+    },
+    "jdomFormat.getPrettyFormat": {
+      "owner": "@class:jdomFormat",
+      "kind": "staticCall",
+      "member": "getPrettyFormat",
+      "descriptor": "()Lorg/jdom/output/Format;"
+    },
+    "jdomFormat.setIndent": {
+      "owner": "@class:jdomFormat",
+      "kind": "virtual",
+      "member": "setIndent",
+      "descriptor": "(Ljava/lang/String;)Lorg/jdom/output/Format;"
+    },
+    "kotlinUnit.instance": {
+      "owner": "@class:kotlinUnit",
+      "kind": "getter",
+      "member": "INSTANCE",
+      "descriptor": "Lkotlin/Unit;"
+    }
+  }
+}

@@ -1,0 +1,258 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "modelSource": {
+      "default": "@cubism.doc.model.CModelSource"
+    },
+    "textureManager": {
+      "default": "@cubism.doc.model.texture.CTextureManager"
+    },
+    "textureAtlas": {
+      "default": "@cubism.doc.model.texture.textureAtlas.CTextureAtlas"
+    },
+    "modelImage": {
+      "default": "@cubism.doc.model.texture.modelImage.CModelImage"
+    },
+    "textureGroup": {
+      "default": "@cubism.doc.model.texture.TextureImageGroup"
+    },
+    "textureImage": {
+      "default": "@cubism.doc.model.texture.CTextureImage"
+    },
+    "layeredWrapper": {
+      "default": "@cubism.doc.model.texture.LayeredImageWrapper"
+    },
+    "layeredImage": {
+      "default": "@cubism.doc.resources.CLayeredImage"
+    },
+    "layerSet": {
+      "default": "@cubism.doc.resources.LayerSet"
+    },
+    "layer": {
+      "default": "@cubism.doc.resources.CLayer"
+    },
+    "imageResource": {
+      "default": "@graphics.CImageResource"
+    },
+    "writableImage": {
+      "default": "@graphics.CWritableImage"
+    },
+    "archiveWriter": {
+      "default": "@serialize.archiver.ArchiveWriter"
+    },
+    "compressOption": {
+      "default": "@serialize.CompressOption"
+    },
+    "jdomFormat": {
+      "default": "org/jdom/output/Format",
+      "external": true
+    },
+    "jdomOutputter": {
+      "default": "org/jdom/output/XMLOutputter",
+      "external": true
+    },
+    "jdomDocument": {
+      "default": "org/jdom/Document",
+      "external": true
+    },
+    "function2": {
+      "default": "kotlin/jvm/functions/Function2",
+      "external": true
+    }
+  },
+  "bindings": {
+    "modelSourceGetTextureManager": {
+      "owner": "@class:modelSource",
+      "kind": "virtual",
+      "member": "getTextureManager",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/texture/CTextureManager;"
+    },
+    "textureManagerGetTextureAtlases": {
+      "owner": "@class:textureManager",
+      "kind": "virtual",
+      "member": "getTextureAtlases",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "textureAtlasGetCachedAtlasImage": {
+      "owner": "@class:textureAtlas",
+      "kind": "virtual",
+      "member": "getCachedAtlasImage",
+      "descriptor": "()Lcom/live2d/graphics/CImageResource;"
+    },
+    "textureManagerGetAllModelImages": {
+      "owner": "@class:textureManager",
+      "kind": "virtual",
+      "member": "getAllModelImages",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "textureManagerGetTextureList": {
+      "owner": "@class:textureManager",
+      "kind": "virtual",
+      "member": "getTextureList",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/texture/TextureImageGroup;",
+      "optional": true
+    },
+    "textureGroupGetChildren": {
+      "owner": "@class:textureGroup",
+      "kind": "virtual",
+      "member": "getChildren",
+      "descriptor": "()Lcom/live2d/type/CArrayList;",
+      "optional": true
+    },
+    "textureImageGetImageResource": {
+      "owner": "@class:textureImage",
+      "kind": "virtual",
+      "member": "getImageResource",
+      "descriptor": "()Lcom/live2d/graphics/CImageResource;",
+      "optional": true
+    },
+    "textureManagerGetRawImages": {
+      "owner": "@class:textureManager",
+      "kind": "virtual",
+      "member": "getRawImages",
+      "descriptor": "()Ljava/util/List;",
+      "optional": true
+    },
+    "layeredWrapperGetImage": {
+      "owner": "@class:layeredWrapper",
+      "kind": "virtual",
+      "member": "getImage",
+      "descriptor": "()Lcom/live2d/cubism/doc/resources/CLayeredImage;",
+      "optional": true
+    },
+    "layeredImageGetLayerSet": {
+      "owner": "@class:layeredImage",
+      "kind": "virtual",
+      "member": "getLayerSet",
+      "descriptor": "()Lcom/live2d/cubism/doc/resources/LayerSet;",
+      "optional": true
+    },
+    "layerSetGetLayerEntryList": {
+      "owner": "@class:layerSet",
+      "kind": "virtual",
+      "member": "getLayerEntryList",
+      "descriptor": "()Ljava/util/List;",
+      "optional": true
+    },
+    "layerGetImageResource": {
+      "owner": "@class:layer",
+      "kind": "virtual",
+      "member": "getImageResource",
+      "descriptor": "()Lcom/live2d/graphics/CImageResource;",
+      "optional": true
+    },
+    "imageResourceIsDisposed": {
+      "owner": "@class:imageResource",
+      "kind": "virtual",
+      "member": "isDisposed",
+      "descriptor": "()Z"
+    },
+    "imageResourceGetImageFileBuf": {
+      "owner": "@class:imageResource",
+      "kind": "staticCall",
+      "member": "access$getImageFileBuf$p",
+      "descriptor": "(Lcom/live2d/graphics/CImageResource;)[B"
+    },
+    "imageResourceSetImageFileBuf": {
+      "owner": "@class:imageResource",
+      "kind": "staticCall",
+      "member": "access$setImageFileBuf$p",
+      "descriptor": "(Lcom/live2d/graphics/CImageResource;[B)V"
+    },
+    "imageResourceGetByteDataBytes": {
+      "owner": "@class:imageResource",
+      "kind": "staticCall",
+      "member": "access$getByteDataBytes$cp",
+      "descriptor": "()I",
+      "optional": true
+    },
+    "imageResourceSetByteDataBytes": {
+      "owner": "@class:imageResource",
+      "kind": "staticCall",
+      "member": "access$setByteDataBytes$cp",
+      "descriptor": "(I)V",
+      "optional": true
+    },
+    "imageResourceGetImageOrNull": {
+      "owner": "@class:imageResource",
+      "kind": "virtual",
+      "member": "getImageOrNullIfDisposed",
+      "descriptor": "()Lcom/live2d/graphics/CWritableImage;"
+    },
+    "writableImageGetJBufferedImage": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getJBufferedImage",
+      "descriptor": "()Ljava/awt/image/BufferedImage;"
+    },
+    "writableImageGetPngBytes": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getPngBytes",
+      "descriptor": "()[B"
+    },
+    "jdomGetPrettyFormat": {
+      "owner": "@class:jdomFormat",
+      "kind": "staticCall",
+      "member": "getPrettyFormat",
+      "descriptor": "()Lorg/jdom/output/Format;"
+    },
+    "jdomGetCompactFormat": {
+      "owner": "@class:jdomFormat",
+      "kind": "staticCall",
+      "member": "getCompactFormat",
+      "descriptor": "()Lorg/jdom/output/Format;"
+    },
+    "jdomSetIndent": {
+      "owner": "@class:jdomFormat",
+      "kind": "virtual",
+      "member": "setIndent",
+      "descriptor": "(Ljava/lang/String;)Lorg/jdom/output/Format;"
+    },
+    "jdomNewOutputter": {
+      "owner": "@class:jdomOutputter",
+      "kind": "construct",
+      "descriptor": "()V"
+    },
+    "jdomSetFormat": {
+      "owner": "@class:jdomOutputter",
+      "kind": "virtual",
+      "member": "setFormat",
+      "descriptor": "(Lorg/jdom/output/Format;)V"
+    },
+    "jdomOutputDocument": {
+      "owner": "@class:jdomOutputter",
+      "kind": "virtual",
+      "member": "output",
+      "descriptor": "(Lorg/jdom/Document;Ljava/io/OutputStream;)V"
+    },
+    "compressOptionName": {
+      "owner": "@class:compressOption",
+      "kind": "virtual",
+      "member": "name",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "compressOptionGetZipLevel": {
+      "owner": "@class:compressOption",
+      "kind": "virtual",
+      "member": "getZipLevel",
+      "descriptor": "()I"
+    },
+    "archiveWriterAddFileEntry": {
+      "owner": "@class:archiveWriter",
+      "kind": "virtual",
+      "member": "addFileEntry",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/serialize/CompressOption;Lkotlin/jvm/functions/Function2;)Ljava/lang/String;"
+    },
+    "archiveWriterAddEntryBytes": {
+      "owner": "@class:archiveWriter",
+      "kind": "virtual",
+      "member": "turboism$addEntryBytes",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/serialize/CompressOption;[B)Ljava/lang/String;",
+      "optional": true,
+      "external": true
+    }
+  }
+}

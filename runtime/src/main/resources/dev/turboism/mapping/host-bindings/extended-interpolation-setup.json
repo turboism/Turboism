@@ -12,9 +12,53 @@
     "keyformGrid": "@cubism.doc.model.interpolator.KeyformGridSource",
     "keyformBinding": "@cubism.doc.model.interpolator.KeyformBindingSource",
     "extInterpType": "@cubism.doc.model.interpolator.extendedInterpolation.ExtendedInterpolationType",
-    "morphTargetSet": "@cubism.doc.model.morphTarget.extendedInterpolation.ExtendedKeyFormMorphTargetSet"
+    "morphTargetSet": "@cubism.doc.model.morphTarget.extendedInterpolation.ExtendedKeyFormMorphTargetSet",
+    "artMeshForm": "@cubism.doc.model.drawable.artMesh.CArtMeshForm",
+    "warpForm": "@cubism.doc.model.deformer.warp.CWarpDeformerForm"
   },
   "bindings": {
+    "modelSource.setupFlag": {
+      "owner": "@class:modelSource",
+      "member": "setupFlag",
+      "descriptor": "Z",
+      "kind": "getter"
+    },
+    "modelSource.drawableSourceSet": {
+      "owner": "@class:modelSource",
+      "member": "drawableSourceSet",
+      "descriptor": "Lcom/live2d/cubism/doc/model/drawable/CDrawableSourceSet;",
+      "kind": "getter"
+    },
+    "modelSource.deformerSourceSet": {
+      "owner": "@class:modelSource",
+      "member": "deformerSourceSet",
+      "descriptor": "Lcom/live2d/cubism/doc/model/deformer/CDeformerSourceSet;",
+      "kind": "getter"
+    },
+    "controllable.getExtensions": {
+      "owner": "@class:controllableSource",
+      "member": "getExtensions",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "artMeshForm.getPositions": {
+      "owner": "@class:artMeshForm",
+      "member": "getPositions",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "warpForm.getPositions": {
+      "owner": "@class:warpForm",
+      "member": "getPositions",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "extension.setupFormStructure": {
+      "owner": "@class:extension",
+      "member": "setupFormStructure",
+      "descriptor": "(ZZ)V",
+      "kind": "virtual"
+    },
     "linearTypeField": {
       "owner": "@class:extInterpType",
       "member": "LINEAR",

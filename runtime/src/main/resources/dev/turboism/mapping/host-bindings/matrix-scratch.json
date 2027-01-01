@@ -11,7 +11,8 @@
     "meshRenderer": "@graphics3d.component.GMeshRenderer",
     "meshContainer": "@graphics3d.component.GMeshContainer",
     "mesh": "@graphics3d.mesh.a",
-    "camera": "@graphics3d.GCamera"
+    "camera": "@graphics3d.GCamera",
+    "components": "@graphics3d.entity.Components"
   },
   "bindings": {
     "componentGetEntity": {
@@ -102,6 +103,24 @@
       "member": "internalStaticMatrixLocalToParent",
       "descriptor": "Lcom/live2d/graphics3d/type/GMatrix44;",
       "kind": "getter"
+    },
+    "transformStaticMatrixField": {
+      "owner": "@class:transform",
+      "member": "internalStaticMatrixLocalToParent",
+      "descriptor": "Lcom/live2d/graphics3d/type/GMatrix44;",
+      "kind": "field"
+    },
+    "entityGetComponents": {
+      "owner": "@class:entity",
+      "member": "getComponents",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/Components;",
+      "kind": "virtual"
+    },
+    "componentsGetList": {
+      "owner": "@class:components",
+      "member": "a",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
     },
     "meshRendererGetContainer": {
       "owner": "@class:meshRenderer",

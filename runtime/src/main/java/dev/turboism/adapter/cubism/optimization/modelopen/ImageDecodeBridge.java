@@ -1,21 +1,16 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -53,40 +48,21 @@ public final class ImageDecodeBridge {
     private static final long HEAP_BUDGET_DIVISOR = 8L;
     private static final long BYTES_PER_BUDGET_PIXEL = ARGB_BYTES_PER_PIXEL * HEAP_BUDGET_DIVISOR;
     private static final int MIN_PREDECODE_WIDTH = 1;
+    private static final String TABLE = "image-decode";
     private static final String PREDECODE_THREAD_NAME = "turboism-png-predecode";
 
-    private static final String CLASS_MODEL_IMAGE = "com.live2d.cubism.doc.model.texture.modelImage.CModelImage";
-    private static final String METHOD_GET_TEXTURE_MANAGER = "getTextureManager";
-    private static final String METHOD_GET_ALL_ART_MESHES = "getAllArtMeshes";
-    private static final String METHOD_GET_TEXTURE_INPUT_EXTENSION = "getTextureInputExtension";
-    private static final String METHOD_GET_TEXTURE = "getTexture";
-    private static final String METHOD_GET_SRC_IMAGE_RESOURCE = "getSrcImageResource";
-    private static final String METHOD_GET_MIPMAP_LEVEL = "getMipmapLevel";
-    private static final String METHOD_GET_JBUFFERED_IMAGE = "getJBufferedImage";
-    private static final String METHOD_GET_TEXTURE_ATLASES = "getTextureAtlases";
-    private static final String METHOD_GET_CACHED_ATLAS_IMAGE = "getCachedAtlasImage";
-    private static final String METHOD_GET_ALL_MODEL_IMAGES = "getAllModelImages";
-    private static final String METHOD_GET_GUID = "getGuid";
     private static final String METHOD_GET_MODEL_IMAGE_GUID = "getModelImageGuid";
     private static final String METHOD_GET_MODEL_IMAGE_OR_NULL = "getModelImageOrNull";
     private static final String METHOD_GET_MODEL_IMAGE = "getModelImage";
     private static final String FIELD_MODEL_IMAGE_GUID = "_modelImageGuid";
-    private static final String METHOD_GET_FILTERED_IMAGE = "getFilteredImage";
-    private static final String FIELD_FILTERED_IMAGE = hostSymbol("modelImage.filteredImageField");
-    private static final String FIELD_IS_MODEL_IMAGE_MODE = "isTextureInputModelImageMode";
     private static final String FIELD_CURRENT_TEXTURE_INPUT_DATA = "currentTextureInputData";
-    private static final String FIELD_IS_PREMULTIPLIED = "isPremultiplied";
     private static final int DEFAULT_MIPMAP_LEVEL = 0;
     private static final boolean DEFAULT_PREMULTIPLIED = true;
     private static final int GUID_MAP_CAPACITY_MULTIPLIER = 2;
-    private static final String METHOD_GET_TEXTURE_LIST = "getTextureList";
-    private static final String METHOD_GET_CHILDREN = "getChildren";
-    private static final String METHOD_GET_IMAGE_RESOURCE = "getImageResource";
-    private static final String METHOD_IS_DISPOSED = "isDisposed";
-    private static final String METHOD_GET_WIDTH = "getWidth";
-    private static final String METHOD_GET_HEIGHT = "getHeight";
-    private static final String METHOD_GET_IMAGE_OR_NULL = hostSymbol("cImageResource.getImageOrNullIfDisposed");
     private static final String METHOD_NEEDS_PREDECODE = "turboism$needsPredecode";
+    private static final MethodType OBJ_GETTER = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType BOOL_GETTER = MethodType.methodType(boolean.class, Object.class);
+    private static final MethodType INT_GETTER = MethodType.methodType(int.class, Object.class);
 
     private static final Set<PredecodeTaskQueue> ACTIVE_PREDECODE_QUEUES =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
@@ -1004,47 +980,37 @@ public final class ImageDecodeBridge {
             return current;
         }
         try {
-            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
             final Class<?> managerClass = textureManager.getClass();
-            final Class<?> atlasClass = HostClassCache.load(
-                    loader, "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas", false);
-            final Class<?> modelImageClass =
-                    HostClassCache.load(loader, "com.live2d.cubism.doc.model.texture.modelImage.CModelImage", false);
-            final Class<?> texGroupClass =
-                    HostClassCache.load(loader, "com.live2d.cubism.doc.model.texture.TextureImageGroup", false);
-            final Class<?> texImageClass =
-                    HostClassCache.load(loader, "com.live2d.cubism.doc.model.texture.CTextureImage", false);
-            final Class<?> imageResClass = HostClassCache.load(loader, "com.live2d.graphics.CImageResource", false);
-            final Class<?> arrayListClass = HostClassCache.load(loader, "com.live2d.type.CArrayList", false);
+            final Class<?> atlasClass = binder.loadClass("textureAtlas");
+            final Class<?> modelImageClass = binder.loadClass("modelImage");
+            final Class<?> texGroupClass = binder.loadClass("textureGroup");
+            final Class<?> texImageClass = binder.loadClass("textureImage");
+            final Class<?> imageResClass = binder.loadClass("imageResource");
             final ImageResourceHandles resourceHandles = resolveResourceHandles(imageResClass);
             if (resourceHandles == null) {
                 return null;
             }
 
             final MethodHandle getTextureAtlases =
-                    lookup.findVirtual(managerClass, METHOD_GET_TEXTURE_ATLASES, MethodType.methodType(List.class));
+                    binder.virtual(managerClass, "textureManager.getTextureAtlases", OBJ_GETTER);
             final MethodHandle getCachedAtlasImage =
-                    lookup.findVirtual(atlasClass, METHOD_GET_CACHED_ATLAS_IMAGE, MethodType.methodType(imageResClass));
+                    binder.virtual(atlasClass, "textureAtlas.getCachedAtlasImage", OBJ_GETTER);
             final MethodHandle getAllModelImages =
-                    lookup.findVirtual(managerClass, METHOD_GET_ALL_MODEL_IMAGES, MethodType.methodType(List.class));
-            final MethodHandle getFilteredImage = lookup.findVirtual(
-                    modelImageClass, METHOD_GET_FILTERED_IMAGE, MethodType.methodType(imageResClass));
-            MethodHandle getRawFilteredImage = null;
-            try {
-                final Field filteredImageField = HostHandleBinder.declaredField(modelImageClass, FIELD_FILTERED_IMAGE);
-                getRawFilteredImage = MethodHandles.lookup().unreflectGetter(filteredImageField);
-            } catch (final NoSuchFieldException | IllegalAccessException | RuntimeException ignored) {
-                // Skip pre-setup model images when direct field access is unavailable.
-            }
+                    binder.virtual(managerClass, "textureManager.getAllModelImages", OBJ_GETTER);
+            final MethodHandle getFilteredImage =
+                    binder.virtual(modelImageClass, "modelImage.getFilteredImage", OBJ_GETTER);
+            final MethodHandle getRawFilteredImage =
+                    binder.optionalGetter(modelImageClass, "modelImage.rawFilteredImage", OBJ_GETTER);
             final MethodHandle getTextureList =
-                    lookup.findVirtual(managerClass, METHOD_GET_TEXTURE_LIST, MethodType.methodType(texGroupClass));
+                    binder.virtual(managerClass, "textureManager.getTextureList", OBJ_GETTER);
             final MethodHandle getTextureGroupChildren =
-                    lookup.findVirtual(texGroupClass, METHOD_GET_CHILDREN, MethodType.methodType(arrayListClass));
+                    binder.virtual(texGroupClass, "textureGroup.getChildren", OBJ_GETTER);
             final MethodHandle getTextureImageResource =
-                    lookup.findVirtual(texImageClass, METHOD_GET_IMAGE_RESOURCE, MethodType.methodType(imageResClass));
+                    binder.virtual(texImageClass, "textureImage.getImageResource", OBJ_GETTER);
             final MethodHandle getIsTextureInputModelImageMode =
-                    resolveDeclaredFieldGetter(managerClass, FIELD_IS_MODEL_IMAGE_MODE);
-            final MethodHandle getModelImageGuid = resolveZeroArgMethod(modelImageClass, METHOD_GET_GUID);
+                    binder.optionalGetter(managerClass, "textureManager.isTextureInputModelImageMode", OBJ_GETTER);
+            final MethodHandle getModelImageGuid = optionalZeroArgRef(binder, modelImageClass, "modelImage.getGuid");
 
             final PredecodeHandles resolved = new PredecodeHandles(
                     loader,
@@ -1074,19 +1040,18 @@ public final class ImageDecodeBridge {
             return current;
         }
         try {
-            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-            final MethodHandle isDisposed =
-                    lookup.findVirtual(imageResClass, METHOD_IS_DISPOSED, MethodType.methodType(boolean.class));
-            final MethodHandle getWidth =
-                    lookup.findVirtual(imageResClass, METHOD_GET_WIDTH, MethodType.methodType(int.class));
-            final MethodHandle getHeight =
-                    lookup.findVirtual(imageResClass, METHOD_GET_HEIGHT, MethodType.methodType(int.class));
-            final MethodHandle getImageOrNull = resolveGetImageHandle(lookup, imageResClass, loader);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
+            final MethodHandle isDisposed = binder.virtual(imageResClass, "imageResource.isDisposed", BOOL_GETTER);
+            final MethodHandle getWidth = binder.virtual(imageResClass, "imageResource.getWidth", INT_GETTER);
+            final MethodHandle getHeight = binder.virtual(imageResClass, "imageResource.getHeight", INT_GETTER);
+            final MethodHandle getImageOrNull = binder.virtualZeroArgReference(
+                            imageResClass, "imageResource.getImageOrNullIfDisposed", OBJ_GETTER, false)
+                    .handle();
             MethodHandle needsPredecode = null;
             try {
                 needsPredecode =
-                        lookup.findVirtual(imageResClass, METHOD_NEEDS_PREDECODE, MethodType.methodType(boolean.class));
-            } catch (final NoSuchMethodException | IllegalAccessException ignored) {
+                        HostHandles.turboismInjectedVirtual(imageResClass, METHOD_NEEDS_PREDECODE, BOOL_GETTER);
+            } catch (final HostHandles.HostMemberRefused ignored) {
                 // Optional fast precheck added by ImageDecodePatcher.
             }
             final ImageResourceHandles resolved = new ImageResourceHandles(
@@ -1096,18 +1061,6 @@ public final class ImageDecodeBridge {
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
-        }
-    }
-
-    private static MethodHandle resolveGetImageHandle(
-            final MethodHandles.Lookup lookup, final Class<?> imageResClass, final ClassLoader loader)
-            throws ReflectiveOperationException {
-        try {
-            final Class<?> writableClass = HostClassCache.load(loader, "com.live2d.graphics.CWritableImage", false);
-            return lookup.findVirtual(imageResClass, METHOD_GET_IMAGE_OR_NULL, MethodType.methodType(writableClass));
-        } catch (final ClassNotFoundException | NoSuchMethodException ignored) {
-            final Method method = HostHandleBinder.publicMethod(imageResClass, METHOD_GET_IMAGE_OR_NULL);
-            return lookup.unreflect(method);
         }
     }
 
@@ -1148,18 +1101,22 @@ public final class ImageDecodeBridge {
     }
 
     private static ModelSourceHandles resolveModelSourceHandles(final Class<?> modelSourceClass) {
-        final MethodHandle getTextureManager = resolveZeroArgMethod(modelSourceClass, METHOD_GET_TEXTURE_MANAGER);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, modelSourceClass.getClassLoader());
+        final MethodHandle getTextureManager =
+                optionalZeroArgRef(binder, modelSourceClass, "modelSource.getTextureManager");
         if (getTextureManager == null) {
             return null;
         }
-        final MethodHandle getAllArtMeshes = resolveZeroArgMethod(modelSourceClass, METHOD_GET_ALL_ART_MESHES);
+        final MethodHandle getAllArtMeshes =
+                optionalZeroArgRef(binder, modelSourceClass, "modelSource.getAllArtMeshes");
         return new ModelSourceHandles(getTextureManager, getAllArtMeshes);
     }
 
     private static ArtMeshHandles resolveArtMeshHandles(final Class<?> artMeshClass) {
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, artMeshClass.getClassLoader());
         final MethodHandle getTextureInputExtension =
-                resolveZeroArgMethod(artMeshClass, METHOD_GET_TEXTURE_INPUT_EXTENSION);
-        final MethodHandle getTexture = resolveZeroArgMethod(artMeshClass, METHOD_GET_TEXTURE);
+                optionalZeroArgRef(binder, artMeshClass, "artMesh.getTextureInputExtension");
+        final MethodHandle getTexture = optionalZeroArgRef(binder, artMeshClass, "artMesh.getTexture");
         if (getTextureInputExtension == null && getTexture == null) {
             return null;
         }
@@ -1167,69 +1124,99 @@ public final class ImageDecodeBridge {
     }
 
     private static GTextureHandles resolveGTextureHandles(final Class<?> textureClass) {
-        final MethodHandle getSrcImageResource = resolveZeroArgMethod(textureClass, METHOD_GET_SRC_IMAGE_RESOURCE);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, textureClass.getClassLoader());
+        final MethodHandle getSrcImageResource =
+                optionalZeroArgRef(binder, textureClass, "gTexture2d.getSrcImageResource");
         if (getSrcImageResource == null) {
             return null;
         }
-        final MethodHandle getMipmapLevel = resolveZeroArgMethod(textureClass, METHOD_GET_MIPMAP_LEVEL);
-        final MethodHandle getIsPremultiplied = resolveDeclaredFieldGetter(textureClass, FIELD_IS_PREMULTIPLIED);
+        MethodHandle getMipmapLevel = null;
+        try {
+            getMipmapLevel = binder.optionalVirtual(textureClass, "gTexture2d.getMipmapLevel", INT_GETTER);
+        } catch (final HostHandles.HostMemberRefused ignored) {
+            // Optional mipmap accessor absent on synthetic texture doubles.
+        }
+        MethodHandle getIsPremultiplied = null;
+        try {
+            getIsPremultiplied = binder.optionalGetter(textureClass, "gTexture2d.isPremultiplied", BOOL_GETTER);
+        } catch (final HostHandles.HostMemberRefused ignored) {
+            // Optional premultiplied flag absent on synthetic texture doubles.
+        }
         return new GTextureHandles(getSrcImageResource, getMipmapLevel, getIsPremultiplied);
     }
 
     private static MethodHandle resolveBufferedImageGetter(final Class<?> writableImageClass) {
-        return resolveZeroArgMethod(writableImageClass, METHOD_GET_JBUFFERED_IMAGE);
+        final HostTableHandleBinder binder =
+                HostTableHandleBinder.forLoader(TABLE, writableImageClass.getClassLoader());
+        return optionalZeroArgRef(binder, writableImageClass, "writableImage.getJBufferedImage");
     }
 
     private static MethodHandle resolveModelImageAccessor(final Class<?> inputDataClass) {
-        final Class<?> modelImageClass;
-        try {
-            modelImageClass = HostClassCache.load(inputDataClass.getClassLoader(), CLASS_MODEL_IMAGE, false);
-        } catch (final ClassNotFoundException ignored) {
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, inputDataClass.getClassLoader());
+        final Class<?> modelImageClass = binder.optionalClass("modelImage");
+        if (modelImageClass == null) {
             return null;
         }
-        for (final Field field : HostHandleBinder.declaredFieldsUp(inputDataClass)) {
-            if (modelImageClass.isAssignableFrom(field.getType())) {
+        for (final HostHandles.HostField field : HostHandles.declaredInstanceFieldsUp(inputDataClass)) {
+            if (modelImageClass.isAssignableFrom(field.type())) {
                 try {
-                    HostHandleBinder.open(field);
-                    return MethodHandles.lookup().unreflectGetter(field);
-                } catch (final IllegalAccessException | RuntimeException ignored) {
+                    return field.unreflectGetter(OBJ_GETTER);
+                } catch (final HostHandles.HostMemberRefused | RuntimeException ignored) {
                     // Continue scanning remaining fields and getters.
                 }
             }
         }
-        final MethodHandle nullableGetter = resolveZeroArgMethod(inputDataClass, METHOD_GET_MODEL_IMAGE_OR_NULL);
-        if (nullableGetter != null
-                && modelImageClass.isAssignableFrom(nullableGetter.type().returnType())) {
+        final MethodHandle nullableGetter =
+                resolveZeroArgMethod(inputDataClass, METHOD_GET_MODEL_IMAGE_OR_NULL, modelImageClass);
+        if (nullableGetter != null) {
             return nullableGetter;
         }
-        final MethodHandle directGetter = resolveZeroArgMethod(inputDataClass, METHOD_GET_MODEL_IMAGE);
-        if (directGetter != null
-                && modelImageClass.isAssignableFrom(directGetter.type().returnType())) {
-            return directGetter;
-        }
-        return null;
+        return resolveZeroArgMethod(inputDataClass, METHOD_GET_MODEL_IMAGE, modelImageClass);
     }
 
     private static MethodHandle resolveModelImageGuidAccessor(final Class<?> inputDataClass) {
-        final MethodHandle methodGetter = resolveZeroArgMethod(inputDataClass, METHOD_GET_MODEL_IMAGE_GUID);
+        final MethodHandle methodGetter = resolveZeroArgMethod(inputDataClass, METHOD_GET_MODEL_IMAGE_GUID, null);
         if (methodGetter != null) {
             return methodGetter;
         }
         return resolveDeclaredFieldGetter(inputDataClass, FIELD_MODEL_IMAGE_GUID);
     }
 
-    private static MethodHandle resolveZeroArgMethod(final Class<?> targetClass, final String methodName) {
+    private static MethodHandle optionalZeroArgRef(
+            final HostTableHandleBinder binder, final Class<?> targetClass, final String bindingId) {
         try {
-            final Method method = HostHandleBinder.publicMethod(targetClass, methodName);
-            return MethodHandles.publicLookup().unreflect(method);
-        } catch (final NoSuchMethodException | IllegalAccessException | RuntimeException ignored) {
+            return binder.virtualZeroArgReference(targetClass, bindingId, OBJ_GETTER, false)
+                    .handle();
+        } catch (final HostHandles.HostMemberRefused | IllegalStateException ignored) {
+            return null;
+        }
+    }
+
+    private static MethodHandle resolveZeroArgMethod(
+            final Class<?> targetClass, final String methodName, final Class<?> requiredReturnType) {
+        try {
+            final HostHandles.ResolvedMethod resolved = HostHandles.virtualZeroArgReference(
+                    targetClass, methodName, "()Ljava/lang/Object;", OBJ_GETTER, false);
+            if (requiredReturnType != null && !requiredReturnType.isAssignableFrom(resolved.returnType())) {
+                return null;
+            }
+            return resolved.handle();
+        } catch (final HostHandles.HostMemberRefused | RuntimeException ignored) {
             return null;
         }
     }
 
     private static MethodHandle resolveDeclaredFieldGetter(final Class<?> targetClass, final String fieldName) {
-        return HostHandleBinder.optionalDeclaredFieldGetterUp(targetClass, fieldName)
-                .orElse(null);
+        for (final HostHandles.HostField field : HostHandles.declaredInstanceFieldsUp(targetClass)) {
+            if (field.name().equals(fieldName)) {
+                try {
+                    return field.unreflectGetter(OBJ_GETTER);
+                } catch (final HostHandles.HostMemberRefused | RuntimeException ignored) {
+                    return null;
+                }
+            }
+        }
+        return null;
     }
 
     private record ActiveTextureSpec(int mipmapLevel, boolean premultiplied) {}

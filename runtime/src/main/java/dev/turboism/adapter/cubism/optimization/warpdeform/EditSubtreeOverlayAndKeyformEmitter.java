@@ -7,10 +7,8 @@ import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.adapter.cubism.optimization.warpdeform.EditSubtreeCompiledAccessors.KeyformOps;
 import dev.turboism.adapter.cubism.optimization.warpdeform.EditSubtreeCompiledAccessors.OverlayOps;
 import dev.turboism.core.reflect.HostAccessorFactory;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
-import java.lang.reflect.Method;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -19,6 +17,22 @@ import org.objectweb.asm.Opcodes;
  * Bytecode emitter for {@link OverlayOps} and {@link KeyformOps} compiled accessors.
  */
 final class EditSubtreeOverlayAndKeyformEmitter {
+
+    private static final String HOST_BINDINGS = "edit-subtree-compiled";
+    private static final String[] REQUIRED_OVERLAY_BINDINGS = {
+        "overlayOps.entity",
+        "overlayOps.transform",
+        "overlayOps.vector3",
+        "overlayOps.simpleMeshEntity",
+        "overlayOps.simpleLinesEntity",
+        "overlayOps.agRenderer",
+        "overlayOps.lineRenderer",
+        "overlayOps.meshContainer",
+        "overlayOps.meshBase",
+        "overlayOps.floatBuffer",
+        "overlayOps.intBuffer",
+        "overlayOps.color"
+    };
 
     private EditSubtreeOverlayAndKeyformEmitter() {}
 
@@ -48,31 +62,10 @@ final class EditSubtreeOverlayAndKeyformEmitter {
     }
 
     private static boolean hasAllRequiredOverlayClasses(final ClassLoader loader) {
-        final String[][] checks = {
-            {GENTITY, "getTransform"},
-            {GTRANSFORM, "getPosition"},
-            {GVECTOR3, "setZ"},
-            {GSIMPLE_MESH_ENTITY, "getMeshContainer"},
-            {GSIMPLE_LINES_ENTITY, "getLineRenderer"},
-            {AG_RENDERER, "setSortingLayer"},
-            {GLINE_RENDERER, "updateMeshData"},
-            {GMESH_CONTAINER, "getMesh"},
-            {GMESH_BASE, "getIndices"},
-            {FLOAT_BUFFER, OptimizationDeformHostNames.FLOAT_BUFFER_MEMBER_L},
-            {INT_BUFFER, OptimizationDeformHostNames.INT_BUFFER_MEMBER_L},
-            {CCOLOR, "getRed"}
-        };
-        for (final String[] check : checks) {
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(HOST_BINDINGS, loader);
+        for (final String bindingId : REQUIRED_OVERLAY_BINDINGS) {
             try {
-                final Class<?> type = HostClassCache.load(loader, check[0].replace('/', '.'), false);
-                boolean found = false;
-                for (final Method method : type.getMethods()) {
-                    if (method.getName().equals(check[1])) {
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) {
+                if (!binder.isPublicVirtual(bindingId)) {
                     return false;
                 }
             } catch (Throwable failure) {
@@ -176,17 +169,18 @@ final class EditSubtreeOverlayAndKeyformEmitter {
         return cw.toByteArray();
     }
 
-    private static final String[][] REQUIRED_KEYFORM_ZERO_ARG_METHODS = {
-        {KEYFORM_GRID_SRC, "getKeyformBindings"},
-        {KEYFORM_GRID_SRC, "getKeyformsOnGrid"},
-        {KEYFORM_BINDING_SRC, "getParameterGuid"},
-        {KEYFORM_BINDING_SRC, "getParameter"},
-        {KEYFORM_BINDING_SRC, "getKeys"},
-        {CPARAM_SRC, "isRepeat"},
-        {CPARAM_SRC, "getRangeMin"},
-        {CPARAM_SRC, "getRangeMax"},
-        {CPARAM_SRC, "getSnapEpsilon"},
-        {CPARAM, "getValue"},
+    private static final String[] REQUIRED_KEYFORM_BINDINGS = {
+        "keyformOps.gridBindings",
+        "keyformOps.gridKeyforms",
+        "keyformOps.bindingParamGuid",
+        "keyformOps.bindingParam",
+        "keyformOps.bindingKeys",
+        "keyformOps.paramSourceRepeat",
+        "keyformOps.paramSourceRangeMin",
+        "keyformOps.paramSourceRangeMax",
+        "keyformOps.paramSourceSnapEpsilon",
+        "keyformOps.paramValue",
+        "keyformOps.paramSetGet"
     };
 
     static KeyformOps tryCompileKeyform(final ClassLoader hostLoader) {
@@ -194,13 +188,12 @@ final class EditSubtreeOverlayAndKeyformEmitter {
             return null;
         }
         try {
-            for (final String[] req : REQUIRED_KEYFORM_ZERO_ARG_METHODS) {
-                final Class<?> cls = HostClassCache.load(hostLoader, req[0].replace('/', '.'), false);
-                HostHandleBinder.publicMethod(cls, req[1]);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(HOST_BINDINGS, hostLoader);
+            for (final String bindingId : REQUIRED_KEYFORM_BINDINGS) {
+                if (!binder.isPublicVirtual(bindingId)) {
+                    return null;
+                }
             }
-            final Class<?> paramSetCls = HostClassCache.load(hostLoader, CPARAM_SET.replace('/', '.'), false);
-            final Class<?> paramGuidCls = HostClassCache.load(hostLoader, CPARAM_GUID.replace('/', '.'), false);
-            HostHandleBinder.publicMethod(paramSetCls, "get", paramGuidCls);
 
             final String internalName = GENERATED_PACKAGE_PREFIX + "CompiledKeyformOps_" + CLASS_SEQ.incrementAndGet();
             final ClassWriter cw = HostClassWriters.newFrameWriter(hostLoader);

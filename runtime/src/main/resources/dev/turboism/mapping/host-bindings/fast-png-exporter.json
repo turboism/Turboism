@@ -5,7 +5,10 @@
   "classes": {
     "exportManager": "@cubism.doc.model.exporter.b",
     "dialogSetting": "@cubism.doc.model.exporter.CModelExportSettingDialogData",
-    "mocSetting": "@cubism.doc.model.exporter.CMocExportSetting"
+    "mocSetting": "@cubism.doc.model.exporter.CMocExportSetting",
+    "exportPack": "@cubism.doc.model.exporter.getTextureResources",
+    "imageResource": "@graphics.CImageResource",
+    "writableImage": "@graphics.CWritableImage"
   },
   "bindings": {
     "exportManager.getSetting": {
@@ -33,6 +36,38 @@
       "descriptor": "()Z",
       "optional": true,
       "supportedSince": "5.0.03"
+    },
+    "exportPack.getTextureResources": {
+      "owner": "@class:exportPack",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "exportPack.getSetting": {
+      "owner": "@class:exportPack",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/exporter/CMocExportSetting;",
+      "optional": true,
+      "supportedSince": "5.0.03"
+    },
+    "imageResource.getImage": {
+      "owner": "@class:imageResource",
+      "kind": "virtual",
+      "member": "getImage",
+      "descriptor": "()Lcom/live2d/graphics/CWritableImage;"
+    },
+    "writableImage.getJBufferedImage": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getJBufferedImage",
+      "descriptor": "()Ljava/awt/image/BufferedImage;"
+    },
+    "writableImage.writeImageAsPng": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "writeImageAsPng",
+      "descriptor": "(Ljava/io/OutputStream;)V"
     }
   }
 }

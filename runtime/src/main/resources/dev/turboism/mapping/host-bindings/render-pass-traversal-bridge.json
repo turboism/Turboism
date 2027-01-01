@@ -1,0 +1,78 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "entity": {
+      "default": "@graphics3d.entity.GEntity"
+    },
+    "camera": {
+      "default": "@graphics3d.GCamera"
+    },
+    "matrix": {
+      "default": "@graphics3d.type.GMatrix44"
+    },
+    "meshRenderer": {
+      "default": "@graphics3d.component.GMeshRenderer"
+    },
+    "lineRenderer": {
+      "default": "@graphics3d.component.GLineRenderer"
+    },
+    "pointRenderer": {
+      "default": "@graphics3d.component.GPointRenderer"
+    },
+    "groupRenderer": {
+      "default": "@graphics3d.component.GGroupRenderer"
+    },
+    "aliasRenderer": {
+      "default": "@cubism.doc.model.alias.CAliasRenderer"
+    },
+    "pair": {
+      "default": "kotlin/Pair",
+      "external": true
+    }
+  },
+  "bindings": {
+    "entityGetParentEntity": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "getParentEntity",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+    },
+    "cameraGetProjectionMatrix": {
+      "owner": "@class:camera",
+      "kind": "virtual",
+      "member": "getProjectionMatrix",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GMatrix44;"
+    },
+    "cameraGetWorldToCameraMatrix": {
+      "owner": "@class:camera",
+      "kind": "virtual",
+      "member": "getWorldToCameraMatrix",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GMatrix44;"
+    },
+    "matrixGetValues": {
+      "owner": "@class:matrix",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()[F"
+    },
+    "pairCtor": {
+      "owner": "@class:pair",
+      "kind": "construct",
+      "descriptor": "(Ljava/lang/Object;Ljava/lang/Object;)V"
+    },
+    "pairGetFirst": {
+      "owner": "@class:pair",
+      "kind": "virtual",
+      "member": "getFirst",
+      "descriptor": "()Ljava/lang/Object;"
+    },
+    "pairGetSecond": {
+      "owner": "@class:pair",
+      "kind": "virtual",
+      "member": "getSecond",
+      "descriptor": "()Ljava/lang/Object;"
+    }
+  }
+}

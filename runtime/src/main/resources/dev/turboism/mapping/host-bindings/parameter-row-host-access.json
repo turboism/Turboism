@@ -40,7 +40,14 @@
     "editModeBase": "@cubism.doc.modeling.CModelingEditMode_Base",
     "editMode": "@cubism.doc.ACEditMode",
     "undoManager": "@undo.CUndoManager",
-    "groupUndo": "@undo.GroupUndo"
+    "groupUndo": "@undo.GroupUndo",
+    "rowInfoBase": "@cubism.view.palette.parameter.ui.SingleParameterRowWidget.a.a",
+    "modelSource": "@cubism.doc.model.CModelSource",
+    "drawableSourceSet": "@cubism.doc.model.drawable.CDrawableSourceSet",
+    "deformerSourceSet": "@cubism.doc.model.deformer.CDeformerSourceSet",
+    "affecterSourceSet": "@cubism.doc.model.affecter.CAffecterSourceSet",
+    "partSourceSet": "@cubism.doc.model.parts.CPartSourceSet",
+    "aliasSourceSet": "@cubism.doc.model.alias.CAliasSourceSet"
   },
   "bindings": {
     "childrenBoxGetter": {
@@ -507,6 +514,81 @@
       "member": "getUndoList",
       "descriptor": "()Ljava/util/List;",
       "kind": "virtual"
+    },
+    "rowInfoKeysListGetter": {
+      "owner": "@class:rowInfoBase",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/type/CArrayList;",
+      "kind": "virtual"
+    },
+    "modelSourceGetter": {
+      "owner": "@class:model",
+      "member": "getSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;",
+      "kind": "virtual"
+    },
+    "modelSourceDrawableSetGetter": {
+      "owner": "@class:modelSource",
+      "member": "getDrawableSourceSet",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/CDrawableSourceSet;",
+      "kind": "virtual"
+    },
+    "modelSourceDeformerSetGetter": {
+      "owner": "@class:modelSource",
+      "member": "getDeformerSourceSet",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/CDeformerSourceSet;",
+      "kind": "virtual"
+    },
+    "modelSourceAffecterSetGetter": {
+      "owner": "@class:modelSource",
+      "member": "getAffecterSourceSet",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/affecter/CAffecterSourceSet;",
+      "kind": "virtual"
+    },
+    "modelSourcePartSetGetter": {
+      "owner": "@class:modelSource",
+      "member": "getPartSourceSet",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/parts/CPartSourceSet;",
+      "kind": "virtual"
+    },
+    "modelSourceAliasSetGetter": {
+      "owner": "@class:modelSource",
+      "member": "getAliasSourceSet",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/alias/CAliasSourceSet;",
+      "kind": "virtual",
+      "supportedSince": "5.3.00",
+      "optional": true
+    },
+    "drawableSetSourcesGetter": {
+      "owner": "@class:drawableSourceSet",
+      "member": "getSources",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "deformerSetSourcesGetter": {
+      "owner": "@class:deformerSourceSet",
+      "member": "getSources",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "affecterSetSourcesGetter": {
+      "owner": "@class:affecterSourceSet",
+      "member": "getSources",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "partSetSourcesGetter": {
+      "owner": "@class:partSourceSet",
+      "member": "getSources",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "aliasSetSourcesGetter": {
+      "owner": "@class:aliasSourceSet",
+      "member": "getSources",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual",
+      "optional": true
     }
   }
 }

@@ -3,14 +3,13 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -66,6 +65,11 @@ public final class TriangulationSpatialIndex {
     private static final WeakIdentityMap<Object, TriangulationEdgeAndContourState.EdgeSetState> EDGE_STATES =
             new WeakIdentityMap<>();
 
+    private static final String TABLE = "triangulation-optimization";
+    private static final MethodType FLOAT_GETTER = MethodType.methodType(float.class, Object.class);
+    private static final MethodType INT_GETTER = MethodType.methodType(int.class, Object.class);
+    private static final MethodType OBJECT_GETTER = MethodType.methodType(Object.class, Object.class);
+
     private static final ReflectCaches.PerClassCache<TriangleAccess> TRIANGLE_ACCESS = ReflectCaches.perClass(type -> {
         return TriangleAccess.resolve(type);
     });
@@ -76,7 +80,12 @@ public final class TriangulationSpatialIndex {
         return EdgeAccess.resolve(type);
     });
     private static final ReflectCaches.PerClassCache<MethodHandle> LIST_SIZE_ACCESS = ReflectCaches.perClass(type -> {
-        return resolveIntMethod(type, OptimizationMeshHostNames.LIST_SIZE_ACCESS);
+        try {
+            return HostTableHandleBinder.forLoader(TABLE, type.getClassLoader())
+                    .virtual(type, "triangleList.size", INT_GETTER);
+        } catch (final HostHandles.HostMemberRefused failure) {
+            throw new IllegalStateException("missing triangleList.size on " + type.getName(), failure);
+        }
     });
     static final ReflectCaches.PerClassCache<MethodHandle> EDGE_LIST_ACCESS = ReflectCaches.perClass(type -> {
         return resolveObjectMethod(type, OptimizationMeshHostNames.EDGE_LIST_ACCESS);
@@ -596,32 +605,13 @@ public final class TriangulationSpatialIndex {
         return sorted[idx];
     }
 
-    private static MethodHandle resolveMethod(
-            final Class<?> type, final String name, final Class<?> returnType, final String suffix) {
-        try {
-            final Method method = HostHandleBinder.publicMethod(type, name);
-            MethodHandle handle;
-            try {
-                handle = MethodHandles.publicLookup().unreflect(method);
-            } catch (IllegalAccessException packageVisibleEnclosing) {
-                handle = MethodHandles.lookup().unreflect(method);
-            }
-            return handle.asType(MethodType.methodType(returnType, Object.class));
-        } catch (ReflectiveOperationException failure) {
-            throw new IllegalStateException("missing " + type.getName() + "." + name + suffix, failure);
-        }
-    }
-
-    private static MethodHandle resolveIntMethod(final Class<?> type, final String name) {
-        return resolveMethod(type, name, int.class, "()I");
-    }
-
-    private static MethodHandle resolveFloatMethod(final Class<?> type, final String name) {
-        return resolveMethod(type, name, float.class, "()F");
-    }
-
     private static MethodHandle resolveObjectMethod(final Class<?> type, final String name) {
-        return resolveMethod(type, name, Object.class, "()");
+        try {
+            return HostHandles.virtualZeroArgReference(type, name, "()Ljava/lang/Object;", OBJECT_GETTER, false)
+                    .handle();
+        } catch (final HostHandles.HostMemberRefused failure) {
+            throw new IllegalStateException("missing " + type.getName() + "." + name + "()", failure);
+        }
     }
 
     private static final class TriangleAccess {
@@ -663,10 +653,15 @@ public final class TriangulationSpatialIndex {
         }
 
         static PointAccess resolve(final Class<?> type) {
-            return new PointAccess(
-                    resolveFloatMethod(type, "getX"),
-                    resolveFloatMethod(type, "getY"),
-                    resolveIntMethod(type, "getIndex"));
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, type.getClassLoader());
+            try {
+                return new PointAccess(
+                        binder.virtual(type, "vector2.getX", FLOAT_GETTER),
+                        binder.virtual(type, "vector2.getY", FLOAT_GETTER),
+                        binder.virtual(type, "triPoint.getIndex", INT_GETTER));
+            } catch (final HostHandles.HostMemberRefused failure) {
+                throw new IllegalStateException("missing point accessors on " + type.getName(), failure);
+            }
         }
 
         float getX(final Object point) throws Throwable {

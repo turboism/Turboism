@@ -1,12 +1,13 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -40,11 +41,8 @@ import java.util.concurrent.ThreadPoolExecutor;
  */
 public final class ExportDiskWriterSupport {
 
-    /** Field on a stored pair that carries the artifact name. */
-    private static final String PAIR_NAME_ACCESSOR = "getFirst";
-
-    /** Field on a stored pair that carries the artifact bytes. */
-    private static final String PAIR_BYTES_ACCESSOR = "getSecond";
+    private static final String TABLE = "export-support";
+    private static final MethodType OBJECT_UNARY = MethodType.methodType(Object.class, Object.class);
 
     /** Artifact count below which the lane startup cannot pay back. */
     private static final int MIN_PARALLEL_FILES = 2;
@@ -304,13 +302,14 @@ public final class ExportDiskWriterSupport {
         }
         final PairHandles handles = resolvePairHandles(pair.getClass());
         try {
-            final Object name = HostHandleBinder.invokeMethod(handles.name, pair);
-            final Object bytes = HostHandleBinder.invokeMethod(handles.bytes, pair);
+            final Object name = handles.name.invokeExact(pair);
+            final Object bytes = handles.bytes.invokeExact(pair);
             if (name == null || !(bytes instanceof byte[] payload)) {
                 return null;
             }
             return new Entry(new File(root, name.toString()), payload);
-        } catch (ReflectiveOperationException failure) {
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw FatalErrors.propagate(failure);
         }
     }
@@ -344,15 +343,16 @@ public final class ExportDiskWriterSupport {
     /** Accessors that read a stored {@code (name, bytes)} pair. */
     private static final class PairHandles {
         private final Class<?> owner;
-        private final Method name;
-        private final Method bytes;
+        private final MethodHandle name;
+        private final MethodHandle bytes;
 
         PairHandles(final Class<?> owner) {
             this.owner = owner;
             try {
-                this.name = HostHandleBinder.open(HostHandleBinder.publicMethod(owner, PAIR_NAME_ACCESSOR));
-                this.bytes = HostHandleBinder.open(HostHandleBinder.publicMethod(owner, PAIR_BYTES_ACCESSOR));
-            } catch (NoSuchMethodException absent) {
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, owner.getClassLoader());
+                this.name = binder.virtual(owner, "pair.getFirst", OBJECT_UNARY);
+                this.bytes = binder.virtual(owner, "pair.getSecond", OBJECT_UNARY);
+            } catch (ReflectiveOperationException | RuntimeException absent) {
                 throw new IllegalStateException("Turboism cannot read export artifact pairs", absent);
             }
         }

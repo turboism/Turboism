@@ -1,13 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -244,17 +241,13 @@ public final class NativeFormLookupBridge {
                     host("com.live2d.cubism.doc.model.deformer.rotation.CRotationDeformerSource", loader, artifact));
             formType = host("com.live2d.cubism.doc.model.ACForm", loader, artifact);
             guidType = host("com.live2d.type.CFormGuid", loader, artifact);
-            var lookup = MethodHandles.publicLookup();
-            owner = lookup.unreflect(HostHandleBinder.publicMethod(extension, hostSymbol("extension.getOwner")))
-                    .asType(MethodType.methodType(Object.class, Object.class));
-            forms = lookup.unreflect(
-                            HostHandleBinder.publicMethod(sourceType, hostSymbol("controllableSource.getKeyforms")))
-                    .asType(MethodType.methodType(List.class, Object.class));
-            extended = lookup.unreflect(HostHandleBinder.publicMethod(
-                            extension, hostSymbol("extendedInterpolation.getNormalExtendedKeyforms")))
-                    .asType(MethodType.methodType(List.class, Object.class));
-            guid = lookup.unreflect(HostHandleBinder.publicMethod(formType, hostSymbol("form.getGuid")))
-                    .asType(MethodType.methodType(Object.class, Object.class));
+            HostTableHandleBinder binder = HostTableHandleBinder.forLoader("interpolation-optimization", loader);
+            owner = binder.virtual(extension, "extension.getOwner", MethodType.methodType(Object.class, Object.class));
+            forms = binder.virtual(
+                    sourceType, "controllableSource.getKeyforms", MethodType.methodType(List.class, Object.class));
+            extended = binder.virtual(
+                    extension, "extension.getNormalExtendedKeyforms", MethodType.methodType(List.class, Object.class));
+            guid = binder.virtual(formType, "form.getGuid", MethodType.methodType(Object.class, Object.class));
         }
     }
 }

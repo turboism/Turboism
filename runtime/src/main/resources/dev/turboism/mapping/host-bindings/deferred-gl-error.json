@@ -1,0 +1,42 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "gl": {
+      "default": "com/jogamp/opengl/GL",
+      "external": true
+    },
+    "glException": {
+      "default": "com/jogamp/opengl/GLException",
+      "external": true
+    },
+    "log": "@util.log.a"
+  },
+  "bindings": {
+    "gl.glGetError": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glGetError",
+      "descriptor": "()I"
+    },
+    "log.instance": {
+      "owner": "@class:log",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "Lcom/live2d/util/log/a;"
+    },
+    "log.write": {
+      "owner": "@class:log",
+      "kind": "staticCall",
+      "member": "b",
+      "descriptor": "(Lcom/live2d/util/log/a;Ljava/lang/Object;ZLjava/lang/String;ILjava/lang/Object;)V"
+    },
+    "glException.ctor": {
+      "owner": "@class:glException",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(Ljava/lang/String;)V"
+    }
+  }
+}

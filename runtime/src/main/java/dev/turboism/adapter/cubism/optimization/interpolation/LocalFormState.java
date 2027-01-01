@@ -1,12 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
@@ -16,6 +13,10 @@ import java.util.Set;
 
 /** Closed-schema numerical access, bound once per admitted form class, without per-call reflection/boxing. */
 final class LocalFormState {
+    private static final String TABLE = "interpolation-optimization";
+    private static final MethodType UNARY_OBJECT = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType UNARY_FLOAT = MethodType.methodType(float.class, Object.class);
+
     private static final Map<String, Set<String>> FIELDS = Map.of(
             "ACForm",
                     Set.of(
@@ -76,52 +77,43 @@ final class LocalFormState {
             case "CRotationDeformerForm" -> 3;
             default -> throw new IllegalArgumentException("form");
         };
-        var fields = new ArrayList<java.lang.reflect.Field>();
-        for (final Class<?> c : HostHandleBinder.hierarchy(form)) {
-            if (c == Object.class) {
-                break;
-            }
+        var fields = new ArrayList<HostHandles.HostField>();
+        for (Class<?> c = form; c != null && c != Object.class; c = c.getSuperclass()) {
             Set<String> expected = FIELDS.get(c.getSimpleName());
             if (expected == null) throw new IllegalArgumentException("unknown superclass");
             var found = new java.util.HashSet<String>();
-            for (var f : c.getDeclaredFields())
-                if (!Modifier.isStatic(f.getModifiers())) {
-                    found.add(f.getName());
-                    if (!expected.contains(f.getName())) throw new IllegalArgumentException("unknown form field");
-                    if (f.getType().isPrimitive()
-                            && !f.getName().equals("editVersion")
-                            && !f.getName().equals("instanceNoForDebug")) fields.add(f);
+            for (HostHandles.HostField f : HostHandles.declaredInstanceFields(c)) {
+                found.add(f.name());
+                if (!expected.contains(f.name())) throw new IllegalArgumentException("unknown form field");
+                if (f.type().isPrimitive()
+                        && !f.name().equals("editVersion")
+                        && !f.name().equals("instanceNoForDebug")) {
+                    fields.add(f);
                 }
+            }
             if (!found.equals(expected)) throw new IllegalArgumentException("missing form field");
         }
-        fields.sort(Comparator.comparing(f -> f.getDeclaringClass().getName() + "." + f.getName()));
+        fields.sort(Comparator.comparing(f -> f.declaringClass().getName() + "." + f.name()));
         slots = new Slot[fields.size()];
         for (int i = 0; i < slots.length; i++) {
             var f = fields.get(i);
-            if (f.getType() != float.class && f.getType() != int.class && f.getType() != boolean.class)
+            if (f.type() != float.class && f.type() != int.class && f.type() != boolean.class) {
                 throw new IllegalArgumentException("primitive");
-            var getter = MethodHandles.privateLookupIn(f.getDeclaringClass(), MethodHandles.lookup())
-                    .unreflectGetter(f)
-                    .asType(MethodType.methodType(f.getType(), Object.class));
-            slots[i] = new Slot(getter, f.getType());
+            }
+            var getter = f.unreflectGetter(MethodType.methodType(f.type(), Object.class));
+            slots[i] = new Slot(getter, f.type());
         }
-        multiply = objectGetter(form, "getMultiplyColor");
-        screen = objectGetter(form, "getScreenColor");
-        Class<?> color = HostHandleBinder.publicMethod(form, hostSymbol("drawableForm.getMultiplyColor"))
-                .getReturnType();
-        channels = new MethodHandle[4];
-        int i = 0;
-        for (String name : List.of("getA", "getR", "getG", "getB"))
-            channels[i++] = MethodHandles.publicLookup()
-                    .unreflect(HostHandleBinder.publicMethod(color, name))
-                    .asType(MethodType.methodType(float.class, Object.class));
+        HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, form.getClassLoader());
+        String colorPrefix = tag == 1 ? "drawableForm" : "deformerForm";
+        multiply = binder.virtual(form, colorPrefix + ".getMultiplyColor", UNARY_OBJECT);
+        screen = binder.virtual(form, colorPrefix + ".getScreenColor", UNARY_OBJECT);
+        channels = new MethodHandle[] {
+            binder.virtual("floatColor.getA", UNARY_FLOAT),
+            binder.virtual("floatColor.getR", UNARY_FLOAT),
+            binder.virtual("floatColor.getG", UNARY_FLOAT),
+            binder.virtual("floatColor.getB", UNARY_FLOAT)
+        };
         width = slots.length + 8;
-    }
-
-    private static MethodHandle objectGetter(Class<?> c, String method) throws ReflectiveOperationException {
-        return MethodHandles.publicLookup()
-                .unreflect(HostHandleBinder.publicMethod(c, method))
-                .asType(MethodType.methodType(Object.class, Object.class));
     }
     /** Distinct forms must not share mutable colors; coordinates are checked by the bridge. */
     boolean independentColors(List<?> targets, List<?> sources) throws Throwable {
