@@ -15,6 +15,8 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
 - 새로운 공식 번들 플러그인 **Virtual Bone Deformer**(Spine 2D FK/IK, 4자유도 물리, LBS/DQS 베이크, 캔버스 공간 워프 키폼 일괄 쓰기 및 격리 내보내기), **Rotation Chain IK/FK**, **Modeling Guide**, **Parameter Lock**을 추가하고 **Turbo Mesh**를 플러그인 마켓에 게시했습니다.
 - 호스트 캔버스 오버레이 렌더링 및 포인터/취소 디스패치 브리지, 네이티브 CAFF 문서 아카이브 확장 API 및 수명 주기 훅, `ModelSelectionService`(모든 객체 유형, 다중 선택, 선택 해제), ArtMesh별 텍셀 밀도 지표와 독립형 **텍스처 아틀라스 통계** 창, 바인드 이미지 교체 및 PSD 다시 불러오기 UV 알파 커버리지 진단을 추가했습니다.
 - SDK, 타임라인 및 MCP 도구를 확장해 2D 포인트 키프레임 공간 코너, 순수 선택 리타임 및 베지어 구간 오프셋 붙여넣기, 심리스 루프 닫기 및 `exactLoop` 내보내기, `AnimationParameterGroup` 투영 및 비파괴 `attrFrameStep`, 버전 간 MOC3 기능 매트릭스 및 충실도 손실 보고서, ArtMesh 간 스키닝·Glue 가중치 전송, 리깅 보존 국소 메시 토폴로지 편집, 60 Hz 물리/VTS 페이스트래킹 감사, 래스터 없는 구간 스캐너(`turboism.validation.interval_scan`), 이벤트 기반 초안 세션, SSE 스트림, 오프라인 정적 MCP 도움말 카탈로그를 추가했습니다.
+- Parameter Controller의 영구 타임라인 베이크와 비파괴적 `PreviewSceneCache` 미리보기 캐시를 분리했습니다. `bake()`와 `bakeParameterControllers()`는 선택적 `headControllerGuids` 계산 그룹 필터링과 함께 명시적인 영구 베이크를 수행하고, `refreshPreviewCache()`, `hasPreviewCacheForFrame()`, `countPreviewCachedFrames()`, `clearPreviewCache()`가 영구 키프레임을 변경하지 않고 미리보기 상태를 검사·관리합니다. 대응하는 MCP 도구 `bake`, `refresh_preview_cache`, `clear_preview_cache`와 `preview_cache_frame`/`preview_cache_range` 읽기 쿼리도 추가했습니다.
+- 공식 플러그인 **Model Template Workbench**(이벤트 기반 템플릿 탐색·관리, 드라이 런 ArtMesh 매핑 검사, 병합 구성)과 **Viewport Solo Bar**(모델링 캔버스 상단의 솔로 전환 바, 실시간 대상 수 표시 및 Dim/Hide 프리셋 포함)를 추가했습니다. AutoFace의 파트별 디포머 분할과 7영역 모션 슬라이더, 립싱크(LipSync) 및 눈 깜빡임(EyeBlink) 효과의 편집 가능한 파라미터 커브 베이크, `AnimationTrack.setStartFrame`과 정렬된 네이티브 전체 트랙 이동 API, 11열 파라미터 CSV 내보내기와 사전 점검 가져오기(`replaceExisting` 가져오기 및 `emptyGuid` 템플릿 내보내기 지원, Cubism 5.0.00–5.3.05), 헤드리스 선택/미러 셰이프 붙여넣기 옵션 기술자(Cubism 5.2+)도 지원합니다.
 - 런처 **안전 모드**(충돌 복구 및 플러그인 일괄 비활성화), 비파괴 **제한 모드**, `turboism://` URI 딥링크 수신, 휴대용 프로필 내보내기/가져오기, 플러그인 마켓 롤백·일괄 업데이트·변경 기록 미리보기, WebDAV 원격 스냅샷 브라우저, **ACP** 세션 검색·이름 변경·고정·Markdown 내보내기, **설정** 기본값 계약 및 탭 통합 검색, **단축키** 키 입력 검색 및 JSON 프로필, **명령 팔레트** `@` 엔티티 힌트 및 단축키 동기화를 추가했습니다.
 - 여러 오디오 트랙에서 립싱크 키프레임을 베이크하고 베지어 곡선을 맞출 수 있습니다. 계단 응답 그래프로 물리 연산 결과를 확인할 수 있습니다.
 - NIZIMA 패키지를 두 가지 해상도로 내보낼 수 있습니다. PNG와 PSD를 내보낼 때 배경색을 지정할 수 있습니다.
@@ -26,6 +28,12 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
 - 런타임 리플렉션 핫 패스를 선언적 사전 바인딩 콜 사이트 테이블로 이전하고, 로드 세션 세대 격리 및 통합 모델 열기 메모리 예산을 도입했으며, 물리 과도 핫 패스, 렌더 패스 토폴로지 에포크, 소프트 참조 아틀라스 LRU 캐싱, 순수 해석 `DRY_RUN` 포즈 계산 및 PSD/PNG 로딩 성능을 개선했습니다.
 - `EDIT_MULTIKEY`, `EDIT_MULTIKEY_FOR_ARTPATH`, 메시 그리기 순서 명령 및 `EditorMotionExportOptions`를 네이티브 Cubism Editor 의미론에 맞추고, 플러그인 관리에서 구조화된 실패 진단과 필터링된 로그 이동을 제공하도록 개선했습니다.
 - 여러 유형의 객체 이름을 일괄 변경할 수 있습니다. 메시 자동 생성 시 프리셋을 선택할 수 있습니다.
+- Cubism Editor 5.2.00–5.3.05에서 영구 Parameter Controller 베이크가 Swing 모달 대화상자나 타이머 없이 엄격한 헤드리스 동기 실행으로 변경되었습니다. `headControllerGuids` 입력은 검증·중복 제거되고 호스트 실행 순서가 유지되며, 베이크 진입점 앞에 JSON으로 외부화한 `CFrame` 사전 검사를 추가하여 조용히 `false`를 반환하는 대신 진단 정보가 포함된 `IllegalStateException`을 발생시킵니다. 21개 JAR 정적 호스트 검증은 검토된 모든 Cubism Editor 릴리스(5.0.00–5.3.05)의 새로운 베이크 및 미리보기 캐시 셀렉터를 커버하도록 확장했습니다.
+- 드래그에 안전한 물리 편집과 그 자리에서의 그래프 갱신, 비동기 스테이징 기반 순서 병렬 GIF 내보내기(안전한 취소/폐기 및 이벤트 기반 진행률 표시 포함), 더 빨라진 PSD/PNG 로딩과 MOC/NIZIMA 내보내기, 메시 미러 및 모델링 브러시 핫패스 캐시, 창 상태로 게이트되는 ACP 선택 새로 고침, 시작 시 위빙과 호스트 클래스 로딩 지연 등 일련의 성능 개선을 통합했습니다.
+
+### 폐기 예정
+
+- `previewBake()`와 `previewBakeParameterControllers()`(및 MCP의 `preview_bake` 도구)는 지원 중단되었으며 `bake()` / `bakeParameterControllers()`의 바이너리 호환 별칭으로 유지됩니다. 명시적인 영구 베이크 또는 비파괴적 미리보기 캐시 API를 사용하세요.
 
 ### 수정
 
@@ -33,6 +41,7 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
 - Python SDK 게이트웨이 코덱(`OptionalLong`, `BigDecimal`/`BigInteger`, `SdkWritableStream`, 오버로드 키워드 인자 바인딩), 소유자별 FIFO 콜백 디스패치, ZIP 확장 가드 및 Python AST 스캐너 규칙을 수정했습니다.
 - 모션 가져오기 Undo 및 무손실 오버레이 병합, 기록 패널 Swing 호스트 ID 언래핑 및 현지화 대상 토큰을 수정하고, 44개 공식 번들 플러그인 전체의 설치·배포 안내 문구를 통일했습니다.
 - 텍스처를 업데이트하면 GPU 텍스처를 다시 불러오고 텍스처 경로를 상대 경로로 저장합니다.
+- 워프 디포머 분할 리샘플링, 물리 베이크 단계별 샘플링과 희소 쓰기 저장, 이동 시 키프레임 형상 보존과 BlendShape 키 라우팅, 모션 페이드 시간 통합, 파트 팔레트 재부모, NIZIMA 내보내기 원자성, 텍스처 아틀라스 통계 상태, 뷰포트 솔로 표시 설정, 스키닝 가중치 도구 피드백, 기록 패널 디코딩 및 그룹 병합, ACP 빠른 명령 편집 가드, Python SDK EDT 친화성 가드 등 수십 건의 작은 수정을 통합했습니다.
 
 ## [0.70.19-beta.1] - 2026-12-25
 
