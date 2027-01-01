@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.adapter.cubism.editor.bridge.ModelExtensionLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsBridge;
@@ -46,6 +47,7 @@ abstract class EditorDocumentReadSupport {
     volatile AnimationResourceLifecycleEvents animationResourceLifecycleEvents = new AnimationResourceLifecycleEvents();
     volatile AnimationParameterGroupLifecycleEvents animationParameterGroupLifecycleEvents =
             new AnimationParameterGroupLifecycleEvents();
+    volatile ModelExtensionLifecycleEvents modelExtensionLifecycleEvents = ModelExtensionLifecycleEvents.disabled();
 
     Map<String, ParameterId> safeParametersByGuid(final Object model) {
         try {

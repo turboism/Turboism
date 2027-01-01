@@ -56,7 +56,10 @@ import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent;
@@ -122,6 +125,9 @@ public final class RuntimeEventContractCatalog {
             MeshEditLifecycleEvent.class,
             MirrorRelationLifecycleEvent.class,
             DeformBrushLifecycleEvent.class,
+            DeformPathLifecycleEvent.class,
+            ModelExtensionLifecycleEvent.class,
+            BlendShapeLifecycleEvent.class,
             ModelingGuideLifecycleEvent.class,
             ArtMeshMirrorLifecycleEvent.class,
             ModelingTempSnapshotLifecycleEvent.class,
@@ -240,6 +246,9 @@ public final class RuntimeEventContractCatalog {
             DocumentArchiveLifecycleEvent.class,
             DocumentArchiveSettingsChangedEvent.class,
             DeformBrushLifecycleEvent.class,
+            DeformPathLifecycleEvent.class,
+            ModelExtensionLifecycleEvent.class,
+            BlendShapeLifecycleEvent.class,
             ModelingGuideLifecycleEvent.class,
             ArtMeshMirrorLifecycleEvent.class,
             ModelingTempSnapshotLifecycleEvent.class,

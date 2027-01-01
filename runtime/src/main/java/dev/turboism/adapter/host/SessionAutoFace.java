@@ -1,12 +1,13 @@
 package dev.turboism.adapter.host;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.model.AutoFace;
 import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
 import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
 import dev.turboism.sdk.cubism.model.AutoFaceMotionRequest;
 import java.util.Objects;
 
-final class SessionAutoFace implements AutoFace {
+final class SessionAutoFace implements AutoFace, DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
 
     private final DynamicCubismModelAccess host;
     private final long generation;
@@ -16,6 +17,11 @@ final class SessionAutoFace implements AutoFace {
         this.host = Objects.requireNonNull(host, "host");
         this.generation = generation;
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.host;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AutoYure;
@@ -7,7 +8,7 @@ import dev.turboism.sdk.cubism.model.AutoYureBinding;
 import java.util.List;
 import java.util.Objects;
 
-final class SessionAutoYure implements AutoYure {
+final class SessionAutoYure implements AutoYure, DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
 
     private final DynamicCubismModelAccess host;
     private final long generation;
@@ -17,6 +18,11 @@ final class SessionAutoYure implements AutoYure {
         this.host = Objects.requireNonNull(host, "host");
         this.generation = generation;
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override

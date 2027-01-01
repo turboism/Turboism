@@ -1,11 +1,12 @@
 package dev.turboism.adapter.host;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.model.Rotate3D;
 import dev.turboism.sdk.cubism.model.Rotate3DBinding;
 import java.util.List;
 import java.util.Objects;
 
-final class SessionRotate3D implements Rotate3D {
+final class SessionRotate3D implements Rotate3D, DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
 
     private final DynamicCubismModelAccess host;
     private final long generation;
@@ -15,6 +16,11 @@ final class SessionRotate3D implements Rotate3D {
         this.host = Objects.requireNonNull(host, "host");
         this.generation = generation;
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override

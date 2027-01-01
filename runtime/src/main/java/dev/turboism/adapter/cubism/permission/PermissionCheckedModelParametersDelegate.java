@@ -322,28 +322,35 @@ final class PermissionCheckedModelParametersDelegate {
                     @Override
                     public void bind(List<Float> keys) {
                         facade.requireModelWrite(BLEND_BIND_OPERATION);
-                        facade.runSemanticConfirmed(
-                                CubismOperation.UPDATE_BLEND_SHAPE_BINDING, blendSubject, () -> blend.bind(keys));
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend,
+                                CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
+                                blendSubject,
+                                () -> blend.bind(keys));
                     }
 
                     @Override
                     public void deleteKey(float key) {
                         facade.requireModelWrite(BLEND_DELETE_KEY_OPERATION);
-                        facade.runSemanticConfirmed(
-                                CubismOperation.UPDATE_BLEND_SHAPE_BINDING, blendSubject, () -> blend.deleteKey(key));
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend,
+                                CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
+                                blendSubject,
+                                () -> blend.deleteKey(key));
                     }
 
                     @Override
                     public void unbind() {
                         facade.requireModelWrite(BLEND_UNBIND_OPERATION);
-                        facade.runSemanticConfirmed(
-                                CubismOperation.UPDATE_BLEND_SHAPE_BINDING, blendSubject, blend::unbind);
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend, CubismOperation.UPDATE_BLEND_SHAPE_BINDING, blendSubject, blend::unbind);
                     }
 
                     @Override
                     public void moveKey(float fromKey, float toKey) {
                         facade.requireModelWrite(BLEND_MOVE_KEY_OPERATION);
-                        facade.runSemanticConfirmed(
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend,
                                 CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
                                 blendSubject,
                                 () -> blend.moveKey(fromKey, toKey));
@@ -352,7 +359,8 @@ final class PermissionCheckedModelParametersDelegate {
                     @Override
                     public void write(float key, Geometry geometry) {
                         facade.requireModelWrite(BLEND_WRITE_OPERATION);
-                        facade.runSemanticConfirmed(
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend,
                                 CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
                                 blendSubject,
                                 () -> blend.write(key, geometry));
@@ -361,7 +369,8 @@ final class PermissionCheckedModelParametersDelegate {
                     @Override
                     public void writeOpacity(float key, float opacity) {
                         facade.requireModelWrite(BLEND_WRITE_OPERATION);
-                        facade.runSemanticConfirmed(
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend,
                                 CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
                                 blendSubject,
                                 () -> blend.writeOpacity(key, opacity));
@@ -376,7 +385,8 @@ final class PermissionCheckedModelParametersDelegate {
                     @Override
                     public void writeDrawOrder(float key, int drawOrder) {
                         facade.requireModelWrite(BLEND_WRITE_OPERATION);
-                        facade.runSemanticConfirmed(
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend,
                                 CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
                                 blendSubject,
                                 () -> blend.writeDrawOrder(key, drawOrder));
@@ -391,7 +401,8 @@ final class PermissionCheckedModelParametersDelegate {
                     @Override
                     public void writeMultiplyColor(float key, dev.turboism.sdk.cubism.model.Color color) {
                         facade.requireModelWrite(BLEND_WRITE_OPERATION);
-                        facade.runSemanticConfirmed(
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend,
                                 CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
                                 blendSubject,
                                 () -> blend.writeMultiplyColor(key, color));
@@ -406,7 +417,8 @@ final class PermissionCheckedModelParametersDelegate {
                     @Override
                     public void writeScreenColor(float key, dev.turboism.sdk.cubism.model.Color color) {
                         facade.requireModelWrite(BLEND_WRITE_OPERATION);
-                        facade.runSemanticConfirmed(
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend,
                                 CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
                                 blendSubject,
                                 () -> blend.writeScreenColor(key, color));
@@ -421,7 +433,8 @@ final class PermissionCheckedModelParametersDelegate {
                     @Override
                     public void writeGlueIntensity(float key, float intensity) {
                         facade.requireModelWrite(BLEND_WRITE_OPERATION);
-                        facade.runSemanticConfirmed(
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend,
                                 CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
                                 blendSubject,
                                 () -> blend.writeGlueIntensity(key, intensity));
@@ -442,7 +455,8 @@ final class PermissionCheckedModelParametersDelegate {
                     @Override
                     public void captureEditBaseParameters(float key) {
                         facade.requireModelWrite(BLEND_WRITE_OPERATION);
-                        facade.runSemanticConfirmed(
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend,
                                 CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
                                 blendSubject,
                                 () -> blend.captureEditBaseParameters(key));
@@ -452,7 +466,8 @@ final class PermissionCheckedModelParametersDelegate {
                     public void writeEditBaseParameters(
                             float key, java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> values) {
                         facade.requireModelWrite(BLEND_WRITE_OPERATION);
-                        facade.runSemanticConfirmed(
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend,
                                 CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
                                 blendSubject,
                                 () -> blend.writeEditBaseParameters(key, values));
@@ -461,7 +476,8 @@ final class PermissionCheckedModelParametersDelegate {
                     @Override
                     public void clearEditBaseParameters(float key) {
                         facade.requireModelWrite(BLEND_WRITE_OPERATION);
-                        facade.runSemanticConfirmed(
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend,
                                 CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
                                 blendSubject,
                                 () -> blend.clearEditBaseParameters(key));
@@ -470,7 +486,8 @@ final class PermissionCheckedModelParametersDelegate {
                     @Override
                     public void setWeightLimits(List<WeightLimit> limits) {
                         facade.requireModelWrite(BLEND_LIMIT_OPERATION);
-                        facade.runSemanticConfirmed(
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend,
                                 CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
                                 blendSubject,
                                 () -> blend.setWeightLimits(limits));
@@ -491,7 +508,8 @@ final class PermissionCheckedModelParametersDelegate {
                     @Override
                     public void setInterpolation(final dev.turboism.sdk.cubism.model.ParameterInterpolation settings) {
                         facade.requireModelWrite("model.parameterBindings.blendShapes.setInterpolation");
-                        facade.runSemanticConfirmed(
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend,
                                 CubismOperation.SET_PARAMETER_INTERPOLATION,
                                 blendSubject,
                                 () -> blend.setInterpolation(settings));
@@ -500,14 +518,18 @@ final class PermissionCheckedModelParametersDelegate {
                     @Override
                     public void removeInterpolation() {
                         facade.requireModelWrite("model.parameterBindings.blendShapes.removeInterpolation");
-                        facade.runSemanticConfirmed(
-                                CubismOperation.SET_PARAMETER_INTERPOLATION, blendSubject, blend::removeInterpolation);
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend,
+                                CubismOperation.SET_PARAMETER_INTERPOLATION,
+                                blendSubject,
+                                blend::removeInterpolation);
                     }
 
                     @Override
                     public void bakeExtendedInterpolation() {
                         facade.requireModelWrite("model.parameterBindings.blendShapes.bakeExtendedInterpolation");
-                        facade.runSemanticConfirmed(
+                        facade.runVetoGuardedSemanticConfirmed(
+                                blend,
                                 CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
                                 blendSubject,
                                 blend::bakeExtendedInterpolation);

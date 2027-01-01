@@ -29,7 +29,8 @@ final class PermissionCheckedModelExtensionsDelegate {
             public void applyBinding(final BindingSpec binding) {
                 facade.requireModelWrite("model.autoYure.applyBinding");
                 final BindingSpec checked = java.util.Objects.requireNonNull(binding, "binding");
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        autoYure,
                         CubismOperation.UPDATE_AUTO_YURE_BINDING,
                         checked.deformerId().value() + ":"
                                 + checked.parameterId().value(),
@@ -45,7 +46,8 @@ final class PermissionCheckedModelExtensionsDelegate {
                         java.util.Objects.requireNonNull(deformerId, "deformerId");
                 final dev.turboism.sdk.cubism.id.ParameterId checkedParameter =
                         java.util.Objects.requireNonNull(parameterId, "parameterId");
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        autoYure,
                         CubismOperation.UPDATE_AUTO_YURE_BINDING,
                         checkedDeformer.value() + ":" + checkedParameter.value(),
                         () -> autoYure.removeBinding(checkedDeformer, checkedParameter));
@@ -67,7 +69,8 @@ final class PermissionCheckedModelExtensionsDelegate {
             public void applyBinding(final BindingSpec binding) {
                 facade.requireModelWrite("model.rotate3d.applyBinding");
                 final BindingSpec checked = java.util.Objects.requireNonNull(binding, "binding");
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        rotate3d,
                         CubismOperation.UPDATE_MODEL_SETTINGS,
                         checked.targetId(),
                         () -> rotate3d.applyBinding(checked));
@@ -77,7 +80,8 @@ final class PermissionCheckedModelExtensionsDelegate {
             public void removeBinding(final String targetId) {
                 facade.requireModelWrite("model.rotate3d.removeBinding");
                 final String checkedTarget = java.util.Objects.requireNonNull(targetId, "targetId");
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        rotate3d,
                         CubismOperation.UPDATE_MODEL_SETTINGS,
                         checkedTarget,
                         () -> rotate3d.removeBinding(checkedTarget));
@@ -100,8 +104,11 @@ final class PermissionCheckedModelExtensionsDelegate {
                 facade.requireModelWrite("model.autoFace.generateDeformers");
                 final dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest checked =
                         java.util.Objects.requireNonNull(request, "request");
-                facade.runSemanticConfirmed(
-                        CubismOperation.MANAGE_DEFORMERS, delegate.name(), () -> autoFace.generateDeformers(checked));
+                facade.runVetoGuardedSemanticConfirmed(
+                        autoFace,
+                        CubismOperation.MANAGE_DEFORMERS,
+                        delegate.name(),
+                        () -> autoFace.generateDeformers(checked));
             }
 
             @Override
@@ -109,7 +116,8 @@ final class PermissionCheckedModelExtensionsDelegate {
                 facade.requireModelWrite("model.autoFace.generateMotion");
                 final dev.turboism.sdk.cubism.model.AutoFaceMotionRequest checked =
                         java.util.Objects.requireNonNull(request, "request");
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        autoFace,
                         CubismOperation.UPDATE_ANIMATION_SCENE,
                         delegate.name(),
                         () -> autoFace.generateMotion(checked));
@@ -127,14 +135,11 @@ final class PermissionCheckedModelExtensionsDelegate {
                 facade.requireModelWrite("model.autoFace.adjustMotionSliders");
                 final dev.turboism.sdk.cubism.model.AutoFace.MotionSliderAdjustmentRequest checked =
                         java.util.Objects.requireNonNull(request, "request");
-                final java.util.concurrent.atomic.AtomicReference<
-                                dev.turboism.sdk.cubism.model.AutoFace.MotionSliderState>
-                        updated = new java.util.concurrent.atomic.AtomicReference<>();
-                facade.runSemanticConfirmed(
+                return facade.runVetoGuardedSemantic(
+                        autoFace,
                         CubismOperation.UPDATE_ANIMATION_SCENE,
                         delegate.name(),
-                        () -> updated.set(autoFace.adjustMotionSliders(checked)));
-                return updated.get();
+                        () -> autoFace.adjustMotionSliders(checked));
             }
         };
     }

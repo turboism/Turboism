@@ -143,6 +143,9 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(
                 dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.BeforeVeto.class);
 
@@ -163,8 +166,10 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.Before.class,
                 BackupLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent.Before.class,
                 CubismOperationLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.Before.class,
                 EditSessionLifecycleEvent.Before.class,
                 EditorClipboardLifecycleEvent.Before.class,
@@ -174,6 +179,7 @@ final class SynchronousEventContractConsistencyTest {
                 HistoryLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent.Before.class,
                 ModelUpdateEvent.Before.class,

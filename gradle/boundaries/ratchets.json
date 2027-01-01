@@ -655,7 +655,7 @@
         "cubism/customtree/CustomTreeAdapterCore.java": 1465,
         "cubism/edit/SessionPartObjectOps.java": 1275,
         "cubism/editor/bridge/NativeParameterControllerBridge.java": 1096,
-        "cubism/editor/deformer/NativeDeformPathBridge.java": 1570,
+        "cubism/editor/deformer/NativeDeformPathBridge.java": 1547,
         "cubism/editor/deformer/NativeSkinningBridge.java": 1151,
         "cubism/editor/history/EditorHistorySnapshotProvider.java": 1461,
         "cubism/editor/history/NativeEditIngressSession.java": 1028,

@@ -1,6 +1,16 @@
 package dev.turboism.adapter.host;
 
 import dev.turboism.adapter.cubism.HostSnapshotSource;
+import dev.turboism.adapter.cubism.editor.bridge.ModelExtensionLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.deformer.DeformPathLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.parameter.BlendShapeLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents;
 import dev.turboism.adapter.cubism.lifecycle.EditorLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
@@ -8,6 +18,8 @@ import dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.adapter.cubism.physics.PhysicsEditorCoordinator;
+import dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents;
+import dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator;
 import dev.turboism.adapter.host.connect.DynamicDeformBrushService;
 import dev.turboism.adapter.host.connect.DynamicModelingTempSnapshotService;
@@ -124,12 +136,9 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents();
     private final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents =
             new dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents();
-    private final dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents
-            authoringTransactionLifecycleEvents =
-                    new dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents();
-    private final dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents
-            physicsSettingsLifecycleEvents =
-                    new dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents();
+    private final AuthoringTransactionLifecycleEvents authoringTransactionLifecycleEvents =
+            new AuthoringTransactionLifecycleEvents();
+    private final PhysicsSettingsLifecycleEvents physicsSettingsLifecycleEvents = new PhysicsSettingsLifecycleEvents();
     private final dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents physicsBakeLifecycleEvents =
             new dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents();
     private final dev.turboism.adapter.cubism.editor.model.ModelTemplateLifecycleEvents modelTemplateLifecycleEvents =
@@ -144,27 +153,22 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents();
     private final dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents =
             new dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents();
-    private final dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents
-            modelingTempSnapshotLifecycleEvents =
-                    new dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents();
-    private final dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents
-            psdTextureReplaceLifecycleEvents =
-                    new dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents();
-    private final dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents
-            animationResourceLifecycleEvents =
-                    new dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents();
-    private final dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
-            animationParameterBookmarkLifecycleEvents =
-                    new dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents();
-    private final dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents
-            animationParameterGroupLifecycleEvents =
-                    new dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents();
-    private final dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents
-            shapeCopyPasteLifecycleEvents =
-                    new dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents();
-    private final dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents
-            parameterStructureLifecycleEvents =
-                    new dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents();
+    private final ModelingTempSnapshotLifecycleEvents modelingTempSnapshotLifecycleEvents =
+            new ModelingTempSnapshotLifecycleEvents();
+    private final PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents =
+            new PsdTextureReplaceLifecycleEvents();
+    private final AnimationResourceLifecycleEvents animationResourceLifecycleEvents =
+            new AnimationResourceLifecycleEvents();
+    private final AnimationParameterBookmarkLifecycleEvents animationParameterBookmarkLifecycleEvents =
+            new AnimationParameterBookmarkLifecycleEvents();
+    private final AnimationParameterGroupLifecycleEvents animationParameterGroupLifecycleEvents =
+            new AnimationParameterGroupLifecycleEvents();
+    private final ShapeCopyPasteLifecycleEvents shapeCopyPasteLifecycleEvents = new ShapeCopyPasteLifecycleEvents();
+    private final ParameterStructureLifecycleEvents parameterStructureLifecycleEvents =
+            new ParameterStructureLifecycleEvents();
+    private final DeformPathLifecycleEvents deformPathLifecycleEvents = new DeformPathLifecycleEvents();
+    private final ModelExtensionLifecycleEvents modelExtensionLifecycleEvents = new ModelExtensionLifecycleEvents();
+    private final BlendShapeLifecycleEvents blendShapeLifecycleEvents = new BlendShapeLifecycleEvents();
     private final List<LifecyclePublisherBinding> lifecycleEventPublishers = List.of(
             new LifecyclePublisherBinding(
                     editSessionLifecycleEvents::attachEventBroker, editSessionLifecycleEvents::detachEventBroker),
@@ -211,7 +215,13 @@ final class HostSessionCoordinators {
                     shapeCopyPasteLifecycleEvents::attachEventBroker, shapeCopyPasteLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     parameterStructureLifecycleEvents::attachEventBroker,
-                    parameterStructureLifecycleEvents::detachEventBroker));
+                    parameterStructureLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    deformPathLifecycleEvents::attachEventBroker, deformPathLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    modelExtensionLifecycleEvents::attachEventBroker, modelExtensionLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    blendShapeLifecycleEvents::attachEventBroker, blendShapeLifecycleEvents::detachEventBroker));
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
     private final EditorUiContributionAuthority editorUiContributions =
             new EditorUiContributionAuthority(editorUiLifecycle);
@@ -465,6 +475,18 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents parameterStructureLifecycleEvents() {
         return parameterStructureLifecycleEvents;
+    }
+
+    DeformPathLifecycleEvents deformPathLifecycleEvents() {
+        return deformPathLifecycleEvents;
+    }
+
+    ModelExtensionLifecycleEvents modelExtensionLifecycleEvents() {
+        return modelExtensionLifecycleEvents;
+    }
+
+    BlendShapeLifecycleEvents blendShapeLifecycleEvents() {
+        return blendShapeLifecycleEvents;
     }
 
     private static boolean isSuccessfulModelClose(final ProjectFileLifecycleEvent.After event) {
