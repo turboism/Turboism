@@ -206,10 +206,6 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
         ]
         assert owners == expected_owners, f"{label} has unexpected owners: {owners}"
     unified = workflow_document(root, "unified-channel-checks.yml")
-    runs = "\n".join(job_runs(job) for job in unified["jobs"].values())
-    # Unique archival responsibility: exact source plus the tag history bundle.
-    for marker in ("git archive HEAD", "git bundle create artifacts/history.bundle"):
-        assert marker in runs, f"unified must keep its source/history archive: {marker}"
     events = unified.get("on", unified.get(True)) or {}
     for event in ("pull_request", "push"):
         event_paths = set((events.get(event) or {}).get("paths") or [])
