@@ -780,7 +780,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             invoke(
                     container,
                     C_CONTAINER_ADD,
-                    createClickableHeaderBar(titleLabel, () -> onHeaderClick.accept(section.id())));
+                    createClickableHeaderBar(titleLabel, swingTitleLabel, () -> onHeaderClick.accept(section.id())));
         } else {
             invoke(container, C_CONTAINER_ADD, titleLabel);
         }
@@ -810,12 +810,13 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         invoke(slotRoot, C_CONTAINER_ADD, container);
     }
 
-    private Object createClickableHeaderBar(final Object titleLabel, final Runnable onClick) {
+    private Object createClickableHeaderBar(
+            final Object titleLabel, final Object swingTitleLabel, final Runnable onClick) {
         final Object titleBar = newInstance(type(loader, C_VBOX_CLASS), new Class<?>[0]);
         invoke(titleBar, C_WIDGET_SET_OPAQUE, Boolean.FALSE);
         invoke(titleBar, C_CONTAINER_ADD, titleLabel);
         final Set<Component> targets = Collections.newSetFromMap(new IdentityHashMap<>());
-        addComponentTarget(targets, HostHandleBinder.tryInvokeZeroArg(titleLabel, PARAMETER_LABEL_GETTER));
+        addComponentTarget(targets, swingTitleLabel);
         addComponentTarget(targets, HostHandleBinder.tryInvokeZeroArg(titleLabel, C_WIDGET_GET_COMPONENT));
         addComponentTarget(targets, HostHandleBinder.tryInvokeZeroArg(titleBar, C_WIDGET_GET_COMPONENT));
         for (final Component target : targets) {
