@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
 import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator.Binding;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
@@ -26,7 +27,10 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** Property, draw-order, clip-mask, and validation write helpers for {@link EditorObjectWriteAccess}. */
@@ -234,65 +238,7 @@ abstract class EditorObjectPropertyWriteSupport {
             final BooleanSupplier applied,
             final Runnable compensation,
             final BooleanSupplier restored) {
-        EditorHostThread.requireHostThread("Cubism Warp keyform write");
-        if (authoringCoordinator == null)
-            throw new UnsupportedOperationException("Warp stored edits require authoring coordinator");
-        final var binding = Objects.requireNonNull(authoringBinding.get(), "authoring binding");
-        final String operationId = "cubism.warp-deformer.keyforms.set-positions";
-        final HistoryOrigin origin = HistoryOrigin.turboism(binding.pluginId(), operationId);
-        final HistoryEntryDetail detail = new HistoryEntryDetail(
-                label,
-                HistoryAction.DetailLevel.PARTIAL,
-                origin,
-                List.of(warpHistoryTarget(objectSource)),
-                List.of(new HistoryChange(
-                        HistoryChange.Operation.SET,
-                        Optional.of(0),
-                        Optional.of("keyformPositionsBatch"),
-                        Optional.empty(),
-                        Optional.empty())),
-                Optional.empty(),
-                Optional.of("history.capture.warp-keyforms-summary"));
-        final Object app = handles().appControllerInstance().invokeStatic();
-        final Runnable update = () -> {
-            handles().modelSourceUpdateInstances().invoke(modelSource);
-            refresh(app, Kind.WARP, true);
-        };
-        authoringCoordinator.mutate(
-                binding,
-                new EditorUndoContribution(
-                        operationId,
-                        binding.modelIdentity() + ":warp:" + core.objectId(objectSource),
-                        label,
-                        (edit, transactionLabel) -> {
-                            final Object handler = handles()
-                                    .parameterControllableSourceHandler()
-                                    .invoke(objectSource);
-                            final Object undo = handles()
-                                    .parameterControllableHandlerCreateUndoForKeyformEdit()
-                                    .invoke(handler, transactionLabel);
-                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE)))
-                                throw new IllegalStateException("Warp Undo admission failed");
-                            final Object listener = resolver.createFunctionalProxy(
-                                    "cubism.editor-model.undo-listener.class", ignored -> {
-                                        update.run();
-                                        return null;
-                                    });
-                            handles().undoAddListener().invoke(undo, listener);
-                        },
-                        () -> {
-                            mutation.run();
-                            update.run();
-                        },
-                        applied,
-                        () -> {
-                            compensation.run();
-                            update.run();
-                        },
-                        () -> authoringCoordinator.isCreatedTargetRestored(binding, objectSource)
-                                || restored.getAsBoolean(),
-                        EnumSet.of(EditorRefreshRequirement.MARK_DIRTY),
-                        detail));
+        writeDeformerKeyforms(true, modelSource, objectSource, label, mutation, applied, compensation, restored);
     }
 
     /** Captures an optional history name without imposing a new requirement on geometry writes. */
@@ -324,66 +270,128 @@ abstract class EditorObjectPropertyWriteSupport {
             final BooleanSupplier applied,
             final Runnable compensation,
             final BooleanSupplier restored) {
-        EditorHostThread.requireHostThread("Cubism Rotation keyform write");
-        if (authoringCoordinator == null)
-            throw new UnsupportedOperationException("Rotation stored edits require authoring coordinator");
+        writeDeformerKeyforms(false, modelSource, objectSource, label, mutation, applied, compensation, restored);
+    }
+
+    private void writeDeformerKeyforms(
+            final boolean warp,
+            final Object modelSource,
+            final Object objectSource,
+            final String label,
+            final Runnable mutation,
+            final BooleanSupplier applied,
+            final Runnable compensation,
+            final BooleanSupplier restored) {
+        EditorHostThread.requireHostThread(warp ? "Cubism Warp keyform write" : "Cubism Rotation keyform write");
+        if (authoringCoordinator == null) {
+            throw new UnsupportedOperationException(
+                    warp
+                            ? "Warp stored edits require authoring coordinator"
+                            : "Rotation stored edits require authoring coordinator");
+        }
         final var binding = Objects.requireNonNull(authoringBinding.get(), "authoring binding");
-        final String operationId = "cubism.rotation-deformer.keyforms.set-forms";
-        final HistoryOrigin origin = HistoryOrigin.turboism(binding.pluginId(), operationId);
+        final String operationId =
+                warp ? "cubism.warp-deformer.keyforms.set-positions" : "cubism.rotation-deformer.keyforms.set-forms";
+        final HistoryTarget historyTarget = warp
+                ? warpHistoryTarget(objectSource)
+                : new HistoryTarget("ROTATION_DEFORMER", Optional.of(core.objectId(objectSource)), Optional.empty());
         final HistoryEntryDetail detail = new HistoryEntryDetail(
                 label,
                 HistoryAction.DetailLevel.PARTIAL,
-                origin,
-                List.of(new HistoryTarget(
-                        "ROTATION_DEFORMER", Optional.of(core.objectId(objectSource)), Optional.empty())),
+                HistoryOrigin.turboism(binding.pluginId(), operationId),
+                List.of(historyTarget),
                 List.of(new HistoryChange(
                         HistoryChange.Operation.SET,
                         Optional.of(0),
-                        Optional.of("keyformFormsBatch"),
+                        Optional.of(warp ? "keyformPositionsBatch" : "keyformFormsBatch"),
                         Optional.empty(),
                         Optional.empty())),
                 Optional.empty(),
-                Optional.of("history.capture.rotation-keyforms-summary"));
+                Optional.of(
+                        warp
+                                ? "history.capture.warp-keyforms-summary"
+                                : "history.capture.rotation-keyforms-summary"));
+        mutateWithUndo(
+                new UndoTarget(
+                        binding,
+                        modelSource,
+                        objectSource,
+                        warp ? "warp" : "rotation",
+                        warp ? Kind.WARP : Kind.ROTATION,
+                        true,
+                        warp ? "Warp Undo admission failed" : "Rotation Undo admission failed"),
+                transactionLabel -> createHandlerUndo(objectSource, UndoKind.KEYFORM_EDIT, transactionLabel),
+                update -> {
+                    mutation.run();
+                    update.run();
+                },
+                applied,
+                update -> {
+                    compensation.run();
+                    update.run();
+                },
+                restored,
+                EnumSet.of(EditorRefreshRequirement.MARK_DIRTY),
+                detail,
+                null);
+    }
+
+    record UndoTarget(
+            Binding binding,
+            Object modelSource,
+            Object objectSource,
+            String segment,
+            Kind refreshKind,
+            boolean inspectorRefresh,
+            String admissionFailure) {}
+
+    Object createHandlerUndo(final Object objectSource, final UndoKind undoKind, final String transactionLabel) {
+        final Object handler = handles().parameterControllableSourceHandler().invoke(objectSource);
+        return EditorObjectCallSiteRouting.undoSite(handles(), undoKind).invoke(handler, transactionLabel);
+    }
+
+    void mutateWithUndo(
+            final UndoTarget target,
+            final Function<String, Object> undoFactory,
+            final Consumer<Runnable> mutationRunner,
+            final BooleanSupplier applied,
+            final Consumer<Runnable> compensationRunner,
+            final BooleanSupplier restored,
+            final Set<EditorRefreshRequirement> refreshRequirements,
+            final HistoryEntryDetail detail,
+            final Supplier<HistoryEntryDetail> captureAfter) {
         final Object app = handles().appControllerInstance().invokeStatic();
         final Runnable update = () -> {
-            handles().modelSourceUpdateInstances().invoke(modelSource);
-            refresh(app, Kind.ROTATION, true);
+            handles().modelSourceUpdateInstances().invoke(target.modelSource());
+            refresh(app, target.refreshKind(), target.inspectorRefresh());
         };
-        authoringCoordinator.mutate(
-                binding,
-                new EditorUndoContribution(
-                        operationId,
-                        binding.modelIdentity() + ":rotation:" + core.objectId(objectSource),
-                        label,
-                        (edit, transactionLabel) -> {
-                            final Object handler = handles()
-                                    .parameterControllableSourceHandler()
-                                    .invoke(objectSource);
-                            final Object undo = handles()
-                                    .parameterControllableHandlerCreateUndoForKeyformEdit()
-                                    .invoke(handler, transactionLabel);
-                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE)))
-                                throw new IllegalStateException("Rotation Undo admission failed");
-                            final Object listener = resolver.createFunctionalProxy(
-                                    "cubism.editor-model.undo-listener.class", ignored -> {
-                                        update.run();
-                                        return null;
-                                    });
-                            handles().undoAddListener().invoke(undo, listener);
-                        },
-                        () -> {
-                            mutation.run();
-                            update.run();
-                        },
-                        applied,
-                        () -> {
-                            compensation.run();
-                            update.run();
-                        },
-                        () -> authoringCoordinator.isCreatedTargetRestored(binding, objectSource)
-                                || restored.getAsBoolean(),
-                        EnumSet.of(EditorRefreshRequirement.MARK_DIRTY),
-                        detail));
+        EditorUndoContribution contribution = new EditorUndoContribution(
+                detail.origin().operationId().orElseThrow(),
+                target.binding().modelIdentity() + ":" + target.segment() + ":" + core.objectId(target.objectSource()),
+                detail.summary(),
+                (edit, transactionLabel) -> {
+                    final Object undo = undoFactory.apply(transactionLabel);
+                    if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
+                        throw new IllegalStateException(target.admissionFailure());
+                    }
+                    final Object listener = resolver.createFunctionalProxy(
+                            "cubism.editor-model.undo-listener.class", ignored -> {
+                                update.run();
+                                return null;
+                            });
+                    handles().undoAddListener().invoke(undo, listener);
+                },
+                () -> mutationRunner.accept(update),
+                applied,
+                () -> compensationRunner.accept(update),
+                () -> authoringCoordinator.isCreatedTargetRestored(target.binding(), target.objectSource())
+                        || restored.getAsBoolean(),
+                refreshRequirements,
+                detail);
+        if (captureAfter != null) {
+            contribution = contribution.withCaptureAfter(captureAfter);
+        }
+        authoringCoordinator.mutate(target.binding(), contribution);
     }
 
     static String undoAlias(final UndoKind kind) {
@@ -584,11 +592,6 @@ abstract class EditorObjectPropertyWriteSupport {
         final var before = new EditorArtMeshParentSnapshot(resolver, new ArtMeshId(core.objectId(source)), source);
         final String operationId = "cubism.art-mesh.set-target-deformer";
         final String label = "Set ArtMesh target Deformer";
-        final Object app = handles().appControllerInstance().invokeStatic();
-        final Runnable update = () -> {
-            handles().modelSourceUpdateInstances().invoke(modelSource);
-            refresh(app, Kind.ART_MESH, true);
-        };
         final HistoryEntryDetail detail = new HistoryEntryDetail(
                 label,
                 HistoryAction.DetailLevel.PARTIAL,
@@ -602,64 +605,58 @@ abstract class EditorObjectPropertyWriteSupport {
                         Optional.empty())),
                 Optional.empty(),
                 Optional.of("history.capture.parent-summary"));
-        authoringCoordinator.mutate(
-                binding,
-                new EditorUndoContribution(
-                        operationId,
-                        binding.modelIdentity() + ":artmesh:" + core.objectId(source),
-                        label,
-                        (edit, transactionLabel) -> {
-                            final Object handler = handles()
-                                    .parameterControllableSourceHandler()
-                                    .invoke(source);
-                            if (!handles().parameterControllableHandlerClass().isInstance(handler)) {
-                                throw unavailable("Editor object Undo handler is unavailable.");
-                            }
-                            // These factories eagerly mutate parent and local coordinates. The
-                            // coordinator registers compensation before admission, including when
-                            // undo.add rejects.
-                            final Object undo = target == null
-                                    ? handles()
-                                            .parameterControllableHandlerChangeTargetDeformerGuid()
-                                            .invoke(
-                                                    handler,
-                                                    model,
-                                                    handles()
-                                                            .deformerGuidRoot()
-                                                            .invoke(handles()
-                                                                    .deformerGuidCompanion()
-                                                                    .readStatic()),
-                                                    Boolean.FALSE)
-                                    : handles()
-                                            .parameterControllableHandlerChangeTargetDeformer()
-                                            .invoke(handler, model, target);
-                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
-                                throw new IllegalStateException("ArtMesh parent Undo admission failed");
-                            }
-                            final Object listener = resolver.createFunctionalProxy(
-                                    "cubism.editor-model.undo-listener.class", ignored -> {
-                                        update.run();
-                                        return null;
-                                    });
-                            handles().undoAddListener().invoke(undo, listener);
-                        },
-                        // Parent conversion needs current native instances for the next
-                        // write/readback. Palettes and repaint can wait for the root commit.
-                        () -> handles().modelSourceUpdateInstances().invoke(modelSource),
-                        () -> before.applied(targetSource),
-                        () -> {
-                            if (!authoringCoordinator.isCreatedTargetRestored(binding, source)) {
-                                before.restore();
-                                update.run();
-                            }
-                        },
-                        () -> authoringCoordinator.isCreatedTargetRestored(binding, source) || before.restored(),
-                        EnumSet.of(
-                                EditorRefreshRequirement.PART_PALETTE,
-                                EditorRefreshRequirement.DEFORMER_PALETTE,
-                                EditorRefreshRequirement.CANVAS,
-                                EditorRefreshRequirement.MARK_DIRTY),
-                        detail));
+        mutateWithUndo(
+                new UndoTarget(
+                        binding,
+                        modelSource,
+                        source,
+                        "artmesh",
+                        Kind.ART_MESH,
+                        true,
+                        "ArtMesh parent Undo admission failed"),
+                transactionLabel -> {
+                    final Object handler =
+                            handles().parameterControllableSourceHandler().invoke(source);
+                    if (!handles().parameterControllableHandlerClass().isInstance(handler)) {
+                        throw unavailable("Editor object Undo handler is unavailable.");
+                    }
+                    // These factories eagerly mutate parent and local coordinates. The
+                    // coordinator registers compensation before admission, including when
+                    // undo.add rejects.
+                    return target == null
+                            ? handles()
+                                    .parameterControllableHandlerChangeTargetDeformerGuid()
+                                    .invoke(
+                                            handler,
+                                            model,
+                                            handles()
+                                                    .deformerGuidRoot()
+                                                    .invoke(handles()
+                                                            .deformerGuidCompanion()
+                                                            .readStatic()),
+                                            Boolean.FALSE)
+                            : handles()
+                                    .parameterControllableHandlerChangeTargetDeformer()
+                                    .invoke(handler, model, target);
+                },
+                // Parent conversion needs current native instances for the next
+                // write/readback. Palettes and repaint can wait for the root commit.
+                ignoredUpdate -> handles().modelSourceUpdateInstances().invoke(modelSource),
+                () -> before.applied(targetSource),
+                update -> {
+                    if (!authoringCoordinator.isCreatedTargetRestored(binding, source)) {
+                        before.restore();
+                        update.run();
+                    }
+                },
+                before::restored,
+                EnumSet.of(
+                        EditorRefreshRequirement.PART_PALETTE,
+                        EditorRefreshRequirement.DEFORMER_PALETTE,
+                        EditorRefreshRequirement.CANVAS,
+                        EditorRefreshRequirement.MARK_DIRTY),
+                detail,
+                null);
     }
 
     /**

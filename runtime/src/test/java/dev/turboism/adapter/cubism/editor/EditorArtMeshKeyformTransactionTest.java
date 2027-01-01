@@ -625,6 +625,72 @@ class EditorArtMeshKeyformTransactionTest {
     }
 
     @Test
+    void parentAdmissionRejectionThrowsExactFailureMessage() {
+        onEdt(f -> {
+            final var original = f.mesh.authoringSnapshot();
+            final var parent = f.source.parent;
+            f.host.rejectAdmission = true;
+            final var caught = new java.util.concurrent.atomic.AtomicReference<IllegalStateException>();
+            final var result = f.coordinator.execute(
+                    f.binding, AuthoringTransactionOptions.of("reject parent admission"), () -> {
+                        final IllegalStateException ex = assertThrows(
+                                IllegalStateException.class, () -> f.mesh.setTargetDeformer(Optional.empty()));
+                        caught.set(ex);
+                        throw ex;
+                    });
+            assertEquals(AuthoringTransactionOutcome.ROLLED_BACK, result.outcome());
+            assertNotNull(caught.get());
+            assertEquals("ArtMesh parent Undo admission failed", caught.get().getMessage());
+            assertSame(parent, f.source.parent);
+            assertEquals(original, f.mesh.authoringSnapshot());
+        });
+    }
+
+    @Test
+    void createdMeshReparentCompensationSkipsRestoreAndUpdateWhenCreatedTargetAlreadyRestored() {
+        onEdt(f -> {
+            f.model.present = false;
+            f.host.nativeAbort = false;
+            final int[] updatesBeforeAbort = new int[1];
+            final int[] repaintsBeforeAbort = new int[1];
+            final var result = f.coordinator.execute(
+                    f.binding, AuthoringTransactionOptions.of("created mesh reparent skip compensation"), () -> {
+                        f.coordinator.mutateCreated(
+                                f.binding,
+                                f.source,
+                                new EditorUndoContribution(
+                                        "cubism.art-mesh.create",
+                                        "model:art-mesh:" + ID.value(),
+                                        "Create mesh",
+                                        (edit, label) -> {
+                                            var undo = new NativeUndo(List.of());
+                                            undo.specialUndo = () -> f.model.present = false;
+                                            assertTrue(((NativeEdit) edit).add(undo, true));
+                                        },
+                                        () -> f.model.present = true,
+                                        () -> f.model.present,
+                                        () -> f.model.present = false,
+                                        () -> !f.model.present,
+                                        Set.of()));
+                        f.mesh.setTargetDeformer(Optional.empty());
+                        assertNull(f.source.parent);
+                        // Simulate the created target already being removed before reparent compensation runs.
+                        f.model.present = false;
+                        updatesBeforeAbort[0] = f.host.updates;
+                        repaintsBeforeAbort[0] = f.host.repaints;
+                        throw new IllegalStateException("abort after created mesh removed");
+                    });
+            assertEquals(AuthoringTransactionOutcome.ROLLED_BACK, result.outcome());
+            assertFalse(f.model.present);
+            // Because isCreatedTargetRestored was true, setTargetDeformerCooperatively skipped
+            // before.restore() (parent stays null) and skipped update.run() (no extra updates/repaints).
+            assertNull(f.source.parent);
+            assertEquals(updatesBeforeAbort[0], f.host.updates);
+            assertEquals(repaintsBeforeAbort[0], f.host.repaints);
+        });
+    }
+
+    @Test
     void parentRecoveryRejectsReplacedFormIdentity() {
         onEdt(f -> {
             f.host.nativeAbort = false;
