@@ -258,6 +258,13 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   programmatic SDK export commands (`BeforeVeto`, `Before`, `On`, `After`);
   requires `turboism.cubism.export.observe` (`BeforeVeto` requires
   `turboism.cubism.export.intercept`).
+- `sdk.cubism.export.ImportLifecycleEvent` — unified import lifecycle
+  across all document-mutating SDK import commands (`CSV_IMPORT_MODEL_IDS`,
+  `CSV_IMPORT_MODEL_IDS_PARAMETER`, `IMPORT_MODEL_PART_PACKAGE`,
+  `IMPORT_SCENE_FROM_ANIMATION`, `IMPORT_MOTION`) and
+  `PartPackageService.importParts` (`BeforeVeto`, `Before`, `On`, `After`);
+  requires `turboism.cubism.import.observe` (`BeforeVeto` requires
+  `turboism.cubism.import.intercept`).
 - `sdk.appearance.AppearanceChangedEvent` — host appearance changes.
 - `sdk.action.ActionInvocationEvent` — action invocation lifecycle.
 - `sdk.config.PluginConfigChangedEvent` — plugin configuration writes; the
@@ -301,6 +308,7 @@ synchronous subtypes.
   `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`,
   `BackupLifecycleEvent.BeforeVeto`, `DocumentArchiveLifecycleEvent.BeforeVeto`,
   `ExportLifecycleEvent.BeforeVeto`,
+  `ImportLifecycleEvent.BeforeVeto`,
   `ExternalAppLinkLifecycleEvent.BeforeVeto`,
   `HistoryLifecycleEvent.BeforeVeto`,
   `EditorClipboardLifecycleEvent.BeforeVeto`,
@@ -349,6 +357,7 @@ synchronous subtypes.
   `EditSessionLifecycleEvent.Before`, `EditorClipboardLifecycleEvent.Before`,
   `EditorStartupEvent.Before`, `ExportLifecycleEvent.Before`,
   `ExternalAppLinkLifecycleEvent.Before`, `HistoryLifecycleEvent.Before`,
+  `ImportLifecycleEvent.Before`,
   `MeshEditLifecycleEvent.Before`, `MirrorRelationLifecycleEvent.Before`,
   `ModelObjectLifecycleEvent.Before`,
   `ModelTemplateLifecycleEvent.Before`, `ModelUpdateEvent.Before`,

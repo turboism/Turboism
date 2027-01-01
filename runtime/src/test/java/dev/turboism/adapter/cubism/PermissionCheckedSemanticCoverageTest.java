@@ -1534,7 +1534,7 @@ class PermissionCheckedSemanticCoverageTest {
 
     private static List<MethodSlice> extractMethodOwnBodies(final String source) {
         final Pattern methodHeader = Pattern.compile(
-                "(?:^|[;{}])\\s*(?:@[A-Za-z0-9_$.]+(?:\\([^)]*\\))?\\s*)*(?:(?:public|protected|private|static|final|synchronized|default)\\s+)*(?:<[^>]+>\\s+)?[A-Za-z0-9_$.<>\\[\\], ?]+\\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\\s*\\([^;{}]*\\)\\s*(?:throws\\s+[^{]+)?\\{");
+                "(?:^|[;{}])\\s*+(?:@[A-Za-z0-9_$.]++(?:\\([^)]*+\\))?+\\s*+)*+(?:(?:public|protected|private|static|final|synchronized|default)\\s++)*+(?:<[^>]+>\\s++)?+[A-Za-z_$][A-Za-z0-9_$.]*+(?:<(?:[^;{}()<>]++|<[^;{}()<>]*+>)*+>)?+(?:\\[\\])*+\\s++([a-zA-Z_$][a-zA-Z0-9_$]*+)\\s*+\\([^;{}]*\\)\\s*+(?:throws\\s++[^{]+)?+\\{");
         final Set<String> controlKeywords = Set.of("if", "for", "while", "switch", "catch", "synchronized", "try");
         final List<int[]> ranges = new ArrayList<>();
         final List<String> names = new ArrayList<>();

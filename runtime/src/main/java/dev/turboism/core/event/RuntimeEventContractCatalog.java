@@ -59,6 +59,7 @@ import dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent;
@@ -114,6 +115,7 @@ public final class RuntimeEventContractCatalog {
             BackupLifecycleEvent.class,
             BackupCompletedEvent.class,
             ExportLifecycleEvent.class,
+            ImportLifecycleEvent.class,
             EditSessionLifecycleEvent.class,
             TemporaryDeformLifecycleEvent.class,
             ModelObjectLifecycleEvent.class,
@@ -226,6 +228,7 @@ public final class RuntimeEventContractCatalog {
             BackupCompletedEvent.class,
             BackupLifecycleEvent.class,
             ExportLifecycleEvent.class,
+            ImportLifecycleEvent.class,
             SelectionChangedEvent.class,
             SceneTableHeaderClickEvent.class,
             SceneTableSnapshotEvent.class,
