@@ -46571,7 +46571,7 @@
     "op": "status",
     "familyTool": "turboism.family.auto_face",
     "title": "Check Auto Facial Motion ONNX Status",
-    "description": "Checks local Auto Facial Motion ONNX model file presence (data/AI/face_deformer_xy.onnx and data/AI/face_deformer_4corner.onnx) on Cubism 5.0.00–5.3.05 without network downloads or OrtEnvironment initialization, returning a fresh state token for turboism.auto_face.apply.",
+    "description": "Checks local Auto Facial Motion ONNX model file presence (data/AI/face_deformer_xy.onnx and data/AI/face_deformer_4corner.onnx) and post-generation motion slider session state on Cubism 5.0.00–5.3.05 without network downloads or OrtEnvironment initialization, returning a fresh state token for turboism.auto_face.apply.",
     "effect": "READ",
     "readOnly": true,
     "scopes": [ "all", "read_only", "modeling" ],
@@ -46594,6 +46594,111 @@
     }, {
       "name": "missingModelFiles",
       "type": "array",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.range",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "motionSliders.range.max",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "motionSliders.range.min",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "motionSliders.sessionActive",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "motionSliders.xIntensities",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "motionSliders.xIntensities.BROW",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.xIntensities.EAR",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.xIntensities.EYE",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.xIntensities.FACE",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.xIntensities.MOUTH",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.xIntensities.NOSE_MINUS",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.xIntensities.NOSE_PLUS",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.yIntensities",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "motionSliders.yIntensities.BROW",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.yIntensities.EAR",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.yIntensities.EYE",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.yIntensities.FACE",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.yIntensities.MOUTH",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.yIntensities.NOSE_MINUS",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.yIntensities.NOSE_PLUS",
+      "type": "integer",
       "required": false,
       "description": ""
     }, {
@@ -46671,6 +46776,113 @@
           },
           "type": "array"
         },
+        "motionSliders": {
+          "additionalProperties": false,
+          "properties": {
+            "range": {
+              "additionalProperties": false,
+              "properties": {
+                "max": {
+                  "type": "integer"
+                },
+                "min": {
+                  "type": "integer"
+                }
+              },
+              "required": [ "max", "min" ],
+              "type": "object"
+            },
+            "sessionActive": {
+              "type": "boolean"
+            },
+            "xIntensities": {
+              "additionalProperties": false,
+              "properties": {
+                "BROW": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "EAR": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "EYE": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "FACE": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "MOUTH": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "NOSE_MINUS": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "NOSE_PLUS": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [ ],
+              "type": "object"
+            },
+            "yIntensities": {
+              "additionalProperties": false,
+              "properties": {
+                "BROW": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "EAR": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "EYE": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "FACE": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "MOUTH": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "NOSE_MINUS": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "NOSE_PLUS": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [ ],
+              "type": "object"
+            }
+          },
+          "required": [ "range", "sessionActive", "xIntensities", "yIntensities" ],
+          "type": "object"
+        },
         "ok": {
           "type": "boolean"
         },
@@ -46736,8 +46948,8 @@
     "domain": "auto_face",
     "op": "apply",
     "familyTool": "turboism.family.auto_face",
-    "title": "Generate Auto Facial Deformers or Motion",
-    "description": "Executes headless Auto Generation of Facial Motion (generate_deformers or generate_motion) on Cubism 5.0.00–5.3.05 with native Undo admission and joins active turboism.transaction.execute envelopes without opening any UI dialog or downloading ONNX models. Requires a fresh expectedState token from turboism.auto_face.status.",
+    "title": "Generate Auto Facial Deformers, Motion, or Adjust Motion Sliders",
+    "description": "Executes headless Auto Generation of Facial Motion (generate_deformers with optional divisionOverrides, generate_motion, or adjust_motion_sliders) on Cubism 5.0.00–5.3.05 with native Undo admission (including native AutoFaceDeformerSliderUndo) and joins active turboism.transaction.execute envelopes without opening any UI dialog or downloading ONNX models. Requires a fresh expectedState token from turboism.auto_face.status.",
     "effect": "UNDOABLE_WRITE",
     "readOnly": false,
     "scopes": [ "all", "modeling" ],
@@ -46800,6 +47012,286 @@
       "name": "deformerAssignments.RIGHT_EYE_BALL",
       "type": "string",
       "required": false,
+      "description": ""
+    }, {
+      "name": "divisionOverrides",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.FACE",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.FACE.bezierX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.FACE.bezierY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.FACE.conversionX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.FACE.conversionY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_BROW",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_BROW.bezierX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_BROW.bezierY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_BROW.conversionX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_BROW.conversionY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_EAR",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_EAR.bezierX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_EAR.bezierY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_EAR.conversionX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_EAR.conversionY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_EYE",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_EYE.bezierX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_EYE.bezierY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_EYE.conversionX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_EYE.conversionY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_EYE_BALL",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_EYE_BALL.bezierX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_EYE_BALL.bezierY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_EYE_BALL.conversionX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.LEFT_EYE_BALL.conversionY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.MOUTH",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.MOUTH.bezierX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.MOUTH.bezierY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.MOUTH.conversionX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.MOUTH.conversionY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.NOSE",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.NOSE.bezierX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.NOSE.bezierY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.NOSE.conversionX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.NOSE.conversionY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_BROW",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_BROW.bezierX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_BROW.bezierY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_BROW.conversionX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_BROW.conversionY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_EAR",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_EAR.bezierX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_EAR.bezierY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_EAR.conversionX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_EAR.conversionY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_EYE",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_EYE.bezierX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_EYE.bezierY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_EYE.conversionX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_EYE.conversionY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_EYE_BALL",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_EYE_BALL.bezierX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_EYE_BALL.bezierY",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_EYE_BALL.conversionX",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "divisionOverrides.RIGHT_EYE_BALL.conversionY",
+      "type": "integer",
+      "required": true,
       "description": ""
     }, {
       "name": "expectedState",
@@ -46907,8 +47399,88 @@
       "required": false,
       "description": ""
     }, {
+      "name": "xIntensities",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "xIntensities.BROW",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "xIntensities.EAR",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "xIntensities.EYE",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "xIntensities.FACE",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "xIntensities.MOUTH",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "xIntensities.NOSE_MINUS",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "xIntensities.NOSE_PLUS",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
       "name": "xParameterId",
       "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "yIntensities",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "yIntensities.BROW",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "yIntensities.EAR",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "yIntensities.EYE",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "yIntensities.FACE",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "yIntensities.MOUTH",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "yIntensities.NOSE_MINUS",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "yIntensities.NOSE_PLUS",
+      "type": "integer",
       "required": false,
       "description": ""
     }, {
@@ -46935,6 +47507,111 @@
     }, {
       "name": "missingModelFiles",
       "type": "array",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.range",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "motionSliders.range.max",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "motionSliders.range.min",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "motionSliders.sessionActive",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "motionSliders.xIntensities",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "motionSliders.xIntensities.BROW",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.xIntensities.EAR",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.xIntensities.EYE",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.xIntensities.FACE",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.xIntensities.MOUTH",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.xIntensities.NOSE_MINUS",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.xIntensities.NOSE_PLUS",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.yIntensities",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "motionSliders.yIntensities.BROW",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.yIntensities.EAR",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.yIntensities.EYE",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.yIntensities.FACE",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.yIntensities.MOUTH",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.yIntensities.NOSE_MINUS",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "motionSliders.yIntensities.NOSE_PLUS",
+      "type": "integer",
       "required": false,
       "description": ""
     }, {
@@ -47068,6 +47745,310 @@
           "required": [ ],
           "type": "object"
         },
+        "divisionOverrides": {
+          "additionalProperties": false,
+          "properties": {
+            "FACE": {
+              "additionalProperties": false,
+              "properties": {
+                "bezierX": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "bezierY": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "conversionX": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "conversionY": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [ "bezierX", "bezierY", "conversionX", "conversionY" ],
+              "type": "object"
+            },
+            "LEFT_BROW": {
+              "additionalProperties": false,
+              "properties": {
+                "bezierX": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "bezierY": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "conversionX": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "conversionY": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [ "bezierX", "bezierY", "conversionX", "conversionY" ],
+              "type": "object"
+            },
+            "LEFT_EAR": {
+              "additionalProperties": false,
+              "properties": {
+                "bezierX": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "bezierY": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "conversionX": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "conversionY": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [ "bezierX", "bezierY", "conversionX", "conversionY" ],
+              "type": "object"
+            },
+            "LEFT_EYE": {
+              "additionalProperties": false,
+              "properties": {
+                "bezierX": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "bezierY": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "conversionX": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "conversionY": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [ "bezierX", "bezierY", "conversionX", "conversionY" ],
+              "type": "object"
+            },
+            "LEFT_EYE_BALL": {
+              "additionalProperties": false,
+              "properties": {
+                "bezierX": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "bezierY": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "conversionX": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "conversionY": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [ "bezierX", "bezierY", "conversionX", "conversionY" ],
+              "type": "object"
+            },
+            "MOUTH": {
+              "additionalProperties": false,
+              "properties": {
+                "bezierX": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "bezierY": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "conversionX": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "conversionY": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [ "bezierX", "bezierY", "conversionX", "conversionY" ],
+              "type": "object"
+            },
+            "NOSE": {
+              "additionalProperties": false,
+              "properties": {
+                "bezierX": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "bezierY": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "conversionX": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "conversionY": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [ "bezierX", "bezierY", "conversionX", "conversionY" ],
+              "type": "object"
+            },
+            "RIGHT_BROW": {
+              "additionalProperties": false,
+              "properties": {
+                "bezierX": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "bezierY": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "conversionX": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "conversionY": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [ "bezierX", "bezierY", "conversionX", "conversionY" ],
+              "type": "object"
+            },
+            "RIGHT_EAR": {
+              "additionalProperties": false,
+              "properties": {
+                "bezierX": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "bezierY": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "conversionX": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "conversionY": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [ "bezierX", "bezierY", "conversionX", "conversionY" ],
+              "type": "object"
+            },
+            "RIGHT_EYE": {
+              "additionalProperties": false,
+              "properties": {
+                "bezierX": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "bezierY": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "conversionX": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "conversionY": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [ "bezierX", "bezierY", "conversionX", "conversionY" ],
+              "type": "object"
+            },
+            "RIGHT_EYE_BALL": {
+              "additionalProperties": false,
+              "properties": {
+                "bezierX": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "bezierY": {
+                  "maximum": 100,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "conversionX": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "conversionY": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [ "bezierX", "bezierY", "conversionX", "conversionY" ],
+              "type": "object"
+            }
+          },
+          "required": [ ],
+          "type": "object"
+        },
         "expectedState": {
           "additionalProperties": false,
           "properties": {
@@ -47107,7 +48088,7 @@
           "type": "boolean"
         },
         "operation": {
-          "enum": [ "generate_deformers", "generate_motion" ],
+          "enum": [ "generate_deformers", "generate_motion", "adjust_motion_sliders" ],
           "type": "string"
         },
         "partAssignments": {
@@ -47172,10 +48153,94 @@
           "required": [ ],
           "type": "object"
         },
+        "xIntensities": {
+          "additionalProperties": false,
+          "properties": {
+            "BROW": {
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "EAR": {
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "EYE": {
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "FACE": {
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "MOUTH": {
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "NOSE_MINUS": {
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "NOSE_PLUS": {
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [ ],
+          "type": "object"
+        },
         "xParameterId": {
           "maxLength": 256,
           "minLength": 1,
           "type": "string"
+        },
+        "yIntensities": {
+          "additionalProperties": false,
+          "properties": {
+            "BROW": {
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "EAR": {
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "EYE": {
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "FACE": {
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "MOUTH": {
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "NOSE_MINUS": {
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "NOSE_PLUS": {
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [ ],
+          "type": "object"
         },
         "yParameterId": {
           "maxLength": 256,
@@ -47204,11 +48269,118 @@
           },
           "type": "array"
         },
+        "motionSliders": {
+          "additionalProperties": false,
+          "properties": {
+            "range": {
+              "additionalProperties": false,
+              "properties": {
+                "max": {
+                  "type": "integer"
+                },
+                "min": {
+                  "type": "integer"
+                }
+              },
+              "required": [ "max", "min" ],
+              "type": "object"
+            },
+            "sessionActive": {
+              "type": "boolean"
+            },
+            "xIntensities": {
+              "additionalProperties": false,
+              "properties": {
+                "BROW": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "EAR": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "EYE": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "FACE": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "MOUTH": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "NOSE_MINUS": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "NOSE_PLUS": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [ ],
+              "type": "object"
+            },
+            "yIntensities": {
+              "additionalProperties": false,
+              "properties": {
+                "BROW": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "EAR": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "EYE": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "FACE": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "MOUTH": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "NOSE_MINUS": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "NOSE_PLUS": {
+                  "maximum": 25,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [ ],
+              "type": "object"
+            }
+          },
+          "required": [ "range", "sessionActive", "xIntensities", "yIntensities" ],
+          "type": "object"
+        },
         "ok": {
           "type": "boolean"
         },
         "operation": {
-          "enum": [ "generate_deformers", "generate_motion" ],
+          "enum": [ "generate_deformers", "generate_motion", "adjust_motion_sliders" ],
           "type": "string"
         },
         "readbackUnavailable": {
