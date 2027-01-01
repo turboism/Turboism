@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.temporarydeform;
 
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostMemberReflector;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
@@ -70,6 +71,24 @@ final class TemporaryDeformHostBindings {
 
     private static final Class<?>[] NO_PARAMS = new Class<?>[0];
 
+    private static final ReflectCaches.PerClassCache<Boolean> CUBISM_HOST_CLASS_CACHE =
+            ReflectCaches.perClass(TemporaryDeformHostBindings::computeCubismHostClass);
+
+    private static boolean computeCubismHostClass(final Class<?> type) {
+        final ProtectionDomain domain = type.getProtectionDomain();
+        if (domain == null
+                || domain.getCodeSource() == null
+                || domain.getCodeSource().getLocation() == null) {
+            return false;
+        }
+        final String name = type.getName();
+        return name.startsWith("com.live2d.")
+                || name.startsWith("jp.live2d.")
+                || name.startsWith("jp.noids.")
+                || name.startsWith("kotlin.")
+                || name.indexOf('.') < 0;
+    }
+
     private final HostTableHandleBinder binder;
     private final Map<String, Optional<Class<?>>> classCache = new ConcurrentHashMap<>();
     private final Map<String, Optional<MethodHandle>> handleCache = new ConcurrentHashMap<>();
@@ -102,21 +121,7 @@ final class TemporaryDeformHostBindings {
     }
 
     static boolean isCubismHostClass(final Class<?> type) {
-        if (type == null) {
-            return false;
-        }
-        final ProtectionDomain domain = type.getProtectionDomain();
-        if (domain == null
-                || domain.getCodeSource() == null
-                || domain.getCodeSource().getLocation() == null) {
-            return false;
-        }
-        final String name = type.getName();
-        return name.startsWith("com.live2d.")
-                || name.startsWith("jp.live2d.")
-                || name.startsWith("jp.noids.")
-                || name.startsWith("kotlin.")
-                || name.indexOf('.') < 0;
+        return type != null && CUBISM_HOST_CLASS_CACHE.get(type);
     }
 
     MethodHandle requireVirtual(final String bindingId, final MethodType shape) throws HostHandles.HostMemberRefused {
@@ -311,6 +316,17 @@ final class TemporaryDeformHostBindings {
         return invokePublic(target, fallbackMethod, NO_PARAMS);
     }
 
+    Optional<Object> invokeOptional0(
+            final String ownerAlias, final String bindingId, final Object target, final String fallbackMethod)
+            throws ReflectiveOperationException {
+        final MethodHandle mh = resolveVirtualFor(target, ownerAlias, bindingId, MT_OBJ_TO_OBJ);
+        if (mh != null) {
+            return Optional.ofNullable(invokeHandle(mh, target));
+        }
+        final Method fallback = optionalPublicMethod(target.getClass(), fallbackMethod);
+        return fallback != null ? Optional.ofNullable(invokeMethod(fallback, target)) : Optional.empty();
+    }
+
     void invokeVoid0(final String ownerAlias, final String bindingId, final Object target, final String fallbackMethod)
             throws ReflectiveOperationException {
         final MethodHandle mh = resolveVirtualFor(target, ownerAlias, bindingId, MT_OBJ_TO_VOID);
@@ -446,6 +462,15 @@ final class TemporaryDeformHostBindings {
         invokePublic(target, fallbackMethod, new Class<?>[] {fallbackParamType}, arg);
     }
 
+    Vec2Factory resolveVec2Factory(final Class<?> fallbackVecClass) throws ReflectiveOperationException {
+        final MethodHandle ctor = resolveConstructFor(fallbackVecClass, "vec2Ctor", MT_CTOR_2_FLOAT);
+        if (ctor != null) {
+            return new Vec2Factory(ctor);
+        }
+        return new Vec2Factory(
+                HostHandles.publicDeclaredConstructor(fallbackVecClass, MT_CTOR_2_FLOAT, float.class, float.class));
+    }
+
     Object newVec2(final Class<?> fallbackVecClass, final float x, final float y) throws ReflectiveOperationException {
         final MethodHandle ctor = resolveConstructFor(fallbackVecClass, "vec2Ctor", MT_CTOR_2_FLOAT);
         if (ctor != null) {
@@ -457,6 +482,17 @@ final class TemporaryDeformHostBindings {
             }
         }
         return constructPublic(fallbackVecClass, new Class<?>[] {float.class, float.class}, x, y);
+    }
+
+    record Vec2Factory(MethodHandle ctor) {
+        Object create(final float x, final float y) throws ReflectiveOperationException {
+            try {
+                return ctor.invokeExact(x, y);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw wrapThrowable(failure);
+            }
+        }
     }
 
     float readVecX(final Object vec) throws ReflectiveOperationException {

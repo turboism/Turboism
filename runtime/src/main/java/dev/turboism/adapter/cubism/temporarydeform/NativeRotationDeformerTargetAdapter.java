@@ -31,6 +31,7 @@ final class NativeRotationDeformerTargetAdapter
     private final TemporaryDeformHostBindings bindings;
 
     private Object actionContext;
+    private TemporaryDeformFrameBatch frameBatch;
     private TransformBaseline strokeBaseline;
 
     NativeRotationDeformerTargetAdapter(
@@ -76,6 +77,11 @@ final class NativeRotationDeformerTargetAdapter
     @Override
     public void setActionContext(final Object actionContext) {
         this.actionContext = actionContext;
+    }
+
+    @Override
+    public void setFrameBatch(final TemporaryDeformFrameBatch batch) {
+        this.frameBatch = batch;
     }
 
     @Override
@@ -154,6 +160,10 @@ final class NativeRotationDeformerTargetAdapter
             throw new IllegalArgumentException("scaleMultiplier must be finite and positive");
         }
         try {
+            final TemporaryDeformFrameBatch batch = frameBatch;
+            if (batch != null) {
+                batch.beforeTargetWrite(this);
+            }
             final TransformBaseline base = strokeBaseline != null ? strokeBaseline : readBaseline();
             final Object form = resolveEditableForm();
             writeOrigin(form, base.origin().x() + originDelta.x(), base.origin().y() + originDelta.y());
@@ -165,7 +175,11 @@ final class NativeRotationDeformerTargetAdapter
                     base.angleDegrees() + angleDeltaDegrees);
             bindings.invokeVoidFloat(
                     "rotationDeformerForm", "rotationFormSetScale", form, "setScale", base.scale() * scaleMultiplier);
-            NativeTargetHostSupport.propagateModelChanges(model);
+            if (batch != null) {
+                batch.markDirty(this, model);
+            } else {
+                NativeTargetHostSupport.propagateModelChanges(model);
+            }
             notifySourceUpdated();
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to apply RotationDeformer transform delta", failure);
