@@ -526,8 +526,7 @@ final class NativeParameterCsvPreflight {
         }
 
         static PreflightIssue blankId(final int rowIndex) {
-            return new PreflightIssue(
-                    PreflightErrorCode.BLANK_ID, rowIndex, "", "", 0, 0, 0, null, Optional.empty());
+            return new PreflightIssue(PreflightErrorCode.BLANK_ID, rowIndex, "", "", 0, 0, 0, null, Optional.empty());
         }
 
         static PreflightIssue missingParameterRangeColumns(final int rowIndex) {
@@ -563,15 +562,7 @@ final class NativeParameterCsvPreflight {
 
         static PreflightIssue unsupportedRowType(final int rowIndex, final String rowType) {
             return new PreflightIssue(
-                    PreflightErrorCode.UNSUPPORTED_ROW_TYPE,
-                    rowIndex,
-                    "",
-                    rowType,
-                    0,
-                    0,
-                    0,
-                    null,
-                    Optional.empty());
+                    PreflightErrorCode.UNSUPPORTED_ROW_TYPE, rowIndex, "", rowType, 0, 0, 0, null, Optional.empty());
         }
     }
 
@@ -625,8 +616,8 @@ final class NativeParameterCsvPreflight {
             int affectedBoundParameterCount) {
 
         ImportImpactSummary {
-            duplicateCsvRowConflictIds = List.copyOf(Objects.requireNonNull(
-                    duplicateCsvRowConflictIds, "duplicateCsvRowConflictIds"));
+            duplicateCsvRowConflictIds =
+                    List.copyOf(Objects.requireNonNull(duplicateCsvRowConflictIds, "duplicateCsvRowConflictIds"));
             modelIdConflictIds = List.copyOf(Objects.requireNonNull(modelIdConflictIds, "modelIdConflictIds"));
         }
 

@@ -555,8 +555,7 @@ public final class ParameterCsvService {
                                 IMPORT_FAILED, "WARNING", format("parameter.csv.import.failed", detail)));
                         return;
                     }
-                    if (readResult.value().isEmpty()
-                            || readResult.value().orElseThrow().length == 0) {
+                    if (readResult.value().isEmpty() || readResult.value().orElseThrow().length == 0) {
                         closeQuietly(session.handle());
                         uiHost.notifyStatus(new StatusNotification(
                                 IMPORT_FAILED,
@@ -657,8 +656,8 @@ public final class ParameterCsvService {
                 openImportOptionsDialog(session, suggestedEncoding, replaceExisting);
             } else {
                 closeQuietly(session.handle());
-                uiHost.notifyStatus(new StatusNotification(
-                        IMPORT_CANCELLED, "WARNING", text("parameter.csv.import.cancelled")));
+                uiHost.notifyStatus(
+                        new StatusNotification(IMPORT_CANCELLED, "WARNING", text("parameter.csv.import.cancelled")));
             }
         } catch (RuntimeException dialogFailure) {
             closeQuietly(session.handle());
@@ -688,8 +687,8 @@ public final class ParameterCsvService {
                     return;
                 }
                 closeQuietly(session.handle());
-                uiHost.notifyStatus(new StatusNotification(
-                        IMPORT_CANCELLED, "WARNING", text("parameter.csv.import.cancelled")));
+                uiHost.notifyStatus(
+                        new StatusNotification(IMPORT_CANCELLED, "WARNING", text("parameter.csv.import.cancelled")));
             });
         } catch (UnsupportedOperationException unsupported) {
             final String confirmBody = errorFormatter.buildImportConfirmationBody(summary, replaceExisting);
@@ -708,8 +707,8 @@ public final class ParameterCsvService {
             }
             if (!confirmed) {
                 closeQuietly(session.handle());
-                uiHost.notifyStatus(new StatusNotification(
-                        IMPORT_CANCELLED, "WARNING", text("parameter.csv.import.cancelled")));
+                uiHost.notifyStatus(
+                        new StatusNotification(IMPORT_CANCELLED, "WARNING", text("parameter.csv.import.cancelled")));
                 return;
             }
             executeNativeImport(session.handle(), summary, encoding, replaceExisting);
@@ -749,9 +748,7 @@ public final class ParameterCsvService {
                 uiHost.notifyStatus(new StatusNotification(
                         IMPORT_FAILED,
                         "WARNING",
-                        format(
-                                "parameter.csv.import.failed",
-                                errorFormatter.formatCommandStatus(cmdResult.status()))));
+                        format("parameter.csv.import.failed", errorFormatter.formatCommandStatus(cmdResult.status()))));
             }
         } catch (RuntimeException failure) {
             logger.warn("Parameter CSV import command failed: " + safeMessage(failure));

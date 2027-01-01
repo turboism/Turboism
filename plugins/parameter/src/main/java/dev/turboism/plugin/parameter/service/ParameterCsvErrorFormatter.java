@@ -124,9 +124,8 @@ final class ParameterCsvErrorFormatter {
     }
 
     private String formatEncodingDecodeFailed(final NativeParameterCsvPreflight.PreflightIssue issue) {
-        final String attempted = issue.attemptedEncoding() != null
-                ? issue.attemptedEncoding().charsetName()
-                : issue.detail();
+        final String attempted =
+                issue.attemptedEncoding() != null ? issue.attemptedEncoding().charsetName() : issue.detail();
         if (issue.suggestedEncoding().isPresent()) {
             return localization.format(
                     "parameter.csv.preflight.encoding-decode-failed.suggested",
@@ -216,8 +215,8 @@ final class ParameterCsvErrorFormatter {
                                 summary.modelIdConflictIds(),
                                 summary.modelIdConflictOverflowCount())));
 
-        final ChoiceDialogOption option = new ChoiceDialogOption(
-                ParameterCsvService.IMPORT_CONFIRM_OPTION_ID, optionLabel, notice, true, rows);
+        final ChoiceDialogOption option =
+                new ChoiceDialogOption(ParameterCsvService.IMPORT_CONFIRM_OPTION_ID, optionLabel, notice, true, rows);
         final ChoiceDialogAction backAction = new ChoiceDialogAction(
                 ParameterCsvService.ACTION_BACK_TO_OPTIONS,
                 truncate(localization.text("parameter.csv.import.confirm.back"), MAX_ACTION_LABEL_LENGTH));
@@ -236,9 +235,8 @@ final class ParameterCsvErrorFormatter {
     ChoiceDialogRequest buildEncodingMismatchChoiceDialog(
             final NativeParameterCsvPreflight.PreflightIssue issue, final EditorCsvEncoding suggestedEncoding) {
         final String notice = truncate(formatPreflightIssue(issue), MAX_TEXT_VALUE_LENGTH);
-        final String attempted = issue.attemptedEncoding() != null
-                ? issue.attemptedEncoding().charsetName()
-                : issue.detail();
+        final String attempted =
+                issue.attemptedEncoding() != null ? issue.attemptedEncoding().charsetName() : issue.detail();
         final String optionLabel = truncate(
                 localization.format(
                         "parameter.csv.import.encoding-mismatch.option.label", suggestedEncoding.charsetName()),
@@ -274,15 +272,14 @@ final class ParameterCsvErrorFormatter {
             formatted = localization.format(
                     "parameter.csv.import.confirm.conflicts.samples-more", conflictCount, samplesText, overflowCount);
         } else {
-            formatted = localization.format(
-                    "parameter.csv.import.confirm.conflicts.samples", conflictCount, samplesText);
+            formatted =
+                    localization.format("parameter.csv.import.confirm.conflicts.samples", conflictCount, samplesText);
         }
         return truncate(formatted, MAX_TEXT_VALUE_LENGTH);
     }
 
     private static ChoiceDialogDetailRow detailRow(final String label, final String value) {
-        return new ChoiceDialogDetailRow(
-                truncate(label, MAX_LABEL_LENGTH), truncate(value, MAX_TEXT_VALUE_LENGTH), "");
+        return new ChoiceDialogDetailRow(truncate(label, MAX_LABEL_LENGTH), truncate(value, MAX_TEXT_VALUE_LENGTH), "");
     }
 
     static String truncate(final String value, final int maxLength) {

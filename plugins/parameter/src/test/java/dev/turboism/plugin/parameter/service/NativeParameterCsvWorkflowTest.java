@@ -262,7 +262,8 @@ class NativeParameterCsvWorkflowTest {
                 confirm.notice());
         assertEquals(1, confirm.actions().size());
         assertEquals(
-                ParameterCsvService.ACTION_BACK_TO_OPTIONS, confirm.actions().get(0).id());
+                ParameterCsvService.ACTION_BACK_TO_OPTIONS,
+                confirm.actions().get(0).id());
         final ChoiceDialogOption option = confirm.options().get(0);
         assertEquals(6, option.detailRows().size());
 
@@ -382,7 +383,8 @@ class NativeParameterCsvWorkflowTest {
         assertEquals(1, userFiles.requests.size());
         final FormDialogRequest reopened = uiHost.lastFormRequest();
         assertEquals(ParameterCsvService.IMPORT_OPTIONS_DIALOG_ID, reopened.id());
-        assertEquals("UTF-8", field(reopened, ParameterCsvService.FIELD_ENCODING).value());
+        assertEquals(
+                "UTF-8", field(reopened, ParameterCsvService.FIELD_ENCODING).value());
         assertEquals(
                 "Replace Existing Parameters (Single Undo)",
                 field(reopened, ParameterCsvService.FIELD_IMPORT_MODE).value());
@@ -475,8 +477,8 @@ class NativeParameterCsvWorkflowTest {
         userFiles.readTruncated = true;
         userFiles.readBytesPayload = SAMPLE_11_COL_CSV.getBytes(StandardCharsets.UTF_8);
         final FakeEditorCommandService editorCommands = new FakeEditorCommandService();
-        final ParameterCsvService service = newService(
-                uiHost, userFiles, editorCommands, Optional.of("5.3.05"), true, zhHansLocalization());
+        final ParameterCsvService service =
+                newService(uiHost, userFiles, editorCommands, Optional.of("5.3.05"), true, zhHansLocalization());
 
         service.importNativeCsv();
         uiHost.lastFormListener()
@@ -507,7 +509,8 @@ class NativeParameterCsvWorkflowTest {
                 sjisBytes, EditorCsvEncoding.UTF_8, List.of(EditorCsvEncoding.UTF_8, EditorCsvEncoding.SHIFT_JIS));
         assertTrue(direct.hasIssues());
         assertTrue(direct.parameters().isEmpty());
-        final NativeParameterCsvPreflight.PreflightIssue issue = direct.encodingMismatchIssue().orElseThrow();
+        final NativeParameterCsvPreflight.PreflightIssue issue =
+                direct.encodingMismatchIssue().orElseThrow();
         assertEquals(NativeParameterCsvPreflight.PreflightErrorCode.ENCODING_DECODE_FAILED, issue.code());
         assertEquals(Optional.of(EditorCsvEncoding.SHIFT_JIS), issue.suggestedEncoding());
 
@@ -541,7 +544,8 @@ class NativeParameterCsvWorkflowTest {
         assertEquals(0, grantedHandle.closeCount.get());
         final FormDialogRequest reopened = uiHost.lastFormRequest();
         assertEquals(ParameterCsvService.IMPORT_OPTIONS_DIALOG_ID, reopened.id());
-        assertEquals("Shift_JIS", field(reopened, ParameterCsvService.FIELD_ENCODING).value());
+        assertEquals(
+                "Shift_JIS", field(reopened, ParameterCsvService.FIELD_ENCODING).value());
 
         // Submit with Shift_JIS -> reuses cached preview bytes without re-reading or re-opening file chooser.
         uiHost.lastFormListener()
@@ -555,7 +559,9 @@ class NativeParameterCsvWorkflowTest {
                                 "Merge / Update Existing"));
         assertEquals(1, userFiles.requests.size());
         assertEquals(1, userFiles.readCalls);
-        assertEquals(ParameterCsvService.IMPORT_CONFIRM_DIALOG_ID, uiHost.lastChoiceRequest().id());
+        assertEquals(
+                ParameterCsvService.IMPORT_CONFIRM_DIALOG_ID,
+                uiHost.lastChoiceRequest().id());
 
         uiHost.lastChoiceListener().onResult(ParameterCsvService.IMPORT_CONFIRM_OPTION_ID, null);
         assertEquals(1, editorCommands.requests.size());
@@ -615,8 +621,8 @@ class NativeParameterCsvWorkflowTest {
     @Test
     void impactSummarySeparatesDuplicateCsvAndModelIdConflictsWithBoundedSamples() {
         final List<Parameter> modelParams = new ArrayList<>();
-        final StringBuilder csv = new StringBuilder(
-                "GUID,Types,ID,Name,Group,Min,Default,Max,Repeat,Description,Label color\n");
+        final StringBuilder csv =
+                new StringBuilder("GUID,Types,ID,Name,Group,Min,Default,Max,Repeat,Description,Label color\n");
         for (int i = 1; i <= 7; i++) {
             final String id = "ParamModel" + i;
             modelParams.add(FakeModel.simpleParameter(id, "ArtMesh" + i));
@@ -809,9 +815,8 @@ class NativeParameterCsvWorkflowTest {
         {
             final RecordingUiHost uiHost = new RecordingUiHost();
             final FakeUserFileAccessService userFiles = new FakeUserFileAccessService();
-            userFiles.readBytesPayload =
-                    "GUID,Types,ID,Name,Group,Min,Default,Max,Repeat,Description,Label color\n"
-                            .getBytes(StandardCharsets.UTF_8);
+            userFiles.readBytesPayload = "GUID,Types,ID,Name,Group,Min,Default,Max,Repeat,Description,Label color\n"
+                    .getBytes(StandardCharsets.UTF_8);
             final FakeEditorCommandService editorCommands = new FakeEditorCommandService();
             final ParameterCsvService service =
                     newService(uiHost, userFiles, editorCommands, Optional.of("5.3.05"), true, zh);
@@ -1165,8 +1170,7 @@ class NativeParameterCsvWorkflowTest {
         private final ParameterGroup faceGroup;
 
         FakeModel() {
-            this(List.of(
-                    simpleParameter("ParamAngleX", "ArtMeshFace"), simpleParameter("ParamAngleY", "ArtMeshHair")));
+            this(List.of(simpleParameter("ParamAngleX", "ArtMeshFace"), simpleParameter("ParamAngleY", "ArtMeshHair")));
         }
 
         FakeModel(final List<Parameter> parameters) {
