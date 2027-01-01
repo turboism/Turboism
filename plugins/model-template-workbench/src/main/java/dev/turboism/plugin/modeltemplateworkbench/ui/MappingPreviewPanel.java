@@ -50,6 +50,7 @@ public final class MappingPreviewPanel extends JPanel {
     private final transient JLabel summaryLabel = new JLabel();
     private final transient JComboBox<FilterItem> filterCombo = new JComboBox<>();
     private final transient JCheckBox replaceAutoCheckbox = new JCheckBox();
+    private final transient JLabel replaceAutoHintLabel = new JLabel();
     private final transient JButton clearRowButton;
     private final transient JButton resetAutoButton;
     private final transient JButton refreshPreviewButton;
@@ -80,7 +81,12 @@ public final class MappingPreviewPanel extends JPanel {
 
         replaceAutoCheckbox.setText(text.apply("mapping.replaceAuto.label"));
         replaceAutoCheckbox.setToolTipText(text.apply("mapping.replaceAuto.tooltip"));
+        replaceAutoCheckbox.setSelected(true);
         replaceAutoCheckbox.setOpaque(false);
+
+        replaceAutoHintLabel.setText(text.apply("mapping.replaceAuto.forcedHint"));
+        replaceAutoHintLabel.setForeground(TurboismThemeTokens.warningBanner().foreground());
+        replaceAutoHintLabel.setVisible(false);
 
         clearRowButton = new JButton(text.apply("mapping.button.clearRow"));
         clearRowButton.addActionListener(e -> clearSelectedRowMapping());
@@ -106,7 +112,7 @@ public final class MappingPreviewPanel extends JPanel {
      */
     public void setPreview(final TemplatePreview preview) {
         Objects.requireNonNull(preview, "preview");
-        stopEditingIfActive();
+        commitActiveEdit();
         this.mappingState = new ArtMeshMappingState(preview);
         this.stale = false;
         staleBanner.setVisible(false);
@@ -121,7 +127,7 @@ public final class MappingPreviewPanel extends JPanel {
      * @param placeholderMessage status message to display
      */
     public void clearPreview(final String placeholderMessage) {
-        stopEditingIfActive();
+        commitActiveEdit();
         this.mappingState = null;
         this.stale = false;
         staleBanner.setVisible(false);
@@ -162,21 +168,73 @@ public final class MappingPreviewPanel extends JPanel {
     }
 
     /**
-     * Returns whether {@code replaceAutoMappings} is enabled.
+     * Returns whether the loaded preview currently has any manual edits diverging from native
+     * auto-pairings.
+     *
+     * @return {@code true} if manual edits exist
+     */
+    public boolean hasManualEdits() {
+        return mappingState != null && mappingState.hasManualEdits();
+    }
+
+    /**
+     * Returns whether the loaded preview has manual edits that have not yet been applied.
+     *
+     * @return {@code true} if unapplied manual edits exist
+     */
+    public boolean hasUnappliedManualEdits() {
+        return mappingState != null && mappingState.hasUnappliedManualEdits();
+    }
+
+    /**
+     * Marks any current manual edits as applied.
+     */
+    public void markManualEditsApplied() {
+        if (mappingState != null) {
+            mappingState.markApplied();
+        }
+    }
+
+    /**
+     * Returns whether {@code replaceAutoMappings} is enabled or forced because native auto-mappings
+     * were cleared or rebound.
      *
      * @return {@code true} when replacing native auto-mappings
      */
     public boolean isReplaceAutoMappings() {
-        return replaceAutoCheckbox.isSelected();
+        return replaceAutoCheckbox.isSelected() || isReplaceAutoForced();
     }
 
     /**
-     * Sets the {@code replaceAutoMappings} checkbox state.
+     * Sets the {@code replaceAutoMappings} checkbox state. When native auto-mappings have been
+     * cleared or rebound, replacement remains forced on.
      *
      * @param replaceAuto desired state
      */
     public void setReplaceAutoMappings(final boolean replaceAuto) {
-        replaceAutoCheckbox.setSelected(replaceAuto);
+        replaceAutoCheckbox.setSelected(replaceAuto || isReplaceAutoForced());
+        updateControlsEnabled();
+    }
+
+    /**
+     * Returns whether {@code replaceAutoMappings} is currently forced on because one or more native
+     * auto-pairings were cleared or rebound.
+     *
+     * @return {@code true} when replacement is forced on
+     */
+    public boolean isReplaceAutoForced() {
+        return mappingState != null && mappingState.hasClearedOrReboundAutoMappings();
+    }
+
+    /**
+     * Commits any active inline cell edit in the mapping table so pending edits are reflected in
+     * {@link #mappingState()}.
+     */
+    public void commitActiveEdit() {
+        final TableCellEditor editor = mappingTable.getCellEditor();
+        if (editor != null) {
+            editor.stopCellEditing();
+        }
     }
 
     /**
@@ -224,9 +282,13 @@ public final class MappingPreviewPanel extends JPanel {
         if (mappingState == null) {
             return;
         }
-        stopEditingIfActive();
+        commitActiveEdit();
         mappingState.resetToAutoMappings();
         reloadTableRows();
+    }
+
+    JTable mappingTableForTest() {
+        return mappingTable;
     }
 
     private void buildLayout() {
@@ -265,9 +327,10 @@ public final class MappingPreviewPanel extends JPanel {
         scrollPane.setBorder(BorderFactory.createLineBorder(TurboismThemeTokens.borderColor()));
         add(scrollPane, BorderLayout.CENTER);
 
-        final JPanel footer = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        final JPanel footer = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         footer.setOpaque(false);
         footer.add(replaceAutoCheckbox);
+        footer.add(replaceAutoHintLabel);
         add(footer, BorderLayout.SOUTH);
     }
 
@@ -275,6 +338,7 @@ public final class MappingPreviewPanel extends JPanel {
         mappingTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         mappingTable.setRowHeight(24);
         mappingTable.setFillsViewportHeight(true);
+        mappingTable.putClientProperty("terminateEditOnFocusLost", Boolean.TRUE);
         mappingTable.getSelectionModel().addListSelectionListener(e -> updateControlsEnabled());
         mappingTable.getColumnModel().getColumn(COL_STATUS).setCellRenderer(new OriginCellRenderer(text));
     }
@@ -302,7 +366,7 @@ public final class MappingPreviewPanel extends JPanel {
         if (mappingState == null || selected < 0 || selected >= tableModel.getRowCount()) {
             return;
         }
-        stopEditingIfActive();
+        commitActiveEdit();
         final MappingRow row = tableModel.rowAt(selected);
         mappingState.clearMapping(row.templateArtMeshId());
         reloadTableRows();
@@ -331,17 +395,20 @@ public final class MappingPreviewPanel extends JPanel {
 
     private void updateControlsEnabled() {
         final boolean hasPreview = mappingState != null;
+        final boolean forcedReplaceAuto = isReplaceAutoForced();
         filterCombo.setEnabled(hasPreview);
         resetAutoButton.setEnabled(hasPreview);
-        replaceAutoCheckbox.setEnabled(hasPreview);
-        clearRowButton.setEnabled(hasPreview && mappingTable.getSelectedRow() >= 0);
-    }
-
-    private void stopEditingIfActive() {
-        final TableCellEditor editor = mappingTable.getCellEditor();
-        if (editor != null) {
-            editor.stopCellEditing();
+        if (forcedReplaceAuto) {
+            replaceAutoCheckbox.setSelected(true);
+            replaceAutoCheckbox.setEnabled(false);
+            replaceAutoCheckbox.setToolTipText(text.apply("mapping.replaceAuto.forcedTooltip"));
+            replaceAutoHintLabel.setVisible(true);
+        } else {
+            replaceAutoCheckbox.setEnabled(hasPreview);
+            replaceAutoCheckbox.setToolTipText(text.apply("mapping.replaceAuto.tooltip"));
+            replaceAutoHintLabel.setVisible(false);
         }
+        clearRowButton.setEnabled(hasPreview && mappingTable.getSelectedRow() >= 0);
     }
 
     private record FilterItem(MappingFilter filter, String label) {
