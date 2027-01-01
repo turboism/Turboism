@@ -61,9 +61,7 @@ final class NativeTargetHostSupport {
                 cachedRefClass = refClass;
                 boundMove = bindings.resolveVirtualFor(
                         ref, "pointRefEx", "pointRefSetPosition", TemporaryDeformHostBindings.MT_OBJ_OBJ_FLOAT_TO_VOID);
-                fallbackMove = boundMove == null
-                        ? HostHandleBinder.publicMethod(refClass, HOST_MOVE_CANVAS_METHOD, vecClass, float.class)
-                        : null;
+                fallbackMove = boundMove == null ? resolveFallbackMoveMethod(refClass, vecClass) : null;
             }
             final Object targetVec = vec2Factory.create(base.x() + delta.x(), base.y() + delta.y());
             invokePointRefSetPosition(ref, targetVec, boundMove, fallbackMove);
@@ -89,14 +87,17 @@ final class NativeTargetHostSupport {
                 cachedRefClass = refClass;
                 boundMove = bindings.resolveVirtualFor(
                         ref, "pointRefEx", "pointRefSetPosition", TemporaryDeformHostBindings.MT_OBJ_OBJ_FLOAT_TO_VOID);
-                fallbackMove = boundMove == null
-                        ? HostHandleBinder.publicMethod(refClass, HOST_MOVE_CANVAS_METHOD, vecClass, float.class)
-                        : null;
+                fallbackMove = boundMove == null ? resolveFallbackMoveMethod(refClass, vecClass) : null;
             }
             final Object canvasVec =
                     vec2Factory.create(projectedCanvas[i * STRIDE_2D], projectedCanvas[i * STRIDE_2D + 1]);
             invokePointRefSetPosition(ref, canvasVec, boundMove, fallbackMove);
         }
+    }
+
+    private static Method resolveFallbackMoveMethod(final Class<?> refClass, final Class<?> vecClass)
+            throws ReflectiveOperationException {
+        return HostHandleBinder.publicMethod(refClass, HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
     }
 
     private static void invokePointRefSetPosition(
@@ -132,9 +133,8 @@ final class NativeTargetHostSupport {
             }
             return cachedFallbackMove;
         }
-        final Method move = cachedFallbackMove != null
-                ? cachedFallbackMove
-                : HostHandleBinder.publicMethod(ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
+        final Method move =
+                cachedFallbackMove != null ? cachedFallbackMove : resolveFallbackMoveMethod(ref.getClass(), vecClass);
         TemporaryDeformHostBindings.invokeMethod(move, ref, targetVec, FULL_WEIGHT);
         return move;
     }
@@ -157,8 +157,7 @@ final class NativeTargetHostSupport {
                 cachedRefClass = refClass;
                 boundPos = bindings.resolveVirtualFor(
                         ref, "pointRefEx", "pointRefGetPosition", TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
-                fallbackPos =
-                        boundPos == null ? HostHandleBinder.publicMethod(refClass, HOST_CANVAS_POS_METHOD) : null;
+                fallbackPos = boundPos == null ? HostHandleBinder.publicMethod(refClass, HOST_CANVAS_POS_METHOD) : null;
             }
             final Object vec = boundPos != null
                     ? TemporaryDeformHostBindings.invokeHandle(boundPos, ref)

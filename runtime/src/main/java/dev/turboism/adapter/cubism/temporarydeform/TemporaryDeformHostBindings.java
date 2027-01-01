@@ -468,7 +468,7 @@ final class TemporaryDeformHostBindings {
         if (ctor != null) {
             return new Vec2Factory(ctor, null);
         }
-        return new Vec2Factory(null, HostHandleBinder.publicConstructor(fallbackVecClass, float.class, float.class));
+        return new Vec2Factory(null, publicConstructor(fallbackVecClass, float.class, float.class));
     }
 
     Object newVec2(final Class<?> fallbackVecClass, final float x, final float y) throws ReflectiveOperationException {
@@ -494,11 +494,7 @@ final class TemporaryDeformHostBindings {
                     throw wrapThrowable(failure);
                 }
             }
-            try {
-                return HostHandleBinder.newInstance(fallbackCtor, x, y);
-            } catch (InvocationTargetException wrapped) {
-                throw wrapThrowable(wrapped.getCause() != null ? wrapped.getCause() : wrapped);
-            }
+            return invokeConstructor(fallbackCtor, x, y);
         }
     }
 
@@ -538,15 +534,24 @@ final class TemporaryDeformHostBindings {
     static Object invokePublic(
             final Object target, final String methodName, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
-        final Method method = HostHandleBinder.publicMethod(target.getClass(), methodName, paramTypes);
-        return invokeMethod(method, target, args);
+        return invokePublicOn(target.getClass(), target, methodName, paramTypes, args);
     }
 
     static Object invokePublicStatic(
             final Class<?> type, final String methodName, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
+        return invokePublicOn(type, null, methodName, paramTypes, args);
+    }
+
+    private static Object invokePublicOn(
+            final Class<?> type,
+            final Object target,
+            final String methodName,
+            final Class<?>[] paramTypes,
+            final Object... args)
+            throws ReflectiveOperationException {
         final Method method = HostHandleBinder.publicMethod(type, methodName, paramTypes);
-        return invokeMethod(method, null, args);
+        return invokeMethod(method, target, args);
     }
 
     static Object invokeDeclared(
@@ -572,14 +577,23 @@ final class TemporaryDeformHostBindings {
         }
     }
 
-    static Object constructPublic(final Class<?> type, final Class<?>[] paramTypes, final Object... args)
+    static Constructor<?> publicConstructor(final Class<?> type, final Class<?>... paramTypes)
             throws ReflectiveOperationException {
-        final Constructor<?> ctor = HostHandleBinder.publicConstructor(type, paramTypes);
+        return HostHandleBinder.publicConstructor(type, paramTypes);
+    }
+
+    static Object invokeConstructor(final Constructor<?> ctor, final Object... args)
+            throws ReflectiveOperationException {
         try {
             return HostHandleBinder.newInstance(ctor, args);
         } catch (InvocationTargetException wrapped) {
             throw wrapThrowable(wrapped.getCause() != null ? wrapped.getCause() : wrapped);
         }
+    }
+
+    static Object constructPublic(final Class<?> type, final Class<?>[] paramTypes, final Object... args)
+            throws ReflectiveOperationException {
+        return invokeConstructor(publicConstructor(type, paramTypes), args);
     }
 
     static Object readFieldUp(final Object target, final String fieldName) throws ReflectiveOperationException {

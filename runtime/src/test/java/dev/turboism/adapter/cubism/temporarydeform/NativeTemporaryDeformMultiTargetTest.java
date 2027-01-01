@@ -542,11 +542,13 @@ class NativeTemporaryDeformMultiTargetTest {
         final List<NativeTemporaryDeformTarget> targets = List.of(rot1, rot2);
         final TemporaryDeformFrameBatch batch = TemporaryDeformFrameBatch.forTargets(bindings, targets);
 
-        assertThrows(IllegalStateException.class, () -> batch.runBatched(targets, () -> {
-            rot1.applyTransformDelta(new Point2(3.0F, 4.0F), 0.0F, 1.0F);
-            assertEquals(0, model.updates.get());
-            throw new IllegalStateException("simulated mid-drag failure");
-        }));
+        assertThrows(
+                IllegalStateException.class,
+                () -> batch.runBatched(targets, () -> {
+                    rot1.applyTransformDelta(new Point2(3.0F, 4.0F), 0.0F, 1.0F);
+                    assertEquals(0, model.updates.get());
+                    throw new IllegalStateException("simulated mid-drag failure");
+                }));
 
         assertEquals(1, model.updates.get(), "finally block must flush already-dirty model on exception");
 
