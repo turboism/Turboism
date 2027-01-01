@@ -1,0 +1,331 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "textureManager": "@cubism.doc.model.texture.CTextureManager",
+    "textureAtlas": "@cubism.doc.model.texture.textureAtlas.CTextureAtlas",
+    "modelImageEntry": "@cubism.doc.model.texture.textureAtlas.CTextureAtlas.ModelImageEntry",
+    "guid": "@type.Guid",
+    "affine": "@type.CAffine",
+    "modelImage": "@cubism.doc.model.texture.modelImage.CModelImage",
+    "imageResource": "@graphics.CImageResource",
+    "writableImage": "@graphics.CWritableImage",
+    "dataModel": "@cubism.doc.modeling.ui.atlasEditor.impl.TAE_DataModel",
+    "progress": "@util.a.a",
+    "function1": {
+      "default": "kotlin/jvm/functions/Function1",
+      "external": true
+    },
+    "unit": {
+      "default": "kotlin/Unit",
+      "external": true
+    },
+    "artMeshSource": "@cubism.doc.model.drawable.artMesh.CArtMeshSource",
+    "artPathSource": "@cubism.doc.model.drawable.artPath.CArtPathSource",
+    "artPathBrush": "@cubism.doc.model.drawable.artPath.Line.CArtPathBrush",
+    "artPathBrushTextureInput": "@cubism.doc.model.drawable.artPath.Line.CArtPathBrush_TextureInput",
+    "editableMesh": "@graphics3d.editableMesh.GEditableMesh2",
+    "triProgress": "@util.j.progressDone",
+    "triProgressCompanion": "@util.j.defaultProgress",
+    "triSolverBase": "@graphics3d.editableMesh.triangulation.a",
+    "triDelaunaySolver": "@graphics3d.editableMesh.triangulation.h",
+    "triContext": "@graphics3d.editableMesh.triangulation.c"
+  },
+  "bindings": {
+    "textureManager.getTextureAtlases": {
+      "owner": "@class:textureManager",
+      "kind": "virtual",
+      "member": "getTextureAtlases",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "textureAtlas.cachedAtlasImage": {
+      "owner": "@class:textureAtlas",
+      "kind": "getter",
+      "member": "cachedAtlasImage",
+      "descriptor": "Lcom/live2d/graphics/CImageResource;"
+    },
+    "textureAtlas.lockCachedAtlasImage": {
+      "owner": "@class:textureAtlas",
+      "kind": "getter",
+      "member": "lockCachedAtlasImage",
+      "descriptor": "Z"
+    },
+    "textureAtlas.isDirtyCachedAtlasImage": {
+      "owner": "@class:textureAtlas",
+      "kind": "getter",
+      "member": "isDirty_cachedAtlasImage",
+      "descriptor": "Z"
+    },
+    "textureAtlas.width": {
+      "owner": "@class:textureAtlas",
+      "kind": "getter",
+      "member": "width",
+      "descriptor": "I"
+    },
+    "textureAtlas.height": {
+      "owner": "@class:textureAtlas",
+      "kind": "getter",
+      "member": "height",
+      "descriptor": "I"
+    },
+    "textureAtlas.modelImages": {
+      "owner": "@class:textureAtlas",
+      "kind": "getter",
+      "member": "modelImages",
+      "descriptor": "Lcom/live2d/type/CArrayList;"
+    },
+    "textureAtlas.setCachedAtlasImage": {
+      "owner": "@class:textureAtlas",
+      "kind": "virtual",
+      "member": "setCachedAtlasImage",
+      "descriptor": "(Lcom/live2d/graphics/CImageResource;)V"
+    },
+    "textureAtlas.setDirtyCachedAtlasImage": {
+      "owner": "@class:textureAtlas",
+      "kind": "virtual",
+      "member": "setDirty_cachedAtlasImage",
+      "descriptor": "(Z)V"
+    },
+    "textureAtlas.updateTexture": {
+      "owner": "@class:textureAtlas",
+      "kind": "virtual",
+      "member": "updateTexture",
+      "descriptor": "(ZZLcom/live2d/util/a/a;)V"
+    },
+    "modelImageEntry.getModelImageGuid": {
+      "owner": "@class:modelImageEntry",
+      "kind": "virtual",
+      "member": "getModelImageGuid",
+      "descriptor": "()Lcom/live2d/type/CModelImageGuid;"
+    },
+    "modelImageEntry.calcModelImageLocalToAtlasTransform": {
+      "owner": "@class:modelImageEntry",
+      "kind": "virtual",
+      "member": "calcModelImageLocalToAtlasTransform",
+      "descriptor": "()Lcom/live2d/type/CAffine;"
+    },
+    "modelImageEntry.getModelImage": {
+      "owner": "@class:modelImageEntry",
+      "kind": "virtual",
+      "member": "getModelImage",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;"
+    },
+    "guid.getUuidString": {
+      "owner": "@class:guid",
+      "kind": "virtual",
+      "member": "getUuidString",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "affine.getMatrix": {
+      "owner": "@class:affine",
+      "kind": "virtual",
+      "member": "getMatrix",
+      "descriptor": "()[F"
+    },
+    "modelImage.getModelImageVersion": {
+      "owner": "@class:modelImage",
+      "kind": "virtual",
+      "member": "getModelImageVersion",
+      "descriptor": "()I"
+    },
+    "modelImage.getFilteredImage": {
+      "owner": "@class:modelImage",
+      "kind": "virtual",
+      "member": "getFilteredImage",
+      "descriptor": "()Lcom/live2d/graphics/CImageResource;"
+    },
+    "imageResource.defaultColorType": {
+      "owner": "@class:imageResource",
+      "kind": "getter",
+      "member": "DEFAULT_COLOR_TYPE",
+      "descriptor": "Lcom/live2d/graphics/n;"
+    },
+    "imageResource.getImage": {
+      "owner": "@class:imageResource",
+      "kind": "virtual",
+      "member": "getImage",
+      "descriptor": "()Lcom/live2d/graphics/CWritableImage;"
+    },
+    "imageResource.ctor": {
+      "owner": "@class:imageResource",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/graphics/n;Z)V"
+    },
+    "writableImage.getJBufferedImage": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getJBufferedImage",
+      "descriptor": "()Ljava/awt/image/BufferedImage;"
+    },
+    "writableImage.copyAs": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "copyAs",
+      "descriptor": "(Lcom/live2d/graphics/n;Z)Lcom/live2d/graphics/CWritableImage;"
+    },
+    "dataModel.edgeFill": {
+      "owner": "@class:dataModel",
+      "kind": "virtual",
+      "member": "g",
+      "descriptor": "()Z"
+    },
+    "progress.isCanceled": {
+      "owner": "@class:progress",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Z"
+    },
+    "progress.subTask": {
+      "owner": "@class:progress",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(ILkotlin/jvm/functions/Function1;)V"
+    },
+    "unit.instance": {
+      "owner": "@class:unit",
+      "kind": "getter",
+      "member": "INSTANCE",
+      "descriptor": "Lkotlin/Unit;"
+    },
+    "artMeshSource.getEditableMesh": {
+      "owner": "@class:artMeshSource",
+      "kind": "virtual",
+      "member": "getEditableMesh",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;"
+    },
+    "artPathSource.getBrush": {
+      "owner": "@class:artPathSource",
+      "kind": "virtual",
+      "member": "getBrush",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush;"
+    },
+    "artPathBrush.getTextureInput": {
+      "owner": "@class:artPathBrush",
+      "kind": "virtual",
+      "member": "getTextureInput",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush_TextureInput;"
+    },
+    "artPathBrushTextureInput.getEditableMesh": {
+      "owner": "@class:artPathBrushTextureInput",
+      "kind": "virtual",
+      "member": "getEditableMesh",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;"
+    },
+    "editableMesh.getUseDelaunayTriangulation": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "getUseDelaunayTriangulation",
+      "descriptor": "()Z"
+    },
+    "editableMesh.getEdgeEditVersion": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "get_edge_edit_version",
+      "descriptor": "()I"
+    },
+    "editableMesh.getPositionEditVersion": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "get_postion_edit_version",
+      "descriptor": "()I"
+    },
+    "editableMesh.getCacheVersionGlIndices": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "getCache_version_gl_indices$core",
+      "descriptor": "()I"
+    },
+    "editableMesh.getPointCount": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "getPointCount",
+      "descriptor": "()I"
+    },
+    "triProgress.companion": {
+      "owner": "@class:triProgress",
+      "kind": "getter",
+      "member": "b",
+      "descriptor": "Lcom/live2d/util/j/a$a;",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "member": "b",
+          "descriptor": "Lcom/live2d/util/h/a$a;"
+        },
+        "5.0.03..5.2.03": {
+          "member": "b",
+          "descriptor": "Lcom/live2d/util/i/a$a;"
+        }
+      }
+    },
+    "triProgressCompanion.defaultProgress": {
+      "owner": "@class:triProgressCompanion",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/util/j/a;",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "member": "a",
+          "descriptor": "()Lcom/live2d/util/h/a;"
+        },
+        "5.0.03..5.2.03": {
+          "member": "a",
+          "descriptor": "()Lcom/live2d/util/i/a;"
+        }
+      }
+    },
+    "triSolverBase.context": {
+      "owner": "@class:triSolverBase",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/c;"
+    },
+    "triSolverBase.solve": {
+      "owner": "@class:triSolverBase",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/util/j/a;)V",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "member": "a",
+          "descriptor": "(Lcom/live2d/util/h/a;)V"
+        },
+        "5.0.03..5.2.03": {
+          "member": "a",
+          "descriptor": "(Lcom/live2d/util/i/a;)V"
+        }
+      }
+    },
+    "triDelaunaySolver.ctor": {
+      "owner": "@class:triDelaunaySolver",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "()V"
+    },
+    "triContext.setPoints": {
+      "owner": "@class:triContext",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/util/List;)V"
+    },
+    "triContext.addEdge": {
+      "owner": "@class:triContext",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(II)V"
+    },
+    "triContext.setContours": {
+      "owner": "@class:triContext",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Ljava/util/List;)V"
+    },
+    "triContext.triangles": {
+      "owner": "@class:triContext",
+      "kind": "virtual",
+      "member": "f",
+      "descriptor": "()[[I"
+    }
+  }
+}

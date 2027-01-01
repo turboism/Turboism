@@ -1,0 +1,262 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "artMeshSelection": "@cubism.doc.model.drawable.artMesh.ArtMeshSelection",
+    "pointSelector": "@doc.selection.PointSelector",
+    "iPointRef": "@doc.selection.IPointRef",
+    "meshPointRef": "@cubism.doc.model.drawable.artMesh.MeshPointRef",
+    "editableMesh": "@graphics3d.editableMesh.GEditableMesh2",
+    "mEdge": "@graphics3d.editableMesh.MEdge",
+    "mEdgeType": "@graphics3d.editableMesh.MEdge.EdgeType",
+    "mPoint": "@graphics3d.editableMesh.MPoint2",
+    "gVector2": "@graphics3d.type.GVector2",
+    "triPoint": "@graphics3d.editableMesh.triangulation.TriPoint",
+    "tri": "@graphics3d.editableMesh.triangulation.l",
+    "pointInTriangle": "@cubism.doc.model.drawable.artMesh.PointInTriangle",
+    "pointInTriangleD": "@cubism.doc.model.drawable.artMesh.PointInTriangleD",
+    "artMeshSource": "@cubism.doc.model.drawable.artMesh.CArtMeshSource",
+    "artMeshForm": "@cubism.doc.model.drawable.artMesh.CArtMeshForm",
+    "subdivDeformer": "@cubism.doc.model.drawable.artMesh.subdivision.a",
+    "glMesh": "@graphics3d.mesh.a",
+    "floatBuf": "@graphics3d.mesh.a.b",
+    "intBuf": "@graphics3d.mesh.a.c"
+  },
+  "bindings": {
+    "artMeshSelection.getPointSelector": {
+      "owner": "@class:artMeshSelection",
+      "kind": "virtual",
+      "member": "getPointSelector",
+      "descriptor": "()Lcom/live2d/doc/selection/PointSelector;"
+    },
+    "pointSelector.getWeight": {
+      "owner": "@class:pointSelector",
+      "kind": "virtual",
+      "member": "getWeight",
+      "descriptor": "(Lcom/live2d/doc/selection/IPointRef;F)F"
+    },
+    "meshPointRef.index": {
+      "owner": "@class:meshPointRef",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()I"
+    },
+    "editableMesh.getPoints": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "getPoints",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "editableMesh.getEdges": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "getEdges",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "editableMesh.edgeEditVersion": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "get_edge_edit_version",
+      "descriptor": "()I"
+    },
+    "editableMesh.positionEditVersion": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "get_postion_edit_version",
+      "descriptor": "()I"
+    },
+    "editableMesh.removeEdge": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "removeEdge",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/MEdge;)V"
+    },
+    "mEdge.getIndex1": {
+      "owner": "@class:mEdge",
+      "kind": "virtual",
+      "member": "getIndex1",
+      "descriptor": "()I"
+    },
+    "mEdge.getIndex2": {
+      "owner": "@class:mEdge",
+      "kind": "virtual",
+      "member": "getIndex2",
+      "descriptor": "()I"
+    },
+    "mEdge.getType": {
+      "owner": "@class:mEdge",
+      "kind": "virtual",
+      "member": "getType",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/MEdge$EdgeType;"
+    },
+    "mPoint.getX": {
+      "owner": "@class:mPoint",
+      "kind": "virtual",
+      "member": "getX",
+      "descriptor": "()F"
+    },
+    "mPoint.getY": {
+      "owner": "@class:mPoint",
+      "kind": "virtual",
+      "member": "getY",
+      "descriptor": "()F"
+    },
+    "mPoint.getIndex": {
+      "owner": "@class:mPoint",
+      "kind": "virtual",
+      "member": "getIndex",
+      "descriptor": "()I"
+    },
+    "mPoint.getPointUid": {
+      "owner": "@class:mPoint",
+      "kind": "virtual",
+      "member": "getPointUid",
+      "descriptor": "()J"
+    },
+    "gVector2.ctor": {
+      "owner": "@class:gVector2",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "()V"
+    },
+    "gVector2.getX": {
+      "owner": "@class:gVector2",
+      "kind": "virtual",
+      "member": "getX",
+      "descriptor": "()F"
+    },
+    "gVector2.getY": {
+      "owner": "@class:gVector2",
+      "kind": "virtual",
+      "member": "getY",
+      "descriptor": "()F"
+    },
+    "gVector2.setX": {
+      "owner": "@class:gVector2",
+      "kind": "virtual",
+      "member": "setX",
+      "descriptor": "(F)V"
+    },
+    "gVector2.setY": {
+      "owner": "@class:gVector2",
+      "kind": "virtual",
+      "member": "setY",
+      "descriptor": "(F)V"
+    },
+    "triPoint.ctor": {
+      "owner": "@class:triPoint",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;I)V"
+    },
+    "tri.ctor": {
+      "owner": "@class:tri",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;)V"
+    },
+    "pointInTriangle.ctor": {
+      "owner": "@class:pointInTriangle",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(IFIFIF)V"
+    },
+    "pointInTriangleD.ctor": {
+      "owner": "@class:pointInTriangleD",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(IDIDID)V"
+    },
+    "artMeshSource.getPositions": {
+      "owner": "@class:artMeshSource",
+      "kind": "virtual",
+      "member": "getPositions",
+      "descriptor": "()[F"
+    },
+    "artMeshSource.getIndices": {
+      "owner": "@class:artMeshSource",
+      "kind": "virtual",
+      "member": "getIndices",
+      "descriptor": "()[I"
+    },
+    "artMeshSource.getUvs": {
+      "owner": "@class:artMeshSource",
+      "kind": "virtual",
+      "member": "getUvs",
+      "descriptor": "()[F"
+    },
+    "artMeshForm.getPositions": {
+      "owner": "@class:artMeshForm",
+      "kind": "virtual",
+      "member": "getPositions",
+      "descriptor": "()[F"
+    },
+    "subdivDeformer.ctor": {
+      "owner": "@class:subdivDeformer",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "([F[II)V"
+    },
+    "subdivDeformer.applyForm": {
+      "owner": "@class:subdivDeformer",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "([F)V"
+    },
+    "subdivDeformer.transform": {
+      "owner": "@class:subdivDeformer",
+      "kind": "virtual",
+      "member": "transform",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;I)Lcom/live2d/graphics3d/type/GVector2;"
+    },
+    "glMesh.setUvs": {
+      "owner": "@class:glMesh",
+      "kind": "virtual",
+      "member": "setUvs",
+      "descriptor": "([F)V"
+    },
+    "glMesh.setPositions": {
+      "owner": "@class:glMesh",
+      "kind": "virtual",
+      "member": "setPositions",
+      "descriptor": "([F)V"
+    },
+    "glMesh.setIndices": {
+      "owner": "@class:glMesh",
+      "kind": "virtual",
+      "member": "setIndices",
+      "descriptor": "([I)V"
+    },
+    "glMesh.getPositionsBuffer": {
+      "owner": "@class:glMesh",
+      "kind": "virtual",
+      "member": "getPositionsBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;"
+    },
+    "glMesh.getUvsBuffer": {
+      "owner": "@class:glMesh",
+      "kind": "virtual",
+      "member": "getUvsBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;"
+    },
+    "glMesh.getIndicesBuffer": {
+      "owner": "@class:glMesh",
+      "kind": "virtual",
+      "member": "getIndicesBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/c;"
+    },
+    "floatBuf.markUpdated": {
+      "owner": "@class:floatBuf",
+      "kind": "virtual",
+      "member": "l",
+      "descriptor": "()V"
+    },
+    "intBuf.markUpdated": {
+      "owner": "@class:intBuf",
+      "kind": "virtual",
+      "member": "l",
+      "descriptor": "()V"
+    }
+  }
+}

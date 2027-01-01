@@ -1,11 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.renderpass;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
-import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -56,19 +55,10 @@ public final class RenderPassRuntimeCache {
 
     private static final WeakReference<?>[] EMPTY_RENDERER_REFS = new WeakReference<?>[0];
 
-    private static final String ENTITY_CLASS = "com.live2d.graphics3d.entity.GEntity";
-    private static final String GET_PARENT_ENTITY_METHOD = "getParentEntity";
-    private static final String CAMERA_CLASS = "com.live2d.graphics3d.GCamera";
-    private static final String MATRIX_CLASS = "com.live2d.graphics3d.type.GMatrix44";
-    private static final String GET_PROJECTION_MATRIX_METHOD = "getProjectionMatrix";
-    private static final String GET_WORLD_TO_CAMERA_MATRIX_METHOD = "getWorldToCameraMatrix";
+    private static final String BINDING_TABLE = "render-pass-traversal-bridge";
 
-    private static final List<String> KNOWN_RENDERER_CLASS_NAMES = List.of(
-            "com.live2d.graphics3d.component.GMeshRenderer",
-            "com.live2d.graphics3d.component.GLineRenderer",
-            "com.live2d.graphics3d.component.GPointRenderer",
-            "com.live2d.graphics3d.component.GGroupRenderer",
-            OptimizationRenderHostNames.aliasRendererClassDefault());
+    private static final List<String> KNOWN_RENDERER_CLASS_ALIASES =
+            List.of("meshRenderer", "lineRenderer", "pointRenderer", "groupRenderer", "aliasRenderer");
 
     private final AtomicLong topologyEpoch = new AtomicLong(1L);
     private final AtomicLong drawOrderEpoch = new AtomicLong(1L);
@@ -680,9 +670,9 @@ public final class RenderPassRuntimeCache {
 
     private MethodHandle bindOwn(final String name, final MethodType type) {
         try {
-            return MethodHandles.publicLookup().bind(this, name, type);
-        } catch (final ReflectiveOperationException impossible) {
-            throw new IllegalStateException("failed to bind RenderPassRuntimeCache." + name, impossible);
+            return HostSlotRegistry.bindBridgeMethod(this, name, type);
+        } catch (final ReflectiveOperationException e) {
+            throw new IllegalStateException("Failed to bind RenderPassRuntimeCache." + name + type, e);
         }
     }
 
@@ -729,10 +719,8 @@ public final class RenderPassRuntimeCache {
             return null;
         }
         try {
-            final Class<?> entityClass = HostClassCache.load(hostLoader, ENTITY_CLASS, false);
-            return MethodHandles.publicLookup()
-                    .findVirtual(entityClass, GET_PARENT_ENTITY_METHOD, MethodType.methodType(entityClass))
-                    .asType(MethodType.methodType(Object.class, Object.class));
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, hostLoader);
+            return binder.optionalVirtual("entityGetParentEntity", MethodType.methodType(Object.class, Object.class));
         } catch (final Throwable unsupported) {
             FatalErrors.rethrowIfFatal(unsupported);
             return null;
@@ -788,12 +776,12 @@ public final class RenderPassRuntimeCache {
         if (hostLoader == null) {
             return Set.of();
         }
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, hostLoader);
         final Set<Class<?>> classes = new HashSet<>();
-        for (final String className : KNOWN_RENDERER_CLASS_NAMES) {
-            try {
-                classes.add(HostClassCache.load(hostLoader, className, false));
-            } catch (final Throwable ignored) {
-                FatalErrors.rethrowIfFatal(ignored);
+        for (final String alias : KNOWN_RENDERER_CLASS_ALIASES) {
+            final Class<?> loaded = binder.optionalClass(alias);
+            if (loaded != null) {
+                classes.add(loaded);
             }
         }
         return Set.copyOf(classes);
@@ -804,18 +792,13 @@ public final class RenderPassRuntimeCache {
             return CameraHandles.EMPTY;
         }
         try {
-            final Class<?> cameraClass = HostClassCache.load(hostLoader, CAMERA_CLASS, false);
-            final Class<?> matrixClass = HostClassCache.load(hostLoader, MATRIX_CLASS, false);
-            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-            final MethodHandle proj = lookup.findVirtual(
-                            cameraClass, GET_PROJECTION_MATRIX_METHOD, MethodType.methodType(matrixClass))
-                    .asType(MethodType.methodType(Object.class, Object.class));
-            final MethodHandle view = lookup.findVirtual(
-                            cameraClass, GET_WORLD_TO_CAMERA_MATRIX_METHOD, MethodType.methodType(matrixClass))
-                    .asType(MethodType.methodType(Object.class, Object.class));
-            final MethodHandle values = lookup.findVirtual(
-                            matrixClass, matrixValuesMethod, MethodType.methodType(float[].class))
-                    .asType(MethodType.methodType(float[].class, Object.class));
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, hostLoader);
+            final MethodHandle proj =
+                    binder.virtual("cameraGetProjectionMatrix", MethodType.methodType(Object.class, Object.class));
+            final MethodHandle view =
+                    binder.virtual("cameraGetWorldToCameraMatrix", MethodType.methodType(Object.class, Object.class));
+            final MethodHandle values =
+                    binder.virtual("matrixGetValues", MethodType.methodType(float[].class, Object.class));
             return new CameraHandles(proj, view, values);
         } catch (final Throwable unsupported) {
             FatalErrors.rethrowIfFatal(unsupported);

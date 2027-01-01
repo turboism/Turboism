@@ -1,0 +1,62 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "gl": {
+      "default": "com/jogamp/opengl/GL2ES2",
+      "external": true
+    },
+    "glContext": {
+      "default": "com/jogamp/opengl/GLContext",
+      "external": true
+    },
+    "shader": {
+      "default": "@graphics3d.shader.GShader"
+    }
+  },
+  "bindings": {
+    "glGetUniformLocation": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glGetUniformLocation",
+      "descriptor": "(ILjava/lang/String;)I"
+    },
+    "glGetContext": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "getContext",
+      "descriptor": "()Lcom/jogamp/opengl/GLContext;"
+    },
+    "contextGetHandle": {
+      "owner": "@class:glContext",
+      "kind": "virtual",
+      "member": "getHandle",
+      "descriptor": "()J"
+    },
+    "contextIsCreated": {
+      "owner": "@class:glContext",
+      "kind": "virtual",
+      "member": "isCreated",
+      "descriptor": "()Z"
+    },
+    "contextGetCurrent": {
+      "owner": "@class:glContext",
+      "kind": "staticCall",
+      "member": "getCurrent",
+      "descriptor": "()Lcom/jogamp/opengl/GLContext;"
+    },
+    "shaderGetGlProgramId": {
+      "owner": "@class:shader",
+      "kind": "virtual",
+      "member": "getGlProgramID",
+      "descriptor": "()I"
+    },
+    "shaderGetUniformMap": {
+      "owner": "@class:shader",
+      "kind": "virtual",
+      "member": "getUniformMap",
+      "descriptor": "()Ljava/util/HashMap;"
+    }
+  }
+}

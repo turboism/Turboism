@@ -5,8 +5,7 @@ import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 import dev.turboism.adapter.cubism.optimization.modelopen.xml.DeferredFloatBatchCoordinator;
 import dev.turboism.adapter.cubism.optimization.modelopen.xml.StreamingXmlHostBinding;
 import dev.turboism.adapter.cubism.optimization.modelopen.xml.StreamingXmlHostBinding.CustomFastDescriptor;
-import dev.turboism.core.reflect.HostHandleBinder;
-import dev.turboism.core.reflect.HostMemberReflector;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.geom.AffineTransform;
@@ -15,7 +14,6 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -204,20 +202,10 @@ public final class StreamingXmlDeserializeBridge {
     }
 
     private static MethodHandle resolveEnumValueOf(final Class<?> enumType) {
-        Method method = null;
+        final MethodType shape = MethodType.methodType(Object.class, String.class);
         try {
-            method = HostHandleBinder.publicMethod(enumType, ENUM_CUSTOM_VALUE_OF, String.class);
-        } catch (final NoSuchMethodException ignored) {
-            try {
-                method = HostHandleBinder.publicMethod(enumType, ENUM_VALUE_OF, String.class);
-            } catch (final NoSuchMethodException ignoredAgain) {
-                return null;
-            }
-        }
-        try {
-            return HostMemberReflector.unreflectMethod(method)
-                    .asType(MethodType.methodType(Object.class, String.class));
-        } catch (final IllegalAccessException | RuntimeException refused) {
+            return HostHandles.enumValueOf(enumType, ENUM_CUSTOM_VALUE_OF, shape);
+        } catch (final HostHandles.HostMemberRefused | RuntimeException ignored) {
             return null;
         }
     }
@@ -1023,8 +1011,7 @@ public final class StreamingXmlDeserializeBridge {
             if (backingField != null) {
                 final Object value = deserializeCurrentElement();
                 if (!DeserializeReflectFastBridge.trySetBackingField(propertySet, backingField, target, value)) {
-                    final Field opened = HostHandleBinder.open(backingField);
-                    opened.set(target, value);
+                    HostHandles.field(backingField).set(target, value);
                 }
                 floatBatches.propagateDependency(target, value);
                 return;

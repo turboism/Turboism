@@ -6,9 +6,8 @@ import static dev.turboism.adapter.cubism.optimization.warpdeform.EditSubtreeOve
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.warpdeform.EditSubtreeCompiledAccessors.HostOps;
 import dev.turboism.core.reflect.HostAccessorFactory;
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
-import java.lang.reflect.Method;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
@@ -19,33 +18,34 @@ import org.objectweb.asm.Opcodes;
  */
 final class EditSubtreeHostOpsEmitter {
 
-    private static final String[][] REQUIRED_HOST_CLASSES = {
-        {CMODEL, "getAllDeformers"},
-        {CPARAM_SET, "getUpdateVersion"},
-        {CPARAM, "getValue"},
-        {CPARAM_SRC, "getMaxValue"},
-        {AC_CONTROLLABLE, "getPreDeformForm"},
-        {AC_CONTROLLABLE_SRC, "getKeyformMorphTargets"},
-        {AC_FORM, "getEditVersion"},
-        {AC_DEFORMER, "getCalculatedTotalScale"},
-        {AC_DEFORMER_FORM, "getMultiplyColor"},
-        {AC_DEFORMER_SRC, "getUpdateVersion"},
-        {WARP_FORM, "getPositions"},
-        {WARP_DEFORMER, "setDeformedForm"},
-        {ROT_FORM, "setAngle"},
-        {ROT_DEFORMER, "setDeformedForm"},
-        {ART_MESH, "getCopiedMeshVersion"},
-        {ART_MESH_FORM, "transform"},
-        {ART_MESH_SRC, "getMeshVersion"},
-        {CPART, "getSource"},
-        {CPART_SRC, "isVisibleInHierarchy"},
-        {AC_AFFECTER, "getCached_editVersion"},
-        {CGLUE, "getInterpolatedForm"},
-        {CGLUE_SRC, "getTargetArtMeshA_guid"},
-        {CGLUE_FORM, "getIntensity"},
-        {CFLOAT_COLOR, "clamp"},
-        {GMESH_CONTAINER, "getMesh"},
-        {GMESH_BASE, "getPositions"}
+    private static final String HOST_BINDINGS = "edit-subtree-compiled";
+    private static final String[] REQUIRED_HOST_BINDINGS = {
+        "hostOps.model",
+        "hostOps.paramSet",
+        "hostOps.param",
+        "hostOps.paramSource",
+        "hostOps.acControllable",
+        "hostOps.acControllableSource",
+        "hostOps.acForm",
+        "hostOps.acDeformer",
+        "hostOps.acDeformerForm",
+        "hostOps.acDeformerSource",
+        "hostOps.warpForm",
+        "hostOps.warpDeformer",
+        "hostOps.rotForm",
+        "hostOps.rotDeformer",
+        "hostOps.artMesh",
+        "hostOps.artMeshForm",
+        "hostOps.artMeshSource",
+        "hostOps.part",
+        "hostOps.partSource",
+        "hostOps.acAffecter",
+        "hostOps.glue",
+        "hostOps.glueSource",
+        "hostOps.glueForm",
+        "hostOps.floatColor",
+        "hostOps.meshContainer",
+        "hostOps.meshBase"
     };
 
     private EditSubtreeHostOpsEmitter() {}
@@ -76,17 +76,10 @@ final class EditSubtreeHostOpsEmitter {
     }
 
     private static boolean hasAllRequiredHostClasses(final ClassLoader loader) {
-        for (final String[] check : REQUIRED_HOST_CLASSES) {
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(HOST_BINDINGS, loader);
+        for (final String bindingId : REQUIRED_HOST_BINDINGS) {
             try {
-                final Class<?> type = HostClassCache.load(loader, check[0].replace('/', '.'), false);
-                boolean found = false;
-                for (final Method method : type.getMethods()) {
-                    if (method.getName().equals(check[1])) {
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) {
+                if (!binder.isPublicVirtual(bindingId)) {
                     return false;
                 }
             } catch (Throwable failure) {

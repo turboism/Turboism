@@ -15,7 +15,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -91,33 +90,6 @@ class ModelUpdateBridgeSupportTest {
                 () -> ModelUpdateBridgeSupport.findDep(
                         deps, TestDep::owner, TestDep::name, TestDep::descriptor, "com.example.Up", "flag", "(I)V"));
         assertEquals("undeclared dependency com.example.Up.flag(I)V", undeclaredThreeArg.getMessage());
-    }
-
-    @Test
-    void resolveVirtualHandlesBindsErasedHandlesAgainstHostClass() throws Throwable {
-        final TestDep countDep = new TestDep(SampleHost.class.getName(), "count", "(Ljava/lang/String;)I");
-        final TestDep labelDep = new TestDep(SampleHost.class.getName(), "label", "(I)Ljava/lang/String;");
-        final Map<TestDep, MethodHandle> resolved = ModelUpdateBridgeSupport.resolveVirtualHandles(
-                List.of(countDep, labelDep),
-                TestDep::owner,
-                TestDep::name,
-                TestDep::descriptor,
-                SampleHost.class.getClassLoader());
-
-        final SampleHost host = new SampleHost();
-        assertEquals(7, (int) resolved.get(countDep).invokeExact((Object) host, (Object) "x"));
-        final Object label = resolved.get(labelDep).invokeExact((Object) host, (Object) 42);
-        assertEquals("v=42", label);
-
-        final TestDep missingDep = new TestDep(SampleHost.class.getName(), "missing", "()V");
-        assertThrows(
-                NoSuchMethodException.class,
-                () -> ModelUpdateBridgeSupport.resolveVirtualHandles(
-                        List.of(missingDep),
-                        TestDep::owner,
-                        TestDep::name,
-                        TestDep::descriptor,
-                        SampleHost.class.getClassLoader()));
     }
 
     @Test

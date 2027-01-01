@@ -1,14 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.util.List;
 
 /**
@@ -19,34 +16,35 @@ import java.util.List;
  */
 public final class NativeMeshEdgeLookup {
     private static final String MESH = "com.live2d.graphics3d.editableMesh.GEditableMesh2";
-    private static final String LIST = "com.live2d.type.CArrayList";
-    private static final String EDGE = "com.live2d.graphics3d.editableMesh.MEdge";
+    private static final String TABLE = "triangulation-optimization";
     private static final ThreadLocal<Scope> CURRENT = new ThreadLocal<>();
     private static final ReflectCaches.PerClassCache<Access> ACCESS = ReflectCaches.perClass(type -> {
         try {
             ClassLoader loader = type.getClassLoader();
-            Class<?> list = HostClassCache.load(loader, LIST, false), edge = HostClassCache.load(loader, EDGE, false);
+            HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
+            Class<?> list = binder.loadClass("arrayList"), edge = binder.loadClass("meshEdge");
             if (!MESH.equals(type.getName()) || list.getClassLoader() != loader || edge.getClassLoader() != loader)
                 throw new IllegalArgumentException("native loader identity");
-            Field edges = HostHandleBinder.declaredField(type, hostSymbol("editableMesh.edgesField")),
-                    indices = HostHandleBinder.declaredField(type, hostSymbol("editableMesh.cachedIndicesField"));
-            if (edges.getType() != list || indices.getType() != int[].class)
-                throw new IllegalArgumentException("native field identity");
-            HostHandleBinder.open(edges);
-            HostHandleBinder.open(indices);
-            Method first = HostHandleBinder.declaredMethodMember(edge, hostSymbol("meshEdge.getIndex1")),
-                    second = HostHandleBinder.declaredMethodMember(edge, hostSymbol("meshEdge.getIndex2"));
-            if (first.getReturnType() != int.class || second.getReturnType() != int.class)
-                throw new IllegalArgumentException("native endpoint identity");
+            HostHandles.HostField edges = binder.field(type, "editableMesh.edges"),
+                    indices = binder.field(type, "editableMesh.cachedIndices");
+            MethodType intGetter = MethodType.methodType(int.class, Object.class);
+            MethodHandle first = binder.virtual(edge, "meshEdge.getIndex1", intGetter),
+                    second = binder.virtual(edge, "meshEdge.getIndex2", intGetter);
             return new Access(list, edge, edges, indices, first, second);
-        } catch (ReflectiveOperationException failure) {
+        } catch (HostHandles.HostMemberRefused | RuntimeException failure) {
             throw new IllegalArgumentException("native access unavailable", failure);
         }
     });
 
     private NativeMeshEdgeLookup() {}
 
-    private record Access(Class<?> list, Class<?> edge, Field edges, Field indices, Method first, Method second) {}
+    private record Access(
+            Class<?> list,
+            Class<?> edge,
+            HostHandles.HostField edges,
+            HostHandles.HostField indices,
+            MethodHandle first,
+            MethodHandle second) {}
 
     private static final class Scope implements AutoCloseable {
         final Object mesh;
@@ -69,20 +67,14 @@ public final class NativeMeshEdgeLookup {
             size = list.size();
         }
 
-        boolean register(int slot) throws ReflectiveOperationException {
+        boolean register(int slot) throws Throwable {
             Object edge = list.get(slot);
             return edge != null
                     && edge.getClass() == access.edge()
-                    && table.putFirst(endpoint(access.first(), edge), endpoint(access.second(), edge), slot);
-        }
-
-        private static int endpoint(Method getter, Object edge) throws ReflectiveOperationException {
-            try {
-                return (int) HostHandleBinder.invokeMethod(getter, edge);
-            } catch (InvocationTargetException failure) {
-                FatalErrors.rethrowIfFatal(failure.getCause());
-                throw failure;
-            }
+                    && table.putFirst(
+                            (int) access.first().invokeExact(edge),
+                            (int) access.second().invokeExact(edge),
+                            slot);
         }
 
         void discard() {

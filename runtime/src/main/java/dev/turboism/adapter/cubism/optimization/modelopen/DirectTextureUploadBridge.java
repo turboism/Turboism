@@ -1,18 +1,13 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.modelopen.glstate.DirectTextureGlStateCache;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
 import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -83,37 +78,10 @@ public final class DirectTextureUploadBridge {
     private static final int TEX_ID_SHIFT = 32;
     private static final long NATIVE_FALLBACK_PACKED = 0L;
 
+    private static final String TABLE = "direct-texture-upload";
     private static final String MSG_CREATE_TEXTURE = "create texture";
     private static final String MSG_GENERATE_MIPMAP_GL3 = "generate mipmap (GL3)";
     private static final String EXT_GL_VERSION_1_2 = "GL_VERSION_1_2";
-    private static final String GL_PROFILE_CLASS = "com.jogamp.opengl.GLProfile";
-    private static final String GL_CLASS = "com.jogamp.opengl.GL";
-    private static final String GL3_CLASS = "com.jogamp.opengl.GL3";
-    private static final String TEXTURE_DATA_CLASS = "com.jogamp.opengl.util.texture.TextureData";
-    private static final String TEXTURE_FLUSHER_CLASS = "com.jogamp.opengl.util.texture.TextureData$Flusher";
-    private static final String TEXTURE_IO_CLASS = "com.jogamp.opengl.util.texture.TextureIO";
-    private static final String TEXTURE_CLASS = "com.jogamp.opengl.util.texture.Texture";
-    private static final String METHOD_GET_GL_PROFILE = "getGLProfile";
-    private static final String METHOD_NEW_TEXTURE = "newTexture";
-    private static final String METHOD_IS_AUTO_MIPMAP = "isUsingAutoMipmapGeneration";
-    private static final String METHOD_IS_GL3 = "isGL3";
-    private static final String METHOD_IS_GL2GL3 = "isGL2GL3";
-    private static final String METHOD_IS_GL_CORE = "isGLcore";
-    private static final String METHOD_IS_GL2 = "isGL2";
-    private static final String METHOD_IS_EXTENSION_AVAILABLE = "isExtensionAvailable";
-    private static final String METHOD_GET_TEXTURE_OBJECT = "getTextureObject";
-    private static final String METHOD_GL_GEN_TEXTURES = "glGenTextures";
-    private static final String METHOD_GL_DELETE_TEXTURES = "glDeleteTextures";
-    private static final String METHOD_GL_BIND_TEXTURE = "glBindTexture";
-    private static final String METHOD_GL_ENABLE = "glEnable";
-    private static final String METHOD_GL_GENERATE_MIPMAP = "glGenerateMipmap";
-    private static final String METHOD_GL_GET_INTEGERV = "glGetIntegerv";
-    private static final String METHOD_GL_PIXEL_STOREI = "glPixelStorei";
-    private static final String METHOD_GL_TEX_PARAMETERI = "glTexParameteri";
-    private static final String METHOD_GL_TEX_IMAGE_2D = "glTexImage2D";
-    private static final String METHOD_GL_TEX_SUB_IMAGE_2D = "glTexSubImage2D";
-    private static final String METHOD_ENABLE = "enable";
-    private static final String METHOD_BIND = "bind";
 
     private static final Object PREPACK_CACHE_LOCK = new Object();
     private static final Map<PrepackKey, PrepackEntry> PREPACK_CACHE = new HashMap<>();
@@ -1145,34 +1113,12 @@ public final class DirectTextureUploadBridge {
         }
         try {
             final ClassLoader loader = gl3.getClass().getClassLoader();
-            final Class<?> glProfileClass = HostClassCache.load(loader, GL_PROFILE_CLASS, false);
-            final Class<?> glClass = HostClassCache.load(loader, GL_CLASS, false);
-            final Class<?> gl3Class = HostClassCache.load(loader, GL3_CLASS, false);
-            final Class<?> textureDataClass = HostClassCache.load(loader, TEXTURE_DATA_CLASS, false);
-            final Class<?> flusherClass = HostClassCache.load(loader, TEXTURE_FLUSHER_CLASS, false);
-            final Class<?> textureIoClass = HostClassCache.load(loader, TEXTURE_IO_CLASS, false);
-            final Class<?> textureClass = HostClassCache.load(loader, TEXTURE_CLASS, false);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
 
-            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-            final MethodHandle getGlProfile = adaptExact(
-                    lookup.findVirtual(glClass, METHOD_GET_GL_PROFILE, MethodType.methodType(glProfileClass)),
-                    MethodType.methodType(Object.class, Object.class));
-            final Constructor<?> ctor = HostHandleBinder.publicConstructor(
-                    textureDataClass,
-                    glProfileClass,
-                    int.class,
-                    int.class,
-                    int.class,
-                    int.class,
-                    int.class,
-                    int.class,
-                    boolean.class,
-                    boolean.class,
-                    boolean.class,
-                    Buffer.class,
-                    flusherClass);
-            final MethodHandle newTextureData = adaptExact(
-                    lookup.unreflectConstructor(ctor),
+            final MethodHandle getGlProfile =
+                    binder.virtual("gl.getGLProfile", MethodType.methodType(Object.class, Object.class));
+            final MethodHandle newTextureData = binder.construct(
+                    "textureData.init",
                     MethodType.methodType(
                             Object.class,
                             Object.class,
@@ -1187,97 +1133,55 @@ public final class DirectTextureUploadBridge {
                             boolean.class,
                             Buffer.class,
                             Object.class));
-            final MethodHandle newTexture = adaptExact(
-                    lookup.findStatic(
-                            textureIoClass,
-                            METHOD_NEW_TEXTURE,
-                            MethodType.methodType(textureClass, glClass, textureDataClass)),
-                    MethodType.methodType(Object.class, Object.class, Object.class));
-            final MethodHandle isAutoMipmap = adaptExact(
-                    lookup.findVirtual(textureClass, METHOD_IS_AUTO_MIPMAP, MethodType.methodType(boolean.class)),
-                    MethodType.methodType(boolean.class, Object.class));
-            final MethodHandle isGl3 = adaptExact(
-                    lookup.findVirtual(glClass, METHOD_IS_GL3, MethodType.methodType(boolean.class)),
-                    MethodType.methodType(boolean.class, Object.class));
-            final MethodHandle getTextureObjectNoArg = adaptExact(
-                    lookup.findVirtual(textureClass, METHOD_GET_TEXTURE_OBJECT, MethodType.methodType(int.class)),
-                    MethodType.methodType(int.class, Object.class));
-            final MethodHandle glBindTexture = adaptExact(
-                    lookup.findVirtual(
-                            glClass, METHOD_GL_BIND_TEXTURE, MethodType.methodType(void.class, int.class, int.class)),
-                    MethodType.methodType(void.class, Object.class, int.class, int.class));
-            final MethodHandle glGenerateMipmap = adaptExact(
-                    lookup.findVirtual(
-                            glClass, METHOD_GL_GENERATE_MIPMAP, MethodType.methodType(void.class, int.class)),
-                    MethodType.methodType(void.class, Object.class, int.class));
-            final MethodHandle enableTexture = adaptExact(
-                    lookup.findVirtual(textureClass, METHOD_ENABLE, MethodType.methodType(void.class, glClass)),
-                    MethodType.methodType(void.class, Object.class, Object.class));
-            final MethodHandle bindTexture = adaptExact(
-                    lookup.findVirtual(textureClass, METHOD_BIND, MethodType.methodType(void.class, glClass)),
-                    MethodType.methodType(void.class, Object.class, Object.class));
-            final MethodHandle getTextureObject = adaptExact(
-                    lookup.findVirtual(
-                            textureClass, METHOD_GET_TEXTURE_OBJECT, MethodType.methodType(int.class, glClass)),
-                    MethodType.methodType(int.class, Object.class, Object.class));
-            final MethodHandle checkGlError = adaptExact(
-                    findShaderGlErrorMethod(lookup, shader.getClass(), glClass),
-                    MethodType.methodType(void.class, Object.class, Object.class, String.class, boolean.class));
+            final MethodHandle newTexture = binder.staticCall(
+                    "textureIo.newTexture", MethodType.methodType(Object.class, Object.class, Object.class));
+            final MethodHandle isAutoMipmap = binder.virtual(
+                    "texture.isUsingAutoMipmapGeneration", MethodType.methodType(boolean.class, Object.class));
+            final MethodHandle isGl3 = binder.virtual("gl.isGL3", MethodType.methodType(boolean.class, Object.class));
+            final MethodHandle getTextureObjectNoArg =
+                    binder.virtual("texture.getTextureObjectNoArg", MethodType.methodType(int.class, Object.class));
+            final MethodHandle glBindTexture = binder.virtual(
+                    "gl.glBindTexture", MethodType.methodType(void.class, Object.class, int.class, int.class));
+            final MethodHandle glGenerateMipmap =
+                    binder.virtual("gl.glGenerateMipmap", MethodType.methodType(void.class, Object.class, int.class));
+            final MethodHandle enableTexture =
+                    binder.virtual("texture.enable", MethodType.methodType(void.class, Object.class, Object.class));
+            final MethodHandle bindTexture =
+                    binder.virtual("texture.bind", MethodType.methodType(void.class, Object.class, Object.class));
+            final MethodHandle getTextureObject = binder.virtual(
+                    "texture.getTextureObject", MethodType.methodType(int.class, Object.class, Object.class));
+            final MethodHandle rawCheckGlError = binder.optionalVirtual(
+                    shader.getClass(),
+                    "shader.checkGlError",
+                    MethodType.methodType(int.class, Object.class, Object.class, String.class, boolean.class));
+            final MethodHandle checkGlError = rawCheckGlError == null
+                    ? null
+                    : rawCheckGlError.asType(
+                            MethodType.methodType(void.class, Object.class, Object.class, String.class, boolean.class));
 
-            final MethodHandle isGl2Gl3 = adaptExact(
-                    findOptionalVirtual(lookup, glClass, METHOD_IS_GL2GL3, MethodType.methodType(boolean.class)),
-                    MethodType.methodType(boolean.class, Object.class));
-            final MethodHandle isGlCore = adaptExact(
-                    findOptionalVirtual(lookup, glClass, METHOD_IS_GL_CORE, MethodType.methodType(boolean.class)),
-                    MethodType.methodType(boolean.class, Object.class));
-            final MethodHandle isGl2 = adaptExact(
-                    findOptionalVirtual(lookup, glClass, METHOD_IS_GL2, MethodType.methodType(boolean.class)),
-                    MethodType.methodType(boolean.class, Object.class));
-            final MethodHandle isExtensionAvailable = adaptExact(
-                    findOptionalVirtual(
-                            lookup,
-                            glClass,
-                            METHOD_IS_EXTENSION_AVAILABLE,
-                            MethodType.methodType(boolean.class, String.class)),
-                    MethodType.methodType(boolean.class, Object.class, String.class));
-            final MethodHandle glGenTextures = adaptExact(
-                    findOptionalVirtual(
-                            lookup,
-                            glClass,
-                            METHOD_GL_GEN_TEXTURES,
-                            MethodType.methodType(void.class, int.class, int[].class, int.class)),
+            final MethodHandle isGl2Gl3 =
+                    binder.optionalVirtual("gl.isGL2GL3", MethodType.methodType(boolean.class, Object.class));
+            final MethodHandle isGlCore =
+                    binder.optionalVirtual("gl.isGLcore", MethodType.methodType(boolean.class, Object.class));
+            final MethodHandle isGl2 =
+                    binder.optionalVirtual("gl.isGL2", MethodType.methodType(boolean.class, Object.class));
+            final MethodHandle isExtensionAvailable = binder.optionalVirtual(
+                    "gl.isExtensionAvailable", MethodType.methodType(boolean.class, Object.class, String.class));
+            final MethodHandle glGenTextures = binder.optionalVirtual(
+                    "gl.glGenTextures",
                     MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
-            final MethodHandle glDeleteTextures = adaptExact(
-                    findOptionalVirtual(
-                            lookup,
-                            glClass,
-                            METHOD_GL_DELETE_TEXTURES,
-                            MethodType.methodType(void.class, int.class, int[].class, int.class)),
+            final MethodHandle glDeleteTextures = binder.optionalVirtual(
+                    "gl.glDeleteTextures",
                     MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
-            final MethodHandle glEnable = adaptExact(
-                    findOptionalVirtual(
-                            lookup, glClass, METHOD_GL_ENABLE, MethodType.methodType(void.class, int.class)),
-                    MethodType.methodType(void.class, Object.class, int.class));
-            final MethodHandle glGetIntegerv = adaptExact(
-                    findOptionalVirtual(
-                            lookup,
-                            glClass,
-                            METHOD_GL_GET_INTEGERV,
-                            MethodType.methodType(void.class, int.class, int[].class, int.class)),
+            final MethodHandle glEnable =
+                    binder.optionalVirtual("gl.glEnable", MethodType.methodType(void.class, Object.class, int.class));
+            final MethodHandle glGetIntegerv = binder.optionalVirtual(
+                    "gl.glGetIntegerv",
                     MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
-            final MethodHandle glPixelStorei = adaptExact(
-                    findOptionalVirtual(
-                            lookup,
-                            glClass,
-                            METHOD_GL_PIXEL_STOREI,
-                            MethodType.methodType(void.class, int.class, int.class)),
-                    MethodType.methodType(void.class, Object.class, int.class, int.class));
-            final MethodHandle glTexParameteri = adaptExact(
-                    findOptionalVirtual(
-                            lookup,
-                            glClass,
-                            METHOD_GL_TEX_PARAMETERI,
-                            MethodType.methodType(void.class, int.class, int.class, int.class)),
+            final MethodHandle glPixelStorei = binder.optionalVirtual(
+                    "gl.glPixelStorei", MethodType.methodType(void.class, Object.class, int.class, int.class));
+            final MethodHandle glTexParameteri = binder.optionalVirtual(
+                    "gl.glTexParameteri",
                     MethodType.methodType(void.class, Object.class, int.class, int.class, int.class));
             final MethodType texImage2dExact = MethodType.methodType(
                     void.class,
@@ -1291,42 +1195,14 @@ public final class DirectTextureUploadBridge {
                     int.class,
                     int.class,
                     Buffer.class);
-            final MethodHandle glTexImage2D = adaptExact(
-                    findOptionalVirtualAny(
-                            lookup,
-                            METHOD_GL_TEX_IMAGE_2D,
-                            MethodType.methodType(
-                                    void.class,
-                                    int.class,
-                                    int.class,
-                                    int.class,
-                                    int.class,
-                                    int.class,
-                                    int.class,
-                                    int.class,
-                                    int.class,
-                                    Buffer.class),
-                            gl3Class,
-                            glClass),
-                    texImage2dExact);
-            final MethodHandle glTexSubImage2D = adaptExact(
-                    findOptionalVirtualAny(
-                            lookup,
-                            METHOD_GL_TEX_SUB_IMAGE_2D,
-                            MethodType.methodType(
-                                    void.class,
-                                    int.class,
-                                    int.class,
-                                    int.class,
-                                    int.class,
-                                    int.class,
-                                    int.class,
-                                    int.class,
-                                    int.class,
-                                    Buffer.class),
-                            gl3Class,
-                            glClass),
-                    texImage2dExact);
+            MethodHandle glTexImage2D = binder.optionalVirtual("gl3.glTexImage2D", texImage2dExact);
+            if (glTexImage2D == null) {
+                glTexImage2D = binder.optionalVirtual("gl.glTexImage2D", texImage2dExact);
+            }
+            MethodHandle glTexSubImage2D = binder.optionalVirtual("gl3.glTexSubImage2D", texImage2dExact);
+            if (glTexSubImage2D == null) {
+                glTexSubImage2D = binder.optionalVirtual("gl.glTexSubImage2D", texImage2dExact);
+            }
 
             final JoglHandles resolved = new JoglHandles(
                     loader,
@@ -1360,10 +1236,6 @@ public final class DirectTextureUploadBridge {
             FatalErrors.rethrowIfFatal(failure);
             return null;
         }
-    }
-
-    private static MethodHandle adaptExact(final MethodHandle handle, final MethodType targetType) {
-        return handle == null ? null : handle.asType(targetType);
     }
 
     private static GlCapabilities resolveGlCapabilities(final JoglHandles handles, final Object gl3) throws Throwable {
@@ -1428,49 +1300,6 @@ public final class DirectTextureUploadBridge {
             this.wrapMode = wrapMode;
             this.isGlCore = isGlCore;
         }
-    }
-
-    private static MethodHandle findOptionalVirtual(
-            final MethodHandles.Lookup lookup,
-            final Class<?> targetClass,
-            final String name,
-            final MethodType methodType) {
-        try {
-            return lookup.findVirtual(targetClass, name, methodType);
-        } catch (final NoSuchMethodException | IllegalAccessException ignored) {
-            return null;
-        }
-    }
-
-    private static MethodHandle findOptionalVirtualAny(
-            final MethodHandles.Lookup lookup,
-            final String name,
-            final MethodType methodType,
-            final Class<?>... candidates) {
-        for (final Class<?> candidate : candidates) {
-            if (candidate == null) {
-                continue;
-            }
-            final MethodHandle handle = findOptionalVirtual(lookup, candidate, name, methodType);
-            if (handle != null) {
-                return handle;
-            }
-        }
-        return null;
-    }
-
-    private static MethodHandle findShaderGlErrorMethod(
-            final MethodHandles.Lookup lookup, final Class<?> shaderClass, final Class<?> glClass) {
-        try {
-            final Method m = HostHandleBinder.publicMethod(
-                    shaderClass, OptimizationModelHostNames.SHADER_METHOD_A, glClass, String.class, boolean.class);
-            if (m.getReturnType() == int.class) {
-                return lookup.unreflect(m);
-            }
-        } catch (final NoSuchMethodException | IllegalAccessException ignored) {
-            // Optional diagnostic error check method not present on mock targets.
-        }
-        return null;
     }
 
     private record PrepackEntry(ByteBuffer buffer, int requiredBytes) {}

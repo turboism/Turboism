@@ -1,8 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.paramrow;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -28,28 +27,18 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 final class MorphTargetKeyCache {
 
-    private static final String CMODEL_CLASS = "com.live2d.cubism.doc.model.CModel";
-    private static final String CMODEL_SOURCE_CLASS = "com.live2d.cubism.doc.model.CModelSource";
-    private static final String ROW_INFO_BASE_CLASS = OptimizationModelHostNames.ROW_INFO_BASE_CLASS;
-    private static final String CARRAY_LIST_CLASS = "com.live2d.type.CArrayList";
+    private static final String BINDING_TABLE = "parameter-row-host-access";
+    private static final MethodType OBJECT_UNARY = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType LIST_UNARY = MethodType.methodType(List.class, Object.class);
 
-    private static final String GET_SOURCE_METHOD = "getSource";
-    private static final String GET_SOURCES_METHOD = "getSources";
-    private static final String GET_KEYS_LIST_METHOD = OptimizationModelHostNames.GET_KEYS_LIST_METHOD;
-
-    private static final String DRAWABLE_SET_CLASS = "com.live2d.cubism.doc.model.drawable.CDrawableSourceSet";
-    private static final String DEFORMER_SET_CLASS = "com.live2d.cubism.doc.model.deformer.CDeformerSourceSet";
-    private static final String AFFECTER_SET_CLASS = "com.live2d.cubism.doc.model.affecter.CAffecterSourceSet";
-    private static final String PART_SET_CLASS = "com.live2d.cubism.doc.model.parts.CPartSourceSet";
-    private static final String ALIAS_SET_CLASS = OptimizationModelHostNames.aliasSourceSetClassDefault();
-
-    private static final String[] REQUIRED_SOURCE_SET_GETTERS = {
-        "getDrawableSourceSet", "getDeformerSourceSet", "getAffecterSourceSet", "getPartSourceSet"
+    private static final String[][] REQUIRED_SOURCE_SET_BINDINGS = {
+        {"modelSourceDrawableSetGetter", "drawableSetSourcesGetter"},
+        {"modelSourceDeformerSetGetter", "deformerSetSourcesGetter"},
+        {"modelSourceAffecterSetGetter", "affecterSetSourcesGetter"},
+        {"modelSourcePartSetGetter", "partSetSourcesGetter"}
     };
-    private static final String[] REQUIRED_SOURCE_SET_CLASSES = {
-        DRAWABLE_SET_CLASS, DEFORMER_SET_CLASS, AFFECTER_SET_CLASS, PART_SET_CLASS
-    };
-    private static final String ALIAS_SET_GETTER = "getAliasSourceSet";
+    private static final String ALIAS_SET_GETTER_BINDING = "modelSourceAliasSetGetter";
+    private static final String ALIAS_SOURCES_GETTER_BINDING = "aliasSetSourcesGetter";
 
     private static final Float[] EMPTY_FLOATS = new Float[0];
     private static final int INITIAL_REBUILD_RETRIES = 2;
@@ -347,11 +336,8 @@ final class MorphTargetKeyCache {
 
     private static MethodHandle resolveRowInfoKeyListGetter(final ClassLoader loader) {
         try {
-            final Class<?> rowInfoClass = HostClassCache.load(loader, ROW_INFO_BASE_CLASS, false);
-            final Class<?> cArrayListClass = HostClassCache.load(loader, CARRAY_LIST_CLASS, false);
-            return MethodHandles.publicLookup()
-                    .findVirtual(rowInfoClass, GET_KEYS_LIST_METHOD, MethodType.methodType(cArrayListClass))
-                    .asType(MethodType.methodType(List.class, Object.class));
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, loader);
+            return binder.optionalVirtual("rowInfoKeysListGetter", LIST_UNARY);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
@@ -360,11 +346,8 @@ final class MorphTargetKeyCache {
 
     private static MethodHandle resolveModelGetSource(final ClassLoader loader) {
         try {
-            final Class<?> modelClass = HostClassCache.load(loader, CMODEL_CLASS, false);
-            final Class<?> sourceClass = HostClassCache.load(loader, CMODEL_SOURCE_CLASS, false);
-            return MethodHandles.publicLookup()
-                    .findVirtual(modelClass, GET_SOURCE_METHOD, MethodType.methodType(sourceClass))
-                    .asType(MethodType.methodType(Object.class, Object.class));
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, loader);
+            return binder.optionalVirtual("modelSourceGetter", OBJECT_UNARY);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
@@ -373,23 +356,17 @@ final class MorphTargetKeyCache {
 
     private static MethodHandle[] resolveSourceListGetters(final ClassLoader loader) {
         try {
-            final Class<?> modelSourceClass = HostClassCache.load(loader, CMODEL_SOURCE_CLASS, false);
-            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-            final List<MethodHandle> resolved = new ArrayList<>(REQUIRED_SOURCE_SET_GETTERS.length + 1);
-            for (int i = 0; i < REQUIRED_SOURCE_SET_GETTERS.length; i++) {
-                final MethodHandle combined = resolveComposedSourcesHandle(
-                        lookup,
-                        loader,
-                        modelSourceClass,
-                        REQUIRED_SOURCE_SET_GETTERS[i],
-                        REQUIRED_SOURCE_SET_CLASSES[i]);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, loader);
+            final List<MethodHandle> resolved = new ArrayList<>(REQUIRED_SOURCE_SET_BINDINGS.length + 1);
+            for (final String[] pair : REQUIRED_SOURCE_SET_BINDINGS) {
+                final MethodHandle combined = resolveComposedSourcesHandle(binder, pair[0], pair[1]);
                 if (combined == null) {
                     return new MethodHandle[0];
                 }
                 resolved.add(combined);
             }
             final MethodHandle aliasHandle =
-                    resolveComposedSourcesHandle(lookup, loader, modelSourceClass, ALIAS_SET_GETTER, ALIAS_SET_CLASS);
+                    resolveComposedSourcesHandle(binder, ALIAS_SET_GETTER_BINDING, ALIAS_SOURCES_GETTER_BINDING);
             if (aliasHandle != null) {
                 resolved.add(aliasHandle);
             }
@@ -401,19 +378,14 @@ final class MorphTargetKeyCache {
     }
 
     private static MethodHandle resolveComposedSourcesHandle(
-            final MethodHandles.Lookup lookup,
-            final ClassLoader loader,
-            final Class<?> modelSourceClass,
-            final String setGetterName,
-            final String setClassName) {
+            final HostTableHandleBinder binder, final String setGetterBinding, final String sourcesGetterBinding) {
         try {
-            final Class<?> setClass = HostClassCache.load(loader, setClassName, false);
-            final MethodHandle setGetter =
-                    lookup.findVirtual(modelSourceClass, setGetterName, MethodType.methodType(setClass));
-            final MethodHandle sourcesGetter =
-                    lookup.findVirtual(setClass, GET_SOURCES_METHOD, MethodType.methodType(List.class));
-            return MethodHandles.filterReturnValue(setGetter, sourcesGetter)
-                    .asType(MethodType.methodType(List.class, Object.class));
+            final MethodHandle setGetter = binder.optionalVirtual(setGetterBinding, OBJECT_UNARY);
+            final MethodHandle sourcesGetter = binder.optionalVirtual(sourcesGetterBinding, LIST_UNARY);
+            if (setGetter == null || sourcesGetter == null) {
+                return null;
+            }
+            return MethodHandles.filterReturnValue(setGetter, sourcesGetter);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;

@@ -1,20 +1,14 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.event.MouseListener;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -34,15 +28,6 @@ final class PartsPaletteHelper {
     private static final String ART_MESH_CLASS_NAME = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource";
     private static final String ART_PATH_CLASS_NAME = "com.live2d.cubism.doc.model.drawable.artPath.CArtPathSource";
     private static final String ALIAS_SOURCE_CLASS_NAME = OptimizationPersistenceHostNames.aliasSourceClassDefault();
-    private static final String GET_GUID_METHOD = "getGuid";
-    private static final String GET_PART_METHOD = hostSymbol("cModel.getPart");
-    private static final String GET_ALIAS_METHOD = hostSymbol("cModel.getAlias");
-    private static final String GET_DRAW_ORDER_METHOD = "getDrawOrder";
-    private static final String PARTS_INTERACTION_CLASS = OptimizationPersistenceHostNames.PARTS_INTERACTION_CLASS;
-    private static final String INTERACTION_FULL_SYNC_METHOD =
-            OptimizationPersistenceHostNames.INTERACTION_FULL_SYNC_METHOD;
-    private static final String INTERACTION_LEGACY_SYNC_METHOD =
-            OptimizationPersistenceHostNames.INTERACTION_LEGACY_SYNC_METHOD;
 
     private final ParameterRefresh parameterRefresh;
 
@@ -139,40 +124,33 @@ final class PartsPaletteHelper {
         final Class<?> completePackClass = binder.loadClass("completePack");
         parameterRefresh = new ParameterRefresh(target.parameterRefreshOwner() != null
                 && !target.parameterRefreshOwner().isBlank());
-        final Class<?> modelingDocClass = binder.loadClass("modelingDoc");
-        final Class<?> cModelClass = binder.loadClass("model");
-        final Class<?> viewContextClass = binder.loadClass("viewContext");
         final Class<?> textFieldClass = binder.loadClass("textField");
         final Class<?> twoStateClass = binder.loadClass("twoStateBtn");
         final Class<?> checkBoxClass = binder.loadClass("checkBox");
 
         partsCompletePackField = TreeTableSupport.findUniqueFieldByAssignableType(partsPanelClass, completePackClass);
         partsTreeTableField = binder.field("partsTreeTable");
-        partsInteractionField =
-                findOptionalFieldByPackagePrefix(partsPanelClass, PARTS_INTERACTION_CLASS, MouseListener.class);
-        final Field initFlagField = findLastMutableBooleanField(partsPanelClass);
-        final String initFlagName = initFlagField == null ? null : initFlagField.getName();
-        partsInitFlagField = initFlagField == null ? null : HostHandles.field(initFlagField);
+        partsInteractionField = findOptionalFieldByPackagePrefix(partsPanelClass, MouseListener.class);
+        final HostHandles.HostField initFlagField = findLastMutableBooleanField(partsPanelClass);
+        final String initFlagName = initFlagField == null ? null : initFlagField.name();
+        partsInitFlagField = initFlagField;
 
         final List<HostHandles.HostField> bools = new ArrayList<>();
         final List<HostHandles.HostField> texts = new ArrayList<>();
         final List<HostHandles.HostField> btns = new ArrayList<>();
         final List<NestedToggle> nestedToggles = new ArrayList<>();
         final List<HostHandles.HostField> cbs = new ArrayList<>();
-        for (final Field f : partsPanelClass.getDeclaredFields()) {
-            if (Modifier.isStatic(f.getModifiers())) {
-                continue;
-            }
-            if (f.getType() == boolean.class) {
-                if (!f.getName().equals(initFlagName)) {
-                    bools.add(HostHandles.field(f));
+        for (final HostHandles.HostField f : HostHandles.declaredInstanceFields(partsPanelClass)) {
+            if (f.type() == boolean.class) {
+                if (!f.name().equals(initFlagName)) {
+                    bools.add(f);
                 }
-            } else if (textFieldClass.isAssignableFrom(f.getType())) {
-                texts.add(HostHandles.field(f));
-            } else if (twoStateClass.isAssignableFrom(f.getType())) {
-                btns.add(HostHandles.field(f));
-            } else if (checkBoxClass.isAssignableFrom(f.getType())) {
-                cbs.add(HostHandles.field(f));
+            } else if (textFieldClass.isAssignableFrom(f.type())) {
+                texts.add(f);
+            } else if (twoStateClass.isAssignableFrom(f.type())) {
+                btns.add(f);
+            } else if (checkBoxClass.isAssignableFrom(f.type())) {
+                cbs.add(f);
             } else {
                 collectNestedToggles(partsPanelClass, f, twoStateClass, nestedToggles);
             }
@@ -183,39 +161,34 @@ final class PartsPaletteHelper {
         partsNestedToggles = List.copyOf(nestedToggles);
         partsCheckBoxes = List.copyOf(cbs);
 
-        partsGetDoc = HostHandles.unreflect(
-                        TreeTableSupport.findSingleMethodByReturn(partsPanelClass, modelingDocClass))
-                .asType(MethodType.methodType(Object.class, Object.class));
-        partsGetModel = HostHandles.unreflect(TreeTableSupport.findSingleMethodByReturn(partsPanelClass, cModelClass))
-                .asType(MethodType.methodType(Object.class, Object.class));
-        partsGetViewContext = HostHandles.unreflect(
-                        TreeTableSupport.findSingleMethodByReturn(partsPanelClass, viewContextClass))
-                .asType(MethodType.methodType(Object.class, Object.class));
-        partsGetTopParts = HostHandles.unreflect(TreeTableSupport.findNoArgListMethod(partsPanelClass))
-                .asType(MethodType.methodType(List.class, Object.class));
+        final MethodType objUnary = MethodType.methodType(Object.class, Object.class);
+        final MethodType voidUnary = MethodType.methodType(void.class, Object.class);
+        final MethodType intUnary = MethodType.methodType(int.class, Object.class);
+        final MethodType objBinary = MethodType.methodType(Object.class, Object.class, Object.class);
+
+        partsGetDoc = binder.virtual("partsGetDoc", objUnary);
+        partsGetModel = binder.virtual("partsGetModel", objUnary);
+        final MethodHandle directViewContext = binder.optionalVirtual("partsGetViewContext", objUnary);
+        partsGetViewContext = directViewContext != null
+                ? directViewContext
+                : HostHandles.optionalSingleNoArgVirtualByReturn(
+                        partsPanelClass, binder.loadClass("viewContext"), objUnary);
+        partsGetTopParts = binder.virtual("partsGetTopParts", MethodType.methodType(List.class, Object.class));
 
         if (partsInteractionField != null) {
             final Class<?> interactionClass = partsInteractionField.type();
             // Cubism 5.3+ exposes public f() for selection sync; 5.0-5.2 uses public e() while f() is private.
-            Method syncMethod =
-                    TreeTableSupport.findOptionalPublicNoArgVoidMethod(interactionClass, INTERACTION_FULL_SYNC_METHOD);
-            if (syncMethod == null) {
-                syncMethod = TreeTableSupport.findOptionalPublicNoArgVoidMethod(
-                        interactionClass, INTERACTION_LEGACY_SYNC_METHOD);
+            if (binder.hasPublicVirtualMethod(interactionClass, "interactionFullSync")) {
+                interactionSync = binder.virtual(interactionClass, "interactionFullSync", voidUnary);
+            } else if (binder.hasPublicVirtualMethod(interactionClass, "interactionLegacySync")) {
+                interactionSync = binder.virtual(interactionClass, "interactionLegacySync", voidUnary);
+            } else {
+                interactionSync = null;
             }
-            interactionSync = syncMethod == null
-                    ? null
-                    : HostHandles.unreflect(syncMethod).asType(MethodType.methodType(void.class, Object.class));
             final List<HostHandles.HostField> icFields = new ArrayList<>();
-            for (final Field f : interactionClass.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers())) {
-                    continue;
-                }
-                if (Modifier.isFinal(f.getModifiers())) {
-                    continue;
-                }
-                if (!f.getType().isPrimitive()) {
-                    icFields.add(HostHandles.field(f));
+            for (final HostHandles.HostField f : HostHandles.declaredInstanceFields(interactionClass)) {
+                if (!f.isFinal() && !f.type().isPrimitive()) {
+                    icFields.add(f);
                 }
             }
             interactionClearFields = List.copyOf(icFields);
@@ -224,8 +197,7 @@ final class PartsPaletteHelper {
             interactionClearFields = List.of();
         }
 
-        packGetUpdateManager =
-                binder.virtual("packGetUpdateManager", MethodType.methodType(Object.class, Object.class));
+        packGetUpdateManager = binder.virtual("packGetUpdateManager", objUnary);
         packRepaintCanvas =
                 binder.virtual("packRepaintCanvas", MethodType.methodType(void.class, Object.class, Object.class));
         try {
@@ -240,22 +212,23 @@ final class PartsPaletteHelper {
         updateMgrExpandParts =
                 binder.virtual("updateMgrExpandParts", MethodType.methodType(void.class, Object.class, List.class));
 
+        final Class<?> modelClass = binder.loadClass("model");
         binder.loadClass("modelSource");
         final Class<?> controllableClass = binder.loadClass("controllableSource");
         final Class<?> partSourceClass = binder.loadClass("partSource");
         final Class<?> artMeshClass = binder.loadClass("artMeshSource");
+        final Class<?> partClass = binder.optionalClass("part");
+        final Class<?> aliasClass = binder.optionalClass("alias");
         final Class<?> drawableClass = binder.loadClass("drawable");
-        final Method getIdMethod = TreeTableSupport.findNoArgMethod(controllableClass, "getId");
-        controllableGetId =
-                HostHandles.unreflect(getIdMethod).asType(MethodType.methodType(Object.class, Object.class));
-        final Method controllableGuidMethod =
-                TreeTableSupport.findOptionalNoArgMethod(controllableClass, GET_GUID_METHOD);
-        controllableGetGuid = controllableGuidMethod == null
-                ? null
-                : HostHandles.unreflect(controllableGuidMethod)
-                        .asType(MethodType.methodType(Object.class, Object.class));
-        idGetString = binder.virtual(
-                getIdMethod.getReturnType(), "idGetString", MethodType.methodType(String.class, Object.class));
+
+        final HostHandles.ResolvedMethod idMethod =
+                binder.virtualZeroArgReference(controllableClass, "controllableGetId", objUnary, false);
+        controllableGetId = idMethod.handle();
+        final HostHandles.ResolvedMethod controllableGuidMethod =
+                optionalZeroArgRef(binder, controllableClass, "controllableGetGuid", objUnary);
+        controllableGetGuid = controllableGuidMethod == null ? null : controllableGuidMethod.handle();
+        idGetString =
+                binder.virtual(idMethod.returnType(), "idGetString", MethodType.methodType(String.class, Object.class));
         controllableGetName = binder.virtual("controllableGetName", MethodType.methodType(String.class, Object.class));
         // The tree node caches visibility and lock state in its own eye and lock cells.
         // The palette therefore must rebuild when either flag changes.
@@ -266,90 +239,86 @@ final class PartsPaletteHelper {
         controllableIsLockedInHierarchy =
                 binder.virtual("controllableIsLockedInHierarchy", MethodType.methodType(boolean.class, Object.class));
         partGetChildren = binder.virtual("partGetChildren", MethodType.methodType(List.class, Object.class));
-        final Method partGuidMethod = TreeTableSupport.findOptionalNoArgMethod(partSourceClass, GET_GUID_METHOD);
-        partGetGuid = partGuidMethod == null
+        final HostHandles.ResolvedMethod partGuidMethod =
+                optionalZeroArgRef(binder, partSourceClass, "partGetGuid", objUnary);
+        partGetGuid = partGuidMethod == null ? null : partGuidMethod.handle();
+        modelGetPart = partGuidMethod == null
                 ? null
-                : HostHandles.unreflect(partGuidMethod).asType(MethodType.methodType(Object.class, Object.class));
-        Method getPartMethod = null;
-        if (partGuidMethod != null) {
-            try {
-                getPartMethod =
-                        HostHandleBinder.publicMethod(cModelClass, GET_PART_METHOD, partGuidMethod.getReturnType());
-            } catch (final NoSuchMethodException ignored) {
-                getPartMethod = null;
-            }
-        }
-        modelGetPart = getPartMethod == null
-                ? null
-                : HostHandles.unreflect(getPartMethod)
-                        .asType(MethodType.methodType(Object.class, Object.class, Object.class));
-        final Method partDrawOrderMethod = getPartMethod == null
-                ? null
-                : TreeTableSupport.findOptionalNoArgMethod(getPartMethod.getReturnType(), GET_DRAW_ORDER_METHOD);
-        partGetDrawOrder = partDrawOrderMethod == null
-                ? null
-                : HostHandles.unreflect(partDrawOrderMethod).asType(MethodType.methodType(int.class, Object.class));
+                : optionalModelLookup(
+                        binder, modelClass, "modelGetPart", partClass, partGuidMethod.returnType(), objBinary);
+        partGetDrawOrder = modelGetPart == null ? null : binder.optionalVirtual("partGetDrawOrder", intUnary);
         final Class<?> aliasSourceClass = binder.optionalClass("aliasSource");
-        final Method aliasGuidMethod = aliasSourceClass == null
+        final HostHandles.ResolvedMethod aliasGuidMethod = aliasSourceClass == null
                 ? null
-                : TreeTableSupport.findOptionalNoArgMethod(aliasSourceClass, GET_GUID_METHOD);
-        aliasGetGuid = aliasGuidMethod == null
+                : optionalZeroArgRef(binder, aliasSourceClass, "aliasGetGuid", objUnary);
+        aliasGetGuid = aliasGuidMethod == null ? null : aliasGuidMethod.handle();
+        modelGetAlias = aliasGuidMethod == null
                 ? null
-                : HostHandles.unreflect(aliasGuidMethod).asType(MethodType.methodType(Object.class, Object.class));
-        Method getAliasMethod = null;
-        if (aliasGuidMethod != null) {
-            try {
-                getAliasMethod =
-                        HostHandleBinder.publicMethod(cModelClass, GET_ALIAS_METHOD, aliasGuidMethod.getReturnType());
-            } catch (final NoSuchMethodException ignored) {
-                getAliasMethod = null;
-            }
-        }
-        modelGetAlias = getAliasMethod == null
-                ? null
-                : HostHandles.unreflect(getAliasMethod)
-                        .asType(MethodType.methodType(Object.class, Object.class, Object.class));
-        final Method aliasDrawOrderMethod = getAliasMethod == null
-                ? null
-                : TreeTableSupport.findOptionalNoArgMethod(getAliasMethod.getReturnType(), GET_DRAW_ORDER_METHOD);
-        aliasGetDrawOrder = aliasDrawOrderMethod == null
-                ? null
-                : HostHandles.unreflect(aliasDrawOrderMethod).asType(MethodType.methodType(int.class, Object.class));
+                : optionalModelLookup(
+                        binder, modelClass, "modelGetAlias", aliasClass, aliasGuidMethod.returnType(), objBinary);
+        aliasGetDrawOrder = modelGetAlias == null ? null : binder.optionalVirtual("aliasGetDrawOrder", intUnary);
 
-        final Method alphaMethod = TreeTableSupport.findOptionalNoArgMethod(artMeshClass, "getAlphaComposition");
-        artMeshGetAlphaComp = alphaMethod == null
-                ? null
-                : HostHandles.unreflect(alphaMethod).asType(MethodType.methodType(Object.class, Object.class));
-        final Method colorMethod = TreeTableSupport.findOptionalNoArgMethod(artMeshClass, "getColorComposition");
-        artMeshGetColorComp = colorMethod == null
-                ? null
-                : HostHandles.unreflect(colorMethod).asType(MethodType.methodType(Object.class, Object.class));
-        final Method clipListMethod = TreeTableSupport.findNoArgMethod(artMeshClass, "getClipGuidList");
-        artMeshGetClipGuids =
-                HostHandles.unreflect(clipListMethod).asType(MethodType.methodType(Collection.class, Object.class));
+        final HostHandles.ResolvedMethod alphaCompMethod =
+                optionalZeroArgRef(binder, artMeshClass, "artMeshGetAlphaComp", objUnary);
+        artMeshGetAlphaComp = alphaCompMethod == null ? null : alphaCompMethod.handle();
+        final HostHandles.ResolvedMethod colorCompMethod =
+                optionalZeroArgRef(binder, artMeshClass, "artMeshGetColorComp", objUnary);
+        artMeshGetColorComp = colorCompMethod == null ? null : colorCompMethod.handle();
+        artMeshGetClipGuids = binder.virtualZeroArgReference(
+                        artMeshClass,
+                        "artMeshGetClipGuids",
+                        MethodType.methodType(Collection.class, Object.class),
+                        false)
+                .handle();
         artMeshGetInvertMask =
                 binder.virtual("artMeshGetInvertMask", MethodType.methodType(boolean.class, Object.class));
-        final Method artGuidMethod = TreeTableSupport.findNoArgMethod(artMeshClass, GET_GUID_METHOD);
-        artMeshGetGuid = HostHandles.unreflect(artGuidMethod).asType(MethodType.methodType(Object.class, Object.class));
-        final MethodHandle boundGetDrawable = binder.optionalVirtual(
-                "modelGetDrawable", MethodType.methodType(Object.class, Object.class, Object.class));
-        modelGetDrawable = boundGetDrawable != null
-                ? boundGetDrawable
-                : HostHandles.virtual(
-                        HostHandleBinder.publicMethod(
-                                cModelClass, hostSymbol("cModel.getDrawable"), artGuidMethod.getReturnType()),
-                        MethodType.methodType(Object.class, Object.class, Object.class));
+        final HostHandles.ResolvedMethod artMeshGuidMethod =
+                binder.virtualZeroArgReference(artMeshClass, "artMeshGetGuid", objUnary, false);
+        artMeshGetGuid = artMeshGuidMethod.handle();
+        final MethodHandle resolvedGetDrawable = optionalModelLookup(
+                binder, modelClass, "modelGetDrawable", drawableClass, artMeshGuidMethod.returnType(), objBinary);
+        if (resolvedGetDrawable == null) {
+            modelGetDrawable = binder.virtual("modelGetDrawable", objBinary);
+        } else {
+            modelGetDrawable = resolvedGetDrawable;
+        }
         drawableIsClipper = binder.virtual("drawableIsClipper", MethodType.methodType(boolean.class, Object.class));
-        final Method drawableDrawOrderMethod =
-                TreeTableSupport.findOptionalNoArgMethod(drawableClass, GET_DRAW_ORDER_METHOD);
-        drawableGetDrawOrder = drawableDrawOrderMethod == null
-                ? null
-                : HostHandles.unreflect(drawableDrawOrderMethod).asType(MethodType.methodType(int.class, Object.class));
+        drawableGetDrawOrder = binder.optionalVirtual("drawableGetDrawOrder", intUnary);
 
         textFieldGetText = binder.virtual("textFieldGetText", MethodType.methodType(String.class, Object.class));
-        final Method stateMethod = TreeTableSupport.findNoArgMethod(twoStateClass, "getState");
-        twoStateGetState = HostHandles.unreflect(stateMethod).asType(MethodType.methodType(Object.class, Object.class));
+        twoStateGetState = binder.virtualZeroArgReference(twoStateClass, "twoStateGetState", objUnary, false)
+                .handle();
         checkBoxIsSelected = binder.virtual("checkBoxIsSelected", MethodType.methodType(boolean.class, Object.class));
+    }
+
+    private static HostHandles.ResolvedMethod optionalZeroArgRef(
+            final HostTableHandleBinder binder, final Class<?> owner, final String bindingId, final MethodType shape) {
+        try {
+            return binder.virtualZeroArgReference(owner, bindingId, shape, false);
+        } catch (final HostHandles.HostMemberRefused | IllegalStateException ignored) {
+            return null;
+        }
+    }
+
+    private static MethodHandle optionalModelLookup(
+            final HostTableHandleBinder binder,
+            final Class<?> modelClass,
+            final String bindingId,
+            final Class<?> returnType,
+            final Class<?> paramType,
+            final MethodType shape) {
+        try {
+            final MethodHandle direct = binder.optionalVirtual(modelClass, bindingId, shape);
+            if (direct != null) {
+                return direct;
+            }
+            if (returnType == null || paramType == null) {
+                return null;
+            }
+            return HostHandles.virtual(modelClass, binder.memberName(bindingId), returnType, paramType, shape);
+        } catch (final HostHandles.HostMemberRefused | IllegalStateException ignored) {
+            return null;
+        }
     }
 
     /**
@@ -360,17 +329,16 @@ final class PartsPaletteHelper {
      */
     private static void collectNestedToggles(
             final Class<?> partsPanelClass,
-            final Field carrierField,
+            final HostHandles.HostField carrierField,
             final Class<?> twoStateClass,
-            final List<NestedToggle> collected)
-            throws ReflectiveOperationException {
-        final Class<?> carrierClass = carrierField.getType();
+            final List<NestedToggle> collected) {
+        final Class<?> carrierClass = carrierField.type();
         if (carrierClass.getEnclosingClass() != partsPanelClass) {
             return;
         }
-        for (final Field inner : carrierClass.getDeclaredFields()) {
-            if (!Modifier.isStatic(inner.getModifiers()) && twoStateClass.isAssignableFrom(inner.getType())) {
-                collected.add(new NestedToggle(HostHandles.field(carrierField), HostHandles.field(inner)));
+        for (final HostHandles.HostField inner : HostHandles.declaredInstanceFields(carrierClass)) {
+            if (twoStateClass.isAssignableFrom(inner.type())) {
+                collected.add(new NestedToggle(carrierField, inner));
             }
         }
     }
@@ -664,12 +632,10 @@ final class PartsPaletteHelper {
         return h;
     }
 
-    private static Field findLastMutableBooleanField(final Class<?> panelClass) {
-        Field candidate = null;
-        for (final Field f : panelClass.getDeclaredFields()) {
-            if (!Modifier.isStatic(f.getModifiers())
-                    && !Modifier.isFinal(f.getModifiers())
-                    && f.getType() == boolean.class) {
+    private static HostHandles.HostField findLastMutableBooleanField(final Class<?> panelClass) {
+        HostHandles.HostField candidate = null;
+        for (final HostHandles.HostField f : HostHandles.declaredInstanceFields(panelClass)) {
+            if (!f.isFinal() && f.type() == boolean.class) {
                 candidate = f;
             }
         }
@@ -677,12 +643,11 @@ final class PartsPaletteHelper {
     }
 
     private static HostHandles.HostField findOptionalFieldByPackagePrefix(
-            final Class<?> owner, final String className, final Class<?> assignable) {
-        for (final Field f : owner.getDeclaredFields()) {
-            if (!Modifier.isStatic(f.getModifiers())
-                    && assignable.isAssignableFrom(f.getType())
-                    && f.getType().getPackageName().equals("com.live2d.cubism.view.palette.parts")) {
-                return HostHandles.field(f);
+            final Class<?> owner, final Class<?> assignable) {
+        for (final HostHandles.HostField f : HostHandles.declaredInstanceFields(owner)) {
+            if (assignable.isAssignableFrom(f.type())
+                    && f.type().getPackageName().equals("com.live2d.cubism.view.palette.parts")) {
+                return f;
             }
         }
         return null;

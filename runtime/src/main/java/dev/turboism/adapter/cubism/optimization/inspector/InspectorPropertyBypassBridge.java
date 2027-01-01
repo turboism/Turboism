@@ -1,17 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.inspector;
 
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -213,13 +208,6 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
      */
     static final class ReflectiveHost implements Host {
         private static final String TABLE = "inspector-property-bypass";
-        private static final List<String> SEAM_CLASSES =
-                List.of("artMeshAlpha", "partsAlpha", "aliasAlpha", "artMeshColor", "partsColor", "aliasColor");
-        private static final List<String> DRAWABLE_CLASSES = List.of("artMesh", "part", "alias");
-        private static final List<String> DRAWABLE_GETTERS = List.of("getObj", "getArtMesh", "getPart");
-
-        /** Exact descriptor of the reviewed shader entry, {@code setupShader(Map)}. */
-        private static final String SHADER_DESCRIPTOR = "(Ljava/util/Map;)V";
 
         /** Erased receiver-first shape of every reference-returning accessor. */
         private static final MethodType REFERENCE = MethodType.methodType(Object.class, Object.class);
@@ -234,12 +222,35 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
             final ReflectiveHost host = new ReflectiveHost();
             final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
             // Fail the install before weaving when the reviewed seams or shader entry are absent.
-            for (final String alias : SEAM_CLASSES) {
-                host.target(binder.loadClass(alias));
-            }
-            for (final String alias : DRAWABLE_CLASSES) {
-                host.shader(binder.loadClass(alias));
-            }
+            final Class<?> artMeshColor = binder.loadClass("artMeshColor");
+            final Class<?> partsColor = binder.loadClass("partsColor");
+            final Class<?> aliasColor = binder.loadClass("aliasColor");
+            final Class<?> artMeshAlpha = binder.loadClass("artMeshAlpha");
+            final Class<?> partsAlpha = binder.loadClass("partsAlpha");
+            final Class<?> aliasAlpha = binder.loadClass("aliasAlpha");
+            final Class<?> aliasWrapper = binder.loadClass("aliasWrapper");
+
+            final MethodHandle artMeshDrawable = binder.virtual(artMeshColor, "artMeshWrapperDrawable", REFERENCE);
+            final MethodHandle partsDrawable = binder.virtual(partsColor, "partsWrapperDrawable", REFERENCE);
+            final MethodHandle aliasDrawable = binder.virtual(aliasWrapper, "aliasWrapperDrawable", REFERENCE);
+            final MethodHandle artMeshOuter = binder.getter(artMeshAlpha, "artMeshAlphaOuter", REFERENCE);
+            final MethodHandle partsOuter = binder.getter(partsAlpha, "partsAlphaOuter", REFERENCE);
+            final MethodHandle aliasAlphaOuter = binder.getter(aliasAlpha, "aliasAlphaOuter", REFERENCE);
+            final MethodHandle aliasColorOuter = binder.getter(aliasColor, "aliasColorOuter", REFERENCE);
+
+            host.targets.put(artMeshColor, new Target(List.of(artMeshDrawable)));
+            host.targets.put(partsColor, new Target(List.of(partsDrawable)));
+            host.targets.put(aliasColor, new Target(List.of(aliasColorOuter, aliasDrawable)));
+            host.targets.put(artMeshAlpha, new Target(List.of(artMeshOuter, artMeshDrawable)));
+            host.targets.put(partsAlpha, new Target(List.of(partsOuter, partsDrawable)));
+            host.targets.put(aliasAlpha, new Target(List.of(aliasAlphaOuter, aliasDrawable)));
+
+            final Class<?> artMesh = binder.loadClass("artMesh");
+            final Class<?> part = binder.loadClass("part");
+            final Class<?> alias = binder.loadClass("alias");
+            host.shaders.put(artMesh, binder.virtual(artMesh, "artMeshSetupShader", SHADER));
+            host.shaders.put(part, binder.virtual(part, "partSetupShader", SHADER));
+            host.shaders.put(alias, binder.virtual(alias, "aliasSetupShader", SHADER));
             return host;
         }
 
@@ -253,69 +264,59 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
             shader(drawable.getClass()).invokeExact(drawable, (Object) null);
         }
 
+        private static final List<String> DRAWABLE_GETTERS = List.of("getObj", "getArtMesh", "getPart");
+
         private Target target(final Class<?> setterType) throws ReflectiveOperationException {
-            Target target = targets.get(setterType);
-            if (target != null) return target;
-            target = resolveTarget(setterType);
-            targets.putIfAbsent(setterType, target);
-            return target;
+            final Target exact = targets.get(setterType);
+            if (exact != null) return exact;
+            for (final Map.Entry<Class<?>, Target> entry : targets.entrySet()) {
+                if (entry.getKey().isAssignableFrom(setterType)) {
+                    targets.putIfAbsent(setterType, entry.getValue());
+                    return entry.getValue();
+                }
+            }
+            final Target resolved = resolveDynamicTarget(setterType);
+            targets.putIfAbsent(setterType, resolved);
+            return resolved;
         }
 
-        private static Target resolveTarget(final Class<?> setterType) throws ReflectiveOperationException {
+        private static Target resolveDynamicTarget(final Class<?> setterType) throws ReflectiveOperationException {
             final MethodHandle direct = drawableGetter(setterType);
             if (direct != null) return new Target(List.of(direct));
-            for (final Field field : HostHandleBinder.declaredFieldsUp(setterType)) {
-                if (Modifier.isStatic(field.getModifiers())) continue;
-                final MethodHandle inner = drawableGetter(field.getType());
+            for (final HostHandles.HostField field : HostHandles.declaredInstanceFieldsUp(setterType)) {
+                final MethodHandle inner = drawableGetter(field.type());
                 if (inner == null) continue;
-                final MethodHandle outer = HostHandles.getter(field, REFERENCE);
+                final MethodHandle outer = field.unreflectGetter(REFERENCE);
                 return new Target(List.of(outer, inner));
             }
             throw new NoSuchFieldException(setterType.getName() + " has no drawable wrapper");
         }
 
-        /**
-         * Discovers the reviewed drawable getter by name (its return type is whatever that wrapper
-         * exposes), then opens the discovered member through {@link HostHandles}.
-         */
-        private static MethodHandle drawableGetter(final Class<?> type) throws ReflectiveOperationException {
+        private static MethodHandle drawableGetter(final Class<?> type) {
             for (final String name : DRAWABLE_GETTERS) {
-                for (final Method method : MethodHandleCache.overloads(type, name, 0)) {
-                    if (Modifier.isStatic(method.getModifiers()) || method.getReturnType() == void.class) {
-                        continue;
-                    }
-                    return HostHandles.virtual(method, REFERENCE);
+                try {
+                    return HostHandles.virtualZeroArgReference(type, name, "()Ljava/lang/Object;", REFERENCE, false)
+                            .handle();
+                } catch (final HostHandles.HostMemberRefused ignored) {
+                    // Try next candidate getter name.
                 }
             }
             return null;
         }
 
         private MethodHandle shader(final Class<?> drawableType) throws ReflectiveOperationException {
-            MethodHandle shader = shaders.get(drawableType);
-            if (shader != null) return shader;
-            final Method method = findShaderMethod(drawableType);
-            shader = HostHandles.virtual(method, SHADER);
-            shaders.putIfAbsent(drawableType, shader);
-            return shader;
-        }
-
-        private static Method findShaderMethod(final Class<?> drawableType) throws NoSuchMethodException {
-            for (final Method candidate : MethodHandleCache.declaredOverloads(drawableType, "setupShader", 1)) {
-                if (descriptor(candidate).equals(SHADER_DESCRIPTOR)) {
-                    return candidate;
+            final MethodHandle exact = shaders.get(drawableType);
+            if (exact != null) return exact;
+            for (final Map.Entry<Class<?>, MethodHandle> entry : shaders.entrySet()) {
+                if (entry.getKey().isAssignableFrom(drawableType)) {
+                    shaders.putIfAbsent(drawableType, entry.getValue());
+                    return entry.getValue();
                 }
             }
-            for (final Method candidate : MethodHandleCache.overloads(drawableType, "setupShader", 1)) {
-                if (descriptor(candidate).equals(SHADER_DESCRIPTOR)) {
-                    return candidate;
-                }
-            }
-            throw new NoSuchMethodException(drawableType.getName() + ".setupShader" + SHADER_DESCRIPTOR);
-        }
-
-        private static String descriptor(final Method method) {
-            return MethodType.methodType(method.getReturnType(), method.getParameterTypes())
-                    .descriptorString();
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, drawableType.getClassLoader());
+            final MethodHandle resolved = binder.virtual(drawableType, "artMeshSetupShader", SHADER);
+            shaders.putIfAbsent(drawableType, resolved);
+            return resolved;
         }
     }
 
