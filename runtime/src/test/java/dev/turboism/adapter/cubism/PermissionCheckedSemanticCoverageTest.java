@@ -92,6 +92,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -100,6 +101,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Verifies semantic operation lifecycle coverage, error isolation, ordinal stability,
@@ -676,6 +678,7 @@ class PermissionCheckedSemanticCoverageTest {
     }
 
     @Test
+    @Timeout(value = 240, unit = TimeUnit.SECONDS)
     void everyVetoGuardedDelegateWriteDispatchesThroughVetoGuardedSemantic() throws IOException {
         final Path editorDir = Path.of("src/main/java/dev/turboism/adapter/cubism/editor");
         assertTrue(
