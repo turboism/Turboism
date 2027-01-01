@@ -199,7 +199,6 @@ dev.turboism.sdk.ui.FormDialogResultListener
 dev.turboism.sdk.ui.SelectionTableDialogRequest
 dev.turboism.sdk.ui.SelectionTableDialogResultListener
 dev.turboism.sdk.ui.SelectionTableFooter
-dev.turboism.sdk.ui.UserFileError
 dev.turboism.sdk.ui.ViewportSnapshot
 dev.turboism.sdk.ui.context.PanelTabSelection
 dev.turboism.sdk.ui.dialog.HostDialogAction
