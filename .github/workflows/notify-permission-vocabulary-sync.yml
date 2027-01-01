@@ -22,6 +22,11 @@ on:
         required: false
         type: string
         default: "main"
+      verify_connectivity:
+        description: "Verify end-to-end target repository connectivity and fail if credentials are missing"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -78,6 +83,7 @@ jobs:
           APP_CONFIGURED: ${{ steps.app_creds.outputs.configured }}
           MISSING_ID: ${{ steps.app_creds.outputs.missing_id }}
           MISSING_KEY: ${{ steps.app_creds.outputs.missing_key }}
+          VERIFY_CONNECTIVITY: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_connectivity && 'true' || 'false' }}
           UPSTREAM_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.upstream_ref || github.ref_name }}
           UPSTREAM_SHA: ${{ github.sha }}
           SOURCE_REPO: ${{ github.repository }}
@@ -97,16 +103,48 @@ jobs:
             else
               missing_desc="GitHub App installation token"
             fi
-            echo "::error::Permission sync GitHub App credentials are not configured (missing: ${missing_desc}); cannot dispatch upstream-permissions-updated to ${TARGET_REPO}."
+            if [ "${VERIFY_CONNECTIVITY:-false}" = "true" ]; then
+              echo "::error::Permission sync GitHub App credentials are not configured (missing: ${missing_desc}); connectivity verification to ${TARGET_REPO} failed."
+              if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                {
+                  echo "## Permission Vocabulary Sync Connectivity Check Failed (Missing Credentials)"
+                  echo "- Target: \`${TARGET_REPO}\`"
+                  echo "- Mode: \`verify_connectivity=true\`"
+                  echo "- Reason: Missing ${missing_desc}."
+                  echo "- Setup: Configure repository/organization variable \`PERMISSION_SYNC_APP_ID\` and secret \`PERMISSION_SYNC_APP_PRIVATE_KEY\` for the dedicated GitHub App installed on \`${TARGET_REPO}\` with **Contents: Read and write**."
+                } >> "$GITHUB_STEP_SUMMARY"
+              fi
+              exit 1
+            fi
+            echo "::warning::Permission sync GitHub App credentials are not configured (missing: ${missing_desc}); safely skipping upstream-permissions-updated dispatch to ${TARGET_REPO}."
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
-                echo "## Permission Vocabulary Sync Dispatch Failed (Missing Credentials)"
+                echo "## Permission Vocabulary Sync Dispatch Skipped (Missing Credentials)"
                 echo "- Target: \`${TARGET_REPO}\`"
                 echo "- Reason: Missing ${missing_desc}."
-                echo "- Setup: Configure repository variable \`PERMISSION_SYNC_APP_ID\` and secret \`PERMISSION_SYNC_APP_PRIVATE_KEY\` for the dedicated GitHub App installed on \`${TARGET_REPO}\` with **Contents: Read and write**."
+                echo "- Fallback: Downstream \`check-upstream-permissions.yml\` will continue tracking drift via deduplicated issues until credentials are configured."
+                echo "- Setup: Configure repository/organization variable \`PERMISSION_SYNC_APP_ID\` and secret \`PERMISSION_SYNC_APP_PRIVATE_KEY\` for the dedicated GitHub App installed on \`${TARGET_REPO}\` with **Contents: Read and write**, then re-run via \`workflow_dispatch\` with \`verify_connectivity=true\`."
               } >> "$GITHUB_STEP_SUMMARY"
             fi
-            exit 1
+            exit 0
+          fi
+
+          if [ "${VERIFY_CONNECTIVITY:-false}" = "true" ]; then
+            if ! REPO_CHECK_OUT="$(gh api \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "repos/${TARGET_REPO}" --jq '.full_name' 2>&1)"; then
+              echo "::error::Connectivity check to ${TARGET_REPO} failed: ${REPO_CHECK_OUT}"
+              if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                {
+                  echo "## Permission Vocabulary Sync Connectivity Check Failed"
+                  echo "- Target: \`${TARGET_REPO}\`"
+                  echo "- Error: \`${REPO_CHECK_OUT}\`"
+                } >> "$GITHUB_STEP_SUMMARY"
+              fi
+              exit 1
+            fi
+            echo "Verified GitHub App token access to ${REPO_CHECK_OUT}."
           fi
 
           if DISPATCH_OUT="$(gh api \
@@ -117,14 +155,16 @@ jobs:
             -f event_type="upstream-permissions-updated" \
             -f "client_payload[upstream_ref]=${UPSTREAM_REF}" \
             -f "client_payload[upstream_sha]=${UPSTREAM_SHA}" \
-            -f "client_payload[source_repo]=${SOURCE_REPO}" 2>&1)"; then
-            echo "Dispatched upstream-permissions-updated to ${TARGET_REPO} (ref=${UPSTREAM_REF}, sha=${UPSTREAM_SHA}, auth=github-app)."
+            -f "client_payload[source_repo]=${SOURCE_REPO}" \
+            -f "client_payload[verify_connectivity]=${VERIFY_CONNECTIVITY:-false}" 2>&1)"; then
+            echo "Dispatched upstream-permissions-updated to ${TARGET_REPO} (ref=${UPSTREAM_REF}, sha=${UPSTREAM_SHA}, verify_connectivity=${VERIFY_CONNECTIVITY:-false}, auth=github-app)."
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
                 echo "## Permission Vocabulary Sync Dispatched"
                 echo "- Target: \`${TARGET_REPO}\`"
                 echo "- Event: \`repository_dispatch\` (\`upstream-permissions-updated\`)"
                 echo "- Ref: \`${UPSTREAM_REF}\` (\`${UPSTREAM_SHA}\`)"
+                echo "- Connectivity verification: \`${VERIFY_CONNECTIVITY:-false}\`"
                 echo "- Auth: GitHub App installation token (\`Contents: write\`)"
               } >> "$GITHUB_STEP_SUMMARY"
             fi
