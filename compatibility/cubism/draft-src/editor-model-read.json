@@ -11203,6 +11203,12 @@
         "template": 8
       }
     ],
+    "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache-frame": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.editor-window-holder.instance": [
       {
         "versions": "5.2.00-5.3.05",

@@ -2187,8 +2187,8 @@ final class EditorSceneTrackParameterControllerProjectionTest {
             return frame == 0;
         }
 
-        public boolean refreshPreviewCache(final Object sceneInstance) {
-            return true;
+        public Object refreshPreviewCacheFrame(final Object sceneInstance, final int frame) {
+            return new Object();
         }
 
         public Object activeFrame() {
@@ -3035,10 +3035,10 @@ final class EditorSceneTrackParameterControllerProjectionTest {
                         "hasPreviewCacheForFrame",
                         "(L" + EditorTestFixtures.internal(FakeScene.class) + ";I)Z"));
                 selectors.add(EditorTestFixtures.method(
-                        "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache",
+                        "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache-frame",
                         FakeBakeUtils.class,
-                        "refreshPreviewCache",
-                        "(Ljava/lang/Object;)Z"));
+                        "refreshPreviewCacheFrame",
+                        "(Ljava/lang/Object;I)Ljava/lang/Object;"));
                 selectors.add(StaticSelector.field(
                         "cubism.editor-model.editor-window-holder.instance",
                         EditorTestFixtures.internal(FakeBakeUtils.class),

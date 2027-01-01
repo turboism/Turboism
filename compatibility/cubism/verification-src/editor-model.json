@@ -105401,6 +105401,44 @@
           "id": "cubism.mapping.v5_3_02.editor_model.method.editor-window-holder_active-frame"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache-frame",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/scene/a;I)Lcom/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils$PreviewFrameCache;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-bake-utils_refresh-preview-cache-frame"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-bake-utils_refresh-preview-cache-frame"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-bake-utils_refresh-preview-cache-frame"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -124087,7 +124125,8 @@
         2864,
         2865,
         2866,
-        2867
+        2867,
+        2868
       ]
     },
     {
@@ -126606,7 +126645,8 @@
         2864,
         2865,
         2866,
-        2867
+        2867,
+        2868
       ]
     },
     {
@@ -129210,7 +129250,8 @@
         2864,
         2865,
         2866,
-        2867
+        2867,
+        2868
       ]
     },
     {
@@ -131822,7 +131863,8 @@
         2864,
         2865,
         2866,
-        2867
+        2867,
+        2868
       ]
     },
     {
@@ -134434,7 +134476,8 @@
         2864,
         2865,
         2866,
-        2867
+        2867,
+        2868
       ]
     },
     {
@@ -137046,7 +137089,8 @@
         2864,
         2865,
         2866,
-        2867
+        2867,
+        2868
       ]
     },
     {
@@ -139658,7 +139702,8 @@
         2864,
         2865,
         2866,
-        2867
+        2867,
+        2868
       ]
     }
   ],
