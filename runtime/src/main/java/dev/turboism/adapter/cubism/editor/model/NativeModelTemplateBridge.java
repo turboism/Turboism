@@ -1025,12 +1025,20 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
         return new TemplateSessionHandle(mergeWrapper, session, pairManager, templateSource, selectedMeshes, ctx.api());
     }
 
+    /**
+     * Preloads a template {@code .cmo3} off-EDT via {@code templateModelFactory}, returning
+     * {@code null} to fall back to EDT loading on failure.
+     *
+     * <p><b>Verification boundary:</b> Verified via ASM bytecode thread-affinity assertions across
+     * all 21 reviewed Cubism 5.0.00–5.3.05 JARs (5.0.x uses legacy on-EDT loading; 5.1.00–5.3.05
+     * {@code templateModelFactory} does not touch Swing/AWT, {@code CEAppCtrl}, GL, or static
+     * mutable fields). Unreviewed future hosts rely on exception fallback to the EDT.
+     */
     private static Object tryPreloadTemplateModelOffEdt(
             final NativeModelTemplateResolver.ResolvedTemplateApi api, final File templateCmo3File) {
         try {
             return invoke(api.templateModelFactory(), api.templateModelCompanion(), templateCmo3File);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
-            // Fall back safely to loading on EDT if the host requires UI thread context.
             return null;
         }
     }
@@ -1041,11 +1049,10 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
         if (SwingUtilities.isEventDispatchThread()) {
             return invoke(api.templateModelFactory(), api.templateModelCompanion(), tempModelFile);
         }
-        try {
-            return invoke(api.templateModelFactory(), api.templateModelCompanion(), tempModelFile);
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError offEdtFailure) {
-            return invokeOnEdt(() -> invoke(api.templateModelFactory(), api.templateModelCompanion(), tempModelFile));
-        }
+        final Object preloaded = tryPreloadTemplateModelOffEdt(api, tempModelFile);
+        return preloaded != null
+                ? preloaded
+                : invokeOnEdt(() -> invoke(api.templateModelFactory(), api.templateModelCompanion(), tempModelFile));
     }
 
     @FunctionalInterface
@@ -1131,16 +1138,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
 
     private static boolean writeRenderedThumbnail(
             final LoaderHandles handles, final Object modelSource, final Path targetPng) {
-        final byte[] bytes = renderThumbnailPngBytes(handles, modelSource);
-        if (bytes == null || bytes.length == 0) {
-            return false;
-        }
-        try {
-            Files.write(targetPng, bytes);
-            return true;
-        } catch (IOException | RuntimeException ignored) {
-            return false;
-        }
+        return ModelTemplateFileSupport.writeThumbnailBytes(targetPng, renderThumbnailPngBytes(handles, modelSource));
     }
 
     private static byte[] renderThumbnailPngBytes(final LoaderHandles handles, final Object modelSource) {

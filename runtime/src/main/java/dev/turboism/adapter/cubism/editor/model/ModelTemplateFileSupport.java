@@ -83,6 +83,18 @@ final class ModelTemplateFileSupport {
         return trimmed;
     }
 
+    static boolean writeThumbnailBytes(final Path targetPng, final byte[] bytes) {
+        if (bytes == null || bytes.length == 0) {
+            return false;
+        }
+        try {
+            Files.write(targetPng, bytes);
+            return true;
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
     static void writeMetadataJson(
             final Path target,
             final String name,

@@ -28,8 +28,10 @@ import dev.turboism.sdk.ui.appearance.NativeLabelColor;
 import dev.turboism.sdk.ui.appearance.PresetColor;
 import dev.turboism.sdk.ui.appearance.UiColor;
 import dev.turboism.testkit.RuntimeTestKit;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -37,6 +39,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -50,8 +54,13 @@ import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
-class NativeModelTemplateBridgeTest {
+public class NativeModelTemplateBridgeTest {
 
     @Test
     void unavailableHostAndInvalidInputsFailClosed() throws Exception {
@@ -335,6 +344,193 @@ class NativeModelTemplateBridgeTest {
         }
         assertFalse(NativeLegacyModelTemplateResolver.usesLegacyEngine("5.1.00"));
         assertFalse(NativeLegacyModelTemplateResolver.usesLegacyEngine("5.3.05"));
+    }
+
+    @Test
+    @ReviewedCubismArtifactTest
+    void reviewedArtifactsVerifyOffEdtTemplateModelFactoryThreadAffinity() throws Exception {
+        final String root = System.getenv("TURBOISM_CUBISM_REF_ROOT");
+        assumeTrue(root != null);
+        final Path archive = Path.of(root);
+        final List<String> legacyVersions =
+                List.of("5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06");
+        final List<String> modernVersions = List.of(
+                "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01",
+                "5.3.02", "5.3.03", "5.3.04", "5.3.05");
+        int verifiedCount = 0;
+
+        for (final String version : legacyVersions) {
+            final Path directory = archive.resolve(version);
+            if (!Files.isDirectory(directory)) {
+                continue;
+            }
+            assertTrue(
+                    NativeLegacyModelTemplateResolver.usesLegacyEngine(version),
+                    version + " must be gated to legacy on-EDT template loading");
+            verifiedCount++;
+        }
+
+        for (final String version : modernVersions) {
+            final Path directory = archive.resolve(version);
+            if (!Files.isDirectory(directory)) {
+                continue;
+            }
+            assertFalse(NativeLegacyModelTemplateResolver.usesLegacyEngine(version), version);
+            try (var loader = HostArtifactTestLoader.open(
+                    directory, HostArtifactTestLoader.reviewedJogl(archive).orElse(null))) {
+                final var api = NativeModelTemplateResolver.resolve(loader, version);
+                final Method factory = api.templateModelFactory();
+                assertNotNull(factory, version + " templateModelFactory must resolve");
+                final Class<?> templateModelClass = factory.getReturnType();
+                final List<String> violations = new ArrayList<>();
+                final Set<String> visited = new HashSet<>();
+                inspectTemplateFactoryBytecode(
+                        loader,
+                        Type.getInternalName(factory.getDeclaringClass()),
+                        factory.getName(),
+                        Type.getMethodDescriptor(factory),
+                        visited,
+                        violations);
+                inspectAllConstructorsBytecode(loader, Type.getInternalName(templateModelClass), visited, violations);
+                assertTrue(
+                        violations.isEmpty(),
+                        version + " templateModelFactory off-EDT thread-affinity violations: " + violations);
+            }
+            verifiedCount++;
+        }
+
+        assertEquals(21, verifiedCount, "Expected all 21 reviewed Cubism 5.0.00-5.3.05 artifacts to be verified");
+    }
+
+    private static void inspectAllConstructorsBytecode(
+            final ClassLoader loader,
+            final String ownerInternalName,
+            final Set<String> visited,
+            final List<String> violations)
+            throws Exception {
+        final byte[] bytes = readClassBytes(loader, ownerInternalName);
+        if (bytes == null) {
+            violations.add("Missing class bytes for " + ownerInternalName);
+            return;
+        }
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                if ("<init>".equals(name)) {
+                                    final String key = ownerInternalName + "#" + name + descriptor;
+                                    if (visited.add(key)) {
+                                        return threadAffinityMethodVisitor(
+                                                loader, ownerInternalName, name, descriptor, visited, violations);
+                                    }
+                                }
+                                return null;
+                            }
+                        },
+                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+    }
+
+    private static void inspectTemplateFactoryBytecode(
+            final ClassLoader loader,
+            final String ownerInternalName,
+            final String methodName,
+            final String methodDescriptor,
+            final Set<String> visited,
+            final List<String> violations)
+            throws Exception {
+        final String key = ownerInternalName + "#" + methodName + methodDescriptor;
+        if (!visited.add(key)) {
+            return;
+        }
+        final byte[] bytes = readClassBytes(loader, ownerInternalName);
+        if (bytes == null) {
+            violations.add("Missing class bytes for " + ownerInternalName);
+            return;
+        }
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                if (methodName.equals(name) && methodDescriptor.equals(descriptor)) {
+                                    return threadAffinityMethodVisitor(
+                                            loader, ownerInternalName, name, descriptor, visited, violations);
+                                }
+                                return null;
+                            }
+                        },
+                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+    }
+
+    private static MethodVisitor threadAffinityMethodVisitor(
+            final ClassLoader loader,
+            final String ownerInternalName,
+            final String methodName,
+            final String methodDescriptor,
+            final Set<String> visited,
+            final List<String> violations) {
+        final String context = ownerInternalName + "#" + methodName + methodDescriptor;
+        final String templatePkgPrefix = "com/live2d/cubism/doc/modeling/ui/template/";
+        return new MethodVisitor(Opcodes.ASM9) {
+            @Override
+            public void visitMethodInsn(
+                    final int opcode,
+                    final String owner,
+                    final String name,
+                    final String descriptor,
+                    final boolean isInterface) {
+                checkForbiddenOwner(context, "call " + owner + "." + name + descriptor, owner, violations);
+                if (owner.startsWith(templatePkgPrefix)) {
+                    try {
+                        inspectTemplateFactoryBytecode(loader, owner, name, descriptor, visited, violations);
+                    } catch (Exception ex) {
+                        violations.add(context + " failed to inspect " + owner + "." + name + ": " + ex.getMessage());
+                    }
+                }
+            }
+
+            @Override
+            public void visitFieldInsn(final int opcode, final String owner, final String name, final String desc) {
+                checkForbiddenOwner(context, "field " + owner + "." + name, owner, violations);
+                if (opcode == Opcodes.PUTSTATIC) {
+                    violations.add(context + " mutates static field " + owner + "." + name);
+                }
+            }
+
+            @Override
+            public void visitTypeInsn(final int opcode, final String type) {
+                checkForbiddenOwner(context, "type " + type, type, violations);
+            }
+        };
+    }
+
+    private static void checkForbiddenOwner(
+            final String context, final String detail, final String owner, final List<String> violations) {
+        if (owner.startsWith("javax/swing/")
+                || owner.startsWith("java/awt/")
+                || owner.startsWith("com/jogamp/opengl/")
+                || owner.equals("com/live2d/cubism/CEAppCtrl")
+                || owner.startsWith("com/live2d/cubism/CEAppCtrl$")
+                || owner.startsWith("com/live2d/cubism/view/")) {
+            violations.add(context + " references EDT/UI/global-host symbol (" + detail + ")");
+        }
+    }
+
+    private static byte[] readClassBytes(final ClassLoader loader, final String internalName) throws Exception {
+        try (InputStream in = loader.getResourceAsStream(internalName + ".class")) {
+            return in == null ? null : in.readAllBytes();
+        }
     }
 
     @Test
@@ -1295,7 +1491,102 @@ class NativeModelTemplateBridgeTest {
         }
     }
 
-    private static URLClassLoader compileFakeCubism53Host(
+    @Test
+    void midSessionBrokerReplacementRebindsInvalidationSubscriptions(@TempDir final Path tempDir) throws Exception {
+        final Path localRoot = Files.createDirectories(tempDir.resolve("local_templates"));
+        final Path officialRoot = Files.createDirectories(tempDir.resolve("official_templates"));
+        final Path dir = Files.createDirectories(localRoot.resolve("tpl_1"));
+        Files.writeString(dir.resolve("tpl_1.cmo3"), "stub-cmo3-1", StandardCharsets.UTF_8);
+        NativeModelTemplateBridge.writeMetadataJson(
+                dir.resolve("tpl_1.json"), "tpl_1", "tpl_1.cmo3", "", "desc 1", "author");
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try (URLClassLoader loader =
+                compileFakeCubism53Host(tempDir.resolve("fake-53-host-rebind"), localRoot, officialRoot)) {
+            final RuntimeEventBroker brokerA = RuntimeEventBroker.synchronousOnly();
+            final RuntimeEventBroker brokerB = new RuntimeEventBroker(scheduler);
+            final EditorAuthoringTransactionCoordinator coordinator =
+                    new EditorAuthoringTransactionCoordinator(new AvailableStubHost());
+            final Class<?> groupUndoClass = Class.forName("com.live2d.undo.GroupUndo", true, loader);
+            final Object fakeEditGroup = groupUndoClass.getDeclaredConstructor().newInstance();
+            final EditorAuthoringWriter writer = write -> {
+                final var contribution = write.contribution(() -> true);
+                contribution.undoAdmission().admit(fakeEditGroup, write.label());
+                contribution.mutation().run();
+                assertTrue(contribution.applied().getAsBoolean(), "Postcondition must hold after template apply");
+            };
+            final ModelTemplateLifecycleEvents events = new ModelTemplateLifecycleEvents();
+            events.attachEventBroker(brokerA);
+            final NativeModelTemplateBridge bridge =
+                    new NativeModelTemplateBridge(loader, "5.3.05", writer, coordinator, events);
+            bridge.bindInvalidationEventBroker(brokerA);
+
+            final Class<?> templateModelClass =
+                    Class.forName("com.live2d.cubism.doc.modeling.ui.template.FakeTemplateModel", true, loader);
+            final Field loadCountField = templateModelClass.getField("LOAD_COUNT");
+
+            // Populate cache under brokerA.
+            bridge.preview(new ModelTemplateService.PreviewRequest("local:tpl_1", List.of()));
+            assertEquals(1, loadCountField.getInt(null));
+            assertEquals(1, bridge.previewCacheSizeForTest());
+
+            // Mid-session broker swap invalidates stale cache and rebinds subscriptions to brokerB.
+            events.attachEventBroker(brokerB);
+            bridge.bindInvalidationEventBroker(brokerB);
+            assertEquals(0, bridge.previewCacheSizeForTest(), "Rebinding to a new broker must invalidate old cache");
+
+            // Repopulate cache under brokerB.
+            bridge.preview(new ModelTemplateService.PreviewRequest("local:tpl_1", List.of()));
+            assertEquals(2, loadCountField.getInt(null));
+            assertEquals(1, bridge.previewCacheSizeForTest());
+
+            // Events on old brokerA must no longer affect the cache (brokerA is synchronousOnly).
+            brokerA.publishRuntime(new ModelObjectLifecycleEvent.After(
+                    ModelObjectLifecycleEvent.Operation.RENAME,
+                    ModelObjectKind.ART_MESH,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    true,
+                    Optional.empty()));
+            assertEquals(1, bridge.previewCacheSizeForTest(), "Old broker events must not invalidate rebound cache");
+
+            // Events on new brokerB must invalidate the cache, forcing apply() to reload .cmo3.
+            publishAndAwaitInvalidation(
+                    brokerB,
+                    bridge,
+                    new ModelObjectLifecycleEvent.After(
+                            ModelObjectLifecycleEvent.Operation.RENAME,
+                            ModelObjectKind.ART_MESH,
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            true,
+                            Optional.empty()));
+            assertEquals(0, bridge.previewCacheSizeForTest(), "New broker events must invalidate preview cache");
+
+            awaitAsyncLifecycleInvalidation(
+                    bridge,
+                    2,
+                    () -> SwingUtilities.invokeAndWait(() -> bridge.apply(new ModelTemplateService.ApplyRequest(
+                            "local:tpl_1",
+                            List.of(),
+                            List.of(),
+                            false,
+                            ModelTemplateService.IdMergeMode.OVERWRITE,
+                            ModelTemplateService.MergeOptions.defaults()))));
+            assertEquals(
+                    3,
+                    loadCountField.getInt(null),
+                    "apply() after invalidation on new broker must reload .cmo3 instead of reusing stale session");
+
+            bridge.close();
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    public static URLClassLoader compileFakeCubism53Host(
             final Path workDir, final Path localRoot, final Path officialRoot) throws Exception {
         final Path srcDir = Files.createDirectories(workDir.resolve("src"));
         final Path classesDir = Files.createDirectories(workDir.resolve("classes"));

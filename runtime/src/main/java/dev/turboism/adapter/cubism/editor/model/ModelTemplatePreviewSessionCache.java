@@ -40,17 +40,22 @@ final class ModelTemplatePreviewSessionCache implements AutoCloseable {
             };
 
     private final Object invalidationLock = new Object();
+    private RuntimeEventBroker boundBroker;
     private RuntimeEventBroker.Owner invalidationOwner;
     private final List<Registration> invalidationRegistrations = new ArrayList<>();
     private final AtomicReference<Runnable> invalidationObserverForTest = new AtomicReference<>();
 
     void bindInvalidationEventBroker(final RuntimeEventBroker broker, final Object ownerTarget) {
         synchronized (invalidationLock) {
+            if (this.boundBroker == broker && (broker == null || !invalidationRegistrations.isEmpty())) {
+                return;
+            }
             detachInvalidationLocked();
             invalidate();
             if (broker == null) {
                 return;
             }
+            this.boundBroker = broker;
             final RuntimeEventBroker.Owner owner =
                     broker.admit("runtime.native-model-template-bridge." + System.identityHashCode(ownerTarget));
             owner.activate();
@@ -200,6 +205,7 @@ final class ModelTemplatePreviewSessionCache implements AutoCloseable {
     }
 
     private void detachInvalidationLocked() {
+        this.boundBroker = null;
         for (final Registration reg : invalidationRegistrations) {
             try {
                 reg.close();

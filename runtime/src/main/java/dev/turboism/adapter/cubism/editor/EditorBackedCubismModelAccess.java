@@ -375,6 +375,16 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     }
 
     /**
+     * Attaches or rebinds the session event broker for session-owned subscribers such as the
+     * model template preview cache invalidator.
+     *
+     * @param broker active session event broker, or {@code null} to detach subscriptions
+     */
+    public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
+        this.modelTemplateBridge.bindInvalidationEventBroker(broker);
+    }
+
+    /**
      * Binds the session lifecycle event publisher for direct drawable mesh-edit operations.
      *
      * @param events the lifecycle event publisher owned by the host session
