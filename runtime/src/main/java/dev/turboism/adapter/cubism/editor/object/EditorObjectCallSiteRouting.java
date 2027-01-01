@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.object;
 
-import dev.turboism.adapter.cubism.warp.WarpDivisionResampler;
+import dev.turboism.adapter.cubism.model.WarpDivisionResampler;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import java.util.List;

@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.warp;
+package dev.turboism.adapter.cubism.model;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;

@@ -16,6 +16,9 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 from turboism_dev.java_source import (
+    strip_java_comments as _strip_java_comments,
+)
+from turboism_dev.java_source import (
     strip_java_comments_and_strings as _strip_java_comments_and_literals,
 )
 from turboism_dev.plugin_sources import iter_plugin_main_java_files
@@ -26,6 +29,12 @@ IGNORE_ALLOWLIST_PATH = "tooling/ast-grep/ignore-allowlist.json"
 TIMER_GUARDRAIL_ALLOWLIST_PATH = "scripts/test/timer-guardrail-allowlist.json"
 STRING_ALIAS_DISPATCH_RATCHET_PATH = "tooling/ast-grep/runtime-string-alias-dispatch-ratchet.json"
 HANDWRITTEN_CALLSITES_RATCHET_PATH = "tooling/ast-grep/handwritten-callsites-ratchet.json"
+MIGRATED_ADAPTERS_RULE_PATH = (
+    "tooling/ast-grep/rules/no-string-alias-dispatch-in-migrated-adapters.yml"
+)
+OPTIMIZATION_ATLAS_JAVA_ROOT = (
+    "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/atlas"
+)
 RUNTIME_MAIN_JAVA_ROOT = "runtime/src/main/java"
 VERIFIED_CALL_SITE_BUNDLE_FACTORY_FILE = (
     "runtime/src/main/java/dev/turboism/mapping/verification/VerifiedCallSiteBundle.java"
@@ -81,6 +90,14 @@ WRAPPER_STRING_ALIAS_DISPATCH_RE = re.compile(
 BY_ALIAS_DISPATCH_RE = re.compile(r"\.\s*" + _BY_ALIAS_OPS + r"\s*\(")
 NEW_VERIFIED_CALL_SITE_BUNDLE_RE = re.compile(
     r"\bnew\s+(?:[A-Za-z0-9_.]+\.)?VerifiedCallSiteBundle\s*\("
+)
+PRIVATE_STATIC_FINAL_STRING_STMT_RE = re.compile(
+    r"\bprivate\s+(?:static\s+final|final\s+static)\s+String\s+([^;{}]+);"
+)
+DEAD_ALIAS_CONSTANT_INIT_RE = re.compile(
+    r'^(?:"cubism\.[^"]*"'
+    r"|(?:[A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*SelectorContract\.[A-Za-z0-9_]+_ALIAS"
+    r"|(?:[A-Za-z_][A-Za-z0-9_]*\.)*hostSymbol\s*\([^)]*\))$"
 )
 VERSION_LINE = re.compile(r"^(?:ast-grep|sg)\s+\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$", re.IGNORECASE)
 IGNORE_TOKEN_RE = re.compile(r"\bast-grep-ignore\b")
@@ -777,6 +794,100 @@ def check_string_alias_dispatch_ratchet(root: Path = ROOT) -> list[str]:
     return errors
 
 
+def _load_migrated_adapter_files(root: Path) -> tuple[list[str], list[str]]:
+    rule_path = root / MIGRATED_ADAPTERS_RULE_PATH
+    if not rule_path.is_file():
+        return [], [f"missing migrated-adapters ast-grep rule: {MIGRATED_ADAPTERS_RULE_PATH}"]
+    try:
+        text = rule_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        return [], [f"failed to read {MIGRATED_ADAPTERS_RULE_PATH}: {error}"]
+    _, lists, parse_errors = _parse_rule_yaml_top_level(text, MIGRATED_ADAPTERS_RULE_PATH)
+    if parse_errors:
+        return [], parse_errors
+    files = lists.get("files", [])
+    if not files:
+        return [], [f"{MIGRATED_ADAPTERS_RULE_PATH}: missing or empty 'files:' list"]
+    return files, []
+
+
+def _iter_private_string_constant_decls(no_comments: str) -> list[tuple[int, str, str]]:
+    """Return ``(line_no, name, normalized_initializer)`` for ``private static final String`` fields."""
+    decls: list[tuple[int, str, str]] = []
+    for stmt_match in PRIVATE_STATIC_FINAL_STRING_STMT_RE.finditer(no_comments):
+        body = stmt_match.group(1)
+        body_start = stmt_match.start(1)
+        parts: list[tuple[int, str]] = []
+        part_start = 0
+        depth = 0
+        in_str = False
+        escaped = False
+        for idx, ch in enumerate(body):
+            if in_str:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    in_str = False
+            elif ch == '"':
+                in_str = True
+            elif ch == "(":
+                depth += 1
+            elif ch == ")" and depth > 0:
+                depth -= 1
+            elif ch == "," and depth == 0:
+                parts.append((body_start + part_start, body[part_start:idx]))
+                part_start = idx + 1
+        parts.append((body_start + part_start, body[part_start:]))
+        for offset, part in parts:
+            eq_match = re.match(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$", part, re.DOTALL)
+            if eq_match is None:
+                continue
+            name = eq_match.group(1)
+            init = " ".join(eq_match.group(2).split())
+            line_no = no_comments.count("\n", 0, offset + eq_match.start(1)) + 1
+            decls.append((line_no, name, init))
+    return decls
+
+
+def check_dead_alias_constants(root: Path = ROOT) -> list[str]:
+    """Fail when migrated adapter or atlas files retain unused host-alias or hostSymbol constants."""
+    migrated_files, errors = _load_migrated_adapter_files(root)
+    if errors:
+        return errors
+
+    candidate_paths: set[str] = set(migrated_files)
+    atlas_root = root / OPTIMIZATION_ATLAS_JAVA_ROOT
+    if atlas_root.is_dir():
+        for java_file in sorted(atlas_root.rglob("*.java")):
+            candidate_paths.add(java_file.relative_to(root).as_posix())
+
+    for rel in sorted(candidate_paths):
+        java_file = root / rel
+        if not java_file.is_file():
+            continue
+        text = java_file.read_text(encoding="utf-8")
+        if "private" not in text or "String" not in text:
+            continue
+        no_comments = _strip_java_comments(text)
+        target_decls = [
+            (line_no, name)
+            for line_no, name, init in _iter_private_string_constant_decls(no_comments)
+            if DEAD_ALIAS_CONSTANT_INIT_RE.match(init)
+        ]
+        if not target_decls:
+            continue
+        stripped = _strip_java_comments_and_literals(text)
+        for line_no, name in target_decls:
+            if len(re.findall(r"\b" + re.escape(name) + r"\b", stripped)) <= 1:
+                errors.append(
+                    f"dead host-alias or hostSymbol constant '{name}' in {rel}:{line_no}; "
+                    f"remove unused private static final String constant after migration"
+                )
+    return errors
+
+
 def main() -> int:
     """Run ast-grep rule tests, production scans, and all architecture ratchets."""
     executable = binary()
@@ -794,6 +905,7 @@ def main() -> int:
         + check_string_alias_dispatch_ratchet(ROOT)
         + check_no_per_call_bundle_construction(ROOT)
         + check_handwritten_callsites_ratchet(ROOT)
+        + check_dead_alias_constants(ROOT)
     )
     if ratchet_errors:
         for error in ratchet_errors:

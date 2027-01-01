@@ -45,8 +45,6 @@ public final class TextureAtlasUiListDelegate {
 
     private static final String UI_LIST_CLASS =
             "com.live2d.cubism.doc.modeling.ui.atlasEditor.modelImageList.TAE_ModelImageList";
-    private static final String EDIT_LAYER_CLASS =
-            "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.TAE__EditLayer_ModelImage";
     private static final String MODEL_SOURCE_CLASS = "com.live2d.cubism.doc.model.CModelSource";
     private static final String CONTAINER_LAYER_INTERNAL = OptimizationAtlasHostNames.CONTAINER_LAYER_INTERNAL;
     private static final String DATA_MODEL_INTERNAL =
@@ -54,14 +52,8 @@ public final class TextureAtlasUiListDelegate {
     private static final String LAYER_SEL_HOLDER_INTERNAL = OptimizationAtlasHostNames.LAYER_SEL_HOLDER_INTERNAL;
     private static final String LAYER_REF_CLASS = OptimizationAtlasHostNames.LAYER_REF_CLASS;
     private static final String LIST_MODEL_CLASS = OptimizationAtlasHostNames.LIST_MODEL_CLASS;
-    private static final String FIELD_DATA_MODEL = "taeDataModel";
-    private static final String FIELD_COMBO = "comboSelector";
-    private static final String FIELD_ALL_IMAGES = "allUsingModelImages";
-    private static final String FIELD_LIST_WIDGET = "listModelImage";
-    private static final String FIELD_FILTER_PARTS = "filterByParts";
     private static final String FIELD_SWITCH_MAP = OptimizationAtlasHostNames.FIELD_SWITCH_MAP;
     private static final String METHOD_IS_USED = "isUsed";
-    private static final String METHOD_IS_VISIBLE = "isVisible";
     private static final String METHOD_IS_SELECTED = "isSelected";
     private static final String METHOD_UPDATE_LIST = "updateList";
     private static final String METHOD_GET_SELECTED_ITEM = "getSelectedItem";
@@ -69,13 +61,9 @@ public final class TextureAtlasUiListDelegate {
     private static final String METHOD_REPAINT = "repaint";
     private static final String METHOD_ITEM_IMAGE = OptimizationAtlasHostNames.METHOD_ITEM_IMAGE;
     private static final String METHOD_MODEL_IMAGE_GUID = hostSymbol("controllableSource.getGuid");
-    private static final String METHOD_LAYER_MODEL_IMAGE = hostSymbol("modelImageEntry.getModelImage");
     private static final String METHOD_CHILDREN = hostSymbol("gEntity.getChildren");
     private static final String METHOD_REF_LAYER = hostSymbol("cLayerInputData.getLayer");
     private static final String METHOD_SELECTED_LAYERS = OptimizationAtlasHostNames.METHOD_SELECTED_LAYERS;
-    private static final String METHOD_GET_TEXTURE_MANAGER = hostSymbol("modelSource.getTextureManager");
-    private static final String METHOD_GET_ATLASES = hostSymbol("textureManager.getTextureAtlases");
-    private static final String METHOD_GET_ATLAS_IMAGES = hostSymbol("textureAtlas.getModelImages");
     private static final String METHOD_ENTRY_GUID = hostSymbol("modelImageEntry.getModelImageGuid");
     private static final String METHOD_ALL_ART_MESHES = hostSymbol("cModel.getAllArtMeshes");
     private static final String METHOD_TEX_INPUT_EXT = hostSymbol("cArtMeshSource.getTextureInputExtension");

@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.edit;
 
-import dev.turboism.adapter.cubism.warp.WarpDivisionResampler;
+import dev.turboism.adapter.cubism.model.WarpDivisionResampler;
 import dev.turboism.mapping.verification.selector.EditorEditDeformerSelectorContract;
 import dev.turboism.sdk.cubism.edit.DeformerOps;
 import dev.turboism.sdk.cubism.edit.EditDeformerAttachMode;

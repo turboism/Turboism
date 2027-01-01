@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.warp;
+package dev.turboism.adapter.cubism.model;
 
 import java.util.ArrayList;
 import java.util.List;
