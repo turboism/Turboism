@@ -1,16 +1,17 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /** Exact-selector transformer for the native deformer tree renderer return path. */
-public final class DeformerTreeRendererMethodTransformer implements ClassFileTransformer {
+public final class DeformerTreeRendererMethodTransformer implements TargetedClassFileTransformer {
 
     private static final String BRIDGE = "dev/turboism/ui/appearance/control/NativeDeformerTreeAppearanceBridge";
 
@@ -36,6 +37,11 @@ public final class DeformerTreeRendererMethodTransformer implements ClassFileTra
         this.methodName = Requirements.text(methodName, "methodName");
         this.descriptor = Requirements.text(descriptor, "descriptor");
         this.expectedClassLoader = Objects.requireNonNull(expectedClassLoader, "expectedClassLoader");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     @Override

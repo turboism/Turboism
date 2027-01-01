@@ -3,8 +3,8 @@ package dev.turboism.adapter.cubism.performance;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.mapping.verification.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
@@ -39,7 +39,7 @@ import org.objectweb.asm.Opcodes;
  * method to weave must equal the shape read from the official artifact's reference
  * bytes ({@link ReviewedMethodShape}). Any drift leaves the whole class untouched.</p>
  */
-public final class ClipMaskProbeMethodTransformer implements ClassFileTransformer {
+public final class ClipMaskProbeMethodTransformer implements TargetedClassFileTransformer {
     /** Opt-in system property; the probe is off by default and measures nothing when unset. */
     public static final String ENABLE_PROPERTY = "turboism.validation.clipMaskProbe";
 
@@ -103,6 +103,11 @@ public final class ClipMaskProbeMethodTransformer implements ClassFileTransforme
             text.append(entry.getKey()).append(' ').append(entry.getValue());
         }
         return text.toString();
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.copyOf(owners(slots));
     }
 
     @Override

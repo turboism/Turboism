@@ -67,7 +67,7 @@ public final class PremainTransformerInstaller {
         final T transformer = transformerFactory.get();
         final ClassFileTransformer registration = wrapTargeted(transformer, targetClassNames);
         try {
-            instrumentation.addTransformer(registration, false);
+            RuntimeTransformerLifecycle.register(instrumentation, registration, false);
             FatalErrors.reportSafely(diagnostic, diagnosticPrefix + SUFFIX_INSTALLED);
             return new Handle<>(LifecycleStatus.INSTALLED, instrumentation, transformer, registration);
         } catch (final RuntimeException failure) {

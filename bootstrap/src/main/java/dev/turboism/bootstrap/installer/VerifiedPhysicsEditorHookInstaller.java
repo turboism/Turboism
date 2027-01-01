@@ -4,18 +4,23 @@ import dev.turboism.adapter.cubism.physics.NativePhysicsEditorBridge;
 import dev.turboism.adapter.cubism.physics.PhysicsEditorConstructorTransformer;
 import dev.turboism.adapter.cubism.physics.PhysicsEditorCoordinator;
 import dev.turboism.adapter.cubism.physics.PhysicsEditorHostProfile;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.Instrumentation;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
 /** Owns the exact-version Physics Settings panel constructor transformer. */
 public final class VerifiedPhysicsEditorHookInstaller implements AutoCloseable {
 
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
 
     /**
      * Creates a new {@code VerifiedPhysicsEditorHookInstaller} instance.
@@ -54,35 +59,48 @@ public final class VerifiedPhysicsEditorHookInstaller implements AutoCloseable {
         final PhysicsEditorConstructorTransformer transformer =
                 new PhysicsEditorConstructorTransformer(profile.panelOwnerInternalName(), hostClassLoader);
         final String targetClassName = VerifiedHookInstallerSupport.toBinaryName(profile.panelOwnerInternalName());
-        this.session = HookInstallSession.builder(
-                        instrumentation,
-                        hostClassLoader,
-                        Set.of(
-                                targetClassName,
-                                VerifiedHookInstallerSupport.toBinaryName(
-                                        PhysicsEditorConstructorTransformer.PREVIEW_OWNER),
-                                VerifiedHookInstallerSupport.toBinaryName(
-                                        PhysicsEditorConstructorTransformer.PARAMETER_PANEL_OWNER)))
-                .loadedClasses(loadedClasses)
-                .transformer(transformer)
-                .bridge(
-                        () -> NativePhysicsEditorBridge.install(coordinator, profile),
-                        () -> NativePhysicsEditorBridge.uninstall(coordinator))
-                .afterRetransform(retransformed ->
-                        RuntimeDiagnostics.debug("physics-editor", "Installed verified physics editor hook"))
-                .build();
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.physics-editor",
+                "physics editor",
+                Set.of(
+                        targetClassName,
+                        VerifiedHookInstallerSupport.toBinaryName(PhysicsEditorConstructorTransformer.PREVIEW_OWNER),
+                        VerifiedHookInstallerSupport.toBinaryName(
+                                PhysicsEditorConstructorTransformer.PARAMETER_PANEL_OWNER)),
+                () -> List.of(transformer),
+                () -> NativePhysicsEditorBridge.install(coordinator, profile),
+                () -> NativePhysicsEditorBridge.uninstall(coordinator),
+                retransformed -> RuntimeDiagnostics.debug("physics-editor", "Installed verified physics editor hook"),
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.NONE)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Class retransformation is unavailable.")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     /**
      * Executes {@code install}.
      * @throws Exception if the operation fails
      */
-    public void install() throws Exception {
-        session.install();
+    public synchronized void install() throws Exception {
+        if (handle != null) {
+            return;
+        }
+        final var attempt = VerifiedInstall.install(spec, context);
+        if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+            handle = ok.hook();
+        }
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 }

@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.mesh;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -16,7 +16,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /** Exact-owner lifecycle callbacks for mesh-editor start/end and native document mode switches. */
-public final class MeshEditorLifecycleTransformer implements ClassFileTransformer {
+public final class MeshEditorLifecycleTransformer implements TargetedClassFileTransformer {
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load("mesh-editor-lifecycle");
     private static final String BRIDGE = "dev/turboism/adapter/cubism/mesh/NativeMeshToolSessionBridge";
@@ -80,6 +80,11 @@ public final class MeshEditorLifecycleTransformer implements ClassFileTransforme
     /** Resets the transformation counter before a new installation pass. */
     public void resetTransformedCount() {
         transformedCount.set(0);
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return targetClassNames();
     }
 
     @Override

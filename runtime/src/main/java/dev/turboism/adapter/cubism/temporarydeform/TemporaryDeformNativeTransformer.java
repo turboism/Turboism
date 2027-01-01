@@ -5,11 +5,11 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -26,7 +26,7 @@ import org.objectweb.asm.Type;
  * Fail-closed ASM transformer weaving loader-neutral {@link java.util.function.BiConsumer} probes
  * into Cubism's temporary handler manager and Tool Details panel.
  */
-public final class TemporaryDeformNativeTransformer implements ClassFileTransformer {
+public final class TemporaryDeformNativeTransformer implements TargetedClassFileTransformer {
     private static final String TABLE = "temporary-deform";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(TABLE);
 
@@ -126,6 +126,11 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
      */
     public Outcome outcome() {
         return outcome.outcome();
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return targetClassNames();
     }
 
     @Override

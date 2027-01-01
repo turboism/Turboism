@@ -2,12 +2,13 @@ package dev.turboism.adapter.cubism.bytecode.export;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
@@ -39,7 +40,7 @@ import org.objectweb.asm.Opcodes;
  * chooser call. Any other shape, or a class that already carries the redirect marker,
  * leaves the class bytes unchanged.</p>
  */
-public final class ProtectedExportChooserRedirectTransformer implements ClassFileTransformer {
+public final class ProtectedExportChooserRedirectTransformer implements TargetedClassFileTransformer {
 
     /** Reviewed bytecode contract covering the Export Settings and Protected Export transformers. */
     public static final String CONTRACT_ID = "protected-export-ingress";
@@ -100,6 +101,11 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
         this.gatedChooserName = Requirements.text(gatedChooserName, "gatedChooserName");
         this.gatedChooserDescriptor = Requirements.text(gatedChooserDescriptor, "gatedChooserDescriptor");
         this.expectedClassLoader = Objects.requireNonNull(expectedClassLoader, "expectedClassLoader");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     @Override

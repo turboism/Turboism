@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.lang.instrument.Instrumentation;
@@ -25,6 +26,7 @@ import java.util.function.Function;
  * @param loadedClasses the provider of the loaded-class snapshot shared by this install phase
  * @param declaredGeneration the reviewed generation the launch admission bound to this host, empty
  *     when admission bound none
+ * @param attachmentMode how the agent was attached (premain vs agentmain)
  */
 public record InstallContext(
         Instrumentation instrumentation,
@@ -33,7 +35,8 @@ public record InstallContext(
         RuntimeStartupConfig policy,
         int jvmFeature,
         LoadedClassSnapshot loadedClasses,
-        Optional<String> declaredGeneration) {
+        Optional<String> declaredGeneration,
+        AttachmentMode attachmentMode) {
 
     /**
      * Creates a new {@code InstallContext} instance.
@@ -45,12 +48,44 @@ public record InstallContext(
      * @param jvmFeature the jvmFeature
      * @param loadedClasses the loadedClasses
      * @param declaredGeneration the declaredGeneration
+     * @param attachmentMode how the agent was attached
      */
     public InstallContext {
         Objects.requireNonNull(instrumentation, "instrumentation");
         Objects.requireNonNull(hostLoader, "hostLoader");
         Objects.requireNonNull(loadedClasses, "loadedClasses");
         Objects.requireNonNull(declaredGeneration, "declaredGeneration");
+        Objects.requireNonNull(attachmentMode, "attachmentMode");
+    }
+
+    /**
+     * Creates a new {@code InstallContext} instance assuming {@link AttachmentMode#PREMAIN}.
+     *
+     * @param instrumentation the instrumentation
+     * @param artifact the artifact
+     * @param hostLoader the hostLoader
+     * @param policy the policy
+     * @param jvmFeature the jvmFeature
+     * @param loadedClasses the loadedClasses
+     * @param declaredGeneration the declaredGeneration
+     */
+    public InstallContext(
+            final Instrumentation instrumentation,
+            final Path artifact,
+            final ClassLoader hostLoader,
+            final RuntimeStartupConfig policy,
+            final int jvmFeature,
+            final LoadedClassSnapshot loadedClasses,
+            final Optional<String> declaredGeneration) {
+        this(
+                instrumentation,
+                artifact,
+                hostLoader,
+                policy,
+                jvmFeature,
+                loadedClasses,
+                declaredGeneration,
+                AttachmentMode.PREMAIN);
     }
 
     /**
@@ -115,14 +150,58 @@ public record InstallContext(
      * @return a context with no startup policy and no host artifact JAR
      */
     public static InstallContext withoutArtifact(final Instrumentation instrumentation, final ClassLoader hostLoader) {
+        return withoutArtifact(instrumentation, hostLoader, null, AttachmentMode.PREMAIN);
+    }
+
+    /**
+     * Facts for a hook whose selectors were already verified upstream and which optionally reuses a
+     * pre-captured {@link LoadedClassIndex}.
+     *
+     * @param instrumentation the instrumentation the hook registers through
+     * @param hostLoader the host class loader
+     * @param loadedClasses optional pre-captured loaded-class index
+     * @return a context with no startup policy and no host artifact JAR
+     */
+    public static InstallContext withoutArtifact(
+            final Instrumentation instrumentation, final ClassLoader hostLoader, final LoadedClassIndex loadedClasses) {
+        return withoutArtifact(instrumentation, hostLoader, loadedClasses, AttachmentMode.PREMAIN);
+    }
+
+    /**
+     * Facts for a hook whose selectors were already verified upstream, with an explicit
+     * {@link LoadedClassIndex} and {@link AttachmentMode}.
+     *
+     * @param instrumentation the instrumentation the hook registers through
+     * @param hostLoader the host class loader
+     * @param loadedClasses optional pre-captured loaded-class index
+     * @param attachmentMode how the agent was attached
+     * @return a context with no startup policy and no host artifact JAR
+     */
+    public static InstallContext withoutArtifact(
+            final Instrumentation instrumentation,
+            final ClassLoader hostLoader,
+            final LoadedClassIndex loadedClasses,
+            final AttachmentMode attachmentMode) {
         return new InstallContext(
                 instrumentation,
                 null,
                 hostLoader,
                 null,
                 Runtime.version().feature(),
-                new LoadedClassSnapshot(instrumentation),
-                Optional.empty());
+                new LoadedClassSnapshot(instrumentation, loadedClasses),
+                Optional.empty(),
+                attachmentMode);
+    }
+
+    /**
+     * Returns a copy of this context with the given {@link AttachmentMode}.
+     *
+     * @param mode how the agent was attached
+     * @return copy with updated attachment mode
+     */
+    public InstallContext withAttachmentMode(final AttachmentMode mode) {
+        return new InstallContext(
+                instrumentation, artifact, hostLoader, policy, jvmFeature, loadedClasses, declaredGeneration, mode);
     }
 
     /**

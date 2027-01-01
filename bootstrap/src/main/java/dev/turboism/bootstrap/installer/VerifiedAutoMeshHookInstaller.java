@@ -4,8 +4,10 @@ import dev.turboism.adapter.cubism.bytecode.automesh.AutoMeshFunnelTransformer;
 import dev.turboism.adapter.cubism.bytecode.automesh.AutoMeshPanelAttachTransformer;
 import dev.turboism.automesh.host.AutoMeshHostProfile;
 import dev.turboism.automesh.host.NativeAutoMeshBridge;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.sdk.plugin.Registration;
 import java.lang.instrument.ClassFileTransformer;
@@ -40,7 +42,9 @@ public final class VerifiedAutoMeshHookInstaller implements AutoCloseable {
 
     private final ClassLoader hostClassLoader;
     private final Consumer<String> diagnostics;
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
     private Registration bridge;
 
     /**
@@ -83,18 +87,29 @@ public final class VerifiedAutoMeshHookInstaller implements AutoCloseable {
         for (final AutoMeshPanelAttachTransformer.Site site : AutoMeshPanelAttachTransformer.sitesOf(requested)) {
             owners.add(VerifiedHookInstallerSupport.toBinaryName(site.ownerInternalName()));
         }
-        this.session = HookInstallSession.builder(instrumentation, hostClassLoader, owners)
-                .transformers(transformers)
-                .bridge(() -> bridge = NativeAutoMeshBridge.install(bridgeHandler, diagnostics), () -> {
+        final List<ClassFileTransformer> fixedTransformers = List.copyOf(transformers);
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.auto-mesh",
+                "Verified auto mesh guard",
+                owners,
+                () -> fixedTransformers,
+                () -> bridge = NativeAutoMeshBridge.install(bridgeHandler, diagnostics),
+                () -> {
                     if (bridge != null) {
                         bridge.close();
                         bridge = null;
                     }
-                })
-                .restorePolicy(HookInstallSession.RestorePolicy.RETRYABLE_BEFORE_BRIDGE_CLOSE)
-                .installFailureMessage("Verified auto mesh guard installation failed")
-                .restoreFailureMessage("Verified auto mesh guard restoration failed")
-                .build();
+                },
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.RETRYABLE_BEFORE_BRIDGE_CLOSE)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Class retransformation is unavailable.")
+                        .restoreFailureMessage("Verified auto mesh guard restoration failed")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, null);
     }
 
     /**
@@ -113,13 +128,23 @@ public final class VerifiedAutoMeshHookInstaller implements AutoCloseable {
      *
      * @throws Exception when the guard cannot be proven installable
      */
-    public void install() throws Exception {
-        session.install();
+    public synchronized void install() throws Exception {
+        if (handle != null) {
+            return;
+        }
+        final var attempt = VerifiedInstall.install(spec, context);
+        if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+            handle = ok.hook();
+        }
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        if (handle == null) {
+            return;
+        }
+        handle.close();
+        handle = null;
     }
 
     private AutoMeshFunnelTransformer transformerFor(

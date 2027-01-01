@@ -3,13 +3,16 @@ package dev.turboism.bootstrap.installer;
 import dev.turboism.adapter.cubism.lifecycle.NativeParameterLifecycleBridge;
 import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ParameterNativeMethodTransformer;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import java.lang.instrument.Instrumentation;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -20,7 +23,9 @@ public final class VerifiedParameterHookInstaller implements AutoCloseable {
     static final String PARAMETER_SOURCE_ID_ALIAS = "cubism.editor-model.parameter-source.id";
     static final String PARAMETER_ID_VALUE_ALIAS = "cubism.editor-model.id.value";
 
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
 
     /**
      * Creates a new {@code VerifiedParameterHookInstaller} instance.
@@ -78,16 +83,22 @@ public final class VerifiedParameterHookInstaller implements AutoCloseable {
                 idValue.memberName(),
                 idValue.descriptor());
         final NativeParameterLifecycleBridge bridge = new NativeParameterLifecycleBridge(coordinator, modelAccess);
-        this.session = HookInstallSession.builder(
-                        instrumentation,
-                        hostClassLoader,
-                        Set.of(VerifiedHookInstallerSupport.toBinaryName(selector.ownerInternalName())))
-                .loadedClasses(loadedClasses)
-                .transformer(transformer)
-                .bridge(
-                        () -> NativeParameterLifecycleBridge.install(bridge),
-                        () -> NativeParameterLifecycleBridge.uninstall(bridge))
-                .build();
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.parameter-lifecycle",
+                "parameter lifecycle",
+                Set.of(VerifiedHookInstallerSupport.toBinaryName(selector.ownerInternalName())),
+                () -> List.of(transformer),
+                () -> NativeParameterLifecycleBridge.install(bridge),
+                () -> NativeParameterLifecycleBridge.uninstall(bridge),
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.NONE)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Class retransformation is unavailable.")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     /**
@@ -146,12 +157,22 @@ public final class VerifiedParameterHookInstaller implements AutoCloseable {
      * Executes {@code install}.
      * @throws Exception if the operation fails
      */
-    public void install() throws Exception {
-        session.install();
+    public synchronized void install() throws Exception {
+        if (handle != null) {
+            return;
+        }
+        final var attempt = VerifiedInstall.install(spec, context);
+        if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+            handle = ok.hook();
+        }
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 }

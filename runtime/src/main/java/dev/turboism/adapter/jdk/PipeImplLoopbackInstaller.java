@@ -1,6 +1,7 @@
 package dev.turboism.adapter.jdk;
 
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
+import dev.turboism.adapter.cubism.optimization.RuntimeTransformerLifecycle;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.Instrumentation;
 import java.util.Objects;
@@ -57,7 +58,7 @@ public final class PipeImplLoopbackInstaller {
                 diagnostic);
         reference.set(transformer);
         try {
-            instrumentation.addTransformer(transformer, false);
+            RuntimeTransformerLifecycle.register(instrumentation, transformer, false);
             FatalErrors.reportSafely(diagnostic, "PIPE_IMPL_SHIM_INSTALLED");
             return Installation.installed(instrumentation, transformer);
         } catch (RuntimeException failure) {

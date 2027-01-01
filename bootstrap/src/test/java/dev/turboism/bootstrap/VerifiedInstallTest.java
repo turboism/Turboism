@@ -1718,4 +1718,216 @@ class VerifiedInstallTest {
             return labels.getOrDefault(transformer, "observer");
         }
     }
+
+    @Test
+    void lazyTargetsSelectsOnlyHostLoaderFromSameNameCollisionBucketOnInstallAndRestore() throws Exception {
+        final class DefiningLoader extends ClassLoader {
+            DefiningLoader() {
+                super(VerifiedInstallTest.class.getClassLoader());
+            }
+
+            Class<?> define(final String binaryName, final byte[] bytes) {
+                return defineClass(binaryName, bytes, 0, bytes.length);
+            }
+        }
+        final DefiningLoader hostLoader = new DefiningLoader();
+        final DefiningLoader siblingLoader = new DefiningLoader();
+        final byte[] targetBytes = classBytes(HostA.class);
+        final Class<?> hostTarget = hostLoader.define(HostA.class.getName(), targetBytes);
+        final Class<?> siblingTarget = siblingLoader.define(HostA.class.getName(), targetBytes);
+        assertFalse(hostTarget == siblingTarget);
+
+        final List<Class<?>> retransformed = new ArrayList<>();
+        final Instrumentation instrumentation = lazyFakeInstrumentation(
+                () -> new Class<?>[] {siblingTarget, hostTarget, HostB.class}, type -> true, retransformed);
+        final LoadedClassIndex snapshot = LoadedClassIndex.captureFresh(instrumentation);
+
+        final List<Class<?>> afterTargets = new ArrayList<>();
+        final WeaveSpec<String> spec = WeaveSpec.forLazyTargets(
+                "test.lazy.collision",
+                "lazy collision",
+                List.of(HostA.class.getName()),
+                () -> List.of(new ClassFileTransformer() {}),
+                null,
+                null,
+                afterTargets::addAll,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.ALWAYS)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .build());
+
+        final var attempt =
+                VerifiedInstall.install(spec, InstallContext.withoutArtifact(instrumentation, hostLoader, snapshot));
+        final var installed = assertInstanceOf(VerifiedInstall.Attempt.Installed.class, attempt)
+                .hook();
+        assertEquals(List.of(hostTarget), afterTargets);
+        assertEquals(List.of(hostTarget), retransformed);
+
+        retransformed.clear();
+        installed.close();
+        assertEquals(List.of(hostTarget), retransformed);
+    }
+
+    @Test
+    void lazyTargetsHandlesEmptyTargetListWithoutRetransforming() throws Exception {
+        final List<Class<?>> retransformed = new ArrayList<>();
+        final Instrumentation instrumentation =
+                lazyFakeInstrumentation(() -> new Class<?>[] {HostA.class}, type -> true, retransformed);
+        final LoadedClassIndex snapshot = LoadedClassIndex.captureFresh(instrumentation);
+
+        final List<Class<?>> afterTargets = new ArrayList<>();
+        final WeaveSpec<String> spec = WeaveSpec.forLazyTargets(
+                "test.lazy.empty",
+                "lazy empty",
+                List.of(),
+                () -> List.of(new ClassFileTransformer() {}),
+                null,
+                null,
+                afterTargets::addAll,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.ALWAYS)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .build());
+
+        final var attempt = VerifiedInstall.install(
+                spec, InstallContext.withoutArtifact(instrumentation, HostA.class.getClassLoader(), snapshot));
+        final var installed = assertInstanceOf(VerifiedInstall.Attempt.Installed.class, attempt)
+                .hook();
+        assertTrue(afterTargets.isEmpty());
+        assertTrue(retransformed.isEmpty());
+
+        installed.close();
+        assertTrue(retransformed.isEmpty());
+    }
+
+    @Test
+    void lazyTargetsFiltersUnmodifiableClassesOnInstallAndRestoreWhenCheckModifiableDisabled() throws Exception {
+        final List<Class<?>> retransformed = new ArrayList<>();
+        final Instrumentation instrumentation = lazyFakeInstrumentation(
+                () -> new Class<?>[] {HostA.class, HostB.class}, type -> type != HostB.class, retransformed);
+        final LoadedClassIndex snapshot = LoadedClassIndex.captureFresh(instrumentation);
+
+        final List<Class<?>> afterTargets = new ArrayList<>();
+        final WeaveSpec<String> spec = WeaveSpec.forLazyTargets(
+                "test.lazy.unmodifiable",
+                "lazy unmodifiable",
+                List.of(HostA.class.getName(), HostB.class.getName()),
+                () -> List.of(new ClassFileTransformer() {}),
+                null,
+                null,
+                afterTargets::addAll,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.RETRYABLE_BEFORE_BRIDGE_CLOSE)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .build());
+
+        final var attempt = VerifiedInstall.install(
+                spec, InstallContext.withoutArtifact(instrumentation, HostA.class.getClassLoader(), snapshot));
+        final var installed = assertInstanceOf(VerifiedInstall.Attempt.Installed.class, attempt)
+                .hook();
+        assertEquals(List.of(HostA.class), afterTargets);
+        assertEquals(List.of(HostA.class), retransformed);
+
+        retransformed.clear();
+        installed.close();
+        assertEquals(List.of(HostA.class), retransformed);
+    }
+
+    @Test
+    void lazyTargetsRestoreUsesSnapshotWhenConfiguredAndFreshEnumerationOtherwise() throws Exception {
+        final java.util.concurrent.atomic.AtomicReference<Class<?>[]> liveClasses =
+                new java.util.concurrent.atomic.AtomicReference<>(new Class<?>[] {HostA.class});
+        final List<Class<?>> retransformed = new ArrayList<>();
+        final Instrumentation instrumentation = lazyFakeInstrumentation(liveClasses::get, type -> true, retransformed);
+        final LoadedClassIndex snapshot = LoadedClassIndex.captureFresh(instrumentation);
+
+        final WeaveSpec<String> snapshotRestoreSpec = WeaveSpec.forLazyTargets(
+                "test.lazy.snapshot-restore",
+                "lazy snapshot restore",
+                List.of(HostA.class.getName(), HostB.class.getName()),
+                () -> List.of(new ClassFileTransformer() {}),
+                null,
+                null,
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.ALWAYS)
+                        .restoreObservedTargetsOnClose(true)
+                        .useSnapshotOnRestore(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .build());
+        final var snapshotHook = assertInstanceOf(
+                        VerifiedInstall.Attempt.Installed.class,
+                        VerifiedInstall.install(
+                                snapshotRestoreSpec,
+                                InstallContext.withoutArtifact(
+                                        instrumentation, HostA.class.getClassLoader(), snapshot)))
+                .hook();
+        assertEquals(List.of(HostA.class), retransformed);
+
+        liveClasses.set(new Class<?>[] {HostA.class, HostB.class});
+        retransformed.clear();
+        snapshotHook.close();
+        assertEquals(List.of(HostA.class), retransformed);
+
+        final WeaveSpec<String> freshRestoreSpec = WeaveSpec.forLazyTargets(
+                "test.lazy.fresh-restore",
+                "lazy fresh restore",
+                List.of(HostA.class.getName(), HostB.class.getName()),
+                () -> List.of(new ClassFileTransformer() {}),
+                null,
+                null,
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.ALWAYS)
+                        .restoreObservedTargetsOnClose(true)
+                        .useSnapshotOnRestore(false)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .build());
+        retransformed.clear();
+        final var freshHook = assertInstanceOf(
+                        VerifiedInstall.Attempt.Installed.class,
+                        VerifiedInstall.install(
+                                freshRestoreSpec,
+                                InstallContext.withoutArtifact(
+                                        instrumentation, HostA.class.getClassLoader(), snapshot)))
+                .hook();
+        assertEquals(List.of(HostA.class), retransformed);
+
+        retransformed.clear();
+        freshHook.close();
+        assertEquals(2, retransformed.size());
+        assertEquals(Set.of(HostA.class, HostB.class), Set.copyOf(retransformed));
+    }
+
+    private static Instrumentation lazyFakeInstrumentation(
+            final java.util.function.Supplier<Class<?>[]> loadedClasses,
+            final java.util.function.Predicate<Class<?>> modifiable,
+            final List<Class<?>> retransformed) {
+        return (Instrumentation) Proxy.newProxyInstance(
+                VerifiedInstallTest.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, arguments) -> switch (method.getName()) {
+                    case "isRetransformClassesSupported" -> true;
+                    case "getAllLoadedClasses" -> loadedClasses.get();
+                    case "isModifiableClass" -> modifiable.test((Class<?>) arguments[0]);
+                    case "addTransformer" -> null;
+                    case "removeTransformer" -> true;
+                    case "retransformClasses" -> {
+                        retransformed.addAll(List.of((Class<?>[]) arguments[0]));
+                        yield null;
+                    }
+                    case "toString" -> "LazyFakeInstrumentation";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == arguments[0];
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
 }

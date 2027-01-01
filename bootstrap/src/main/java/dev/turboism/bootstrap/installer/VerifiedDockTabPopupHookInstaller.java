@@ -1,9 +1,11 @@
 package dev.turboism.bootstrap.installer;
 
 import dev.turboism.adapter.cubism.bytecode.ui.DockTabPopupNativeMethodTransformer;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.mapping.verification.StaticSelector;
 import java.lang.instrument.Instrumentation;
 import java.util.List;
@@ -13,7 +15,9 @@ import java.util.Set;
 /** Installs the exact-version dock-tab popup transformer and removes it reversibly. */
 public final class VerifiedDockTabPopupHookInstaller implements AutoCloseable {
 
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
 
     /**
      * Creates a new {@code VerifiedDockTabPopupHookInstaller} instance.
@@ -63,12 +67,11 @@ public final class VerifiedDockTabPopupHookInstaller implements AutoCloseable {
                 || (menuAppend.forbiddenAccessFlags() & StaticSelector.ACCESS_STATIC) == 0) {
             throw new IllegalArgumentException("Dock-tab popup selectors do not describe exact instance members");
         }
-        this.session = HookInstallSession.builder(
-                        instrumentation,
-                        hostClassLoader,
-                        Set.of(VerifiedHookInstallerSupport.toBinaryName(operation.ownerInternalName())))
-                .loadedClasses(loadedClasses)
-                .transformerFactory(() -> List.of(new DockTabPopupNativeMethodTransformer(
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.dock-tab-popup",
+                "dock-tab popup",
+                Set.of(VerifiedHookInstallerSupport.toBinaryName(operation.ownerInternalName())),
+                () -> List.of(new DockTabPopupNativeMethodTransformer(
                         operation.ownerInternalName(),
                         operation.memberName(),
                         operation.descriptor(),
@@ -77,19 +80,45 @@ public final class VerifiedDockTabPopupHookInstaller implements AutoCloseable {
                         menuAppend.memberName(),
                         menuAppend.descriptor(),
                         paletteField.memberName(),
-                        paletteField.descriptor())))
-                .retransformUnavailableMessage("Dock-tab popup retransformation is unavailable")
-                .installFailureMessage("Verified dock-tab popup hook installation failed")
-                .build();
+                        paletteField.descriptor())),
+                null,
+                null,
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.NONE)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Dock-tab popup retransformation is unavailable")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     /** Executes {@code install}. */
-    public void install() {
-        session.installWrapped();
+    public synchronized void install() {
+        if (handle != null) {
+            return;
+        }
+        try {
+            final var attempt = VerifiedInstall.install(spec, context);
+            if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+                handle = ok.hook();
+            }
+        } catch (Exception failure) {
+            if (failure instanceof IllegalStateException ise
+                    && "Verified dock-tab popup hook installation failed".equals(ise.getMessage())) {
+                throw ise;
+            }
+            throw new IllegalStateException("Verified dock-tab popup hook installation failed", failure);
+        }
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 }

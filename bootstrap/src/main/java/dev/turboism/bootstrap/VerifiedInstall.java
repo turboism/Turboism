@@ -2,6 +2,7 @@ package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -83,6 +84,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
     private volatile boolean effectsConfirmed;
     private volatile Runnable lazyFailureCallback;
     private volatile boolean restoreAllLoadedLazyTargets;
+    private volatile List<Class<?>> lastScannedTargets = List.of();
     private volatile boolean closed;
     private boolean restored;
 
@@ -208,11 +210,13 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         HookInstallCostProbe.recordStep("bindMs", System.nanoTime() - bindStartedAt);
         if (attempt instanceof Attempt.Installed<T> installed) {
             final long protocolStartedAt = System.nanoTime();
-            if (WeaveDeferral.current() == null) {
-                installed.hook().weave();
-            } else {
+            if (WeaveDeferral.current() != null) {
                 // A binding pass collects the weave so the phase can retransform in hook order.
                 WeaveDeferral.defer(installed.hook());
+            } else if (BatchRetransform.isWeaveBatchActive()) {
+                installed.hook().deferToBatchRetransform();
+            } else {
+                installed.hook().weave();
             }
             HookInstallCostProbe.recordStep("protocolTotalMs", System.nanoTime() - protocolStartedAt);
         }
@@ -325,6 +329,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         wovenLazyOwners.clear();
         transformersWithLazyTargets.clear();
         eagerRetransformFinished = false;
+        lastScannedTargets = List.of();
         lazyFailed = false;
         effectsConfirmed = false;
         bridgeHandle.reset();
@@ -362,6 +367,35 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         return spec.plan().parallelPrepare();
     }
 
+    private void deferToBatchRetransform() throws Exception {
+        BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+            @Override
+            public Instrumentation instrumentation() {
+                return context.instrumentation();
+            }
+
+            @Override
+            public List<Class<?>> prepareAndRegister() throws Exception {
+                return VerifiedInstall.this.prepareAndRegister();
+            }
+
+            @Override
+            public void finishAfterRetransform() throws Exception {
+                VerifiedInstall.this.finishAfterRetransform();
+            }
+
+            @Override
+            public void weave() throws Exception {
+                VerifiedInstall.this.weave();
+            }
+
+            @Override
+            public void resetAfterBatchRollback() {
+                VerifiedInstall.this.resetAfterBatchRollback();
+            }
+        });
+    }
+
     /**
      * Runs read-only target creation and modifiability verification without publishing any
      * {@link HostSlotRegistry} slots, installing the bridge, or registering transformers.
@@ -374,10 +408,24 @@ public final class VerifiedInstall<T> implements AutoCloseable {
     void prepareReadOnly() throws Exception {
         prePreparedTargets = null;
         final Instrumentation instrumentation = context.instrumentation();
-        if (!instrumentation.isRetransformClassesSupported()) {
-            throw new IllegalStateException(spec.feature() + " host cannot be transformed");
-        }
+        checkInstallPreconditions(instrumentation);
         prePreparedTargets = prepareTargets(instrumentation);
+    }
+
+    private void checkInstallPreconditions(final Instrumentation instrumentation) {
+        final WeaveSpec.Options options = spec.options();
+        if (options.requirePremain() && context.attachmentMode() != AttachmentMode.PREMAIN) {
+            throw new IllegalStateException(
+                    options.premainOnlyMessage() != null
+                            ? options.premainOnlyMessage()
+                            : spec.feature() + " lifecycle hook is premain-only.");
+        }
+        if (!instrumentation.isRetransformClassesSupported()) {
+            throw new IllegalStateException(
+                    options.retransformUnavailableMessage() != null
+                            ? options.retransformUnavailableMessage()
+                            : spec.feature() + " host cannot be transformed");
+        }
     }
 
     /**
@@ -391,9 +439,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
      */
     public List<Class<?>> prepareAndRegister() throws Exception {
         final Instrumentation instrumentation = context.instrumentation();
-        if (!instrumentation.isRetransformClassesSupported()) {
-            throw new IllegalStateException(spec.feature() + " host cannot be transformed");
-        }
+        checkInstallPreconditions(instrumentation);
         // Preparation first: every target is built and attested from the artifact before the bridge
         // publishes a single slot, so a refused weave never leaves a callback behind. Registration then
         // happens after the bridge, because a woven site calling an unpublished slot is the one ordering
@@ -474,7 +520,25 @@ public final class VerifiedInstall<T> implements AutoCloseable {
                 HookInstrumentation.addTargetedTransformer(instrumentation, toRegister, true, targetNames);
             }
         }
+        final List<String> postScanNames = spec.options().postRegisterScanBinaryNames();
+        if (!postScanNames.isEmpty()) {
+            final List<Class<?>> scanned = new ArrayList<>();
+            for (final Class<?> loaded : context.loadedClassIndex().select(postScanNames, context.hostLoader())) {
+                if (instrumentation.isModifiableClass(loaded)) {
+                    scanned.add(loaded);
+                    distinctTargets.add(loaded);
+                }
+            }
+            this.lastScannedTargets = List.copyOf(scanned);
+        } else {
+            this.lastScannedTargets = List.of();
+        }
         return new ArrayList<>(distinctTargets);
+    }
+
+    /** Package-private accessor for targets discovered during post-registration scanning. */
+    List<Class<?>> lastScannedTargets() {
+        return lastScannedTargets;
     }
 
     /** Package-private test hook reporting whether the bridge has been materialized. */
@@ -791,6 +855,26 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         bridgeHandle.beginClose();
         final Throwable removed = attempt(this::removeEveryTransformer);
         final Throwable withdrawn = attempt(() -> spec.effects().withdrawn(this));
+        final WeaveSpec.Options options = spec.options();
+        final WeaveSpec.RestorePolicy restorePolicy = options.restorePolicy();
+        if (restorePolicy == WeaveSpec.RestorePolicy.NONE) {
+            restored = registeredTransformers.isEmpty();
+            final Throwable bridgeFailure = attempt(bridgeHandle::closeIfMaterialized);
+            closed = removed == null;
+            return FatalErrors.mergeForCleanup(FatalErrors.mergeForCleanup(removed, withdrawn), bridgeFailure);
+        }
+        if (restorePolicy == WeaveSpec.RestorePolicy.BEST_EFFORT_AFTER_BRIDGE_UNINSTALL) {
+            final Throwable bridgeFailure = attempt(bridgeHandle::closeIfMaterialized);
+            final Set<Class<?>> owners = collectRestoreOwners();
+            BatchRetransform.restoreBestEffortOrDefer(context.instrumentation(), owners);
+            restored = registeredTransformers.isEmpty();
+            closed = removed == null;
+            return FatalErrors.mergeForCleanup(FatalErrors.mergeForCleanup(removed, withdrawn), bridgeFailure);
+        }
+        final java.util.function.Function<Throwable, RuntimeException> restoreFailureWrapper =
+                options.restoreFailureMessage() != null
+                        ? failure -> new IllegalStateException(options.restoreFailureMessage(), failure)
+                        : null;
         if (BatchRetransform.isRestoreBatchActive() && removed == null && withdrawn == null) {
             final Set<Class<?>> owners = collectRestoreOwners();
             if (owners.isEmpty()) {
@@ -812,14 +896,26 @@ public final class VerifiedInstall<T> implements AutoCloseable {
                             }
                         }
                     },
-                    null);
+                    restoreFailureWrapper);
             return null;
         }
-        final Throwable restoredBytes = attempt(this::restoreOriginalDefinitions);
+        if (restorePolicy == WeaveSpec.RestorePolicy.RETRYABLE_BEFORE_BRIDGE_CLOSE && removed != null) {
+            restored = false;
+            return FatalErrors.mergeForCleanup(removed, withdrawn);
+        }
+        Throwable restoredBytes = attempt(this::restoreOriginalDefinitions);
+        if (restoredBytes != null && restoreFailureWrapper != null && !(restoredBytes instanceof Error)) {
+            restoredBytes = restoreFailureWrapper.apply(restoredBytes);
+        }
+        if (restorePolicy == WeaveSpec.RestorePolicy.RETRYABLE_BEFORE_BRIDGE_CLOSE && restoredBytes != null) {
+            restored = false;
+            return FatalErrors.mergeForCleanup(FatalErrors.mergeForCleanup(removed, withdrawn), restoredBytes);
+        }
         final Throwable bridgeFailure = attempt(bridgeHandle::closeIfMaterialized);
         // A registration that could not be removed and a restoration that failed are the two
-        // retryable steps: either one leaves the handle open so a second close can finish the job.
-        closed = removed == null && restoredBytes == null;
+        // retryable steps: either one leaves the handle open so a second close can finish the job
+        // under RETRYABLE_BEFORE_BRIDGE_CLOSE. Under ALWAYS, the handle settles after one attempt.
+        closed = restorePolicy == WeaveSpec.RestorePolicy.ALWAYS || (removed == null && restoredBytes == null);
         return FatalErrors.mergeForCleanup(
                 FatalErrors.mergeForCleanup(removed, withdrawn),
                 FatalErrors.mergeForCleanup(restoredBytes, bridgeFailure));
@@ -834,10 +930,14 @@ public final class VerifiedInstall<T> implements AutoCloseable {
     private void removeEveryTransformer() {
         final List<WeaveTarget> reverse = new ArrayList<>(registered);
         Collections.reverse(reverse);
+        final Set<ClassFileTransformer> attempted = Collections.newSetFromMap(new IdentityHashMap<>());
         Throwable failure = null;
         synchronized (lazyLock) {
             for (final WeaveTarget target : reverse) {
                 final ClassFileTransformer original = target.transformer();
+                if (!attempted.add(original)) {
+                    continue;
+                }
                 final ClassFileTransformer registeredTransformer = registeredTransformers.get(original);
                 if (registeredTransformer == null) continue;
                 final Throwable removal = attempt(() -> remove(registeredTransformer));
@@ -857,7 +957,8 @@ public final class VerifiedInstall<T> implements AutoCloseable {
      * @param transformer the registration to remove
      */
     private void remove(final ClassFileTransformer transformer) {
-        if (!context.instrumentation().removeTransformer(transformer)) {
+        if (!context.instrumentation().removeTransformer(transformer)
+                && !spec.options().lenientRemoval()) {
             throw new IllegalStateException(spec.feature() + " transformer removal not proven: "
                     + transformer.getClass().getName());
         }
@@ -873,12 +974,17 @@ public final class VerifiedInstall<T> implements AutoCloseable {
      * handle reports an unproven restoration and stays open for a retry.</p>
      */
     private Set<Class<?>> collectRestoreOwners() {
+        final WeaveSpec.Options options = spec.options();
+        final LoadedClassIndex snapshot = options.useSnapshotOnRestore() ? context.loadedClassIndex() : null;
         return VerifiedHookInstallerSupport.collectRestoreOwners(
                 context.instrumentation(),
                 context.hostLoader(),
+                snapshot,
                 registered,
                 wovenLazyOwners,
-                restoreAllLoadedLazyTargets);
+                restoreAllLoadedLazyTargets,
+                options.restoreObservedTargetsOnClose(),
+                options.checkModifiableOnRestore());
     }
 
     private void restoreOriginalDefinitions() throws Exception {
@@ -888,9 +994,11 @@ public final class VerifiedInstall<T> implements AutoCloseable {
             return;
         }
         final Class<?>[] targets = owners.toArray(Class<?>[]::new);
-        for (final Class<?> owner : targets) {
-            if (!context.instrumentation().isModifiableClass(owner)) {
-                throw new IllegalStateException(spec.feature() + " owner is not modifiable: " + owner.getName());
+        if (spec.options().checkModifiableOnRestore()) {
+            for (final Class<?> owner : targets) {
+                if (!context.instrumentation().isModifiableClass(owner)) {
+                    throw new IllegalStateException(spec.feature() + " owner is not modifiable: " + owner.getName());
+                }
             }
         }
         final Throwable batchFailure = attempt(() -> context.instrumentation().retransformClasses(targets));

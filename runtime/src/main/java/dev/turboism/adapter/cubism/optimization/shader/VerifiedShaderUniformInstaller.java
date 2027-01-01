@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.shader;
 
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
+import dev.turboism.adapter.cubism.optimization.RuntimeTransformerLifecycle;
 import java.lang.instrument.Instrumentation;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -66,7 +67,7 @@ public final class VerifiedShaderUniformInstaller {
                 OWNED.set(false);
                 return null;
             }
-            instrumentation.addTransformer(transformer, false);
+            RuntimeTransformerLifecycle.register(instrumentation, transformer, false);
             registered = true;
             NativeShaderUniformBridge.enabled(true);
             return new Installation(instrumentation, transformer);

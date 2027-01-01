@@ -3,12 +3,13 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.ui.overlay.NativeBoundingBoxOverlayButtonBridge;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -33,7 +34,7 @@ import org.objectweb.asm.Type;
  * callbacks fail open, leaving the three original native calls and the normal return
  * unaffected, with bounded structured diagnostics through the failure callback.</p>
  */
-public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTransformer {
+public class BoundingBoxOverlayButtonUpdateTransformer implements TargetedClassFileTransformer {
 
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load("bounding-box-overlay-button");
@@ -92,6 +93,11 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
         this.setupButtonSelector = Objects.requireNonNull(setupButtonSelector, "setupButtonSelector");
         this.vectorTimesSelector = Objects.requireNonNull(vectorTimesSelector, "vectorTimesSelector");
         this.vectorPlusSelector = Objects.requireNonNull(vectorPlusSelector, "vectorPlusSelector");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(updateSelector.ownerInternalName());
     }
 
     @Override

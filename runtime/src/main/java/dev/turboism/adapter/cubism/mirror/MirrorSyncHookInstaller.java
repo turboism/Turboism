@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.mirror;
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
+import dev.turboism.adapter.cubism.optimization.RuntimeTransformerLifecycle;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.Instrumentation;
@@ -94,7 +95,7 @@ public final class MirrorSyncHookInstaller implements AutoCloseable {
             return List.of();
         }
         bridge.install();
-        instrumentation.addTransformer(transformer, true);
+        RuntimeTransformerLifecycle.register(instrumentation, transformer, true);
         installed = true;
         targetClasses.clear();
         final String[] owners = {

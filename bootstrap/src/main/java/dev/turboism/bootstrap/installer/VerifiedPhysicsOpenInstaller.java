@@ -2,15 +2,18 @@ package dev.turboism.bootstrap.installer;
 
 import dev.turboism.adapter.cubism.optimization.physicsopen.PhysicsOpenTarget;
 import dev.turboism.adapter.cubism.optimization.physicsopen.PhysicsOpenTransformer;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.jar.JarEntry;
@@ -32,7 +35,9 @@ public final class VerifiedPhysicsOpenInstaller implements AutoCloseable {
     /** Diagnostic label the install outcome is logged under. */
     private static final String DIAGNOSTIC_TAG = "physics-open";
 
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
     private final PhysicsOpenTransformer transformer;
 
     /**
@@ -59,12 +64,22 @@ public final class VerifiedPhysicsOpenInstaller implements AutoCloseable {
         final byte[] reference = readHostClass(artifact, target.previewHolderOwner());
         this.transformer = new PhysicsOpenTransformer(hostClassLoader, artifact, reference, target);
         final String targetClassName = VerifiedHookInstallerSupport.toBinaryName(target.previewHolderOwner());
-        this.session = HookInstallSession.builder(instrumentation, hostClassLoader, Set.of(targetClassName))
-                .loadedClasses(loadedClasses)
-                .transformer(transformer)
-                .afterRetransform(retransformed ->
-                        RuntimeDiagnostics.debug(DIAGNOSTIC_TAG, "Installed verified physics open hook"))
-                .build();
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.physics-open",
+                "physics open",
+                Set.of(targetClassName),
+                () -> List.of(transformer),
+                null,
+                null,
+                retransformed -> RuntimeDiagnostics.debug(DIAGNOSTIC_TAG, "Installed verified physics open hook"),
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.NONE)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Class retransformation is unavailable.")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     /**
@@ -112,12 +127,22 @@ public final class VerifiedPhysicsOpenInstaller implements AutoCloseable {
      * Executes {@code install}.
      * @throws Exception if the operation fails
      */
-    public void install() throws Exception {
-        session.install();
+    public synchronized void install() throws Exception {
+        if (handle != null) {
+            return;
+        }
+        final var attempt = VerifiedInstall.install(spec, context);
+        if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+            handle = ok.hook();
+        }
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 }

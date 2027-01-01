@@ -4,6 +4,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
+import dev.turboism.adapter.cubism.optimization.RuntimeTransformerLifecycle;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -188,7 +189,7 @@ public final class VerifiedEditApiDispatchInstaller implements AutoCloseable {
             throw new IllegalStateException("Edit dispatch callback is already owned by another installation");
         }
         publishedReceiver = receiver;
-        instrumentation.addTransformer(transformer, true);
+        RuntimeTransformerLifecycle.register(instrumentation, transformer, true);
         transformerRegistered = true;
         final String className = entry.ownerInternalName().replace('/', '.');
         try {

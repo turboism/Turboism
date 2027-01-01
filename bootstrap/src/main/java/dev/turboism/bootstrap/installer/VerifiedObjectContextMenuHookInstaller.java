@@ -3,9 +3,11 @@ package dev.turboism.bootstrap.installer;
 import dev.turboism.adapter.cubism.bytecode.ui.ObjectContextMenuAppendNativeMethodTransformer;
 import dev.turboism.adapter.cubism.bytecode.ui.ObjectContextMenuNativeMethodTransformer;
 import dev.turboism.adapter.cubism.profile.ContextMenuBindingSpec;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
 import java.lang.instrument.ClassFileTransformer;
@@ -18,7 +20,9 @@ import java.util.Set;
 /** Installs exact-version object context-menu transformers as one reversible unit. */
 public final class VerifiedObjectContextMenuHookInstaller implements AutoCloseable {
 
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
 
     /**
      * Creates a new {@code VerifiedObjectContextMenuHookInstaller} instance.
@@ -55,26 +59,53 @@ public final class VerifiedObjectContextMenuHookInstaller implements AutoCloseab
             targetClassNames.add(VerifiedHookInstallerSupport.toBinaryName(
                     binding.operation().ownerInternalName()));
         }
-        this.session = HookInstallSession.builder(instrumentation, hostClassLoader, targetClassNames)
-                .loadedClasses(loadedClasses)
-                .transformerFactory(() -> verifiedBindings.stream()
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.object-context-menu",
+                "object context-menu",
+                targetClassNames,
+                () -> verifiedBindings.stream()
                         .map(binding -> binding.transformer(hostClassLoader))
-                        .toList())
-                .restorePolicy(HookInstallSession.RestorePolicy.ALWAYS)
-                .retransformUnavailableMessage("Object context-menu retransformation is unavailable")
-                .installFailureMessage("Verified object context-menu hook installation failed")
-                .restoreFailureMessage("Verified object context-menu hook restoration failed")
-                .build();
+                        .toList(),
+                null,
+                null,
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.ALWAYS)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Object context-menu retransformation is unavailable")
+                        .restoreFailureMessage("Verified object context-menu hook restoration failed")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     /** Executes {@code install}. */
-    public void install() {
-        session.installWrapped();
+    public synchronized void install() {
+        if (handle != null) {
+            return;
+        }
+        try {
+            final var attempt = VerifiedInstall.install(spec, context);
+            if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+                handle = ok.hook();
+            }
+        } catch (Exception failure) {
+            if (failure instanceof IllegalStateException ise
+                    && "Verified object context-menu hook installation failed".equals(ise.getMessage())) {
+                throw ise;
+            }
+            throw new IllegalStateException("Verified object context-menu hook installation failed", failure);
+        }
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 
     /** Bootstrap contract type {@code Binding}. */

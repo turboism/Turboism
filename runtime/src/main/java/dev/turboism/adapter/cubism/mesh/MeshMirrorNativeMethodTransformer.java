@@ -2,11 +2,11 @@ package dev.turboism.adapter.cubism.mesh;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -25,7 +25,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
 /** Exact-selector transformer for the recovered mesh mirror-axis operations. */
-public final class MeshMirrorNativeMethodTransformer implements ClassFileTransformer {
+public final class MeshMirrorNativeMethodTransformer implements TargetedClassFileTransformer {
     private static final String BRIDGE = "dev/turboism/adapter/cubism/mesh/NativeMeshMirrorBridge";
 
     private final MeshMirrorHostProfile profile;
@@ -125,6 +125,35 @@ public final class MeshMirrorNativeMethodTransformer implements ClassFileTransfo
         this.hostClassName = hostClassName == null ? null : hostClassName.replace('.', '/');
         this.helperInstrumentation = helperInstrumentation;
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        if (hostClassName != null) {
+            return Set.of(hostClassName);
+        }
+        final java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+        names.add(MeshMirrorHostProfile.INPUT_OWNER);
+        names.add(profile.meshEditorOwner());
+        names.add(profile.mirrorWidgetOwner());
+        if (profile.mirrorAxisDrawOwner() != null) {
+            names.add(profile.mirrorAxisDrawOwner());
+        }
+        final MeshMirrorHostProfile.LegacyAxisDraw legacy = profile.legacyAxisDraw();
+        if (legacy != null) {
+            names.add(legacy.enclosingOwner());
+        }
+        final MeshMirrorHostProfile.SelectedPointMove move = profile.selectedPointMove();
+        if (move != null) {
+            names.add(move.owner());
+        }
+        final MeshMirrorHostProfile.LinkedDeletion linked = profile.linkedDeletion();
+        if (linked != null) {
+            names.add(linked.pointActionOwner());
+            names.add(linked.edgeActionOwner());
+            names.add(linked.eraserActionOwner());
+        }
+        return Set.copyOf(names);
     }
 
     @Override

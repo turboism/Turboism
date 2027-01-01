@@ -4,9 +4,11 @@ import dev.turboism.adapter.cubism.guide.ModelingGuideHostProfile;
 import dev.turboism.adapter.cubism.guide.ModelingGuideNativeMethodTransformer;
 import dev.turboism.adapter.cubism.guide.NativeModelingGuideBridge;
 import dev.turboism.adapter.cubism.guide.RuntimeModelingGuideState;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.util.List;
@@ -16,7 +18,9 @@ import java.util.Objects;
 public final class VerifiedModelingGuideHookInstaller implements AutoCloseable {
 
     private final ModelingGuideNativeMethodTransformer transformer;
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
 
     /**
      * Creates a new {@code VerifiedModelingGuideHookInstaller} instance.
@@ -44,29 +48,48 @@ public final class VerifiedModelingGuideHookInstaller implements AutoCloseable {
                 VerifiedHookInstallerSupport.toBinaryName(profile.snapOwner()),
                 VerifiedHookInstallerSupport.toBinaryName(profile.dragDeltaOwner()),
                 VerifiedHookInstallerSupport.toBinaryName(ModelingGuideHostProfile.settingsPanelClass()));
-        this.session = HookInstallSession.builder(instrumentation, hostClassLoader, targets)
-                .loadedClasses(loadedClasses)
-                .transformer(transformer)
-                .bridge(
-                        () -> NativeModelingGuideBridge.install(profile, RuntimeModelingGuideState.shared()),
-                        NativeModelingGuideBridge::uninstall)
-                .restorePolicy(HookInstallSession.RestorePolicy.ALWAYS)
-                .retransformUnavailableMessage("Modeling guide retransformation is unavailable")
-                .installFailureMessage("Modeling guide hook installation failed")
-                .restoreFailureMessage("Modeling guide hook restoration failed")
-                .build();
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.modeling-guide",
+                "Modeling guide",
+                targets,
+                () -> List.of(transformer),
+                () -> NativeModelingGuideBridge.install(profile, RuntimeModelingGuideState.shared()),
+                NativeModelingGuideBridge::uninstall,
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.ALWAYS)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Modeling guide retransformation is unavailable")
+                        .restoreFailureMessage("Modeling guide hook restoration failed")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     /** Installs the bridge, registers the transformer, and retransforms loaded targets. */
-    public void install() {
-        session.installWrapped();
+    public synchronized void install() {
+        if (handle == null) {
+            try {
+                final var attempt = VerifiedInstall.install(spec, context);
+                if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+                    handle = ok.hook();
+                }
+            } catch (Exception failure) {
+                if (failure instanceof IllegalStateException ise
+                        && "Modeling guide hook installation failed".equals(ise.getMessage())) {
+                    throw ise;
+                }
+                throw new IllegalStateException("Modeling guide hook installation failed", failure);
+            }
+        }
         final ModelingGuideNativeMethodTransformer.Outcome current = transformer.outcome();
         if (current == ModelingGuideNativeMethodTransformer.Outcome.METHOD_SHAPE_MISMATCH
                 || current == ModelingGuideNativeMethodTransformer.Outcome.LOADER_MISMATCH
                 || current == ModelingGuideNativeMethodTransformer.Outcome.ARTIFACT_MISMATCH
                 || current == ModelingGuideNativeMethodTransformer.Outcome.TRANSFORMATION_FAILED) {
             try {
-                session.close();
+                closeHandle();
             } catch (RuntimeException ignored) {
                 // Report the transform refusal, not cleanup noise.
             }
@@ -75,8 +98,16 @@ public final class VerifiedModelingGuideHookInstaller implements AutoCloseable {
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
         transformer.deactivate();
-        session.close();
+        closeHandle();
+    }
+
+    private void closeHandle() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 }

@@ -499,9 +499,46 @@ public final class VerifiedHookInstallerSupport {
             final Collection<WeaveTarget> targets,
             final Set<String> wovenLazyOwners,
             final boolean restoreAllLoadedLazyTargets) {
+        return collectRestoreOwners(
+                instrumentation, hostLoader, null, targets, wovenLazyOwners, restoreAllLoadedLazyTargets, false, true);
+    }
+
+    /**
+     * Collects eager, observed, and lazily woven owner classes to restore during
+     * {@link VerifiedInstall} close.
+     */
+    static Set<Class<?>> collectRestoreOwners(
+            final Instrumentation instrumentation,
+            final ClassLoader hostLoader,
+            final LoadedClassIndex optionalSnapshot,
+            final Collection<WeaveTarget> targets,
+            final Set<String> wovenLazyOwners,
+            final boolean restoreAllLoadedLazyTargets,
+            final boolean restoreObservedTargets,
+            final boolean checkModifiableOnRestore) {
         final Set<Class<?>> owners = new LinkedHashSet<>();
         for (final WeaveTarget target : targets) {
-            if (target.type() != null) owners.add(target.type());
+            if (target.type() != null
+                    && (checkModifiableOnRestore || instrumentation.isModifiableClass(target.type()))) {
+                owners.add(target.type());
+            }
+        }
+        if (restoreObservedTargets) {
+            final Set<String> observedBinaryNames = new LinkedHashSet<>();
+            for (final WeaveTarget target : targets) {
+                for (final String internalName : target.observedInternalNames()) {
+                    observedBinaryNames.add(toBinaryName(internalName));
+                }
+            }
+            if (!observedBinaryNames.isEmpty()) {
+                final LoadedClassIndex index =
+                        optionalSnapshot != null ? optionalSnapshot : LoadedClassIndex.captureFresh(instrumentation);
+                for (final Class<?> candidate : index.select(observedBinaryNames, hostLoader)) {
+                    if (checkModifiableOnRestore || instrumentation.isModifiableClass(candidate)) {
+                        owners.add(candidate);
+                    }
+                }
+            }
         }
         if (restoreAllLoadedLazyTargets) {
             final List<String> lazyBinaryNames = targets.stream()

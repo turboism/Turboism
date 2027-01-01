@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.guide;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -20,7 +20,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
 /** Exact-selector transformer for native modeling-guide draw, snap and drag hooks. */
-public final class ModelingGuideNativeMethodTransformer implements ClassFileTransformer {
+public final class ModelingGuideNativeMethodTransformer implements TargetedClassFileTransformer {
 
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load("modeling-guide");
 
@@ -55,6 +55,15 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
                 ? null
                 : expectedArtifact.toAbsolutePath().normalize();
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.copyOf(java.util.List.of(
+                profile.guideOwner(),
+                profile.snapOwner(),
+                profile.dragDeltaOwner(),
+                ModelingGuideHostProfile.settingsPanelClass()));
     }
 
     @Override

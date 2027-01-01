@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.startup;
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.adapter.cubism.optimization.OwnedInstrumentation;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
+import dev.turboism.adapter.cubism.optimization.RuntimeTransformerLifecycle;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -161,7 +162,7 @@ public final class StartupSuppressionInstaller {
                 diagnostic);
         reference.set(transformer);
         try {
-            instrumentation.addTransformer(transformer, false);
+            RuntimeTransformerLifecycle.register(instrumentation, transformer, false);
             FatalErrors.reportSafely(diagnostic, "STARTUP_SUPPRESSION_INSTALLED_" + profile.cubismVersion());
             return Installation.installed(policy, instrumentation, transformer);
         } catch (RuntimeException failure) {

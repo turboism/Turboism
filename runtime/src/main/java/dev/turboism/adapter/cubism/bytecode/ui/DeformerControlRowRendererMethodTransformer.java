@@ -1,11 +1,12 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -14,7 +15,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
 /** Hooks the exact deformer table-cell renderer return. */
-public final class DeformerControlRowRendererMethodTransformer implements ClassFileTransformer {
+public final class DeformerControlRowRendererMethodTransformer implements TargetedClassFileTransformer {
     private static final String BRIDGE = "dev/turboism/ui/appearance/control/NativeDeformerControlRowAppearanceBridge";
     private final String owner;
     private final String method;
@@ -35,6 +36,11 @@ public final class DeformerControlRowRendererMethodTransformer implements ClassF
         this.method = Requirements.text(method, "method");
         this.descriptor = Requirements.text(descriptor, "descriptor");
         this.loader = Objects.requireNonNull(loader, "loader");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(owner);
     }
 
     @Override
