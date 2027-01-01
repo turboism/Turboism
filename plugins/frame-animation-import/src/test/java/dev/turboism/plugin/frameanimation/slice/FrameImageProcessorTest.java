@@ -1,5 +1,6 @@
 package dev.turboism.plugin.frameanimation.slice;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -7,8 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import javax.imageio.ImageIO;
@@ -74,6 +78,62 @@ class FrameImageProcessorTest {
         assertNotNull(grant);
         final long totalPixels = (long) grant.width() * grant.height();
         assertTrue(totalPixels <= FrameImageProcessor.MAX_PIXEL_COUNT, "must satisfy SDK budget");
+    }
+
+    @Test
+    void toPngBytesMatchesImageIoBitForBitOnIntArgbAndSubimages() throws Exception {
+        final BufferedImage argb = new BufferedImage(17, 13, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < argb.getHeight(); y++) {
+            for (int x = 0; x < argb.getWidth(); x++) {
+                final int a = ((x * 19 + y * 31) % 256) & 0xFF;
+                final int r = ((x * 13 + 40) % 256) & 0xFF;
+                final int g = ((y * 23 + 80) % 256) & 0xFF;
+                final int b = (((x + y) * 17) % 256) & 0xFF;
+                argb.setRGB(x, y, (a << 24) | (r << 16) | (g << 8) | b);
+            }
+        }
+        assertDecodedPixelsMatchImageIo(argb);
+        assertDecodedPixelsMatchImageIo(argb.getSubimage(3, 2, 11, 9));
+        assertDecodedPixelsMatchImageIo(argb.getSubimage(0, 4, argb.getWidth(), 7));
+    }
+
+    @Test
+    void toPngBytesMatchesImageIoBitForBitOnNonIntArgbImageTypes() throws Exception {
+        final int[] types = {
+            BufferedImage.TYPE_INT_RGB, BufferedImage.TYPE_3BYTE_BGR, BufferedImage.TYPE_4BYTE_ABGR,
+        };
+        for (final int type : types) {
+            final BufferedImage image = new BufferedImage(15, 11, type);
+            for (int y = 0; y < image.getHeight(); y++) {
+                for (int x = 0; x < image.getWidth(); x++) {
+                    final int a = type == BufferedImage.TYPE_4BYTE_ABGR ? ((x * 29 + y * 11) & 0xFF) : 0xFF;
+                    final int r = (x * 17 + 15) & 0xFF;
+                    final int g = (y * 21 + 30) & 0xFF;
+                    final int b = ((x * 7 + y * 13) + 60) & 0xFF;
+                    image.setRGB(x, y, (a << 24) | (r << 16) | (g << 8) | b);
+                }
+            }
+            assertDecodedPixelsMatchImageIo(image);
+        }
+    }
+
+    private static void assertDecodedPixelsMatchImageIo(final BufferedImage source) throws IOException {
+        final byte[] encoded = FrameImageProcessor.toPngBytes(source);
+        final ByteArrayOutputStream referenceOut = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(source, "PNG", referenceOut));
+
+        final BufferedImage actualDecoded = ImageIO.read(new ByteArrayInputStream(encoded));
+        final BufferedImage expectedDecoded = ImageIO.read(new ByteArrayInputStream(referenceOut.toByteArray()));
+        assertNotNull(actualDecoded);
+        assertNotNull(expectedDecoded);
+        assertEquals(expectedDecoded.getWidth(), actualDecoded.getWidth());
+        assertEquals(expectedDecoded.getHeight(), actualDecoded.getHeight());
+
+        final int width = expectedDecoded.getWidth();
+        final int height = expectedDecoded.getHeight();
+        final int[] expectedPixels = expectedDecoded.getRGB(0, 0, width, height, null, 0, width);
+        final int[] actualPixels = actualDecoded.getRGB(0, 0, width, height, null, 0, width);
+        assertArrayEquals(expectedPixels, actualPixels);
     }
 
     private static File resolveAssetZip() {
