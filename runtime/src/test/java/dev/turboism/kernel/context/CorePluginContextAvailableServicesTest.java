@@ -408,6 +408,8 @@ class CorePluginContextAvailableServicesTest {
                     .sample(Duration.ofSeconds(1), ignored -> secondCalls.incrementAndGet());
             first.disposableScope().close();
             shared.emit();
+            first.eventBroker().awaitPendingDeliveries(Duration.ofSeconds(3));
+            second.eventBroker().awaitPendingDeliveries(Duration.ofSeconds(3));
             assertEquals(0, firstCalls.get());
             assertEquals(1, secondCalls.get());
             assertEquals(1, shared.consumers.size());

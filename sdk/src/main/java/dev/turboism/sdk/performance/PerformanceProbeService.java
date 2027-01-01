@@ -29,10 +29,12 @@ public interface PerformanceProbeService {
 
     /**
      * Registers a periodic consumer. Sampling runs on a background thread and
-     * never blocks the host UI thread; callbacks are invoked on the sampling
-     * thread. Closing the returned registration stops callbacks, releases the
-     * sampling loop, and (when this was the last consumer) unmounts the
-     * renderScene counter and restores the instrumented bytecode.
+     * never blocks the host UI thread; callbacks are invoked asynchronously on
+     * an isolated background delivery thread so a slow or failing consumer
+     * cannot block the shared sampling loop or other plugins. Closing the
+     * returned registration stops callbacks, releases the sampling loop, and
+     * (when this was the last consumer) unmounts the renderScene counter and
+     * restores the instrumented bytecode.
      *
      * @param interval positive sampling interval (1 second is the runtime
      *                 chart cadence)
