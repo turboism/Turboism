@@ -2,18 +2,18 @@
 import csv
 import datetime
 import json
-from pathlib import Path
 import runpy
-import tempfile
 import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 api = runpy.run_path(str(Path(__file__).with_name("analyze-memory-window-gc.py")))
 
 
 def event(kind, millis, **values):
-    timestamp = datetime.datetime.fromtimestamp(millis / 1000, datetime.timezone.utc).isoformat()
+    timestamp = datetime.datetime.fromtimestamp(millis / 1000, datetime.UTC).isoformat()
     return {"type": kind, "values": {"startTime": timestamp, **values}}
 
 

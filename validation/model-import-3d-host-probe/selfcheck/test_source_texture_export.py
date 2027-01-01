@@ -1,10 +1,11 @@
 """Export artifact gate using synthetic MOC header/atlas, not official Core proof."""
 
-from pathlib import Path
 import hashlib
 import io
 import runpy
 import unittest
+from pathlib import Path
+
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[3]

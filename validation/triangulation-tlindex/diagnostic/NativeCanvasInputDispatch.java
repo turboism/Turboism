@@ -1,3 +1,5 @@
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Component;
 import java.awt.event.MouseEvent;
 import java.lang.reflect.Field;
@@ -26,7 +28,7 @@ final class NativeCanvasInputDispatch {
     private static Field field(Class<?> type, String name) throws Exception {
         for (Class<?> current = type; current != null; current = current.getSuperclass()) {
             try {
-                Field f = current.getDeclaredField(name);
+                Field f = ProbeReflect.declaredField(current, name);
                 f.setAccessible(true);
                 return f;
             } catch (NoSuchFieldException missing) {
@@ -51,8 +53,10 @@ final class NativeCanvasInputDispatch {
                 || canvas.getMouseMotionListeners().length == 0)
             throw new IllegalStateException("visible native canvas motion listeners required");
         canvas.dispatchEvent(event(canvas));
-        Class<?> mouse =
-                Class.forName("com.live2d.ui.event.m", false, doc.getClass().getClassLoader());
+        Class<?> mouse = ProbeReflect.loadClass(
+                ProbeHostMappingResolver.loadDefault().resolveClassOrThrow("editor.uiEventMouse"),
+                false,
+                doc.getClass().getClassLoader());
         Object last = field(view.getClass(), "lastMouseEvent").get(view);
         if (field(mouse, "i").get(null) != widget || last == null || !mouse.isInstance(last))
             throw new IllegalStateException("actual native listener delivery not established");

@@ -3,6 +3,7 @@
 
 import hashlib
 import json
+
 import numpy as np
 
 
@@ -54,7 +55,7 @@ def verify(first_artifacts, second_artifacts):
     triangles = 0
     rows = []
     for i, (old, before, new) in enumerate(
-        zip(original["meshes"], e["repack"]["before"]["meshes"], packed["meshes"])
+        zip(original["meshes"], e["repack"]["before"]["meshes"], packed["meshes"], strict=False)
     ):
         require(
             old["id"] == before["id"] == new["id"]

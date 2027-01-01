@@ -1,5 +1,7 @@
 import dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationEdgeBridge;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -14,23 +16,26 @@ public final class BorrowedEdgePremainExecutionSelfCheck {
 
     public static void main(String[] args) throws Exception {
         RuntimeDiagnostics.install((level, component, message, failure) -> System.out.println(message));
-        Class<?> host = Class.forName("com.live2d.graphics3d.editableMesh.triangulation.h");
+        Class<?> host = ProbeReflect.loadClass(
+                ProbeHostMappingResolver.loadDefault().resolveClassOrThrow("triangulation.hostEngine"));
         if (host.getClassLoader() != ClassLoader.getSystemClassLoader())
             throw new AssertionError("host must use actual premain system loader");
         try (AutoCloseable lease = LazyTriangulationEdgeBridge.enter(host)) {
             if (lease == null) throw new AssertionError("actual shared gate unavailable");
         }
-        Class<?> fixtureLoader = Class.forName("BorrowedEdgeNativeSelfCheck$Loader");
-        Constructor<?> constructor = fixtureLoader.getDeclaredConstructor(Path.class, int.class, boolean.class);
+        Class<?> fixtureLoader = ProbeReflect.loadClass("BorrowedEdgeNativeSelfCheck$Loader");
+        Constructor<?> constructor =
+                ProbeReflect.declaredConstructor(fixtureLoader, Path.class, int.class, boolean.class);
         constructor.setAccessible(true);
-        Method run =
-                BorrowedEdgeNativeSelfCheck.class.getDeclaredMethod("run", fixtureLoader, int.class, boolean.class);
+        Method run = ProbeReflect.declaredMethod(
+                BorrowedEdgeNativeSelfCheck.class, "run", fixtureLoader, int.class, boolean.class);
         run.setAccessible(true);
         boolean assertions = host.desiredAssertionStatus();
         ArrayList<String> rows = new ArrayList<>();
-        try (AutoCloseable loader = (AutoCloseable) constructor.newInstance(Path.of(args[0]), 0, assertions)) {
+        try (AutoCloseable loader =
+                (AutoCloseable) ProbeReflect.construct(constructor, Path.of(args[0]), 0, assertions)) {
             for (int fixture = 0; fixture < 128; fixture++) {
-                Object result = run.invoke(null, loader, fixture, false);
+                Object result = ProbeReflect.invoke(run, null, loader, fixture, false);
                 rows.add(fixture + "|"
                         + Base64.getEncoder().encodeToString(result.toString().getBytes(StandardCharsets.UTF_8)));
                 try (AutoCloseable lease = LazyTriangulationEdgeBridge.enter(host)) {

@@ -1,6 +1,7 @@
 package dev.turboism.validation.tlindex.diagnostic;
 
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -83,7 +84,7 @@ public final class LazyEdgeBytecodeSelfCheck implements Opcodes {
         for (Class<?> type : dependencies) {
             if (type != LeaseStamp.class) return "LEASE_STAMP_IDENTITY_REJECTED";
             try {
-                var accessor = type.getDeclaredMethod("value");
+                var accessor = ProbeReflect.declaredMethod(type, "value");
                 if (accessor.getReturnType() != int.class
                         || !java.lang.reflect.Modifier.isStatic(accessor.getModifiers()))
                     return "LEASE_STAMP_SHAPE_REJECTED";
@@ -271,10 +272,17 @@ public final class LazyEdgeBytecodeSelfCheck implements Opcodes {
     }
 
     private static void flag(MethodVisitor m, int edge, int target) {
-        m.visitFieldInsn(GETSTATIC, R, "a", "L" + R + ";");
+        var hostMappings = dev.turboism.validation.shared.mapping.ProbeHostMappingResolver.loadDefault();
+        m.visitFieldInsn(
+                GETSTATIC, R, hostMappings.resolveFieldOrThrow("triangulation.angleGuard", "instance"), "L" + R + ";");
         a(m, 9);
         a(m, edge);
-        m.visitMethodInsn(INVOKEVIRTUAL, R, "a", LazyEdgeBytecodePrototype.PAIR, false);
+        m.visitMethodInsn(
+                INVOKEVIRTUAL,
+                R,
+                hostMappings.resolveMethodOrThrow("triangulation.angleGuard", "check"),
+                LazyEdgeBytecodePrototype.PAIR,
+                false);
         Label none = new Label(), done = new Label();
         m.visitJumpInsn(IFNULL, none);
         m.visitInsn(ICONST_1);
@@ -350,6 +358,9 @@ public final class LazyEdgeBytecodeSelfCheck implements Opcodes {
         m.visitVarInsn(ASTORE, 11);
         for (int s = 0; s < 3; s++) ctor(m, 12 + s, s);
         for (int s = 0; s < 3; s++) flag(m, 12 + s, 15 + s);
+        var hostMappings = dev.turboism.validation.shared.mapping.ProbeHostMappingResolver.loadDefault();
+        String edgeOpA = hostMappings.resolveMethodOrThrow("triangulation.edgeList", "opA");
+        String hostOpA = hostMappings.resolveMethodOrThrow("triangulation.hostEngine", "opA");
         for (int s = 0; s < 3; s++) {
             Label skip = new Label();
             m.visitVarInsn(ILOAD, 15 + s);
@@ -366,14 +377,14 @@ public final class LazyEdgeBytecodeSelfCheck implements Opcodes {
                 m.visitInsn(ICONST_0);
                 m.visitVarInsn(ISTORE, 21);
                 a(m, 20);
-                m.visitMethodInsn(INVOKEVIRTUAL, J, "a", "()L" + T + ";", false);
+                m.visitMethodInsn(INVOKEVIRTUAL, J, edgeOpA, "()L" + T + ";", false);
                 m.visitMethodInsn(INVOKEVIRTUAL, T, "getIndex", "()I", false);
                 a(m, 12 + s);
                 m.visitVarInsn(ASTORE, 20);
                 m.visitInsn(ICONST_0);
                 m.visitVarInsn(ISTORE, 21);
                 a(m, 20);
-                m.visitMethodInsn(INVOKEVIRTUAL, J, "a", "()L" + T + ";", false);
+                m.visitMethodInsn(INVOKEVIRTUAL, J, edgeOpA, "()L" + T + ";", false);
                 m.visitMethodInsn(INVOKEVIRTUAL, T, "getIndex", "()I", false);
                 m.visitInsn(POP2);
                 a(m, 9);
@@ -383,7 +394,7 @@ public final class LazyEdgeBytecodeSelfCheck implements Opcodes {
                 a(m, 0);
                 a(m, 9);
                 a(m, 12 + s);
-                m.visitMethodInsn(INVOKESPECIAL, H, "a", "(L" + J + ";L" + J + ";)Z", false);
+                m.visitMethodInsn(INVOKESPECIAL, H, hostOpA, "(L" + J + ";L" + J + ";)Z", false);
             }
             m.visitJumpInsn(IFNE, skip);
             a(m, 7);
@@ -405,10 +416,16 @@ public final class LazyEdgeBytecodeSelfCheck implements Opcodes {
         m.visitFieldInsn(GETSTATIC, SELF + "$Support", "extraSecond", "L" + T + ";");
         m.visitMethodInsn(INVOKESPECIAL, J, "<init>", LazyEdgeBytecodePrototype.CTOR, false);
         m.visitVarInsn(ASTORE, 12);
-        m.visitFieldInsn(GETSTATIC, R, "a", "L" + R + ";");
+        m.visitFieldInsn(
+                GETSTATIC, R, hostMappings.resolveFieldOrThrow("triangulation.angleGuard", "instance"), "L" + R + ";");
         a(m, 9);
         a(m, 12);
-        m.visitMethodInsn(INVOKEVIRTUAL, R, "a", LazyEdgeBytecodePrototype.PAIR, false);
+        m.visitMethodInsn(
+                INVOKEVIRTUAL,
+                R,
+                hostMappings.resolveMethodOrThrow("triangulation.angleGuard", "check"),
+                LazyEdgeBytecodePrototype.PAIR,
+                false);
         m.visitInsn(POP);
         append(m, 12);
         a(m, 7);
@@ -438,15 +455,18 @@ public final class LazyEdgeBytecodeSelfCheck implements Opcodes {
         Label first = new Label();
         method.visitJumpInsn(GOTO, first);
         method.visitLabel(first);
+        var hostMappings = dev.turboism.validation.shared.mapping.ProbeHostMappingResolver.loadDefault();
+        String triangleListRemove = hostMappings.resolveMethodOrThrow("triangulation.triangleList", "remove");
+        String triangleListAdd = hostMappings.resolveMethodOrThrow("triangulation.triangleList", "add");
         for (int local : new int[] {7, 8}) {
             Label skip = new Label();
             a(method, 4);
             a(method, local);
-            method.visitMethodInsn(INVOKEVIRTUAL, list, "c", argument, false);
+            method.visitMethodInsn(INVOKEVIRTUAL, list, triangleListRemove, argument, false);
             method.visitJumpInsn(IFNE, skip);
             a(method, 4);
             a(method, local);
-            method.visitMethodInsn(INVOKEVIRTUAL, list, "a", argument, false);
+            method.visitMethodInsn(INVOKEVIRTUAL, list, triangleListAdd, argument, false);
             method.visitInsn(POP);
             method.visitLabel(skip);
         }
@@ -536,7 +556,8 @@ public final class LazyEdgeBytecodeSelfCheck implements Opcodes {
         LeaseBridge.acquired = LeaseBridge.released = 0;
         Throwable failure = null;
         try {
-            host.getMethod("c").invoke(host.getConstructor().newInstance());
+            ProbeReflect.publicMethod(host, "c")
+                    .invoke(ProbeReflect.publicConstructor(host).newInstance());
         } catch (InvocationTargetException expected) {
             failure = expected.getCause();
         }
@@ -626,9 +647,13 @@ public final class LazyEdgeBytecodeSelfCheck implements Opcodes {
                 input = productionStage("TriangulationMembershipPatcher", "patch", input);
             }
             if (leased) {
-                var method = Class.forName(
-                                "dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationEdgePatcher")
-                        .getDeclaredMethod("patchShape", byte[].class, java.util.function.Function.class, String.class);
+                var method = ProbeReflect.declaredMethod(
+                        ProbeReflect.loadClass(
+                                "dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationEdgePatcher"),
+                        "patchShape",
+                        byte[].class,
+                        java.util.function.Function.class,
+                        String.class);
                 method.setAccessible(true);
                 try {
                     return (byte[]) method.invoke(
@@ -653,7 +678,8 @@ public final class LazyEdgeBytecodeSelfCheck implements Opcodes {
     }
 
     private static byte[] productionStage(String owner, String name, byte[] bytes) throws Exception {
-        var method = Class.forName("dev.turboism.adapter.cubism.mesh." + owner).getDeclaredMethod(name, byte[].class);
+        var method = ProbeReflect.declaredMethod(
+                ProbeReflect.loadClass("dev.turboism.adapter.cubism.mesh." + owner), name, byte[].class);
         method.setAccessible(true);
         try {
             return (byte[]) method.invoke(null, (Object) bytes);
@@ -668,18 +694,28 @@ public final class LazyEdgeBytecodeSelfCheck implements Opcodes {
         for (boolean debug : new boolean[] {false, true}) {
             Config.a.debug = debug;
             NativeTriangleList nativeList = new NativeTriangleList(), candidateList = new NativeTriangleList();
-            before.getField("membership").set(null, nativeList);
-            after.getField("membership").set(null, candidateList);
+            ProbeReflect.publicField(before, "membership").set(null, nativeList);
+            ProbeReflect.publicField(after, "membership").set(null, candidateList);
             Triangle other = new Triangle(face.first, face.second, face.third);
             for (int round = 0; round < 3; round++) {
                 require(
-                        before.getMethod("a", Triangle.class, Triangle.class, Edge.class)
-                                        .invoke(before.getConstructor().newInstance(), face, other, null)
+                        ProbeReflect.publicMethod(before, "a", Triangle.class, Triangle.class, Edge.class)
+                                        .invoke(
+                                                ProbeReflect.publicConstructor(before)
+                                                        .newInstance(),
+                                                face,
+                                                other,
+                                                null)
                                 == null,
                         "native membership return");
                 require(
-                        after.getMethod("a", Triangle.class, Triangle.class, Edge.class)
-                                        .invoke(after.getConstructor().newInstance(), face, other, null)
+                        ProbeReflect.publicMethod(after, "a", Triangle.class, Triangle.class, Edge.class)
+                                        .invoke(
+                                                ProbeReflect.publicConstructor(after)
+                                                        .newInstance(),
+                                                face,
+                                                other,
+                                                null)
                                 == null,
                         "composed membership return");
                 require(

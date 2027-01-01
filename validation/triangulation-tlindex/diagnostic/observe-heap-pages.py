@@ -7,10 +7,9 @@ import gzip
 import hashlib
 import io
 import json
-from pathlib import Path
 import re
 import time
-
+from pathlib import Path
 
 HEADER = re.compile(r"^([0-9a-f]+)-([0-9a-f]+) (\S+) \S+ \S+ \d+ *(.*)$")
 METRICS = (

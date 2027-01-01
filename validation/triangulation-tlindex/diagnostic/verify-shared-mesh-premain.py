@@ -5,9 +5,9 @@ import hashlib
 import importlib.util
 import json
 import os
-from pathlib import Path
 import shutil
 import zipfile
+from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("guard", SOURCE / "verify-native-mesh-edge-loop.py")
@@ -65,7 +65,6 @@ def main():
         bridge = Path(
             "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/triangulation/LazyTriangulationEdgeBridge.java"
         ).resolve()
-        lifecycle = bridge.with_name("TriangulationDefinitionLifecycle.java")
         source_names = [
             "LazyTriangulationEdgeBridge",
             "TriangulationDefinitionLifecycle",

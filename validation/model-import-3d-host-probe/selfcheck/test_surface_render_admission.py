@@ -1,12 +1,12 @@
 """Outer archive dispatch tests; lifecycle and semantic oracles substituted explicitly."""
 
-from pathlib import Path
 import importlib.util
 import io
 import json
 import tarfile
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 P = Path(__file__).resolve().parents[1]

@@ -5,6 +5,7 @@ import dev.turboism.agent.shaded.asm.FieldVisitor;
 import dev.turboism.agent.shaded.asm.Label;
 import dev.turboism.agent.shaded.asm.MethodVisitor;
 import dev.turboism.agent.shaded.asm.Opcodes;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,8 +30,8 @@ public final class MeshProducerWeaveSelfCheck {
         byte[] wovenFixture = MeshProducerWeave.instrument(
                 fixture, "a", "(Ljava/lang/Object;Ljava/util/List;ZLjava/lang/Object;)V", false);
         Class<?> actual = new Loader().define(wovenFixture);
-        Object producer = actual.getConstructor().newInstance();
-        var invoke = actual.getMethod("a", Object.class, List.class, boolean.class, Object.class);
+        Object producer = ProbeReflect.publicConstructor(actual).newInstance();
+        var invoke = ProbeReflect.publicMethod(actual, "a", Object.class, List.class, boolean.class, Object.class);
         MeshProducerRecorderSelfCheck.Mesh mesh = new MeshProducerRecorderSelfCheck.Mesh();
         IdentityHashMap<Object, String> bindings = new IdentityHashMap<>();
         bindings.put(mesh, "source");
@@ -68,8 +69,8 @@ public final class MeshProducerWeaveSelfCheck {
                 .define(MeshProducerWeave.instrument(
                         deadArguments(), "a", "(Ljava/lang/Object;Ljava/util/List;ZLjava/lang/Object;)V", true));
         try (var scope = MeshProducerRecorder.begin(4, List.of("source"), bindings)) {
-            dead.getMethod("a", Object.class, List.class, boolean.class, Object.class)
-                    .invoke(dead.getConstructor().newInstance(), mesh, List.of(), false, null);
+            ProbeReflect.publicMethod(dead, "a", Object.class, List.class, boolean.class, Object.class)
+                    .invoke(ProbeReflect.publicConstructor(dead).newInstance(), mesh, List.of(), false, null);
             require(scope.finish().size() == 1);
         }
         for (int index = 0; index < args.length; index += 3) {

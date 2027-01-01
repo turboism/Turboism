@@ -2,7 +2,10 @@
 # Compile the task-only native UI carrier against an explicitly supplied licensed host.
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-[ "$#" -eq 1 ] || { echo 'usage: build-undo-agent.sh <host-lib-directory>' >&2; exit 2; }
+[ "$#" -eq 1 ] || {
+  echo 'usage: build-undo-agent.sh <host-lib-directory>' >&2
+  exit 2
+}
 python3 - "$repo_root" "$1" <<'PY'
 from pathlib import Path
 import subprocess, sys, shutil

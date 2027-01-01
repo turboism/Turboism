@@ -7,7 +7,10 @@ if [[ ${1:-} == '--shape' ]]; then
   shape_args+=("-Dturboism.validation.externalpsd.shapeRequired=true")
   shift
 fi
-[[ $# -eq 0 ]] || { echo 'Usage: test.sh [--shape]' >&2; exit 2; }
+[[ $# -eq 0 ]] || {
+  echo 'Usage: test.sh [--shape]' >&2
+  exit 2
+}
 bash validation/external-psd-edit-host-probe/build.sh
 id="$(bash scripts/dev/worktree-id.sh)"
 shopt -s nullglob

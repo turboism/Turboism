@@ -26,13 +26,19 @@ javac --release 17 -proc:none -implicit:none -Xlint:all -Werror \
   -d "$classes" "${sources[@]}"
 
 java -cp "$classes" dev.turboism.validation.edgeindex.EdgeIndexSelfCheck \
-  > "$work/selfcheck.log" 2>&1 || { cat "$work/selfcheck.log" >&2; fail 'self-check failed'; }
+  >"$work/selfcheck.log" 2>&1 || {
+  cat "$work/selfcheck.log" >&2
+  fail 'self-check failed'
+}
 cat "$work/selfcheck.log"
-grep -q '^EDGE_INDEX_SELFCHECK PASS ' "$work/selfcheck.log" \
-  || fail 'self-check did not report PASS'
+grep -q '^EDGE_INDEX_SELFCHECK PASS ' "$work/selfcheck.log" ||
+  fail 'self-check did not report PASS'
 
 java -cp "$classes" dev.turboism.validation.edgeindex.EdgeIndexBenchmark \
-  > "$work/bench.log" 2>&1 || { cat "$work/bench.log" >&2; fail 'benchmark failed'; }
+  >"$work/bench.log" 2>&1 || {
+  cat "$work/bench.log" >&2
+  fail 'benchmark failed'
+}
 cat "$work/bench.log"
 grep -q '^EDGE_INDEX_BENCH PASS ' "$work/bench.log" || fail 'benchmark did not report PASS'
 

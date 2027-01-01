@@ -8,9 +8,9 @@ No coordinate/image fitting and no colors inferred from native images.
 import hashlib
 import json
 import math
-from pathlib import Path
 import runpy
 import struct
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TEXTURE = runpy.run_path(str(HERE / "verify-texture-pixels.py"))
@@ -121,7 +121,7 @@ def warp_source(cube):
     sources, patches = G["cube_source"](cube)
     result = []
     reordered = []
-    for source, patch in zip(sources, patches):
+    for source, patch in zip(sources, patches, strict=False):
         indices = patch["indices"]
         triangles = sorted(
             range(2), key=lambda t: -sum(source[indices[t * 3 + c]][2] for c in range(3)) / 3
@@ -146,7 +146,7 @@ def geometry(frames, meshes, cube):
     )
     require(len(frames) == len(POSES), "complete predeclared pose inventory")
     results = []
-    for frame, pose in zip(frames, POSES):
+    for frame, pose in zip(frames, POSES, strict=False):
         require(frame["poseXYZ"] == list(pose), "pose order/identity")
         evaluated = frame["evaluated"]
         require(
@@ -154,7 +154,7 @@ def geometry(frames, meshes, cube):
             "evaluated source identity/order",
         )
         maximum = 0
-        for row, source in zip(evaluated, sources):
+        for row, source in zip(evaluated, sources, strict=False):
             expected = [list(project(v, pose)[:2]) for v in source]
             maximum = max(maximum, G["error"](row["positions"], expected))
         require(maximum <= MAX_ERROR, f"pose {pose} world projection error {maximum}px")
@@ -164,7 +164,7 @@ def geometry(frames, meshes, cube):
         require(
             max(
                 G["error"](x["positions"], y["positions"])
-                for x, y in zip(frames[a]["evaluated"], frames[b]["evaluated"])
+                for x, y in zip(frames[a]["evaluated"], frames[b]["evaluated"], strict=False)
             )
             <= 0.001,
             "native +/-180 seam",
@@ -177,7 +177,7 @@ def reference(cube, glb, pose):
     image = TEXTURE["source_image"](cube, glb)
     sources, patches = G["cube_source"](cube)
     triangles = []
-    for face, (source, patch) in enumerate(zip(sources, patches)):
+    for face, (source, patch) in enumerate(zip(sources, patches, strict=False)):
         points = [project(v, pose) for v in source]
         for offset in (0, 3):
             indices = patch["indices"][offset : offset + 3]
@@ -277,7 +277,7 @@ def verify(report, cube, glb, artifact_reader):
     rotation_inventory(report)
     _, patches = warp_source(cube)
     require(len(imported["meshes"]) == 6, "six source charts")
-    for mesh, patch in zip(imported["meshes"], patches):
+    for mesh, patch in zip(imported["meshes"], patches, strict=False):
         xy_axes(mesh["axes"])
         require(
             mesh["vertexCount"] == len(patch["uvs"])
@@ -298,7 +298,7 @@ def verify(report, cube, glb, artifact_reader):
     frames = report["frames"]
     geometric = geometry(frames, report["imported"]["meshes"], cube)
     pixels = []
-    for i, (frame, pose) in enumerate(zip(frames, POSES)):
+    for i, (frame, pose) in enumerate(zip(frames, POSES, strict=False)):
         neutral_assertion = (
             i == 0 and frame["waitReason"] == "ALREADY_CONSUMED" and "lastObservation" not in frame
         )
@@ -323,8 +323,10 @@ def verify(report, cube, glb, artifact_reader):
             observations = frame["lastObservation"]
             require(len(observations) == 6, "complete mesh consumption")
             wanted = {p[0]: p[4] for p in imported["parameters"]}
-            wanted.update({axes[axis]: value for axis, value in zip(("X", "Y", "Z"), pose)})
-            for obs, mesh in zip(observations, imported["meshes"]):
+            wanted.update(
+                {axes[axis]: value for axis, value in zip(("X", "Y", "Z"), pose, strict=False)}
+            )
+            for obs, mesh in zip(observations, imported["meshes"], strict=False):
                 require(
                     obs["artMeshId"] == mesh["id"] and obs["sourceGuid"] == mesh["sourceGuid"],
                     "consumed source binding",

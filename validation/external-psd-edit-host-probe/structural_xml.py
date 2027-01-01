@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import json
 import math
-from pathlib import Path
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 
 class InvalidStructure(ValueError):
@@ -82,7 +82,7 @@ class Document:
             unique(raws, guid, "original:" + guid if guid in baseline_raws else "incoming")
             root = self.field(raw, "_rootLayer")
 
-            def walk(node, path):
+            def walk(node, path, raw=raw, guid=guid):
                 if node.tag not in ("CLayer", "CLayerGroup"):
                     raise InvalidStructure("unknown raw layer kind")
                 layer_guid = self.guid(self.field(node, "guid"))

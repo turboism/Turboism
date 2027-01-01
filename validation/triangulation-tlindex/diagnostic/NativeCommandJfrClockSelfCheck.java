@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -50,7 +51,7 @@ public final class NativeCommandJfrClockSelfCheck {
         Path path = Path.of(args[0]);
         System.setProperty("turboism.validation.atlasImageShadow.taskId", "offline-scope-fixture");
         Command command = new Command();
-        var method = Command.class.getMethod("run", Object.class);
+        var method = ProbeReflect.publicMethod(Command.class, "run", Object.class);
         try (Recording recording = new Recording()) {
             recording.enable(NativeCommandJfrClock.EVENT).withoutStackTrace();
             recording.enable("dev.turboism.validation.ScopeFixture").withoutStackTrace();
@@ -71,7 +72,11 @@ public final class NativeCommandJfrClockSelfCheck {
                     marker("after");
                     try {
                         NativeCommandJfrClock.invokeMeasured(
-                                Command.class.getMethod("fail", Object.class), command, command, cpu(), 2);
+                                ProbeReflect.publicMethod(Command.class, "fail", Object.class),
+                                command,
+                                command,
+                                cpu(),
+                                2);
                         throw new AssertionError("failure swallowed");
                     } catch (IllegalArgumentException expected) {
                         check(true);

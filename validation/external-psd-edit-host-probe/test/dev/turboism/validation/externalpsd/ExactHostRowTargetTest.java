@@ -1,6 +1,7 @@
 package dev.turboism.validation.externalpsd;
 
 import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.io.InputStream;
@@ -64,7 +65,7 @@ public final class ExactHostRowTargetTest {
 
     private static void testReviewedArtifactShape(final ShapeConfig shape) throws Exception {
         try (URLClassLoader loader = reviewedLoader(shape)) {
-            final Class<?> modelClass = Class.forName(TABLE_MODEL_CLASS, false, loader);
+            final Class<?> modelClass = ProbeReflect.loadClass(TABLE_MODEL_CLASS, false, loader);
             assertTrue(
                     ExactHostRowTarget.isReviewedTableModelClass(modelClass),
                     "configured JAR exposes the reviewed table model binary name");
@@ -92,7 +93,7 @@ public final class ExactHostRowTargetTest {
 
     private static void testWrongModelIdentityRejected(final ShapeConfig shape) throws Exception {
         try (URLClassLoader loader = reviewedLoader(shape)) {
-            final Class<?> modelClass = Class.forName(TABLE_MODEL_CLASS, false, loader);
+            final Class<?> modelClass = ProbeReflect.loadClass(TABLE_MODEL_CLASS, false, loader);
             final ExactHostRowTarget.HostAccessPreparation preparation =
                     ExactHostRowTarget.prepareHostAccess(modelClass);
             assertTrue(preparation.available(), "reviewed context is available for the model identity negative test");
@@ -112,7 +113,7 @@ public final class ExactHostRowTargetTest {
             writeFixtureJar(fixtureJar);
             final URL[] urls = {fixtureJar.toUri().toURL()};
             try (URLClassLoader loader = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader())) {
-                final Class<?> fixtureClass = Class.forName(TABLE_MODEL_CLASS, false, loader);
+                final Class<?> fixtureClass = ProbeReflect.loadClass(TABLE_MODEL_CLASS, false, loader);
                 final ExactHostRowTarget.HostAccessPreparation preparation =
                         ExactHostRowTarget.prepareHostAccess(fixtureClass);
                 assertTrue(!preparation.available(), "wrong loaded JAR is rejected");

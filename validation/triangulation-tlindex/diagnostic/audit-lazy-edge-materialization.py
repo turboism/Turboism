@@ -3,10 +3,10 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import re
 import subprocess
 import zipfile
+from pathlib import Path
 
 P = "com.live2d.graphics3d.editableMesh.triangulation."
 V = "com/live2d/graphics3d/type/GVector2"

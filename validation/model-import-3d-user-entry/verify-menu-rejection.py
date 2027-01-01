@@ -75,7 +75,9 @@ def verify(report, run, artifacts):
         and history["generation"] > 0,
         "available bound native history",
     )
-    for (name, digest, message), first, second in zip(FIXTURES, rows[::2], rows[1::2]):
+    for (name, digest, message), first, second in zip(
+        FIXTURES, rows[::2], rows[1::2], strict=False
+    ):
         file = artifacts / name
         require(
             not any(p.is_symlink() for p in (file, *file.parents))
@@ -87,7 +89,7 @@ def verify(report, run, artifacts):
             hashlib.sha256(file.read_bytes()).hexdigest() == digest, "actual selected source bytes"
         )
         names.append(name)
-        for row, appearance in zip((first, second), APPEARANCES):
+        for row, appearance in zip((first, second), APPEARANCES, strict=False):
             require(
                 row["input"] == name
                 and row["inputSha256"] == digest

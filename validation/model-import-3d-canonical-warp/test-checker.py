@@ -1,9 +1,10 @@
-from pathlib import Path
-import runpy
-import copy
-import json
-import io
 import argparse
+import copy
+import io
+import json
+import runpy
+from pathlib import Path
+
 import numpy as np
 from PIL import Image
 

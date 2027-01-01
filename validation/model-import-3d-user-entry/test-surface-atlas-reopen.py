@@ -31,7 +31,12 @@ r = {
     "sourceTextureRender": capture["sourceTextureRender"],
     "renderVerification": saved["renderVerification"],
 }
-reader = lambda name: (a.save_artifacts / "atlas-capture" / name).read_bytes()
+
+
+def reader(name):
+    return (a.save_artifacts / "atlas-capture" / name).read_bytes()
+
+
 assert (
     V["verify"](r, saved, a.save_artifacts / "authorized-surface.glb", run, reader)[
         "packedPersistenceAccepted"

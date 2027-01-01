@@ -20,12 +20,15 @@ def verify(report, reference):
     require(report["inputSha256"] == reference["inputSha256"], "foreign source")
     meshes = report["imported"]["meshes"]
     expected = reference["imported"]["meshes"]
-    signature = lambda m: (
-        m["vertexCount"],
-        m["triangleCount"],
-        m["geometrySha256"],
-        m["localSha256"],
-    )
+
+    def signature(m):
+        return (
+            m["vertexCount"],
+            m["triangleCount"],
+            m["geometrySha256"],
+            m["localSha256"],
+        )
+
     require(
         len(meshes) > 0 and [signature(m) for m in meshes] == [signature(m) for m in expected],
         "source geometry/UV/local inventory differs from accepted model",
@@ -49,7 +52,10 @@ def verify(report, reference):
         before, after = row["passBefore"], row["passAfter"]
         require(len(before) == len(after) == len(meshes), "partial native pass witness")
         require(
-            all(type(a) is int and type(b) is int and 0 < a < b for a, b in zip(before, after)),
+            all(
+                type(a) is int and type(b) is int and 0 < a < b
+                for a, b in zip(before, after, strict=False)
+            ),
             "stale native calculation",
         )
         error = row["maximumErrorPixels"]

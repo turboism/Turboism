@@ -8,10 +8,10 @@ new directory, so earlier failed/successful evidence is never overwritten.
 import argparse
 import hashlib
 import json
-from pathlib import Path
+import runpy
 import subprocess
 import zipfile
-import runpy
+from pathlib import Path
 
 
 def sha(path):

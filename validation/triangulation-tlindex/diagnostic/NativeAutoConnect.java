@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.io.File;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -53,12 +54,12 @@ final class NativeAutoConnect {
         Object mode = call(doc, "getCurrentEditMode");
         require(mode.getClass().getName().equals(EDIT), "requires native mesh mode");
         require(!list(call(mode, "getEditDataList")).isEmpty(), "empty native edit data");
-        Class<?> manual = Class.forName(
+        Class<?> manual = ProbeReflect.loadClass(
                 "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual",
                 false,
                 mode.getClass().getClassLoader());
         Object panel = callReturning(
-                manual.getField("INSTANCE").get(null),
+                ProbeReflect.publicField(manual, "INSTANCE").get(null),
                 "getToolPanel",
                 "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolPanel_MeshEdit");
         Object rebuildBox = call(panel, "getCheckboxRebuildMesh");
@@ -94,8 +95,17 @@ final class NativeAutoConnect {
                 call(doc, "getCurrentEditMode").getClass().getName().equals(EDIT),
                 "native mesh mode missing before cancel");
         // Exact reviewed native cancel resource, resolved from the same locale source as editCancel.
-        Class<?> locale = Class.forName("b.c", false, controller.getClass().getClassLoader());
-        Object message = invokeNamed(locale.getField("a").get(null), "a", "CUB3-0009", (Object) new String[0]);
+        var hostMappings = dev.turboism.validation.shared.mapping.ProbeHostMappingResolver.loadDefault();
+        Class<?> locale = ProbeReflect.loadClass(
+                hostMappings.resolveClassOrThrow("externalPsd.localizer"),
+                false,
+                controller.getClass().getClassLoader());
+        Object message = invokeNamed(
+                ProbeReflect.publicField(locale, hostMappings.resolveFieldOrThrow("externalPsd.localizer", "instance"))
+                        .get(null),
+                hostMappings.resolveMethodOrThrow("externalPsd.localizer", "lookup"),
+                "CUB3-0009",
+                (Object) new String[0]);
         require(message instanceof String && !message.equals("CUB3-0009"), "native cancel resource unavailable");
         int answers;
         try (NativeCancelPrompt prompt = new NativeCancelPrompt(
@@ -176,14 +186,14 @@ final class NativeAutoConnect {
 
     private static Object call(Object receiver, String name) throws Exception {
         require(receiver != null, "missing native object: " + name);
-        return invoke(receiver.getClass().getMethod(name), receiver);
+        return invoke(ProbeReflect.publicMethod(receiver.getClass(), name), receiver);
     }
 
     // Kotlin/JVM may expose same-name, same-argument methods with different return descriptors.
     // Select the descriptor used by the reviewed native command rather than Class.getMethod.
     static Object callReturning(Object receiver, String name, String returnType) throws Exception {
         Method selected = null;
-        for (Method method : receiver.getClass().getMethods()) {
+        for (Method method : ProbeReflect.publicMethods(receiver.getClass())) {
             if (!method.getName().equals(name)
                     || method.getParameterCount() != 0
                     || !method.getReturnType().getName().equals(returnType)
@@ -197,7 +207,7 @@ final class NativeAutoConnect {
 
     static Object invokeNamed(Object receiver, String name, Object... args) throws Exception {
         Method selected = null;
-        for (Method method : receiver.getClass().getMethods()) {
+        for (Method method : ProbeReflect.publicMethods(receiver.getClass())) {
             if (!method.getName().equals(name) || method.getParameterCount() != args.length || method.isBridge())
                 continue;
             Class<?>[] types = method.getParameterTypes();
@@ -217,7 +227,7 @@ final class NativeAutoConnect {
 
     private static Object invoke(Method method, Object receiver, Object... args) throws Exception {
         try {
-            return method.invoke(receiver, args);
+            return ProbeReflect.invoke(method, receiver, args);
         } catch (InvocationTargetException wrapped) {
             Throwable cause = wrapped.getCause();
             if (cause instanceof Error error) throw error;

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 import copy
 import itertools
-from pathlib import Path
 import runpy
 import unittest
+from pathlib import Path
 
 M = runpy.run_path(str(Path(__file__).with_name("verify-report.py")))
 G = M["G"]
@@ -31,7 +31,7 @@ def fixture(textured=False, padded=False):
     imported["parameters"] += [[p, -30, 0, 30, 0] for p in axes]
     imported["parts"] = [["part", "3D", ""]]
     sources, patches = G["cube_source"](CUBE)
-    for i, (vertices, patch) in enumerate(zip(sources, patches)):
+    for i, (vertices, patch) in enumerate(zip(sources, patches, strict=False)):
         identity = f"mesh{i}"
         image = "source-image" if textured else f"image{i}"
         uvs = (

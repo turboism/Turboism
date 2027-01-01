@@ -2,10 +2,10 @@
 
 import copy
 import hashlib
-from pathlib import Path
 import runpy
 import struct
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 HERE = Path(__file__).resolve().parent
@@ -24,7 +24,7 @@ class TexturedAtlasCaptureTests(unittest.TestCase):
         raw = self.raw
         image = raw["state"]["imageGroups"][0]["images"][0][0]
         cube = copy.deepcopy(raw)
-        for mesh, snapshot in zip(cube["state"]["meshes"], cube["snapshots"]):
+        for mesh, snapshot in zip(cube["state"]["meshes"], cube["snapshots"], strict=False):
             snapshot["uvs"] = [
                 [
                     M["C"]["f32"]((512 * M["C"]["f32"](u) + x) / 1024),
@@ -232,7 +232,6 @@ class TexturedAtlasCaptureTests(unittest.TestCase):
             )
 
     def test_complete_source_atlas_report(self):
-        image = self.raw["state"]["imageGroups"][0]["images"][0][0]
 
         def h(position):
             return dict(
@@ -250,7 +249,10 @@ class TexturedAtlasCaptureTests(unittest.TestCase):
 
         first = self.packed()
         second = self.packed(510, 766)
-        display = lambda command: dict(command=command, status="EXECUTED")
+
+        def display(command):
+            return dict(command=command, status="EXECUTED")
+
         s = dict(
             schemaVersion="mi3d-cube-atlas-v1",
             status="PASS",

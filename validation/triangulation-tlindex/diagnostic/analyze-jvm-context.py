@@ -32,7 +32,7 @@ def snapshots(rows):
         )
     }
     required(set(grouped) == expected, "twenty exact context snapshots required")
-    for key, group in grouped.items():
+    for _key, group in grouped.items():
         spans = {
             tuple(row[n] for n in ("epochStartMillis", "epochEndMillis", "nanoStart", "nanoEnd"))
             for row in group

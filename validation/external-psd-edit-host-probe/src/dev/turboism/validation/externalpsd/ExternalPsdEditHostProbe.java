@@ -53,6 +53,7 @@ import dev.turboism.sdk.ui.UserFileLifetime;
 import dev.turboism.sdk.ui.UserFileMode;
 import dev.turboism.sdk.ui.UserFileRequest;
 import dev.turboism.sdk.ui.UserFileRequestResult;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Dialog;
 import java.awt.KeyboardFocusManager;
 import java.awt.Window;
@@ -3440,8 +3441,8 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
             if (!Modifier.isPublic(localize.getModifiers())) {
                 throw new IllegalStateException("localizer method is not public");
             }
-            final Object templateValue =
-                    localize.invoke(localizerInstance, PersistSaveChecks.UNUSED_RAW_MESSAGE_KEY, new String[0]);
+            final Object templateValue = ProbeReflect.invoke(
+                    localize, localizerInstance, PersistSaveChecks.UNUSED_RAW_MESSAGE_KEY, new String[0]);
             if (!(templateValue instanceof String template)
                     || template.isBlank()
                     || template.equals(PersistSaveChecks.UNUSED_RAW_MESSAGE_KEY)) {
@@ -3569,14 +3570,14 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
         final Method mainFrameController =
                 PersistSaveChecks.exactMethod(app, "getMainFrameCtrl", frameController, false, true);
         final Method mainFrame = PersistSaveChecks.exactMethod(frameController, "getMainFrame", cFrame, false, true);
-        final Method swingWindow = cFrame.getMethod("getJWindow");
+        final Method swingWindow = ProbeReflect.publicMethod(cFrame, "getJWindow");
         if (!Modifier.isPublic(swingWindow.getModifiers())
                 || Modifier.isStatic(swingWindow.getModifiers())
                 || swingWindow.getReturnType() != Window.class
                 || swingWindow.getDeclaringClass() != windowBase) {
             throw new IllegalStateException("official getJWindow shape is not exact");
         }
-        final Method swingFrame = cFrame.getMethod("getJFrame");
+        final Method swingFrame = ProbeReflect.publicMethod(cFrame, "getJFrame");
         if (!Modifier.isPublic(swingFrame.getModifiers())
                 || Modifier.isStatic(swingFrame.getModifiers())
                 || swingFrame.getReturnType() != javax.swing.JFrame.class

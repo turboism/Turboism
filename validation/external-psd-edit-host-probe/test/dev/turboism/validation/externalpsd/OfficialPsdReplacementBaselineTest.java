@@ -1,5 +1,6 @@
 package dev.turboism.validation.externalpsd;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -90,7 +91,7 @@ public final class OfficialPsdReplacementBaselineTest {
     private static void testModelChooserIdentityGate() throws Exception {
         final Object expectedDocument = new Object();
         final Object otherDocument = new Object();
-        final Method getter = ModelOption.class.getDeclaredMethod("value");
+        final Method getter = ProbeReflect.declaredMethod(ModelOption.class, "value");
         final List<ModelOption> options =
                 List.of(new ModelOption(null), new ModelOption(otherDocument), new ModelOption(expectedDocument));
         assertEquals(
@@ -336,9 +337,9 @@ public final class OfficialPsdReplacementBaselineTest {
     private static void testNativeRawResolution() throws Exception {
         final NativeImage image = new NativeImage(new NativeGuid("target"));
         final NativeImage other = new NativeImage(new NativeGuid("other"));
-        final Method unwrap = NativeWrapper.class.getDeclaredMethod("image");
-        final Method guid = NativeImage.class.getDeclaredMethod("guid");
-        final Method string = NativeGuid.class.getDeclaredMethod("value");
+        final Method unwrap = ProbeReflect.declaredMethod(NativeWrapper.class, "image");
+        final Method guid = ProbeReflect.declaredMethod(NativeImage.class, "guid");
+        final Method string = ProbeReflect.declaredMethod(NativeGuid.class, "value");
         assertTrue(
                 image
                         == OfficialPsdReplacementBaseline.uniqueRawImage(
@@ -373,15 +374,15 @@ public final class OfficialPsdReplacementBaselineTest {
                 NativeColor.class,
                 null,
                 null,
-                ColorMesh.class.getDeclaredMethod("guid"),
-                ColorMesh.class.getDeclaredMethod("form"),
-                ColorForm.class.getDeclaredMethod("multiply"),
-                ColorForm.class.getDeclaredMethod("screen"),
-                NativeColor.class.getDeclaredMethod("red"),
-                NativeColor.class.getDeclaredMethod("green"),
-                NativeColor.class.getDeclaredMethod("blue"),
-                NativeColor.class.getDeclaredMethod("alpha"));
-        final Method guidString = NativeGuid.class.getDeclaredMethod("value");
+                ProbeReflect.declaredMethod(ColorMesh.class, "guid"),
+                ProbeReflect.declaredMethod(ColorMesh.class, "form"),
+                ProbeReflect.declaredMethod(ColorForm.class, "multiply"),
+                ProbeReflect.declaredMethod(ColorForm.class, "screen"),
+                ProbeReflect.declaredMethod(NativeColor.class, "red"),
+                ProbeReflect.declaredMethod(NativeColor.class, "green"),
+                ProbeReflect.declaredMethod(NativeColor.class, "blue"),
+                ProbeReflect.declaredMethod(NativeColor.class, "alpha"));
+        final Method guidString = ProbeReflect.declaredMethod(NativeGuid.class, "value");
         final NativeColor multiply = new NativeColor(.125f, .25f, .5f, .75f);
         final NativeColor screen = new NativeColor(.2f, .4f, .6f, .8f);
         final ColorMesh first = new ColorMesh(new NativeGuid("guid-a"), new ColorForm(multiply, screen));
@@ -443,15 +444,15 @@ public final class OfficialPsdReplacementBaselineTest {
     private record NativeColor(float red, float green, float blue, float alpha) {}
 
     private static void testInputDetails() throws Exception {
-        final var positions = InputClip.class.getDeclaredField("positions");
-        final var indices = InputClip.class.getDeclaredField("indices");
+        final var positions = ProbeReflect.declaredField(InputClip.class, "positions");
+        final var indices = ProbeReflect.declaredField(InputClip.class, "indices");
         positions.setAccessible(true);
         indices.setAccessible(true);
-        final var cachedTransform = InputImage.class.getDeclaredField("local");
+        final var cachedTransform = ProbeReflect.declaredField(InputImage.class, "local");
         cachedTransform.setAccessible(true);
         final var components = new java.util.ArrayList<Method>();
         for (final String name : List.of("a", "b", "c", "d", "e", "f")) {
-            components.add(InputAffine.class.getDeclaredMethod(name));
+            components.add(ProbeReflect.declaredMethod(InputAffine.class, name));
         }
         final var access = new OfficialPsdReplacementBaseline.InputDetailAccess(
                 InputImage.class,
@@ -463,22 +464,22 @@ public final class OfficialPsdReplacementBaselineTest {
                 InputClip.class,
                 null,
                 null,
-                InputImage.class.getDeclaredMethod("guid"),
-                InputImage.class.getDeclaredMethod("env"),
+                ProbeReflect.declaredMethod(InputImage.class, "guid"),
+                ProbeReflect.declaredMethod(InputImage.class, "env"),
                 cachedTransform,
-                InputEnv.class.getDeclaredMethod("present"),
-                InputEnv.class.getDeclaredMethod("selector"),
-                InputSelector.class.getDeclaredMethod("map"),
-                InputRecord.class.getDeclaredMethod("layer"),
-                InputLayer.class.getDeclaredMethod("guid"),
-                InputLayer.class.getDeclaredMethod("owner"),
-                InputRecord.class.getDeclaredMethod("affine"),
-                InputRecord.class.getDeclaredMethod("clip"),
+                ProbeReflect.declaredMethod(InputEnv.class, "present"),
+                ProbeReflect.declaredMethod(InputEnv.class, "selector"),
+                ProbeReflect.declaredMethod(InputSelector.class, "map"),
+                ProbeReflect.declaredMethod(InputRecord.class, "layer"),
+                ProbeReflect.declaredMethod(InputLayer.class, "guid"),
+                ProbeReflect.declaredMethod(InputLayer.class, "owner"),
+                ProbeReflect.declaredMethod(InputRecord.class, "affine"),
+                ProbeReflect.declaredMethod(InputRecord.class, "clip"),
                 components,
                 positions,
                 indices);
-        final Method guid = NativeGuid.class.getDeclaredMethod("value");
-        final Method rawGuid = NativeImage.class.getDeclaredMethod("guid");
+        final Method guid = ProbeReflect.declaredMethod(NativeGuid.class, "value");
+        final Method rawGuid = ProbeReflect.declaredMethod(NativeImage.class, "guid");
         final var raw = new NativeGuid("raw");
         final var layer = new InputLayer(new NativeGuid("layer"), new NativeImage(raw));
         final var affine = new InputAffine(1f, 0f, 2f, 0f, 1f, -3f);

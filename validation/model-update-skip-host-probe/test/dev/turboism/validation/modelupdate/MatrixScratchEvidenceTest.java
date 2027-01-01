@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.util.Map;
 
 /**
@@ -59,8 +60,13 @@ public final class MatrixScratchEvidenceTest {
     private static void require(
             final Map<String, Long> before, final Map<String, Long> after, final StringBuilder report)
             throws Exception {
-        final var method = CanvasWheelWorkload.class.getDeclaredMethod(
-                "requireMatrixScratchExecution", Map.class, Map.class, String.class, StringBuilder.class);
+        final var method = ProbeReflect.declaredMethod(
+                CanvasWheelWorkload.class,
+                "requireMatrixScratchExecution",
+                Map.class,
+                Map.class,
+                String.class,
+                StringBuilder.class);
         method.setAccessible(true);
         method.invoke(null, before, after, PREFIX, report);
     }

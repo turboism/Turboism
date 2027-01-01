@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Color;
 import java.awt.EventQueue;
 import java.awt.Graphics;
@@ -11,7 +12,7 @@ import javax.swing.JComponent;
 /** Offline controls and non-vacuous capture checks; does not load native GL. */
 public final class NarrowUniformTrialTest {
     public static void main(String[] args) throws Exception {
-        Object priorStats = System.getProperties().get(NarrowUniformTrial.STATS);
+        Object priorStats = ProbeReflect.systemProperties().get(NarrowUniformTrial.STATS);
         String priorEnable = System.getProperty(NarrowUniformTrial.ENABLE);
         Map<String, Long> counts = new HashMap<>(Map.of(
                 "active",
@@ -28,7 +29,8 @@ public final class NarrowUniformTrialTest {
                 0L,
                 "glErrors",
                 0L));
-        System.getProperties().put(NarrowUniformTrial.STATS, (Supplier<Map<String, Long>>) () -> Map.copyOf(counts));
+        ProbeReflect.systemProperties()
+                .put(NarrowUniformTrial.STATS, (Supplier<Map<String, Long>>) () -> Map.copyOf(counts));
         System.setProperty(NarrowUniformTrial.ENABLE, "original-value");
         try {
             EventQueue.invokeAndWait(() -> {
@@ -95,8 +97,8 @@ public final class NarrowUniformTrialTest {
             System.out.println(
                     "NarrowUniformTrialTest PASS (hook execution, full pixels, blank rejection, switch restoration)");
         } finally {
-            if (priorStats == null) System.getProperties().remove(NarrowUniformTrial.STATS);
-            else System.getProperties().put(NarrowUniformTrial.STATS, priorStats);
+            if (priorStats == null) ProbeReflect.systemProperties().remove(NarrowUniformTrial.STATS);
+            else ProbeReflect.systemProperties().put(NarrowUniformTrial.STATS, priorStats);
             if (priorEnable == null) System.clearProperty(NarrowUniformTrial.ENABLE);
             else System.setProperty(NarrowUniformTrial.ENABLE, priorEnable);
         }

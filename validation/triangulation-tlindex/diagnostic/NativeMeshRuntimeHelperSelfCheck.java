@@ -1,5 +1,6 @@
 import dev.turboism.adapter.cubism.mesh.NativeMeshEdgeTableOwnedAccess;
 import dev.turboism.adapter.cubism.optimization.triangulation.NativeMeshEdgeLookup;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
@@ -18,7 +19,7 @@ public final class NativeMeshRuntimeHelperSelfCheck {
     }
 
     private static Field field(Class<?> type, String name) throws Exception {
-        Field f = type.getDeclaredField(name);
+        Field f = ProbeReflect.declaredField(type, name);
         f.setAccessible(true);
         return f;
     }
@@ -32,14 +33,14 @@ public final class NativeMeshRuntimeHelperSelfCheck {
                     Class<?> meshType = loader.loadClass("com.live2d.graphics3d.editableMesh.GEditableMesh2");
                     Class<?> edgeType = loader.loadClass("com.live2d.graphics3d.editableMesh.MEdge");
                     Class<?> rank = loader.loadClass("com.live2d.graphics3d.editableMesh.MEdge$EdgeType");
-                    Object normal = rank.getField("NORMAL").get(null);
-                    var constructor = edgeType.getConstructor(int.class, int.class, rank);
-                    Object mesh = meshType.getConstructor().newInstance();
+                    Object normal = ProbeReflect.publicField(rank, "NORMAL").get(null);
+                    var constructor = ProbeReflect.publicConstructor(edgeType, int.class, int.class, rank);
+                    Object mesh = ProbeReflect.publicConstructor(meshType).newInstance();
                     Field cached = field(meshType, "cached_indices");
                     List<Object> edges =
                             (List<Object>) field(meshType, "_edges").get(mesh);
-                    Method nativeFind =
-                            meshType.getDeclaredMethod("chechExistingEdge_exe", int.class, int.class, boolean.class);
+                    Method nativeFind = ProbeReflect.declaredMethod(
+                            meshType, "chechExistingEdge_exe", int.class, int.class, boolean.class);
                     nativeFind.setAccessible(true);
                     edges.add(constructor.newInstance(0, 1, normal));
                     edges.add(constructor.newInstance(0, 1, normal));
@@ -125,7 +126,7 @@ public final class NativeMeshRuntimeHelperSelfCheck {
                             }
                             require(
                                     NativeMeshEdgeLookup.find(mesh, 0, 1, false) == 0
-                                            && nativeFind.invoke(mesh, 0, 1, false) == null,
+                                            && ProbeReflect.invoke(nativeFind, mesh, 0, 1, false) == null,
                                     "same-size exposed mutation counterexample retained");
                         }
                     }

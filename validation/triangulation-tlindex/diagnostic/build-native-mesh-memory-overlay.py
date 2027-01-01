@@ -5,9 +5,8 @@ import hashlib
 import importlib.util
 import json
 import os
-from pathlib import Path
 import zipfile
-
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("guard", HERE / "verify-native-mesh-edge-loop.py")
