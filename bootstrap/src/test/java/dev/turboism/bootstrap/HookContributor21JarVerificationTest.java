@@ -138,9 +138,10 @@ final class HookContributor21JarVerificationTest {
                 boundingBoxWovenReleases[0]++;
             }
         });
-        assertTrue(
-                meshMirrorBoundReleases[0] >= 17,
-                "MeshMirrorHookContributor expected >= 17 bound releases (5.0.00-5.2.03, 5.3.04-5.3.05) but got "
+        assertEquals(
+                21,
+                meshMirrorBoundReleases[0],
+                "MeshMirrorHookContributor expected 21/21 bound releases (5.0.00-5.3.05) but got "
                         + meshMirrorBoundReleases[0]);
         assertTrue(
                 boundingBoxWovenReleases[0] >= 7,
@@ -208,10 +209,14 @@ final class HookContributor21JarVerificationTest {
     private static boolean verifyMeshMirror(final ReviewedRelease release) throws Exception {
         final ReviewedHostContract.Resolution<MeshMirrorHostProfile> resolution =
                 MeshMirrorHookContributor.resolveProfile(release.jarPath());
-        final boolean bound = resolution instanceof ReviewedHostContract.Bound<MeshMirrorHostProfile>;
-        final MeshMirrorHostProfile profile = resolution instanceof ReviewedHostContract.Bound<MeshMirrorHostProfile> b
-                ? b.contract()
-                : MeshMirrorHostProfile.forReviewedVersion(release.version()).orElseThrow();
+        assertTrue(
+                resolution instanceof ReviewedHostContract.Bound<MeshMirrorHostProfile>,
+                "MeshMirrorHookContributor.resolveProfile must return Bound for "
+                        + release.version()
+                        + " but got "
+                        + resolution);
+        final MeshMirrorHostProfile profile =
+                ((ReviewedHostContract.Bound<MeshMirrorHostProfile>) resolution).contract();
         final RecordingInstrumentation inst = new RecordingInstrumentation();
         try (VerifiedMeshMirrorHookInstaller installer =
                 new VerifiedMeshMirrorHookInstaller(inst, release.loader(), release.jarPath(), profile)) {
@@ -230,7 +235,7 @@ final class HookContributor21JarVerificationTest {
                     installer.targetTransformed(),
                     "MeshMirrorHookContributor must record transformed target on " + release.version());
         }
-        return bound;
+        return true;
     }
 
     private static void verifyModelingTool(

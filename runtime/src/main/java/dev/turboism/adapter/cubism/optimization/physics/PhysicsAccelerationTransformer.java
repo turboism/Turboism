@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.physics;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -10,9 +10,7 @@ import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.List;
 import java.util.Objects;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -136,11 +134,11 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
                 return null;
             }
             final BytecodeContractTable.BytecodeContract contract = BytecodeContractTable.load(CONTRACT_ID);
-            final ClassReader reader = HostClassWriters.newClassReader(bytes);
-            final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] appliedSites = {0};
-            final ClassVisitor visitor =
-                    HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+            final byte[] rewritten = AdapterBytecode.rewriteClass(
+                    bytes,
+                    loader,
+                    writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                         private int classVersion;
 
                         @Override
@@ -180,15 +178,15 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
                             return new FastPathMethodVisitor(
                                     delegate, classVersion, target, kind, methodContract, allocator);
                         }
-                    });
-            reader.accept(visitor, ClassReader.EXPAND_FRAMES);
-            if (appliedSites[0] != PhysicsAccelerationTarget.EXPECTED_TOTAL_SITES) {
+                    },
+                    () -> appliedSites[0] == PhysicsAccelerationTarget.EXPECTED_TOTAL_SITES);
+            if (rewritten == null) {
                 failure = FAILURE_NOT_APPLIED + " (" + appliedSites[0] + ")";
                 return null;
             }
             sites = appliedSites[0];
             matches++;
-            return writer.toByteArray();
+            return rewritten;
         } catch (final Exception | LinkageError rejected) {
             final StackTraceElement[] trace = rejected.getStackTrace();
             failure =
