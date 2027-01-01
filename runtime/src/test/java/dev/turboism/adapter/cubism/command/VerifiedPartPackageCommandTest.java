@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.command.export.VerifiedPartPackageImportOperations;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -1033,574 +1034,574 @@ class VerifiedPartPackageCommandTest {
                     "()Ljava/lang/String;"));
 
             // Decomposed modal-free import selectors
-            s.add(c(VerifiedEditorFileCommandOperations.PART_PACKAGE_ART_MESH_SOURCE, FakeArtMesh.class));
-            s.add(c(VerifiedEditorFileCommandOperations.PART_PACKAGE_DEFORMER_SOURCE, FakeDeformer.class));
-            s.add(c(VerifiedEditorFileCommandOperations.PART_PACKAGE_ART_PATH_SOURCE, FakeArtPath.class));
-            s.add(c(VerifiedEditorFileCommandOperations.PART_PACKAGE_DRAWABLE_SOURCE, FakeDrawable.class));
-            s.add(c(VerifiedEditorFileCommandOperations.PART_PACKAGE_DRAWABLE_GUID, String.class));
-            s.add(c(VerifiedEditorFileCommandOperations.PART_PACKAGE_GLUE_SOURCE, FakeGlue.class));
-            s.add(c(VerifiedEditorFileCommandOperations.PART_PACKAGE_CONTROLLER_EXTENSION, FakeControllerExt.class));
+            s.add(c(VerifiedPartPackageImportOperations.PART_PACKAGE_ART_MESH_SOURCE, FakeArtMesh.class));
+            s.add(c(VerifiedPartPackageImportOperations.PART_PACKAGE_DEFORMER_SOURCE, FakeDeformer.class));
+            s.add(c(VerifiedPartPackageImportOperations.PART_PACKAGE_ART_PATH_SOURCE, FakeArtPath.class));
+            s.add(c(VerifiedPartPackageImportOperations.PART_PACKAGE_DRAWABLE_SOURCE, FakeDrawable.class));
+            s.add(c(VerifiedPartPackageImportOperations.PART_PACKAGE_DRAWABLE_GUID, String.class));
+            s.add(c(VerifiedPartPackageImportOperations.PART_PACKAGE_GLUE_SOURCE, FakeGlue.class));
+            s.add(c(VerifiedPartPackageImportOperations.PART_PACKAGE_CONTROLLER_EXTENSION, FakeControllerExt.class));
             s.add(c(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ART_PATH_BINDING_EXTENSION,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ART_PATH_BINDING_EXTENSION,
                     FakeArtPathBindingExt.class));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_EDIT_MODE_CURRENT_MODEL,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_EDIT_MODE_CURRENT_MODEL,
                     FakeEditMode.class,
                     "getCurrentModel",
                     "()" + desc(FakeModel.class)));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_EDIT_MODE_DOC,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_EDIT_MODE_DOC,
                     FakeEditMode.class,
                     "getDoc",
                     "()" + desc(FakeModelingDoc.class)));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_EDIT_MODE_BEGIN_EDIT,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_EDIT_MODE_BEGIN_EDIT,
                     FakeEditMode.class,
                     "beginEdit",
                     "(Ljava/lang/String;)" + desc(FakeGroupUndo.class)));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_EDIT_MODE_END_EDIT,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_EDIT_MODE_END_EDIT,
                     FakeEditMode.class,
                     "endEdit",
                     "(ZLjava/lang/Object;)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_DOC_FILE_INSTANCE_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_DOC_FILE_INSTANCE_GUID,
                     FakeModelingDoc.class,
                     "getFileContentInstanceGuid",
                     "()Ljava/lang/String;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_GROUP_UNDO_PLUS_ASSIGN,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_GROUP_UNDO_PLUS_ASSIGN,
                     FakeGroupUndo.class,
                     "plusAssign",
                     "(Ljava/lang/Runnable;)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_GROUP_UNDO_UNDO,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_GROUP_UNDO_UNDO,
                     FakeGroupUndo.class,
                     "undo",
                     "()V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MODEL_REINIT,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MODEL_REINIT,
                     FakeModel.class,
                     "reinitModelInstance",
                     "()V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MODEL_PARAMETER_SET,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MODEL_PARAMETER_SET,
                     FakeModel.class,
                     "getParameterSet",
                     "()Ljava/lang/Object;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MODEL_ALL_ART_MESHES,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MODEL_ALL_ART_MESHES,
                     FakeModel.class,
                     "getAllArtMeshes",
                     "()Ljava/util/List;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MODEL_ALL_ART_PATHS,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MODEL_ALL_ART_PATHS,
                     FakeModel.class,
                     "getAllArtPaths",
                     "()Ljava/util/List;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MODEL_ALL_OBJECTS,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MODEL_ALL_OBJECTS,
                     FakeModel.class,
                     "getAllObjects",
                     "()Ljava/util/List;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_CONTROLLABLE_GET_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_CONTROLLABLE_GET_GUID,
                     FakeControllable.class,
                     "getGuid",
                     "()Ljava/lang/String;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MODEL_SOURCE_SETUP,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MODEL_SOURCE_SETUP,
                     FakeModelSource.class,
                     "setup",
                     "()V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MODEL_SOURCE_UPDATE_INSTANCES,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MODEL_SOURCE_UPDATE_INSTANCES,
                     FakeModelSource.class,
                     "updateModelInstances",
                     "()V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MODEL_SOURCE_ALL_ART_PATHS,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MODEL_SOURCE_ALL_ART_PATHS,
                     FakeModelSource.class,
                     "getAllArtPaths",
                     "()Ljava/util/List;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MODEL_SOURCE_BRUSH_SETTING,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MODEL_SOURCE_BRUSH_SETTING,
                     FakeModelSource.class,
                     "getArtPathBrushesSetting",
                     "()" + desc(FakeBrushSetting.class)));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MODEL_SOURCE_TEXTURE_MANAGER,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MODEL_SOURCE_TEXTURE_MANAGER,
                     FakeModelSource.class,
                     "getTextureManager",
                     "()" + desc(FakeTextureManager.class)));
             s.add(sm(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MODEL_HANDLER_APPLY_DEFORMERS,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MODEL_HANDLER_APPLY_DEFORMERS,
                     FakeModelHandler.class,
                     "applyDeformers",
                     "(" + desc(FakeModelHandler.class) + "Ljava/util/List;" + desc(FakeModel.class)
                             + "ZILjava/lang/Object;)Ljava/lang/Runnable;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MODEL_HANDLER_APPLY_PARAM,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MODEL_HANDLER_APPLY_PARAM,
                     FakeModelHandler.class,
                     "applyParam",
                     "(Ljava/lang/String;Ljava/lang/Object;Z)Ljava/lang/Runnable;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_DATA_FILE_INSTANCE_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_DATA_FILE_INSTANCE_GUID,
                     FakePartExportData.class,
                     "getFileContentInstanceGuid",
                     "()Ljava/lang/String;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_DATA_IS_CONSUMED,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_DATA_IS_CONSUMED,
                     FakePartExportData.class,
                     "isConsumed",
                     "()Z"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_DATA_SET_CONSUMED,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_DATA_SET_CONSUMED,
                     FakePartExportData.class,
                     "setConsumed",
                     "(Z)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_DATA_CHANGED_IMAGE_GUID_MAP,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_DATA_CHANGED_IMAGE_GUID_MAP,
                     FakePartExportData.class,
                     "getChangedImageGuidMap",
                     "()Ljava/util/HashMap;"));
             s.add(sm(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_DATA_REMAP_IMAGE_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_DATA_REMAP_IMAGE_GUID,
                     FakePartExportData.class,
                     "remapImageGuid",
                     "(" + desc(FakePartExportData.class)
                             + "Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_COMPANION_IMPORT_BRUSHES,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_COMPANION_IMPORT_BRUSHES,
                     FakePartExportCompanion.class,
                     "importBrushes",
                     "(" + desc(FakePartExportData.class) + desc(FakeModelSource.class) + desc(FakeEditMode.class)
                             + desc(FakeGroupUndo.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_COMPANION_COLLECT_PARENT_DEFORMERS,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_COMPANION_COLLECT_PARENT_DEFORMERS,
                     FakePartExportCompanion.class,
                     "collectParentDeformers",
                     "(" + desc(FakeModel.class) + desc(FakePartExportData.class) + desc(FakeClipboardContext.class)
                             + ")Ljava/util/HashMap;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_COMPANION_COLLECT_PARENT_PARTS,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_COMPANION_COLLECT_PARENT_PARTS,
                     FakePartExportCompanion.class,
                     "collectParentParts",
                     "(" + desc(FakeModel.class) + desc(FakePartExportData.class) + desc(FakeClipboardContext.class)
                             + ")Ljava/util/HashMap;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_COMPANION_IMPORT_PARAM_GROUPS,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_COMPANION_IMPORT_PARAM_GROUPS,
                     FakePartExportCompanion.class,
                     "importParamGroups",
                     "(" + desc(FakePartExportData.class) + desc(FakeModelSource.class)
                             + desc(FakeClipboardContext.class) + desc(FakeIdTable.class) + desc(FakeGroupUndo.class)
                             + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_COMPANION_IMPORT_PARAMS,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_COMPANION_IMPORT_PARAMS,
                     FakePartExportCompanion.class,
                     "importParams",
                     "(" + desc(FakePartExportData.class) + desc(FakeModelSource.class) + desc(FakeIdTable.class)
                             + desc(FakeClipboardContext.class) + desc(FakeGroupUndo.class) + ")Ljava/util/ArrayList;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_COMPANION_INSERT_OBJECT,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_COMPANION_INSERT_OBJECT,
                     FakePartExportCompanion.class,
                     "insertObject",
                     "(" + desc(FakeModelSource.class) + desc(FakePart.class) + "I" + desc(FakeControllable.class)
                             + "Ljava/util/List;" + desc(FakeGroupUndo.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_COMPANION_INSERT_TARGET_DEFORMERS,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_COMPANION_INSERT_TARGET_DEFORMERS,
                     FakePartExportCompanion.class,
                     "insertTargetDeformers",
                     "(" + desc(FakePartExportData.class) + desc(FakeModelSource.class) + desc(FakePart.class) + "I"
                             + desc(FakeGroupUndo.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_COMPANION_WRAP_ROOT_DEFORMER,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_COMPANION_WRAP_ROOT_DEFORMER,
                     FakePartExportCompanion.class,
                     "wrapRootDeformer",
                     "(Ljava/util/List;" + desc(FakeModel.class) + desc(FakeModelSource.class) + desc(FakeIdTable.class)
                             + desc(FakeGroupUndo.class) + desc(FakePart.class) + "I" + desc(FakePartExportData.class)
                             + desc(FakeClipboardContext.class) + ")Ljava/lang/Object;"));
             s.add(sm(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_COMPANION_RESOLVE_DRAWABLE_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_COMPANION_RESOLVE_DRAWABLE_GUID,
                     FakePartExportCompanion.class,
                     "resolveDrawableGuid",
                     "(" + desc(FakeRemapper.class) + desc(FakePartExportData.class) + desc(FakeModel.class)
                             + "Ljava/lang/String;)Ljava/lang/String;"));
             s.add(ctor(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_REMAPPER_CREATE,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_REMAPPER_CREATE,
                     FakeRemapper.class,
                     "(" + desc(FakeModel.class) + desc(FakePartExportData.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_REMAPPER_GUID_MAP,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_REMAPPER_GUID_MAP,
                     FakeRemapper.class,
                     "getGuidMap",
                     "()Ljava/util/Map;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_REMAPPER_RECORD_ID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_REMAPPER_RECORD_ID,
                     FakeRemapper.class,
                     "recordId",
                     "(Ljava/lang/String;Ljava/lang/String;)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_REMAPPER_RECORD_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_REMAPPER_RECORD_GUID,
                     FakeRemapper.class,
                     "recordGuid",
                     "(Ljava/lang/String;Ljava/lang/String;)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_REMAPPER_APPLY_ID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_REMAPPER_APPLY_ID,
                     FakeRemapper.class,
                     "applyId",
                     "(" + desc(FakeControllable.class) + "Ljava/lang/String;)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_REMAPPER_REGENERATE_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_REMAPPER_REGENERATE_GUID,
                     FakeRemapper.class,
                     "regenerateGuid",
                     "(" + desc(FakeControllable.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_CLIPBOARD_CTX_BEGIN,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_CLIPBOARD_CTX_BEGIN,
                     FakeClipboardContext.class,
                     "begin",
                     "(" + desc(FakeControllable.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_CLIPBOARD_CTX_END,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_CLIPBOARD_CTX_END,
                     FakeClipboardContext.class,
                     "end",
                     "(" + desc(FakeControllable.class) + "Ljava/lang/String;)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ID_TABLE_ADD,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ID_TABLE_ADD,
                     FakeIdTable.class,
                     "add",
                     "(Ljava/lang/String;)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ID_TABLE_CONTAINS,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ID_TABLE_CONTAINS,
                     FakeIdTable.class,
                     "contains",
                     "(Ljava/lang/String;)Z"));
             s.add(sm(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ID_TABLE_CREATE_UNIQUE,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ID_TABLE_CREATE_UNIQUE,
                     FakeIdTable.class,
                     "createUnique",
                     "(" + desc(FakeIdTable.class)
                             + "Ljava/lang/String;ZLjava/lang/String;ILjava/lang/Object;)Ljava/lang/String;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_PARAM_GET_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_PARAM_GET_GUID,
                     FakeParam.class,
                     "getGuid",
                     "()Ljava/lang/String;"));
             s.add(ctor(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_DEFORMER_ID_CREATE,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_DEFORMER_ID_CREATE,
                     FakeIdToken.class,
                     "(Ljava/lang/String;)V"));
-            s.add(ctor(VerifiedEditorFileCommandOperations.PART_PACKAGE_DEFORMER_GUID_CREATE, FakeIdToken.class));
+            s.add(ctor(VerifiedPartPackageImportOperations.PART_PACKAGE_DEFORMER_GUID_CREATE, FakeIdToken.class));
             s.add(f(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_DEFORMER_GUID_COMPANION,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_DEFORMER_GUID_COMPANION,
                     FakeDeformerGuidCompanion.class,
                     "INSTANCE",
                     desc(FakeDeformerGuidCompanion.class)));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_DEFORMER_GUID_NONE,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_DEFORMER_GUID_NONE,
                     FakeDeformerGuidCompanion.class,
                     "none",
                     "()Ljava/lang/String;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_DEFORMER_SET_ID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_DEFORMER_SET_ID,
                     FakeDeformer.class,
                     "setIdToken",
                     "(" + desc(FakeIdToken.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_DEFORMER_SET_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_DEFORMER_SET_GUID,
                     FakeDeformer.class,
                     "setGuidToken",
                     "(" + desc(FakeIdToken.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_OBJECT_GET_PARENT,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_OBJECT_GET_PARENT,
                     FakeControllable.class,
                     "getParent",
                     "()" + desc(FakePart.class)));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_OBJECT_SET_PARENT,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_OBJECT_SET_PARENT,
                     FakeControllable.class,
                     "setParent",
                     "(" + desc(FakePart.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_OBJECT_SET_TARGET_DEFORMER_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_OBJECT_SET_TARGET_DEFORMER_GUID,
                     FakeControllable.class,
                     "setTargetDeformerGuid",
                     "(Ljava/lang/String;)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_OBJECT_SETUP,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_OBJECT_SETUP,
                     FakeControllable.class,
                     "setup",
                     "(" + desc(FakeModelSource.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_OBJECT_GET_LOCAL_NAME,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_OBJECT_GET_LOCAL_NAME,
                     FakeControllable.class,
                     "getLocalName",
                     "()Ljava/lang/String;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_OBJECT_SET_LOCAL_NAME,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_OBJECT_SET_LOCAL_NAME,
                     FakeControllable.class,
                     "setLocalName",
                     "(Ljava/lang/String;)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_OBJECT_GET_EXTENSIONS,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_OBJECT_GET_EXTENSIONS,
                     FakeControllable.class,
                     "getExtensions",
                     "()Ljava/util/List;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_PART_INDEX_OF,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_PART_INDEX_OF,
                     FakePart.class,
                     "indexOf",
                     "(Ljava/lang/String;)I"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_PART_REMOVE_ALL_CHILDREN,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_PART_REMOVE_ALL_CHILDREN,
                     FakePart.class,
                     "removeAllChildren",
                     "()V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_DRAWABLE_CLIP_GUIDS,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_DRAWABLE_CLIP_GUIDS,
                     FakeDrawable.class,
                     "getClipGuidList",
                     "()Ljava/util/List;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_GLUE_GET_TARGET_A,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_GLUE_GET_TARGET_A,
                     FakeGlue.class,
                     "getTargetA",
                     "()Ljava/lang/String;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_GLUE_GET_TARGET_B,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_GLUE_GET_TARGET_B,
                     FakeGlue.class,
                     "getTargetB",
                     "()Ljava/lang/String;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_GLUE_SET_TARGET_A,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_GLUE_SET_TARGET_A,
                     FakeGlue.class,
                     "setTargetA",
                     "(Ljava/lang/String;)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_GLUE_SET_TARGET_B,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_GLUE_SET_TARGET_B,
                     FakeGlue.class,
                     "setTargetB",
                     "(Ljava/lang/String;)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_CONTROLLER_SUB_GUIDS,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_CONTROLLER_SUB_GUIDS,
                     FakeControllerExt.class,
                     "getSubArtMeshGuids",
                     "()Ljava/util/ArrayList;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_CONTROLLER_SET_NEED_BIND,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_CONTROLLER_SET_NEED_BIND,
                     FakeControllerExt.class,
                     "setNeedBind",
                     "(Z)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ART_MESH_TEXTURE_INPUT_EXT,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ART_MESH_TEXTURE_INPUT_EXT,
                     FakeArtMesh.class,
                     "getTextureInputExtension",
                     "()" + desc(FakeTextureInputExt.class)));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_TEXTURE_INPUT_EXT_MODEL_IMAGE,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_TEXTURE_INPUT_EXT_MODEL_IMAGE,
                     FakeTextureInputExt.class,
                     "getModelImageInput",
                     "()" + desc(FakeTextureInputModelImage.class)));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_TEXTURE_INPUT_MODEL_IMAGE_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_TEXTURE_INPUT_MODEL_IMAGE_GUID,
                     FakeTextureInputModelImage.class,
                     "getModelImageGuid",
                     "()Ljava/lang/String;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_TEXTURE_MANAGER_GET_MODEL_IMAGE,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_TEXTURE_MANAGER_GET_MODEL_IMAGE,
                     FakeTextureManager.class,
                     "getModelImage",
                     "(Ljava/lang/String;)" + desc(FakeModelImage.class)));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_TEXTURE_MANAGER_GET_HANDLER,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_TEXTURE_MANAGER_GET_HANDLER,
                     FakeTextureManager.class,
                     "getHandler",
                     "()" + desc(FakeTextureManagerHandler.class)));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_TEXTURE_MANAGER_SWITCH_TO_MODEL_IMAGE,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_TEXTURE_MANAGER_SWITCH_TO_MODEL_IMAGE,
                     FakeTextureManager.class,
                     "switchToModelImage",
                     "()V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MODEL_IMAGE_LAYER_INPUT_DATA,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MODEL_IMAGE_LAYER_INPUT_DATA,
                     FakeModelImage.class,
                     "getCurrentLayerInputData",
                     "()Ljava/util/List;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MODEL_IMAGE_GET_GROUP,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MODEL_IMAGE_GET_GROUP,
                     FakeModelImage.class,
                     "getGroup",
                     "()Ljava/lang/String;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MODEL_IMAGE_GET_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MODEL_IMAGE_GET_GUID,
                     FakeModelImage.class,
                     "getGuid",
                     "()Ljava/lang/String;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_LAYER_INPUT_DATA_GET_LAYER,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_LAYER_INPUT_DATA_GET_LAYER,
                     FakeLayerInputData.class,
                     "getLayer",
                     "()" + desc(FakeLayer.class)));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_LAYER_ENTRY_GET_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_LAYER_ENTRY_GET_GUID,
                     FakeLayer.class,
                     "getGuid",
                     "()Ljava/lang/String;"));
             s.add(f(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_TEXTURE_BINDER_INSTANCE,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_TEXTURE_BINDER_INSTANCE,
                     FakeTextureBinder.class,
                     "INSTANCE",
                     desc(FakeTextureBinder.class)));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_TEXTURE_BINDER_APPLY,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_TEXTURE_BINDER_APPLY,
                     FakeTextureBinder.class,
                     "apply",
                     "(" + desc(FakeArtMesh.class) + desc(FakeModelSource.class) + ")V"));
             s.add(ctor(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_IMAGE_GROUP_REGISTRAR_CREATE,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_IMAGE_GROUP_REGISTRAR_CREATE,
                     FakeImageGroupRegistrar.class,
                     "(" + desc(FakeGroupUndo.class) + desc(FakeModelSource.class) + desc(FakePartExportData.class)
                             + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_IMAGE_GROUP_REGISTRAR_APPLY,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_IMAGE_GROUP_REGISTRAR_APPLY,
                     FakeImageGroupRegistrar.class,
                     "apply",
                     "(Ljava/lang/String;Ljava/util/List;)V"));
             s.add(ctor(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ATLAS_ENTRY_FILTER_CREATE,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ATLAS_ENTRY_FILTER_CREATE,
                     FakeAtlasEntryFilter.class,
                     "(Ljava/util/List;" + desc(FakePartExportData.class) + desc(FakeModelSource.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ATLAS_ENTRY_FILTER_TEST,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ATLAS_ENTRY_FILTER_TEST,
                     FakeAtlasEntryFilter.class,
                     "test",
                     "(" + desc(FakeAtlasEntry.class) + ")Ljava/lang/Boolean;"));
-            s.add(ctor(VerifiedEditorFileCommandOperations.PART_PACKAGE_ATLAS_GUID_CREATE, FakeIdToken.class));
+            s.add(ctor(VerifiedPartPackageImportOperations.PART_PACKAGE_ATLAS_GUID_CREATE, FakeIdToken.class));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ATLAS_SET_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ATLAS_SET_GUID,
                     FakeTextureAtlas.class,
                     "setGuid",
                     "(" + desc(FakeIdToken.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ATLAS_GET_MODEL_IMAGES,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ATLAS_GET_MODEL_IMAGES,
                     FakeTextureAtlas.class,
                     "getModelImages",
                     "()Ljava/util/ArrayList;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ATLAS_SETUP,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ATLAS_SETUP,
                     FakeTextureAtlas.class,
                     "setup",
                     "(" + desc(FakeModelSource.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ATLAS_ENTRY_GET_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ATLAS_ENTRY_GET_GUID,
                     FakeAtlasEntry.class,
                     "getModelImageGuid",
                     "()Ljava/lang/String;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ATLAS_ENTRY_SET_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ATLAS_ENTRY_SET_GUID,
                     FakeAtlasEntry.class,
                     "setModelImageGuid",
                     "(Ljava/lang/String;)V"));
             s.add(sm(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_TEXTURE_HANDLER_ADD_ATLAS,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_TEXTURE_HANDLER_ADD_ATLAS,
                     FakeTextureManagerHandler.class,
                     "addAtlas",
                     "(" + desc(FakeTextureManagerHandler.class) + desc(FakeTextureAtlas.class)
                             + "IILjava/lang/Object;)Ljava/lang/Runnable;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_TEXTURE_HANDLER_REBUILD_ATLASES,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_TEXTURE_HANDLER_REBUILD_ATLASES,
                     FakeTextureManagerHandler.class,
                     "rebuildAtlases",
                     "()V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_TEXTURE_HANDLER_UPDATE_TEXTURES,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_TEXTURE_HANDLER_UPDATE_TEXTURES,
                     FakeTextureManagerHandler.class,
                     "updateTextures",
                     "(Z)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ART_PATH_KEYFORMS,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ART_PATH_KEYFORMS,
                     FakeArtPath.class,
                     "getKeyforms",
                     "()Ljava/util/List;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ART_PATH_DEFAULT_KEYFORM,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ART_PATH_DEFAULT_KEYFORM,
                     FakeArtPath.class,
                     "getDefaultKeyForm",
                     "()" + desc(FakeArtPathForm.class)));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ART_PATH_FORM_POSITIONS,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ART_PATH_FORM_POSITIONS,
                     FakeArtPathForm.class,
                     "getPositions",
                     "()Ljava/util/List;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ART_PATH_POINT_GET_ID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ART_PATH_POINT_GET_ID,
                     FakeArtPathPoint.class,
                     "getCtrlPtId",
                     "()Ljava/lang/String;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ART_PATH_POINT_SET_ID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ART_PATH_POINT_SET_ID,
                     FakeArtPathPoint.class,
                     "setCtrlPtId",
                     "(Ljava/lang/Object;)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ART_PATH_POINT_GET_OWNER,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ART_PATH_POINT_GET_OWNER,
                     FakeArtPathPoint.class,
                     "getOwnerGuid",
                     "()Ljava/lang/String;"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ART_PATH_POINT_SET_OWNER,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ART_PATH_POINT_SET_OWNER,
                     FakeArtPathPoint.class,
                     "setOwnerGuid",
                     "(Ljava/lang/String;)V"));
-            s.add(ctor(VerifiedEditorFileCommandOperations.PART_PACKAGE_ART_PATH_POINT_GUID_CREATE, FakeIdToken.class));
+            s.add(ctor(VerifiedPartPackageImportOperations.PART_PACKAGE_ART_PATH_POINT_GUID_CREATE, FakeIdToken.class));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_BRUSH_SETTING_REPLACE_GUID,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_BRUSH_SETTING_REPLACE_GUID,
                     FakeBrushSetting.class,
                     "replaceCopyPastedBrushGuid",
                     "(Ljava/util/List;" + desc(FakeArtPath.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ART_PATH_BINDING_MAP,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ART_PATH_BINDING_MAP,
                     FakeArtPathBindingExt.class,
                     "getMap",
                     "()Ljava/util/HashMap;"));
             s.add(ctor(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ART_PATH_BINDING_REMAPPER_CREATE,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ART_PATH_BINDING_REMAPPER_CREATE,
                     FakeArtPathBindingRemapper.class,
                     "(Ljava/util/HashMap;" + desc(FakeRemapper.class) + desc(FakeModel.class)
                             + desc(FakeArtPathBindingExt.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ART_PATH_BINDING_REMAPPER_APPLY,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_ART_PATH_BINDING_REMAPPER_APPLY,
                     FakeArtPathBindingRemapper.class,
                     "apply",
                     "(Ljava/lang/Object;Ljava/lang/Object;)V"));
             s.add(ctor(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MORPH_TARGET_REFRESH_CREATE,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MORPH_TARGET_REFRESH_CREATE,
                     FakeMorphTargetOp.class,
                     "(" + desc(FakeModelSource.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MORPH_TARGET_REFRESH_RUN,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MORPH_TARGET_REFRESH_RUN,
                     FakeMorphTargetOp.class,
                     "run",
                     "()V"));
             s.add(ctor(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MORPH_TARGET_VALIDATE_CREATE,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MORPH_TARGET_VALIDATE_CREATE,
                     FakeMorphTargetOp.class,
                     "(" + desc(FakeModelSource.class) + ")V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_MORPH_TARGET_VALIDATE_RUN,
+                    VerifiedPartPackageImportOperations.PART_PACKAGE_MORPH_TARGET_VALIDATE_RUN,
                     FakeMorphTargetOp.class,
                     "run",
                     "()V"));
-            s.add(ctor(VerifiedEditorFileCommandOperations.PART_PACKAGE_CARRAYLIST_CREATE, FakeCArrayList.class));
+            s.add(ctor(VerifiedPartPackageImportOperations.PART_PACKAGE_CARRAYLIST_CREATE, FakeCArrayList.class));
             if (includeAliasSelectors) {
-                s.add(c(VerifiedEditorFileCommandOperations.PART_PACKAGE_ALIAS_SOURCE, FakeAlias.class));
+                s.add(c(VerifiedPartPackageImportOperations.PART_PACKAGE_ALIAS_SOURCE, FakeAlias.class));
                 s.add(m(
-                        VerifiedEditorFileCommandOperations.PART_PACKAGE_ALIAS_GET_REF_GUID,
+                        VerifiedPartPackageImportOperations.PART_PACKAGE_ALIAS_GET_REF_GUID,
                         FakeAlias.class,
                         "getReferenceObjectGuid",
                         "()Ljava/lang/String;"));
                 s.add(m(
-                        VerifiedEditorFileCommandOperations.PART_PACKAGE_ALIAS_SET_REF_GUID,
+                        VerifiedPartPackageImportOperations.PART_PACKAGE_ALIAS_SET_REF_GUID,
                         FakeAlias.class,
                         "setReferenceObjectGuid",
                         "(Ljava/lang/String;)V"));
