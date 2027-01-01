@@ -52,7 +52,7 @@ public final class RuntimeWarpAltMirrorParticipation implements WarpAltMirrorPar
     private final List<Consumer<FallbackGestureEvent>> fallbackListeners = new CopyOnWriteArrayList<>();
     private final AWTEventListener fallbackAwtListener = this::onFallbackAwtEvent;
     private final AtomicBoolean fallbackGestureArmed = new AtomicBoolean(false);
-    private boolean fallbackListenerMounted;
+    private volatile boolean fallbackListenerMounted;
     private ExecutorService ownedFallbackExecutor;
 
     /** Creates a runtime warp alt-mirror participation service backed by the native bridge and Toolkit fallback. */
@@ -88,29 +88,17 @@ public final class RuntimeWarpAltMirrorParticipation implements WarpAltMirrorPar
 
     @Override
     public boolean nativeMirrorActive() {
-        return nativeActiveSupplier.getAsBoolean();
+        final boolean active = nativeActiveSupplier.getAsBoolean();
+        reconcileFallbackListenerForNativeState(active);
+        return active;
     }
 
     @Override
     public Registration subscribeFallbackGestures(final Consumer<FallbackGestureEvent> listener) {
         Objects.requireNonNull(listener, "listener");
-        if (nativeMirrorActive()) {
-            return () -> {};
-        }
         synchronized (fallbackLock) {
-            if (nativeMirrorActive()) {
-                return () -> {};
-            }
             fallbackListeners.add(listener);
-            if (!fallbackListenerMounted) {
-                if (injectedExecutor == null && ownedFallbackExecutor == null) {
-                    ownedFallbackExecutor = RuntimeThreads.serialLane(
-                            FALLBACK_QUEUE_CAPACITY,
-                            RuntimeThreads.daemonThreadsWithFixedName(FALLBACK_THREAD_NAME));
-                }
-                awtRegistrar.add(fallbackAwtListener, AWTEvent.MOUSE_EVENT_MASK);
-                fallbackListenerMounted = true;
-            }
+            reconcileFallbackListenerLocked(nativeActiveSupplier.getAsBoolean());
         }
         return new Registration() {
             private final AtomicBoolean closed = new AtomicBoolean(false);
@@ -122,9 +110,7 @@ public final class RuntimeWarpAltMirrorParticipation implements WarpAltMirrorPar
                 }
                 synchronized (fallbackLock) {
                     fallbackListeners.remove(listener);
-                    if (fallbackListeners.isEmpty()) {
-                        unmountFallbackListenerLocked();
-                    }
+                    reconcileFallbackListenerLocked(nativeActiveSupplier.getAsBoolean());
                 }
             }
         };
@@ -133,6 +119,40 @@ public final class RuntimeWarpAltMirrorParticipation implements WarpAltMirrorPar
     @Override
     public void setArmedAxis(final int axis) {
         NativeWarpAltMirrorBridge.setArmedAxis(axis);
+        reconcileFallbackListenerForNativeState(nativeActiveSupplier.getAsBoolean());
+    }
+
+    /** Reconciles the shared fallback AWT listener whenever native mirror availability changes mid-session. */
+    void onNativeStateChanged() {
+        reconcileFallbackListenerForNativeState(nativeActiveSupplier.getAsBoolean());
+    }
+
+    private void reconcileFallbackListenerForNativeState(final boolean nativeActive) {
+        if (fallbackListeners.isEmpty() && !fallbackListenerMounted) {
+            return;
+        }
+        final boolean desiredMounted = !fallbackListeners.isEmpty() && !nativeActive;
+        if (desiredMounted == fallbackListenerMounted) {
+            return;
+        }
+        synchronized (fallbackLock) {
+            reconcileFallbackListenerLocked(nativeActiveSupplier.getAsBoolean());
+        }
+    }
+
+    private void reconcileFallbackListenerLocked(final boolean nativeActive) {
+        final boolean shouldMount = !fallbackListeners.isEmpty() && !nativeActive;
+        if (shouldMount && !fallbackListenerMounted) {
+            if (injectedExecutor == null && ownedFallbackExecutor == null) {
+                ownedFallbackExecutor = RuntimeThreads.serialLane(
+                        FALLBACK_QUEUE_CAPACITY,
+                        RuntimeThreads.daemonThreadsWithFixedName(FALLBACK_THREAD_NAME));
+            }
+            awtRegistrar.add(fallbackAwtListener, AWTEvent.MOUSE_EVENT_MASK);
+            fallbackListenerMounted = true;
+        } else if (!shouldMount && fallbackListenerMounted) {
+            unmountFallbackListenerLocked();
+        }
     }
 
     @Override

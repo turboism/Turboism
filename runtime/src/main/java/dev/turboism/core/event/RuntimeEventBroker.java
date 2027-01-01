@@ -337,13 +337,8 @@ public final class RuntimeEventBroker {
     }
 
     /**
-     * Registers a runtime-internal demand listener notified after each typed subscription is added,
-     * unregistered via {@link Registration#close()}, or removed when its owner begins closing.
-     * Listeners receive the subscribed (possibly root/supertype) event type and decide whether
-     * observation demand changed — for example the selection and performance observers park
-     * themselves while no subscription can receive their events. Notifications always run outside
-     * {@code subscriptionLock} and owner monitors. Listener failures are diagnosed as subscriber
-     * failures and never abort registration or cleanup.
+     * Registers a runtime-internal demand listener notified outside {@code subscriptionLock} after
+     * typed subscription changes; failures are diagnosed without aborting registration or cleanup.
      *
      * @param listener the listener
      */
@@ -352,9 +347,16 @@ public final class RuntimeEventBroker {
     }
 
     /**
-     * True when at least one active subscription could receive deliveries of {@code eventType}
-     * — that is, a subscription whose registered type is assignable from the concrete type.
-     * This is a demand probe only; delivery-time permission filtering still applies per owner.
+     * Removes a previously registered runtime-internal demand listener.
+     *
+     * @param listener the listener
+     */
+    public void removeSubscriptionDemandListener(final Consumer<Class<?>> listener) {
+        subscriptionDemandListeners.remove(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /**
+     * True when at least one active subscription could receive {@code eventType} (demand probe only).
      *
      * @param eventType the event type
      * @return {@code true} if has observers for
@@ -370,9 +372,7 @@ public final class RuntimeEventBroker {
     }
 
     /**
-     * True when at least one active subscription is registered specifically for {@code eventType}
-     * (excluding broader supertype subscriptions). Used by runtime publishers to emit legacy
-     * compatibility records only when an exact subscriber is listening.
+     * True when at least one active exact subscription exists for {@code eventType}.
      *
      * @param eventType concrete event class to probe for exact subscriptions
      * @return {@code true} when at least one active exact subscription exists for {@code eventType}

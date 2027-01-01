@@ -3,6 +3,7 @@ package dev.turboism.ui.host;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
 import java.awt.AWTEvent;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
@@ -10,16 +11,19 @@ import java.awt.event.ContainerEvent;
 import java.awt.event.WindowEvent;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Single session-scoped observer watching host readiness surfaces via one shared
  * {@link AWTEventListener}.
  *
  * <p>The observer is strictly event-driven: it mounts at most one global AWT listener only while
- * readiness subscribers exist and the host has not yet reached its target ready state
- * ({@link EditorUiFamily#PANEL} and {@link EditorUiFamily#MENU} ready). As soon as the host
- * becomes ready, all subscribers detach, or the lifecycle closes, the global listener is
- * immediately removed. It re-mounts only when the host transitions to
+ * readiness subscribers exist and either the host has not yet reached its target ready state
+ * ({@link EditorUiFamily#PANEL} and {@link EditorUiFamily#MENU} ready) or the OpenGL canvas
+ * surface has not yet materialized in the current host generation. As soon as both target
+ * readiness and the canvas surface are observed, all subscribers detach, or the lifecycle closes,
+ * the global listener is immediately removed. It re-mounts when the host transitions to
  * {@link EditorUiHostSnapshot.State#REPLACING} or {@link EditorUiHostSnapshot.State#ABSENT} while
  * subscribers remain active.</p>
  */
@@ -36,6 +40,7 @@ final class SharedHostReadinessObserver {
             ReviewedResourceTable.baselineValue(UI_HOST_READINESS_TABLE, "menuBarClass");
     private static final String MAIN_FRAME_CLASS =
             ReviewedResourceTable.baselineValue(UI_HOST_READINESS_TABLE, "mainFrameClass");
+    private static final int MAX_SUBTREE_SCAN_DEPTH = 16;
 
     /** Seam for installing and removing the single global AWT listener (testable in headless JVMs). */
     interface AwtListenerRegistrar {
@@ -74,7 +79,12 @@ final class SharedHostReadinessObserver {
         }
     };
 
+    private static final Consumer<Runnable> DEFAULT_DEFER_EXECUTOR =
+            action -> EdtDispatch.postDeferred("shared-host-readiness-observer", action);
+
     private final AwtListenerRegistrar registrar;
+    private final Predicate<Component> canvasMatcher;
+    private final Consumer<Runnable> deferExecutor;
     private final Runnable onReadinessSurfaceObserved;
     private final AtomicBoolean deferredQueued = new AtomicBoolean();
     private final AWTEventListener awtListener = this::onAwtEvent;
@@ -82,14 +92,28 @@ final class SharedHostReadinessObserver {
     private boolean closed;
     private int subscriberCount;
     private boolean targetReady;
+    private boolean canvasSurfaceObserved;
+    private boolean pendingCanvasObserved;
 
     SharedHostReadinessObserver(final Runnable onReadinessSurfaceObserved) {
-        this(TOOLKIT_REGISTRAR, onReadinessSurfaceObserved);
+        this(TOOLKIT_REGISTRAR, SharedHostReadinessObserver::isCanvasComponent, DEFAULT_DEFER_EXECUTOR,
+                onReadinessSurfaceObserved);
     }
 
     SharedHostReadinessObserver(
             final AwtListenerRegistrar registrar, final Runnable onReadinessSurfaceObserved) {
+        this(registrar, SharedHostReadinessObserver::isCanvasComponent, DEFAULT_DEFER_EXECUTOR,
+                onReadinessSurfaceObserved);
+    }
+
+    SharedHostReadinessObserver(
+            final AwtListenerRegistrar registrar,
+            final Predicate<Component> canvasMatcher,
+            final Consumer<Runnable> deferExecutor,
+            final Runnable onReadinessSurfaceObserved) {
         this.registrar = Objects.requireNonNull(registrar, "registrar");
+        this.canvasMatcher = Objects.requireNonNull(canvasMatcher, "canvasMatcher");
+        this.deferExecutor = Objects.requireNonNull(deferExecutor, "deferExecutor");
         this.onReadinessSurfaceObserved =
                 Objects.requireNonNull(onReadinessSurfaceObserved, "onReadinessSurfaceObserved");
     }
@@ -119,15 +143,25 @@ final class SharedHostReadinessObserver {
         if (closed) {
             return;
         }
-        final boolean ready = isTargetReady(snapshot);
-        targetReady = ready;
-        if (ready || snapshot.state() == EditorUiHostSnapshot.State.CLOSED) {
+        if (snapshot.state() == EditorUiHostSnapshot.State.CLOSED) {
+            targetReady = false;
+            canvasSurfaceObserved = false;
+            pendingCanvasObserved = false;
             unmountLocked();
             return;
         }
         if (snapshot.state() == EditorUiHostSnapshot.State.REPLACING
                 || snapshot.state() == EditorUiHostSnapshot.State.ABSENT) {
+            targetReady = false;
+            canvasSurfaceObserved = false;
+            pendingCanvasObserved = false;
             reconcileMountLocked(subscriberCount > 0);
+            return;
+        }
+        final boolean ready = isTargetReady(snapshot);
+        targetReady = ready;
+        if (ready && canvasSurfaceObserved) {
+            unmountLocked();
         }
     }
 
@@ -137,6 +171,8 @@ final class SharedHostReadinessObserver {
         }
         closed = true;
         subscriberCount = 0;
+        canvasSurfaceObserved = false;
+        pendingCanvasObserved = false;
         unmountLocked();
     }
 
@@ -151,8 +187,11 @@ final class SharedHostReadinessObserver {
     }
 
     private boolean shouldWatch(final EditorUiHostSnapshot snapshot) {
-        return !closed && subscriberCount > 0 && !isTargetReady(snapshot)
-                && snapshot.state() != EditorUiHostSnapshot.State.CLOSED;
+        return !closed
+                && subscriberCount > 0
+                && snapshot != null
+                && snapshot.state() != EditorUiHostSnapshot.State.CLOSED
+                && !(isTargetReady(snapshot) && canvasSurfaceObserved);
     }
 
     private void reconcileMountLocked(final boolean shouldBeMounted) {
@@ -165,6 +204,7 @@ final class SharedHostReadinessObserver {
 
     private void unmountLocked() {
         deferredQueued.set(false);
+        pendingCanvasObserved = false;
         if (!mounted) {
             return;
         }
@@ -173,25 +213,89 @@ final class SharedHostReadinessObserver {
     }
 
     private void onAwtEvent(final AWTEvent event) {
-        final boolean active;
+        final boolean canvasEvent = isCanvasReadinessEvent(event);
+        final boolean relevant;
         synchronized (this) {
-            active = mounted && !closed && !targetReady && subscriberCount > 0;
+            if (!mounted || closed || subscriberCount == 0) {
+                return;
+            }
+            if (targetReady) {
+                relevant = !canvasSurfaceObserved && canvasEvent;
+            } else {
+                relevant = canvasEvent || isHostReadinessSurfaceEvent(event);
+            }
+            if (relevant && canvasEvent) {
+                pendingCanvasObserved = true;
+            }
         }
-        if (!active || !isHostReadinessSurfaceEvent(event)) {
+        if (!relevant) {
             return;
         }
         if (deferredQueued.compareAndSet(false, true)) {
-            EdtDispatch.postDeferred("shared-host-readiness-observer", () -> {
+            deferExecutor.accept(() -> {
                 deferredQueued.set(false);
-                final boolean stillActive;
+                final boolean shouldNotify;
                 synchronized (this) {
-                    stillActive = mounted && !closed && !targetReady && subscriberCount > 0;
+                    if (!mounted || closed || subscriberCount == 0) {
+                        pendingCanvasObserved = false;
+                        return;
+                    }
+                    final boolean observedCanvasNow = pendingCanvasObserved;
+                    pendingCanvasObserved = false;
+                    if (observedCanvasNow) {
+                        canvasSurfaceObserved = true;
+                    }
+                    shouldNotify = !targetReady || observedCanvasNow;
+                    if (targetReady && canvasSurfaceObserved) {
+                        unmountLocked();
+                    }
                 }
-                if (stillActive) {
+                if (shouldNotify) {
                     onReadinessSurfaceObserved.run();
                 }
             });
         }
+    }
+
+    private boolean isCanvasReadinessEvent(final AWTEvent event) {
+        if (event instanceof ContainerEvent containerEvent
+                && containerEvent.getID() == ContainerEvent.COMPONENT_ADDED) {
+            return containsCanvasComponent(containerEvent.getChild(), 0);
+        }
+        if (event instanceof WindowEvent windowEvent && windowEvent.getID() == WindowEvent.WINDOW_OPENED) {
+            return containsCanvasComponent(windowEvent.getWindow(), 0);
+        }
+        return false;
+    }
+
+    private boolean containsCanvasComponent(final Component component, final int depth) {
+        if (component == null || depth > MAX_SUBTREE_SCAN_DEPTH) {
+            return false;
+        }
+        if (canvasMatcher.test(component)) {
+            return true;
+        }
+        if (component instanceof Container container) {
+            for (final Component child : container.getComponents()) {
+                if (containsCanvasComponent(child, depth + 1)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    static boolean isCanvasComponent(final Component component) {
+        if (component == null) {
+            return false;
+        }
+        for (Class<?> type = component.getClass(); type != null; type = type.getSuperclass()) {
+            final String name = type.getName();
+            if (OPENGL_VIEWPORT_CLASS.equals(name) || GL_WRAPPER_CLASS.equals(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static boolean isHostReadinessSurfaceEvent(final AWTEvent event) {

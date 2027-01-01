@@ -750,7 +750,7 @@
         "cubism/textureatlas/RuntimeTextureAtlasEditorSession.java": 1140,
         "cubism/textureatlas/VerifiedTextureAtlasLayoutProviderEngine.java": 1075,
         "cubism/warpalt/NativeArtMeshSymmetryBridge.java": 1394,
-        "cubism/warpalt/NativeWarpAltMirrorBridge.java": 1412,
+        "cubism/warpalt/NativeWarpAltMirrorBridge.java": 1411,
         "cubism/workspace/PreviewCaptureHostOperations.java": 1231,
         "host/VerifiedHostAdapterConnector.java": 1478
       }

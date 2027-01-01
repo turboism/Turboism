@@ -33,8 +33,11 @@ import org.junit.jupiter.api.Test;
 final class WarpDeformerAltSymmetryPluginTest {
 
     @Test
-    void doesNotSubscribeFallbackGesturesWhenNativeMirrorIsActive() {
+    void fallbackGesturesWorkWhenNativeMirrorBecomesInactiveMidSession() {
+        final AtomicBoolean nativeActive = new AtomicBoolean(true);
         final AtomicInteger fallbackSubscriptions = new AtomicInteger();
+        final AtomicReference<Consumer<FallbackGestureEvent>> listenerRef = new AtomicReference<>();
+        final AtomicBoolean fallbackClosed = new AtomicBoolean();
         final WarpAltMirrorParticipation participation = new WarpAltMirrorParticipation() {
             @Override
             public Registration participate() {
@@ -43,21 +46,54 @@ final class WarpDeformerAltSymmetryPluginTest {
 
             @Override
             public boolean nativeMirrorActive() {
-                return true;
+                return nativeActive.get();
             }
 
             @Override
             public Registration subscribeFallbackGestures(final Consumer<FallbackGestureEvent> listener) {
                 fallbackSubscriptions.incrementAndGet();
-                return () -> {};
+                listenerRef.set(listener);
+                return () -> fallbackClosed.set(true);
             }
         };
 
+        final FakeWarpDeformer moved = new FakeWarpDeformer(
+                "warp-moved",
+                new WarpGrid(
+                        1,
+                        1,
+                        false,
+                        List.of(
+                                new Point2(0.0f, 0.0f),
+                                new Point2(10.0f, 0.0f),
+                                new Point2(0.0f, 10.0f),
+                                new Point2(10.0f, 10.0f))));
+
         final WarpDeformerAltSymmetryPlugin plugin = new WarpDeformerAltSymmetryPlugin();
-        plugin.init(stubContext(participation, List.of()));
+        plugin.init(stubContext(participation, List.of(moved)));
         plugin.enable();
-        assertEquals(0, fallbackSubscriptions.get(), "native active must not subscribe to fallback gestures");
+
+        assertEquals(1, fallbackSubscriptions.get(), "enable() must always register fallback gesture channel");
+        final Consumer<FallbackGestureEvent> listener = listenerRef.get();
+        assertNotNull(listener);
+
+        // While native mirror is active, fallback press must defer to native hook.
+        listener.accept(new FallbackGestureEvent(FallbackGesturePhase.PRESSED, 1));
+        moved.setGrid(moved.grid().withControlPoint(0, 1.0f, 0.5f));
+        listener.accept(new FallbackGestureEvent(FallbackGesturePhase.RELEASED, 0));
+        assertEquals(0, moved.replaceCalls.get(), "fallback must not apply while native mirror is active");
+
+        // Native mirror becomes inactive mid-session -> fallback gesture must now mirror control points.
+        nativeActive.set(false);
+        listener.accept(new FallbackGestureEvent(FallbackGesturePhase.PRESSED, 1));
+        moved.setGrid(moved.grid().withControlPoint(0, 3.0f, 2.0f));
+        listener.accept(new FallbackGestureEvent(FallbackGesturePhase.RELEASED, 0));
+        assertEquals(1, moved.replaceCalls.get(), "fallback gesture must mirror after mid-session native deactivation");
+        assertEquals(8.0f, moved.grid().controlPoints().get(1).x(), 1e-5f);
+        assertEquals(1.5f, moved.grid().controlPoints().get(1).y(), 1e-5f);
+
         plugin.disable();
+        assertTrue(fallbackClosed.get(), "disable() must close fallback registration");
     }
 
     @Test

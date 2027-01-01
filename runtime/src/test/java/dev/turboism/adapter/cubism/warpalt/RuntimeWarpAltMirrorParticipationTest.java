@@ -124,4 +124,75 @@ final class RuntimeWarpAltMirrorParticipationTest {
         assertEquals(1, removeCount.get(), "closing last fallback subscriber must unmount AWT listener");
         assertFalse(participation.isFallbackListenerMounted());
     }
+
+    @Test
+    void activatesFallbackListenerMidSessionWhenNativeMirrorBecomesInactive() throws Exception {
+        final AtomicBoolean nativeActive = new AtomicBoolean(true);
+        final AtomicInteger addCount = new AtomicInteger();
+        final AtomicInteger removeCount = new AtomicInteger();
+        final AtomicReference<AWTEventListener> capturedListener = new AtomicReference<>();
+        final RuntimeWarpAltMirrorParticipation participation = new RuntimeWarpAltMirrorParticipation(
+                nativeActive::get,
+                new RuntimeWarpAltMirrorParticipation.AwtListenerRegistrar() {
+                    @Override
+                    public void add(final AWTEventListener listener, final long eventMask) {
+                        addCount.incrementAndGet();
+                        capturedListener.set(listener);
+                    }
+
+                    @Override
+                    public void remove(final AWTEventListener listener) {
+                        removeCount.incrementAndGet();
+                    }
+                },
+                null);
+
+        final List<FallbackGestureEvent> events = new CopyOnWriteArrayList<>();
+        final CountDownLatch latch = new CountDownLatch(2);
+        final Registration reg = participation.subscribeFallbackGestures(event -> {
+            events.add(event);
+            latch.countDown();
+        });
+
+        // Initially native mirror is active -> zero AWT listener overhead.
+        assertEquals(0, addCount.get(), "native active must mount zero AWT listeners");
+        assertFalse(participation.isFallbackListenerMounted());
+
+        // Mid-session native mirror becomes inactive -> fallback AWT listener mounts automatically.
+        nativeActive.set(false);
+        participation.onNativeStateChanged();
+        assertEquals(1, addCount.get(), "mid-session native deactivation must mount single fallback AWT listener");
+        assertTrue(participation.isFallbackListenerMounted());
+
+        final AWTEventListener listener = capturedListener.get();
+        assertNotNull(listener);
+        final JPanel canvas = new JPanel();
+        listener.eventDispatched(new MouseEvent(
+                canvas,
+                MouseEvent.MOUSE_PRESSED,
+                System.currentTimeMillis(),
+                InputEvent.ALT_DOWN_MASK | InputEvent.BUTTON1_DOWN_MASK,
+                10,
+                10,
+                1,
+                false,
+                MouseEvent.BUTTON1));
+        listener.eventDispatched(new MouseEvent(
+                canvas, MouseEvent.MOUSE_RELEASED, System.currentTimeMillis(), 0, 10, 10, 1, false, MouseEvent.BUTTON1));
+
+        assertTrue(latch.await(5, TimeUnit.SECONDS), "fallback gestures must be delivered after native deactivation");
+        assertEquals(
+                List.of(
+                        new FallbackGestureEvent(FallbackGesturePhase.PRESSED, 1),
+                        new FallbackGestureEvent(FallbackGesturePhase.RELEASED, 0)),
+                events);
+
+        // If native mirror reactivates later, fallback AWT listener unmounts again.
+        nativeActive.set(true);
+        participation.onNativeStateChanged();
+        assertEquals(1, removeCount.get(), "native reactivation must unmount fallback AWT listener");
+        assertFalse(participation.isFallbackListenerMounted());
+
+        reg.close();
+    }
 }

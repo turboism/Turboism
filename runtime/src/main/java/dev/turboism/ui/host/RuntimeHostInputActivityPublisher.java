@@ -33,6 +33,7 @@ public final class RuntimeHostInputActivityPublisher implements AutoCloseable {
 
     private final SharedHostReadinessObserver.AwtListenerRegistrar registrar;
     private final AWTEventListener awtListener = this::onAwtEvent;
+    private final java.util.function.Consumer<Class<?>> demandListener = this::onSubscriptionDemand;
     private final Set<Integer> pressedKeys = new HashSet<>();
     private final Object stateLock = new Object();
     private RuntimeEventBroker eventBroker;
@@ -74,39 +75,56 @@ public final class RuntimeHostInputActivityPublisher implements AutoCloseable {
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker target = Objects.requireNonNull(broker, "broker");
+        final RuntimeEventBroker previous;
         synchronized (stateLock) {
             if (closed || eventBroker == target) {
                 return;
             }
+            previous = eventBroker;
             eventBroker = target;
             resetInputStateLocked();
         }
-        target.addSubscriptionDemandListener(eventType -> {
-            if (eventType == HostInputActivityEvent.class
-                    || eventType.isAssignableFrom(HostInputActivityEvent.class)) {
-                reconcileDemand();
-            }
-        });
+        if (previous != null) {
+            previous.removeSubscriptionDemandListener(demandListener);
+        }
+        target.addSubscriptionDemandListener(demandListener);
         reconcileDemand();
     }
 
     /** Detaches from the current event broker and unmounts any global AWT listener. */
     public void detachEventBroker() {
+        final RuntimeEventBroker previous;
         synchronized (stateLock) {
+            previous = eventBroker;
             eventBroker = null;
             unmountLocked();
+        }
+        if (previous != null) {
+            previous.removeSubscriptionDemandListener(demandListener);
         }
     }
 
     @Override
     public void close() {
+        final RuntimeEventBroker previous;
         synchronized (stateLock) {
             if (closed) {
                 return;
             }
             closed = true;
+            previous = eventBroker;
             eventBroker = null;
             unmountLocked();
+        }
+        if (previous != null) {
+            previous.removeSubscriptionDemandListener(demandListener);
+        }
+    }
+
+    private void onSubscriptionDemand(final Class<?> eventType) {
+        if (eventType == HostInputActivityEvent.class
+                || eventType.isAssignableFrom(HostInputActivityEvent.class)) {
+            reconcileDemand();
         }
     }
 

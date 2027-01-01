@@ -55,10 +55,8 @@ public final class WarpDeformerAltSymmetryPlugin implements TurboismPlugin {
             final WarpAltMirrorParticipation participation =
                     context.services().require(WarpAltMirrorParticipation.class);
             context.disposableScope().register(participation.participate());
-            if (!participation.nativeMirrorActive()) {
-                fallbackRegistration = participation.subscribeFallbackGestures(this::onFallbackGesture);
-                context.disposableScope().register(fallbackRegistration);
-            }
+            fallbackRegistration = participation.subscribeFallbackGestures(this::onFallbackGesture);
+            context.disposableScope().register(fallbackRegistration);
         } catch (RuntimeException unsupported) {
             logger.warn("warpAltMirrorParticipation unavailable: "
                     + unsupported.getClass().getSimpleName());

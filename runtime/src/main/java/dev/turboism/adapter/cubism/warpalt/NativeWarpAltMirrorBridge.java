@@ -153,13 +153,12 @@ public final class NativeWarpAltMirrorBridge {
                 null, new Binding(enabled, new WarpAltMirrorActionContext(profile), profile.greenDeltaMethod()))) {
             throw new IllegalStateException("warp alt mirror bridge is already installed");
         }
+        PARTICIPATION.onNativeStateChanged();
     }
 
     static Object actionView(final Object manager) throws ReflectiveOperationException {
         final Binding binding = INSTALLED.get();
-        return binding == null || !binding.enabled()
-                ? null
-                : binding.actionContext().view(manager);
+        return binding == null || !binding.enabled() ? null : binding.actionContext().view(manager);
     }
 
     /** Revokes the bridge and resets session-scoped state. */

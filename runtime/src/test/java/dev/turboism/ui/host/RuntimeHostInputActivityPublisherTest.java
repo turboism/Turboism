@@ -139,4 +139,53 @@ final class RuntimeHostInputActivityPublisherTest {
             scheduler.shutdown();
         }
     }
+
+    @Test
+    void detachAndRebindRemoveSubscriptionDemandListenerFromPreviousBroker() {
+        final AtomicInteger addCount = new AtomicInteger();
+        final AtomicInteger removeCount = new AtomicInteger();
+        final SharedHostReadinessObserver.AwtListenerRegistrar registrar =
+                new SharedHostReadinessObserver.AwtListenerRegistrar() {
+                    @Override
+                    public boolean add(final AWTEventListener listener, final long eventMask) {
+                        addCount.incrementAndGet();
+                        return true;
+                    }
+
+                    @Override
+                    public void remove(final AWTEventListener listener) {
+                        removeCount.incrementAndGet();
+                    }
+                };
+        final RuntimeEventBroker broker1 = RuntimeEventBroker.synchronousOnly();
+        final RuntimeEventBroker broker2 = RuntimeEventBroker.synchronousOnly();
+        try (RuntimeHostInputActivityPublisher publisher = new RuntimeHostInputActivityPublisher(registrar)) {
+            publisher.attachEventBroker(broker1);
+            publisher.detachEventBroker();
+            publisher.attachEventBroker(broker1);
+            publisher.attachEventBroker(broker2);
+
+            // Subscribing on detached broker1 must not mount or affect publisher now bound to broker2.
+            final Registration staleSub = broker1.subscribe(
+                    broker1.pluginOwner("plugin.stale"),
+                    HostInputActivityEvent.class,
+                    EventPriority.NORMAL,
+                    ignored -> {});
+            assertEquals(0, addCount.get(), "detached broker must not retain publisher demand listener");
+            assertFalse(publisher.isMounted());
+            staleSub.close();
+
+            // Subscribing on active broker2 mounts exactly once.
+            final Registration activeSub = broker2.subscribe(
+                    broker2.pluginOwner("plugin.active"),
+                    HostInputActivityEvent.class,
+                    EventPriority.NORMAL,
+                    ignored -> {});
+            assertEquals(1, addCount.get());
+            assertTrue(publisher.isMounted());
+            activeSub.close();
+            assertEquals(1, removeCount.get());
+            assertFalse(publisher.isMounted());
+        }
+    }
 }

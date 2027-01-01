@@ -92,6 +92,14 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
         this.readinessObserver = new SharedHostReadinessObserver(registrar, this::publishReadinessSurfaceObserved);
     }
 
+    RuntimeEditorUiHostLifecycle(
+            final SharedHostReadinessObserver.AwtListenerRegistrar registrar,
+            final java.util.function.Predicate<java.awt.Component> canvasMatcher,
+            final Consumer<Runnable> deferExecutor) {
+        this.readinessObserver = new SharedHostReadinessObserver(
+                registrar, canvasMatcher, deferExecutor, this::publishReadinessSurfaceObserved);
+    }
+
     /**
      * Attaches the session event broker used to dispatch host lifecycle snapshot notifications.
      * Existing subscriptions are migrated cleanly onto {@code broker}.
@@ -474,7 +482,7 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
     private void publishReadinessSurfaceObserved() {
         final RuntimeEventBroker broker;
         synchronized (this) {
-            if (closed || SharedHostReadinessObserver.isTargetReady(snapshot)) {
+            if (closed) {
                 return;
             }
             broker = eventBroker;
