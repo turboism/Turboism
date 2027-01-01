@@ -17,10 +17,13 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.text.MessageFormat;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.swing.BorderFactory;
@@ -48,6 +51,7 @@ public final class WeightCleanupPanel extends JPanel {
     private final transient Function<String, String> text;
     private final transient Supplier<Optional<SkinningWeightTransferService>> serviceResolver;
     private final transient Runnable onModelMutated;
+    private final transient Consumer<Runnable> mutationScope;
 
     private final transient SearchableArtMeshSelector artMeshSelector;
     private final transient JTextField maxInfluencesField = new JTextField("4", 8);
@@ -82,11 +86,32 @@ public final class WeightCleanupPanel extends JPanel {
             final Supplier<List<String>> selectionReader,
             final Supplier<Optional<SkinningWeightTransferService>> serviceResolver,
             final Runnable onModelMutated) {
+        this(initialSnapshot, text, selectionReader, serviceResolver, onModelMutated, null);
+    }
+
+    /**
+     * Creates the Weight Cleanup panel with an optional self-mutation scope wrapper.
+     *
+     * @param initialSnapshot initial model snapshot
+     * @param text localization function
+     * @param selectionReader supplier returning currently selected ArtMesh IDs
+     * @param serviceResolver supplier resolving the active {@link SkinningWeightTransferService}
+     * @param onModelMutated callback invoked after a non-dry-run cleanup commit
+     * @param mutationScope optional scope wrapper around non-dry-run model mutations
+     */
+    public WeightCleanupPanel(
+            final SkinningModelSnapshot initialSnapshot,
+            final Function<String, String> text,
+            final Supplier<List<String>> selectionReader,
+            final Supplier<Optional<SkinningWeightTransferService>> serviceResolver,
+            final Runnable onModelMutated,
+            final Consumer<Runnable> mutationScope) {
         super(new BorderLayout(8, 8));
         this.snapshot = Objects.requireNonNull(initialSnapshot, "initialSnapshot");
         this.text = Objects.requireNonNull(text, "text");
         this.serviceResolver = Objects.requireNonNull(serviceResolver, "serviceResolver");
         this.onModelMutated = onModelMutated;
+        this.mutationScope = mutationScope;
 
         setOpaque(false);
         setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
@@ -110,13 +135,27 @@ public final class WeightCleanupPanel extends JPanel {
      * @param newSnapshot latest model snapshot
      */
     public void bindSnapshot(final SkinningModelSnapshot newSnapshot) {
+        bindSnapshot(newSnapshot, false);
+    }
+
+    /**
+     * Rebinds the panel to a fresh {@link SkinningModelSnapshot}, optionally preserving the
+     * current result summary and status bar text when refreshing after an in-panel commit on the
+     * same model.
+     *
+     * @param newSnapshot latest model snapshot
+     * @param preserveFeedback {@code true} to keep existing result summary and status bar text
+     */
+    public void bindSnapshot(final SkinningModelSnapshot newSnapshot, final boolean preserveFeedback) {
         this.snapshot = Objects.requireNonNull(newSnapshot, "newSnapshot");
         this.modelAvailable = true;
         artMeshSelector.setArtMeshes(newSnapshot.artMeshes());
         refreshMeshGlues();
         updateActionStates();
-        resultSummaryArea.setText(text.apply("cleanup.preview.empty"));
-        SkinningPanelUiSupport.setStatusInfo(statusLabel, text.apply("cleanup.status.ready"));
+        if (!preserveFeedback) {
+            resultSummaryArea.setText(text.apply("cleanup.preview.empty"));
+            SkinningPanelUiSupport.setStatusInfo(statusLabel, text.apply("cleanup.status.ready"));
+        }
     }
 
     /**
@@ -162,7 +201,14 @@ public final class WeightCleanupPanel extends JPanel {
         }
         try {
             final WeightCleanupRequest request = buildRequest(dryRun);
-            final WeightCleanupResult result = serviceOpt.get().cleanupWeights(request);
+            final WeightCleanupResult result;
+            if (dryRun) {
+                result = serviceOpt.get().cleanupWeights(request);
+            } else {
+                final WeightCleanupResult[] resultHolder = new WeightCleanupResult[1];
+                runInMutationScope(() -> resultHolder[0] = serviceOpt.get().cleanupWeights(request));
+                result = resultHolder[0];
+            }
             resultSummaryArea.setText(formatResult(result));
             resultSummaryArea.setCaretPosition(0);
             if (dryRun) {
@@ -228,6 +274,53 @@ public final class WeightCleanupPanel extends JPanel {
      */
     public String resultTextForTest() {
         return resultSummaryArea.getText();
+    }
+
+    /**
+     * Returns the current status bar text (for UI tests).
+     *
+     * @return current status label text
+     */
+    public String statusTextForTest() {
+        return statusLabel.getText();
+    }
+
+    /**
+     * Sets the Glue filter query text (for UI tests).
+     *
+     * @param query filter text
+     */
+    public void setGlueFilterForTest(final String query) {
+        glueFilterField.setText(query == null ? "" : query);
+    }
+
+    /**
+     * Selects Glue items by ID in the cleanup Glue filter list (for UI tests).
+     *
+     * @param glueIds Glue IDs to select
+     */
+    public void selectGlueIdsForTest(final List<String> glueIds) {
+        final Set<String> wanted = new HashSet<>(glueIds);
+        final List<Integer> indices = new ArrayList<>();
+        for (int i = 0; i < glueListModel.getSize(); i++) {
+            if (wanted.contains(glueListModel.getElementAt(i).id())) {
+                indices.add(i);
+            }
+        }
+        glueList.clearSelection();
+        if (!indices.isEmpty()) {
+            glueList.setSelectedIndices(
+                    indices.stream().mapToInt(Integer::intValue).toArray());
+        }
+    }
+
+    /**
+     * Returns the currently selected Glue IDs in the cleanup Glue filter list (for UI tests).
+     *
+     * @return list of selected Glue IDs
+     */
+    public List<String> selectedGlueIdsForTest() {
+        return glueList.getSelectedValuesList().stream().map(GlueItem::id).toList();
     }
 
     private WeightCleanupRequest buildRequest(final boolean dryRun) {
@@ -329,6 +422,14 @@ public final class WeightCleanupPanel extends JPanel {
         add(SkinningPanelUiSupport.buildFooter(statusLabel, dryRunButton, applyButton), BorderLayout.SOUTH);
     }
 
+    private void runInMutationScope(final Runnable action) {
+        if (mutationScope != null) {
+            mutationScope.accept(action);
+        } else {
+            action.run();
+        }
+    }
+
     private void refreshMeshGlues() {
         final String meshId = artMeshSelector.selectedArtMeshId().orElse("");
         this.currentMeshGlues = meshId.isEmpty() ? snapshot.glues() : snapshot.gluesForArtMesh(meshId);
@@ -336,15 +437,28 @@ public final class WeightCleanupPanel extends JPanel {
     }
 
     private void applyGlueFilter() {
+        final Set<String> previouslySelectedIds = new HashSet<>();
+        for (final GlueItem selected : glueList.getSelectedValuesList()) {
+            previouslySelectedIds.add(selected.id());
+        }
         final String query = glueFilterField.getText();
         final String normalized = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         glueListModel.clear();
+        final List<Integer> restoredIndices = new ArrayList<>();
         for (final GlueItem item : currentMeshGlues) {
             if (normalized.isEmpty()
                     || item.id().toLowerCase(Locale.ROOT).contains(normalized)
                     || item.name().toLowerCase(Locale.ROOT).contains(normalized)) {
+                final int index = glueListModel.getSize();
                 glueListModel.addElement(item);
+                if (previouslySelectedIds.contains(item.id())) {
+                    restoredIndices.add(index);
+                }
             }
+        }
+        if (!restoredIndices.isEmpty()) {
+            glueList.setSelectedIndices(
+                    restoredIndices.stream().mapToInt(Integer::intValue).toArray());
         }
     }
 
