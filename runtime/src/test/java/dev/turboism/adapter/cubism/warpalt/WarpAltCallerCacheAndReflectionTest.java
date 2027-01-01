@@ -288,6 +288,76 @@ final class WarpAltCallerCacheAndReflectionTest {
     }
 
     @Test
+    void repeatedWarpDragMovePreservesMirrorSemanticsAcrossBoxedAndPrimitivePairs() {
+        NativeWarpAltMirrorBridge.install();
+        try (var ignored = NativeWarpAltMirrorBridge.moveParticipation().participate()) {
+            // Primitive int IndexPair stub
+            NativeWarpAltMirrorBridge.setBinderClassNameForTesting(
+                    NativeWarpAltMirrorBridgeTest.StubWarpBinder.class.getName());
+            final var primBinder = NativeWarpAltMirrorBridgeTest.StubWarpBinder.square3x3();
+            final var primHandler = new NativeWarpAltMirrorBridgeTest.CountingHandler(primBinder);
+            primBinder.select(0, 0);
+
+            // Non-Alt high-frequency ticks never touch handler.a()
+            final var noAlt = new NativeWarpAltMirrorBridgeTest.StubEvent(false, false);
+            for (int tick = 0; tick < 200; tick++) {
+                NativeWarpAltMirrorBridge.mirrorWarpDragMove(
+                        primHandler, new NativeWarpAltMirrorBridgeTest.StubVector(1.0f + tick * 0.01f, 0.5f), noAlt);
+            }
+            assertEquals(0, primHandler.binderCalls, "Non-Alt drag ticks must skip binder lookup");
+            assertEquals(2.0f, primBinder.grid.get(0).get(2).x, 1e-5f);
+
+            // Sub-epsilon jitter with Alt held leaves counterpart unchanged
+            final var altOnly = new NativeWarpAltMirrorBridgeTest.StubEvent(true, false);
+            for (int tick = 0; tick < 50; tick++) {
+                NativeWarpAltMirrorBridge.mirrorWarpDragMove(
+                        primHandler, new NativeWarpAltMirrorBridgeTest.StubVector(5.0e-4f, -5.0e-4f), altOnly);
+            }
+            assertEquals(2.0f, primBinder.grid.get(0).get(2).x, 1e-5f);
+            assertEquals(0.0f, primBinder.grid.get(0).get(2).y, 1e-5f);
+
+            // High-frequency vertical Alt drag ticks (dx=+0.1, dy=+0.2 per tick for 100 ticks)
+            for (int tick = 1; tick <= 100; tick++) {
+                final float draggedX = primBinder.grid.get(0).get(0).x;
+                final float draggedY = primBinder.grid.get(0).get(0).y;
+                final var target = new NativeWarpAltMirrorBridgeTest.StubVector(draggedX + 0.1f, draggedY + 0.2f);
+                NativeWarpAltMirrorBridge.mirrorWarpDragMove(primHandler, target, altOnly);
+                primBinder.grid.get(0).get(0).x = target.x;
+                primBinder.grid.get(0).get(0).y = target.y;
+            }
+            assertEquals(2.0f - 10.0f, primBinder.grid.get(0).get(2).x, 1e-3f);
+            assertEquals(0.0f + 20.0f, primBinder.grid.get(0).get(2).y, 1e-3f);
+
+            // Center point (1,1) is self-counterpart and stays untouched
+            primBinder.select(1, 1);
+            final float beforeCenterX = primBinder.grid.get(1).get(1).x;
+            final float beforeCenterY = primBinder.grid.get(1).get(1).y;
+            NativeWarpAltMirrorBridge.mirrorWarpDragMove(
+                    primHandler, new NativeWarpAltMirrorBridgeTest.StubVector(5.0f, 5.0f), altOnly);
+            assertEquals(beforeCenterX, primBinder.grid.get(1).get(1).x, 1e-5f);
+            assertEquals(beforeCenterY, primBinder.grid.get(1).get(1).y, 1e-5f);
+
+            // Boxed Integer Pair<Integer, Integer> (Kotlin Pair shape) with horizontal Alt+Shift drag
+            NativeWarpAltMirrorBridge.setBinderClassNameForTesting(
+                    NativeWarpAltMirrorBridgeTest.BoxedPairWarpBinder.class.getName());
+            final var boxedBinder = NativeWarpAltMirrorBridgeTest.BoxedPairWarpBinder.square3x3();
+            final var boxedHandler = new NativeWarpAltMirrorBridgeTest.StubHandler(boxedBinder);
+            final var altShift = new NativeWarpAltMirrorBridgeTest.StubEvent(true, true);
+            boxedBinder.select(0, 2);
+            for (int tick = 1; tick <= 50; tick++) {
+                final float draggedX = boxedBinder.grid.get(0).get(2).x;
+                final float draggedY = boxedBinder.grid.get(0).get(2).y;
+                final var target = new NativeWarpAltMirrorBridgeTest.StubVector(draggedX + 0.2f, draggedY + 0.1f);
+                NativeWarpAltMirrorBridge.mirrorWarpDragMove(boxedHandler, target, altShift);
+                boxedBinder.grid.get(0).get(2).x = target.x;
+                boxedBinder.grid.get(0).get(2).y = target.y;
+            }
+            assertEquals(2.0f + 10.0f, boxedBinder.grid.get(2).get(2).x, 1e-3f);
+            assertEquals(2.0f - 5.0f, boxedBinder.grid.get(2).get(2).y, 1e-3f);
+        }
+    }
+
+    @Test
     void benchmarkSingleTickFor500And2000Points() {
         for (int points : new int[] {500, 2000}) {
             final int cols = points == 500 ? 25 : 50;
