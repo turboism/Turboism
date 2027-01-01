@@ -850,7 +850,7 @@
     "task": { },
     "ui": {
       "legacyFileLimits": {
-        "RuntimeUiHostCapabilityService.java": 1562,
+        "RuntimeUiHostCapabilityService.java": 1550,
         "panel/SharedComponentPortal.java": 1634,
         "panel/SwingPanelViewRenderer.java": 1485,
         "table/SceneTableHostOperations.java": 1585,

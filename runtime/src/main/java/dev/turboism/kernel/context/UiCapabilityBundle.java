@@ -254,7 +254,8 @@ record UiCapabilityBundle(
                                                 contributionId,
                                                 "none"),
                                         callback),
-                        dependencies.logger());
+                        dependencies.logger(),
+                        hostAccess.editorUiContributions().bindHostReadiness(previewPluginEventOwner));
 
         ((RuntimeUiHostCapabilityService) uiHostCapabilityService).withUiResources(uiResourceService);
 

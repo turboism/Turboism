@@ -2,6 +2,8 @@ package dev.turboism.sdk.cubism.warp;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.plugin.Registration;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * Enables runtime policy that mirrors Warp Deformer control-point drags across a
@@ -12,6 +14,41 @@ import dev.turboism.sdk.plugin.Registration;
  */
 @CubismEditor(from = "5.0.00")
 public interface WarpAltMirrorParticipation {
+
+    /**
+     * Phase of a runtime-managed fallback mirror gesture when the native drag-tick hook is
+     * unavailable.
+     */
+    @CubismEditor(from = "5.0.00")
+    enum FallbackGesturePhase {
+        /** Primary button pressed with Alt held (axis determined by Shift modifier). */
+        PRESSED,
+        /** Primary button released after an armed fallback press. */
+        RELEASED
+    }
+
+    /**
+     * Event emitted off the Swing EDT by the runtime-managed fallback gesture channel when
+     * {@link #nativeMirrorActive()} is {@code false}.
+     *
+     * @param phase gesture boundary phase
+     * @param axis mirror axis (1 = vertical, 2 = horizontal; 0 on release)
+     */
+    @CubismEditor(from = "5.0.00")
+    record FallbackGestureEvent(FallbackGesturePhase phase, int axis) {
+        /**
+         * Validates that {@code phase} is non-null and {@code axis} is within {@code [0, 2]}.
+         *
+         * @param phase gesture boundary phase
+         * @param axis mirror axis (0, 1, or 2)
+         */
+        public FallbackGestureEvent {
+            phase = Objects.requireNonNull(phase, "phase");
+            if (axis < 0 || axis > 2) {
+                throw new IllegalArgumentException("axis must be 0, 1, or 2");
+            }
+        }
+    }
 
     /**
      * Joins the alt-mirror policy for this session.
@@ -36,6 +73,21 @@ public interface WarpAltMirrorParticipation {
      *     mirroring (for example an AWT-level path) must stay active.
      */
     boolean nativeMirrorActive();
+
+    /**
+     * Subscribes to the runtime-managed off-EDT fallback gesture channel used only when
+     * {@link #nativeMirrorActive()} is {@code false}.
+     *
+     * <p>When {@link #nativeMirrorActive()} is {@code true}, implementations incur zero AWT
+     * listener overhead and return a no-op registration.</p>
+     *
+     * @param listener consumer receiving fallback gesture events off the Swing EDT
+     * @return registration that unsubscribes the listener when closed
+     */
+    default Registration subscribeFallbackGestures(final Consumer<FallbackGestureEvent> listener) {
+        Objects.requireNonNull(listener, "listener");
+        return () -> {};
+    }
 
     /**
      * @return how many mirrored selection-weight writes the bridge applied this
@@ -98,6 +150,11 @@ public interface WarpAltMirrorParticipation {
 
         @Override
         public boolean nativeMirrorActive() {
+            throw unavailableFailure();
+        }
+
+        @Override
+        public Registration subscribeFallbackGestures(final Consumer<FallbackGestureEvent> listener) {
             throw unavailableFailure();
         }
 

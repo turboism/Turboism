@@ -226,6 +226,79 @@ public final class EditorUiContributionAuthority implements AutoCloseable {
         return hostLifecycle.subscribe(listener);
     }
 
+    /**
+     * Subscribes to the underlying {@link EditorUiHostLifecycle} attributed to the calling plugin's
+     * {@link dev.turboism.core.event.PluginEventOwnerKey}.
+     *
+     * @param owner calling plugin event owner key
+     * @param listener consumer receiving the current snapshot and subsequent transitions
+     * @return a registration whose {@code close()} unsubscribes the listener
+     */
+    public Registration subscribeHostLifecycle(
+            final dev.turboism.core.event.PluginEventOwnerKey owner,
+            final java.util.function.Consumer<EditorUiHostSnapshot> listener) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(listener, "listener");
+        return hostLifecycle.subscribe(owner, listener);
+    }
+
+    /**
+     * Subscribes to the shared host readiness surface observer managed by the underlying
+     * {@link EditorUiHostLifecycle}.
+     *
+     * @param owner optional calling plugin event owner key, or {@code null} for runtime-internal attribution
+     * @param listener invoked when a host readiness surface is observed before target readiness
+     * @return a registration whose {@code close()} unsubscribes the listener
+     */
+    public Registration subscribeHostReadinessSurface(
+            final dev.turboism.core.event.PluginEventOwnerKey owner, final Runnable listener) {
+        Objects.requireNonNull(listener, "listener");
+        return hostLifecycle.subscribeReadinessSurface(owner, listener);
+    }
+
+    /**
+     * Owner-scoped handle for host lifecycle and readiness surface subscriptions, keeping
+     * {@code dev.turboism.ui} decoupled from {@code dev.turboism.core.event}.
+     */
+    public interface HostReadinessBinding {
+
+        /**
+         * Subscribes to host lifecycle transitions using this binding's owner attribution.
+         *
+         * @param listener consumer receiving host snapshots
+         * @return registration whose {@code close()} unsubscribes
+         */
+        Registration subscribeLifecycle(java.util.function.Consumer<EditorUiHostSnapshot> listener);
+
+        /**
+         * Subscribes to the shared host readiness surface observer using this binding's owner attribution.
+         *
+         * @param listener callback invoked when a host readiness surface is observed before target readiness
+         * @return registration whose {@code close()} unsubscribes
+         */
+        Registration subscribeReadinessSurface(Runnable listener);
+    }
+
+    /**
+     * Returns a {@link HostReadinessBinding} scoped to the given optional plugin event owner key.
+     *
+     * @param owner optional plugin event owner key, or {@code null} for runtime-internal attribution
+     * @return a host readiness binding delegating to this authority
+     */
+    public HostReadinessBinding bindHostReadiness(final dev.turboism.core.event.PluginEventOwnerKey owner) {
+        return new HostReadinessBinding() {
+            @Override
+            public Registration subscribeLifecycle(final java.util.function.Consumer<EditorUiHostSnapshot> listener) {
+                return owner != null ? subscribeHostLifecycle(owner, listener) : subscribeHostLifecycle(listener);
+            }
+
+            @Override
+            public Registration subscribeReadinessSurface(final Runnable listener) {
+                return subscribeHostReadinessSurface(owner, listener);
+            }
+        };
+    }
+
     @Override
     public void close() {
         final List<Registration> registrations;
