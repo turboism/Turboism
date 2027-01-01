@@ -152,6 +152,30 @@ class FrameworkUpdatesWindowTest {
                 window.show();
                 return null;
             });
+            final java.awt.Window shownWindow = edt(() -> SwingUtilities.getWindowAncestor(window.channelSelector()));
+            if (shownWindow != null) {
+                boolean ready = false;
+                try {
+                    SwingSync.awaitWindowActivated(shownWindow, SwingSync.DEFAULT_TIMEOUT);
+                    SwingSync.awaitShowing(window.channelSelector(), SwingSync.DEFAULT_TIMEOUT);
+                    SwingSync.flushEdt();
+                    edt(() -> {
+                        shownWindow.validate();
+                        if (shownWindow instanceof javax.swing.JFrame frame) {
+                            frame.getRootPane().validate();
+                        }
+                        return null;
+                    });
+                    ready = true;
+                } finally {
+                    if (!ready) {
+                        edt(() -> {
+                            window.close();
+                            return null;
+                        });
+                    }
+                }
+            }
         }
 
         void planned() throws Exception {
@@ -163,10 +187,14 @@ class FrameworkUpdatesWindowTest {
         }
 
         public void close() throws Exception {
+            final java.awt.Window shownWindow = edt(() -> SwingUtilities.getWindowAncestor(window.channelSelector()));
             edt(() -> {
                 window.close();
                 return null;
             });
+            if (shownWindow != null) {
+                SwingSync.awaitWindowClosed(shownWindow, SwingSync.DEFAULT_TIMEOUT);
+            }
             await(() -> !PluginUpdateGate.isHeld(home));
         }
     }
@@ -953,27 +981,36 @@ class FrameworkUpdatesWindowTest {
                 assertFalse(f.window.progressBar().isVisible());
                 return laid;
             });
-            SwingSync.awaitWindowActivated(frame, Duration.ofSeconds(5));
-            final boolean needsResize = edt(() -> !frame.getSize().equals(frame.getMinimumSize()));
+            final java.awt.Dimension minSize = edt(frame::getMinimumSize);
+            final boolean needsResize = edt(() -> !frame.getSize().equals(minSize));
             if (needsResize) {
                 SwingSync.awaitComponentResized(
-                        frame, () -> frame.setSize(frame.getMinimumSize()), Duration.ofSeconds(5));
+                        frame.getContentPane(), () -> frame.setSize(minSize), SwingSync.DEFAULT_TIMEOUT);
             }
             SwingSync.flushEdt();
-            final java.awt.Component root = edt(() -> {
+            final java.awt.Container root = edt(frame::getContentPane);
+            final java.awt.Rectangle[] initialBounds = edt(() -> {
                 frame.validate();
-                return frame.getContentPane();
+                frame.getRootPane().validate();
+                root.validate();
+                return new java.awt.Rectangle[] {
+                    SwingUtilities.convertRectangle(
+                            f.window.channelSelector().getParent(),
+                            f.window.channelSelector().getBounds(),
+                            root),
+                    SwingUtilities.convertRectangle(
+                            f.window.versionSelector().getParent(),
+                            f.window.versionSelector().getBounds(),
+                            root),
+                    SwingUtilities.convertRectangle(
+                            f.window.versionRow().getParent(),
+                            f.window.versionRow().getBounds(),
+                            root)
+                };
             });
-            final java.awt.Rectangle channel = edt(() -> SwingUtilities.convertRectangle(
-                    f.window.channelSelector().getParent(),
-                    f.window.channelSelector().getBounds(),
-                    root));
-            final java.awt.Rectangle target = edt(() -> SwingUtilities.convertRectangle(
-                    f.window.versionSelector().getParent(),
-                    f.window.versionSelector().getBounds(),
-                    root));
-            final java.awt.Rectangle versionBlock = edt(() -> SwingUtilities.convertRectangle(
-                    f.window.versionRow().getParent(), f.window.versionRow().getBounds(), root));
+            final java.awt.Rectangle channel = initialBounds[0];
+            final java.awt.Rectangle target = initialBounds[1];
+            final java.awt.Rectangle versionBlock = initialBounds[2];
             f.framework.pendingDownload = new CompletableFuture<>();
             final var pending = edt(f.window::triggerDownload);
             await(() -> f.framework.snapshot().phase() == CoreFrameworkUpdates.Phase.DOWNLOADING);
