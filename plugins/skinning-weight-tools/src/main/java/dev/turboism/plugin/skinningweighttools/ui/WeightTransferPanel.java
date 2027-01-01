@@ -14,9 +14,7 @@ import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService.WeightTran
 import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService.WeightTransferPreview;
 import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService.WeightTransferRequest;
 import dev.turboism.sdk.plugin.PluginLogger;
-import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.BorderLayout;
-import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
@@ -32,7 +30,6 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import javax.swing.BorderFactory;
-import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -41,7 +38,6 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
@@ -122,8 +118,10 @@ public final class WeightTransferPanel extends JPanel {
 
         this.sourceSelector = new SearchableArtMeshSelector(text, selectionReader);
         this.targetSelector = new SearchableArtMeshSelector(text, selectionReader);
-        this.sourceSelector.setOnEmptySelectionNotice(() -> setStatusWarning(text.apply("status.selectionEmpty")));
-        this.targetSelector.setOnEmptySelectionNotice(() -> setStatusWarning(text.apply("status.selectionEmpty")));
+        this.sourceSelector.setOnEmptySelectionNotice(
+                () -> SkinningPanelUiSupport.setStatusWarning(statusLabel, text.apply("status.selectionEmpty")));
+        this.targetSelector.setOnEmptySelectionNotice(
+                () -> SkinningPanelUiSupport.setStatusWarning(statusLabel, text.apply("status.selectionEmpty")));
         this.targetSelector.addSelectionListener(this::refreshTargetGlueList);
 
         this.previewButton = new JButton(text.apply("transfer.button.preview"));
@@ -154,7 +152,7 @@ public final class WeightTransferPanel extends JPanel {
         refreshTargetGlueList();
         updateActionStates();
         previewSummaryArea.setText(text.apply("transfer.preview.empty"));
-        setStatusInfo(text.apply("transfer.status.ready"));
+        SkinningPanelUiSupport.setStatusInfo(statusLabel, text.apply("transfer.status.ready"));
     }
 
     /**
@@ -181,7 +179,7 @@ public final class WeightTransferPanel extends JPanel {
         }
         final Optional<SkinningWeightTransferService> serviceOpt = serviceResolver.get();
         if (serviceOpt.isEmpty()) {
-            setStatusError(text.apply("error.noActiveModel"));
+            SkinningPanelUiSupport.setStatusError(statusLabel, text.apply("error.noActiveModel"));
             return null;
         }
         try {
@@ -192,18 +190,20 @@ public final class WeightTransferPanel extends JPanel {
                     overlayCoordinator.publishUnmatchedPreview(preview, snapshot, logger);
             previewSummaryArea.setText(formatPreview(preview, overlayStatus));
             previewSummaryArea.setCaretPosition(0);
-            setStatusInfo(MessageFormat.format(
-                    text.apply("transfer.status.previewDone"),
-                    preview.matchedVertices(),
-                    preview.unmatchedVertices(),
-                    preview.plannedNewGlueCount()));
+            SkinningPanelUiSupport.setStatusInfo(
+                    statusLabel,
+                    MessageFormat.format(
+                            text.apply("transfer.status.previewDone"),
+                            preview.matchedVertices(),
+                            preview.unmatchedVertices(),
+                            preview.plannedNewGlueCount()));
             return preview;
         } catch (final RuntimeException ex) {
             this.lastPreview = null;
             overlayCoordinator.clearPreview();
             final String msg = SkinningErrorFormatter.format(ex, text);
             previewSummaryArea.setText(msg);
-            setStatusError(msg);
+            SkinningPanelUiSupport.setStatusError(statusLabel, msg);
             return null;
         }
     }
@@ -215,7 +215,7 @@ public final class WeightTransferPanel extends JPanel {
         this.lastPreview = null;
         overlayCoordinator.clearPreview();
         previewSummaryArea.setText(text.apply("transfer.preview.empty"));
-        setStatusInfo(text.apply("transfer.status.previewCleared"));
+        SkinningPanelUiSupport.setStatusInfo(statusLabel, text.apply("transfer.status.previewCleared"));
     }
 
     /**
@@ -230,7 +230,7 @@ public final class WeightTransferPanel extends JPanel {
         }
         final Optional<SkinningWeightTransferService> serviceOpt = serviceResolver.get();
         if (serviceOpt.isEmpty()) {
-            setStatusError(text.apply("error.noActiveModel"));
+            SkinningPanelUiSupport.setStatusError(statusLabel, text.apply("error.noActiveModel"));
             return null;
         }
         try {
@@ -240,11 +240,13 @@ public final class WeightTransferPanel extends JPanel {
             overlayCoordinator.clearPreview();
             previewSummaryArea.setText(formatApplyResult(result));
             previewSummaryArea.setCaretPosition(0);
-            setStatusInfo(MessageFormat.format(
-                    text.apply("transfer.status.applyDone"),
-                    result.affectedGlueIds().size(),
-                    result.createdGlueIds().size(),
-                    result.changedWeightCount()));
+            SkinningPanelUiSupport.setStatusInfo(
+                    statusLabel,
+                    MessageFormat.format(
+                            text.apply("transfer.status.applyDone"),
+                            result.affectedGlueIds().size(),
+                            result.createdGlueIds().size(),
+                            result.changedWeightCount()));
             if (onModelMutated != null) {
                 onModelMutated.run();
             }
@@ -252,7 +254,7 @@ public final class WeightTransferPanel extends JPanel {
         } catch (final RuntimeException ex) {
             final String msg = SkinningErrorFormatter.format(ex, text);
             previewSummaryArea.setText(msg);
-            setStatusError(msg);
+            SkinningPanelUiSupport.setStatusError(statusLabel, msg);
             return null;
         }
     }
@@ -389,22 +391,23 @@ public final class WeightTransferPanel extends JPanel {
     }
 
     private void configureControls() {
-        modeCombo.setRenderer(enumRenderer(TransferMode.class, mode -> switch (mode) {
+        modeCombo.setRenderer(SkinningPanelUiSupport.enumRenderer(TransferMode.class, mode -> switch (mode) {
             case INTERPOLATE -> text.apply("mode.interpolate");
             case NEAREST -> text.apply("mode.nearest");
             case TOPOLOGY -> text.apply("mode.topology");
         }));
         modeCombo.addActionListener(e -> updateToleranceState());
 
-        spaceCombo.setRenderer(enumRenderer(GeometrySpace.class, space -> switch (space) {
+        spaceCombo.setRenderer(SkinningPanelUiSupport.enumRenderer(GeometrySpace.class, space -> switch (space) {
             case SOURCE -> text.apply("space.source");
             case CURRENT_KEYFORM -> text.apply("space.currentKeyform");
         }));
 
-        postPolicyCombo.setRenderer(enumRenderer(EmptyVertexPolicy.class, policy -> switch (policy) {
-            case KEEP_DOMINANT -> text.apply("policy.keepDominant");
-            case REJECT -> text.apply("policy.reject");
-        }));
+        postPolicyCombo.setRenderer(
+                SkinningPanelUiSupport.enumRenderer(EmptyVertexPolicy.class, policy -> switch (policy) {
+                    case KEEP_DOMINANT -> text.apply("policy.keepDominant");
+                    case REJECT -> text.apply("policy.reject");
+                }));
 
         mirrorAxisCheck.setText(text.apply("transfer.label.mirrorAxis"));
         mirrorAxisCheck.setOpaque(false);
@@ -428,28 +431,9 @@ public final class WeightTransferPanel extends JPanel {
 
         targetGlueList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
         targetGlueList.setVisibleRowCount(4);
-        targetGlueList.setCellRenderer(new DefaultListCellRenderer() {
-            private static final long serialVersionUID = 1L;
+        targetGlueList.setCellRenderer(SkinningPanelUiSupport.glueItemRenderer());
 
-            @Override
-            public Component getListCellRendererComponent(
-                    final JList<?> list,
-                    final Object value,
-                    final int index,
-                    final boolean isSelected,
-                    final boolean cellHasFocus) {
-                super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-                if (value instanceof GlueItem item) {
-                    setText(item.displayLabel());
-                }
-                return this;
-            }
-        });
-
-        previewSummaryArea.setEditable(false);
-        previewSummaryArea.setLineWrap(true);
-        previewSummaryArea.setWrapStyleWord(true);
-        previewSummaryArea.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+        SkinningPanelUiSupport.configureSummaryArea(previewSummaryArea);
 
         previewButton.addActionListener(e -> runPreviewNow());
         clearPreviewButton.addActionListener(e -> clearPreviewNow());
@@ -465,8 +449,8 @@ public final class WeightTransferPanel extends JPanel {
         gbc.fill = GridBagConstraints.HORIZONTAL;
 
         int row = 0;
-        addRow(form, gbc, row++, text.apply("transfer.label.sourceArtMesh"), sourceSelector);
-        addRow(form, gbc, row++, text.apply("transfer.label.targetArtMesh"), targetSelector);
+        SkinningPanelUiSupport.addRow(form, gbc, row++, text.apply("transfer.label.sourceArtMesh"), sourceSelector);
+        SkinningPanelUiSupport.addRow(form, gbc, row++, text.apply("transfer.label.targetArtMesh"), targetSelector);
 
         final JPanel modeSpaceRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         modeSpaceRow.setOpaque(false);
@@ -475,24 +459,24 @@ public final class WeightTransferPanel extends JPanel {
         modeSpaceRow.add(spaceCombo);
         modeSpaceRow.add(new JLabel(text.apply("transfer.label.tolerance")));
         modeSpaceRow.add(toleranceField);
-        addRow(form, gbc, row++, text.apply("transfer.label.mode"), modeSpaceRow);
+        SkinningPanelUiSupport.addRow(form, gbc, row++, text.apply("transfer.label.mode"), modeSpaceRow);
 
         final JPanel optionsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         optionsRow.setOpaque(false);
         optionsRow.add(mirrorAxisCheck);
         optionsRow.add(mirrorAxisField);
         optionsRow.add(createMissingGluesCheck);
-        addRow(form, gbc, row++, text.apply("transfer.label.options"), optionsRow);
+        SkinningPanelUiSupport.addRow(form, gbc, row++, text.apply("transfer.label.options"), optionsRow);
 
-        addRow(form, gbc, row++, text.apply("common.label.vertexIndices"), vertexIndicesField);
+        SkinningPanelUiSupport.addRow(form, gbc, row++, text.apply("common.label.vertexIndices"), vertexIndicesField);
 
         final JScrollPane mappingScroll = new JScrollPane(glueMappingArea);
         mappingScroll.setPreferredSize(new Dimension(380, 52));
-        addRow(form, gbc, row++, text.apply("transfer.label.glueMapping"), mappingScroll);
+        SkinningPanelUiSupport.addRow(form, gbc, row++, text.apply("transfer.label.glueMapping"), mappingScroll);
 
         final JScrollPane targetGlueScroll = new JScrollPane(targetGlueList);
         targetGlueScroll.setPreferredSize(new Dimension(380, 64));
-        addRow(form, gbc, row++, text.apply("transfer.label.targetGlueIds"), targetGlueScroll);
+        SkinningPanelUiSupport.addRow(form, gbc, row++, text.apply("transfer.label.targetGlueIds"), targetGlueScroll);
 
         final JPanel postPanel = new JPanel(new GridBagLayout());
         postPanel.setOpaque(false);
@@ -537,28 +521,18 @@ public final class WeightTransferPanel extends JPanel {
         gbc.weightx = 1.0;
         form.add(postPanel, gbc);
 
-        final JPanel previewCard = new JPanel(new BorderLayout(4, 4));
-        previewCard.setOpaque(false);
-        previewCard.setBorder(BorderFactory.createTitledBorder(text.apply("transfer.section.preview")));
-        final JScrollPane previewScroll = new JScrollPane(previewSummaryArea);
-        previewScroll.setPreferredSize(new Dimension(420, 145));
-        previewCard.add(previewScroll, BorderLayout.CENTER);
+        add(
+                SkinningPanelUiSupport.buildPreviewSplitPane(
+                        form,
+                        text.apply("transfer.section.preview"),
+                        previewSummaryArea,
+                        new Dimension(420, 145),
+                        0.68),
+                BorderLayout.CENTER);
 
-        final JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JScrollPane(form), previewCard);
-        split.setResizeWeight(0.68);
-        split.setBorder(BorderFactory.createEmptyBorder());
-        add(split, BorderLayout.CENTER);
-
-        final JPanel footer = new JPanel(new BorderLayout(8, 0));
-        footer.setOpaque(false);
-        footer.add(statusLabel, BorderLayout.CENTER);
-        final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        buttons.setOpaque(false);
-        buttons.add(clearPreviewButton);
-        buttons.add(previewButton);
-        buttons.add(applyButton);
-        footer.add(buttons, BorderLayout.EAST);
-        add(footer, BorderLayout.SOUTH);
+        add(
+                SkinningPanelUiSupport.buildFooter(statusLabel, clearPreviewButton, previewButton, applyButton),
+                BorderLayout.SOUTH);
     }
 
     private void refreshTargetGlueList() {
@@ -659,57 +633,5 @@ public final class WeightTransferPanel extends JPanel {
                             text.apply("transfer.apply.createdGlueList"), String.join(", ", result.createdGlueIds())));
         }
         return sb.toString();
-    }
-
-    private void setStatusInfo(final String msg) {
-        statusLabel.setForeground(TurboismThemeTokens.textPrimary());
-        statusLabel.setText(msg);
-    }
-
-    private void setStatusWarning(final String msg) {
-        statusLabel.setForeground(TurboismThemeTokens.warningBanner().foreground());
-        statusLabel.setText(msg);
-    }
-
-    private void setStatusError(final String msg) {
-        statusLabel.setForeground(TurboismThemeTokens.errorBanner().foreground());
-        statusLabel.setText(msg);
-    }
-
-    private static void addRow(
-            final JPanel panel,
-            final GridBagConstraints gbc,
-            final int row,
-            final String label,
-            final Component field) {
-        gbc.gridy = row;
-        gbc.gridwidth = 1;
-        gbc.gridx = 0;
-        gbc.weightx = 0.0;
-        panel.add(new JLabel(label), gbc);
-        gbc.gridx = 1;
-        gbc.weightx = 1.0;
-        panel.add(field, gbc);
-    }
-
-    private static <E extends Enum<E>> DefaultListCellRenderer enumRenderer(
-            final Class<E> enumType, final Function<E, String> formatter) {
-        return new DefaultListCellRenderer() {
-            private static final long serialVersionUID = 1L;
-
-            @Override
-            public Component getListCellRendererComponent(
-                    final JList<?> list,
-                    final Object value,
-                    final int index,
-                    final boolean isSelected,
-                    final boolean cellHasFocus) {
-                super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-                if (enumType.isInstance(value)) {
-                    setText(formatter.apply(enumType.cast(value)));
-                }
-                return this;
-            }
-        };
     }
 }
