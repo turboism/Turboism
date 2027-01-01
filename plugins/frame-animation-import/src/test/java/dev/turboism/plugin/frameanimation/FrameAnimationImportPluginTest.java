@@ -93,8 +93,8 @@ class FrameAnimationImportPluginTest {
                 dev.turboism.sdk.cubism.history.HistorySnapshot.unavailable(),
                 dev.turboism.sdk.cubism.history.HistorySnapshot.unavailable(),
                 Optional.of("entry-1"));
-        final Fixture fixture = new Fixture(stubTransactions(
-                () -> AuthoringTransactionResult.committed(importResult, receipt)));
+        final Fixture fixture =
+                new Fixture(stubTransactions(() -> AuthoringTransactionResult.committed(importResult, receipt)));
         final FrameAnimationImportPlugin plugin = new FrameAnimationImportPlugin();
         plugin.init(fixture.context);
 
@@ -104,13 +104,15 @@ class FrameAnimationImportPluginTest {
         assertInstanceOf(ImportOutcome.Success.class, outcome);
         assertEquals(1, fixture.uiHost.notifications.size());
         assertEquals("INFO", fixture.uiHost.notifications.get(0).severity());
-        assertEquals("frameAnimation.status.success", fixture.uiHost.notifications.get(0).id());
+        assertEquals(
+                "frameAnimation.status.success",
+                fixture.uiHost.notifications.get(0).id());
     }
 
     @Test
     void executeImportReturnsFailureAndNotifiesErrorOnAbortedTransaction() {
-        final Fixture fixture = new Fixture(stubTransactions(
-                () -> AuthoringTransactionResult.rejectedScope(Optional.empty(), "model.locked")));
+        final Fixture fixture = new Fixture(
+                stubTransactions(() -> AuthoringTransactionResult.rejectedScope(Optional.empty(), "model.locked")));
         final FrameAnimationImportPlugin plugin = new FrameAnimationImportPlugin();
         plugin.init(fixture.context);
 

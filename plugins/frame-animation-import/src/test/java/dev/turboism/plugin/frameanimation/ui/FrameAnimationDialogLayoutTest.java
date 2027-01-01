@@ -392,7 +392,9 @@ class FrameAnimationDialogLayoutTest {
 
                 // Initially disabled because no sprite sheet is loaded yet.
                 assertFalse(dialog.importButtonForTest().isEnabled());
-                assertEquals(FAKE_LOC.text("status.noFrames"), dialog.statusLabelForTest().getText());
+                assertEquals(
+                        FAKE_LOC.text("status.noFrames"),
+                        dialog.statusLabelForTest().getText());
                 dialog.loadSpriteSheet(pngPath.toFile());
             });
 
@@ -436,8 +438,8 @@ class FrameAnimationDialogLayoutTest {
                 // Restore Part Name, set out-of-range draw order -> immediately disabled.
                 dialog.partNameFieldForTest().setText("Part_Anim");
                 assertTrue(dialog.importButtonForTest().isEnabled());
-                final JSpinner.DefaultEditor editor =
-                        (JSpinner.DefaultEditor) dialog.drawOrderSpinnerForTest().getEditor();
+                final JSpinner.DefaultEditor editor = (JSpinner.DefaultEditor)
+                        dialog.drawOrderSpinnerForTest().getEditor();
                 editor.getTextField().setText("1500");
                 assertFalse(dialog.importButtonForTest().isEnabled());
                 assertEquals(
@@ -449,7 +451,9 @@ class FrameAnimationDialogLayoutTest {
                 // Switch to Image Sequence tab -> disabled until files are added.
                 dialog.tabbedPaneForTest().setSelectedIndex(1);
                 assertFalse(dialog.importButtonForTest().isEnabled());
-                assertEquals(FAKE_LOC.text("status.noFrames"), dialog.statusLabelForTest().getText());
+                assertEquals(
+                        FAKE_LOC.text("status.noFrames"),
+                        dialog.statusLabelForTest().getText());
 
                 dialog.imageListPanelForTest().addFiles(List.of(pngPath.toFile()));
                 assertTrue(dialog.importButtonForTest().isEnabled());
@@ -505,7 +509,9 @@ class FrameAnimationDialogLayoutTest {
             SwingUtilities.invokeAndWait(() -> {
                 final var dialog = dialogRef.get();
                 assertTrue(dialog.importButtonForTest().isEnabled());
-                assertEquals(firstFile.getAbsolutePath(), dialog.sheetPathFieldForTest().getText());
+                assertEquals(
+                        firstFile.getAbsolutePath(),
+                        dialog.sheetPathFieldForTest().getText());
                 assertSame(firstImg, dialog.currentSpriteSheetForTest());
 
                 // Trigger second decode that blocks until we release the latch.
@@ -527,7 +533,9 @@ class FrameAnimationDialogLayoutTest {
             SwingUtilities.invokeAndWait(() -> {
                 final var dialog = dialogRef.get();
                 assertTrue(dialog.importButtonForTest().isEnabled());
-                assertEquals(secondFile.getAbsolutePath(), dialog.sheetPathFieldForTest().getText());
+                assertEquals(
+                        secondFile.getAbsolutePath(),
+                        dialog.sheetPathFieldForTest().getText());
                 assertFalse(dialog.previewPanelForTest().isLoadingForTest());
                 assertSame(secondImg, dialog.currentSpriteSheetForTest());
                 assertEquals("", dialog.statusLabelForTest().getText());
@@ -542,7 +550,9 @@ class FrameAnimationDialogLayoutTest {
                 final var dialog = dialogRef.get();
                 assertFalse(dialog.previewPanelForTest().isLoadingForTest());
                 assertSame(secondImg, dialog.currentSpriteSheetForTest());
-                assertEquals(secondFile.getAbsolutePath(), dialog.sheetPathFieldForTest().getText());
+                assertEquals(
+                        secondFile.getAbsolutePath(),
+                        dialog.sheetPathFieldForTest().getText());
                 assertTrue(dialog.importButtonForTest().isEnabled());
                 assertEquals(
                         FAKE_LOC.format("status.loadSpriteSheetFailed", "corrupt header"),

@@ -770,12 +770,13 @@ public final class FrameAnimationDialog extends JDialog {
             statusBanner.repaint();
             return;
         }
-        final TurboismThemeTokens.BannerColors colors = switch (statusSeverity) {
-            case ERROR -> TurboismThemeTokens.errorBanner(dark);
-            case WARNING -> TurboismThemeTokens.warningBanner(dark);
-            case INFO -> TurboismThemeTokens.infoBanner(dark);
-            case NONE -> TurboismThemeTokens.infoBanner(dark);
-        };
+        final TurboismThemeTokens.BannerColors colors =
+                switch (statusSeverity) {
+                    case ERROR -> TurboismThemeTokens.errorBanner(dark);
+                    case WARNING -> TurboismThemeTokens.warningBanner(dark);
+                    case INFO -> TurboismThemeTokens.infoBanner(dark);
+                    case NONE -> TurboismThemeTokens.infoBanner(dark);
+                };
         statusBanner.setOpaque(true);
         statusBanner.setBackground(colors.background());
         statusBanner.setBorder(BorderFactory.createCompoundBorder(
