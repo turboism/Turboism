@@ -27,15 +27,25 @@ public final class ActionFeedback extends JPanel {
         ERROR
     }
 
+    /** Localization bundle used for feedback messages and button labels. */
     private final PluginLocalization i18n;
+    /** Label displaying the current status text. */
     private final JLabel statusLabel;
+    /** Progress bar shown during active operations. */
     private final JProgressBar progressBar;
+    /** Optional contextual action button displayed alongside the status message. */
     private final JButton actionButton;
+    /** Retry button shown when an error state provides a retry callback. */
     private final JButton retryButton;
+    /** Cancel button shown when a busy state provides a cancellation callback. */
     private final JButton cancelButton;
+    /** Current visual tone determining foreground and border styling. */
     private Tone tone = Tone.IDLE;
+    /** Callback invoked when the contextual action button is clicked. */
     private Runnable actionHandler;
+    /** Callback invoked when the cancel button is clicked. */
     private Runnable cancelAction;
+    /** Callback invoked when the retry button is clicked. */
     private Runnable retryAction;
 
     /**

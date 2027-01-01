@@ -148,22 +148,39 @@ public final class BulkUpdatePreviewDialog {
     }
     /** Embeddable preview panel backing {@link BulkUpdatePreviewDialog} and UI tests. */
     public static final class PreviewPanel extends JPanel {
+        /** Localization bundle used for preview table headers and labels. */
         private final PluginLocalization i18n;
+        /** Marketplace service used to fetch release changelogs on demand. */
         private final PluginMarketService marketService;
+        /** Catalog version associated with the previewed update batch. */
         private final long catalogVersion;
+        /** Active UI locale used when resolving localized release notes. */
         private final Locale locale;
+        /** Callback that opens a selected release URL in the system browser. */
         private final Consumer<String> openUrl;
+        /** Backing table model tracking selectable update items. */
         private final PreviewTableModel tableModel;
+        /** Table listing candidate plugin updates and selection checkboxes. */
         private final JTable table;
+        /** Container displaying permission-change warnings for the selected update. */
         private final JPanel permissionBannerContainer;
+        /** Header label showing the plugin name for the displayed changelog. */
         private final JLabel changelogTitleLabel;
+        /** Button that opens the selected release page in an external browser. */
         private final JButton openReleaseButton;
+        /** HTML pane rendering the selected plugin's release notes. */
         private final JEditorPane changelogPane;
+        /** Confirmation button that proceeds with the selected plugin updates. */
         private final JButton confirmButton;
+        /** Cache of fetched changelog HTML keyed by plugin identifier. */
         private final Map<String, Optional<String>> changelogCache = new HashMap<>();
+        /** Monotonic counter used to discard stale asynchronous changelog loads. */
         private long changelogGeneration;
+        /** Currently in-flight asynchronous changelog fetch, if any. */
         private CompletableFuture<?> pendingChangelog;
+        /** Release URL associated with the currently selected table row. */
         private String currentReleaseUrl = "";
+        /** Whether this preview panel has been disposed and should ignore callbacks. */
         private boolean disposed;
 
         /**

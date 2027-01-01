@@ -24,13 +24,21 @@ public final class TableEmptyState extends JPanel {
     private static final String CARD_CONTENT = "content";
     private static final String CARD_EMPTY = "empty";
     private static final int MESSAGE_WRAP_WIDTH_PX = 360;
+    /** Layout switching between the content component and empty-state card. */
     private final CardLayout cards;
+    /** Primary centered message label displayed in empty or error states. */
     private final JLabel messageLabel;
+    /** Secondary detail label displayed beneath the primary message. */
     private final JLabel detailLabel;
+    /** Optional recovery action button shown in empty or error states. */
     private final JButton actionButton;
+    /** Callback invoked when the recovery action button is clicked. */
     private Runnable currentAction;
+    /** Whether the empty-state card is currently visible instead of the content card. */
     private boolean showingEmpty;
+    /** Whether the currently displayed empty state represents an error condition. */
     private boolean errorState;
+    /** Unwrapped primary message string cached for theme and layout updates. */
     private String rawMessage = "";
 
     /**

@@ -40,19 +40,32 @@ public final class PendingChangesBanner extends JPanel {
     private static final int PADDING_V = 8;
     private static final int MAX_VISIBLE_ROWS = 5;
 
+    /** Localization bundle used for banner copy and status messages. */
     private final PluginLocalization i18n;
+    /** Bold header label summarizing the pending change state. */
     private final JLabel titleLabel;
+    /** Wrapped description area explaining the pending changes or recovery guidance. */
     private final JTextArea descriptionArea;
+    /** Toggle button that expands or collapses the pending-change detail list. */
     private final JButton toggleDetailsButton;
+    /** Action button that discards discardable pending plugin changes. */
     private final JButton discardButton;
+    /** Monospaced detail text area listing individual pending operations. */
     private final JTextArea detailsArea;
+    /** Scroll pane wrapping the collapsible pending-change details area. */
     private final JScrollPane detailsScrollPane;
+    /** Container holding the banner title and description components. */
     private final JPanel textPanel;
+    /** Container holding the banner action buttons. */
     private final JPanel actionsPanel;
 
+    /** Latest pending-changes snapshot rendered by this banner. */
     private CorePluginManagement.PendingChanges currentPending;
+    /** Whether a plugin operation is currently running and controls should be disabled. */
     private boolean busy;
+    /** Whether the banner is currently rendered in highlighted recovery emphasis. */
     private boolean highlighted;
+    /** Whether the collapsible pending-change details pane is currently expanded. */
     private boolean detailsExpanded;
 
     PendingChangesBanner(final PluginLocalization i18n, final Runnable onDiscard) {

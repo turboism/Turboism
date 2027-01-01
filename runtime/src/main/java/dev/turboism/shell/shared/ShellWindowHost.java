@@ -107,6 +107,7 @@ public final class ShellWindowHost implements AutoCloseable {
     /**
      * Allocates a managed window slot for a custom shell window wrapper.
      *
+     * @param <T> the managed window wrapper type
      * @param disposeAction the dispose action
      * @return the result
      */
