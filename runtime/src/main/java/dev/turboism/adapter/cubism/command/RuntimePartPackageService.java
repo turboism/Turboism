@@ -24,6 +24,7 @@ import java.util.function.Supplier;
 /** Runtime {@link PartPackageService} backed by the verified editor command pipeline. */
 public final class RuntimePartPackageService
         implements PartPackageService, PermissionGateNarrowable<PartPackageService>, ExportLifecycleManaged {
+    private static final System.Logger LOG = System.getLogger(RuntimePartPackageService.class.getName());
     private static final String INSPECT_OPERATION = "partPackages.inspect";
 
     private final EditorCommandService editorCommands;
@@ -195,12 +196,7 @@ public final class RuntimePartPackageService
     }
 
     private RuntimeEditorCommandService.ExportIdentity resolveActiveIdentity() {
-        try {
-            final RuntimeEditorCommandService.ExportIdentity resolved = activeIdentitySupplier.get();
-            return resolved == null ? RuntimeEditorCommandService.ExportIdentity.EMPTY : resolved;
-        } catch (RuntimeException ignored) {
-            return RuntimeEditorCommandService.ExportIdentity.EMPTY;
-        }
+        return RuntimeEditorCommandService.resolveActiveIdentity(activeIdentitySupplier, LOG);
     }
 
     private void requireActiveScope() {

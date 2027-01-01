@@ -233,4 +233,49 @@ class ImportLifecycleCoordinatorTest {
                         Optional.empty(),
                         false));
     }
+
+    @Test
+    void detachedBeginDoesNotPublishOrphanedOnOrAfterIfBrokerAttachedLater() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final ImportLifecycleCoordinator coordinator = new ImportLifecycleCoordinator();
+            final ImportLifecycleEvent.Descriptor descriptor = new ImportLifecycleEvent.Descriptor(
+                    ImportLifecycleEvent.Kind.CSV_MODEL_IDS,
+                    ImportLifecycleEvent.Origin.SDK_FILE_COMMAND,
+                    Optional.of("doc-detached"),
+                    Optional.of("model-detached"),
+                    Optional.of("ids.csv"),
+                    Optional.of("file.csvImportModelIds"),
+                    false);
+
+            final ImportLifecycleCoordinator.Invocation detached = coordinator.begin(descriptor);
+            assertFalse(detached.isCancelled());
+            assertFalse(detached.isBeforePublished());
+
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final CountDownLatch secondSettled = new CountDownLatch(1);
+            final var owner = broker.pluginOwner("test.import.detached");
+            broker.subscribe(owner, ImportLifecycleEvent.BeforeVeto.class, e -> phases.add("BeforeVeto"));
+            broker.subscribe(owner, ImportLifecycleEvent.Before.class, e -> phases.add("Before"));
+            broker.subscribe(owner, ImportLifecycleEvent.On.class, e -> phases.add("On"));
+            broker.subscribe(owner, ImportLifecycleEvent.After.class, e -> {
+                phases.add("After:" + e.succeeded());
+                secondSettled.countDown();
+            });
+
+            coordinator.attachEventBroker(broker);
+            coordinator.complete(detached, true, Optional.empty());
+
+            // Subsequent invocation after attachment publishes all 4 phases cleanly with no orphaned events ahead of
+            // it.
+            final ImportLifecycleCoordinator.Invocation attached = coordinator.begin(descriptor);
+            assertTrue(attached.isBeforePublished());
+            coordinator.complete(attached, true, Optional.empty());
+            assertTrue(secondSettled.await(2, TimeUnit.SECONDS));
+            assertEquals(List.of("BeforeVeto", "Before", "On", "After:true"), phases);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
 }

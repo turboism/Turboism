@@ -3124,4 +3124,53 @@ class RuntimeEditorCommandServiceTest {
             scheduler.shutdown();
         }
     }
+
+    @Test
+    void resolveActiveIdentityLogsWarningAndFallsBackToEmptyOnSupplierFailure() {
+        final List<System.Logger.Level> loggedLevels = new CopyOnWriteArrayList<>();
+        final List<Throwable> loggedThrowables = new CopyOnWriteArrayList<>();
+        final System.Logger recordingLogger = new System.Logger() {
+            @Override
+            public String getName() {
+                return "test.identity";
+            }
+
+            @Override
+            public boolean isLoggable(final Level level) {
+                return true;
+            }
+
+            @Override
+            public void log(
+                    final Level level,
+                    final java.util.ResourceBundle bundle,
+                    final String msg,
+                    final Throwable thrown) {
+                loggedLevels.add(level);
+                if (thrown != null) {
+                    loggedThrowables.add(thrown);
+                }
+            }
+
+            @Override
+            public void log(
+                    final Level level,
+                    final java.util.ResourceBundle bundle,
+                    final String format,
+                    final Object... params) {
+                loggedLevels.add(level);
+            }
+        };
+
+        final RuntimeException boom = new IllegalStateException("workspace-unavailable");
+        final RuntimeEditorCommandService.ExportIdentity resolved = RuntimeEditorCommandService.resolveActiveIdentity(
+                () -> {
+                    throw boom;
+                },
+                recordingLogger);
+
+        assertEquals(RuntimeEditorCommandService.ExportIdentity.EMPTY, resolved);
+        assertEquals(List.of(System.Logger.Level.WARNING), loggedLevels);
+        assertEquals(List.of(boom), loggedThrowables);
+    }
 }

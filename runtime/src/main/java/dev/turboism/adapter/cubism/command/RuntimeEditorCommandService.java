@@ -50,6 +50,8 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     /** Write permission. */
     public static final String WRITE_PERMISSION = CubismFacadeImpl.MODEL_WRITE_PERMISSION;
 
+    private static final System.Logger LOG = System.getLogger(RuntimeEditorCommandService.class.getName());
+
     private final EditorCommandAdapter adapter;
     private final CubismPermissionGate permissions;
     private final EditorFileCommandResolver fileResolver;
@@ -683,10 +685,18 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     }
 
     private ExportIdentity resolveActiveIdentity() {
+        return resolveActiveIdentity(activeIdentitySupplier, LOG);
+    }
+
+    static ExportIdentity resolveActiveIdentity(final Supplier<ExportIdentity> supplier, final System.Logger logger) {
         try {
-            final ExportIdentity resolved = activeIdentitySupplier.get();
+            final ExportIdentity resolved = supplier.get();
             return resolved == null ? ExportIdentity.EMPTY : resolved;
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException failure) {
+            logger.log(
+                    System.Logger.Level.WARNING,
+                    "Failed to resolve active document/model identity for lifecycle event metadata; falling back to empty identity.",
+                    failure);
             return ExportIdentity.EMPTY;
         }
     }

@@ -66,7 +66,7 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
         final ImportLifecycleEvent.Descriptor checked = Objects.requireNonNull(descriptor, "descriptor");
         final RuntimeEventBroker broker = eventBroker;
         if (broker == null) {
-            return new Invocation(checked, Optional.empty(), true);
+            return new Invocation(checked, Optional.empty(), false);
         }
         final Optional<String> veto = publishBeforeVeto(broker, checked);
         if (veto.isPresent()) {
