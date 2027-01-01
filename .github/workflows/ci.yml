@@ -102,6 +102,31 @@ jobs:
       - name: Verify Gradle configuration cache compatibility
         run: bash scripts/check-gradle-config-cache.sh
 
+      - name: Publish JUnit failure annotations and summary
+        if: failure()
+        run: python3 scripts/report_junit_failures.py
+
+      - name: Archive JUnit XML and HTML test reports on failure
+        if: failure()
+        run: |
+          set -euo pipefail
+          REPORT_DIR="$RUNNER_TEMP/junit-reports"
+          mkdir -p "$REPORT_DIR"
+          LIST_FILE="$RUNNER_TEMP/junit-report-paths.txt"
+          find . -not -path './.git/*' \( -path '*/test-results/*/TEST-*.xml' -o -path '*/reports/tests/*' \) -type f -print0 > "$LIST_FILE"
+          if [[ -s "$LIST_FILE" ]]; then
+            tar --null -T "$LIST_FILE" -czf "$REPORT_DIR/junit-reports.tar.gz"
+          fi
+
+      - name: Upload JUnit test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: devcheck-junit-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/junit-reports
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Same-repo pushes, merge queue groups, and PRs run 21-JAR verification via the protected reusable
   # workflow whenever CUBISM_HOST_ARTIFACTS_TOKEN is configured, and skip with a notice otherwise.
   # Fork PRs cannot access secrets. Changes to host tables or sidecars retain full devCheck.
