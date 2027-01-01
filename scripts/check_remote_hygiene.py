@@ -26,6 +26,7 @@ Modes (exactly one):
   --outgoing-stdin     pre-push hook mode: read '<local-ref> <local-sha>
                        <remote-ref> <remote-sha>' lines from stdin and check
                        each push range; malformed non-empty input fails closed
+  --push-url URL       exclude the destination main history for new branches
   --all                check all reachable history
   --commit-msg FILE    check a commit message file for assistant attribution
                        trailers and check the current Git author/committer
@@ -62,6 +63,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -423,6 +425,50 @@ def parse_push_lines(raw):
     return entries
 
 
+BRANCH_PREFIX = "refs/heads/"
+MAIN_REF = BRANCH_PREFIX + "main"
+REMOTE_QUERY_TIMEOUT_SECONDS = 10
+REMOTE_TIP_PATTERN = re.compile(rb"[0-9a-f]{40}")
+REMOTE_QUERY = ("git", "ls-remote", "--refs", "--")
+COMMIT_PROBE = ("git", "cat-file", "-e")
+COMMIT_SUFFIX = "^{commit}"
+PUSH_URL_OPTION = "--push-url"
+PUSH_URL_HELP = "use the push destination to identify existing main history for new branches"
+
+
+def destination_main(repo: str, url: str) -> str | None:
+    """Trust only a live destination ref that the local object database can resolve."""
+    try:
+        result = subprocess.run(
+            [*REMOTE_QUERY, url, MAIN_REF],
+            cwd=repo,
+            capture_output=True,
+            timeout=REMOTE_QUERY_TIMEOUT_SECONDS,
+            check=True,
+        )
+        fields = result.stdout.split()
+        if (
+            not fields
+            or fields[1:] != [MAIN_REF.encode()]
+            or not REMOTE_TIP_PATTERN.fullmatch(fields[0])
+        ):
+            return None
+        tip = fields[0].decode()
+        subprocess.run(
+            [*COMMIT_PROBE, tip + COMMIT_SUFFIX], cwd=repo, capture_output=True, check=True
+        )
+        return tip
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def new_branch(remote_ref: str, remote_sha: str) -> bool:
+    """Keep tag creation, main creation and existing ref updates on their original scan paths."""
+    return (
+        remote_sha == ZERO_SHA and remote_ref.startswith(BRANCH_PREFIX) and remote_ref != MAIN_REF
+    )
+
+
 def resolve_push_base(repo, local_sha, remote_sha):
     """Scan base for a pushed ref.
 
@@ -615,7 +661,7 @@ if [ ! -f "$repo/scripts/check_remote_hygiene.py" ]; then
   echo "remote-hygiene: checker missing; refusing push (fail closed)" >&2
   exit 1
 fi
-exec python3 "$repo/scripts/check_remote_hygiene.py" --outgoing-stdin
+exec python3 "$repo/scripts/check_remote_hygiene.py" --outgoing-stdin --push-url="${2:-}"
 """
 
 COMMIT_MSG_HOOK = """#!/bin/sh
@@ -724,6 +770,7 @@ def run(argv, repo=None):
         action="store_true",
         help="read pre-push stdin push lines and check ranges",
     )
+    parser.add_argument(PUSH_URL_OPTION, help=PUSH_URL_HELP)
     modes.add_argument("--all", action="store_true", help="check all reachable history")
     modes.add_argument(
         "--commit-msg",
@@ -787,8 +834,15 @@ def run(argv, repo=None):
                 )
                 return 2
             violations = []
-            for _local_ref, local_sha, _remote_ref, remote_sha in entries:
-                base = resolve_push_base(args.repo, local_sha, remote_sha)
+            main_tip = None
+            if args.push_url and any(new_branch(ref, sha) for _, _, ref, sha in entries):
+                main_tip = destination_main(args.repo, args.push_url)
+            for _local_ref, local_sha, remote_ref, remote_sha in entries:
+                base = (
+                    main_tip
+                    if new_branch(remote_ref, remote_sha)
+                    else resolve_push_base(args.repo, local_sha, remote_sha)
+                )
                 if base is None:
                     ranges = [local_sha]  # new/unavailable/non-ff: whole branch
                 else:
