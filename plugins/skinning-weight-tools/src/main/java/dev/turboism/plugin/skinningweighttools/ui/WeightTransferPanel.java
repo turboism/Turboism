@@ -25,11 +25,14 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.text.MessageFormat;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -63,6 +66,7 @@ public final class WeightTransferPanel extends JPanel {
     private final transient SkinningCanvasOverlayCoordinator overlayCoordinator;
     private final transient PluginLogger logger;
     private final transient Runnable onModelMutated;
+    private final transient Consumer<Runnable> mutationScope;
 
     private final transient SearchableArtMeshSelector sourceSelector;
     private final transient SearchableArtMeshSelector targetSelector;
@@ -136,6 +140,42 @@ public final class WeightTransferPanel extends JPanel {
             final SkinningCanvasOverlayCoordinator overlayCoordinator,
             final PluginLogger logger,
             final Runnable onModelMutated) {
+        this(
+                initialSnapshot,
+                text,
+                selectionReader,
+                serviceResolver,
+                targetPositionResolver,
+                overlayCoordinator,
+                logger,
+                onModelMutated,
+                null);
+    }
+
+    /**
+     * Creates the Weight Transfer panel with an on-demand single-target vertex position resolver
+     * and an optional self-mutation scope wrapper.
+     *
+     * @param initialSnapshot initial model snapshot
+     * @param text localization function
+     * @param selectionReader supplier returning currently selected ArtMesh IDs
+     * @param serviceResolver supplier resolving the active {@link SkinningWeightTransferService}
+     * @param targetPositionResolver optional lazy resolver for single-target unmatched vertex positions
+     * @param overlayCoordinator canvas overlay coordinator for unmatched vertex markers
+     * @param logger optional plugin logger
+     * @param onModelMutated callback invoked after a successful apply commit
+     * @param mutationScope optional scope wrapper around non-dry-run model mutations
+     */
+    public WeightTransferPanel(
+            final SkinningModelSnapshot initialSnapshot,
+            final Function<String, String> text,
+            final Supplier<List<String>> selectionReader,
+            final Supplier<Optional<SkinningWeightTransferService>> serviceResolver,
+            final BiFunction<String, GeometrySpace, List<Point2>> targetPositionResolver,
+            final SkinningCanvasOverlayCoordinator overlayCoordinator,
+            final PluginLogger logger,
+            final Runnable onModelMutated,
+            final Consumer<Runnable> mutationScope) {
         super(new BorderLayout(8, 8));
         this.snapshot = Objects.requireNonNull(initialSnapshot, "initialSnapshot");
         this.text = Objects.requireNonNull(text, "text");
@@ -144,6 +184,7 @@ public final class WeightTransferPanel extends JPanel {
         this.overlayCoordinator = Objects.requireNonNull(overlayCoordinator, "overlayCoordinator");
         this.logger = logger;
         this.onModelMutated = onModelMutated;
+        this.mutationScope = mutationScope;
 
         setOpaque(false);
         setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
@@ -170,6 +211,20 @@ public final class WeightTransferPanel extends JPanel {
      * @param resetDefaults whether to initialize default source/target selections
      */
     public void bindSnapshot(final SkinningModelSnapshot newSnapshot, final boolean resetDefaults) {
+        bindSnapshot(newSnapshot, resetDefaults, false);
+    }
+
+    /**
+     * Rebinds the panel to a fresh {@link SkinningModelSnapshot}, optionally preserving the
+     * current result summary and status bar text when refreshing after an in-panel commit on the
+     * same model.
+     *
+     * @param newSnapshot latest model snapshot
+     * @param resetDefaults whether to initialize default source/target selections
+     * @param preserveFeedback {@code true} to preserve summary and status text when {@code resetDefaults} is {@code false}
+     */
+    public void bindSnapshot(
+            final SkinningModelSnapshot newSnapshot, final boolean resetDefaults, final boolean preserveFeedback) {
         this.snapshot = Objects.requireNonNull(newSnapshot, "newSnapshot");
         this.modelAvailable = true;
         this.lastPreview = null;
@@ -181,8 +236,10 @@ public final class WeightTransferPanel extends JPanel {
         }
         refreshTargetGlueList();
         updateActionStates();
-        previewSummaryArea.setText(text.apply("transfer.preview.empty"));
-        setStatusInfo(text.apply("transfer.status.ready"));
+        if (!preserveFeedback || resetDefaults) {
+            previewSummaryArea.setText(text.apply("transfer.preview.empty"));
+            setStatusInfo(text.apply("transfer.status.ready"));
+        }
     }
 
     /**
@@ -263,7 +320,9 @@ public final class WeightTransferPanel extends JPanel {
         }
         try {
             final WeightTransferRequest request = buildRequest();
-            final WeightTransferApplyResult result = serviceOpt.get().applyWeightTransfer(request);
+            final WeightTransferApplyResult[] resultHolder = new WeightTransferApplyResult[1];
+            runInMutationScope(() -> resultHolder[0] = serviceOpt.get().applyWeightTransfer(request));
+            final WeightTransferApplyResult result = resultHolder[0];
             this.lastPreview = null;
             overlayCoordinator.clearPreview();
             previewSummaryArea.setText(formatApplyResult(result));
@@ -359,6 +418,44 @@ public final class WeightTransferPanel extends JPanel {
      */
     public String previewTextForTest() {
         return previewSummaryArea.getText();
+    }
+
+    /**
+     * Returns the current status bar text (for UI tests).
+     *
+     * @return current status label text
+     */
+    public String statusTextForTest() {
+        return statusLabel.getText();
+    }
+
+    /**
+     * Selects target Glue items by ID in the target Glue filter list (for UI tests).
+     *
+     * @param glueIds Glue IDs to select
+     */
+    public void selectTargetGlueIdsForTest(final List<String> glueIds) {
+        final Set<String> wanted = new HashSet<>(glueIds);
+        final List<Integer> indices = new ArrayList<>();
+        for (int i = 0; i < targetGlueListModel.getSize(); i++) {
+            if (wanted.contains(targetGlueListModel.getElementAt(i).id())) {
+                indices.add(i);
+            }
+        }
+        targetGlueList.clearSelection();
+        if (!indices.isEmpty()) {
+            targetGlueList.setSelectedIndices(
+                    indices.stream().mapToInt(Integer::intValue).toArray());
+        }
+    }
+
+    /**
+     * Returns the currently selected target Glue IDs (for UI tests).
+     *
+     * @return list of selected target Glue IDs
+     */
+    public List<String> selectedTargetGlueIdsForTest() {
+        return targetGlueList.getSelectedValuesList().stream().map(GlueItem::id).toList();
     }
 
     /**
@@ -589,12 +686,33 @@ public final class WeightTransferPanel extends JPanel {
         add(footer, BorderLayout.SOUTH);
     }
 
+    private void runInMutationScope(final Runnable action) {
+        if (mutationScope != null) {
+            mutationScope.accept(action);
+        } else {
+            action.run();
+        }
+    }
+
     private void refreshTargetGlueList() {
+        final Set<String> previouslySelectedIds = new HashSet<>();
+        for (final GlueItem selected : targetGlueList.getSelectedValuesList()) {
+            previouslySelectedIds.add(selected.id());
+        }
         final String targetId = targetSelector.selectedArtMeshId().orElse("");
         targetGlueListModel.clear();
         final List<GlueItem> candidates = targetId.isEmpty() ? snapshot.glues() : snapshot.gluesForArtMesh(targetId);
-        for (final GlueItem item : candidates) {
+        final List<Integer> restoredIndices = new ArrayList<>();
+        for (int i = 0; i < candidates.size(); i++) {
+            final GlueItem item = candidates.get(i);
             targetGlueListModel.addElement(item);
+            if (previouslySelectedIds.contains(item.id())) {
+                restoredIndices.add(i);
+            }
+        }
+        if (!restoredIndices.isEmpty()) {
+            targetGlueList.setSelectedIndices(
+                    restoredIndices.stream().mapToInt(Integer::intValue).toArray());
         }
     }
 
