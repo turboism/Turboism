@@ -31,6 +31,7 @@ import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
+import dev.turboism.sdk.cubism.event.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;
@@ -158,6 +159,9 @@ class EventFamilyPermissionContractTest {
                 Set.of(PermissionIds.PHYSICS_SETTINGS_INTERCEPT),
                 requiredPermissions(PhysicsSettingsLifecycleEvent.BeforeVeto.class));
         assertEquals(
+                Set.of(PermissionIds.PHYSICS_SIMULATOR_INTERCEPT),
+                requiredPermissions(PhysicsSimulatorLifecycleEvent.BeforeVeto.class));
+        assertEquals(
                 Set.of(PermissionIds.PHYSICS_BAKE_INTERCEPT),
                 requiredPermissions(PhysicsBakeLifecycleEvent.BeforeVeto.class));
         assertEquals(
@@ -224,6 +228,10 @@ class EventFamilyPermissionContractTest {
                 PhysicsSettingsLifecycleEvent.Before.class,
                 PhysicsSettingsLifecycleEvent.On.class,
                 PhysicsSettingsLifecycleEvent.After.class,
+                PhysicsSimulatorLifecycleEvent.class,
+                PhysicsSimulatorLifecycleEvent.Before.class,
+                PhysicsSimulatorLifecycleEvent.On.class,
+                PhysicsSimulatorLifecycleEvent.After.class,
                 PhysicsBakeLifecycleEvent.class,
                 PhysicsBakeLifecycleEvent.Before.class,
                 PhysicsBakeLifecycleEvent.On.class,
@@ -322,6 +330,7 @@ class EventFamilyPermissionContractTest {
                 ModelObjectLifecycleEvent.BeforeVeto.class,
                 AuthoringTransactionLifecycleEvent.BeforeVeto.class,
                 PhysicsSettingsLifecycleEvent.BeforeVeto.class,
+                PhysicsSimulatorLifecycleEvent.BeforeVeto.class,
                 PhysicsBakeLifecycleEvent.BeforeVeto.class,
                 ModelTemplateLifecycleEvent.BeforeVeto.class,
                 MeshEditLifecycleEvent.BeforeVeto.class,
@@ -396,6 +405,8 @@ class EventFamilyPermissionContractTest {
                             AuthoringTransactionOutcome.COMMITTED),
                     new PhysicsSettingsLifecycleEvent.On(
                             PhysicsSettingsLifecycleEvent.Operation.REPLACE, "model-1", 1, 60),
+                    new PhysicsSimulatorLifecycleEvent.On(
+                            PhysicsSimulatorLifecycleEvent.Operation.CREATE_PRESET, Optional.of("PresetA")),
                     new PhysicsBakeLifecycleEvent.On(
                             PhysicsBakeLifecycleEvent.Mode.SYNC, "model-1", Optional.empty(), 1, 10),
                     new ModelTemplateLifecycleEvent.On(ModelTemplateLifecycleEvent.Operation.APPLY, "tpl-1"),
@@ -829,6 +840,8 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_AUTHORING_TRANSACTION_INTERCEPT;
         private static final String PHYSICS_SETTINGS_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PHYSICS_SETTINGS_INTERCEPT;
+        private static final String PHYSICS_SIMULATOR_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PHYSICS_SIMULATOR_INTERCEPT;
         private static final String PHYSICS_BAKE_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PHYSICS_BAKE_INTERCEPT;
         private static final String MODEL_TEMPLATE_INTERCEPT =

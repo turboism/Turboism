@@ -128,6 +128,7 @@ public final class NativePhysicsSimulatorBridge {
     private static volatile String cubismVersion;
     private static volatile PhysicsAuthoringRuntime authoringRuntime;
     private static volatile PhysicsSettingsLifecycleEvents lifecycleEvents;
+    private static volatile PhysicsSimulatorLifecycleEvents simulatorLifecycleEvents;
     private static volatile Supplier<String> modelIdentitySupplier;
 
     private NativePhysicsSimulatorBridge() {}
@@ -184,13 +185,40 @@ public final class NativePhysicsSimulatorBridge {
      */
     public static void connectLifecycleEvents(
             final PhysicsSettingsLifecycleEvents events, final Supplier<String> identitySupplier) {
+        connectLifecycleEvents(events, null, identitySupplier);
+    }
+
+    /**
+     * Connects the session {@link PhysicsSettingsLifecycleEvents} and
+     * {@link PhysicsSimulatorLifecycleEvents} publishers plus active model identity resolver.
+     *
+     * @param events session physics-settings lifecycle publisher, or {@code null} to clear
+     * @param simulatorEvents session physics-simulator lifecycle publisher, or {@code null} to clear
+     * @param identitySupplier supplier resolving the active logical model identity, or {@code null}
+     */
+    public static void connectLifecycleEvents(
+            final PhysicsSettingsLifecycleEvents events,
+            final PhysicsSimulatorLifecycleEvents simulatorEvents,
+            final Supplier<String> identitySupplier) {
         lifecycleEvents = events;
+        simulatorLifecycleEvents = simulatorEvents;
         modelIdentitySupplier = identitySupplier;
     }
 
-    /** Disconnects the session physics-settings lifecycle publisher and identity resolver. */
+    /**
+     * Connects the session {@link PhysicsSimulatorLifecycleEvents} publisher for preset-store,
+     * state, and window operations.
+     *
+     * @param simulatorEvents session physics-simulator lifecycle publisher, or {@code null} to clear
+     */
+    public static void connectSimulatorLifecycleEvents(final PhysicsSimulatorLifecycleEvents simulatorEvents) {
+        simulatorLifecycleEvents = simulatorEvents;
+    }
+
+    /** Disconnects the session physics lifecycle publishers and identity resolver. */
     public static void disconnectLifecycleEvents() {
         lifecycleEvents = null;
+        simulatorLifecycleEvents = null;
         modelIdentitySupplier = null;
     }
 
@@ -199,11 +227,16 @@ public final class NativePhysicsSimulatorBridge {
         authoringRuntime = null;
         cubismVersion = null;
         lifecycleEvents = null;
+        simulatorLifecycleEvents = null;
         modelIdentitySupplier = null;
     }
 
     static PhysicsSettingsLifecycleEvents lifecycleEvents() {
         return lifecycleEvents;
+    }
+
+    static PhysicsSimulatorLifecycleEvents simulatorLifecycleEvents() {
+        return simulatorLifecycleEvents;
     }
 
     static String resolveModelIdentity() {

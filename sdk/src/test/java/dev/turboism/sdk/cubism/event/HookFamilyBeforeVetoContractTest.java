@@ -248,6 +248,21 @@ final class HookFamilyBeforeVetoContractTest {
         }
         assertThrows(IllegalStateException.class, () -> physicsEscaped.cancel("late"));
 
+        final PhysicsSimulatorLifecycleEvent.BeforeVeto physicsSimEscaped;
+        try (PhysicsSimulatorLifecycleEvent.BeforeVeto.Callback callback =
+                PhysicsSimulatorLifecycleEvent.BeforeVeto.openCallback(
+                        PhysicsSimulatorLifecycleEvent.Operation.CREATE_PRESET, Optional.of("PresetA"))) {
+            final PhysicsSimulatorLifecycleEvent.BeforeVeto event = callback.event();
+            physicsSimEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(PhysicsSimulatorLifecycleEvent.Operation.CREATE_PRESET, event.operation());
+            assertEquals(Optional.of("PresetA"), event.subjectId());
+            event.cancel("locked-sim");
+            event.cancel("ignored-second");
+            assertEquals(Optional.of("locked-sim"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> physicsSimEscaped.cancel("late"));
+
         final PhysicsBakeLifecycleEvent.BeforeVeto bakeEscaped;
         try (PhysicsBakeLifecycleEvent.BeforeVeto.Callback callback = PhysicsBakeLifecycleEvent.BeforeVeto.openCallback(
                 PhysicsBakeLifecycleEvent.Mode.ASYNC, "model-1", Optional.of("Scene1"))) {

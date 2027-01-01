@@ -66,7 +66,9 @@ public sealed interface PhysicsSettingsLifecycleEvent extends TurboismEvent
         /** Removing physics bindings referencing missing model parameters. */
         CLEAN_INVALID_PARAMETERS,
         /** Running a transient physics simulation audit that retains live output peaks. */
-        SIMULATE_TRANSIENT
+        SIMULATE_TRANSIENT,
+        /** Running a physics simulation sweep that retains live output peaks. */
+        SIMULATE
     }
 
     /**

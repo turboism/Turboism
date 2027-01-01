@@ -20,6 +20,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.sdk.cubism.event.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
@@ -38,6 +39,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
@@ -267,62 +269,67 @@ final class NativePhysicsWindowController {
             final List<PhysicsSimulatorService.CursorTrackingBinding> bindings) {
         Objects.requireNonNull(bindings, "bindings");
         final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
-        return EditorHostThread.dispatch(OPERATION_REPLACE_CURSOR, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            final Map<String, Object> guidsByParameterId = guidsByParameterId(context);
-            final Object viewerSetting = invoke(context.source(), MODEL_VIEWER_SETTING_GETTER);
-            final List<Object> settings = trackCursorSettings(context);
-            final List<PhysicsSimulatorService.CursorTrackingBinding> existing = cursorTrackingSettings();
-            final List<Object> nextEntries = new ArrayList<>(bindings.size());
-            for (final PhysicsSimulatorService.CursorTrackingBinding binding : bindings) {
-                final Object guid = guidsByParameterId.get(binding.parameterId());
-                if (guid == null) {
-                    throw new IllegalArgumentException(ERR_UNKNOWN_PARAMETER);
-                }
-                final Object setting = newInstance(
-                        type(context.loader(), TRACK_CURSOR_CLASS),
-                        new Class<?>[] {
-                            type(context.loader(), NativePhysicsSimulatorBridge.PARAMETER_GUID_CLASS),
-                            type(context.loader(), TRACK_CURSOR_TYPE_CLASS)
-                        },
-                        guid,
-                        trackCursorType(context.loader(), binding.axis()));
-                invoke(setting, TRACK_CURSOR_WEIGHT_SETTER, Float.valueOf(binding.weight()));
-                nextEntries.add(setting);
-            }
-            if (sameCursorBindings(existing, bindings)) {
-                return existing;
-            }
-            final List<Object> beforeEntries = new ArrayList<>(settings);
-            final Object undoTarget = viewerSetting != null ? viewerSetting : context.source();
-            final String subjectId = "physics:cursor-tracking";
-            authoring
-                    .authoringWriter()
-                    .apply(EditorAuthoringWrite.of(OP_REPLACE_CURSOR, LABEL_REPLACE_CURSOR)
-                            .subject(subjectId)
-                            .refusalLabel("PhysicsSimulator.replaceCursorTrackingSettings")
-                            .admit((edit, transactionLabel) -> authoring.admitSimpleUndo(
-                                    edit,
-                                    transactionLabel,
-                                    undoTarget,
-                                    () -> invoke(context.source(), UPDATE_MODEL_INSTANCES)))
-                            .mutate(() -> {
-                                settings.clear();
-                                settings.addAll(nextEntries);
-                                invoke(context.source(), UPDATE_MODEL_INSTANCES);
-                            })
-                            .verifyApplied(() -> settings.size() == nextEntries.size())
-                            .compensate(() -> {
-                                settings.clear();
-                                settings.addAll(beforeEntries);
-                                invoke(context.source(), UPDATE_MODEL_INSTANCES);
-                            })
-                            .restored(() -> settings.size() == beforeEntries.size())
-                            .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
-                            .afterCommit(() -> authoring.notifyCommitted(subjectId, LABEL_REPLACE_CURSOR))
-                            .build());
-            return cursorTrackingSettings();
-        });
+        return PhysicsSimulatorWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.simulatorLifecycleEvents(),
+                PhysicsSimulatorLifecycleEvent.Operation.REPLACE_CURSOR_TRACKING_SETTINGS,
+                Optional.of("physics:cursor-tracking"),
+                () -> EditorHostThread.dispatch(OPERATION_REPLACE_CURSOR, () -> {
+                    final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    final Map<String, Object> guidsByParameterId = guidsByParameterId(context);
+                    final Object viewerSetting = invoke(context.source(), MODEL_VIEWER_SETTING_GETTER);
+                    final List<Object> settings = trackCursorSettings(context);
+                    final List<PhysicsSimulatorService.CursorTrackingBinding> existing = cursorTrackingSettings();
+                    final List<Object> nextEntries = new ArrayList<>(bindings.size());
+                    for (final PhysicsSimulatorService.CursorTrackingBinding binding : bindings) {
+                        final Object guid = guidsByParameterId.get(binding.parameterId());
+                        if (guid == null) {
+                            throw new IllegalArgumentException(ERR_UNKNOWN_PARAMETER);
+                        }
+                        final Object setting = newInstance(
+                                type(context.loader(), TRACK_CURSOR_CLASS),
+                                new Class<?>[] {
+                                    type(context.loader(), NativePhysicsSimulatorBridge.PARAMETER_GUID_CLASS),
+                                    type(context.loader(), TRACK_CURSOR_TYPE_CLASS)
+                                },
+                                guid,
+                                trackCursorType(context.loader(), binding.axis()));
+                        invoke(setting, TRACK_CURSOR_WEIGHT_SETTER, Float.valueOf(binding.weight()));
+                        nextEntries.add(setting);
+                    }
+                    if (sameCursorBindings(existing, bindings)) {
+                        return existing;
+                    }
+                    final List<Object> beforeEntries = new ArrayList<>(settings);
+                    final Object undoTarget = viewerSetting != null ? viewerSetting : context.source();
+                    final String subjectId = "physics:cursor-tracking";
+                    authoring
+                            .authoringWriter()
+                            .apply(EditorAuthoringWrite.of(OP_REPLACE_CURSOR, LABEL_REPLACE_CURSOR)
+                                    .subject(subjectId)
+                                    .refusalLabel("PhysicsSimulator.replaceCursorTrackingSettings")
+                                    .admit((edit, transactionLabel) -> authoring.admitSimpleUndo(
+                                            edit,
+                                            transactionLabel,
+                                            undoTarget,
+                                            () -> invoke(context.source(), UPDATE_MODEL_INSTANCES)))
+                                    .mutate(() -> {
+                                        settings.clear();
+                                        settings.addAll(nextEntries);
+                                        invoke(context.source(), UPDATE_MODEL_INSTANCES);
+                                    })
+                                    .verifyApplied(() -> settings.size() == nextEntries.size())
+                                    .compensate(() -> {
+                                        settings.clear();
+                                        settings.addAll(beforeEntries);
+                                        invoke(context.source(), UPDATE_MODEL_INSTANCES);
+                                    })
+                                    .restored(() -> settings.size() == beforeEntries.size())
+                                    .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                                    .afterCommit(() -> authoring.notifyCommitted(subjectId, LABEL_REPLACE_CURSOR))
+                                    .build());
+                    return cursorTrackingSettings();
+                }),
+                Objects::nonNull);
     }
 
     private static boolean sameCursorBindings(
@@ -345,25 +352,32 @@ final class NativePhysicsWindowController {
 
     /** Resets every parameter of the active model to its authored default value. */
     static void resetParametersToDefault() {
-        EditorHostThread.dispatch(OPERATION_RESET_PARAMETERS, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            if (context.parameterSet() == null) {
-                return null;
+        PhysicsSimulatorWriteCoordinator.executeVoid(
+                NativePhysicsSimulatorBridge.simulatorLifecycleEvents(),
+                PhysicsSimulatorLifecycleEvent.Operation.RESET_PARAMETERS_TO_DEFAULT,
+                Optional.of("physics:parameters"),
+                () -> EditorHostThread.dispatch(OPERATION_RESET_PARAMETERS, () -> {
+                    resetParametersOnHostThread(NativePhysicsSimulatorBridge.hostContext());
+                    return null;
+                }));
+    }
+
+    private static void resetParametersOnHostThread(final NativePhysicsSimulatorBridge.HostContext context) {
+        if (context.parameterSet() == null) {
+            return;
+        }
+        for (final Object parameter : asList(invoke(context.parameterSet(), GET_PARAMETERS))) {
+            if (parameter == null) {
+                continue;
             }
-            for (final Object parameter : asList(invoke(context.parameterSet(), GET_PARAMETERS))) {
-                if (parameter == null) {
-                    continue;
-                }
-                final Object parameterSource = invoke(parameter, NativePhysicsSimulatorBridge.GET_SOURCE);
-                invoke(
-                        parameter,
-                        VALUE_SETTER,
-                        Float.valueOf(readFloat(invoke(parameterSource, DEFAULT_VALUE_GETTER), 0.0F)));
-            }
-            invoke(context.source(), UPDATE_MODEL_INSTANCES);
-            repaintCanvas(context);
-            return null;
-        });
+            final Object parameterSource = invoke(parameter, NativePhysicsSimulatorBridge.GET_SOURCE);
+            invoke(
+                    parameter,
+                    VALUE_SETTER,
+                    Float.valueOf(readFloat(invoke(parameterSource, DEFAULT_VALUE_GETTER), 0.0F)));
+        }
+        invoke(context.source(), UPDATE_MODEL_INSTANCES);
+        repaintCanvas(context);
     }
 
     static void refreshOpenPhysicsPanel() {
@@ -427,11 +441,16 @@ final class NativePhysicsWindowController {
 
     /** Requests the Physics Simulator window and waits briefly off-EDT for it to show. */
     static PhysicsSimulatorService.SimulatorWindowState openWindow() {
-        return openWindow(
-                NativePhysicsWindowController::openOnEdt,
-                ViewerWindow::find,
-                NativePhysicsWindowController::snapshot,
-                OPEN_WAIT_TIMEOUT_MILLIS);
+        return PhysicsSimulatorWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.simulatorLifecycleEvents(),
+                PhysicsSimulatorLifecycleEvent.Operation.OPEN_WINDOW,
+                Optional.of("physics:window"),
+                () -> openWindow(
+                        NativePhysicsWindowController::openOnEdt,
+                        ViewerWindow::find,
+                        NativePhysicsWindowController::snapshot,
+                        OPEN_WAIT_TIMEOUT_MILLIS),
+                result -> result != null && result.open());
     }
 
     static PhysicsSimulatorService.SimulatorWindowState openWindow(
@@ -517,40 +536,52 @@ final class NativePhysicsWindowController {
 
     /** Closes the Physics Simulator window when it is open. */
     static boolean closeWindow() {
-        final ViewerWindow window = ViewerWindow.find();
-        if (window == null) {
-            return false;
-        }
-        return EditorHostThread.dispatch(OPERATION_CLOSE_WINDOW, () -> {
-            window.close();
-            return Boolean.TRUE;
-        });
+        return PhysicsSimulatorWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.simulatorLifecycleEvents(),
+                PhysicsSimulatorLifecycleEvent.Operation.CLOSE_WINDOW,
+                Optional.of("physics:window"),
+                () -> {
+                    final ViewerWindow window = ViewerWindow.find();
+                    if (window == null) {
+                        return Boolean.FALSE;
+                    }
+                    return EditorHostThread.dispatch(OPERATION_CLOSE_WINDOW, () -> {
+                        window.close();
+                        return Boolean.TRUE;
+                    });
+                },
+                Boolean::booleanValue);
     }
 
     /** Applies menu, preview, playback, and editing controls to the live simulator window. */
     static PhysicsSimulatorService.SimulatorWindowState configureWindow(
             final PhysicsSimulatorService.WindowControlRequest request) {
         Objects.requireNonNull(request, "request");
-        return EditorHostThread.dispatch(OPERATION_CONFIGURE_WINDOW, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            applyModelScopedControls(context, request);
-            final ViewerWindow window = ViewerWindow.find();
-            if (!requiresWindow(request)) {
-                return snapshot(window);
-            }
-            if (window == null) {
-                throw new IllegalStateException(ERR_WINDOW_CLOSED);
-            }
-            applyWindowFlags(window, request);
-            applyTabSelection(window, request);
-            applyGroupSelection(context, request.selectedGroupId());
-            applyPreviewMode(window, request.previewMode());
-            applyPlayback(window, request);
-            applyFadeAndPlaylistSelection(window, request);
-            applyEditingActions(context, window, request);
-            invoke(context.source(), UPDATE_MODEL_INSTANCES);
-            return snapshot(window);
-        });
+        return PhysicsSimulatorWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.simulatorLifecycleEvents(),
+                PhysicsSimulatorLifecycleEvent.Operation.CONFIGURE_WINDOW,
+                Optional.of("physics:window"),
+                () -> EditorHostThread.dispatch(OPERATION_CONFIGURE_WINDOW, () -> {
+                    final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    applyModelScopedControls(context, request);
+                    final ViewerWindow window = ViewerWindow.find();
+                    if (!requiresWindow(request)) {
+                        return snapshot(window);
+                    }
+                    if (window == null) {
+                        throw new IllegalStateException(ERR_WINDOW_CLOSED);
+                    }
+                    applyWindowFlags(window, request);
+                    applyTabSelection(window, request);
+                    applyGroupSelection(context, request.selectedGroupId());
+                    applyPreviewMode(window, request.previewMode());
+                    applyPlayback(window, request);
+                    applyFadeAndPlaylistSelection(window, request);
+                    applyEditingActions(context, window, request);
+                    invoke(context.source(), UPDATE_MODEL_INSTANCES);
+                    return snapshot(window);
+                }),
+                result -> result != null && result.available());
     }
 
     /** Reads playlists and scene groups of the linked animation document. */
@@ -580,7 +611,7 @@ final class NativePhysicsWindowController {
             writeAngleInterpolation(context, request.angleInterpolationEnabled().booleanValue());
         }
         if (request.resetParametersToDefault()) {
-            resetParametersToDefault();
+            resetParametersOnHostThread(context);
         }
     }
 

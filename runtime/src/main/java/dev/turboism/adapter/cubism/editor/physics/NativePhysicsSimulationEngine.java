@@ -172,10 +172,17 @@ final class NativePhysicsSimulationEngine {
     /** Sweeps deterministic input excitations and reports the peak response of every output. */
     static PhysicsSimulatorService.SimulationResult simulate(final PhysicsSimulatorService.SimulationRequest request) {
         Objects.requireNonNull(request, "request");
-        return EditorHostThread.dispatch(OPERATION_SIMULATE, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            return runSweeps(context, request, true);
-        });
+        if (!request.applyToLiveOutputs()) {
+            return EditorHostThread.dispatch(OPERATION_SIMULATE, () -> {
+                final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                return runSweeps(context, request, true);
+            });
+        }
+        return PhysicsSettingsWriteCoordinator.executeOnCurrentSpec(
+                OPERATION_SIMULATE,
+                PhysicsSettingsLifecycleEvent.Operation.SIMULATE,
+                context -> runSweeps(context, request, true),
+                result -> result != null && result.available());
     }
 
     /** Runs a deterministic 60Hz transient or hold-and-release physics audit on the active model. */
