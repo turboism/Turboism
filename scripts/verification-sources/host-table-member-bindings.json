@@ -8835,6 +8835,14 @@
         }
       }
     },
+    "cubism.view.palette.timeline.trackShiftUtils": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source;IZ)V"
+      } ]
+    },
     "cubism.view.palette.timeline.utils": {
       "expectedSuperName": "java/lang/Object",
       "requiredMembers": [ {

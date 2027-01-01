@@ -84,6 +84,7 @@ ALL_RULES = (
     "adapter-reflection-guardrail",
     "python-runtime-docstrings",
     "validation-catalog",
+    "edt-affinity-guard",
 )
 
 

@@ -33,28 +33,6 @@ public final class NativeAutoYureBridge {
 
     private static final int REQUIRED_SWAY_KEY_COUNT = 3;
 
-    private static final String ALIAS_WARP_CLASS = "cubism.editor-model.warp.class";
-
-    private static final String ALIAS_EXTENSION_CLASS = "cubism.editor-model.auto-yure-config-extension.class";
-    private static final String ALIAS_EXTENSION_CREATE = "cubism.editor-model.auto-yure-config-extension.create";
-    private static final String ALIAS_EXTENSION_MAP =
-            "cubism.editor-model.auto-yure-config-extension.param-to-config-map";
-    private static final String ALIAS_EXTENSION_ADD_CONFIG =
-            "cubism.editor-model.auto-yure-config-extension.add-config";
-    private static final String ALIAS_EXTENSION_REMOVE_CONFIG =
-            "cubism.editor-model.auto-yure-config-extension.remove-config";
-
-    private static final String ALIAS_YURE_DEFORM_CREATE = "cubism.editor-model.yure-deform-config.create";
-    private static final String ALIAS_AUTO_YURE_CONFIG_CREATE = "cubism.editor-model.auto-yure-config.create";
-    private static final String ALIAS_ROOT_TOP = "cubism.editor-model.auto-yure-config-root-direction.top";
-    private static final String ALIAS_ROOT_RIGHT = "cubism.editor-model.auto-yure-config-root-direction.right";
-    private static final String ALIAS_ROOT_BOTTOM = "cubism.editor-model.auto-yure-config-root-direction.bottom";
-    private static final String ALIAS_ROOT_LEFT = "cubism.editor-model.auto-yure-config-root-direction.left";
-
-    private static final String ALIAS_CREATOR_CREATE = "cubism.editor-model.auto-yure-creator.create";
-    private static final String ALIAS_CREATOR_APPLY = "cubism.editor-model.auto-yure-creator.apply";
-    private static final String ALIAS_CREATOR_KEY_VALUES = "cubism.editor-model.auto-yure-creator.key-values";
-
     private NativeAutoYureBridge() {}
 
     /**

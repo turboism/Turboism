@@ -349,6 +349,7 @@ final class GatewayPermissionPrimitives {
         SKINNING,
         DEFORM_PATH,
         DEFORM_BRUSH,
+        TEMP_SNAPSHOT,
         OW_PROJECT
     }
 

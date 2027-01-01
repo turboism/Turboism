@@ -55,7 +55,6 @@ import javax.swing.SwingUtilities;
  */
 public final class ThemeManagerDialog implements ThemeManagerView {
 
-    private static final String HTML_DISABLE = "html.disable";
     private static final int DEFAULT_WIDTH = 840;
     private static final int DEFAULT_HEIGHT = 540;
     private static final int MIN_WIDTH = 720;

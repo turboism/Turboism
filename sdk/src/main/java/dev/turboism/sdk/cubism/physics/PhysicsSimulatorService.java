@@ -928,14 +928,10 @@ public interface PhysicsSimulatorService {
          * @param sampledNegativeTrace negative trace
          */
         public ReleaseResponseMetric {
-            Objects.requireNonNull(scenario, "scenario");
-            Objects.requireNonNull(groupId, "groupId");
-            Objects.requireNonNull(inputParameterId, "inputParameterId");
-            if (rampFrames <= 0) {
-                throw new IllegalArgumentException("rampFrames must be positive.");
-            }
-            sampledPositiveTrace = sampledPositiveTrace == null ? List.of() : List.copyOf(sampledPositiveTrace);
-            sampledNegativeTrace = sampledNegativeTrace == null ? List.of() : List.copyOf(sampledNegativeTrace);
+            PhysicsSimulatorRequestValidation.validateReleaseResponseMetric(
+                    scenario, groupId, inputParameterId, rampFrames);
+            sampledPositiveTrace = PhysicsSimulatorRequestValidation.copyOrEmpty(sampledPositiveTrace);
+            sampledNegativeTrace = PhysicsSimulatorRequestValidation.copyOrEmpty(sampledNegativeTrace);
         }
     }
 

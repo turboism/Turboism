@@ -19,6 +19,8 @@ import dev.turboism.sdk.cubism.deformbrush.DeformBrushService;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsUpdate;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushShape;
 import dev.turboism.sdk.cubism.edit.EditSession;
+import dev.turboism.sdk.cubism.edit.EditSessionService;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService;
 import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
 import dev.turboism.sdk.cubism.model.Aliases;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
@@ -62,9 +64,15 @@ import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.YureDeformConfig;
 import dev.turboism.sdk.cubism.motionsync.MotionSyncService;
 import dev.turboism.sdk.cubism.owmotion.OwMotionService;
+import dev.turboism.sdk.cubism.owproject.OwProjectService;
 import dev.turboism.sdk.cubism.owuserdata.OwUserDataService;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
+import dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession;
+import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithmRegistry;
+import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService;
+import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.DisposableScope;
@@ -117,6 +125,48 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             PermissionIds.TURBOISM_CUBISM_MODEL_READ,
             PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
             PermissionIds.TURBOISM_CUBISM_EDIT);
+    private static final Set<String> STANDARD_CUBISM_GATEWAY_PACKAGES = Set.of(
+            "dev.turboism.sdk.cubism.animation",
+            "dev.turboism.sdk.cubism.core",
+            "dev.turboism.sdk.cubism.deformbrush",
+            "dev.turboism.sdk.cubism.deformpath",
+            "dev.turboism.sdk.cubism.expressionpose",
+            "dev.turboism.sdk.cubism.history",
+            "dev.turboism.sdk.cubism.mirror",
+            "dev.turboism.sdk.cubism.model",
+            "dev.turboism.sdk.cubism.motionsync",
+            "dev.turboism.sdk.cubism.owdiagnostics",
+            "dev.turboism.sdk.cubism.owhitarea",
+            "dev.turboism.sdk.cubism.owmodelsettings",
+            "dev.turboism.sdk.cubism.owmotion",
+            "dev.turboism.sdk.cubism.owpreview",
+            "dev.turboism.sdk.cubism.owuserdata",
+            "dev.turboism.sdk.cubism.physics",
+            "dev.turboism.sdk.cubism.shapecopypaste",
+            "dev.turboism.sdk.cubism.skinning",
+            "dev.turboism.sdk.cubism.template",
+            "dev.turboism.sdk.cubism.tempsnapshot",
+            "dev.turboism.sdk.cubism.textureatlas");
+    private static final Set<String> SKIPPED_STANDARD_GATEWAY_SIMPLE_NAMES = Set.of(
+            "PhysicsEditorService",
+            "TextureAtlasLayoutAlgorithmRegistry",
+            "TextureAtlasLayoutService",
+            "TextureAtlasPolygonLayoutService");
+    private static final Map<Class<?>, String> CUBISM_FACADE_EXPLICIT_EXEMPTIONS = Map.of(
+            EditSessionService.class,
+            "Explicit CUBISM_EDIT domain covered by PythonSdkGatewaySessionPermissionTest",
+            ExternalAppLinkService.class,
+            "Explicit EXTERNAL_APP_LINK domain (network/process) covered by PythonSdkGatewaySessionPermissionTest",
+            AuthoringTransactionService.class,
+            "Explicit AUTHORING_TRANSACTION domain (model.write) covered by PythonSdkGatewaySessionPermissionTest",
+            OwProjectService.class,
+            "Explicit OW_PROJECT domain (model.read/model.write + file.write) covered by PythonSdkGatewaySessionPermissionTest",
+            TextureAtlasLayoutService.class,
+            "Texture-atlas layout service skipped from standard loop; covered by dedicated gateway/adapter tests",
+            TextureAtlasPolygonLayoutService.class,
+            "Texture-atlas polygon layout service skipped from standard loop; covered by dedicated gateway/adapter tests",
+            TextureAtlasLayoutAlgorithmRegistry.class,
+            "Texture-atlas algorithm contribution registry skipped from standard loop; covered by contribution permission tests");
 
     /**
      * Explicit allowlist of non-void mutating methods on {@code dev.turboism.sdk.cubism.model}
@@ -452,6 +502,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                 "dev.turboism.sdk.cubism.textureatlas",
                 "dev.turboism.sdk.cubism.backup",
                 "dev.turboism.sdk.cubism.deformbrush",
+                "dev.turboism.sdk.cubism.tempsnapshot",
                 "dev.turboism.sdk.cubism.filechooser");
         assertTrue(
                 discoveredPackages.containsAll(requiredPackages),
@@ -460,19 +511,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                                 .filter(p -> !discoveredPackages.contains(p))
                                 .toList());
 
-        final Set<String> standardCubismGatewayPackages = Set.of(
-                "dev.turboism.sdk.cubism.model",
-                "dev.turboism.sdk.cubism.motionsync",
-                "dev.turboism.sdk.cubism.owhitarea",
-                "dev.turboism.sdk.cubism.owmodelsettings",
-                "dev.turboism.sdk.cubism.owmotion",
-                "dev.turboism.sdk.cubism.owuserdata",
-                "dev.turboism.sdk.cubism.physics",
-                "dev.turboism.sdk.cubism.skinning",
-                "dev.turboism.sdk.cubism.deformbrush",
-                "dev.turboism.sdk.cubism.deformpath",
-                "dev.turboism.sdk.cubism.template",
-                "dev.turboism.sdk.cubism.textureatlas");
+        final Set<String> standardCubismGatewayPackages = STANDARD_CUBISM_GATEWAY_PACKAGES;
 
         int verifiedAdmittedMethods = 0;
         int verifiedPolicyChecks = 0;
@@ -552,14 +591,13 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                         continue;
                     }
                     // Skip services with independent ServiceGate mappings (e.g. PhysicsEditorService)
-                    if (type.getSimpleName().equals("PhysicsEditorService")
-                            || type.getSimpleName().equals("TextureAtlasLayoutAlgorithmRegistry")
-                            || type.getSimpleName().equals("TextureAtlasLayoutService")
-                            || type.getSimpleName().equals("TextureAtlasPolygonLayoutService")) {
+                    if (SKIPPED_STANDARD_GATEWAY_SIMPLE_NAMES.contains(type.getSimpleName())) {
                         continue;
                     }
                     verifiedPolicyChecks++;
                     final boolean isDeformBrush = type.getSimpleName().equals("DeformBrushService");
+                    final boolean isTempSnapshot = type.getSimpleName().equals("ModelingTempSnapshotService");
+                    final boolean isModelReadOrEditService = isDeformBrush || isTempSnapshot;
                     if (expectedReadOnly) {
                         try {
                             GatewayPermissionPolicy.checkReceiverPermissions(
@@ -579,7 +617,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                                     + unexpected.getMessage()
                                     + ")");
                         }
-                        if (isDeformBrush
+                        if (isModelReadOrEditService
                                 && !(method.getParameterCount() == 0 && "isAvailable".equals(method.getName()))) {
                             try {
                                 GatewayPermissionPolicy.checkReceiverPermissions(
@@ -589,14 +627,16 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                                         dispatchReadOnly,
                                         EDIT_ONLY_PERMISSIONS,
                                         true);
-                                failures.add("DeformBrushService read method allowed with CUBISM_EDIT alone: "
+                                failures.add(type.getSimpleName()
+                                        + " read method allowed with CUBISM_EDIT alone: "
                                         + type.getName()
                                         + "#"
                                         + method.getName()
                                         + descriptor);
                             } catch (CubismPermissionException expectedDenied) {
                                 if (!expectedDenied.getMessage().contains(PermissionIds.TURBOISM_CUBISM_MODEL_READ)) {
-                                    failures.add("DeformBrushService read denial did not reference MODEL_READ: "
+                                    failures.add(type.getSimpleName()
+                                            + " read denial did not reference MODEL_READ: "
                                             + type.getName()
                                             + "#"
                                             + method.getName()
@@ -622,9 +662,10 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                                     + method.getName()
                                     + descriptor);
                         } catch (CubismPermissionException expectedDenied) {
-                            if (isDeformBrush
+                            if (isModelReadOrEditService
                                     && !expectedDenied.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT)) {
-                                failures.add("DeformBrushService write denial did not reference CUBISM_EDIT: "
+                                failures.add(type.getSimpleName()
+                                        + " write denial did not reference CUBISM_EDIT: "
                                         + type.getName()
                                         + "#"
                                         + method.getName()
@@ -636,7 +677,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                         }
                         final boolean requiresCubismEdit = type.getSimpleName().equals("SkinningService")
                                 || type.getSimpleName().equals("DeformPathService")
-                                || isDeformBrush;
+                                || isModelReadOrEditService;
                         if (requiresCubismEdit) {
                             try {
                                 GatewayPermissionPolicy.checkReceiverPermissions(
@@ -652,11 +693,11 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                                         + method.getName()
                                         + descriptor);
                             } catch (CubismPermissionException expectedDenied) {
-                                // Expected: SkinningService/DeformPathService/DeformBrushService writes require
-                                // TURBOISM_CUBISM_EDIT
+                                // Expected: SkinningService/DeformPathService/DeformBrushService/
+                                // ModelingTempSnapshotService writes require TURBOISM_CUBISM_EDIT
                             }
                         }
-                        final Set<String> grantedWritePermissions = isDeformBrush
+                        final Set<String> grantedWritePermissions = isModelReadOrEditService
                                 ? EDIT_ONLY_PERMISSIONS
                                 : (requiresCubismEdit ? READ_WRITE_EDIT_PERMISSIONS : READ_WRITE_PERMISSIONS);
                         try {
@@ -677,7 +718,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                                     + unexpected.getMessage()
                                     + ")");
                         }
-                        if (isDeformBrush) {
+                        if (isModelReadOrEditService) {
                             try {
                                 GatewayPermissionPolicy.checkReceiverPermissions(
                                         proxy,
@@ -687,7 +728,8 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                                         READ_EDIT_PERMISSIONS,
                                         true);
                             } catch (CubismPermissionException unexpected) {
-                                failures.add("DeformBrushService write method denied with MODEL_READ + CUBISM_EDIT: "
+                                failures.add(type.getSimpleName()
+                                        + " write method denied with MODEL_READ + CUBISM_EDIT: "
                                         + type.getName()
                                         + "#"
                                         + method.getName()
@@ -1170,9 +1212,263 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                             true,
                             Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
                             true));
+
+            // ModelingTempSnapshotService: end-to-end alignment between CubismFacadeImpl.tempSnapshots() and
+            // narrowed PythonSdkGatewaySession across {MODEL_READ}, {EDIT}, and {MODEL_READ, EDIT}.
+            // Java facade baseline: {MODEL_READ}
+            assertFalse(readOnlyFacade.tempSnapshots().isAvailable());
+            assertNotNull(readOnlyFacade.tempSnapshots().state());
+            final CubismPermissionException javaTempReadOnlySaveEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlyFacade.tempSnapshots().save(0));
+            assertTrue(javaTempReadOnlySaveEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+            final CubismPermissionException javaTempReadOnlyShowEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlyFacade.tempSnapshots().show(0));
+            assertTrue(javaTempReadOnlyShowEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+            final CubismPermissionException javaTempReadOnlyToggleEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlyFacade.tempSnapshots().toggle(0));
+            assertTrue(javaTempReadOnlyToggleEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+            final CubismPermissionException javaTempReadOnlyHideEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlyFacade.tempSnapshots().hide());
+            assertTrue(javaTempReadOnlyHideEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+
+            // Java facade baseline: {EDIT}
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> editOnlyFacade.tempSnapshots().isAvailable());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> editOnlyFacade.tempSnapshots().state());
+            assertPassesPermissionGate(() -> editOnlyFacade.tempSnapshots().save(0));
+            assertPassesPermissionGate(() -> editOnlyFacade.tempSnapshots().show(0));
+            assertPassesPermissionGate(() -> editOnlyFacade.tempSnapshots().toggle(0));
+            assertPassesPermissionGate(() -> editOnlyFacade.tempSnapshots().hide());
+
+            // Java facade baseline: {MODEL_READ, EDIT}
+            assertFalse(readEditFacade.tempSnapshots().isAvailable());
+            assertNotNull(readEditFacade.tempSnapshots().state());
+            assertPassesPermissionGate(() -> readEditFacade.tempSnapshots().save(0));
+            assertPassesPermissionGate(() -> readEditFacade.tempSnapshots().show(0));
+            assertPassesPermissionGate(() -> readEditFacade.tempSnapshots().toggle(0));
+            assertPassesPermissionGate(() -> readEditFacade.tempSnapshots().hide());
+
+            // Narrowed PythonSdkGatewaySession alignment for ModelingTempSnapshotService
+            final int facadeTempSnapshotsId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    CubismFacade.class.getName(), "tempSnapshots", new Class<?>[0], EXACT_CLASS_BRIDGE);
+            final int tempIsAvailableId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    ModelingTempSnapshotService.class.getName(), "isAvailable", new Class<?>[0], EXACT_CLASS_BRIDGE);
+            final int tempStateId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    ModelingTempSnapshotService.class.getName(), "state", new Class<?>[0], EXACT_CLASS_BRIDGE);
+            final int tempSaveId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    ModelingTempSnapshotService.class.getName(),
+                    "save",
+                    new Class<?>[] {int.class},
+                    EXACT_CLASS_BRIDGE);
+            final int tempShowId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    ModelingTempSnapshotService.class.getName(),
+                    "show",
+                    new Class<?>[] {int.class},
+                    EXACT_CLASS_BRIDGE);
+            final int tempToggleId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    ModelingTempSnapshotService.class.getName(),
+                    "toggle",
+                    new Class<?>[] {int.class},
+                    EXACT_CLASS_BRIDGE);
+            final int tempHideId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    ModelingTempSnapshotService.class.getName(), "hide", new Class<?>[0], EXACT_CLASS_BRIDGE);
+
+            // Session with {MODEL_READ} only
+            final long readOnlyTempHandle = extractHandleId(
+                    readOnlySession.handleInvoke(facadeTempSnapshotsId, readOnlyFacadeHandle, List.of()));
+            assertEquals(Boolean.FALSE, readOnlySession.handleInvoke(tempIsAvailableId, readOnlyTempHandle, List.of()));
+            assertNotNull(readOnlySession.handleInvoke(tempStateId, readOnlyTempHandle, List.of()));
+            final CubismPermissionException gwTempReadOnlySaveEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleInvoke(tempSaveId, readOnlyTempHandle, List.of(0)));
+            assertTrue(gwTempReadOnlySaveEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+            final CubismPermissionException gwTempReadOnlyShowEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleInvoke(tempShowId, readOnlyTempHandle, List.of(0)));
+            assertTrue(gwTempReadOnlyShowEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+            final CubismPermissionException gwTempReadOnlyToggleEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleInvoke(tempToggleId, readOnlyTempHandle, List.of(0)));
+            assertTrue(gwTempReadOnlyToggleEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+            final CubismPermissionException gwTempReadOnlyHideEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleInvoke(tempHideId, readOnlyTempHandle, List.of()));
+            assertTrue(gwTempReadOnlyHideEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+
+            // Session with {EDIT} only (no MODEL_READ, no MODEL_WRITE)
+            final long editOnlyTempHandle = extractHandleId(
+                    editOnlySession.handleInvoke(facadeTempSnapshotsId, editOnlyFacadeHandle, List.of()));
+            final CubismPermissionException gwTempEditOnlyStateEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> editOnlySession.handleInvoke(tempStateId, editOnlyTempHandle, List.of()));
+            assertTrue(gwTempEditOnlyStateEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_MODEL_READ));
+            assertPassesPermissionGate(() -> editOnlySession.handleInvoke(tempSaveId, editOnlyTempHandle, List.of(0)));
+            assertPassesPermissionGate(() -> editOnlySession.handleInvoke(tempShowId, editOnlyTempHandle, List.of(0)));
+            assertPassesPermissionGate(
+                    () -> editOnlySession.handleInvoke(tempToggleId, editOnlyTempHandle, List.of(0)));
+            assertPassesPermissionGate(() -> editOnlySession.handleInvoke(tempHideId, editOnlyTempHandle, List.of()));
+
+            // Session with {MODEL_READ, EDIT} (no MODEL_WRITE)
+            final long readEditTempHandle = extractHandleId(
+                    readEditSession.handleInvoke(facadeTempSnapshotsId, readEditFacadeHandle, List.of()));
+            assertEquals(Boolean.FALSE, readEditSession.handleInvoke(tempIsAvailableId, readEditTempHandle, List.of()));
+            assertNotNull(readEditSession.handleInvoke(tempStateId, readEditTempHandle, List.of()));
+            assertPassesPermissionGate(() -> readEditSession.handleInvoke(tempSaveId, readEditTempHandle, List.of(0)));
+            assertPassesPermissionGate(() -> readEditSession.handleInvoke(tempShowId, readEditTempHandle, List.of(0)));
+            assertPassesPermissionGate(
+                    () -> readEditSession.handleInvoke(tempToggleId, readEditTempHandle, List.of(0)));
+            assertPassesPermissionGate(() -> readEditSession.handleInvoke(tempHideId, readEditTempHandle, List.of()));
+
+            // Fail-closed check: unknown future ModelingTempSnapshotService method requires CUBISM_EDIT
+            final Object tempSnapshotProxy = stubProxy(ModelingTempSnapshotService.class);
+            final CubismPermissionException tempUnknownMethodEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> GatewayPermissionPolicy.checkReceiverPermissions(
+                            tempSnapshotProxy, "unknownFutureWrite", 0, false, READ_ONLY_PERMISSIONS, true));
+            assertTrue(tempUnknownMethodEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+            assertDoesNotThrow(() -> GatewayPermissionPolicy.checkReceiverPermissions(
+                    tempSnapshotProxy, "unknownFutureWrite", 0, false, EDIT_ONLY_PERMISSIONS, true));
+
+            // Non-model-read permissions (e.g. PARAMETER_READ) are denied by tempSnapshots() and state()
+            final CubismPermissionException paramReadStateEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> GatewayPermissionPolicy.checkReceiverPermissions(
+                            tempSnapshotProxy,
+                            "state",
+                            0,
+                            true,
+                            Set.of(PermissionIds.TURBOISM_CUBISM_PARAMETER_READ),
+                            true));
+            assertTrue(paramReadStateEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_MODEL_READ));
+            final CubismPermissionException tempFacadeWriteOnlyEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> GatewayPermissionPolicy.checkReceiverPermissions(
+                            readOnlyFacade,
+                            "tempSnapshots",
+                            0,
+                            true,
+                            Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                            true));
+            assertTrue(tempFacadeWriteOnlyEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_MODEL_READ));
+            final CubismPermissionException tempFacadeParamReadEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> GatewayPermissionPolicy.checkReceiverPermissions(
+                            readOnlyFacade,
+                            "tempSnapshots",
+                            0,
+                            true,
+                            Set.of(PermissionIds.TURBOISM_CUBISM_PARAMETER_READ),
+                            true));
+            assertTrue(tempFacadeParamReadEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_MODEL_READ));
         } finally {
             scope.close();
         }
+    }
+
+    @Test
+    void everyCubismFacadeServiceIsCoveredByGatewayPolicyOrExplicitExemption() {
+        final List<Class<?>> discovered = discoverCubismFacadeServiceInterfaces(CubismFacade.class);
+        assertFalse(discovered.isEmpty(), "Expected CubismFacade to expose public dev.turboism.sdk.cubism.* services");
+        assertTrue(
+                discovered.contains(ModelingTempSnapshotService.class),
+                "Expected ModelingTempSnapshotService to be discovered on CubismFacade");
+
+        final List<String> missing = findUncoveredCubismFacadeServices(
+                CubismFacade.class,
+                STANDARD_CUBISM_GATEWAY_PACKAGES,
+                SKIPPED_STANDARD_GATEWAY_SIMPLE_NAMES,
+                CUBISM_FACADE_EXPLICIT_EXEMPTIONS);
+        assertTrue(
+                missing.isEmpty(),
+                "Uncovered CubismFacade service interfaces missing from standardCubismGatewayPackages or explicit exemptions:\n"
+                        + String.join("\n", missing));
+
+        for (final Map.Entry<Class<?>, String> exemption : CUBISM_FACADE_EXPLICIT_EXEMPTIONS.entrySet()) {
+            assertTrue(
+                    discovered.contains(exemption.getKey()),
+                    "Stale CubismFacade explicit exemption not found on CubismFacade: "
+                            + exemption.getKey().getName());
+            assertTrue(
+                    exemption.getValue() != null && !exemption.getValue().isBlank(),
+                    "CubismFacade explicit exemption must document a non-blank reason: "
+                            + exemption.getKey().getName());
+        }
+
+        // Guard self-check 1: removing a registered service package must fail with missing type & package
+        final Set<String> withoutTempSnapshot = new HashSet<>(STANDARD_CUBISM_GATEWAY_PACKAGES);
+        withoutTempSnapshot.remove("dev.turboism.sdk.cubism.tempsnapshot");
+        final List<String> missingAfterRemoval = findUncoveredCubismFacadeServices(
+                CubismFacade.class,
+                withoutTempSnapshot,
+                SKIPPED_STANDARD_GATEWAY_SIMPLE_NAMES,
+                CUBISM_FACADE_EXPLICIT_EXEMPTIONS);
+        assertTrue(
+                missingAfterRemoval.stream()
+                        .anyMatch(entry -> entry.contains(ModelingTempSnapshotService.class.getName())
+                                && entry.contains("dev.turboism.sdk.cubism.tempsnapshot")),
+                "Expected guard to report ModelingTempSnapshotService when package is removed, got: "
+                        + missingAfterRemoval);
+
+        // Guard self-check 2: synthetic facade exposing an unregistered Cubism service interface must fail
+        final List<String> syntheticMissing =
+                findUncoveredCubismFacadeServices(SyntheticUncoveredCubismFacade.class, Set.of(), Set.of(), Map.of());
+        assertTrue(
+                syntheticMissing.stream()
+                        .anyMatch(entry -> entry.contains(ModelingTempSnapshotService.class.getName())
+                                && entry.contains("dev.turboism.sdk.cubism.tempsnapshot")),
+                "Expected guard to fail on unregistered synthetic CubismFacade service, got: " + syntheticMissing);
+    }
+
+    private interface SyntheticUncoveredCubismFacade {
+        ModelingTempSnapshotService unregisteredTempSnapshots();
+    }
+
+    private static List<Class<?>> discoverCubismFacadeServiceInterfaces(final Class<?> facadeInterface) {
+        final Set<Class<?>> services = new java.util.LinkedHashSet<>();
+        final Method[] methods = facadeInterface.getMethods();
+        java.util.Arrays.sort(methods, Comparator.comparing(Method::getName));
+        for (final Method method : methods) {
+            if (!Modifier.isPublic(method.getModifiers())
+                    || Modifier.isStatic(method.getModifiers())
+                    || method.getParameterCount() != 0
+                    || method.isSynthetic()
+                    || method.isBridge()) {
+                continue;
+            }
+            final Class<?> returnType = method.getReturnType();
+            if (returnType.isInterface()
+                    && Modifier.isPublic(returnType.getModifiers())
+                    && !returnType.isEnum()
+                    && !returnType.isRecord()
+                    && returnType.getName().startsWith("dev.turboism.sdk.cubism.")) {
+                services.add(returnType);
+            }
+        }
+        return List.copyOf(services);
+    }
+
+    private static List<String> findUncoveredCubismFacadeServices(
+            final Class<?> facadeInterface,
+            final Set<String> standardPackages,
+            final Set<String> skippedSimpleNames,
+            final Map<Class<?>, String> explicitExemptions) {
+        final List<String> uncovered = new ArrayList<>();
+        for (final Class<?> serviceType : discoverCubismFacadeServiceInterfaces(facadeInterface)) {
+            final boolean coveredByStandardLoop = standardPackages.contains(serviceType.getPackageName())
+                    && !skippedSimpleNames.contains(serviceType.getSimpleName());
+            final boolean coveredByExemption = explicitExemptions.containsKey(serviceType);
+            if (!coveredByStandardLoop && !coveredByExemption) {
+                uncovered.add(serviceType.getName() + " (package=" + serviceType.getPackageName() + ")");
+            }
+        }
+        return uncovered;
     }
 
     private static long extractHandleId(final Object wireValue) {

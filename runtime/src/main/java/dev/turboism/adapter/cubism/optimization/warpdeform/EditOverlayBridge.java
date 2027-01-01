@@ -1,6 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.OverlayGeometrySupport;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.OverlayStateTrackers.CornerOverlayState;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.OverlayStateTrackers.FloatArraySnapshot;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.OverlayStateTrackers.LineOverlayState;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.OverlayStateTrackers.WeightMapOverlayState;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -560,7 +565,7 @@ public final class EditOverlayBridge implements AutoCloseable {
         }
 
         final float[] scratch = CORNER_SCRATCH.get();
-        fillCornerPositions(scratch, pos, col, row, sizeX * scale, sizeY * scale);
+        OverlayGeometrySupport.fillCornerPositions(scratch, pos, col, row, sizeX * scale, sizeY * scale);
         final CornerOverlayState cache = cornerCache.getOrCompute(entity, CornerOverlayState::new);
         final boolean geomDirty = !cache.matchesGeometry(meshPositions, meshIndices, scratch);
         if (geomDirty) {
@@ -587,56 +592,6 @@ public final class EditOverlayBridge implements AutoCloseable {
             cache.recordColor(red, green, blue, opacity);
         }
         return true;
-    }
-
-    private static void fillCornerPositions(
-            final float[] out, final float[] pos, final int col, final int row, final float fx, final float fy) {
-        final int stride = col + 1;
-        final int nwIdx = 0;
-        final int nwS = stride * COORD_STRIDE;
-        final int nwE = COORD_STRIDE;
-        final int neIdx = col * COORD_STRIDE;
-        final int neS = (stride + col) * COORD_STRIDE;
-        final int neW = (col - 1) * COORD_STRIDE;
-        final int swIdx = (row * stride) * COORD_STRIDE;
-        final int swN = ((row - 1) * stride) * COORD_STRIDE;
-        final int swE = (row * stride + 1) * COORD_STRIDE;
-        final int seIdx = (row * stride + col) * COORD_STRIDE;
-        final int seN = ((row - 1) * stride + col) * COORD_STRIDE;
-        final int seW = (row * stride + col - 1) * COORD_STRIDE;
-
-        // Triangle 0: NW
-        out[0] = pos[nwIdx];
-        out[1] = pos[nwIdx + 1];
-        out[2] = lerp(pos[nwIdx], pos[nwE], fx);
-        out[3] = lerp(pos[nwIdx + 1], pos[nwE + 1], fy);
-        out[4] = lerp(pos[nwIdx], pos[nwS], fx);
-        out[5] = lerp(pos[nwIdx + 1], pos[nwS + 1], fy);
-        // Triangle 1: NE
-        out[6] = pos[neIdx];
-        out[7] = pos[neIdx + 1];
-        out[8] = lerp(pos[neIdx], pos[neS], fx);
-        out[9] = lerp(pos[neIdx + 1], pos[neS + 1], fy);
-        out[10] = lerp(pos[neIdx], pos[neW], fx);
-        out[11] = lerp(pos[neIdx + 1], pos[neW + 1], fy);
-        // Triangle 2: SW
-        out[12] = pos[swIdx];
-        out[13] = pos[swIdx + 1];
-        out[14] = lerp(pos[swIdx], pos[swN], fx);
-        out[15] = lerp(pos[swIdx + 1], pos[swN + 1], fy);
-        out[16] = lerp(pos[swIdx], pos[swE], fx);
-        out[17] = lerp(pos[swIdx + 1], pos[swE + 1], fy);
-        // Triangle 3: SE
-        out[18] = pos[seIdx];
-        out[19] = pos[seIdx + 1];
-        out[20] = lerp(pos[seIdx], pos[seW], fx);
-        out[21] = lerp(pos[seIdx + 1], pos[seW + 1], fy);
-        out[22] = lerp(pos[seIdx], pos[seN], fx);
-        out[23] = lerp(pos[seIdx + 1], pos[seN + 1], fy);
-    }
-
-    private static float lerp(final float a, final float b, final float t) {
-        return a + (b - a) * t;
     }
 
     private boolean drawMajorLines(
@@ -724,8 +679,8 @@ public final class EditOverlayBridge implements AutoCloseable {
             overlayOps.lineRendererSetPositions(renderer, pos);
             overlayOps.lineRendererSetStep(renderer, STEP_2D);
             final int[] indices = majorOnly
-                    ? buildMajorLineIndices(col, row, expectedIndices)
-                    : buildDetailLineIndices(col, row, expectedIndices);
+                    ? OverlayGeometrySupport.buildMajorLineIndices(col, row, expectedIndices)
+                    : OverlayGeometrySupport.buildDetailLineIndices(col, row, expectedIndices);
             overlayOps.lineRendererSetIndices(renderer, indices);
             overlayOps.lineRendererUpdateMeshData(renderer);
             uploadedViaUpdateMeshData = true;
@@ -759,50 +714,6 @@ public final class EditOverlayBridge implements AutoCloseable {
             cache.recordColor(r, g, b, a);
         }
         return true;
-    }
-
-    private static int[] buildMajorLineIndices(final int col, final int row, final int len) {
-        final int[] indices = new int[len];
-        final int stride = col + 1;
-        int idx = 0;
-        for (int c = 0; c <= col; c += Math.max(col, 1)) {
-            for (int r = 0; r < row; r++) {
-                indices[idx++] = c + r * stride;
-                indices[idx++] = c + (r + 1) * stride;
-            }
-            if (col == 0) {
-                break;
-            }
-        }
-        for (int r = 0; r <= row; r += Math.max(row, 1)) {
-            for (int c = 0; c < col; c++) {
-                indices[idx++] = c + r * stride;
-                indices[idx++] = c + 1 + r * stride;
-            }
-            if (row == 0) {
-                break;
-            }
-        }
-        return indices;
-    }
-
-    private static int[] buildDetailLineIndices(final int col, final int row, final int len) {
-        final int[] indices = new int[len];
-        final int stride = col + 1;
-        int idx = 0;
-        for (int c = 0; c <= col; c++) {
-            for (int r = 0; r < row; r++) {
-                indices[idx++] = c + r * stride;
-                indices[idx++] = c + (r + 1) * stride;
-            }
-        }
-        for (int r = 0; r <= row; r++) {
-            for (int c = 0; c < col; c++) {
-                indices[idx++] = c + r * stride;
-                indices[idx++] = c + 1 + r * stride;
-            }
-        }
-        return indices;
     }
 
     private boolean shouldUploadSelectedPointBuffer(
@@ -890,7 +801,7 @@ public final class EditOverlayBridge implements AutoCloseable {
             if (resizedPositions
                     || resizedIndices
                     || !cache.matchesGeometry(meshPositions, meshIndices, pos, col, row)) {
-                fillWeightMapGeometry(pos, col, row, meshPositions, meshIndices);
+                OverlayGeometrySupport.fillWeightMapGeometry(pos, col, row, meshPositions, meshIndices);
                 dh.floatBufferUpload.invokeExact((Object) dh.meshGetPositionsBuffer.invokeExact(mesh));
                 if (resizedIndices || !cache.matchesDimensions(meshIndices, col, row)) {
                     dh.intBufferUpload.invokeExact((Object) dh.meshGetIndicesBuffer.invokeExact(mesh));
@@ -911,7 +822,7 @@ public final class EditOverlayBridge implements AutoCloseable {
             if (resizedColors
                     || !cache.matchesColors(
                             meshColors, weights, gridPointCount, baseRed, baseGreen, baseBlue, baseAlpha)) {
-                fillWeightMapColors(
+                OverlayGeometrySupport.fillWeightMapColors(
                         weights,
                         gridPointCount,
                         meshPosLen / COORD_STRIDE,
@@ -927,13 +838,13 @@ public final class EditOverlayBridge implements AutoCloseable {
                 overlayUploadsElided.increment();
             }
 
-            if (!cache.materialInitialized) {
+            if (!cache.isMaterialInitialized()) {
                 final Object material = (Object) dh.meshRendererGetMaterial.invokeExact(renderer);
                 if (material == null) {
                     return false;
                 }
                 dh.materialSetColor.invokeExact(material, POINT_REF_BASE_NAME, dh.opaqueWhiteColor);
-                cache.materialInitialized = true;
+                cache.markMaterialInitialized();
             }
             return true;
         } catch (final Throwable failure) {
@@ -995,128 +906,6 @@ public final class EditOverlayBridge implements AutoCloseable {
             weights[pointIndex] = rawWeight instanceof Float f ? f.floatValue() : ZERO_F;
         }
         return weights;
-    }
-
-    private static void fillWeightMapGeometry(
-            final float[] pos, final int col, final int row, final float[] meshPositions, final int[] meshIndices) {
-        final int colPlus1 = col + 1;
-        int posWrite = 0;
-        int idxWrite = 0;
-        for (int r = 0; r < row; r++) {
-            final int rowGridOffset = r * colPlus1;
-            final int centersStart = posWrite + colPlus1 * COORD_STRIDE;
-            for (int c = 0; c < col; c++) {
-                final int tl = rowGridOffset + c;
-                final int tr = tl + 1;
-                final int bl = tl + colPlus1;
-                final int br = bl + 1;
-
-                meshPositions[posWrite++] = pos[tl * COORD_STRIDE];
-                meshPositions[posWrite++] = pos[tl * COORD_STRIDE + 1];
-
-                final int centerOut = centersStart + c * COORD_STRIDE;
-                meshPositions[centerOut] = (pos[tl * COORD_STRIDE]
-                                + pos[tr * COORD_STRIDE]
-                                + pos[bl * COORD_STRIDE]
-                                + pos[br * COORD_STRIDE])
-                        / WEIGHT_NEIGHBOR_DIVISOR;
-                meshPositions[centerOut + 1] = (pos[tl * COORD_STRIDE + 1]
-                                + pos[tr * COORD_STRIDE + 1]
-                                + pos[bl * COORD_STRIDE + 1]
-                                + pos[br * COORD_STRIDE + 1])
-                        / WEIGHT_NEIGHBOR_DIVISOR;
-
-                final int tlMesh = r * (colPlus1 + col) + c;
-                final int trMesh = tlMesh + 1;
-                final int centerMesh = tlMesh + colPlus1;
-                final int blMesh = centerMesh + col;
-                final int brMesh = blMesh + 1;
-
-                meshIndices[idxWrite++] = centerMesh;
-                meshIndices[idxWrite++] = tlMesh;
-                meshIndices[idxWrite++] = trMesh;
-                meshIndices[idxWrite++] = centerMesh;
-                meshIndices[idxWrite++] = trMesh;
-                meshIndices[idxWrite++] = brMesh;
-                meshIndices[idxWrite++] = centerMesh;
-                meshIndices[idxWrite++] = brMesh;
-                meshIndices[idxWrite++] = blMesh;
-                meshIndices[idxWrite++] = centerMesh;
-                meshIndices[idxWrite++] = blMesh;
-                meshIndices[idxWrite++] = tlMesh;
-            }
-            final int rightEnd = (rowGridOffset + col) * COORD_STRIDE;
-            meshPositions[posWrite++] = pos[rightEnd];
-            meshPositions[posWrite++] = pos[rightEnd + 1];
-            posWrite += col * COORD_STRIDE;
-        }
-        final int bottomRowOffset = row * colPlus1 * COORD_STRIDE;
-        System.arraycopy(pos, bottomRowOffset, meshPositions, posWrite, colPlus1 * COORD_STRIDE);
-    }
-
-    private static void fillWeightMapColors(
-            final float[] weights,
-            final int gridPointCount,
-            final int meshVertexCount,
-            final int col,
-            final float red,
-            final float green,
-            final float blue,
-            final float baseAlpha,
-            final float[] colors) {
-        Arrays.fill(colors, ZERO_F);
-        final int colPlus1 = col + 1;
-        for (int v = 0; v < gridPointCount; v++) {
-            final float raw = weights[v];
-            final float alpha = (Float.isNaN(raw) || raw == ZERO_F) ? ZERO_F : raw * baseAlpha;
-            final int rowIdx = v / colPlus1;
-            final int colIdx = v % colPlus1;
-            final int meshIdx = v + rowIdx * col;
-            final int colorOff = meshIdx * COLOR_STRIDE;
-            colors[colorOff] = red * alpha;
-            colors[colorOff + 1] = green * alpha;
-            colors[colorOff + 2] = blue * alpha;
-            colors[colorOff + 3] = alpha;
-            if (alpha == ZERO_F) {
-                continue;
-            }
-            final float delta = alpha / WEIGHT_NEIGHBOR_DIVISOR;
-            final int tlCenter = meshIdx - col - 1;
-            final int trCenter = meshIdx - col;
-            final int blCenter = meshIdx + col;
-            final int brCenter = meshIdx + col + 1;
-            if (colIdx == 0) {
-                accumulateCenterColor(colors, trCenter, meshVertexCount, delta, red, green, blue);
-                accumulateCenterColor(colors, brCenter, meshVertexCount, delta, red, green, blue);
-            } else if (colIdx == col) {
-                accumulateCenterColor(colors, tlCenter, meshVertexCount, delta, red, green, blue);
-                accumulateCenterColor(colors, blCenter, meshVertexCount, delta, red, green, blue);
-            } else {
-                accumulateCenterColor(colors, tlCenter, meshVertexCount, delta, red, green, blue);
-                accumulateCenterColor(colors, trCenter, meshVertexCount, delta, red, green, blue);
-                accumulateCenterColor(colors, blCenter, meshVertexCount, delta, red, green, blue);
-                accumulateCenterColor(colors, brCenter, meshVertexCount, delta, red, green, blue);
-            }
-        }
-    }
-
-    private static void accumulateCenterColor(
-            final float[] colors,
-            final int vertexIndex,
-            final int meshVertexCount,
-            final float delta,
-            final float red,
-            final float green,
-            final float blue) {
-        if (vertexIndex < 0 || vertexIndex >= meshVertexCount) {
-            return;
-        }
-        final int base = vertexIndex * COLOR_STRIDE;
-        final float nextAlpha = colors[base + 3] + delta;
-        colors[base] = red * nextAlpha;
-        colors[base + 1] = green * nextAlpha;
-        colors[base + 2] = blue * nextAlpha;
-        colors[base + 3] = nextAlpha;
     }
 
     private static DrawHandles resolveDrawHandles(final ClassLoader loader) throws ReflectiveOperationException {
@@ -1328,186 +1117,6 @@ public final class EditOverlayBridge implements AutoCloseable {
             HostHandles.HostField drawLineNormalField,
             HostHandles.HostField drawLineSelectedField,
             HostHandles.HostField drawWeightMapField) {}
-
-    private static final class CornerOverlayState {
-
-        private final float[] lastPositions = new float[CORNER_POSITION_FLOATS];
-        private float[] lastHostPositions;
-        private int[] lastHostIndices;
-        private boolean hasColor;
-        private float lastR;
-        private float lastG;
-        private float lastB;
-        private float lastA;
-
-        private boolean matchesGeometry(final float[] hostPos, final int[] hostIdx, final float[] candidate) {
-            return lastHostPositions == hostPos
-                    && lastHostIndices == hostIdx
-                    && Arrays.equals(lastPositions, candidate);
-        }
-
-        private void recordGeometry(final float[] hostPos, final int[] hostIdx, final float[] candidate) {
-            lastHostPositions = hostPos;
-            lastHostIndices = hostIdx;
-            System.arraycopy(candidate, 0, lastPositions, 0, CORNER_POSITION_FLOATS);
-        }
-
-        private boolean matchesColor(final float r, final float g, final float b, final float a) {
-            return hasColor
-                    && Float.floatToIntBits(lastR) == Float.floatToIntBits(r)
-                    && Float.floatToIntBits(lastG) == Float.floatToIntBits(g)
-                    && Float.floatToIntBits(lastB) == Float.floatToIntBits(b)
-                    && Float.floatToIntBits(lastA) == Float.floatToIntBits(a);
-        }
-
-        private void recordColor(final float r, final float g, final float b, final float a) {
-            hasColor = true;
-            lastR = r;
-            lastG = g;
-            lastB = b;
-            lastA = a;
-        }
-    }
-
-    private static final class LineOverlayState {
-
-        private float[] lastPositions;
-        private int lastCol = -1;
-        private int lastRow = -1;
-        private boolean hasColor;
-        private float lastR;
-        private float lastG;
-        private float lastB;
-        private float lastA;
-
-        private boolean matchesPositions(final float[] pos, final int col, final int row) {
-            return lastCol == col && lastRow == row && lastPositions != null && Arrays.equals(lastPositions, pos);
-        }
-
-        private void recordPositions(final float[] pos, final int col, final int row) {
-            lastCol = col;
-            lastRow = row;
-            if (lastPositions == null || lastPositions.length != pos.length) {
-                lastPositions = new float[pos.length];
-            }
-            System.arraycopy(pos, 0, lastPositions, 0, pos.length);
-        }
-
-        private boolean matchesColor(final float r, final float g, final float b, final float a) {
-            return hasColor
-                    && Float.floatToIntBits(lastR) == Float.floatToIntBits(r)
-                    && Float.floatToIntBits(lastG) == Float.floatToIntBits(g)
-                    && Float.floatToIntBits(lastB) == Float.floatToIntBits(b)
-                    && Float.floatToIntBits(lastA) == Float.floatToIntBits(a);
-        }
-
-        private void recordColor(final float r, final float g, final float b, final float a) {
-            hasColor = true;
-            lastR = r;
-            lastG = g;
-            lastB = b;
-            lastA = a;
-        }
-    }
-
-    private static final class FloatArraySnapshot {
-
-        private float[] snapshot;
-
-        private boolean matchesAndUpdate(final float[] current) {
-            if (snapshot != null && Arrays.equals(snapshot, current)) {
-                return true;
-            }
-            if (snapshot == null || snapshot.length != current.length) {
-                snapshot = new float[current.length];
-            }
-            System.arraycopy(current, 0, snapshot, 0, current.length);
-            return false;
-        }
-    }
-
-    private static final class WeightMapOverlayState {
-
-        private float[] lastHostMeshPositions;
-        private int[] lastHostMeshIndices;
-        private float[] lastHostMeshColors;
-        private float[] lastPositions;
-        private int lastCol = -1;
-        private int lastRow = -1;
-        private float[] lastWeights;
-        private int lastWeightCount = -1;
-        private float lastR;
-        private float lastG;
-        private float lastB;
-        private float lastA;
-        private boolean materialInitialized;
-
-        private boolean matchesDimensions(final int[] hostIndices, final int col, final int row) {
-            return lastHostMeshIndices == hostIndices && lastCol == col && lastRow == row;
-        }
-
-        private boolean matchesGeometry(
-                final float[] hostPositions, final int[] hostIndices, final float[] pos, final int col, final int row) {
-            return lastHostMeshPositions == hostPositions
-                    && lastHostMeshIndices == hostIndices
-                    && lastCol == col
-                    && lastRow == row
-                    && lastPositions != null
-                    && Arrays.equals(lastPositions, pos);
-        }
-
-        private void recordGeometry(
-                final float[] hostPositions, final int[] hostIndices, final float[] pos, final int col, final int row) {
-            lastHostMeshPositions = hostPositions;
-            lastHostMeshIndices = hostIndices;
-            lastCol = col;
-            lastRow = row;
-            if (lastPositions == null || lastPositions.length != pos.length) {
-                lastPositions = new float[pos.length];
-            }
-            System.arraycopy(pos, 0, lastPositions, 0, pos.length);
-        }
-
-        private boolean matchesColors(
-                final float[] hostColors,
-                final float[] weights,
-                final int weightCount,
-                final float r,
-                final float g,
-                final float b,
-                final float a) {
-            if (lastHostMeshColors != hostColors
-                    || lastWeights == null
-                    || lastWeightCount != weightCount
-                    || Float.floatToIntBits(lastR) != Float.floatToIntBits(r)
-                    || Float.floatToIntBits(lastG) != Float.floatToIntBits(g)
-                    || Float.floatToIntBits(lastB) != Float.floatToIntBits(b)
-                    || Float.floatToIntBits(lastA) != Float.floatToIntBits(a)) {
-                return false;
-            }
-            return Arrays.equals(lastWeights, 0, weightCount, weights, 0, weightCount);
-        }
-
-        private void recordColors(
-                final float[] hostColors,
-                final float[] weights,
-                final int weightCount,
-                final float r,
-                final float g,
-                final float b,
-                final float a) {
-            lastHostMeshColors = hostColors;
-            lastWeightCount = weightCount;
-            if (lastWeights == null || lastWeights.length < weightCount) {
-                lastWeights = new float[weightCount];
-            }
-            System.arraycopy(weights, 0, lastWeights, 0, weightCount);
-            lastR = r;
-            lastG = g;
-            lastB = b;
-            lastA = a;
-        }
-    }
 
     private static final class FallbackOverlayOps implements EditSubtreeCompiledAccessors.OverlayOps {
 

@@ -2945,6 +2945,14 @@
         "5.2.00..5.2.02": "com/live2d/cubism/view/palette/timeline/b/a"
       }
     },
+    "cubism.view.palette.timeline.trackShiftUtils": {
+      "default": "com/live2d/cubism/view/palette/timeline/Utils/V",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/cubism/view/palette/timeline/Utils/J",
+        "5.0.03..5.1.03": "com/live2d/cubism/view/palette/timeline/Utils/K",
+        "5.2.00..5.2.03": "com/live2d/cubism/view/palette/timeline/Utils/P"
+      }
+    },
     "cubism.view.palette.timeline.utils": {
       "default": "com/live2d/cubism/view/palette/timeline/Utils/v",
       "overrides": {

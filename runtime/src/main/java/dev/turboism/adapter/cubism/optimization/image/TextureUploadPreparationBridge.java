@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.image;
 
 import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.sdk.plugin.Registration;
 import java.awt.image.BufferedImage;
@@ -168,6 +169,7 @@ public final class TextureUploadPreparationBridge implements AutoCloseable {
         } catch (final Exception | Error failure) {
             throw failure;
         } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw new IllegalStateException(failure);
         }
         lastProfile = new ProfileDecision(profile, desktop);

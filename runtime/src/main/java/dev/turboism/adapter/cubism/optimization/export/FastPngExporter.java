@@ -805,12 +805,12 @@ public final class FastPngExporter {
         try {
             resolveWritableHandles(writable.getClass()).writePage.invokeExact(writable, output);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             rethrowUnchecked(failure);
         }
     }
 
     private static void rethrowUnchecked(final Throwable failure) {
-        FatalErrors.rethrowIfFatal(failure);
         if (failure instanceof RuntimeException runtime) {
             throw runtime;
         }
