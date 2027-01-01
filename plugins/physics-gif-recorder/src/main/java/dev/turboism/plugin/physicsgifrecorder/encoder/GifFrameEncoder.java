@@ -151,6 +151,37 @@ public final class GifFrameEncoder implements AutoCloseable {
             final int height,
             final Color backgroundColor)
             throws IOException, InterruptedException {
+        exportFromPngFrames(pngFrames, fps, executable, output, maxBytes, width, height, backgroundColor, null);
+    }
+
+    /**
+     * Encodes staged lossless PNG frames into an animated GIF, flattening transparency onto
+     * {@code backgroundColor} and optionally running Gifsicle to meet {@code maxBytes}, reporting
+     * frame encoding and optimization step progress to {@code progress} when provided.
+     *
+     * @param pngFrames ordered staged PNG frame files, never {@code null} or empty
+     * @param fps recording frame rate
+     * @param executable Gifsicle executable path when {@code maxBytes != Long.MAX_VALUE}
+     * @param output destination GIF file, never {@code null}
+     * @param maxBytes size ceiling in bytes, or {@link Long#MAX_VALUE} when optimization is off
+     * @param width requested output width in pixels
+     * @param height requested output height in pixels
+     * @param backgroundColor matte color used to flatten alpha
+     * @param progress optional progress listener invoked synchronously on each frame and step
+     * @throws IOException when frames cannot be read/encoded or Gifsicle fails
+     * @throws InterruptedException when the calling thread is interrupted
+     */
+    public static void exportFromPngFrames(
+            final List<Path> pngFrames,
+            final int fps,
+            final String executable,
+            final Path output,
+            final long maxBytes,
+            final int width,
+            final int height,
+            final Color backgroundColor,
+            final ExportProgressListener progress)
+            throws IOException, InterruptedException {
         Objects.requireNonNull(pngFrames, "pngFrames");
         Objects.requireNonNull(output, "output");
         if (pngFrames.isEmpty()) {
@@ -158,7 +189,7 @@ public final class GifFrameEncoder implements AutoCloseable {
         }
         final Color matte = backgroundColor != null ? backgroundColor : Color.WHITE;
         if (maxBytes == Long.MAX_VALUE) {
-            encodePngFramesToGif(pngFrames, fps, output, width, height, matte);
+            encodePngFramesToGif(pngFrames, fps, output, width, height, matte, progress);
             return;
         }
         if (Thread.currentThread().isInterrupted()) {
@@ -172,8 +203,8 @@ public final class GifFrameEncoder implements AutoCloseable {
                     ? Files.createTempFile(parent, ".turboism-physics-raw-", ".gif")
                     : Files.createTempFile("turboism-physics-raw-", ".gif");
             final BufferedImage first = FrameImageProcessor.readPng(pngFrames.get(0));
-            encodePngFramesToGif(pngFrames, fps, intermediateGif, first.getWidth(), first.getHeight(), matte);
-            optimize(executable, intermediateGif, output, maxBytes, width, height, pngFrames.size());
+            encodePngFramesToGif(pngFrames, fps, intermediateGif, first.getWidth(), first.getHeight(), matte, progress);
+            optimize(executable, intermediateGif, output, maxBytes, width, height, pngFrames.size(), progress);
         } finally {
             if (intermediateGif != null) {
                 try {
@@ -191,8 +222,10 @@ public final class GifFrameEncoder implements AutoCloseable {
             final Path destination,
             final int targetWidth,
             final int targetHeight,
-            final Color backgroundColor)
+            final Color backgroundColor,
+            final ExportProgressListener progress)
             throws IOException, InterruptedException {
+        final int total = pngFrames.size();
         try (var encoder = new GifFrameEncoder(destination, fps)) {
             OrderedParallelFramePipeline.processInOrder(
                     pngFrames,
@@ -200,7 +233,12 @@ public final class GifFrameEncoder implements AutoCloseable {
                         final BufferedImage decoded = FrameImageProcessor.readPng(framePath);
                         return FrameImageProcessor.prepare(decoded, targetWidth, targetHeight, false, backgroundColor);
                     },
-                    (index, flattened) -> encoder.append(flattened));
+                    (index, flattened) -> {
+                        encoder.append(flattened);
+                        if (progress != null) {
+                            progress.onProgress(ExportProgressListener.Phase.ENCODING, index + 1, total);
+                        }
+                    });
         }
     }
 
@@ -226,6 +264,34 @@ public final class GifFrameEncoder implements AutoCloseable {
             final int height,
             final int frameCount)
             throws IOException, InterruptedException {
+        optimize(executable, source, output, maxBytes, width, height, frameCount, null);
+    }
+
+    /**
+     * Optimizes or rescales a recorded GIF to fit within the requested size ceiling, reporting
+     * Gifsicle step progress to {@code progress} when provided.
+     *
+     * @param executable Gifsicle executable path
+     * @param source recorded source GIF path
+     * @param output destination GIF path
+     * @param maxBytes maximum output size in bytes, or {@link Long#MAX_VALUE} to skip optimization
+     * @param width target width in pixels
+     * @param height target height in pixels
+     * @param frameCount expected frame count
+     * @param progress optional progress listener invoked synchronously on each optimization step
+     * @throws IOException when optimization or verification fails
+     * @throws InterruptedException when the worker thread is interrupted
+     */
+    public static void optimize(
+            final String executable,
+            final Path source,
+            final Path output,
+            final long maxBytes,
+            final int width,
+            final int height,
+            final int frameCount,
+            final ExportProgressListener progress)
+            throws IOException, InterruptedException {
         if (maxBytes == Long.MAX_VALUE) {
             // Optimization is off: the operator asked for this pixel size with no size ceiling, so
             // Gifsicle is not part of this export at all. Shelling out anyway made a machine without
@@ -236,6 +302,9 @@ public final class GifFrameEncoder implements AutoCloseable {
         // Every attempt uses the original recording, avoiding cumulative quantization/resizing damage.
         for (int step = 0; step < MAX_OPTIMIZATION_STEPS; step++) {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            if (progress != null) {
+                progress.onProgress(ExportProgressListener.Phase.OPTIMIZING, step + 1, MAX_OPTIMIZATION_STEPS);
+            }
             final double scale = step < 3 ? 1 : Math.pow(0.8, step - 2);
             final int colors = step == 0 ? 256 : step == 1 ? 128 : step < 10 ? 64 : 16;
             final List<String> command = List.of(
