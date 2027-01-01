@@ -33,7 +33,55 @@ public final class InstallerManifest {
 
     private static final Pattern PLUGIN_ENTRY = Pattern.compile("^:plugins:[a-z0-9-]+$");
 
+    private static final Pattern STRICT_VERSION =
+            Pattern.compile("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$");
+
+    private static final Pattern PRERELEASE_VERSION = Pattern.compile(
+            "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)-(?:(?:alpha|beta|rc)\\.(?:0|[1-9][0-9]*)|0\\.nightly\\.[1-9][0-9]*)$");
+
     private InstallerManifest() {}
+
+    /**
+     * Validates that an installer version is canonical, matches the declared framework version, and
+     * is built with {@code -PturboismRelease=true}.
+     *
+     * @param version the requested installer version
+     * @param frameworkVersion the declared framework version from the root build
+     * @param releaseBuild whether {@code -PturboismRelease=true} is active
+     * @return the validated version string
+     * @throws GradleException when any release-version precondition fails
+     */
+    public static String validateInstallerVersion(String version, String frameworkVersion, boolean releaseBuild) {
+        if (!STRICT_VERSION.matcher(version).matches()
+                && !PRERELEASE_VERSION.matcher(version).matches()) {
+            throw new GradleException("installerVersion must be a canonical published product version: " + version);
+        }
+        if (!version.equals(frameworkVersion)) {
+            throw new GradleException(
+                    "installerVersion " + version + " must equal Turboism framework version " + frameworkVersion);
+        }
+        if (!releaseBuild) {
+            throw new GradleException("installer tasks require -PturboismRelease=true");
+        }
+        return version;
+    }
+
+    /**
+     * Requires a non-blank {@code -PinstallerVersion=<version>} property and validates it against
+     * {@link #validateInstallerVersion(String, String, boolean)}.
+     *
+     * @param rawVersion the raw property value (may be null or blank)
+     * @param frameworkVersion the declared framework version from the root build
+     * @param releaseBuild whether {@code -PturboismRelease=true} is active
+     * @return the validated version string
+     * @throws GradleException when the property is missing/blank or invalid
+     */
+    public static String requireInstallerVersion(String rawVersion, String frameworkVersion, boolean releaseBuild) {
+        if (rawVersion == null || rawVersion.isBlank()) {
+            throw new GradleException("installer tasks require -PinstallerVersion=<version>");
+        }
+        return validateInstallerVersion(rawVersion, frameworkVersion, releaseBuild);
+    }
 
     /**
      * Rejects a JSON Unicode escape that is not written with ASCII hexadecimal digits, and returns

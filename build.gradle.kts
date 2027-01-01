@@ -3,6 +3,7 @@ import com.bmuschko.gradle.izpack.IzPackPluginExtension
 import dev.turboism.gradle.CommandLine
 import dev.turboism.gradle.internal.MappingReviewArgsFile
 import dev.turboism.gradle.internal.VerificationStamps
+import java.io.File
 import org.gradle.api.tasks.JavaExec
 import org.gradle.api.tasks.SourceSetContainer
 
@@ -40,38 +41,43 @@ spotless {
         ktfmt(libs.versions.ktfmt.get()).kotlinlangStyle()
     }
     json {
-        target("**/*.json")
-        targetExclude(
-            "build/**",
-            "**/build/**",
-            ".gradle/**",
-            ".worktrees/**",
-            ".claude/**",
-            ".idea/**",
-            "node_modules/**",
-            "**/node_modules/**",
-            "bootstrap/src/**",
-            "core/*/src/**",
-            "plugins/*/src/**",
-            "plugins/shared/*/src/**",
-            "runtime/src/**",
-            "sdk/src/**",
-            "testing/*/src/**",
-            "compatibility/cubism/**",
-            "distribution/changelog.json",
-            "distribution/beta-changelog.json",
-            "distribution/release-notes/**",
-            "docs/architecture/dependency-inventory.json",
-            "packaging/market-plugins.json",
-            "sdk/api-contracts/python-current.json",
-            "testing/fixtures/**",
-            "validation/acp-auto-modeling-capability-audit/fixtures/**",
-            "validation/atlas-nesting-host-probe/compatibility-evidence.json",
-            "validation/cubism-version-matrix/**",
-            "validation/issue-50-updater/**",
-            "validation/parameter-lock/**",
-            "validation/texture-atlas-current-page/**",
-            "validation/triangulation-tlindex/**",
+        target(
+            fileTree(projectDir) {
+                include("**/*.json")
+                exclude(
+                    "build/**",
+                    "**/build/**",
+                    ".gradle/**",
+                    "**/.gradle/**",
+                    ".worktrees/**",
+                    ".claude/**",
+                    ".idea/**",
+                    "node_modules/**",
+                    "**/node_modules/**",
+                    "bootstrap/src/**",
+                    "core/*/src/**",
+                    "plugins/*/src/**",
+                    "plugins/shared/*/src/**",
+                    "runtime/src/**",
+                    "sdk/src/**",
+                    "testing/*/src/**",
+                    "compatibility/cubism/**",
+                    "distribution/changelog.json",
+                    "distribution/beta-changelog.json",
+                    "distribution/release-notes/**",
+                    "docs/architecture/dependency-inventory.json",
+                    "packaging/market-plugins.json",
+                    "sdk/api-contracts/python-current.json",
+                    "testing/fixtures/**",
+                    "validation/acp-auto-modeling-capability-audit/fixtures/**",
+                    "validation/atlas-nesting-host-probe/compatibility-evidence.json",
+                    "validation/cubism-version-matrix/**",
+                    "validation/issue-50-updater/**",
+                    "validation/parameter-lock/**",
+                    "validation/texture-atlas-current-page/**",
+                    "validation/triangulation-tlindex/**",
+                )
+            }
         )
         jackson().version(libs.versions.jackson.get())
     }
@@ -243,12 +249,12 @@ tasks.register<JavaExec>("mappingReview") {
     mainClass.set("dev.turboism.mapping.draft.MappingReviewCli")
     val cliArgsFile = providers.gradleProperty("turboismMappingReviewArgsFile")
     val legacyCliArgs = providers.gradleProperty("turboismMappingReviewArgs")
-    systemProperty(
-        "turboism.worktree.id",
-        rootProject.extra["turboismResolvedWorktreeId"] as String,
-    )
+    val resolvedWorktreeIdValue = rootProject.extra["turboismResolvedWorktreeId"] as String
+    val worktreeIdErrorValue = rootProject.extra["turboismWorktreeIdError"] as String?
+    val projectRootDir = layout.projectDirectory.asFile
+    systemProperty("turboism.worktree.id", resolvedWorktreeIdValue)
     doFirst {
-        (rootProject.extra["turboismWorktreeIdError"] as String?)?.let { throw GradleException(it) }
+        worktreeIdErrorValue?.let { throw GradleException(it) }
         if (legacyCliArgs.isPresent) {
             throw GradleException(
                 "-PturboismMappingReviewArgs is unsupported; pass -PturboismMappingReviewArgsFile=<path> instead."
@@ -259,8 +265,10 @@ tasks.register<JavaExec>("mappingReview") {
                 "Pass -PturboismMappingReviewArgsFile=<path> containing one Base64-encoded UTF-8 argument per line."
             )
         }
-        val reviewArgs =
-            MappingReviewArgsFile.readAndDelete(file(cliArgsFile.get()).toPath()).toMutableList()
+        val rawPath = cliArgsFile.get()
+        val argsFile =
+            File(rawPath).let { if (it.isAbsolute) it else File(projectRootDir, rawPath) }
+        val reviewArgs = MappingReviewArgsFile.readAndDelete(argsFile.toPath()).toMutableList()
         val packArgument = reviewArgs.indexOf("--pack") + 1
         if (packArgument > 0 && packArgument < reviewArgs.size) {
             val supplied = reviewArgs[packArgument]
@@ -280,20 +288,9 @@ tasks.register<JavaExec>("mappingReview") {
 
 apply(from = "gradle/common-java.gradle.kts")
 
-/*
- * Every subproject must be evaluated before the gate scripts below configure, and the reason is
- * not the `@token` collections (those are providers now). gradle/asm-admission.gradle.kts builds
- * `productionMainSourceSets` by reading each subproject's SourceSetContainer while it configures;
- * an unevaluated subproject has no source set yet, so it silently drops out of
- * checkAsmSupplyChainAdmission and checkResolvedBytecodeDependencyGraph. A narrowed list therefore
- * turns the supply-chain gate green over a smaller module set, which is a silent gate shrink.
- *
- * This stays the one configuration-time cost the build accepts. gradle.properties records it as a
- * configuration-cache blocker: the evaluation order itself is not the blocker, but the eager
- * cross-project reads that need it are.
- */
-subprojects.forEach { evaluationDependsOn(it.path) }
-
+// Subproject artifacts and verification models are wired lazily via outgoing variants
+// (`productionClassesElements` in turboism.java-conventions) and lazy task-registration providers,
+// so root evaluation no longer forces eager subproject evaluation (`evaluationDependsOn`).
 apply(from = "gradle/module-boundaries.gradle.kts")
 
 apply(from = "gradle/asm-admission.gradle.kts")
@@ -337,8 +334,8 @@ val materializeDraftContracts by
             fileTree("compatibility/cubism/mapping-packs/draft") {
                 include("*.json", "baseline/*.json", "overrides/*.json")
             },
-            materializeVerificationRecords,
         )
+        inputs.dir(layout.projectDirectory.dir("build/generated/verification"))
         outputs.dir(rootProject.file("build/generated/draft"))
         outputs.cacheIf { true }
         commandLine("python3", "scripts/materialize_draft_contracts.py")
@@ -383,6 +380,7 @@ apply(from = "packaging/java-installer/installer.gradle.kts")
 // IzPack installer task configuration (pinned org.izpack.gradle:3.2.3 + izpack-ant:5.2.6)
 // ---------------------------------------------------------------------------
 val installerVersionProvider = providers.gradleProperty("installerVersion")
+val windowsInstallerDistDir = layout.buildDirectory.dir("windows-installer/dist")
 
 extensions.configure<IzPackPluginExtension> {
     baseDir.set(layout.buildDirectory.dir("java-installer/izpack"))
@@ -390,11 +388,8 @@ extensions.configure<IzPackPluginExtension> {
         layout.buildDirectory.dir("java-installer/izpack").map { it.file("installer.xml") }
     )
     outputFile.set(
-        installerVersionProvider.map { version ->
-            layout.buildDirectory
-                .dir("windows-installer/dist")
-                .get()
-                .file("TurboismInstaller-$version.jar")
+        windowsInstallerDistDir.zip(installerVersionProvider) { dir, version ->
+            dir.file("TurboismInstaller-$version.jar")
         }
     )
     installerType.set("standard")
