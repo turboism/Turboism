@@ -1,3 +1,4 @@
+import dev.turboism.gradle.internal.TaskSupport
 import dev.turboism.gradle.internal.VerificationStamps
 import org.gradle.api.artifacts.ProjectDependency
 
@@ -34,55 +35,54 @@ val committedDependencyInventory = "docs/architecture/dependency-inventory.json"
 val dependencyInventoryProjectGraph =
     layout.buildDirectory.file("architecture/dependency-inventory-project-graph.json")
 
-val dependencyInventoryRaw by tasks.registering {
-    group = "verification"
-    description =
-        "Writes the authoritative Gradle project dependency graph for the architecture inventory."
-    outputs.file(dependencyInventoryProjectGraph)
-    val projectGraph = provider {
-        fun quote(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-        val modules =
-            rootProject.subprojects
-                .sortedBy { it.path }
-                .joinToString(",\n") { subproject ->
-                    val configurations =
-                        inventoryConfigurations.sorted().mapNotNull { name ->
-                            val configuration =
-                                subproject.configurations.findByName(name) ?: return@mapNotNull null
-                            val dependencies =
-                                configuration.dependencies
-                                    .withType(ProjectDependency::class.java)
-                                    .map { it.dependencyProject.path }
-                                    .distinct()
-                                    .sorted()
-                            if (dependencies.isEmpty()) {
-                                null
-                            } else {
-                                "      " +
-                                    quote(name) +
-                                    ": [" +
-                                    dependencies.joinToString(", ") { quote(it) } +
-                                    "]"
-                            }
+val dependencyInventoryRaw by
+    tasks.registering(TaskSupport.WriteTextFileTask::class) {
+        group = "verification"
+        description =
+            "Writes the authoritative Gradle project dependency graph for the architecture inventory."
+        outputFile.set(dependencyInventoryProjectGraph)
+        content.set(
+            provider {
+                fun quote(value: String) =
+                    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+                val modules =
+                    rootProject.subprojects
+                        .sortedBy { it.path }
+                        .joinToString(",\n") { subproject ->
+                            val configurations =
+                                inventoryConfigurations.sorted().mapNotNull { name ->
+                                    val configuration =
+                                        subproject.configurations.findByName(name)
+                                            ?: return@mapNotNull null
+                                    val dependencies =
+                                        configuration.dependencies
+                                            .withType(ProjectDependency::class.java)
+                                            .map { it.dependencyProject.path }
+                                            .distinct()
+                                            .sorted()
+                                    if (dependencies.isEmpty()) {
+                                        null
+                                    } else {
+                                        "      " +
+                                            quote(name) +
+                                            ": [" +
+                                            dependencies.joinToString(", ") { quote(it) } +
+                                            "]"
+                                    }
+                                }
+                            "    " +
+                                quote(subproject.path) +
+                                ": {\n" +
+                                configurations.joinToString(",\n") +
+                                (if (configurations.isEmpty()) "" else "\n") +
+                                "    }"
                         }
-                    "    " +
-                        quote(subproject.path) +
-                        ": {\n" +
-                        configurations.joinToString(",\n") +
-                        (if (configurations.isEmpty()) "" else "\n") +
-                        "    }"
-                }
-        "{\n  \"format\": \"turboism-project-graph-v1\",\n  \"modules\": {\n" +
-            modules +
-            "\n  }\n}\n"
+                "{\n  \"format\": \"turboism-project-graph-v1\",\n  \"modules\": {\n" +
+                    modules +
+                    "\n  }\n}\n"
+            }
+        )
     }
-    inputs.property("projectGraph", projectGraph)
-    doLast {
-        val target = dependencyInventoryProjectGraph.get().asFile
-        target.parentFile.mkdirs()
-        target.writeText(projectGraph.get(), Charsets.UTF_8)
-    }
-}
 
 tasks.register<Exec>("checkDependencyInventory") {
     group = "verification"
