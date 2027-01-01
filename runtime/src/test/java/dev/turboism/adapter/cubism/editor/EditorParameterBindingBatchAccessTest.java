@@ -10,10 +10,15 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterBindingBatchAccess;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterBindingLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterBindingVetoedException;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterBindingBatchWriteSelectorContract;
+import dev.turboism.sdk.cubism.event.ParameterBindingLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
@@ -24,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 class EditorParameterBindingBatchAccessTest {
@@ -187,7 +193,111 @@ class EditorParameterBindingBatchAccessTest {
                 new ParameterId("from"), new ParameterId("to"), List.of(target), invert);
     }
 
+    @Test
+    void batchInvertTransferAndTransferClampedPublishLifecycleEventsAndHonorBeforeVeto() {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final ParameterBindingLifecycleEvents lifecycleEvents = new ParameterBindingLifecycleEvents();
+        lifecycleEvents.attachEventBroker(broker);
+        final RuntimeEventBroker.Owner owner = broker.admit("param.binding.batch.lifecycle.test");
+        final AtomicBoolean shouldVeto = new AtomicBoolean(true);
+        final List<String> phases = new ArrayList<>();
+        broker.subscribe(owner.key(), ParameterBindingLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BeforeVeto:" + event.operation());
+            if (shouldVeto.get()) {
+                event.cancel("blocked-batch");
+            }
+        });
+        broker.subscribe(
+                owner.key(),
+                ParameterBindingLifecycleEvent.Before.class,
+                event -> phases.add("Before:" + event.operation()));
+        broker.subscribe(
+                owner.key(), ParameterBindingLifecycleEvent.On.class, event -> phases.add("On:" + event.operation()));
+        broker.subscribe(
+                owner.key(),
+                ParameterBindingLifecycleEvent.After.class,
+                event -> phases.add("After:" + event.operation() + ":" + event.succeeded()));
+        owner.activate();
+
+        // 1. Vetoed invert -> zero edit, zero semantic admission.
+        final Fixture invertFixture = fixture(-70.0F, 50.0F, -30.0F, 0.0F, 30.0F);
+        final AtomicBoolean semanticAdmitted = new AtomicBoolean(false);
+        assertThrows(ParameterBindingVetoedException.class, () -> {
+            DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    admittedOutcome -> {
+                        semanticAdmitted.set(true);
+                        admittedOutcome.getAsBoolean();
+                    },
+                    () -> {
+                        access(invertFixture, lifecycleEvents).invert(List.of(TARGET_A));
+                        return null;
+                    });
+        });
+        assertFalse(semanticAdmitted.get());
+        assertEquals(0, invertFixture.editMode.beginCount);
+        assertEquals(List.of("BeforeVeto:INVERT_BINDINGS"), phases);
+
+        // 2. Admitted invert -> 4-phase lifecycle.
+        phases.clear();
+        shouldVeto.set(false);
+        access(invertFixture, lifecycleEvents).invert(List.of(TARGET_A));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:INVERT_BINDINGS",
+                        "Before:INVERT_BINDINGS",
+                        "On:INVERT_BINDINGS",
+                        "After:INVERT_BINDINGS:true"),
+                phases);
+
+        // 3. Vetoed & admitted transfer.
+        final Fixture transferFixture = fixture(-70.0F, 50.0F, -30.0F, 0.0F, 30.0F);
+        phases.clear();
+        shouldVeto.set(true);
+        assertThrows(
+                ParameterBindingVetoedException.class,
+                () -> access(transferFixture, lifecycleEvents).transfer(plan(false, TARGET_A)));
+        assertEquals(0, transferFixture.editMode.beginCount);
+        assertEquals(List.of("BeforeVeto:TRANSFER_BINDINGS"), phases);
+
+        phases.clear();
+        shouldVeto.set(false);
+        access(transferFixture, lifecycleEvents).transfer(plan(false, TARGET_A));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:TRANSFER_BINDINGS",
+                        "Before:TRANSFER_BINDINGS",
+                        "On:TRANSFER_BINDINGS",
+                        "After:TRANSFER_BINDINGS:true"),
+                phases);
+
+        // 4. Vetoed & admitted transferClamped.
+        final Fixture clampedFixture = fixture(-70.0F, 50.0F, -30.0F, 0.0F, 30.0F);
+        phases.clear();
+        shouldVeto.set(true);
+        assertThrows(
+                ParameterBindingVetoedException.class,
+                () -> access(clampedFixture, lifecycleEvents).transferClamped(plan(false, TARGET_A)));
+        assertEquals(0, clampedFixture.editMode.beginCount);
+        assertEquals(List.of("BeforeVeto:TRANSFER_BINDINGS_CLAMPED"), phases);
+
+        phases.clear();
+        shouldVeto.set(false);
+        access(clampedFixture, lifecycleEvents).transferClamped(plan(false, TARGET_A));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:TRANSFER_BINDINGS_CLAMPED",
+                        "Before:TRANSFER_BINDINGS_CLAMPED",
+                        "On:TRANSFER_BINDINGS_CLAMPED",
+                        "After:TRANSFER_BINDINGS_CLAMPED:true"),
+                phases);
+    }
+
     private static EditorParameterBindingBatchAccess access(final Fixture fixture) {
+        return access(fixture, new ParameterBindingLifecycleEvents());
+    }
+
+    private static EditorParameterBindingBatchAccess access(
+            final Fixture fixture, final ParameterBindingLifecycleEvents lifecycleEvents) {
         final VerifiedMemberResolver resolver = resolver();
         return new EditorParameterBindingBatchAccess(
                 resolver,
@@ -202,7 +312,11 @@ class EditorParameterBindingBatchAccessTest {
                 },
                 (identity, source, model, target) -> fixture.owner(target),
                 (model, parameterId) -> fixture.parameters.get(parameterId.value()),
-                authoringWriter(resolver, fixture.document, fixture.modelSource, fixture.model));
+                authoringWriter(resolver, fixture.document, fixture.modelSource, fixture.model),
+                null,
+                null,
+                null,
+                lifecycleEvents);
     }
 
     private static Fixture fixture(final float minimum, final float maximum, final float... values) {

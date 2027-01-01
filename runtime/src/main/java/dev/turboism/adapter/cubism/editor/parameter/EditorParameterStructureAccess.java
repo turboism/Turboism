@@ -7,7 +7,6 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
-import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterStructureSelectorContract;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
@@ -45,7 +44,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     private final EditorAuthoringWriter authoringWriter;
-    private volatile ParameterStructureLifecycleEvents lifecycleEvents;
+    private volatile ParameterStructureLifecycleEvents lifecycleEvents = new ParameterStructureLifecycleEvents();
 
     /**
      * Creates a new editor parameter structure access instance.
@@ -108,7 +107,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
      * @param events events
      */
     public void bindLifecycleEvents(final ParameterStructureLifecycleEvents events) {
-        this.lifecycleEvents = events;
+        this.lifecycleEvents = events != null ? events : new ParameterStructureLifecycleEvents();
     }
 
     /**
@@ -426,7 +425,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         final ParameterStructureLifecycleEvent.Operation operation =
                 ParameterStructureLifecycleEvent.Operation.COPY_PARAMETER;
         final List<ParameterId> sourceIds = List.of(id);
-        vetoOrThrow(
+        lifecycleEvents.vetoOrThrow(
                 operation, identity, sourceIds, Optional.empty(), Optional.empty(), "Turboism: Duplicate Parameter");
         return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
                 () -> {
@@ -569,7 +568,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         final ParameterStructureLifecycleEvent.Operation operation =
                 ParameterStructureLifecycleEvent.Operation.CREATE_GROUP;
         final Optional<String> groupNameOpt = Optional.of(name);
-        vetoOrThrow(
+        lifecycleEvents.vetoOrThrow(
                 operation, identity, List.of(), Optional.empty(), groupNameOpt, "Turboism: Create Parameter Folder");
         return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
                 () -> {
@@ -771,20 +770,30 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         if (current instanceof String existing && existing.equals(description)) {
             return;
         }
-        write(
+        final String label = "Turboism: Set Parameter Folder Description";
+        runVetoedVoidLifecycle(
+                ParameterStructureLifecycleEvent.Operation.SET_GROUP_DESCRIPTION,
                 identity,
-                source,
-                model,
-                "Turboism: Set Parameter Folder Description",
+                List.of(),
+                Optional.of(id),
+                Optional.empty(),
+                "ParameterGroup.setDescription",
                 () -> {
-                    final Object undo = callSites
-                            .newSimpleUndoCreate()
-                            .construct("Turboism: Set Parameter Folder Description", group, null);
-                    callSites.parameterGroupSetDescription().invoke(group, description);
-                    return undo;
-                },
-                () -> description.equals(callSites.parameterGroupDescription().invoke(group)));
-        modelGuard.requireCurrent(identity, model);
+                    write(
+                            identity,
+                            source,
+                            model,
+                            label,
+                            () -> {
+                                final Object undo =
+                                        callSites.newSimpleUndoCreate().construct(label, group, null);
+                                callSites.parameterGroupSetDescription().invoke(group, description);
+                                return undo;
+                            },
+                            () -> description.equals(
+                                    callSites.parameterGroupDescription().invoke(group)));
+                    modelGuard.requireCurrent(identity, model);
+                });
     }
 
     /**
@@ -852,12 +861,14 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
             throw new IllegalArgumentException("insertIndex is outside the target folder's mixed children.");
         }
         if (oldIndex == index) return;
-        final ParameterStructureLifecycleEvent.Operation operation =
-                ParameterStructureLifecycleEvent.Operation.MOVE_PARAMETER;
-        final List<ParameterId> affectedIds = List.of(parameterId);
-        final Optional<ParameterGroupId> groupIdOpt = Optional.of(targetGroupId);
         runVetoedVoidLifecycle(
-                operation, identity, affectedIds, groupIdOpt, Optional.empty(), "Turboism: Move Parameter", () -> {
+                ParameterStructureLifecycleEvent.Operation.MOVE_PARAMETER,
+                identity,
+                List.of(parameterId),
+                Optional.of(targetGroupId),
+                Optional.empty(),
+                "Turboism: Move Parameter",
+                () -> {
                     write(
                             identity,
                             source,
@@ -879,10 +890,8 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
             final Optional<String> groupName,
             final String label,
             final Runnable action) {
-        runVetoedLifecycle(operation, modelIdentity, parameterIds, groupId, groupName, label, () -> {
-            action.run();
-            return null;
-        });
+        lifecycleEvents.runVetoedVoidLifecycle(
+                operation, modelIdentity, parameterIds, groupId, groupName, label, action);
     }
 
     private <T> T runVetoedLifecycle(
@@ -893,25 +902,8 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
             final Optional<String> groupName,
             final String label,
             final Supplier<T> action) {
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            return events.runVetoedLifecycle(operation, modelIdentity, parameterIds, groupId, groupName, label, action);
-        }
-        return DeferredSemanticLifecycleScope.enterIfPresent(action, ignored -> true);
-    }
-
-    private void vetoOrThrow(
-            final ParameterStructureLifecycleEvent.Operation operation,
-            final String modelIdentity,
-            final List<ParameterId> parameterIds,
-            final Optional<ParameterGroupId> groupId,
-            final Optional<String> groupName,
-            final String label) {
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events == null) {
-            return;
-        }
-        events.vetoOrThrow(operation, modelIdentity, parameterIds, groupId, groupName, label);
+        return lifecycleEvents.runVetoedLifecycle(
+                operation, modelIdentity, parameterIds, groupId, groupName, label, action);
     }
 
     private void requireAuthorization() {

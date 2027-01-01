@@ -8,12 +8,15 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterDefinitionWriteSelectorContract;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ParameterDefinition;
 import dev.turboism.sdk.cubism.model.ParameterMetadata;
 import dev.turboism.sdk.cubism.model.ParameterType;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -48,6 +51,7 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
     private final ParameterSourceLookup sourceLookup;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final EditorAuthoringWriter authoringWriter;
+    private volatile ParameterStructureLifecycleEvents lifecycleEvents = new ParameterStructureLifecycleEvents();
 
     /**
      * Creates a new verified parameter definition and metadata write collaborator.
@@ -102,6 +106,15 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
     }
 
     /**
+     * Binds the session lifecycle event publisher for parameter definition and metadata writes.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindLifecycleEvents(final ParameterStructureLifecycleEvents events) {
+        this.lifecycleEvents = events != null ? events : new ParameterStructureLifecycleEvents();
+    }
+
+    /**
      * Sets the decimal precision of one parameter inside a native Undo transaction.
      *
      * @param expectedIdentity expected session identity
@@ -131,40 +144,57 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
             return;
         }
         final float expectedSnapEpsilon = (float) Math.pow(0.1, decimalPlaces);
-        authoringWriter.apply(EditorAuthoringWrite.of(
-                        "turboism.cubism.parameter.set-decimal-places", "Turboism: Set Parameter Decimal Places")
-                .subject(expectedIdentity + ":parameter:" + id.value())
-                .refusalLabel("Parameter.setDecimalPlaces")
-                .admit((edit, transactionLabel) -> {
-                    final Object undo = callSites.newSimpleUndoCreate().construct(transactionLabel, source, null);
-                    EditorAuthoringWrite.requireUndoAccepted(
-                            callSites.undoAdd().invoke(edit, undo, Boolean.TRUE), "Editor Parameter Decimal Places");
-                })
-                .mutate(() ->
-                        callSites.parameterSourceSetDecimalPlaces().invoke(source, Integer.valueOf(decimalPlaces)))
-                .verifyApplied(() -> integerValue(
-                                        callSites.parameterSourceDecimalPlaces().invoke(source),
-                                        "Editor parameter decimal places are invalid.")
-                                == decimalPlaces
-                        && Float.compare(
-                                        number(callSites
-                                                .parameterSourceSnapEpsilon()
-                                                .invoke(source)),
-                                        expectedSnapEpsilon)
-                                == 0)
-                .compensate(() -> callSites
-                        .parameterSourceSetDecimalPlaces()
-                        .invoke(source, Integer.valueOf(currentDecimalPlaces)))
-                .restored(() -> integerValue(
-                                callSites.parameterSourceDecimalPlaces().invoke(source),
-                                "Editor parameter decimal places are invalid.")
-                        == currentDecimalPlaces)
-                .refresh(EnumSet.of(
-                        EditorRefreshRequirement.PARAMETER_STRUCTURE,
-                        EditorRefreshRequirement.CANVAS,
-                        EditorRefreshRequirement.MARK_DIRTY))
-                .build());
-        modelGuard.requireCurrent(expectedIdentity, expectedModel);
+        lifecycleEvents.runVetoedVoidLifecycle(
+                ParameterStructureLifecycleEvent.Operation.SET_PARAMETER_DECIMAL_PLACES,
+                expectedIdentity,
+                List.of(id),
+                Optional.empty(),
+                Optional.empty(),
+                "Parameter.setDecimalPlaces",
+                () -> {
+                    authoringWriter.apply(EditorAuthoringWrite.of(
+                                    "turboism.cubism.parameter.set-decimal-places",
+                                    "Turboism: Set Parameter Decimal Places")
+                            .subject(expectedIdentity + ":parameter:" + id.value())
+                            .refusalLabel("Parameter.setDecimalPlaces")
+                            .admit((edit, transactionLabel) -> {
+                                final Object undo =
+                                        callSites.newSimpleUndoCreate().construct(transactionLabel, source, null);
+                                EditorAuthoringWrite.requireUndoAccepted(
+                                        callSites.undoAdd().invoke(edit, undo, Boolean.TRUE),
+                                        "Editor Parameter Decimal Places");
+                            })
+                            .mutate(() -> callSites
+                                    .parameterSourceSetDecimalPlaces()
+                                    .invoke(source, Integer.valueOf(decimalPlaces)))
+                            .verifyApplied(() -> integerValue(
+                                                    callSites
+                                                            .parameterSourceDecimalPlaces()
+                                                            .invoke(source),
+                                                    "Editor parameter decimal places are invalid.")
+                                            == decimalPlaces
+                                    && Float.compare(
+                                                    number(callSites
+                                                            .parameterSourceSnapEpsilon()
+                                                            .invoke(source)),
+                                                    expectedSnapEpsilon)
+                                            == 0)
+                            .compensate(() -> callSites
+                                    .parameterSourceSetDecimalPlaces()
+                                    .invoke(source, Integer.valueOf(currentDecimalPlaces)))
+                            .restored(() -> integerValue(
+                                            callSites
+                                                    .parameterSourceDecimalPlaces()
+                                                    .invoke(source),
+                                            "Editor parameter decimal places are invalid.")
+                                    == currentDecimalPlaces)
+                            .refresh(EnumSet.of(
+                                    EditorRefreshRequirement.PARAMETER_STRUCTURE,
+                                    EditorRefreshRequirement.CANVAS,
+                                    EditorRefreshRequirement.MARK_DIRTY))
+                            .build());
+                    modelGuard.requireCurrent(expectedIdentity, expectedModel);
+                });
     }
 
     /**
@@ -195,27 +225,40 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
         if (description.equals(currentDescription) && rawCurrent != null) {
             return;
         }
-        authoringWriter.apply(EditorAuthoringWrite.of(
-                        "turboism.cubism.parameter.set-description", "Turboism: Set Parameter Description")
-                .subject(expectedIdentity + ":parameter:" + id.value())
-                .refusalLabel("Parameter.setDescription")
-                .admit((edit, transactionLabel) -> {
-                    final Object undo = callSites.newSimpleUndoCreate().construct(transactionLabel, source, null);
-                    EditorAuthoringWrite.requireUndoAccepted(
-                            callSites.undoAdd().invoke(edit, undo, Boolean.TRUE), "Editor Parameter Description");
-                })
-                .mutate(() -> callSites.parameterSourceSetDescription().invoke(source, description))
-                .verifyApplied(() -> description.equals(
-                        callSites.parameterSourceDescription().invoke(source)))
-                .compensate(() -> callSites.parameterSourceSetDescription().invoke(source, currentDescription))
-                .restored(() -> currentDescription.equals(
-                        callSites.parameterSourceDescription().invoke(source)))
-                .refresh(EnumSet.of(
-                        EditorRefreshRequirement.PARAMETER_STRUCTURE,
-                        EditorRefreshRequirement.CANVAS,
-                        EditorRefreshRequirement.MARK_DIRTY))
-                .build());
-        modelGuard.requireCurrent(expectedIdentity, expectedModel);
+        lifecycleEvents.runVetoedVoidLifecycle(
+                ParameterStructureLifecycleEvent.Operation.SET_PARAMETER_DESCRIPTION,
+                expectedIdentity,
+                List.of(id),
+                Optional.empty(),
+                Optional.empty(),
+                "Parameter.setDescription",
+                () -> {
+                    authoringWriter.apply(EditorAuthoringWrite.of(
+                                    "turboism.cubism.parameter.set-description", "Turboism: Set Parameter Description")
+                            .subject(expectedIdentity + ":parameter:" + id.value())
+                            .refusalLabel("Parameter.setDescription")
+                            .admit((edit, transactionLabel) -> {
+                                final Object undo =
+                                        callSites.newSimpleUndoCreate().construct(transactionLabel, source, null);
+                                EditorAuthoringWrite.requireUndoAccepted(
+                                        callSites.undoAdd().invoke(edit, undo, Boolean.TRUE),
+                                        "Editor Parameter Description");
+                            })
+                            .mutate(() ->
+                                    callSites.parameterSourceSetDescription().invoke(source, description))
+                            .verifyApplied(() -> description.equals(
+                                    callSites.parameterSourceDescription().invoke(source)))
+                            .compensate(() ->
+                                    callSites.parameterSourceSetDescription().invoke(source, currentDescription))
+                            .restored(() -> currentDescription.equals(
+                                    callSites.parameterSourceDescription().invoke(source)))
+                            .refresh(EnumSet.of(
+                                    EditorRefreshRequirement.PARAMETER_STRUCTURE,
+                                    EditorRefreshRequirement.CANVAS,
+                                    EditorRefreshRequirement.MARK_DIRTY))
+                            .build());
+                    modelGuard.requireCurrent(expectedIdentity, expectedModel);
+                });
     }
 
     /**
@@ -281,16 +324,25 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
             return;
         }
         if (!definitionChanged) {
-            applyParameterMetadataWrite(
+            lifecycleEvents.runVetoedVoidLifecycle(
+                    ParameterStructureLifecycleEvent.Operation.UPDATE_PARAMETER_DEFINITION,
                     expectedIdentity,
-                    currentId,
-                    source,
-                    metadata,
-                    decimalChanged,
-                    currentDecimalPlaces,
-                    descriptionChanged,
-                    currentDescription);
-            modelGuard.requireCurrent(expectedIdentity, expectedModel);
+                    List.of(currentId),
+                    Optional.empty(),
+                    Optional.empty(),
+                    "Parameter.updateDefinition",
+                    () -> {
+                        applyParameterMetadataWrite(
+                                expectedIdentity,
+                                currentId,
+                                source,
+                                metadata,
+                                decimalChanged,
+                                currentDecimalPlaces,
+                                descriptionChanged,
+                                currentDescription);
+                        modelGuard.requireCurrent(expectedIdentity, expectedModel);
+                    });
             return;
         }
 
@@ -373,127 +425,162 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
         }
 
         final boolean currentMorphTarget = current.type() == ParameterType.BLEND_SHAPE;
-        if (authoringCoordinator.ambientScopeActive()) {
-            final Object parameterSet = callSites.modelParameterSet().invoke(expectedModel);
-            authoringWriter.apply(EditorAuthoringWrite.of(
-                            "turboism.cubism.parameter.update-definition", "Turboism: Update Parameter Definition")
-                    .subject(expectedIdentity + ":parameter:" + currentId.value())
-                    .refusalLabel("Parameter.updateDefinition")
-                    .admit((edit, transactionLabel) -> {
-                        final Object parameterUndo =
-                                callSites.newSimpleUndoCreate().construct(transactionLabel, parameterSet, null);
-                        EditorAuthoringWrite.requireUndoAccepted(
-                                callSites.undoAdd().invoke(edit, parameterUndo, Boolean.TRUE),
-                                "Editor Parameter Definition");
-                    })
-                    .mutate(() -> {
-                        applyParameterDefinition(
-                                operation, propertyEditor, source, definition, typeChanged, desiredMorphTarget);
-                        if (decimalChanged) {
-                            callSites
-                                    .parameterSourceSetDecimalPlaces()
-                                    .invoke(
+        final List<ParameterId> affectedIds =
+                currentId.equals(definition.id()) ? List.of(currentId) : List.of(currentId, definition.id());
+        lifecycleEvents.runVetoedVoidLifecycle(
+                ParameterStructureLifecycleEvent.Operation.UPDATE_PARAMETER_DEFINITION,
+                expectedIdentity,
+                affectedIds,
+                Optional.empty(),
+                Optional.empty(),
+                "Parameter.updateDefinition",
+                () -> {
+                    if (authoringCoordinator.ambientScopeActive()) {
+                        final Object parameterSet =
+                                callSites.modelParameterSet().invoke(expectedModel);
+                        authoringWriter.apply(EditorAuthoringWrite.of(
+                                        "turboism.cubism.parameter.update-definition",
+                                        "Turboism: Update Parameter Definition")
+                                .subject(expectedIdentity + ":parameter:" + currentId.value())
+                                .refusalLabel("Parameter.updateDefinition")
+                                .admit((edit, transactionLabel) -> {
+                                    final Object parameterUndo = callSites
+                                            .newSimpleUndoCreate()
+                                            .construct(transactionLabel, parameterSet, null);
+                                    EditorAuthoringWrite.requireUndoAccepted(
+                                            callSites.undoAdd().invoke(edit, parameterUndo, Boolean.TRUE),
+                                            "Editor Parameter Definition");
+                                })
+                                .mutate(() -> {
+                                    applyParameterDefinition(
+                                            operation,
+                                            propertyEditor,
                                             source,
-                                            Integer.valueOf(
-                                                    metadata.decimalPlaces().getAsInt()));
+                                            definition,
+                                            typeChanged,
+                                            desiredMorphTarget);
+                                    if (decimalChanged) {
+                                        callSites
+                                                .parameterSourceSetDecimalPlaces()
+                                                .invoke(
+                                                        source,
+                                                        Integer.valueOf(metadata.decimalPlaces()
+                                                                .getAsInt()));
+                                    }
+                                    if (descriptionChanged) {
+                                        callSites
+                                                .parameterSourceSetDescription()
+                                                .invoke(
+                                                        source,
+                                                        metadata.description().get());
+                                    }
+                                })
+                                .verifyApplied(() -> matchesApplied(
+                                        source, definition, metadata, decimalChanged, descriptionChanged))
+                                .compensate(() -> {
+                                    applyParameterDefinition(
+                                            operation,
+                                            propertyEditor,
+                                            source,
+                                            current,
+                                            typeChanged,
+                                            currentMorphTarget);
+                                    if (decimalChanged) {
+                                        callSites
+                                                .parameterSourceSetDecimalPlaces()
+                                                .invoke(source, Integer.valueOf(currentDecimalPlaces));
+                                    }
+                                    if (descriptionChanged) {
+                                        callSites
+                                                .parameterSourceSetDescription()
+                                                .invoke(source, currentDescription);
+                                    }
+                                })
+                                .restored(() -> matchesRestored(
+                                        source,
+                                        current,
+                                        decimalChanged,
+                                        currentDecimalPlaces,
+                                        descriptionChanged,
+                                        currentDescription))
+                                .refresh(EnumSet.of(
+                                        EditorRefreshRequirement.PARAMETER_STRUCTURE,
+                                        EditorRefreshRequirement.CANVAS,
+                                        EditorRefreshRequirement.MARK_DIRTY))
+                                .afterCommit(() -> refreshDefinitionUi(operation))
+                                .build());
+                    } else {
+                        boolean definitionApplied = false;
+                        try {
+                            // Native PropertyEditor.updateDefinition opens one GroupUndo, snapshots the entire
+                            // CParameterSource (including decimalPlaces and description) via SimpleUndo before
+                            // mutating, attaches the GroupUndo UndoRedoListener rebuild callback, and commits
+                            // that single GroupUndo. Applying decimalPlaces/description immediately afterwards
+                            // keeps everything inside that single native Undo entry: SimpleUndo lazily captures
+                            // redoData on the first undo() and restores both definition and metadata atomically.
+                            applyParameterDefinition(
+                                    operation, propertyEditor, source, definition, typeChanged, desiredMorphTarget);
+                            definitionApplied = true;
+                            if (decimalChanged) {
+                                callSites
+                                        .parameterSourceSetDecimalPlaces()
+                                        .invoke(
+                                                source,
+                                                Integer.valueOf(
+                                                        metadata.decimalPlaces().getAsInt()));
+                            }
+                            if (descriptionChanged) {
+                                callSites
+                                        .parameterSourceSetDescription()
+                                        .invoke(source, metadata.description().get());
+                            }
+                            if (!matchesApplied(source, definition, metadata, decimalChanged, descriptionChanged)) {
+                                throw new IllegalStateException("Editor parameter definition postcondition failed.");
+                            }
+                            refreshDefinitionUi(operation);
+                        } catch (ValidationRejectedException rejected) {
+                            throw rejected;
+                        } catch (RuntimeException | Error failure) {
+                            // @containment-exempt: restore previous parameter definition and metadata on failure
+                            try {
+                                if (decimalChanged) {
+                                    callSites
+                                            .parameterSourceSetDecimalPlaces()
+                                            .invoke(source, Integer.valueOf(currentDecimalPlaces));
+                                }
+                                if (descriptionChanged) {
+                                    callSites.parameterSourceSetDescription().invoke(source, currentDescription);
+                                }
+                                if (definitionApplied) {
+                                    applyParameterDefinition(
+                                            operation,
+                                            propertyEditor,
+                                            source,
+                                            current,
+                                            typeChanged,
+                                            currentMorphTarget);
+                                    refreshDefinitionUi(operation);
+                                }
+                                if (!matchesRestored(
+                                        source,
+                                        current,
+                                        decimalChanged,
+                                        currentDecimalPlaces,
+                                        descriptionChanged,
+                                        currentDescription)) {
+                                    throw new IllegalStateException(
+                                            "Editor parameter definition rollback verification failed for "
+                                                    + currentId.value());
+                                }
+                            } catch (RuntimeException | Error rollbackFailure) {
+                                // @containment-exempt: fatal prioritized before rethrow
+                                throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
+                            }
+                            throw failure;
                         }
-                        if (descriptionChanged) {
-                            callSites
-                                    .parameterSourceSetDescription()
-                                    .invoke(source, metadata.description().get());
-                        }
-                    })
-                    .verifyApplied(
-                            () -> matchesApplied(source, definition, metadata, decimalChanged, descriptionChanged))
-                    .compensate(() -> {
-                        applyParameterDefinition(
-                                operation, propertyEditor, source, current, typeChanged, currentMorphTarget);
-                        if (decimalChanged) {
-                            callSites
-                                    .parameterSourceSetDecimalPlaces()
-                                    .invoke(source, Integer.valueOf(currentDecimalPlaces));
-                        }
-                        if (descriptionChanged) {
-                            callSites.parameterSourceSetDescription().invoke(source, currentDescription);
-                        }
-                    })
-                    .restored(() -> matchesRestored(
-                            source,
-                            current,
-                            decimalChanged,
-                            currentDecimalPlaces,
-                            descriptionChanged,
-                            currentDescription))
-                    .refresh(EnumSet.of(
-                            EditorRefreshRequirement.PARAMETER_STRUCTURE,
-                            EditorRefreshRequirement.CANVAS,
-                            EditorRefreshRequirement.MARK_DIRTY))
-                    .afterCommit(() -> refreshDefinitionUi(operation))
-                    .build());
-        } else {
-            boolean definitionApplied = false;
-            try {
-                // Native PropertyEditor.updateDefinition opens one GroupUndo, snapshots the entire
-                // CParameterSource (including decimalPlaces and description) via SimpleUndo before
-                // mutating, attaches the GroupUndo UndoRedoListener rebuild callback, and commits
-                // that single GroupUndo. Applying decimalPlaces/description immediately afterwards
-                // keeps everything inside that single native Undo entry: SimpleUndo lazily captures
-                // redoData on the first undo() and restores both definition and metadata atomically.
-                applyParameterDefinition(
-                        operation, propertyEditor, source, definition, typeChanged, desiredMorphTarget);
-                definitionApplied = true;
-                if (decimalChanged) {
-                    callSites
-                            .parameterSourceSetDecimalPlaces()
-                            .invoke(
-                                    source,
-                                    Integer.valueOf(metadata.decimalPlaces().getAsInt()));
-                }
-                if (descriptionChanged) {
-                    callSites
-                            .parameterSourceSetDescription()
-                            .invoke(source, metadata.description().get());
-                }
-                if (!matchesApplied(source, definition, metadata, decimalChanged, descriptionChanged)) {
-                    throw new IllegalStateException("Editor parameter definition postcondition failed.");
-                }
-                refreshDefinitionUi(operation);
-            } catch (ValidationRejectedException rejected) {
-                throw rejected;
-            } catch (RuntimeException | Error failure) {
-                // @containment-exempt: restore previous parameter definition and metadata on failure
-                try {
-                    if (decimalChanged) {
-                        callSites
-                                .parameterSourceSetDecimalPlaces()
-                                .invoke(source, Integer.valueOf(currentDecimalPlaces));
                     }
-                    if (descriptionChanged) {
-                        callSites.parameterSourceSetDescription().invoke(source, currentDescription);
-                    }
-                    if (definitionApplied) {
-                        applyParameterDefinition(
-                                operation, propertyEditor, source, current, typeChanged, currentMorphTarget);
-                        refreshDefinitionUi(operation);
-                    }
-                    if (!matchesRestored(
-                            source,
-                            current,
-                            decimalChanged,
-                            currentDecimalPlaces,
-                            descriptionChanged,
-                            currentDescription)) {
-                        throw new IllegalStateException(
-                                "Editor parameter definition rollback verification failed for " + currentId.value());
-                    }
-                } catch (RuntimeException | Error rollbackFailure) {
-                    // @containment-exempt: fatal prioritized before rethrow
-                    throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
-                }
-                throw failure;
-            }
-        }
-        modelGuard.requireCurrent(expectedIdentity, expectedModel);
+                    modelGuard.requireCurrent(expectedIdentity, expectedModel);
+                });
     }
 
     private void applyParameterMetadataWrite(

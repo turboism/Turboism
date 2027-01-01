@@ -81,10 +81,10 @@ final class PermissionCheckedParameter implements Parameter {
     @Override
     public void setDecimalPlaces(final int decimalPlaces) {
         facade.requireModelWrite("parameter.setDecimalPlaces");
-        facade.runSemantic(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.SET_PARAMETER_DECIMAL_PLACES,
                 id().value(),
-                delegate::decimalPlaces,
                 () -> delegate.setDecimalPlaces(decimalPlaces));
     }
 
@@ -92,10 +92,10 @@ final class PermissionCheckedParameter implements Parameter {
     public void setDescription(final String description) {
         facade.requireModelWrite("parameter.setDescription");
         Objects.requireNonNull(description, "description");
-        facade.runSemantic(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.SET_PARAMETER_DESCRIPTION,
                 id().value(),
-                delegate::description,
                 () -> delegate.setDescription(description));
     }
 
@@ -138,18 +138,15 @@ final class PermissionCheckedParameter implements Parameter {
     @Override
     public void combineWith(final dev.turboism.sdk.cubism.id.ParameterId partnerId) {
         facade.requireModelWrite("parameter.combineWith");
-        facade.runSemantic(
-                CubismOperation.COMBINE_PARAMETER,
-                id().value(),
-                delegate::combinedWith,
-                () -> delegate.combineWith(partnerId));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, CubismOperation.COMBINE_PARAMETER, id().value(), () -> delegate.combineWith(partnerId));
     }
 
     @Override
     public void uncombine() {
         facade.requireModelWrite("parameter.uncombine");
-        facade.runSemantic(
-                CubismOperation.UNCOMBINE_PARAMETER, id().value(), delegate::combinedWith, delegate::uncombine);
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, CubismOperation.UNCOMBINE_PARAMETER, id().value(), delegate::uncombine);
     }
 
     @Override
@@ -201,11 +198,10 @@ final class PermissionCheckedParameter implements Parameter {
         facade.requireModelWrite("parameter.updateDefinition");
         final dev.turboism.sdk.cubism.model.ParameterDefinition requested =
                 Objects.requireNonNull(definition, "definition");
-        facade.runSemanticComparingTo(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_PARAMETER_DEFINITION,
                 id().value(),
-                this::definitionState,
-                definitionState(requested),
                 () -> delegate.updateDefinition(requested));
     }
 
@@ -216,60 +212,10 @@ final class PermissionCheckedParameter implements Parameter {
         final dev.turboism.sdk.cubism.model.ParameterDefinition requested =
                 Objects.requireNonNull(definition, "definition");
         final ParameterMetadata requestedMetadata = Objects.requireNonNull(metadata, "metadata");
-        facade.runSemanticComparingTo(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_PARAMETER_DEFINITION,
                 id().value(),
-                () -> definitionStateWithMetadata(requestedMetadata),
-                definitionStateWithMetadata(requested, requestedMetadata),
                 () -> delegate.updateDefinition(requested, requestedMetadata));
-    }
-
-    private List<?> definitionStateWithMetadata(final ParameterMetadata metadata) {
-        return List.of(
-                delegate.id(),
-                delegate.name(),
-                delegate.type(),
-                delegate.repeat(),
-                delegate.getMinimumValue(),
-                delegate.getDefaultValue(),
-                delegate.getMaximumValue(),
-                metadata.decimalPlaces().isPresent() ? delegate.decimalPlaces() : OptionalInt.empty(),
-                metadata.description().isPresent() ? delegate.description() : Optional.empty());
-    }
-
-    private List<?> definitionStateWithMetadata(
-            final dev.turboism.sdk.cubism.model.ParameterDefinition definition, final ParameterMetadata metadata) {
-        return List.of(
-                definition.id(),
-                Optional.of(definition.name()),
-                definition.type(),
-                Optional.of(definition.repeat()),
-                definition.minimumValue(),
-                definition.defaultValue(),
-                definition.maximumValue(),
-                metadata.decimalPlaces(),
-                metadata.description());
-    }
-
-    private List<?> definitionState() {
-        return List.of(
-                delegate.id(),
-                delegate.name(),
-                delegate.type(),
-                delegate.repeat(),
-                delegate.getMinimumValue(),
-                delegate.getDefaultValue(),
-                delegate.getMaximumValue());
-    }
-
-    private List<?> definitionState(final dev.turboism.sdk.cubism.model.ParameterDefinition definition) {
-        return List.of(
-                definition.id(),
-                Optional.of(definition.name()),
-                definition.type(),
-                Optional.of(definition.repeat()),
-                definition.minimumValue(),
-                definition.defaultValue(),
-                definition.maximumValue());
     }
 }

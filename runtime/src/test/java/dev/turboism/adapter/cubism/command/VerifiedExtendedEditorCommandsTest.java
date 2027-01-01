@@ -925,16 +925,41 @@ final class VerifiedExtendedEditorCommandsTest {
             assertTrue(
                     observed.stream().allMatch(e -> Optional.of("Brows Renamed").equals(e.groupName())));
 
-            // 3. Description-only edit does not publish ParameterStructureLifecycleEvent.
+            // 3. Description-only edit: vetoed -> REJECTED with zero host mutation; admitted -> SET_GROUP_DESCRIPTION
+            // 4-phase lifecycle.
             phases.clear();
             observed.clear();
+            shouldVeto.set(true);
+            final EditorCommandResult descVetoed = execute(
+                    executor,
+                    new EditorParameterGroupSettingRequest("ParamGroupBrows", "Brows Renamed", "Vetoed description"));
+            assertEquals(EditorCommandResult.Status.REJECTED, descVetoed.status());
+            assertEquals("Updated desc", host.groups.get(1).description());
+            assertEquals(List.of("BEFORE_VETO:ParamGroupBrows"), List.copyOf(phases));
+
+            phases.clear();
+            observed.clear();
+            shouldVeto.set(false);
+            settled[0] = new CountDownLatch(1);
             final EditorCommandResult descOnly = execute(
                     executor,
                     new EditorParameterGroupSettingRequest(
                             "ParamGroupBrows", "Brows Renamed", "Description only update"));
             assertEquals(EditorCommandResult.Status.EXECUTED, descOnly.status());
             assertEquals("Description only update", host.groups.get(1).description());
-            assertTrue(phases.isEmpty(), "description-only edit must not publish ParameterStructureLifecycleEvent");
+            assertTrue(settled[0].await(5, TimeUnit.SECONDS), "expected SET_GROUP_DESCRIPTION After event");
+            assertEquals(
+                    List.of(
+                            "BEFORE_VETO:ParamGroupBrows",
+                            "BEFORE:ParamGroupBrows",
+                            "ON:ParamGroupBrows",
+                            "AFTER:ParamGroupBrows:true"),
+                    List.copyOf(phases));
+            assertTrue(observed.stream()
+                    .allMatch(e -> e.operation() == ParameterStructureLifecycleEvent.Operation.SET_GROUP_DESCRIPTION));
+            assertTrue(observed.stream().allMatch(e -> "model-canonical-1".equals(e.modelIdentity())));
+            assertTrue(
+                    observed.stream().allMatch(e -> Optional.of("Brows Renamed").equals(e.groupName())));
 
             // 4. Failed rename rolls back and publishes After(succeeded=false) with old ID.
             phases.clear();

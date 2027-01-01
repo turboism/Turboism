@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.parameter;
 
 import dev.turboism.adapter.cubism.editor.object.*;
+import dev.turboism.adapter.cubism.editor.parameter.EditorParameterBindingBatchSupport.Fingerprint;
 import dev.turboism.adapter.cubism.editor.transaction.*;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract;
@@ -51,6 +52,13 @@ final class EditorParameterInterpolationAccess implements AutoCloseable {
             "cubism.editor-model.extended-morph-setting.illegal");
     private final VerifiedMemberResolver resolver;
     private final GeneratedEditorParameterCallSites callSites;
+    private java.util.function.Consumer<Runnable> lifecycleWrapper = Runnable::run;
+
+    EditorParameterInterpolationAccess withLifecycleWrapper(final java.util.function.Consumer<Runnable> wrapper) {
+        this.lifecycleWrapper = Objects.requireNonNull(wrapper, "wrapper");
+        return this;
+    }
+
     private final boolean ownsCallSites;
     private final EditorAuthoringWriter writer;
 
@@ -600,7 +608,7 @@ final class EditorParameterInterpolationAccess implements AutoCloseable {
         Object[] preparedExtension = new Object[1];
         Object[] structuralUndo = new Object[1];
         Object app = callSites.appControllerInstanceStatic().invokeStatic();
-        writer.apply(EditorAuthoringWrite.of(operationId, "Turboism: Set Parameter Interpolation")
+        EditorAuthoringWrite write = EditorAuthoringWrite.of(operationId, "Turboism: Set Parameter Interpolation")
                 .subject(authoringBinding.modelIdentity() + ":" + family + ":" + target.id())
                 .admit((edit, label) -> {
                     undo[0] = callSites.newGroupUndoCreate().construct(label);
@@ -753,7 +761,8 @@ final class EditorParameterInterpolationAccess implements AutoCloseable {
                                 : EditorRefreshRequirement.DEFORMER_PALETTE,
                         EditorRefreshRequirement.CANVAS,
                         EditorRefreshRequirement.MARK_DIRTY))
-                .build());
+                .build();
+        Objects.requireNonNull(lifecycleWrapper, "lifecycleWrapper").accept(() -> writer.apply(write));
     }
 
     private record Axis(
@@ -1374,38 +1383,5 @@ final class EditorParameterInterpolationAccess implements AutoCloseable {
     private static float number(Object value) {
         return EditorAuthoringCoercions.requireFiniteFloat(
                 value, () -> new IllegalStateException("Expected finite native float."));
-    }
-
-    /** Computes a zero-allocation 64-bit SplitMix64 fingerprint for rollback equality checks. */
-    private static final class Fingerprint {
-        private static final long SPLITMIX_GAMMA = 0x9E3779B97F4A7C15L;
-        private static final long MIX_MULTIPLIER_A = 0xBF58476D1CE4E5B9L;
-        private static final long MIX_MULTIPLIER_B = 0x94D049BB133111EBL;
-        private static final long UNSIGNED_INT_MASK = 0xFFFFFFFFL;
-        private static final int SHIFT_A = 30;
-        private static final int SHIFT_B = 27;
-        private static final int SHIFT_C = 31;
-
-        private long state = SPLITMIX_GAMMA;
-
-        void integer(final int value) {
-            state = mix(state ^ (value & UNSIGNED_INT_MASK));
-        }
-
-        void text(final String value) {
-            integer(value.length());
-            for (int i = 0; i < value.length(); i++) state = mix(state ^ value.charAt(i));
-        }
-
-        long finish() {
-            return mix(state);
-        }
-
-        private static long mix(long value) {
-            value += SPLITMIX_GAMMA;
-            value = (value ^ (value >>> SHIFT_A)) * MIX_MULTIPLIER_A;
-            value = (value ^ (value >>> SHIFT_B)) * MIX_MULTIPLIER_B;
-            return value ^ (value >>> SHIFT_C);
-        }
     }
 }

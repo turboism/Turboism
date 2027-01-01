@@ -129,13 +129,22 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   changes are observable via `OwPreviewService.onCameraScaleChanged`), whereas
   Expression/Pose window open/close and expression/pose/motion preview operations
   are included for session-lifecycle consistency.
+- `sdk.cubism.event.ParameterBindingLifecycleEvent` — parameter binding, point,
+  interpolation, inversion, and transfer edits (`BIND`, `BIND_VALUES`,
+  `CREATE_POINT`, `MOVE_POINT`, `DELETE_POINT`, `UNBIND`, `SET_INTERPOLATION`,
+  `SET_INTERPOLATIONS_BATCH`, `INVERT_BINDINGS`, `TRANSFER_BINDINGS`,
+  `TRANSFER_BINDINGS_CLAMPED`, `TRANSFER_BINDINGS_MORPH_CLAMPED`); the
+  observation phases require `turboism.cubism.model.observe` and the synchronous
+  `BeforeVeto` state requires `turboism.cubism.parameter-binding.intercept`.
 - `sdk.cubism.event.ParameterStructureLifecycleEvent` — parameter and
-  parameter-group structure edits (`CREATE_PARAMETER`,
-  `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
-  `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,
-  `MOVE_PARAMETER`); the observation phases require
-  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
-  requires `turboism.cubism.parameter-structure.intercept`.
+  parameter-group structure, definition, metadata, and combine edits
+  (`CREATE_PARAMETER`, `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`,
+  `REMOVE_PARAMETER`, `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`,
+  `RENAME_GROUP`, `MOVE_PARAMETER`, `UPDATE_PARAMETER_DEFINITION`,
+  `SET_PARAMETER_DECIMAL_PLACES`, `SET_PARAMETER_DESCRIPTION`,
+  `COMBINE_PARAMETERS`, `UNCOMBINE_PARAMETERS`, `SET_GROUP_DESCRIPTION`); the
+  observation phases require `turboism.cubism.model.observe` and the synchronous
+  `BeforeVeto` state requires `turboism.cubism.parameter-structure.intercept`.
 - `sdk.cubism.event.ShapeCopyPasteLifecycleEvent` — verified shape copy/paste
   writes (`BLEND_PASTE`, `MAPPED_PASTE`, `CONSTRAINT_PASTE`,
   `UPDATE_BLEND_SETTINGS`); the observation phases require

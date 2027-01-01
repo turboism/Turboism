@@ -16,6 +16,7 @@ import dev.turboism.adapter.cubism.editor.parameter.EditorParameterCombinedAcces
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterGroupsAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterStructureAccess;
 import dev.turboism.adapter.cubism.editor.parameter.GeneratedEditorParameterCallSites;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterBindingLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.part.EditorPartOpacityAccess;
 import dev.turboism.adapter.cubism.editor.part.EditorPartStructureAccess;
@@ -119,6 +120,7 @@ abstract class EditorModelAccessSupport {
     volatile AnimationResourceLifecycleEvents animationResourceLifecycleEvents = new AnimationResourceLifecycleEvents();
     volatile AnimationParameterGroupLifecycleEvents animationParameterGroupLifecycleEvents =
             new AnimationParameterGroupLifecycleEvents();
+    volatile ParameterBindingLifecycleEvents parameterBindingLifecycleEvents = new ParameterBindingLifecycleEvents();
     volatile dev.turboism.sdk.cubism.modeling.ModelingSoloService modelingSoloService =
             dev.turboism.sdk.cubism.modeling.ModelingSoloService.unavailable();
 
@@ -200,6 +202,26 @@ abstract class EditorModelAccessSupport {
      */
     public void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
         this.parameterStructureAccess.bindLifecycleEvents(events);
+        this.combinedAccess.bindLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for parameter-binding and batch binding
+     * operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindParameterBindingLifecycleEvents(final ParameterBindingLifecycleEvents events) {
+        this.parameterBindingLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    /**
+     * Returns the session lifecycle event publisher for parameter-binding operations.
+     *
+     * @return the lifecycle publisher (defaults to a no-op instance until bound to a session broker)
+     */
+    public ParameterBindingLifecycleEvents parameterBindingLifecycleEvents() {
+        return parameterBindingLifecycleEvents;
     }
 
     final class EditorModel implements CubismModel, dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {
@@ -593,7 +615,8 @@ abstract class EditorModelAccessSupport {
                     authoringCoordinator,
                     EditorModelAccessSupport.this::authoringParticipationBinding,
                     authoringWriter,
-                    parameterCallSites);
+                    parameterCallSites,
+                    parameterBindingLifecycleEvents);
         }
 
         @Override
@@ -610,7 +633,8 @@ abstract class EditorModelAccessSupport {
                     authoringWriter,
                     authoringCoordinator,
                     EditorModelAccessSupport.this::authoringParticipationBinding,
-                    parameterCallSites);
+                    parameterCallSites,
+                    parameterBindingLifecycleEvents);
         }
 
         @Override
