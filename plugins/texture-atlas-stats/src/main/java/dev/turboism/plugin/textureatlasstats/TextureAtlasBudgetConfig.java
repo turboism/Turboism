@@ -64,6 +64,7 @@ record TextureAtlasBudgetConfig(double maxVramMegabytes, int maxPages, double pa
      * @param vramExceeded whether total VRAM exceeds {@code maxVramMegabytes}
      * @param pageCountExceeded whether page count exceeds {@code maxPages}
      * @param pageOccupancyWarning whether any page occupancy meets or exceeds {@code pageOccupancyWarnPercent}
+     * @param vramStatus independent VRAM budget status ({@link BudgetStatus#OK}, {@link BudgetStatus#WARNING}, or {@link BudgetStatus#EXCEEDED})
      * @param status overall budget status ({@link BudgetStatus#OK}, {@link BudgetStatus#WARNING}, or {@link BudgetStatus#EXCEEDED})
      */
     record BudgetEvaluation(
@@ -73,14 +74,16 @@ record TextureAtlasBudgetConfig(double maxVramMegabytes, int maxPages, double pa
             boolean vramExceeded,
             boolean pageCountExceeded,
             boolean pageOccupancyWarning,
+            BudgetStatus vramStatus,
             BudgetStatus status) {
 
         BudgetEvaluation {
+            vramStatus = Objects.requireNonNull(vramStatus, "vramStatus");
             status = Objects.requireNonNull(status, "status");
         }
 
         static BudgetEvaluation unavailable() {
-            return new BudgetEvaluation(0.0, 0, 0.0, false, false, false, BudgetStatus.OK);
+            return new BudgetEvaluation(0.0, 0, 0.0, false, false, false, BudgetStatus.OK, BudgetStatus.OK);
         }
     }
 
@@ -107,6 +110,15 @@ record TextureAtlasBudgetConfig(double maxVramMegabytes, int maxPages, double pa
         final boolean pageOccupancyWarning = maxOccupancyPercent >= pageOccupancyWarnPercent;
         final boolean nearVramLimit = !vramExceeded && totalVramMb >= maxVramMegabytes * NEAR_VRAM_LIMIT_RATIO;
 
+        final BudgetStatus vramStatus;
+        if (vramExceeded) {
+            vramStatus = BudgetStatus.EXCEEDED;
+        } else if (nearVramLimit) {
+            vramStatus = BudgetStatus.WARNING;
+        } else {
+            vramStatus = BudgetStatus.OK;
+        }
+
         final BudgetStatus status;
         if (vramExceeded || pageCountExceeded) {
             status = BudgetStatus.EXCEEDED;
@@ -122,6 +134,7 @@ record TextureAtlasBudgetConfig(double maxVramMegabytes, int maxPages, double pa
                 vramExceeded,
                 pageCountExceeded,
                 pageOccupancyWarning,
+                vramStatus,
                 status);
     }
 
