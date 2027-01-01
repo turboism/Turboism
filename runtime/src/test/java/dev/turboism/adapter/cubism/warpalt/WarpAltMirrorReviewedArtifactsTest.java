@@ -251,9 +251,8 @@ final class WarpAltMirrorReviewedArtifactsTest {
             final Set<String> temporaryHandlerMethods =
                     methods(bytes(jar, "com/live2d/cubism/view/context/temporaryHandler/a"));
             assertTrue(
-                    temporaryHandlerMethods.contains(
-                            hostSymbol("warpBinder.binder")
-                                    + "()Lcom/live2d/cubism/view/context/temporaryHandler/ABinder;"),
+                    temporaryHandlerMethods.contains(hostSymbol("warpBinder.binder")
+                            + "()Lcom/live2d/cubism/view/context/temporaryHandler/ABinder;"),
                     version.getKey() + " temporaryHandler warpBinder.binder accessor");
             final Set<String> warpBinderMethods =
                     methods(bytes(jar, "com/live2d/cubism/view/context/temporaryHandler/warp/WarpBinder"));
@@ -262,8 +261,7 @@ final class WarpAltMirrorReviewedArtifactsTest {
                     version.getKey() + " WarpBinder.getSelectedPointIndex");
             assertTrue(warpBinderMethods.contains("rowPointSize()I"), version.getKey() + " WarpBinder.rowPointSize");
             assertTrue(
-                    warpBinderMethods.contains("columnPointSize()I"),
-                    version.getKey() + " WarpBinder.columnPointSize");
+                    warpBinderMethods.contains("columnPointSize()I"), version.getKey() + " WarpBinder.columnPointSize");
             assertTrue(
                     warpBinderMethods.contains("toGridIndex(I)Lkotlin/Pair;"),
                     version.getKey() + " WarpBinder.toGridIndex");
@@ -272,17 +270,13 @@ final class WarpAltMirrorReviewedArtifactsTest {
                     version.getKey() + " WarpBinder.getGridPoints");
             final Set<String> vectorMethods = methods(bytes(jar, "com/live2d/graphics3d/type/GVector2"));
             assertTrue(
-                    vectorMethods.contains(hostSymbol("gVector2.getX") + "()F"),
-                    version.getKey() + " GVector2.getX");
+                    vectorMethods.contains(hostSymbol("gVector2.getX") + "()F"), version.getKey() + " GVector2.getX");
             assertTrue(
-                    vectorMethods.contains(hostSymbol("gVector2.getY") + "()F"),
-                    version.getKey() + " GVector2.getY");
+                    vectorMethods.contains(hostSymbol("gVector2.getY") + "()F"), version.getKey() + " GVector2.getY");
             assertTrue(
-                    vectorMethods.contains(hostSymbol("gVector2.setX") + "(F)V"),
-                    version.getKey() + " GVector2.setX");
+                    vectorMethods.contains(hostSymbol("gVector2.setX") + "(F)V"), version.getKey() + " GVector2.setX");
             assertTrue(
-                    vectorMethods.contains(hostSymbol("gVector2.setY") + "(F)V"),
-                    version.getKey() + " GVector2.setY");
+                    vectorMethods.contains(hostSymbol("gVector2.setY") + "(F)V"), version.getKey() + " GVector2.setY");
         }
     }
 

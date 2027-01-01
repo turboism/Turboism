@@ -440,7 +440,8 @@ final class NativeWarpAltGreenReflectionOps {
     }
 
     static Object greenRefPos(final Object ref) throws ReflectiveOperationException {
-        return NativeWarpAltReflectionOps.invokeObject(ref, GREEN_REF_OPS.get(ref.getClass()).pos(), "getPos");
+        return NativeWarpAltReflectionOps.invokeObject(
+                ref, GREEN_REF_OPS.get(ref.getClass()).pos(), "getPos");
     }
 
     static Object newBezierCounterpartRef(
