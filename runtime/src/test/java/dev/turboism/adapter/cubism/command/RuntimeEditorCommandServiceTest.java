@@ -3129,6 +3129,7 @@ class RuntimeEditorCommandServiceTest {
     void resolveActiveIdentityLogsWarningAndFallsBackToEmptyOnSupplierFailure() {
         final List<System.Logger.Level> loggedLevels = new CopyOnWriteArrayList<>();
         final List<Throwable> loggedThrowables = new CopyOnWriteArrayList<>();
+        final List<String> diagnostics = new CopyOnWriteArrayList<>();
         final System.Logger recordingLogger = new System.Logger() {
             @Override
             public String getName() {
@@ -3163,14 +3164,103 @@ class RuntimeEditorCommandServiceTest {
         };
 
         final RuntimeException boom = new IllegalStateException("workspace-unavailable");
-        final RuntimeEditorCommandService.ExportIdentity resolved = RuntimeEditorCommandService.resolveActiveIdentity(
-                () -> {
-                    throw boom;
-                },
-                recordingLogger);
+        dev.turboism.runtime.log.RuntimeDiagnostics.clear();
+        dev.turboism.runtime.log.RuntimeDiagnostics.install(
+                (level, component, message, failure) -> diagnostics.add(level + ":" + component + ":" + message));
+        try {
+            final RuntimeEditorCommandService.ExportIdentity resolved =
+                    RuntimeEditorCommandService.resolveActiveIdentity(
+                            () -> {
+                                throw boom;
+                            },
+                            recordingLogger);
 
-        assertEquals(RuntimeEditorCommandService.ExportIdentity.EMPTY, resolved);
-        assertEquals(List.of(System.Logger.Level.WARNING), loggedLevels);
-        assertEquals(List.of(boom), loggedThrowables);
+            assertEquals(RuntimeEditorCommandService.ExportIdentity.EMPTY, resolved);
+            assertEquals(List.of(System.Logger.Level.WARNING), loggedLevels);
+            assertEquals(List.of(boom), loggedThrowables);
+            assertTrue(
+                    diagnostics.stream()
+                            .anyMatch(entry -> entry.startsWith("WARN:editor-command:")
+                                    && entry.contains("IllegalStateException")
+                                    && entry.contains("workspace-unavailable")),
+                    () -> "Expected RuntimeDiagnostics WARN entry, got: " + diagnostics);
+        } finally {
+            dev.turboism.runtime.log.RuntimeDiagnostics.clear();
+        }
+    }
+
+    @Test
+    void partPackageImportContinuesAndEmitsDiagnosticWhenActiveIdentitySupplierFails() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        final List<String> diagnostics = new CopyOnWriteArrayList<>();
+        dev.turboism.runtime.log.RuntimeDiagnostics.clear();
+        dev.turboism.runtime.log.RuntimeDiagnostics.install(
+                (level, component, message, failure) -> diagnostics.add(level + ":" + component + ":" + message));
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ImportLifecycleCoordinator importLifecycle = new ImportLifecycleCoordinator(broker);
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final List<ImportLifecycleEvent.Descriptor> descriptors = new CopyOnWriteArrayList<>();
+            final CountDownLatch settled = new CountDownLatch(1);
+            final var owner = broker.pluginOwner("test.partpkg.identity.fail");
+
+            broker.subscribe(owner, ImportLifecycleEvent.BeforeVeto.class, e -> {
+                phases.add("BeforeVeto");
+                descriptors.add(e.descriptor());
+            });
+            broker.subscribe(owner, ImportLifecycleEvent.Before.class, e -> phases.add("Before"));
+            broker.subscribe(owner, ImportLifecycleEvent.On.class, e -> phases.add("On"));
+            broker.subscribe(owner, ImportLifecycleEvent.After.class, e -> {
+                phases.add("After:" + e.succeeded());
+                settled.countDown();
+            });
+
+            final AtomicInteger adapterCalls = new AtomicInteger();
+            final EditorFileCommandResolver resolver = req -> new ResolvedEditorFileCommand(
+                    req.command(), Path.of("/tmp/secret/" + req.file().displayName()), req.overwritePolicy());
+            final var permissionsGate = fullFileAndModelGate();
+            final EditorCommandAdapter commandAdapter = adapter(adapterCalls);
+            final java.util.function.Supplier<RuntimeEditorCommandService.ExportIdentity> failingSupplier = () -> {
+                throw new IllegalStateException("workspace-identity-boom");
+            };
+            final RuntimeEditorCommandService commandService = new RuntimeEditorCommandService(
+                    commandAdapter,
+                    permissionsGate,
+                    resolver,
+                    () -> true,
+                    null,
+                    new ExportLifecycleCoordinator(broker),
+                    importLifecycle,
+                    failingSupplier);
+            final RuntimePartPackageService partPackages = new RuntimePartPackageService(
+                    commandService,
+                    commandAdapter,
+                    resolver,
+                    permissionsGate,
+                    () -> true,
+                    importLifecycle,
+                    failingSupplier);
+
+            final UserFileHandle source = handle(UserFileMode.READ, "hair.cmp3", false);
+            final EditorCommandResult outcome =
+                    partPackages.importParts(source, EditorModelPartPackageImportOptions.defaults());
+
+            assertEquals(EditorCommandResult.Status.EXECUTED, outcome.status());
+            assertEquals(1, adapterCalls.get());
+            assertTrue(settled.await(2, TimeUnit.SECONDS));
+            assertEquals(List.of("BeforeVeto", "Before", "On", "After:true"), phases);
+            assertEquals(1, descriptors.size());
+            assertEquals(Optional.empty(), descriptors.get(0).documentId());
+            assertEquals(Optional.empty(), descriptors.get(0).modelId());
+            assertTrue(
+                    diagnostics.stream()
+                            .anyMatch(entry -> entry.startsWith("WARN:editor-command:")
+                                    && entry.contains("IllegalStateException")
+                                    && entry.contains("workspace-identity-boom")),
+                    () -> "Expected RuntimeDiagnostics WARN entry, got: " + diagnostics);
+        } finally {
+            dev.turboism.runtime.log.RuntimeDiagnostics.clear();
+            scheduler.shutdown();
+        }
     }
 }

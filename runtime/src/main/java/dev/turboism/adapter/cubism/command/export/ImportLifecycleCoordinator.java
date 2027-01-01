@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.command.export;
 
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
 import java.io.File;
 import java.nio.file.Path;
@@ -246,6 +247,27 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
             return Optional.empty();
         }
         return Optional.of(value.trim());
+    }
+
+    /**
+     * Records a non-fatal diagnostic warning when active document/model identity resolution fails
+     * and lifecycle publication falls back to an empty identity.
+     *
+     * @param component diagnostics component name
+     * @param failure runtime exception thrown by the identity supplier
+     */
+    public static void warnIdentityResolutionFailure(final String component, final RuntimeException failure) {
+        final String detail = failure == null ? null : failure.getMessage();
+        final String reason = failure == null
+                ? "unknown"
+                : (detail == null || detail.isBlank())
+                        ? failure.getClass().getName()
+                        : failure.getClass().getName() + ": " + detail;
+        RuntimeDiagnostics.warn(
+                component,
+                "Failed to resolve active document/model identity for lifecycle event metadata ("
+                        + reason
+                        + "); falling back to empty identity.");
     }
 
     private static Optional<String> publishBeforeVeto(
