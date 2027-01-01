@@ -552,8 +552,7 @@ public final class FrameworkUpdateDownloader {
                     localCopies.putIfAbsent(
                             entry.sha256(),
                             new LocalCopySource(
-                                    entry.bytes(),
-                                    decision.sourceRelativePath().orElseThrow()));
+                                    entry.bytes(), decision.sourceRelativePath().orElseThrow()));
                 }
             }
             progressTracker.initializePlan(total, reused, nonReuseBytes, needed);
@@ -1010,8 +1009,8 @@ public final class FrameworkUpdateDownloader {
                 final HttpURLConnection opened = source.open(OBJECT_KIND, hash);
                 final RangeTransferSupport.ActiveTransfer transfer =
                         activeTransfers.register(opened, cancelled, this::active);
-                final long requestEnd = HttpDeadlines.deadlineNanos(
-                        Duration.ofSeconds(RangeTransferSupport.REQUEST_DEADLINE_SECONDS));
+                final long requestEnd =
+                        HttpDeadlines.deadlineNanos(Duration.ofSeconds(RangeTransferSupport.REQUEST_DEADLINE_SECONDS));
                 final ScheduledFuture<?> requestTimeout =
                         // ast-grep-ignore: no-self-rescheduling-timer (single-shot range request deadline timeout)
                         timer.schedule(
@@ -1154,8 +1153,8 @@ public final class FrameworkUpdateDownloader {
                 final HttpURLConnection opened = source.open(kind, hash);
                 final RangeTransferSupport.ActiveTransfer transfer =
                         activeTransfers.register(opened, cancelled, this::active);
-                final long requestEnd = HttpDeadlines.deadlineNanos(
-                        Duration.ofSeconds(RangeTransferSupport.REQUEST_DEADLINE_SECONDS));
+                final long requestEnd =
+                        HttpDeadlines.deadlineNanos(Duration.ofSeconds(RangeTransferSupport.REQUEST_DEADLINE_SECONDS));
                 final ScheduledFuture<?> requestTimeout =
                         // ast-grep-ignore: no-self-rescheduling-timer (single-shot resource request deadline timeout)
                         timer.schedule(

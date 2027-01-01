@@ -227,11 +227,7 @@ public final class CatalogSchemaReader {
 
     /** Validated top-level catalog document. */
     public record ParsedCatalog(
-            String format,
-            int schemaVersion,
-            long catalogVersion,
-            Instant publishedAt,
-            List<ParsedPlugin> plugins) {}
+            String format, int schemaVersion, long catalogVersion, Instant publishedAt, List<ParsedPlugin> plugins) {}
 
     /**
      * Parses a strict UTF-8 BOM-free JSON object from {@code bytes}.
@@ -355,8 +351,7 @@ public final class CatalogSchemaReader {
             final long max,
             final String code,
             final RejectionFactory<E> rejections) {
-        return RuntimeJsonFields.requireBoundedLong(
-                node, key, min, max, msg -> rejections.reject(code, msg, null));
+        return RuntimeJsonFields.requireBoundedLong(node, key, min, max, msg -> rejections.reject(code, msg, null));
     }
 
     /**
@@ -380,7 +375,8 @@ public final class CatalogSchemaReader {
         if (!CATALOG_FORMAT.equals(format)) {
             throw rejections.reject("PLUGIN_CATALOG_SCHEMA_INVALID", "unexpected catalog format: " + format, null);
         }
-        final long schemaVersion = requireInt(root, "schemaVersion", 1, 100, "PLUGIN_CATALOG_SCHEMA_INVALID", rejections);
+        final long schemaVersion =
+                requireInt(root, "schemaVersion", 1, 100, "PLUGIN_CATALOG_SCHEMA_INVALID", rejections);
         if (schemaVersion != CATALOG_SCHEMA_VERSION) {
             throw rejections.reject(
                     "PLUGIN_CATALOG_SCHEMA_INVALID", "unexpected catalog schemaVersion: " + schemaVersion, null);
@@ -403,7 +399,8 @@ public final class CatalogSchemaReader {
             if (!(item instanceof ObjectNode pluginNode)) {
                 throw rejections.reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + " must be an object", null);
             }
-            parsePlugin(pluginNode, path, seenIds, seenSlugs, isRegisteredCategory, rejections).ifPresent(plugins::add);
+            parsePlugin(pluginNode, path, seenIds, seenSlugs, isRegisteredCategory, rejections)
+                    .ifPresent(plugins::add);
         }
         return new ParsedCatalog(format, (int) schemaVersion, catalogVersion, publishedAt, plugins);
     }
@@ -449,7 +446,8 @@ public final class CatalogSchemaReader {
         if (!(localizationsNode instanceof ObjectNode locObject)) {
             throw rejections.reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + ".localizations must be an object", null);
         }
-        requireKeysOnly(locObject, LOCALIZATION_LOCALES, "PLUGIN_CATALOG_SCHEMA_INVALID", path + ".localizations", rejections);
+        requireKeysOnly(
+                locObject, LOCALIZATION_LOCALES, "PLUGIN_CATALOG_SCHEMA_INVALID", path + ".localizations", rejections);
         final Map<String, ParsedLocalization> localizations = new LinkedHashMap<>();
         final var locFields = locObject.fields();
         while (locFields.hasNext()) {
@@ -653,7 +651,8 @@ public final class CatalogSchemaReader {
         final List<ParsedDependency> dependencies = new ArrayList<>(depArray.size());
         final Set<String> seenDeps = new HashSet<>();
         for (int i = 0; i < depArray.size(); i++) {
-            final ParsedDependency dep = parseDependency(depArray.get(i), path + ".dependencies[" + i + "]", rejections);
+            final ParsedDependency dep =
+                    parseDependency(depArray.get(i), path + ".dependencies[" + i + "]", rejections);
             if (!seenDeps.add(dep.id())) {
                 throw rejections.reject(
                         "PLUGIN_CATALOG_SCHEMA_INVALID", path + ".dependencies duplicate id: " + dep.id(), null);
@@ -684,7 +683,8 @@ public final class CatalogSchemaReader {
         final String releaseUrl = requireHttpsUrl(node, "releaseUrl", path + ".releaseUrl", rejections);
         final Optional<String> sourceRevision;
         if (node.has("sourceRevision")) {
-            final String rev = requireString(node, "sourceRevision", 40, 40, "PLUGIN_CATALOG_SCHEMA_INVALID", rejections);
+            final String rev =
+                    requireString(node, "sourceRevision", 40, 40, "PLUGIN_CATALOG_SCHEMA_INVALID", rejections);
             if (!SOURCE_REVISION_PATTERN.matcher(rev).matches()) {
                 throw rejections.reject(
                         "PLUGIN_CATALOG_SCHEMA_INVALID", path + ".sourceRevision must be 40-char lowercase hex", null);
@@ -825,7 +825,8 @@ public final class CatalogSchemaReader {
         final boolean isJarMedia = MEDIA_TYPE_JAR.equals(mediaType);
         final boolean isZipMedia = MEDIA_TYPE_ZIP.equals(mediaType);
         if (!isJarMedia && !isZipMedia) {
-            throw rejections.reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + ".mediaType is invalid: " + mediaType, null);
+            throw rejections.reject(
+                    "PLUGIN_CATALOG_SCHEMA_INVALID", path + ".mediaType is invalid: " + mediaType, null);
         }
         final String fileName = requireString(node, "fileName", 5, 255, "PLUGIN_CATALOG_SCHEMA_INVALID", rejections);
         if (!FILE_NAME_PATTERN.matcher(fileName).matches()) {
@@ -869,7 +870,9 @@ public final class CatalogSchemaReader {
     private static <E extends RuntimeException> boolean requireBoolean(
             final ObjectNode node, final String key, final String path, final RejectionFactory<E> rejections) {
         return RuntimeJsonFields.requireBoolean(
-                node, key, ignored -> rejections.reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + " must be a boolean", null));
+                node,
+                key,
+                ignored -> rejections.reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + " must be a boolean", null));
     }
 
     private static <E extends RuntimeException> ArrayNode requireArray(
@@ -881,7 +884,11 @@ public final class CatalogSchemaReader {
             final String path,
             final RejectionFactory<E> rejections) {
         return RuntimeJsonFields.requireArray(
-                node, key, minItems, maxItems, msg -> rejections.reject(code, path + msg.substring(key.length()), null));
+                node,
+                key,
+                minItems,
+                maxItems,
+                msg -> rejections.reject(code, path + msg.substring(key.length()), null));
     }
 
     private static <E extends RuntimeException> String requireTokenNode(
@@ -892,7 +899,8 @@ public final class CatalogSchemaReader {
         final String text = value.textValue();
         final int length = text.codePointCount(0, text.length());
         if (length < 2 || length > 32 || !KEBAB_PATTERN.matcher(text).matches()) {
-            throw rejections.reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + " must be a 2..32 char kebab-case token", null);
+            throw rejections.reject(
+                    "PLUGIN_CATALOG_SCHEMA_INVALID", path + " must be a 2..32 char kebab-case token", null);
         }
         return text;
     }
@@ -917,8 +925,7 @@ public final class CatalogSchemaReader {
     private static <E extends RuntimeException> Instant parseUtcInstant(
             final String value, final String path, final RejectionFactory<E> rejections) {
         if (!UTC_DATETIME_PATTERN.matcher(value).matches()) {
-            throw rejections.reject(
-                    "PLUGIN_CATALOG_SCHEMA_INVALID", path + " must match YYYY-MM-DDTHH:MM:SSZ", null);
+            throw rejections.reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + " must match YYYY-MM-DDTHH:MM:SSZ", null);
         }
         try {
             final Instant parsed = Instant.parse(value);

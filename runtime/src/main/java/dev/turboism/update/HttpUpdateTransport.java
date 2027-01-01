@@ -136,8 +136,7 @@ public final class HttpUpdateTransport implements UpdateTransport {
         HttpSecurityDefaults.configureWithDeadline(opened, "GET", CONNECT_TIMEOUT, context.deadlineNanos());
         opened.setRequestProperty("Accept", "application/json");
         opened.setRequestProperty("Accept-Encoding", GZIP_ENCODING);
-        etag.filter(value -> !value.isBlank())
-                .ifPresent(value -> opened.setRequestProperty("If-None-Match", value));
+        etag.filter(value -> !value.isBlank()).ifPresent(value -> opened.setRequestProperty("If-None-Match", value));
 
         final int statusCode = opened.getResponseCode();
         context.checkDeadline();

@@ -13,12 +13,7 @@ import java.util.Objects;
  * @param signatureBytes defensive copy of the 64-byte Ed25519 signature
  */
 public record DetachedEd25519Envelope(
-        String format,
-        int schemaVersion,
-        String algorithm,
-        String keyId,
-        String payloadSha256,
-        byte[] signatureBytes) {
+        String format, int schemaVersion, String algorithm, String keyId, String payloadSha256, byte[] signatureBytes) {
 
     /** Exact byte length of a raw Ed25519 signature. */
     public static final int SIGNATURE_BYTES = 64;
@@ -44,9 +39,15 @@ public record DetachedEd25519Envelope(
         algorithm = Objects.requireNonNull(algorithm, "algorithm");
         keyId = Objects.requireNonNull(keyId, "keyId");
         payloadSha256 = Objects.requireNonNull(payloadSha256, "payloadSha256");
-        signatureBytes = Objects.requireNonNull(signatureBytes, "signatureBytes").clone();
+        signatureBytes =
+                Objects.requireNonNull(signatureBytes, "signatureBytes").clone();
     }
 
+    /**
+     * Returns a defensive copy of the 64-byte Ed25519 signature.
+     *
+     * @return copy of the signature bytes
+     */
     @Override
     public byte[] signatureBytes() {
         return signatureBytes.clone();

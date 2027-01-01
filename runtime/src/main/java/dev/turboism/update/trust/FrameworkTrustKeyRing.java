@@ -39,7 +39,12 @@ public final class FrameworkTrustKeyRing {
      * @param revoked set of revoked key IDs
      */
     public record KeyRing(Map<String, PublicKey> keys, Set<String> revoked) {
-        /** Creates an immutable {@code KeyRing}. */
+        /**
+         * Creates an immutable {@code KeyRing}.
+         *
+         * @param keys map of key ID to decoded Ed25519 public key
+         * @param revoked set of revoked key IDs
+         */
         public KeyRing {
             keys = Map.copyOf(keys);
             revoked = Set.copyOf(revoked);

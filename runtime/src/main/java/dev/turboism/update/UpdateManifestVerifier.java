@@ -145,21 +145,22 @@ public final class UpdateManifestVerifier {
 
     private static UpdateManifestVerificationException mapFailure(
             final DetachedEd25519Verifier.FailureKind kind, final String message, final Throwable cause) {
-        final String code = switch (kind) {
-            case ENVELOPE_SIZE_INVALID -> "ENVELOPE_SIZE_INVALID";
-            case MALFORMED_ENVELOPE -> "MALFORMED_ENVELOPE";
-            case MISSING_ENVELOPE_FIELD -> "MISSING_ENVELOPE_FIELD";
-            case UNSUPPORTED_FORMAT -> "UNSUPPORTED_FORMAT";
-            case UNSUPPORTED_SCHEMA_VERSION -> "UNSUPPORTED_SCHEMA_VERSION";
-            case UNSUPPORTED_ALGORITHM -> "UNSUPPORTED_ALGORITHM";
-            case INVALID_KEY_ID -> "INVALID_KEY_ID";
-            case INVALID_HASH -> "INVALID_HASH";
-            case INVALID_SIGNATURE -> "INVALID_SIGNATURE";
-            case INVALID_SIGNATURE_BASE64 -> "INVALID_SIGNATURE_BASE64";
-            case INVALID_SIGNATURE_LENGTH -> "INVALID_SIGNATURE_LENGTH";
-            case PAYLOAD_HASH_MISMATCH -> "MANIFEST_HASH_MISMATCH";
-            case SIGNATURE_INVALID -> "SIGNATURE_INVALID";
-        };
+        final String code =
+                switch (kind) {
+                    case ENVELOPE_SIZE_INVALID -> "ENVELOPE_SIZE_INVALID";
+                    case MALFORMED_ENVELOPE -> "MALFORMED_ENVELOPE";
+                    case MISSING_ENVELOPE_FIELD -> "MISSING_ENVELOPE_FIELD";
+                    case UNSUPPORTED_FORMAT -> "UNSUPPORTED_FORMAT";
+                    case UNSUPPORTED_SCHEMA_VERSION -> "UNSUPPORTED_SCHEMA_VERSION";
+                    case UNSUPPORTED_ALGORITHM -> "UNSUPPORTED_ALGORITHM";
+                    case INVALID_KEY_ID -> "INVALID_KEY_ID";
+                    case INVALID_HASH -> "INVALID_HASH";
+                    case INVALID_SIGNATURE -> "INVALID_SIGNATURE";
+                    case INVALID_SIGNATURE_BASE64 -> "INVALID_SIGNATURE_BASE64";
+                    case INVALID_SIGNATURE_LENGTH -> "INVALID_SIGNATURE_LENGTH";
+                    case PAYLOAD_HASH_MISMATCH -> "MANIFEST_HASH_MISMATCH";
+                    case SIGNATURE_INVALID -> "SIGNATURE_INVALID";
+                };
         return cause == null
                 ? new UpdateManifestVerificationException(code, message)
                 : new UpdateManifestVerificationException(code, message, cause);

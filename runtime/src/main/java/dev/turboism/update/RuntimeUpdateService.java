@@ -56,10 +56,10 @@ public final class RuntimeUpdateService implements CoreUpdateService {
     private final Consumer<String> diagnostic;
     private final ExecutorService executor;
     private final InstalledBuild installed;
-    private static final String INTERNAL_OWNER_ID = "turboism.runtime.update-service";
     private final Object lock = new Object();
     private final SnapshotEventBroadcaster<Snapshot> broadcaster = new SnapshotEventBroadcaster<>(
-            INTERNAL_OWNER_ID,
+            "turboism.runtime.update-service",
+            Snapshot.class,
             (ignoredSnapshot, expectedGeneration) -> isCurrentGeneration(expectedGeneration),
             false,
             ignoredFailure -> report("UPDATE_LISTENER_FAILED"));

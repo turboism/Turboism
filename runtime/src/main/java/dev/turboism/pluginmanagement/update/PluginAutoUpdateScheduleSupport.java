@@ -52,6 +52,7 @@ public final class PluginAutoUpdateScheduleSupport<S> {
      * @param timerRejectedDiagnostic diagnostic code emitted on timer rejection
      * @param diagnostic diagnostic consumer
      * @param internalOwnerId stable internal event broker owner ID
+     * @param snapshotType runtime class token for type-safe snapshot delivery
      * @param gate delivery gate checking snapshot generation currency
      */
     public PluginAutoUpdateScheduleSupport(
@@ -59,9 +60,10 @@ public final class PluginAutoUpdateScheduleSupport<S> {
             final String timerRejectedDiagnostic,
             final Consumer<String> diagnostic,
             final String internalOwnerId,
+            final Class<S> snapshotType,
             final SnapshotGate<S> gate) {
         this.periodicScheduler = new PeriodicCheckScheduler(scheduler, timerRejectedDiagnostic, diagnostic);
-        this.broadcaster = new SnapshotEventBroadcaster<>(internalOwnerId, gate::isCurrent, true, null);
+        this.broadcaster = new SnapshotEventBroadcaster<>(internalOwnerId, snapshotType, gate::isCurrent, true, null);
     }
 
     /**

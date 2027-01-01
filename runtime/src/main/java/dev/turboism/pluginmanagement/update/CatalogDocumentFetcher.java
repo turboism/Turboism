@@ -181,12 +181,7 @@ public final class CatalogDocumentFetcher {
             final URI docUri = catalogUri.resolve(relativePath);
             validateReadmeUri(docUri, catalogUri, allowedHosts);
             final RawResponse response = fetchBytes(
-                    connectionFactory,
-                    docUri,
-                    "text/markdown, text/plain;q=0.9",
-                    Optional.empty(),
-                    maxBytes,
-                    deadline);
+                    connectionFactory, docUri, "text/markdown, text/plain;q=0.9", Optional.empty(), maxBytes, deadline);
             if (response.statusCode() == HttpURLConnection.HTTP_NOT_FOUND) {
                 continue;
             }

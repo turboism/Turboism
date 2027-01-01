@@ -31,9 +31,7 @@ public final class PeriodicCheckScheduler {
      * @param diagnostic diagnostic consumer
      */
     public PeriodicCheckScheduler(
-            final RuntimeScheduler scheduler,
-            final String timerRejectedDiagnostic,
-            final Consumer<String> diagnostic) {
+            final RuntimeScheduler scheduler, final String timerRejectedDiagnostic, final Consumer<String> diagnostic) {
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
         this.timerRejectedDiagnostic = Objects.requireNonNull(timerRejectedDiagnostic, "timerRejectedDiagnostic");
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");

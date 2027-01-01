@@ -48,6 +48,7 @@ public final class SnapshotEventBroadcaster<S> {
 
     private final Object lock = new Object();
     private final String internalOwnerId;
+    private final Class<S> snapshotType;
     private final DeliveryGate<S> deliveryGate;
     private final boolean checkGatePerListener;
     private final Consumer<RuntimeException> listenerFailureHandler;
@@ -61,16 +62,19 @@ public final class SnapshotEventBroadcaster<S> {
      * Creates a broadcaster bound initially to {@link RuntimeEventBroker#synchronousOnly()}.
      *
      * @param internalOwnerId stable internal owner ID registered on each broker
+     * @param snapshotType runtime class token for type-safe snapshot delivery
      * @param deliveryGate generation/state gate checked before publishing
      * @param checkGatePerListener whether {@code deliveryGate} is also re-checked before each listener invocation
      * @param listenerFailureHandler optional handler invoked when a listener throws {@link RuntimeException}
      */
     public SnapshotEventBroadcaster(
             final String internalOwnerId,
+            final Class<S> snapshotType,
             final DeliveryGate<S> deliveryGate,
             final boolean checkGatePerListener,
             final Consumer<RuntimeException> listenerFailureHandler) {
         this.internalOwnerId = Objects.requireNonNull(internalOwnerId, "internalOwnerId");
+        this.snapshotType = Objects.requireNonNull(snapshotType, "snapshotType");
         this.deliveryGate = Objects.requireNonNull(deliveryGate, "deliveryGate");
         this.checkGatePerListener = checkGatePerListener;
         this.listenerFailureHandler = listenerFailureHandler;
@@ -191,14 +195,13 @@ public final class SnapshotEventBroadcaster<S> {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private ListenerBinding<S> bindListenerLocked(final Consumer<S> listener) {
         final Registration registration =
                 eventBroker.subscribeInternal(internalOwner, SnapshotEvent.class, EventPriority.NORMAL, event -> {
                     if (event.source() != this) {
                         return;
                     }
-                    final S snapshot = (S) event.snapshot();
+                    final S snapshot = snapshotType.cast(event.snapshot());
                     if (checkGatePerListener && !deliveryGate.isCurrent(snapshot, event.expectedGeneration())) {
                         return;
                     }

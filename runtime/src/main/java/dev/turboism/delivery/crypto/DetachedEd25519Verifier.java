@@ -148,8 +148,8 @@ public final class DetachedEd25519Verifier {
         }
 
         final ObjectNode root = parseStrictObject(envelopeBytes, failures);
-        final Set<String> requiredKeys = Set.of(
-                "format", "schemaVersion", "algorithm", "keyId", spec.sha256FieldName(), "signature");
+        final Set<String> requiredKeys =
+                Set.of("format", "schemaVersion", "algorithm", "keyId", spec.sha256FieldName(), "signature");
 
         for (final String key : requiredKeys) {
             if (!root.has(key)) {
@@ -202,8 +202,7 @@ public final class DetachedEd25519Verifier {
         final String rawHash = hashNode.textValue();
         final String normalizedHash = spec.normalizeSha256Lowercase() ? rawHash.toLowerCase(Locale.ROOT) : rawHash;
         if (!Sha256.isHex(normalizedHash)) {
-            throw failures.create(
-                    FailureKind.INVALID_HASH, "Invalid " + spec.sha256FieldName() + " hex string", null);
+            throw failures.create(FailureKind.INVALID_HASH, "Invalid " + spec.sha256FieldName() + " hex string", null);
         }
 
         final JsonNode sigNode = root.get("signature");
@@ -215,8 +214,7 @@ public final class DetachedEd25519Verifier {
         try {
             signatureBytes = Base64.getDecoder().decode(signatureBase64);
         } catch (IllegalArgumentException badBase64) {
-            throw failures.create(
-                    FailureKind.INVALID_SIGNATURE_BASE64, "Signature is not valid Base64", badBase64);
+            throw failures.create(FailureKind.INVALID_SIGNATURE_BASE64, "Signature is not valid Base64", badBase64);
         }
         if (signatureBytes.length != DetachedEd25519Envelope.SIGNATURE_BYTES) {
             throw failures.create(
@@ -262,7 +260,9 @@ public final class DetachedEd25519Verifier {
         final byte[] expectedHash = HexFormat.of().parseHex(envelope.payloadSha256());
         if (!MessageDigest.isEqual(computedHash, expectedHash)) {
             throw failures.create(
-                    FailureKind.PAYLOAD_HASH_MISMATCH, "Payload SHA-256 digest does not match signature envelope", null);
+                    FailureKind.PAYLOAD_HASH_MISMATCH,
+                    "Payload SHA-256 digest does not match signature envelope",
+                    null);
         }
         if (!Ed25519PublicKeys.verify(payloadBytes, envelope.signatureBytes(), publicKey)) {
             throw failures.create(
@@ -274,20 +274,19 @@ public final class DetachedEd25519Verifier {
     private static <E extends Throwable> ObjectNode parseStrictObject(
             final byte[] bytes, final FailureFactory<E> failures) throws E {
         if (StrictUtf8.hasBom(bytes)) {
-            throw failures.create(FailureKind.MALFORMED_ENVELOPE, "Signature envelope must not start with UTF-8 BOM", null);
+            throw failures.create(
+                    FailureKind.MALFORMED_ENVELOPE, "Signature envelope must not start with UTF-8 BOM", null);
         }
         final String text;
         try {
             text = StrictUtf8.decodeStrict(bytes);
         } catch (CharacterCodingException invalidUtf8) {
-            throw failures.create(
-                    FailureKind.MALFORMED_ENVELOPE, "Signature envelope is not valid UTF-8", invalidUtf8);
+            throw failures.create(FailureKind.MALFORMED_ENVELOPE, "Signature envelope is not valid UTF-8", invalidUtf8);
         }
         try {
             final JsonNode tree = STRICT_MAPPER.readTree(text);
             if (!(tree instanceof ObjectNode root)) {
-                throw failures.create(
-                        FailureKind.MALFORMED_ENVELOPE, "Signature envelope must be a JSON object", null);
+                throw failures.create(FailureKind.MALFORMED_ENVELOPE, "Signature envelope must be a JSON object", null);
             }
             return root;
         } catch (IOException malformed) {

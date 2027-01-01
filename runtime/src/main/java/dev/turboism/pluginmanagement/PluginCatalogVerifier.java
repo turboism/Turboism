@@ -92,12 +92,11 @@ public final class PluginCatalogVerifier {
     private static final Set<String> TRUSTED_KEYS_ROOT_KEYS = Set.of("format", "schemaVersion", "keys");
 
     private static final CatalogSignatureSupport.RejectionFactory<PluginCatalogVerificationException>
-            CRYPTO_REJECTIONS = (code, message, cause) ->
-                    cause == null ? reject(code, message) : reject(code, message, cause);
+            CRYPTO_REJECTIONS =
+                    (code, message, cause) -> cause == null ? reject(code, message) : reject(code, message, cause);
 
     private static final CatalogSchemaReader.RejectionFactory<PluginCatalogVerificationException> SCHEMA_REJECTIONS =
-            (code, message, cause) ->
-                    cause == null ? reject(code, message) : reject(code, message, cause);
+            (code, message, cause) -> cause == null ? reject(code, message) : reject(code, message, cause);
 
     private final Map<String, TrustedKey> trustedKeys;
     private final boolean requireProduction;
@@ -153,9 +152,17 @@ public final class PluginCatalogVerifier {
         final ObjectNode root = CatalogSchemaReader.parseStrictObject(
                 bytes, "PLUGIN_CATALOG_KEYS_INVALID", "trusted key allowlist", SCHEMA_REJECTIONS);
         CatalogSchemaReader.requireKeysOnly(
-                root, TRUSTED_KEYS_ROOT_KEYS, "PLUGIN_CATALOG_KEYS_INVALID", "trusted key allowlist", SCHEMA_REJECTIONS);
+                root,
+                TRUSTED_KEYS_ROOT_KEYS,
+                "PLUGIN_CATALOG_KEYS_INVALID",
+                "trusted key allowlist",
+                SCHEMA_REJECTIONS);
         CatalogSchemaReader.requireKeysPresent(
-                root, TRUSTED_KEYS_ROOT_KEYS, "PLUGIN_CATALOG_KEYS_INVALID", "trusted key allowlist", SCHEMA_REJECTIONS);
+                root,
+                TRUSTED_KEYS_ROOT_KEYS,
+                "PLUGIN_CATALOG_KEYS_INVALID",
+                "trusted key allowlist",
+                SCHEMA_REJECTIONS);
         final String format = CatalogSchemaReader.requireString(
                 root, "format", 1, 100, "PLUGIN_CATALOG_KEYS_INVALID", SCHEMA_REJECTIONS);
         if (!TRUSTED_KEYS_FORMAT.equals(format)) {
@@ -340,7 +347,8 @@ public final class PluginCatalogVerifier {
 
     private static PluginCatalog toCatalog(
             final CatalogSchemaReader.ParsedCatalog parsed, final String catalogSha256, final String keyId) {
-        final List<CatalogPlugin> plugins = parsed.plugins().stream().map(PluginCatalogVerifier::toPlugin).toList();
+        final List<CatalogPlugin> plugins =
+                parsed.plugins().stream().map(PluginCatalogVerifier::toPlugin).toList();
         return new PluginCatalog(
                 parsed.format(),
                 parsed.schemaVersion(),
@@ -354,8 +362,10 @@ public final class PluginCatalogVerifier {
     private static CatalogPlugin toPlugin(final CatalogSchemaReader.ParsedPlugin plugin) {
         final Map<String, CatalogLocalization> localizations = new LinkedHashMap<>();
         plugin.localizations()
-                .forEach((locale, loc) -> localizations.put(locale, new CatalogLocalization(loc.name(), loc.summary())));
-        final List<CatalogRelease> releases = plugin.releases().stream().map(PluginCatalogVerifier::toRelease).toList();
+                .forEach(
+                        (locale, loc) -> localizations.put(locale, new CatalogLocalization(loc.name(), loc.summary())));
+        final List<CatalogRelease> releases =
+                plugin.releases().stream().map(PluginCatalogVerifier::toRelease).toList();
         return new CatalogPlugin(
                 plugin.id(),
                 plugin.slug(),

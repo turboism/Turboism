@@ -66,7 +66,18 @@ public final class PluginArtifactInspector {
             boolean requiresCubism,
             long artifactSize,
             String descriptorSha256) {
-        /** Validates required fields. */
+        /**
+         * Validates required fields.
+         *
+         * @param pluginId expected plugin identifier
+         * @param version expected plugin version
+         * @param category expected plugin category
+         * @param tags expected plugin tags
+         * @param turboismApi expected Turboism API version range
+         * @param requiresCubism whether the release declares a Cubism host requirement
+         * @param artifactSize expected exact artifact size in bytes
+         * @param descriptorSha256 expected lowercase 64-hex SHA-256 of the embedded descriptor
+         */
         public ExpectedArtifact {
             Objects.requireNonNull(pluginId, "pluginId");
             Objects.requireNonNull(version, "version");

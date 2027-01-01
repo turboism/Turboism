@@ -84,6 +84,7 @@ public final class RangeTransferSupport {
 
     /** Retryable HTTP or transport failure with an optional server-requested delay. */
     public static final class TransientFailure extends IOException {
+        /** Suggested retry delay in milliseconds. */
         private final long delayMillis;
 
         /**

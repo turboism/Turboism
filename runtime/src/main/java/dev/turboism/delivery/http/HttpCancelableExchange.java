@@ -132,8 +132,7 @@ public final class HttpCancelableExchange<T> {
             final Duration requestDeadline,
             final String failurePrefix,
             final Action<T> action) {
-        return new HttpCancelableExchange<>(ioExecutor, deadlineTimer, requestDeadline, failurePrefix, action)
-                .launch();
+        return new HttpCancelableExchange<>(ioExecutor, deadlineTimer, requestDeadline, failurePrefix, action).launch();
     }
 
     private CompletionStage<T> launch() {

@@ -31,7 +31,7 @@ final class DeliverySchedulePrimitivesTest {
         final AtomicLong generation = new AtomicLong(1L);
         final List<String> received = new CopyOnWriteArrayList<>();
         final SnapshotEventBroadcaster<String> broadcaster = new SnapshotEventBroadcaster<>(
-                "test-broadcaster", (snapshot, gen) -> gen == generation.get(), true, null);
+                "test-broadcaster", String.class, (snapshot, gen) -> gen == generation.get(), true, null);
 
         final var registration = broadcaster.subscribe(received::add);
         broadcaster.publish("first", 1L);

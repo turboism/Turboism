@@ -156,9 +156,7 @@ public final class QueuedTransferRunner {
     }
 
     private static void joinChildWorkers(
-            final List<ChildHandle> handles,
-            final Semaphore helperSlots,
-            final Consumer<Future<?>> unregisterChild) {
+            final List<ChildHandle> handles, final Semaphore helperSlots, final Consumer<Future<?>> unregisterChild) {
         boolean interrupted = false;
         for (final ChildHandle handle : handles) {
             try {

@@ -15,8 +15,8 @@ import org.junit.jupiter.api.Test;
 
 final class DetachedEd25519VerifierTest {
 
-    private static final DetachedEd25519Verifier.Spec TEST_SPEC = new DetachedEd25519Verifier.Spec(
-            "turboism-test-sig-v1", 1, "payloadSha256", 4096, 64, false, true);
+    private static final DetachedEd25519Verifier.Spec TEST_SPEC =
+            new DetachedEd25519Verifier.Spec("turboism-test-sig-v1", 1, "payloadSha256", 4096, 64, false, true);
 
     private static final class TestVerificationException extends Exception {
         private final DetachedEd25519Verifier.FailureKind kind;

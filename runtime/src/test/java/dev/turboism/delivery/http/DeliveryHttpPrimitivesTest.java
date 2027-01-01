@@ -58,14 +58,12 @@ final class DeliveryHttpPrimitivesTest {
         assertTrue(HttpRedirectPolicy.isRedirect(302));
         assertFalse(HttpRedirectPolicy.isRedirect(200));
 
-        final StubConnection okRedirect =
-                new StubConnection(base, "https://objects.githubusercontent.com/blob/123");
-        final URI resolved = HttpRedirectPolicy.resolveNextHop(
-                okRedirect, base, 302, 0, 3, (hop, status, next) -> {
-                    if (!"https".equals(next.getScheme())) {
-                        throw new IOException("non-https redirect rejected");
-                    }
-                });
+        final StubConnection okRedirect = new StubConnection(base, "https://objects.githubusercontent.com/blob/123");
+        final URI resolved = HttpRedirectPolicy.resolveNextHop(okRedirect, base, 302, 0, 3, (hop, status, next) -> {
+            if (!"https".equals(next.getScheme())) {
+                throw new IOException("non-https redirect rejected");
+            }
+        });
         assertEquals("https", resolved.getScheme());
 
         final StubConnection downgrade = new StubConnection(base, "http://example.com/insecure.jar");

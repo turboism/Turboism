@@ -1,7 +1,5 @@
 package dev.turboism.update;
 
-import dev.turboism.delivery.http.HttpConnectionFactory;
-
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -9,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
+import dev.turboism.delivery.http.HttpConnectionFactory;
 import dev.turboism.test.concurrent.Await;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;

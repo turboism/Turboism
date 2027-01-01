@@ -88,8 +88,8 @@ public final class HttpBoundedBodies {
      * @return complete response bytes within {@code maxBytes}
      * @throws IOException if the stream exceeds {@code maxBytes} or reading fails
      */
-    public static byte[] readBoundedSimple(
-            final InputStream input, final int maxBytes, final String limitMessage) throws IOException {
+    public static byte[] readBoundedSimple(final InputStream input, final int maxBytes, final String limitMessage)
+            throws IOException {
         Objects.requireNonNull(limitMessage, "limitMessage");
         if (input == null) {
             return new byte[0];

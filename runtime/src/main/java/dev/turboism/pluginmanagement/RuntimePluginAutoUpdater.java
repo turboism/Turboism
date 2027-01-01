@@ -251,6 +251,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                 "PLUGIN_UPDATE_TIMER_REJECTED",
                 this::report,
                 INTERNAL_OWNER_ID,
+                Snapshot.class,
                 this::isCurrentSnapshot);
         this.runtimeSettings = Objects.requireNonNull(runtimeSettings, "runtimeSettings");
         this.client = Objects.requireNonNull(client, "client");
@@ -681,20 +682,19 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
             }
             activeDownloadControls.addAll(waveControls);
         }
-            try {
-                return WaveDownloadCoordinator.executeWave(
-                        readyWave,
-                        waveControls,
-                        (update, control) ->
-                                downloadAndVerify(update, activeCubism, control, operationGeneration, future),
-                        PluginCatalogClient.DownloadControl::cancel,
-                        candidate -> WaveDownloadCoordinator.deleteTempFileQuietly(candidate.tempFile()),
-                        downloadExecutor);
-            } finally {
-                synchronized (lock) {
-                    activeDownloadControls.removeAll(waveControls);
-                }
+        try {
+            return WaveDownloadCoordinator.executeWave(
+                    readyWave,
+                    waveControls,
+                    (update, control) -> downloadAndVerify(update, activeCubism, control, operationGeneration, future),
+                    PluginCatalogClient.DownloadControl::cancel,
+                    candidate -> WaveDownloadCoordinator.deleteTempFileQuietly(candidate.tempFile()),
+                    downloadExecutor);
+        } finally {
+            synchronized (lock) {
+                activeDownloadControls.removeAll(waveControls);
             }
+        }
     }
 
     private DownloadedCandidate downloadAndVerify(

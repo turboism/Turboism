@@ -42,7 +42,7 @@ public final class HttpDeadlines {
     }
 
     /**
-     * Converts a nanosecond timeout into a positive {@link HttpURLConnection}-compatible millisecond value.
+     * Converts a nanosecond timeout into a positive {@link java.net.HttpURLConnection}-compatible millisecond value.
      *
      * @param nanos timeout in nanoseconds
      * @return millisecond timeout clamped to {@code [1, Integer.MAX_VALUE]}

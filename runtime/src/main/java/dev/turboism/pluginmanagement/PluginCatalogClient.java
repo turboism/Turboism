@@ -601,8 +601,8 @@ public final class PluginCatalogClient {
             final URI cdn =
                     URI.create(CatalogDocumentFetcher.ARTIFACTS_CDN_PREFIX + expectedSha256 + "/" + signedFileName);
             // Reserve most of the total budget for the original source if the mirror is missing or invalid.
-            final long mirrorNanos = Math.min(
-                    MIRROR_DEADLINE.toNanos(), Math.max(1, HttpDeadlines.remainingNanos(deadlineNanos) / 3));
+            final long mirrorNanos =
+                    Math.min(MIRROR_DEADLINE.toNanos(), Math.max(1, HttpDeadlines.remainingNanos(deadlineNanos) / 3));
             try {
                 downloadAttempt(
                         mirror,
@@ -709,7 +709,12 @@ public final class PluginCatalogClient {
                 checkDownload(deadlineNanos, control);
                 if (HttpRedirectPolicy.isRedirect(status)) {
                     currentUri = HttpRedirectPolicy.resolveNextHop(
-                            connection, currentUri, status, redirects, MAX_REDIRECTS, (hop, redirectStatus, nextUri) -> {
+                            connection,
+                            currentUri,
+                            status,
+                            redirects,
+                            MAX_REDIRECTS,
+                            (hop, redirectStatus, nextUri) -> {
                                 if (approvedCdn != null) {
                                     if (hop != 0
                                             || redirectStatus != HttpURLConnection.HTTP_MOVED_TEMP

@@ -61,8 +61,7 @@ public final class Ed25519PublicKeys {
      */
     public static PublicKey decodeSpkiPem(final String pem) {
         Objects.requireNonNull(pem, "pem");
-        final String stripped =
-                pem.replace(PEM_BEGIN, "").replace(PEM_END, "").replaceAll("\\s+", "");
+        final String stripped = pem.replace(PEM_BEGIN, "").replace(PEM_END, "").replaceAll("\\s+", "");
         if (stripped.isEmpty()) {
             throw new IllegalArgumentException("PEM public key is empty");
         }

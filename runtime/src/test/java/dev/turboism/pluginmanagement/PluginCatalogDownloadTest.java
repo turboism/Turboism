@@ -1,9 +1,8 @@
 package dev.turboism.pluginmanagement;
 
-import dev.turboism.delivery.http.HttpConnectionFactory;
-
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.delivery.http.HttpConnectionFactory;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogArtifact;
 import dev.turboism.pluginmanagement.PluginCatalogClient.DownloadControl;
 import dev.turboism.pluginmanagement.PluginCatalogClient.DownloadFailure;
