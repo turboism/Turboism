@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.acp.support.AcpMarkdownExporter;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
+import dev.turboism.plugin.acp.ui.session.AcpSessionActions;
+import dev.turboism.plugin.acp.ui.session.AcpSessionItem;
+import dev.turboism.plugin.acp.ui.theme.AcpMotion;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.Component;
 import java.awt.Container;
@@ -66,8 +69,7 @@ final class AcpSessionConfirmationAndSearchResetTest {
         SwingUtilities.invokeAndWait(() -> {
             final AcpChatWindow window = new AcpChatWindow(i18n, "codex", "", "");
             try {
-                final AcpChatWindow.SessionItem normal =
-                        new AcpChatWindow.SessionItem("s1", "Alpha Session", "now", "", "", false);
+                final AcpSessionItem normal = new AcpSessionItem("s1", "Alpha Session", "now", "", "", false);
                 final AtomicInteger normalConfirmCount = new AtomicInteger();
                 final JDialog normalDialog = window.sessionPresenter.createDeleteSessionDialog(
                         window.agentFrameForTest(), normal, normalConfirmCount::incrementAndGet);
@@ -101,8 +103,7 @@ final class AcpSessionConfirmationAndSearchResetTest {
                     normalDialog.dispose();
                 }
 
-                final AcpChatWindow.SessionItem pinned =
-                        new AcpChatWindow.SessionItem("s2", "Pinned Rig Debug", "now", "", "", true);
+                final AcpSessionItem pinned = new AcpSessionItem("s2", "Pinned Rig Debug", "now", "", "", true);
                 final AtomicInteger pinnedConfirmCount = new AtomicInteger();
                 final JDialog pinnedDialog = window.sessionPresenter.createDeleteSessionDialog(
                         window.agentFrameForTest(), pinned, pinnedConfirmCount::incrementAndGet);
@@ -143,7 +144,7 @@ final class AcpSessionConfirmationAndSearchResetTest {
                 final AcpChatWindow window = new AcpChatWindow(i18n, "codex", "", "");
                 try {
                     final List<String> deleted = new ArrayList<>();
-                    final List<AcpChatWindow.SessionItem> prompted = new ArrayList<>();
+                    final List<AcpSessionItem> prompted = new ArrayList<>();
                     final AtomicBoolean approve = new AtomicBoolean(false);
                     window.bindSessionDeletion(deleted::add);
                     window.sessionPresenter.setDeleteSessionConfirmerForTest(item -> {
@@ -156,8 +157,7 @@ final class AcpSessionConfirmationAndSearchResetTest {
                             "s1",
                             true);
 
-                    final AcpChatWindow.SessionItem item =
-                            new AcpChatWindow.SessionItem("s1", "Important", "now", "", "", true);
+                    final AcpSessionItem item = new AcpSessionItem("s1", "Important", "now", "", "", true);
                     final JPopupMenu menu = window.buildSessionContextMenu(item);
                     final JMenuItem deleteItem = findNamed(menu, "turboism-acp.session-delete-item", JMenuItem.class);
                     assertNotNull(deleteItem);

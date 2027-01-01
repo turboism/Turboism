@@ -19,6 +19,22 @@ import dev.turboism.plugin.acp.support.AcpProjectAccess;
 import dev.turboism.plugin.acp.support.AcpQuestion;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AcpTargetSdk;
+import dev.turboism.plugin.acp.ui.composer.AcpAttachmentStripPanel;
+import dev.turboism.plugin.acp.ui.composer.AcpComposerPanel;
+import dev.turboism.plugin.acp.ui.composer.AcpSlashCommands;
+import dev.turboism.plugin.acp.ui.composer.AcpStatusDotLabel;
+import dev.turboism.plugin.acp.ui.composer.AcpSubmitSlotPanel;
+import dev.turboism.plugin.acp.ui.composer.AcpThemeControls;
+import dev.turboism.plugin.acp.ui.composer.AcpTitleBar;
+import dev.turboism.plugin.acp.ui.dialog.AcpGuideWindow;
+import dev.turboism.plugin.acp.ui.session.AcpAnimatedSessionList;
+import dev.turboism.plugin.acp.ui.session.AcpSessionItem;
+import dev.turboism.plugin.acp.ui.theme.AcpChatTheme;
+import dev.turboism.plugin.acp.ui.theme.AcpMotion;
+import dev.turboism.plugin.acp.ui.theme.AcpTurnMeter;
+import dev.turboism.plugin.acp.ui.theme.ProjectAccessSwitch;
+import dev.turboism.plugin.acp.ui.theme.TaskbarAttention;
+import dev.turboism.plugin.acp.ui.transcript.AcpAnimatedTranscriptPane;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -93,8 +109,8 @@ public final class AcpChatWindow extends AcpChatWindowSupport implements AcpChat
     final JCheckBox toolCards = new JCheckBox();
     private AcpPluginSettings appearanceSettings;
     final JButton authenticate = new JButton();
-    final DefaultListModel<SessionItem> sessions = new DefaultListModel<>();
-    final List<SessionItem> allSessions = new ArrayList<>();
+    final DefaultListModel<AcpSessionItem> sessions = new DefaultListModel<>();
+    final List<AcpSessionItem> allSessions = new ArrayList<>();
     String activeSessionId;
     final AcpTranscriptInteractions.MessageRail messageRail;
     final AcpAnimatedSessionList sessionList = new AcpAnimatedSessionList(sessions);
@@ -114,7 +130,7 @@ public final class AcpChatWindow extends AcpChatWindowSupport implements AcpChat
     boolean attachmentStartsTurn;
     final JButton openGuide = new JButton();
     final JButton openSettings = new JButton();
-    final Map<String, SessionItem> sessionDisplay = new LinkedHashMap<>();
+    final Map<String, AcpSessionItem> sessionDisplay = new LinkedHashMap<>();
     final AcpAnimatedTranscriptPane transcript = new AcpAnimatedTranscriptPane();
     final JScrollPane transcriptScroll = new JScrollPane(
             transcript, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
@@ -425,7 +441,7 @@ public final class AcpChatWindow extends AcpChatWindowSupport implements AcpChat
      * @param reload the reload action
      */
     public void bindProjectAccess(final AcpProjectAccess access, final Runnable reload) {
-        layout.bindProjectAccess(access, reload);
+        AcpChatWindowSupport.bindProjectAccess(this, access, reload);
     }
 
     /**
@@ -598,7 +614,7 @@ public final class AcpChatWindow extends AcpChatWindowSupport implements AcpChat
 
     /** Handles dispose. */
     public void dispose() {
-        layout.disposeWindow();
+        AcpChatWindowSupport.disposeWindow(this);
     }
 
     @Override
@@ -910,11 +926,11 @@ public final class AcpChatWindow extends AcpChatWindowSupport implements AcpChat
         themeSupport.refreshTheme();
     }
 
-    JPopupMenu buildSessionContextMenu(final SessionItem item) {
+    JPopupMenu buildSessionContextMenu(final AcpSessionItem item) {
         return sessionPresenter.buildSessionContextMenu(item);
     }
 
-    JDialog createRenameSessionDialog(final Window owner, final SessionItem item, final Consumer<String> onConfirm) {
+    JDialog createRenameSessionDialog(final Window owner, final AcpSessionItem item, final Consumer<String> onConfirm) {
         return sessionPresenter.createRenameSessionDialog(owner, item, onConfirm);
     }
 }

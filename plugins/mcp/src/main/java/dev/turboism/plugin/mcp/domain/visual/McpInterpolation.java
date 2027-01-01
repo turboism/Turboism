@@ -3,7 +3,7 @@ package dev.turboism.plugin.mcp.domain.visual;
 import static dev.turboism.plugin.mcp.domain.visual.McpInterpolationSchemas.*;
 
 import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
-import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
+import dev.turboism.plugin.mcp.geometry.pose.McpSoftwarePoseEvaluator;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.sdk.cubism.model.*;
 import java.awt.image.BufferedImage;

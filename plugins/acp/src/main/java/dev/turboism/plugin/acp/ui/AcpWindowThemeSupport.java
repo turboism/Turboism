@@ -3,6 +3,8 @@ package dev.turboism.plugin.acp.ui;
 import static dev.turboism.plugin.acp.ui.AcpChatWindow.*;
 import static dev.turboism.plugin.acp.ui.AcpChatWindowConstants.*;
 
+import dev.turboism.plugin.acp.ui.composer.AcpThemeControls;
+import dev.turboism.plugin.acp.ui.theme.AcpChatTheme;
 import dev.turboism.sdk.ui.window.TurboismWindowBounds;
 import java.awt.Color;
 import java.awt.Component;

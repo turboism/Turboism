@@ -19,7 +19,7 @@ import java.util.function.Supplier;
 
 /**
  * Helper for parameterized PNG/PSD image export admission and execution
- * used by {@link dev.turboism.plugin.mcp.domain.session.McpDocumentFileDomain}.
+ * used by {@link dev.turboism.plugin.mcp.domain.session.document.McpDocumentFileDomain}.
  */
 public final class McpDocumentImageExportHelper {
 

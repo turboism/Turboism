@@ -2,6 +2,8 @@ package dev.turboism.plugin.mcp.geometry;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.mcp.geometry.pose.McpAnimationFrameEvaluator;
+import dev.turboism.plugin.mcp.geometry.pose.McpAnimationSceneSnapshot;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;

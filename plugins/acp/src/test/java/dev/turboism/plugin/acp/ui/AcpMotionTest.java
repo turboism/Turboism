@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
+import dev.turboism.plugin.acp.ui.composer.AcpThemeControls;
+import dev.turboism.plugin.acp.ui.theme.AcpMotion;
 import java.awt.Color;
 import java.awt.GraphicsEnvironment;
 import java.util.concurrent.atomic.AtomicInteger;

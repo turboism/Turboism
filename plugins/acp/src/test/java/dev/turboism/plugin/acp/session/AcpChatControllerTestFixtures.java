@@ -659,38 +659,43 @@ final class AcpChatControllerTestFixtures {
         final java.io.PipedInputStream stderr = new java.io.PipedInputStream();
         final java.io.PipedOutputStream serverStderr;
 
+        private static final int MAX_REQUEST_POLL_ATTEMPTS = 2_000;
+        private static final long REQUEST_POLL_INTERVAL_MILLIS = 1L;
+
         CapturingTransport() throws java.io.IOException {
             serverStdout = new java.io.PipedOutputStream(clientStdout);
             serverStderr = new java.io.PipedOutputStream(stderr);
         }
 
         boolean hasRequest() {
-            return stdin.size() > 0;
+            synchronized (stdin) {
+                return stdin.size() > 0;
+            }
         }
 
         Map<String, Object> request() throws Exception {
-            for (int attempt = 0; stdin.size() == 0 && attempt < 2000; attempt++) {
-                Thread.sleep(1L);
-            }
-            final String line =
-                    stdin.toString(java.nio.charset.StandardCharsets.UTF_8).strip();
-            assertFalse(line.isEmpty(), "ACP request was not written");
-            return object(
-                    dev.turboism.sdk.json.Json.parseObject(line.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            return requestAt(0);
         }
 
         Map<String, Object> requestAt(final int index) throws Exception {
-            for (int attempt = 0; attempt < 2000; attempt++) {
-                final String raw = stdin.toString(java.nio.charset.StandardCharsets.UTF_8);
-                final List<String> lines = raw.lines()
-                        .map(String::strip)
-                        .filter(line -> !line.isEmpty())
-                        .toList();
-                if (lines.size() > index) {
-                    return object(dev.turboism.sdk.json.Json.parseObject(
-                            lines.get(index).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            for (int attempt = 0; attempt < MAX_REQUEST_POLL_ATTEMPTS; attempt++) {
+                final String raw;
+                synchronized (stdin) {
+                    raw = stdin.toString(java.nio.charset.StandardCharsets.UTF_8);
                 }
-                Thread.sleep(1L);
+                final int lastNewline = raw.lastIndexOf('\n');
+                if (lastNewline >= 0) {
+                    final List<String> lines = raw.substring(0, lastNewline)
+                            .lines()
+                            .map(String::strip)
+                            .filter(line -> !line.isEmpty())
+                            .toList();
+                    if (lines.size() > index) {
+                        return object(dev.turboism.sdk.json.Json.parseObject(
+                                lines.get(index).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                    }
+                }
+                Thread.sleep(REQUEST_POLL_INTERVAL_MILLIS);
             }
             throw new AssertionError("ACP request #" + index + " was not written");
         }
@@ -707,7 +712,21 @@ final class AcpChatControllerTestFixtures {
 
         @Override
         public java.io.OutputStream stdin() {
-            return stdin;
+            return new java.io.OutputStream() {
+                @Override
+                public void write(final int b) {
+                    synchronized (stdin) {
+                        stdin.write(b);
+                    }
+                }
+
+                @Override
+                public void write(final byte[] b, final int off, final int len) {
+                    synchronized (stdin) {
+                        stdin.write(b, off, len);
+                    }
+                }
+            };
         }
 
         @Override

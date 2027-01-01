@@ -1,6 +1,6 @@
 package dev.turboism.plugin.mcp.domain.visual;
 
-import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.geometry.raster.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.support.McpDigests;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;

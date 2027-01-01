@@ -2,9 +2,9 @@ package dev.turboism.plugin.mcp.domain.visual;
 
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
-import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
-import dev.turboism.plugin.mcp.geometry.McpPixelDiagnostics;
-import dev.turboism.plugin.mcp.geometry.McpWeightOverlayRenderer;
+import dev.turboism.plugin.mcp.geometry.raster.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.geometry.raster.McpPixelDiagnostics;
+import dev.turboism.plugin.mcp.geometry.raster.McpWeightOverlayRenderer;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;

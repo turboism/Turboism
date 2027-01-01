@@ -2,6 +2,7 @@ package dev.turboism.plugin.acp.ui;
 
 import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
+import dev.turboism.plugin.acp.ui.session.AcpSessionRowRenderer;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.text.AttributedCharacterIterator;
@@ -99,35 +100,45 @@ abstract class AcpChatWindowSupport {
         }
     }
 
-    static record SessionItem(
-            String sessionId, String label, String dateTime, String model, String stamp, boolean pinned) {
-        SessionItem(final String sessionId, final String label, final String dateTime) {
-            this(sessionId, label, dateTime, "", "", false);
-        }
+    static void disposeWindow(final AcpChatWindow window) {
+        if (!window.acceptingEvents.compareAndSet(true, false)) return;
+        window.composerOptionsPresenter.dispose();
+        javax.swing.UIManager.removePropertyChangeListener(window.uiDefaultsListener);
+        window.runningToolCount = 0;
+        window.activitySpinnerStep = 0;
+        window.taskbarAttention.stop();
+        window.submitSlot.stopAnimations();
+        window.connectionDot.setPulsing(false);
+        window.settingsConnectionDot.setPulsing(false);
+        window.sessionList.stopAnimations();
+        window.transcript.stopAnimations();
+        window.messageRail.resetHover();
+        window.composerInput.selectionStrip().stopAnimations();
+        window.attachmentStrip.stopAnimations();
+        window.composerTrack.stopAnimations();
+        window.scrollTrack.stop();
+        if (window.composerCard != null) window.composerCard.stopAnimations();
+        window.dialogs.disposeGuideWindow();
+        window.agentFrame.dispose();
+        window.settingsFrame.dispose();
+        window.sessionPresenter.closeSessionCreateProgress();
+        window.dialogs.disposeActiveDialogs();
+    }
 
-        SessionItem(final String sessionId, final String label, final String dateTime, final String model) {
-            this(sessionId, label, dateTime, model, "", false);
-        }
-
-        SessionItem(
-                final String sessionId,
-                final String label,
-                final String dateTime,
-                final String model,
-                final String stamp) {
-            this(sessionId, label, dateTime, model, stamp, false);
-        }
-
-        SessionItem {
-            Objects.requireNonNull(sessionId, "sessionId");
-            Objects.requireNonNull(label, "label");
-            model = model == null ? "" : model;
-            stamp = stamp == null ? "" : stamp;
-        }
-
-        @Override
-        public String toString() {
-            return label;
-        }
+    static void bindProjectAccess(
+            final AcpChatWindow window,
+            final dev.turboism.plugin.acp.support.AcpProjectAccess access,
+            final Runnable reload) {
+        window.projectAccess.setSelected(access.writable());
+        window.projectAccess.addActionListener(event -> {
+            try {
+                access.save(window.projectAccess.isSelected());
+            } catch (java.io.IOException | SecurityException failure) {
+                window.projectAccess.setSelected(access.writable());
+                window.transcriptRenderer.appendSystem(
+                        window.localization.text(AcpChatWindowConstants.ACCESS_SAVE_FAILED));
+            }
+        });
+        window.reloadSession.addActionListener(event -> reload.run());
     }
 }
