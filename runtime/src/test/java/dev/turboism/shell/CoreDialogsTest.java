@@ -146,6 +146,49 @@ final class CoreDialogsTest {
     }
 
     @Test
+    void showingIconifiedUnmappedFramePreservesUserDraggedLocationAndUniconifies() {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "showing Swing frames requires an AWT display");
+        final AtomicReference<JFrame> frameRef = new AtomicReference<>();
+        try {
+            SwingSync.runOnEdt(() -> {
+                final JFrame frame = CoreDialogs.createFrame("Unmapped Iconified Frame", 520, 340);
+                assertNotNull(frame);
+                frameRef.set(frame);
+                CoreDialogs.show(frame);
+                assertTrue(frame.isVisible());
+            });
+            awaitWindowReady(frameRef.get());
+
+            final AtomicReference<Point> beforeRefocus = new AtomicReference<>();
+            SwingSync.runOnEdt(() -> {
+                final JFrame frame = frameRef.get();
+                final Rectangle usable = CoreDialogs.usableBounds(frame);
+                frame.setLocation(new Point(usable.x + FRAME_DRAG_OFFSET_X, usable.y + FRAME_DRAG_OFFSET_Y));
+            });
+            awaitWindowManagerRoundTrip();
+
+            SwingSync.runOnEdt(() -> {
+                final JFrame frame = frameRef.get();
+                beforeRefocus.set(frame.getLocation());
+                // Simulates X11 unmapping an iconified frame so isVisible() is false while ICONIFIED is set.
+                frame.setExtendedState(frame.getExtendedState() | Frame.ICONIFIED);
+                frame.setVisible(false);
+                CoreDialogs.show(frame);
+            });
+            awaitWindowManagerRoundTrip();
+
+            SwingSync.runOnEdt(() -> {
+                final JFrame frame = frameRef.get();
+                assertTrue(frame.isVisible());
+                assertEquals(beforeRefocus.get(), frame.getLocation());
+                assertEquals(0, frame.getExtendedState() & Frame.ICONIFIED);
+            });
+        } finally {
+            disposeWindow(frameRef.get());
+        }
+    }
+
+    @Test
     void showingOffscreenDialogClampsItBackIntoUsableBounds() {
         assumeFalse(GraphicsEnvironment.isHeadless(), "showing Swing dialogs requires an AWT display");
         final AtomicReference<JDialog> dialogRef = new AtomicReference<>();

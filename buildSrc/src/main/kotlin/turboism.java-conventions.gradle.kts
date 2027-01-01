@@ -207,3 +207,38 @@ dependencies {
     add("testImplementation", libs.findLibrary("junit-jupiter").get())
     add("testRuntimeOnly", libs.findLibrary("junit-platform-launcher").get())
 }
+
+// Variant-aware outgoing consumable configuration exposing compiled main classes for
+// root-level supply-chain gates (gradle/asm-admission.gradle.kts) without requiring eager
+// cross-project SourceSetContainer reads or evaluationDependsOn.
+val productionClassesElements =
+    configurations.create("productionClassesElements") {
+        isCanBeConsumed = true
+        isCanBeResolved = false
+        description = "Compiled main production classes directory for ASM supply-chain admission."
+        attributes {
+            attribute(
+                org.gradle.api.attributes.Usage.USAGE_ATTRIBUTE,
+                objects.named(
+                    org.gradle.api.attributes.Usage::class.java,
+                    "turboism-production-classes",
+                ),
+            )
+        }
+        outgoing.capability(
+            "dev.turboism:${project.path.removePrefix(":").replace(':', '-')}-production-classes:${project.version}"
+        )
+    }
+
+afterEvaluate {
+    val mainSourceSet = extensions.getByType<SourceSetContainer>().named("main").get()
+    if (mainSourceSet.allJava.files.any { it.isFile }) {
+        val compileJavaTask = tasks.named<JavaCompile>("compileJava")
+        artifacts.add(
+            productionClassesElements.name,
+            compileJavaTask.flatMap { it.destinationDirectory },
+        ) {
+            builtBy(tasks.named(mainSourceSet.classesTaskName))
+        }
+    }
+}

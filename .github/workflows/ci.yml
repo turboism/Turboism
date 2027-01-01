@@ -104,6 +104,10 @@ jobs:
           set -euo pipefail
           ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck checkCompletedCommit --console=plain --init-script gradle/init-ci-cache.gradle.kts
 
+      - name: Verify Gradle configuration cache compatibility
+        if: steps.pr.outputs.docs != 'base' && steps.pr.outputs.docs != 'plugin'
+        run: bash scripts/check-gradle-config-cache.sh
+
       # Only the two exact Python-only task sets can bypass Gradle startup.
       - name: Verify documentation links and repository hygiene
         if: steps.pr.outputs.docs == 'base' || steps.pr.outputs.docs == 'plugin'
