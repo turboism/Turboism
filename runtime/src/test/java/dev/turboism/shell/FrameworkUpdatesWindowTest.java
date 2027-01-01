@@ -986,7 +986,12 @@ class FrameworkUpdatesWindowTest {
             if (needsResize) {
                 SwingSync.awaitComponentResized(
                         frame.getContentPane(), () -> frame.setSize(minSize), SwingSync.DEFAULT_TIMEOUT);
+                // Waits for X11 window manager ConfigureNotify round-trip before snapshotting bounds.
+                await(() -> edt(() -> frame.getSize().equals(minSize)));
             }
+            java.awt.Toolkit.getDefaultToolkit().sync();
+            SwingSync.flushEdt();
+            java.awt.Toolkit.getDefaultToolkit().sync();
             SwingSync.flushEdt();
             final java.awt.Container root = edt(frame::getContentPane);
             final java.awt.Rectangle[] initialBounds = edt(() -> {
