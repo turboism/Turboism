@@ -113,8 +113,6 @@ abstract class EditorObjectPropertyWriteSupport {
         KEYFORM_EDIT
     }
 
-    record WarpFormResize(Object form, float[] originalPositions, float[] nextPositions) {}
-
     public record DrawOrderShiftTarget(Object objectSource, Object form, int originalDrawOrder, int targetDrawOrder) {}
 
     /**

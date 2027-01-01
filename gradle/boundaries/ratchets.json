@@ -576,7 +576,7 @@
         "cubism/editor/object/EditorKeyformWriteSupport.java": 1171,
         "cubism/editor/object/EditorObjectHierarchyEditAccess.java": 1061,
         "cubism/editor/object/EditorObjectInspectorAccess.java": 1184,
-        "cubism/editor/object/EditorObjectPropertyWriteSupport.java": 1134,
+        "cubism/editor/object/EditorObjectPropertyWriteSupport.java": 1132,
         "cubism/editor/object/EditorObjectReadProjectionSupport.java": 1102,
         "cubism/editor/ow/NativeExpressionPoseBridge.java": 1412,
         "cubism/editor/ow/NativeMotionSyncBridge.java": 1311,

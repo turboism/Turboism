@@ -104727,6 +104727,44 @@
           "id": "cubism.mapping.v5_3_02.editor_model.constructor.auto-face-slider-undo_create"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.selector.clear-sub-selection",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/doc/selection/ISelector",
+        "memberName": "clearSubSelection",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.selector_clear_sub_selection"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.selector_clear_sub_selection"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.selector_clear_sub_selection"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -105561,6 +105599,7 @@
         823,
         824,
         825,
+        2849,
         826,
         827,
         828,
@@ -107820,6 +107859,7 @@
         823,
         824,
         825,
+        2849,
         826,
         827,
         828,
@@ -110081,6 +110121,7 @@
         823,
         824,
         825,
+        2849,
         826,
         827,
         828,
@@ -112343,6 +112384,7 @@
         823,
         824,
         825,
+        2849,
         826,
         827,
         828,
@@ -114617,6 +114659,7 @@
         823,
         824,
         825,
+        2849,
         826,
         827,
         828,
@@ -116974,6 +117017,7 @@
         823,
         824,
         825,
+        2849,
         826,
         827,
         828,
@@ -119336,6 +119380,7 @@
         823,
         824,
         825,
+        2849,
         826,
         827,
         828,
@@ -121700,6 +121745,7 @@
         823,
         824,
         825,
+        2849,
         826,
         827,
         828,
@@ -124190,6 +124236,7 @@
         824,
         825,
         912,
+        2849,
         826,
         827,
         850,
@@ -126738,6 +126785,7 @@
         823,
         824,
         825,
+        2849,
         826,
         827,
         828,
@@ -129342,6 +129390,7 @@
         824,
         825,
         912,
+        2849,
         826,
         827,
         850,
@@ -131972,6 +132021,7 @@
         824,
         825,
         912,
+        2849,
         826,
         827,
         850,
@@ -134527,6 +134577,7 @@
         823,
         824,
         825,
+        2849,
         826,
         827,
         828,
@@ -137126,6 +137177,7 @@
         823,
         824,
         825,
+        2849,
         826,
         827,
         828,

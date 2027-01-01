@@ -1,7 +1,10 @@
 package dev.turboism.adapter.cubism.editor.object;
 
+import dev.turboism.adapter.cubism.warp.WarpDivisionResampler;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * Typed selector routing helpers over prebound editor object call-site bundles.
@@ -469,6 +472,121 @@ final class EditorObjectCallSiteRouting {
             case "cubism.editor-model.editable-mesh.gl-indices-default" -> handles.editableMeshGlIndicesDefaultStatic();
             case "cubism.editor-model.model-source.verify" -> handles.modelSourceVerifyStatic();
             default -> throw unavailable(alias);
+        };
+    }
+
+    static WarpDivisionResampler.HostBridge warpHostBridge(final GeneratedEditorObjectWriteCallSites handles) {
+        Objects.requireNonNull(handles, "handles");
+        return new WarpDivisionResampler.HostBridge() {
+            @Override
+            public List<?> warpSourceKeyforms(final Object source) {
+                try {
+                    return handles.warpSourceKeyforms().invoke(source) instanceof List<?> list ? list : List.of();
+                } catch (VerifiedAccessException unavailableInMinimalFixture) {
+                    return List.of();
+                }
+            }
+
+            @Override
+            public List<?> sourceExtensions(final Object source) {
+                try {
+                    return handles.parameterControllableSourceExtensions().invoke(source) instanceof List<?> list
+                            ? list
+                            : List.of();
+                } catch (VerifiedAccessException unavailableInMinimalFixture) {
+                    return List.of();
+                }
+            }
+
+            @Override
+            public boolean isExtendedInterpolationExtension(final Object extension) {
+                try {
+                    return handles.extendedInterpolationClass().isInstance(extension);
+                } catch (VerifiedAccessException unavailableInMinimalFixture) {
+                    return false;
+                }
+            }
+
+            @Override
+            public boolean isExtendedInterpolationEnabled(final Object extension) {
+                try {
+                    return Boolean.TRUE.equals(
+                            handles.extendedInterpolationEnabled().invoke(extension));
+                } catch (VerifiedAccessException unavailableInMinimalFixture) {
+                    return false;
+                }
+            }
+
+            @Override
+            public List<?> extendedNormalKeyforms(final Object extension) {
+                try {
+                    return handles.extendedInterpolationForms().invoke(extension) instanceof List<?> list
+                            ? list
+                            : List.of();
+                } catch (VerifiedAccessException unavailableInMinimalFixture) {
+                    return List.of();
+                }
+            }
+
+            @Override
+            public List<?> extendedMorphKeyforms(final Object extension) {
+                try {
+                    return handles.extendedInterpolationMorphForms().invoke(extension) instanceof List<?> list
+                            ? list
+                            : List.of();
+                } catch (VerifiedAccessException unavailableInMinimalFixture) {
+                    return List.of();
+                }
+            }
+
+            @Override
+            public float[] warpFormPositions(final Object form) {
+                final Object raw = handles.warpFormPositions().invoke(form);
+                if (raw instanceof float[] positions) {
+                    return positions;
+                }
+                throw new IllegalStateException("Warp stored positions were not a float array.");
+            }
+
+            @Override
+            public void setWarpFormPositions(final Object form, final float[] positions) {
+                handles.warpFormSetPositions().invoke(form, positions);
+            }
+
+            @Override
+            public void markFormUpdated(final Object form) {
+                try {
+                    handles.formSetUpdated().invoke(form);
+                } catch (VerifiedAccessException ignored) {
+                    // Optional refresh selector in minimal fixtures.
+                }
+            }
+
+            @Override
+            public void markDeformerSourceUpdated(final Object source) {
+                try {
+                    handles.deformerSourceSetUpdatedFlag().invoke(source);
+                } catch (VerifiedAccessException ignored) {
+                    // Optional refresh selector in minimal fixtures.
+                }
+            }
+
+            @Override
+            public void clearSubSelection() {
+                try {
+                    final Object app = handles.appControllerInstance().invokeStatic();
+                    final Object document = handles.appControllerCurrentDocument().invoke(app);
+                    if (document == null) {
+                        return;
+                    }
+                    final Object selector = handles.modelingDocumentSelector().invoke(document);
+                    if (selector != null) {
+                        handles.selectorClearSubSelection().invoke(selector);
+                    }
+                } catch (VerifiedAccessException ignored) {
+                    // Optional selector in minimal fixtures.
+                }
+            }
         };
     }
 

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.edit;
 
+import dev.turboism.adapter.cubism.warp.WarpDivisionResampler;
 import dev.turboism.mapping.verification.selector.EditorEditDeformerSelectorContract;
 import dev.turboism.sdk.cubism.edit.DeformerOps;
 import dev.turboism.sdk.cubism.edit.EditDeformerAttachMode;
@@ -274,7 +275,49 @@ final class SessionDeformerOps implements DeformerOps {
                     request.exactMatch(),
                     "EditWarpDeformer",
                     () -> {
+                        final int oldCols = ops.integer(
+                                access.invoke("cubism.editor-model.warp-source.col", source),
+                                "Editor warp deformer horizontal divisions");
+                        final int oldRows = ops.integer(
+                                access.invoke("cubism.editor-model.warp-source.row", source),
+                                "Editor warp deformer vertical divisions");
+                        final int newCols = request.warpDivH().orElse(oldCols);
+                        final int newRows = request.warpDivV().orElse(oldRows);
+                        if ((request.warpDivH().isPresent() && newCols <= 0)
+                                || (request.warpDivV().isPresent() && newRows <= 0)) {
+                            throw new IllegalArgumentException(
+                                    "Warp deformer divisions must be positive integers (col="
+                                            + newCols
+                                            + ", row="
+                                            + newRows
+                                            + ").");
+                        }
+                        final boolean divisionsChanged = newCols != oldCols || newRows != oldRows;
+                        final WarpDivisionResampler.HostBridge warpBridge =
+                                divisionsChanged ? warpHostBridge(access) : null;
+                        final WarpDivisionResampler.Plan divisionPlan = divisionsChanged
+                                ? WarpDivisionResampler.planDivisionResample(
+                                        warpBridge,
+                                        source,
+                                        currentDeformerFormOrNull(access, source),
+                                        oldRows,
+                                        oldCols,
+                                        newRows,
+                                        newCols,
+                                        null,
+                                        null)
+                                : null;
                         ops.captureUndoForAllEdit(access, source, "Turboism: Edit Warp Deformer");
+                        if (divisionPlan != null) {
+                            for (final Object ext : divisionPlan.extendedExtensions()) {
+                                final Object extUndo = access.construct(
+                                        "cubism.editor-model.simple-undo.create",
+                                        "Turboism: Edit Warp Deformer",
+                                        ext,
+                                        null);
+                                ops.addUndo(access, extUndo, "Turboism: Edit Warp Deformer");
+                            }
+                        }
                         editDeformerBase(
                                 access,
                                 source,
@@ -287,17 +330,21 @@ final class SessionDeformerOps implements DeformerOps {
                                 request.screenColor().orElse(null),
                                 request.labelColor().orElse(null),
                                 "Turboism: Edit Warp Deformer");
-                        if (request.warpDivH().isPresent()) {
-                            access.invoke(
-                                    "cubism.editor-model.warp-source.set-col",
-                                    source,
-                                    Integer.valueOf(request.warpDivH().get()));
-                        }
-                        if (request.warpDivV().isPresent()) {
-                            access.invoke(
-                                    "cubism.editor-model.warp-source.set-row",
-                                    source,
-                                    Integer.valueOf(request.warpDivV().get()));
+                        if (divisionsChanged) {
+                            if (newCols != oldCols) {
+                                access.invoke(
+                                        "cubism.editor-model.warp-source.set-col",
+                                        source,
+                                        Integer.valueOf(newCols));
+                            }
+                            if (newRows != oldRows) {
+                                access.invoke(
+                                        "cubism.editor-model.warp-source.set-row",
+                                        source,
+                                        Integer.valueOf(newRows));
+                            }
+                            WarpDivisionResampler.applyResizes(
+                                    warpBridge, source, divisionPlan.formResizes(), true, true);
                         }
                         if (request.bezierDivH().isPresent()
                                 || request.bezierDivV().isPresent()) {
@@ -614,6 +661,89 @@ final class SessionDeformerOps implements DeformerOps {
         if (bezierDivV != null) {
             access.invoke("cubism.editor-model.warp-bezier-extension.set-bezier-row", levelTwo, bezierDivV);
         }
+    }
+
+    private Object currentDeformerFormOrNull(final EditSessionOpsAccess access, final Object source) {
+        final Object raw = access.invoke("cubism.editor-model.model.all-deformers", access.model());
+        if (!(raw instanceof List<?> instances)) {
+            return null;
+        }
+        for (final Object instance : instances) {
+            if (access.invoke("cubism.editor-model.deformer.source", instance) == source) {
+                return access.invoke("cubism.editor-model.deformer.current-keyform", instance);
+            }
+        }
+        return null;
+    }
+
+    private WarpDivisionResampler.HostBridge warpHostBridge(final EditSessionOpsAccess access) {
+        return new WarpDivisionResampler.HostBridge() {
+            @Override
+            public List<?> warpSourceKeyforms(final Object source) {
+                final Object raw = access.invoke("cubism.editor-model.warp-source.keyforms", source);
+                return raw instanceof List<?> list ? list : List.of();
+            }
+
+            @Override
+            public List<?> sourceExtensions(final Object source) {
+                final Object raw = access.invoke("cubism.editor-model.parameter-controllable-source.extensions", source);
+                return raw instanceof List<?> list ? list : List.of();
+            }
+
+            @Override
+            public boolean isExtendedInterpolationExtension(final Object extension) {
+                return access.isInstance("cubism.editor-model.extended-interpolation.class", extension);
+            }
+
+            @Override
+            public boolean isExtendedInterpolationEnabled(final Object extension) {
+                return ops.flag(
+                        access.invoke("cubism.editor-model.extended-interpolation.enabled", extension),
+                        "Editor extended interpolation enabled flag");
+            }
+
+            @Override
+            public List<?> extendedNormalKeyforms(final Object extension) {
+                final Object raw = access.invoke("cubism.editor-model.extended-interpolation.forms", extension);
+                return raw instanceof List<?> list ? list : List.of();
+            }
+
+            @Override
+            public List<?> extendedMorphKeyforms(final Object extension) {
+                final Object raw = access.invoke("cubism.editor-model.extended-interpolation.morph-forms", extension);
+                return raw instanceof List<?> list ? list : List.of();
+            }
+
+            @Override
+            public float[] warpFormPositions(final Object form) {
+                return ops.floatArray(
+                        access.invoke("cubism.editor-model.warp-form.positions", form), "Editor warp positions");
+            }
+
+            @Override
+            public void setWarpFormPositions(final Object form, final float[] positions) {
+                access.invoke("cubism.editor-model.warp-form.set-positions", form, positions);
+            }
+
+            @Override
+            public void markFormUpdated(final Object form) {
+                access.invoke("cubism.editor-model.form.set-updated", form);
+            }
+
+            @Override
+            public void markDeformerSourceUpdated(final Object source) {
+                access.invoke("cubism.editor-model.deformer-source.set-updated-flag", source);
+            }
+
+            @Override
+            public void clearSubSelection() {
+                final Object selector =
+                        access.invoke("cubism.editor-model.modeling-document.selector", access.document());
+                if (selector != null) {
+                    access.invoke("cubism.editor-model.selector.clear-sub-selection", selector);
+                }
+            }
+        };
     }
 
     private float[] defaultWarpPositions(final int cols, final int rows) {

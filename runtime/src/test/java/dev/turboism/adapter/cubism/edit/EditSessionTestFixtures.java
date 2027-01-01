@@ -143,6 +143,7 @@ final class EditSessionTestFixtures {
                 10, 60, 0, 0, 50, 60,
             };
             warp.form = warpForm;
+            warp.keyforms.add(warpForm);
 
             rot.name = "RotName";
             rot.targetDeformerId = warp.id;
@@ -365,6 +366,17 @@ final class EditSessionTestFixtures {
         }
     }
 
+    /** Fake {@code CExtendedInterpolationExtension}. */
+    static final class ExtendedInterpolationExt {
+        boolean enabled;
+        final List<Object> normalForms = new ArrayList<>();
+        final List<Object> morphForms = new ArrayList<>();
+
+        ExtendedInterpolationExt(final boolean enabled) {
+            this.enabled = enabled;
+        }
+    }
+
     static final class PartForm {
         int drawOrder;
         double opacity;
@@ -505,6 +517,7 @@ final class EditSessionTestFixtures {
         final Object paramSet = new Object();
         final Param param = new Param();
         final Object undo = new Object();
+        final Object selector = new Object();
         final List<Object> objects = new ArrayList<>();
         final List<Object> glues = new ArrayList<>();
         List<Object> deformers = List.of();
@@ -701,6 +714,15 @@ final class EditSessionTestFixtures {
                 ((WarpForm) t).positions = (float[]) a[0];
                 return null;
             });
+            on("cubism.editor-model.form.set-updated", (t, a) -> null);
+            on("cubism.editor-model.deformer-source.set-updated-flag", (t, a) -> null);
+            on("cubism.editor-model.modeling-document.selector", (t, a) -> selector);
+            on("cubism.editor-model.selector.clear-sub-selection", (t, a) -> null);
+            on("cubism.editor-model.extended-interpolation.enabled", (t, a) -> ((ExtendedInterpolationExt) t).enabled);
+            on("cubism.editor-model.extended-interpolation.forms", (t, a) -> ((ExtendedInterpolationExt) t).normalForms);
+            on(
+                    "cubism.editor-model.extended-interpolation.morph-forms",
+                    (t, a) -> ((ExtendedInterpolationExt) t).morphForms);
             on("cubism.editor-model.deformer-source.set-id", (t, a) -> {
                 ((HostSource) t).id = (HostId) a[0];
                 return null;
@@ -983,6 +1005,7 @@ final class EditSessionTestFixtures {
             isInstanceOf("cubism.editor-model.warp.class", WarpInstance.class);
             isInstanceOf("cubism.editor-model.rotation.class", RotInstance.class);
             isInstanceOf("cubism.editor-model.warp-bezier-extension.class", BezierExt.class);
+            isInstanceOf("cubism.editor-model.extended-interpolation.class", ExtendedInterpolationExt.class);
             isInstanceOf("cubism.editor-model.parameter-group.class", Group.class);
             isInstanceOf("cubism.editor-model.parameter-source.class", ParamSource.class);
             isInstanceOf("cubism.editor-model.parameter-group-handler.class", GroupHandler.class);
