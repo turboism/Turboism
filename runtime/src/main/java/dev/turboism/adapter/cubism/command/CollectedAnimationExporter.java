@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.adapter.cubism.command.export.AnimationDeserializeContextSupport;
 import dev.turboism.core.io.RecursiveDeletes;
 import dev.turboism.core.io.TempFiles;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -291,13 +292,20 @@ final class CollectedAnimationExporter implements AutoCloseable {
 
     private Object deserializeAnimation(
             final Object serializer, final Object xmlSnapshot, final File sourceAnimationFile) {
-        final HashMap<Object, Object> clientProperty =
-                AnimationDeserializeContextSupport.buildClientProperty(callSites, sourceAnimationFile);
+        final HashMap<Object, Object> clientProperty = AnimationDeserializeContextSupport.buildClientProperty(
+                callSites.fileAnimationFileResolverCompanionStaticField(),
+                callSites.fileAnimationFileResolverKey(),
+                callSites.fileAnimationFileResolverCreate(),
+                callSites.fileAnimationFileResolverSetSkipAll(),
+                callSites.fileAnimationFileResolverSetInteractive(),
+                callSites.fileAnimationFileResolverSetSavedFile(),
+                callSites.fileAnimationFileResolverSetCurrentFile(),
+                sourceAnimationFile);
         final Object cloned = callSites.fileSerializeReadXml().invoke(serializer, xmlSnapshot, clientProperty);
         if (cloned == null) {
             return null;
         }
-        AnimationDeserializeContextSupport.setupAnimation(callSites, cloned);
+        AnimationDeserializeContextSupport.setupAnimation(callSites.fileAnimationSetup(), cloned);
         return cloned;
     }
 

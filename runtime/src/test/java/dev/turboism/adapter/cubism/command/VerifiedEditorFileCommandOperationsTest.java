@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.command.export.AnimationDeserializeContextSupport;
 import dev.turboism.adapter.cubism.command.export.MediaFrameExportPipeline;
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
@@ -5250,12 +5251,12 @@ class VerifiedEditorFileCommandOperationsTest {
                     "add",
                     "(Ljava/lang/Object;I)V"));
             s.add(EditorTestFixtures.method(
-                    VerifiedEditorFileCommandOperations.RESOURCE_GROUP_ADD_ENTRY,
+                    AnimationDeserializeContextSupport.RESOURCE_GROUP_ADD_ENTRY,
                     FakeResourceGroup.class,
                     "addEntry",
                     "(" + EditorTestFixtures.type(FakeResourceData.class) + "I)V"));
             s.add(EditorTestFixtures.method(
-                    VerifiedEditorFileCommandOperations.RESOURCE_GROUP_CHILDREN,
+                    AnimationDeserializeContextSupport.RESOURCE_GROUP_CHILDREN,
                     FakeResourceGroup.class,
                     "getChildren",
                     "()Ljava/util/List;"));

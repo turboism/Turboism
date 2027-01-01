@@ -149,9 +149,6 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
     static final String RESOURCE_LINKED_SOUND = "cubism.editor-command.file.resource.linked-sound";
     static final String RESOURCE_LINKED_SOUND_CREATE = "cubism.editor-command.file.resource.linked-sound-create";
     static final String RESOURCE_GROUP_ADD = "cubism.editor-command.file.resource-group.add";
-    static final String RESOURCE_GROUP_CHILDREN = "cubism.editor-command.file.resource-group.children";
-    static final String RESOURCE_GROUP_ADD_ENTRY = "cubism.editor-command.file.resource-group.add-entry";
-    static final String RESOURCE_GROUP_REMOVE = "cubism.editor-command.file.resource-group.remove";
     static final String SCENE_ALL_TRACKS = "cubism.editor-command.file.scene.all-tracks";
     static final String SCENE_ALL_SOUND_TRACKS = "cubism.editor-command.file.scene.all-sound-tracks";
     static final String TRACK_LIVE2D_MODEL = "cubism.editor-command.file.track.live2d-model";
