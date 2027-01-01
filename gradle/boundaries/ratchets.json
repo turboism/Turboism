@@ -676,7 +676,7 @@
         "cubism/editor/parameter/EditorParameterInterpolationAccess.java": 1411,
         "cubism/editor/parameter/EditorParameterStructureAccess.java": 1291,
         "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1092,
-        "cubism/editor/physics/NativePhysicsBakeBridge.java": 1477,
+        "cubism/editor/physics/NativePhysicsBakeBridge.java": 1462,
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1176,
         "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1578,
         "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1077,
