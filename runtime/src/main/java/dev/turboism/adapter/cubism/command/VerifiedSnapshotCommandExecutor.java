@@ -642,12 +642,29 @@ final class VerifiedSnapshotCommandExecutor {
     EditorCommandResult importSceneFromAnimation(final ResolvedEditorFileCommand command) {
         if (!ops.admit(command)) return rejected(command);
         if (!ops.sceneContext.hasSceneContentAliases()
+                || !ops.sceneContext.hasSceneAnimationAliases()
+                || !AnimationDeserializeContextSupport.hasRequiredAliases(ops.resolver)
                 || !ops.hasAll(
                         SERIALIZE_INSTANCE,
                         SERIALIZE_GET_XML_FROM_FILE,
                         SERIALIZE_READ_XML,
                         ANIMATION_CLASS,
                         ANIMATION_SCENES,
+                        ANIMATION_RESOURCE_MANAGER,
+                        RESOURCE_MANAGER_ROOT_GROUP,
+                        RESOURCE_MANAGER_UPDATE_MAP,
+                        RESOURCE_GROUP_CHILDREN,
+                        RESOURCE_GROUP_ADD_ENTRY,
+                        RESOURCE_GROUP_REMOVE,
+                        PART_PACKAGE_CONSTANTS_INSTANCE,
+                        PART_PACKAGE_FORMAT_VERSION,
+                        PART_PACKAGE_SERIALIZE_DEF_INSTANCE,
+                        PART_PACKAGE_SERIALIZE_DEF_VERSION_KEY,
+                        PART_PACKAGE_ARCHIVE_READER_CREATE,
+                        PART_PACKAGE_ARCHIVE_READER_FIRST_BY_TAG,
+                        PART_PACKAGE_ARCHIVE_READER_CLOSE,
+                        PART_PACKAGE_ARCHIVE_FORMAT_INSTANCE,
+                        PART_PACKAGE_ARCHIVE_FORMAT_TAG_MAIN_XML,
                         IMPORT_SCENE_INSTANCE,
                         IMPORT_SCENE_REBIND_RESOURCES,
                         COPY_PARAM_MODE_NEW_GUID,
@@ -689,6 +706,13 @@ final class VerifiedSnapshotCommandExecutor {
         if (sceneDoc == null) return invalidState(command);
         final Object content = ops.sceneContext.animationContent(sceneDoc);
         if (content == null) return invalidState(command);
+        final Object targetAnimation = ops.sceneContext.animation(sceneDoc);
+        if (targetAnimation == null) return invalidState(command);
+        final Object targetResourceManager =
+                importSites.animationResourceManager().invoke(targetAnimation);
+        if (targetResourceManager == null) return failed(command);
+        final Object targetRootGroup = importSites.resourceManagerRootGroup().invoke(targetResourceManager);
+        if (targetRootGroup == null) return failed(command);
         final Object editMode = importSites.sceneDocEditMode().invoke(sceneDoc);
         if (editMode == null) return failed(command);
         if (Boolean.TRUE.equals(importSites.sceneEditModeIsEditing().invoke(editMode))) {
@@ -703,15 +727,30 @@ final class VerifiedSnapshotCommandExecutor {
         }
         final List<Object> sourceScenes;
         try {
-            final Object xmlDoc = importSites
-                    .serializeGetXmlFromFile()
-                    .invoke(serializer, command.file().toFile());
+            final Integer hostFormatVersion = resolveSceneImportHostFormatVersion(importSites);
+            if (hostFormatVersion == null) {
+                return failed(command);
+            }
+            final long sourceFormatVersion = readCan3FormatBuildVersion(importSites, command.file());
+            if (sourceFormatVersion > hostFormatVersion.longValue()) {
+                return failed(command);
+            }
+            final java.io.File sourceFile = command.file().toFile();
+            final Object xmlDoc = importSites.serializeGetXmlFromFile().invoke(serializer, sourceFile);
             if (xmlDoc == null) {
                 return failed(command);
             }
-            final Object deserialized = importSites.serializeReadXml().invoke(serializer, xmlDoc, new HashMap<>());
+            final HashMap<Object, Object> clientProperty =
+                    AnimationDeserializeContextSupport.buildClientProperty(importSites, sourceFile);
+            final Object deserialized = importSites.serializeReadXml().invoke(serializer, xmlDoc, clientProperty);
             if (deserialized == null || !importSites.animationClass().isInstance(deserialized)) {
                 return failed(command);
+            }
+            AnimationDeserializeContextSupport.setupAnimation(importSites, deserialized);
+            if (ops.hasAll(AnimationDeserializeContextSupport.ANIMATION_VERIFY_DEFAULT)) {
+                importSites
+                        .animationVerifyDefault()
+                        .invokeStatic(deserialized, Boolean.TRUE, null, Integer.valueOf(2), null);
             }
             final Object rawScenes = importSites.animationScenes().invoke(deserialized);
             if (!(rawScenes instanceof List<?> sceneList) || sceneList.isEmpty()) {
@@ -737,31 +776,9 @@ final class VerifiedSnapshotCommandExecutor {
         } catch (RuntimeException failure) {
             return failed(command);
         }
-        final List<Object> copiedScenes = new ArrayList<>(selectedScenes.size());
-        try {
-            for (final Object sourceScene : selectedScenes) {
-                importSites.importSceneRebindResources().invoke(importer, sourceScene, content);
-                final Object copyParam = importSites.copyParamCreate().construct(newGuidMode, Boolean.FALSE);
-                if (copyParam == null) {
-                    return failed(command);
-                }
-                final Object copyCallback = ops.resolver.createFunctionalArgumentProxy(
-                        COPY_PARAM_DRIVE,
-                        0,
-                        ignored -> importSites.sceneSourceDeepCopy().invoke(sourceScene, copyParam));
-                final Object copiedScene = importSites.copyParamDrive().invoke(copyParam, copyCallback);
-                if (copiedScene == null) {
-                    return failed(command);
-                }
-                applySceneTagSuffixIfPresent(importSites, copiedScene, options.tagSuffix());
-                copiedScenes.add(copiedScene);
-            }
-        } catch (RuntimeException failure) {
-            return failed(command);
-        }
-        final List<Object> immutableCopiedScenes = List.copyOf(copiedScenes);
         final boolean openImportedScenes = options.openImportedScenes();
         final Set<Object> existingSceneDocs = snapshotSceneDocs(importSites, content);
+        final Set<Object> existingResourceEntries = snapshotResourceEntries(importSites, targetRootGroup);
         boolean editBegun = false;
         try {
             final Object groupUndo = importSites.sceneEditModeBeginEdit().invoke(editMode, IMPORT_SCENE_UNDO_LABEL);
@@ -769,6 +786,27 @@ final class VerifiedSnapshotCommandExecutor {
                 return failed(command);
             }
             editBegun = true;
+            final List<Object> copiedScenes = new ArrayList<>(selectedScenes.size());
+            for (final Object sourceScene : selectedScenes) {
+                importSites.importSceneRebindResources().invoke(importer, sourceScene, content);
+                final Object copyParam = importSites.copyParamCreate().construct(newGuidMode, Boolean.FALSE);
+                if (copyParam == null) {
+                    throw new IllegalStateException("Copy parameter constructor returned null");
+                }
+                final Object copyCallback = ops.resolver.createFunctionalArgumentProxy(
+                        COPY_PARAM_DRIVE,
+                        0,
+                        ignored -> importSites.sceneSourceDeepCopy().invoke(sourceScene, copyParam));
+                final Object copiedScene = importSites.copyParamDrive().invoke(copyParam, copyCallback);
+                if (copiedScene == null) {
+                    throw new IllegalStateException("Scene deep copy returned null");
+                }
+                applySceneTagSuffixIfPresent(importSites, copiedScene, options.tagSuffix());
+                copiedScenes.add(copiedScene);
+            }
+            final List<Object> immutableCopiedScenes = List.copyOf(copiedScenes);
+            final List<Object> immutableAddedResources =
+                    List.copyOf(collectAddedResourceEntries(importSites, targetRootGroup, existingResourceEntries));
             for (final Object copiedScene : immutableCopiedScenes) {
                 importSites
                         .animationContentAddScene()
@@ -781,8 +819,20 @@ final class VerifiedSnapshotCommandExecutor {
                     importSites.animationContentDeleteScene().invoke(content, trackedAddedDocs.get(i));
                 }
                 trackedAddedDocs.clear();
+                for (int i = immutableAddedResources.size() - 1; i >= 0; i--) {
+                    importSites.resourceGroupRemove().invoke(targetRootGroup, immutableAddedResources.get(i));
+                }
+                if (!immutableAddedResources.isEmpty()) {
+                    importSites.resourceManagerUpdateMap().invoke(targetResourceManager);
+                }
             };
             final Runnable redoAction = () -> {
+                for (final Object addedResource : immutableAddedResources) {
+                    importSites.resourceGroupAddEntry().invoke(targetRootGroup, addedResource, Integer.valueOf(-1));
+                }
+                if (!immutableAddedResources.isEmpty()) {
+                    importSites.resourceManagerUpdateMap().invoke(targetResourceManager);
+                }
                 final Set<Object> beforeRedo = snapshotSceneDocs(importSites, content);
                 for (final Object copiedScene : immutableCopiedScenes) {
                     importSites
@@ -824,10 +874,104 @@ final class VerifiedSnapshotCommandExecutor {
             return executed(command);
         } catch (RuntimeException failure) {
             rollbackAddedSceneDocs(importSites, content, existingSceneDocs);
+            rollbackAddedResourceEntries(importSites, targetResourceManager, targetRootGroup, existingResourceEntries);
             if (editBegun) {
                 cancelOpenAnimationEdit(importSites, editMode);
             }
             return failed(command);
+        }
+    }
+
+    private Integer resolveSceneImportHostFormatVersion(final GeneratedSceneImportCallSites importSites) {
+        final Object constants = importSites.constantsInstance().readStatic();
+        if (constants == null) {
+            return null;
+        }
+        final Object version = importSites.formatVersion().invoke(constants);
+        return version instanceof Number number ? number.intValue() : null;
+    }
+
+    private long readCan3FormatBuildVersion(final GeneratedSceneImportCallSites importSites, final Path file) {
+        final Object archiveFormat = importSites.archiveFormatInstance().readStatic();
+        if (archiveFormat == null) {
+            throw new IllegalStateException("ArchiveFormat instance returned null");
+        }
+        final Object rawTag = importSites.archiveFormatTagMainXml().invoke(archiveFormat);
+        if (!(rawTag instanceof String mainXmlTag) || mainXmlTag.isBlank()) {
+            throw new IllegalStateException("ArchiveFormat main XML tag was null or blank");
+        }
+        final Object serializeDef = importSites.serializeDefInstance().readStatic();
+        if (serializeDef == null) {
+            throw new IllegalStateException("SerializeDef instance returned null");
+        }
+        final Object rawKey = importSites.serializeDefVersionKey().invoke(serializeDef);
+        if (!(rawKey instanceof String versionAttrKey) || versionAttrKey.isBlank()) {
+            throw new IllegalStateException("SerializeDef file format version key was null or blank");
+        }
+        Object archiveReader = null;
+        try {
+            archiveReader = importSites.archiveReaderCreate().construct(file.toFile());
+            if (archiveReader == null) {
+                throw new IllegalStateException("ArchiveReader constructor returned null");
+            }
+            final Object rawXml = importSites.archiveReaderFirstByTag().invoke(archiveReader, mainXmlTag);
+            if (!(rawXml instanceof byte[] xmlBytes) || xmlBytes.length == 0) {
+                throw new IllegalStateException("Archive did not contain main XML bytes");
+            }
+            return AnimationDeserializeContextSupport.parseXmlRootBuildVersion(xmlBytes, versionAttrKey);
+        } finally {
+            if (archiveReader != null) {
+                try {
+                    importSites.archiveReaderClose().invoke(archiveReader);
+                } catch (RuntimeException ignored) {
+                    // Best-effort archive reader close.
+                }
+            }
+        }
+    }
+
+    private Set<Object> snapshotResourceEntries(
+            final GeneratedSceneImportCallSites importSites, final Object rootGroup) {
+        final Set<Object> snapshot = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Object rawChildren = importSites.resourceGroupChildren().invoke(rootGroup);
+        if (rawChildren instanceof List<?> children) {
+            snapshot.addAll(children);
+        }
+        return snapshot;
+    }
+
+    private List<Object> collectAddedResourceEntries(
+            final GeneratedSceneImportCallSites importSites,
+            final Object rootGroup,
+            final Set<Object> existingEntries) {
+        final Object rawChildren = importSites.resourceGroupChildren().invoke(rootGroup);
+        if (!(rawChildren instanceof List<?> currentChildren)) {
+            return List.of();
+        }
+        final List<Object> added = new ArrayList<>();
+        for (final Object entry : currentChildren) {
+            if (entry != null && !existingEntries.contains(entry)) {
+                added.add(entry);
+            }
+        }
+        return added;
+    }
+
+    private void rollbackAddedResourceEntries(
+            final GeneratedSceneImportCallSites importSites,
+            final Object resourceManager,
+            final Object rootGroup,
+            final Set<Object> existingEntries) {
+        try {
+            final List<Object> added = collectAddedResourceEntries(importSites, rootGroup, existingEntries);
+            for (int i = added.size() - 1; i >= 0; i--) {
+                importSites.resourceGroupRemove().invoke(rootGroup, added.get(i));
+            }
+            if (!added.isEmpty()) {
+                importSites.resourceManagerUpdateMap().invoke(resourceManager);
+            }
+        } catch (RuntimeException ignored) {
+            // Best-effort rollback before reporting FAILED.
         }
     }
 

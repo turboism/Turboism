@@ -134,6 +134,48 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.animation.file-resolver.companion": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.animation.file-resolver.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.animation.file-resolver.key": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.animation.file-resolver.set-current-file": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.animation.file-resolver.set-interactive": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.animation.file-resolver.set-saved-file": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.animation.file-resolver.set-skip-all": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.animation.name": [
       {
         "versions": "5.0.00-5.3.05",
@@ -155,6 +197,18 @@
     "cubism.editor-command.file.animation.scenes": [
       {
         "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.animation.setup": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.animation.verify-default": [
+      {
+        "versions": "5.3.00-5.3.05",
         "template": 1
       }
     ],
@@ -1371,6 +1425,18 @@
       }
     ],
     "cubism.editor-command.file.resource-group.add": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.resource-group.add-entry": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.resource-group.children": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
