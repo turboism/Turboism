@@ -4,34 +4,12 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.BoundaryNarrowingPolicy;
 import dev.turboism.permissions.ServiceGate;
 import dev.turboism.permissions.ServiceGateInstaller;
-import dev.turboism.sdk.config.PluginConfigRegistry;
-import dev.turboism.sdk.diagnostics.DiagnosticReport;
 import dev.turboism.sdk.event.CancellableEvent;
-import dev.turboism.sdk.hostread.AsyncHostReadService;
-import dev.turboism.sdk.i18n.PluginLocalization;
-import dev.turboism.sdk.io.BoundedLineReader;
-import dev.turboism.sdk.mcp.McpHttpConnection;
-import dev.turboism.sdk.mcp.McpStdioLaunch;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
-import dev.turboism.sdk.permission.PluginPermission;
-import dev.turboism.sdk.plugin.CancellationToken;
-import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
-import dev.turboism.sdk.plugin.PluginDescriptor;
-import dev.turboism.sdk.plugin.PluginLogger;
-import dev.turboism.sdk.plugin.PluginPaths;
 import dev.turboism.sdk.plugin.PluginService;
 import dev.turboism.sdk.plugin.PluginServiceDirectory;
-import dev.turboism.sdk.plugin.Registration;
-import dev.turboism.sdk.runtime.RuntimeSettingsService;
-import dev.turboism.sdk.script.ScriptRunHandle;
-import dev.turboism.sdk.script.ScriptService;
-import dev.turboism.sdk.storage.PluginStorage;
-import dev.turboism.sdk.task.PluginTaskScheduler;
-import dev.turboism.sdk.ui.UiScheduler;
-import dev.turboism.sdk.ui.UserFileAccessService;
-import dev.turboism.sdk.ui.resource.UiResourceService;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -51,28 +29,6 @@ import java.util.Set;
  */
 final class GatewayHostUiDomainPolicy {
 
-    static final Set<Class<?>> UNPRIVILEGED_INFRASTRUCTURE_TYPES = Set.of(
-            PluginContext.class,
-            PluginServiceDirectory.class,
-            PluginDescriptor.class,
-            PluginLogger.class,
-            PluginPaths.class,
-            PluginPermission.class,
-            UiScheduler.class,
-            DiagnosticReport.class,
-            DisposableScope.class,
-            Registration.class,
-            PluginLocalization.class,
-            PluginTaskScheduler.class,
-            ScriptService.class,
-            ScriptRunHandle.class,
-            RuntimeSettingsService.class,
-            UiResourceService.class,
-            BoundedLineReader.class,
-            CancellationToken.class,
-            McpHttpConnection.class,
-            McpStdioLaunch.class);
-
     static final HandleCapabilityScope SCOPE_EVENT_SUBSCRIBE =
             HandleCapabilityScope.full(PermissionIds.TURBOISM_EVENT_SUBSCRIBE);
 
@@ -80,21 +36,6 @@ final class GatewayHostUiDomainPolicy {
             buildNarrowedServiceGateTables();
 
     private GatewayHostUiDomainPolicy() {}
-
-    static HandleCapabilityScope enforceHostUiExplicitDomain(
-            final GatewayPermissionPolicy.ClassPermissionMetadata metadata,
-            final String memberName,
-            final Set<String> grantedPermissionIds) {
-        if (metadata.explicitDomain() == GatewayPermissionPrimitives.ExplicitDomain.APPEARANCE_MODEL) {
-            if (memberName != null && (memberName.startsWith("set") || memberName.startsWith("replace"))) {
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-                return GatewayCubismDomainPolicy.SCOPE_CUBISM_MODEL_WRITE;
-            }
-            return HandleCapabilityScope.unprivilegedReadOnly();
-        }
-        throw new IllegalStateException("Unexpected Host/UI domain: " + metadata.explicitDomain());
-    }
 
     static HandleCapabilityScope enforceEventPayload(
             final GatewayPermissionPolicy.ClassPermissionMetadata metadata,
@@ -132,31 +73,6 @@ final class GatewayHostUiDomainPolicy {
                     PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
         }
         return null;
-    }
-
-    static Object unavailableHostUiContextAccessor(final String methodName, final Set<String> scriptPermissions) {
-        return switch (methodName) {
-            case "userFiles" ->
-                GatewayPermissionPolicy.isServicePermittedInNarrowedSession(
-                                UserFileAccessService.class, scriptPermissions)
-                        ? null
-                        : UserFileAccessService.unavailable();
-            case "config" ->
-                GatewayPermissionPolicy.isServicePermittedInNarrowedSession(
-                                PluginConfigRegistry.class, scriptPermissions)
-                        ? null
-                        : PluginConfigRegistry.unavailable();
-            case "storage" ->
-                GatewayPermissionPolicy.isServicePermittedInNarrowedSession(PluginStorage.class, scriptPermissions)
-                        ? null
-                        : PluginStorage.unavailable();
-            case "hostReads" ->
-                GatewayPermissionPolicy.isServicePermittedInNarrowedSession(
-                                AsyncHostReadService.class, scriptPermissions)
-                        ? null
-                        : AsyncHostReadService.unavailable();
-            default -> null;
-        };
     }
 
     static PluginContext narrowStandaloneContext(

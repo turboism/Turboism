@@ -210,8 +210,7 @@ val generatePythonSdkBindings by
             rootProject.file("scripts/generate_python_sdk.py"),
             fileTree(rootProject.file("scripts/python_sdk_gen")) { include("**/*.py") },
             rootProject.file("scripts/python-sdk-read-only-manifest.json"),
-            rootProject.file("scripts/python-sdk-static-permission-manifest.json"),
-            rootProject.file("scripts/python-sdk-thread-affinity-manifest.json"),
+            project.file("src/main/resources/dev/turboism/permissions/sdk-permission-policy.json"),
             fileTree(rootProject.file("scripts/sdk-api")) { include("*.py") },
             javadocExtractorSource,
             fileTree(sdkSourceDir) { include("**/*.java") },
@@ -249,18 +248,12 @@ val generatePythonSdkBindings by
                 sdkClasses.get().singleFile.absolutePath,
                 "--sdk-source-dir",
                 sdkSourceDir.absolutePath,
+                "--permission-policy",
+                project
+                    .file("src/main/resources/dev/turboism/permissions/sdk-permission-policy.json")
+                    .absolutePath,
                 "--read-only-manifest",
                 rootProject.file("scripts/python-sdk-read-only-manifest.json").absolutePath,
-                "--thread-affinity-manifest",
-                rootProject.file("scripts/python-sdk-thread-affinity-manifest.json").absolutePath,
-                "--static-permission-manifest",
-                rootProject.file("scripts/python-sdk-static-permission-manifest.json").absolutePath,
-                "--static-permission-manifest-output",
-                generatedPythonSdkResourceRoot
-                    .get()
-                    .file("dev/turboism/script/gateway/python-sdk-static-permission-manifest.json")
-                    .asFile
-                    .absolutePath,
                 "--javadoc-catalog-output",
                 generatedPythonSdkJavadocCatalogFile.get().asFile.absolutePath,
                 "--java-output",
@@ -358,12 +351,51 @@ val generateCallSiteBundles by
         }
     }
 
+val generatedPermissionWrappersRoot =
+    layout.buildDirectory.dir("generated/sources/permission-wrappers/java/main")
+
+val generatePermissionWrappers by
+    tasks.registering(Exec::class) {
+        group = "build"
+        description =
+            "Generates zero-reflection Cubism entity PermissionChecked* wrappers from sdk-permission-policy.json and compiled :sdk bytecode."
+        val sdkClasses =
+            project(":sdk").extensions.getByType<SourceSetContainer>().named("main").map {
+                it.output.classesDirs
+            }
+        val policyFile =
+            project.file("src/main/resources/dev/turboism/permissions/sdk-permission-policy.json")
+        dependsOn(":sdk:classes")
+        inputs.files(
+            rootProject.file("scripts/generate_permission_wrappers.py"),
+            fileTree(rootProject.file("scripts/sdk-api")) { include("*.py") },
+            policyFile,
+            sdkClasses,
+        )
+        outputs.dir(generatedPermissionWrappersRoot)
+        outputs.cacheIf { true }
+        doFirst {
+            generatedPermissionWrappersRoot.get().asFile.mkdirs()
+            commandLine(
+                "python3",
+                rootProject.file("scripts/generate_permission_wrappers.py").absolutePath,
+                "--sdk-classes",
+                sdkClasses.get().singleFile.absolutePath,
+                "--policy",
+                policyFile.absolutePath,
+                "--out-dir",
+                generatedPermissionWrappersRoot.get().asFile.absolutePath,
+            )
+        }
+    }
+
 sourceSets.named("main") {
     java.srcDir(generatedCoreCatalogRoot)
     java.srcDir(generatedVerificationRoot)
     java.srcDir(generatedPythonSdkJavaRoot)
     java.srcDir(generatedHostTableBindingsRoot)
     java.srcDir(generatedCallSiteBundlesRoot)
+    java.srcDir(generatedPermissionWrappersRoot)
     resources.srcDir(generatedPythonSdkResourceRoot)
 }
 
@@ -463,6 +495,7 @@ tasks.named<JavaCompile>("compileJava") {
         generatePythonSdkBindings,
         generateHostTableBindings,
         generateCallSiteBundles,
+        generatePermissionWrappers,
     )
 }
 

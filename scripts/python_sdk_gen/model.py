@@ -39,14 +39,17 @@ from python_sdk_gen.jvm_types import (
     signature_types_allowed,
 )
 from python_sdk_gen.manifests import (
+    _DEFAULT_PERMISSION_POLICY,
     _DEFAULT_READ_ONLY_MANIFEST,
-    _DEFAULT_THREAD_AFFINITY_MANIFEST,
+    PermissionPolicyDerivedManifests,
     ReadOnlyManifest,
     ThreadAffinityManifest,
     _is_pure_memory_builder_class,
     classify_method_read_only,
+    load_permission_policy_manifests,
     load_read_only_manifest,
     load_thread_affinity_manifest,
+    merge_read_only_manifest_with_policy,
     method_forbids_ui_thread,
     method_requires_ui_thread,
     validate_thread_affinity_manifest,
@@ -578,6 +581,7 @@ def collect_sdk_model(
     javadoc_catalog: dict[str, Any] | None = None,
     read_only_manifest: ReadOnlyManifest | Path | None = None,
     thread_affinity_manifest: ThreadAffinityManifest | Path | None = None,
+    permission_policy: PermissionPolicyDerivedManifests | Path | None = None,
     validate_manifest: bool = False,
 ) -> tuple[
     list[ClassInfo],
@@ -586,10 +590,28 @@ def collect_sdk_model(
     dict[str, ClassInfo],
 ]:
     """Parse compiled ``:sdk`` classes and collect all admitted types, members, and constants."""
+    if isinstance(permission_policy, Path):
+        active_policy = load_permission_policy_manifests(permission_policy)
+    elif permission_policy is not None:
+        active_policy = permission_policy
+    else:
+        active_policy = _DEFAULT_PERMISSION_POLICY
+
     if isinstance(read_only_manifest, Path):
-        active_manifest = load_read_only_manifest(read_only_manifest)
+        active_manifest = merge_read_only_manifest_with_policy(
+            load_read_only_manifest(read_only_manifest), active_policy
+        )
     elif read_only_manifest is not None:
-        active_manifest = read_only_manifest
+        if not read_only_manifest.policy_by_owner_method:
+            active_manifest = merge_read_only_manifest_with_policy(
+                read_only_manifest, active_policy
+            )
+        else:
+            active_manifest = read_only_manifest
+    elif permission_policy is not None:
+        active_manifest = merge_read_only_manifest_with_policy(
+            load_read_only_manifest(), active_policy
+        )
     else:
         active_manifest = _DEFAULT_READ_ONLY_MANIFEST
 
@@ -598,7 +620,7 @@ def collect_sdk_model(
     elif thread_affinity_manifest is not None:
         active_thread_affinity_manifest = thread_affinity_manifest
     else:
-        active_thread_affinity_manifest = _DEFAULT_THREAD_AFFINITY_MANIFEST
+        active_thread_affinity_manifest = active_policy.thread_affinity_manifest
 
     parsed_list, _sha, _size = load_parsed_classes(sdk_input, "dev.turboism.sdk")
     parsed_by_name = {p.info.name: p for p in parsed_list}

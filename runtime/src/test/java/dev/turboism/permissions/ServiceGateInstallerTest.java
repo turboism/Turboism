@@ -561,7 +561,7 @@ final class ServiceGateInstallerTest {
                 "mirrorOf",
                 PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
                 "cubism.mesh.mirror-counterparts.resolve",
-                ServiceGate.Access.READ);
+                ServiceGate.Access.WRITE);
         assertRow(
                 MeshMirrorControl.class,
                 "overrideResolver",

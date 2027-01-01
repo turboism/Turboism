@@ -3,11 +3,7 @@ package dev.turboism.script.gateway;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.CubismFacadeNarrowable;
 import dev.turboism.sdk.cubism.CubismFacade;
-import dev.turboism.sdk.cubism.model.ModelObjectService;
 import dev.turboism.sdk.cubism.owproject.OwProjectService;
-import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
-import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
-import dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
@@ -36,37 +32,8 @@ final class GatewayCubismDomainPolicy {
             HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
     static final HandleCapabilityScope SCOPE_CUBISM_ANY_READ =
             HandleCapabilityScope.readOnlyAny(GatewayPermissionPrimitives.CUBISM_ANY_READ_PERMISSIONS);
-    static final HandleCapabilityScope SCOPE_CUBISM_EDIT =
-            HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_EDIT);
-    static final HandleCapabilityScope SCOPE_DEFORM_BRUSH_ACCESS = HandleCapabilityScope.full(
-            Set.of(), Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_EDIT));
-    static final HandleCapabilityScope SCOPE_TEMP_SNAPSHOT_ACCESS = HandleCapabilityScope.full(
-            Set.of(), Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_EDIT));
-    static final HandleCapabilityScope SCOPE_NETWORK_READ =
-            HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_NETWORK);
 
     private GatewayCubismDomainPolicy() {}
-
-    static HandleCapabilityScope enforceCubismExplicitDomain(
-            final GatewayPermissionPolicy.ClassPermissionMetadata metadata,
-            final String memberName,
-            final int argCount,
-            final Set<String> grantedPermissionIds) {
-        if (metadata.explicitDomain() == GatewayPermissionPrimitives.ExplicitDomain.CUBISM_EDIT) {
-            if (argCount == 0
-                    && GatewayPermissionPrimitives.isZeroArgTerminal(
-                            metadata.publicSdkZeroArgTerminals(), memberName)) {
-                return null;
-            }
-            GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
-            return SCOPE_CUBISM_EDIT;
-        }
-        throw new IllegalStateException("Unexpected Cubism domain: " + metadata.explicitDomain());
-    }
-
-    static boolean isCubismExplicitDomain(final GatewayPermissionPrimitives.ExplicitDomain domain) {
-        return domain == GatewayPermissionPrimitives.ExplicitDomain.CUBISM_EDIT;
-    }
 
     static HandleCapabilityScope enforceCubismDomain(
             final String memberName,
@@ -83,31 +50,6 @@ final class GatewayCubismDomainPolicy {
             return SCOPE_CUBISM_MODEL_WRITE;
         }
         return SCOPE_CUBISM_ANY_READ;
-    }
-
-    static Object unavailableCubismContextAccessor(final String methodName, final Set<String> scriptPermissions) {
-        return switch (methodName) {
-            case "selectionQuery" ->
-                GatewayPermissionPolicy.isServicePermittedInNarrowedSession(
-                                SelectionQueryService.class, scriptPermissions)
-                        ? null
-                        : SelectionQueryService.unavailable();
-            case "modelHierarchyQuery" ->
-                GatewayPermissionPolicy.isServicePermittedInNarrowedSession(
-                                ModelHierarchyQueryService.class, scriptPermissions)
-                        ? null
-                        : ModelHierarchyQueryService.unavailable();
-            case "cubismRead" ->
-                GatewayPermissionPolicy.isServicePermittedInNarrowedSession(
-                                CubismReadCapabilityService.class, scriptPermissions)
-                        ? null
-                        : CubismReadCapabilityService.unavailable();
-            case "modelObjects" ->
-                GatewayPermissionPolicy.isServicePermittedInNarrowedSession(ModelObjectService.class, scriptPermissions)
-                        ? null
-                        : ModelObjectService.unavailable();
-            default -> null;
-        };
     }
 
     static CubismFacade narrowCubismFacadeCached(
