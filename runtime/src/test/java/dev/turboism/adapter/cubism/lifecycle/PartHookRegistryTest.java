@@ -346,8 +346,7 @@ class PartHookRegistryTest {
             final CountDownLatch observeDelivered = new CountDownLatch(2);
             registry.register(
                     descriptor(
-                            "plugin-observe-only",
-                            List.of(Stubs.permissionRef(PartHookRegistry.OBSERVE_PERMISSION))),
+                            "plugin-observe-only", List.of(Stubs.permissionRef(PartHookRegistry.OBSERVE_PERMISSION))),
                     List.of(new CubismPlugin() {
                         @Override
                         public float beforeSetPartOpacity(final Part part, final float opacity) {
