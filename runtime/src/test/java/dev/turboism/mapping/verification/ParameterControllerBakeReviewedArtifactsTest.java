@@ -29,6 +29,8 @@ import org.objectweb.asm.Opcodes;
 final class ParameterControllerBakeReviewedArtifactsTest {
 
     private static final String BAKE_UTILS_INTERNAL = "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils";
+    private static final String RETIRED_MODAL_REFRESH_ALIAS =
+            "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache";
     private static final List<String> BAKE_AND_PREVIEW_ALIASES = List.of(
             "cubism.editor-model.param-ctrl-bake-utils.instance",
             "cubism.editor-model.param-ctrl-bake-utils.bake-groups",
@@ -36,7 +38,6 @@ final class ParameterControllerBakeReviewedArtifactsTest {
             "cubism.editor-model.param-ctrl-bake-utils.clear-preview-cache",
             "cubism.editor-model.param-ctrl-bake-utils.preview-cache-frame",
             "cubism.editor-model.param-ctrl-bake-utils.preview-cache-range",
-            "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache",
             "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache-frame",
             "cubism.editor-model.editor-window-holder.instance",
             "cubism.editor-model.editor-window-holder.active-frame");
@@ -63,6 +64,10 @@ final class ParameterControllerBakeReviewedArtifactsTest {
                 new StaticVerificationCli().verify(recordPath, artifact).allSelectorsVerified(),
                 version + " editor-model verification record must verify cleanly");
 
+        assertFalse(
+                hasSelector(record, RETIRED_MODAL_REFRESH_ALIAS),
+                version + " must not authorize retired modal " + RETIRED_MODAL_REFRESH_ALIAS);
+
         final boolean supportsParamCtrl = version.startsWith("5.2.") || version.startsWith("5.3.");
         try (var jar = new JarFile(artifact.toFile())) {
             if (!supportsParamCtrl) {
@@ -76,7 +81,7 @@ final class ParameterControllerBakeReviewedArtifactsTest {
                 return;
             }
 
-            // 5.2.00 through 5.3.05: all 10 aliases must be verified and present in the JAR.
+            // 5.2.00 through 5.3.05: all 9 active aliases must be verified and present in the JAR.
             for (final String alias : BAKE_AND_PREVIEW_ALIASES) {
                 assertTrue(hasSelector(record, alias), version + " must authorize " + alias);
             }
@@ -88,8 +93,6 @@ final class ParameterControllerBakeReviewedArtifactsTest {
                     selector(record, "cubism.editor-model.param-ctrl-bake-utils.preview-cache-frame");
             final StaticSelector rangeSel =
                     selector(record, "cubism.editor-model.param-ctrl-bake-utils.preview-cache-range");
-            final StaticSelector refreshSel =
-                    selector(record, "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache");
             final StaticSelector refreshFrameSel =
                     selector(record, "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache-frame");
             final StaticSelector holderFrameSel =
@@ -101,7 +104,6 @@ final class ParameterControllerBakeReviewedArtifactsTest {
             assertTrue(declared.contains(clearSel.memberName() + clearSel.descriptor()), version + " clear cache");
             assertTrue(declared.contains(frameSel.memberName() + frameSel.descriptor()), version + " frame cache");
             assertTrue(declared.contains(rangeSel.memberName() + rangeSel.descriptor()), version + " range cache");
-            assertTrue(declared.contains(refreshSel.memberName() + refreshSel.descriptor()), version + " refresh");
             assertTrue(
                     declared.contains(refreshFrameSel.memberName() + refreshFrameSel.descriptor()),
                     version + " headless per-frame refresh");
@@ -121,13 +123,6 @@ final class ParameterControllerBakeReviewedArtifactsTest {
                     bakeCalls.stream()
                             .anyMatch(c -> c.matches("com/live2d/util/a[EG]\\.c\\(\\)Lcom/live2d/util/a[EG]\\$c;")),
                     version + " bake method must contain synchronous headless invokeNow() branch");
-
-            // Legacy refresh preview cache checks B.H() (CFrame) and is no longer bound by runtime.
-            final Set<String> refreshCalls =
-                    methodCalls(bakeUtilsBytes, refreshSel.memberName(), refreshSel.descriptor());
-            assertTrue(
-                    refreshCalls.contains(expectedFrameCall),
-                    version + " legacy refreshPreviewCache guards against active CFrame via " + expectedFrameCall);
 
             // Headless per-frame refresh (ParamCtrlBakeUtils.a(scene.a, int):PreviewFrameCache) must never
             // reference CFrame (com/live2d/util/B.H), progress/modal helpers (com/live2d/util/aE, aG),
