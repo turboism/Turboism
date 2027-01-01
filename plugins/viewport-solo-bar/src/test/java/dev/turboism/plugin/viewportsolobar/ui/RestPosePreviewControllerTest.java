@@ -279,6 +279,59 @@ final class RestPosePreviewControllerTest {
         }
     }
 
+    @Test
+    void restoreFailureRereadsNativeParametersAndRecoversSurvivingParametersOnMissingParameter() {
+        final FakeModel model = new FakeModel("doc-1", true);
+        model.addParameter("ParamAngleX", 15.0F, 0.0F);
+        model.addParameter("ParamRemoved", 0.5F, 0.0F);
+
+        final Harness harness = new Harness(model);
+        try (RestPosePreviewController controller = new RestPosePreviewController(harness.context)) {
+            controller.start();
+
+            invoke(harness.actions.get(RestPosePreviewController.ACTION_TOGGLE));
+            assertEquals(0.0F, model.value("ParamAngleX"));
+            assertTrue(chip(harness.lastPublished()).emphasized());
+
+            // Simulate a parameter disappearing before restore without an intervening structure event.
+            model.removeParameter("ParamRemoved");
+            final int readsBeforeRestore = model.getValueCalls;
+
+            invoke(harness.actions.get(RestPosePreviewController.ACTION_TOGGLE));
+
+            assertTrue(model.getValueCalls > readsBeforeRestore, "restore failure must re-read live native values");
+            assertEquals(15.0F, model.value("ParamAngleX"), "surviving parameter must still be restored");
+            assertTrue(harness.lastPublished().visible());
+            assertFalse(chip(harness.lastPublished()).emphasized());
+            assertNull(harness.actions.get(RestPosePreviewController.ACTION_EXIT));
+        }
+    }
+
+    @Test
+    void unrecoverableRestoreFailureForcesNativeRereadAndHidesStrip() {
+        final FakeModel model = new FakeModel("doc-1", true);
+        model.addParameter("ParamAngleX", 12.0F, 0.0F);
+
+        final Harness harness = new Harness(model);
+        try (RestPosePreviewController controller = new RestPosePreviewController(harness.context)) {
+            controller.start();
+
+            invoke(harness.actions.get(RestPosePreviewController.ACTION_TOGGLE));
+            assertEquals(0.0F, model.value("ParamAngleX"));
+
+            model.failNextTransientApply = true;
+            final int readsBeforeRestore = model.getValueCalls;
+
+            invoke(harness.actions.get(RestPosePreviewController.ACTION_TOGGLE));
+
+            assertTrue(
+                    model.getValueCalls > readsBeforeRestore,
+                    "unrecoverable restore failure must still force a fresh native value read");
+            assertFalse(harness.lastPublished().visible());
+            assertNull(harness.actions.get(RestPosePreviewController.ACTION_EXIT));
+        }
+    }
+
     private static void invoke(final ActionRegistry.Action action) {
         action.handler().accept(null);
     }
@@ -433,6 +486,8 @@ final class RestPosePreviewControllerTest {
         private final Map<ParameterId, FakeParameter> parameters = new LinkedHashMap<>();
         int transientApplyCalls;
         int setValueCalls;
+        int getValueCalls;
+        boolean failNextTransientApply;
 
         FakeModel(final String id, final boolean supportsTransient) {
             this.id = new ModelId(id);
@@ -442,6 +497,10 @@ final class RestPosePreviewControllerTest {
         void addParameter(final String paramId, final float value, final float defaultValue) {
             final ParameterId pid = new ParameterId(paramId);
             parameters.put(pid, new FakeParameter(pid, value, defaultValue));
+        }
+
+        void removeParameter(final String paramId) {
+            parameters.remove(new ParameterId(paramId));
         }
 
         float value(final String paramId) {
@@ -486,13 +545,18 @@ final class RestPosePreviewControllerTest {
                     if (values.isEmpty()) {
                         return;
                     }
+                    if (failNextTransientApply) {
+                        failNextTransientApply = false;
+                        throw new IllegalStateException("simulated transient apply failure");
+                    }
                     transientApplyCalls++;
                     for (final Map.Entry<ParameterId, Float> entry : values.entrySet()) {
-                        final FakeParameter target = parameters.get(entry.getKey());
-                        if (target == null) {
+                        if (!parameters.containsKey(entry.getKey())) {
                             throw new NoSuchElementException(entry.getKey().value());
                         }
-                        target.value = entry.getValue();
+                    }
+                    for (final Map.Entry<ParameterId, Float> entry : values.entrySet()) {
+                        parameters.get(entry.getKey()).value = entry.getValue();
                     }
                 }
             };
@@ -539,6 +603,7 @@ final class RestPosePreviewControllerTest {
 
             @Override
             public float getValue() {
+                getValueCalls++;
                 return value;
             }
 

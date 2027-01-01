@@ -255,8 +255,13 @@ public final class RestPosePreviewController implements AutoCloseable {
                 parameters.applyTransientValues(savedPose);
             } catch (IllegalStateException | UnsupportedOperationException | NoSuchElementException failure) {
                 logger.warn("rest-pose-preview: failed to restore saved active pose: " + failure.getMessage());
+                final boolean recovered = recoverAfterRestoreFailure(parameters, savedPose, failure);
                 if (publishUi) {
-                    hideStrip();
+                    if (recovered) {
+                        publish(buildView(false), true);
+                    } else {
+                        hideStrip();
+                    }
                 }
                 return;
             }
@@ -264,6 +269,40 @@ public final class RestPosePreviewController implements AutoCloseable {
         if (publishUi) {
             publish(buildView(false), true);
         }
+    }
+
+    private boolean recoverAfterRestoreFailure(
+            final Parameters parameters, final Map<ParameterId, Float> savedPose, final RuntimeException failure) {
+        final List<Parameter> liveParameters;
+        try {
+            liveParameters = parameters.all();
+        } catch (IllegalStateException | UnsupportedOperationException rereadFailure) {
+            logger.warn("rest-pose-preview: failed to re-read native parameters after restore failure: "
+                    + rereadFailure.getMessage());
+            return false;
+        }
+        final Map<ParameterId, Float> survivingSavedPose = new LinkedHashMap<>();
+        for (final Parameter parameter : liveParameters) {
+            if (parameter == null || parameter.id() == null) {
+                continue;
+            }
+            // Force a fresh native read of each live parameter value.
+            parameter.getValue();
+            final Float savedValue = savedPose.get(parameter.id());
+            if (savedValue != null) {
+                survivingSavedPose.put(parameter.id(), savedValue);
+            }
+        }
+        if (failure instanceof NoSuchElementException && !survivingSavedPose.isEmpty()) {
+            try {
+                parameters.applyTransientValues(survivingSavedPose);
+                return true;
+            } catch (IllegalStateException | UnsupportedOperationException | NoSuchElementException retryFailure) {
+                logger.warn("rest-pose-preview: retry restore of surviving parameters failed: "
+                        + retryFailure.getMessage());
+            }
+        }
+        return false;
     }
 
     private synchronized void onProjectDocumentBefore(final ProjectDocumentLifecycleEvent.Before event) {
