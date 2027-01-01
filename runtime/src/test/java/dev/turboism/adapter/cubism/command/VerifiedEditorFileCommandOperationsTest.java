@@ -668,6 +668,56 @@ class VerifiedEditorFileCommandOperationsTest {
     }
 
     @Test
+    void importSceneFromAnimationFailsOpenOnUnknownFileFormatVersion() throws Exception {
+        assertEquals(
+                -1L,
+                AnimationDeserializeContextSupport.parseXmlRootBuildVersion(
+                        "<root/>".getBytes(StandardCharsets.UTF_8), "buildVersion"));
+        assertEquals(
+                -1L,
+                AnimationDeserializeContextSupport.parseXmlRootBuildVersion(
+                        "<root buildVersion=\"   \"/>".getBytes(StandardCharsets.UTF_8), "buildVersion"));
+        assertEquals(
+                -1L,
+                AnimationDeserializeContextSupport.parseXmlRootBuildVersion(
+                        "<root buildVersion=\"not-a-number\"/>".getBytes(StandardCharsets.UTF_8), "buildVersion"));
+        assertEquals(
+                -1L,
+                AnimationDeserializeContextSupport.parseXmlRootBuildVersion(
+                        "<root buildVersion=\"-5\"/>".getBytes(StandardCharsets.UTF_8), "buildVersion"));
+        assertEquals(
+                -1L,
+                AnimationDeserializeContextSupport.parseXmlRootBuildVersion(
+                        "<root".getBytes(StandardCharsets.UTF_8), "buildVersion"));
+        assertEquals(
+                50305L,
+                AnimationDeserializeContextSupport.parseXmlRootBuildVersion(
+                        "<root buildVersion=\"50305\"/>".getBytes(StandardCharsets.UTF_8), "buildVersion"));
+
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        var ops = host.ops("5.3.05");
+
+        // Missing fileFormatVersion attribute returns -1L and fails open into readXml.
+        Path missingVersionCan3 = tempDir.resolve("missing-version.can3");
+        Files.writeString(missingVersionCan3, "MISSING_VERSION");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, missingVersionCan3))
+                        .status());
+        assertEquals(1, host.sceneDoc.content.addedScenes.size());
+
+        // Unparseable fileFormatVersion attribute returns -1L and fails open into readXml.
+        Path unparseableVersionCan3 = tempDir.resolve("unparseable-version.can3");
+        Files.writeString(unparseableVersionCan3, "UNPARSEABLE_VERSION");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, unparseableVersionCan3))
+                        .status());
+        assertEquals(2, host.sceneDoc.content.addedScenes.size());
+    }
+
+    @Test
     void importSceneFromAnimationRollsBackReboundResourcesAtomicallyAndSupportsCompositeUndoRedo() throws Exception {
         FakeHost host = new FakeHost();
         host.app.viewContext = host.sceneView;
@@ -7305,6 +7355,12 @@ class VerifiedEditorFileCommandOperationsTest {
                     String content = Files.readString(file.toPath());
                     if ("FUTURE_VERSION".equals(content)) {
                         return "<root buildVersion=\"999999\"/>".getBytes(StandardCharsets.UTF_8);
+                    }
+                    if ("MISSING_VERSION".equals(content)) {
+                        return "<root/>".getBytes(StandardCharsets.UTF_8);
+                    }
+                    if ("UNPARSEABLE_VERSION".equals(content)) {
+                        return "<root buildVersion=\"not-a-number\"/>".getBytes(StandardCharsets.UTF_8);
                     }
                     if ("CORRUPT".equals(content)) {
                         throw new IllegalStateException("corrupt archive");

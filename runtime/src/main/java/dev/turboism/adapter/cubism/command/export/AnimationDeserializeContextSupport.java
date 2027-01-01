@@ -180,6 +180,15 @@ public final class AnimationDeserializeContextSupport {
     /**
      * Reads the root XML {@code fileFormatVersion} build number from a {@code .can3} archive.
      *
+     * <p><strong>Fail-open contract for unknown versions:</strong> if the archive cannot be opened
+     * or has no main XML payload, this method throws {@link IllegalStateException} (fail-closed).
+     * Once the main XML payload is extracted, a missing, blank, negative, or unparseable
+     * {@code fileFormatVersion} attribute (or malformed XML) intentionally returns {@code -1L} so
+     * callers comparing {@code sourceFormatVersion > hostFormatVersion} fail open and delegate full
+     * validation to {@code UUSerialize.readXml}. This mirrors
+     * {@code VerifiedPartPackageCommandExecutor} and preserves compatibility with legacy or
+     * third-party archives that omit or vary the build-version attribute.</p>
+     *
      * @param archiveFormatInstance static field handle for {@code ArchiveFormat}
      * @param archiveFormatTagMainXml method call site returning the main XML tag name
      * @param serializeDefInstance static field handle for {@code SerializeDef}
@@ -188,7 +197,8 @@ public final class AnimationDeserializeContextSupport {
      * @param archiveReaderFirstByTag method call site reading the first archive entry by tag
      * @param archiveReaderClose method call site closing {@code ArchiveReader}
      * @param file path to the {@code .can3} archive
-     * @return parsed non-negative build format version, or {@code -1L} if absent or malformed
+     * @return parsed non-negative build format version, or {@code -1L} when the version attribute
+     *     is missing or unparseable (intentional fail-open sentinel for version gates)
      */
     public static long readCan3FormatBuildVersion(
             final VerifiedFieldHandle archiveFormatInstance,
@@ -241,9 +251,14 @@ public final class AnimationDeserializeContextSupport {
      * Parses the numeric build-version attribute from the root element of an XML payload using
      * hardened StAX (DTD and external entities disabled).
      *
+     * <p>Intentionally returns {@code -1L} when the attribute is absent, blank, negative, or
+     * non-numeric, or when XML parsing fails, so downstream version gates
+     * ({@code sourceVersion > hostVersion}) fail open for unknown versions and let the host
+     * deserializer perform authoritative validation.</p>
+     *
      * @param xmlBytes raw XML bytes
      * @param versionAttrKey attribute name on the root XML element
-     * @return parsed non-negative build version, or {@code -1L} if absent or invalid
+     * @return parsed non-negative build version, or {@code -1L} if absent or unparseable
      */
     public static long parseXmlRootBuildVersion(final byte[] xmlBytes, final String versionAttrKey) {
         final XMLInputFactory factory = XMLInputFactory.newDefaultFactory();
