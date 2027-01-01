@@ -94,6 +94,7 @@ dev.turboism.sdk.cubism.event.RotationDeformerFormEvent
 dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent
 dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent
 dev.turboism.sdk.cubism.event.WarpDeformerGridEvent
+dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent
 dev.turboism.sdk.cubism.export.ExportSettingsContribution
 dev.turboism.sdk.cubism.export.ExportSettingsDecisionCallback
 dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService
