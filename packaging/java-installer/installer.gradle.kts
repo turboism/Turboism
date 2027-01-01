@@ -5,9 +5,11 @@ import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.Properties
 import java.util.zip.ZipFile
+import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.javadoc.Javadoc
 import org.gradle.external.javadoc.StandardJavadocDocletOptions
+import org.gradle.kotlin.dsl.support.serviceOf
 
 /*
  * Turboism cross-platform Java installer (Lane C packaging).
@@ -174,6 +176,7 @@ val stageInstallerPayload by tasks.registering {
     val isRelease = releaseBuild
     val stageDirProvider = payloadDir
     val rootDirFile = rootDir
+    val fsOps = project.serviceOf<FileSystemOperations>()
     val agentJarProvider =
         project(":bootstrap").tasks.named("jar", org.gradle.jvm.tasks.Jar::class.java).flatMap {
             it.archiveFile
@@ -221,20 +224,23 @@ val stageInstallerPayload by tasks.registering {
         // canonical config template (spec payload list); the ZIPs/NSIS consume
         // config.json generated from it, the Java installer bundles it as the
         // fresh-install seed resource.
-        rootDirFile
-            .resolve("packaging/windows-installer/config.template.json")
-            .copyTo(stage.resolve("config.template.json"), overwrite = true)
-        rootDirFile.resolve("LICENSE").copyTo(stage.resolve("LICENSE.txt"), overwrite = true)
-        listOf(
-                "packaging/eula/EULA.en.txt",
-                "packaging/eula/EULA.zh-Hans.txt",
-                "packaging/eula/EULA.ja.txt",
-                "packaging/eula/EULA.ko.txt",
-            )
-            .forEach { relativePath ->
-                val source = rootDirFile.resolve(relativePath)
-                source.copyTo(stage.resolve(source.name), overwrite = true)
-            }
+        fsOps.copy {
+            from("packaging/windows-installer/config.template.json")
+            into(stage)
+            rename { "config.template.json" }
+        }
+        fsOps.copy {
+            from("LICENSE")
+            into(stage)
+            rename { "LICENSE.txt" }
+        }
+        fsOps.copy {
+            from("packaging/eula/EULA.en.txt")
+            from("packaging/eula/EULA.zh-Hans.txt")
+            from("packaging/eula/EULA.ja.txt")
+            from("packaging/eula/EULA.ko.txt")
+            into(stage)
+        }
         listOf(
                 "README.en.txt.template" to "README.txt",
                 "README.zh.txt.template" to "README.zh.txt",
@@ -250,27 +256,24 @@ val stageInstallerPayload by tasks.registering {
                 stage.resolve(target).writeText(text)
             }
         // OS-appropriate launcher/configuration files
-        listOf(
-                "packaging/windows-installer/bootstrap-receipt.ps1",
-                "packaging/windows-installer/launch-cubism-turboism.bat",
-                "packaging/windows-installer/launch-cubism-turboism.ps1",
-                "packaging/windows-installer/configure_turboism.ps1",
-                "packaging/windows-installer/cubism-launch-common.ps1",
-                "packaging/windows-installer/install-jar-payload.ps1",
-                "packaging/windows-installer/install-managed-graal.ps1",
-                "packaging/retired-plugins.txt",
-                "packaging/managed-graal.json",
-                "packaging/windows-installer/assets/turboism.ico",
-                "packaging/windows-installer/assets/turboism.png",
-                "packaging/windows-installer/compatibility/install-script-engine.ps1",
-                "packaging/windows-installer/compatibility/script-engine.json",
-                "packaging/java-installer/uninstall.command",
-                "packaging/java-installer/README.java-installer.txt",
-            )
-            .forEach { relativePath ->
-                val source = rootDirFile.resolve(relativePath)
-                source.copyTo(stage.resolve(source.name), overwrite = true)
-            }
+        fsOps.copy {
+            from("packaging/windows-installer/bootstrap-receipt.ps1")
+            from("packaging/windows-installer/launch-cubism-turboism.bat")
+            from("packaging/windows-installer/launch-cubism-turboism.ps1")
+            from("packaging/windows-installer/configure_turboism.ps1")
+            from("packaging/windows-installer/cubism-launch-common.ps1")
+            from("packaging/windows-installer/install-jar-payload.ps1")
+            from("packaging/windows-installer/install-managed-graal.ps1")
+            from("packaging/retired-plugins.txt")
+            from("packaging/managed-graal.json")
+            from("packaging/windows-installer/assets/turboism.ico")
+            from("packaging/windows-installer/assets/turboism.png")
+            from("packaging/windows-installer/compatibility/install-script-engine.ps1")
+            from("packaging/windows-installer/compatibility/script-engine.json")
+            from("packaging/java-installer/uninstall.command")
+            from("packaging/java-installer/README.java-installer.txt")
+            into(stage)
+        }
         // Previous-release self-update helpers require the retired GraalJS layout names in
         // the signed manifest. These inert placeholders keep that upgrade path compatible.
         val layoutShim = stage.resolve("graal/lib/graal-host-${version}-turboism.jar")
@@ -304,7 +307,7 @@ val writeFrameworkPayloadInventory by tasks.registering {
     val layoutFile = frameworkUpdateLayout
     val stageDirProvider = payloadDir
     val inventoryOutput = frameworkPayloadInventory
-    val modules = pluginModuleNames.toList()
+    val excludedPluginJars = pluginModuleNames.map { "plugins/$it.jar" }
     inputs.dir(stageDirProvider)
     inputs.file(layoutFile)
     inputs.file(releasePluginsFile)
@@ -364,8 +367,7 @@ val writeFrameworkPayloadInventory by tasks.registering {
                 "sourceRevision" to buildMetadata["sourceRevision"],
             )
         val excluded =
-            (policy["excludedStateFiles"] as List<*>).map { it.toString() } +
-                modules.map { "plugins/$it.jar" }
+            (policy["excludedStateFiles"] as List<*>).map { it.toString() } + excludedPluginJars
         val result =
             mapOf(
                 "format" to "turboism.framework-payload-inventory",
