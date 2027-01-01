@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.edit;
+package dev.turboism.adapter.cubism.edit.codec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
