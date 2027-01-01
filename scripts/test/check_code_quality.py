@@ -131,6 +131,7 @@ from code_quality.javadoc import (  # noqa: F401
 )
 from code_quality.kdoc import check_kdoc  # noqa: F401
 from code_quality.ratchet import main  # noqa: F401
+from code_quality.script_path_rules import check_script_path_depth  # noqa: F401
 from code_quality.source_rules import (  # noqa: F401
     _PYTHON_SHARED_JSON_NAMES,
     _PYTHON_SHARED_SHA256_NAMES,
@@ -177,7 +178,6 @@ from code_quality.source_rules import (  # noqa: F401
     check_naming,
     check_no_timers,
     check_python_runtime_docstrings,
-    check_script_path_depth,
     check_shared_utils,
     check_startup_dialogs,
     check_validation_catalog,

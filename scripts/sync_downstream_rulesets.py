@@ -39,32 +39,14 @@ import urllib.request
 from pathlib import Path
 from typing import Any, TypeGuard
 
-DEFAULT_CONFIG_PATH = (
-    (
-        next(
-            p
-            for p in Path(__file__).resolve().parents
-            if (p / "gradle/common-java.gradle.kts").is_file()
-            or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
-        )
-    )
-    / "tooling"
-    / "rulesets"
-    / "downstream-rulesets.json"
+_REPO_ROOT = next(
+    p
+    for p in Path(__file__).resolve().parents
+    if (p / "gradle/common-java.gradle.kts").is_file()
+    or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
 )
-MAIN_RULESET_CONFIG_PATH = (
-    (
-        next(
-            p
-            for p in Path(__file__).resolve().parents
-            if (p / "gradle/common-java.gradle.kts").is_file()
-            or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
-        )
-    )
-    / "tooling"
-    / "rulesets"
-    / "main-ruleset.json"
-)
+DEFAULT_CONFIG_PATH = _REPO_ROOT / "tooling" / "rulesets" / "downstream-rulesets.json"
+MAIN_RULESET_CONFIG_PATH = _REPO_ROOT / "tooling" / "rulesets" / "main-ruleset.json"
 DEFAULT_API_BASE = "https://api.github.com"
 API_VERSION = "2022-11-28"
 VALID_MERGE_QUEUE_GROUPING_STRATEGIES = frozenset({"ALLGREEN", "HEADGREEN"})
