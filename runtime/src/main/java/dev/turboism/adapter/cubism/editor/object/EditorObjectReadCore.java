@@ -925,6 +925,7 @@ public final class EditorObjectReadCore implements AutoCloseable, EditorObjectRe
          * @param supplier supplier
          * @return cached result
          */
+        // Cache entries are keyed per caller-owned type token, so the cast back to T is safe.
         @SuppressWarnings("unchecked")
         public <T> T cached(final Object key, final Supplier<T> supplier) {
             T value = (T) customCache.get(key);
