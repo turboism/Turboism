@@ -104,7 +104,11 @@ final class NativeWarpAltMirrorBridgeTest {
         int reads;
 
         CountingInput() {
-            super(new java.awt.Canvas(), MOUSE_DRAGGED, 0, 0, 0, 0, 0, false);
+            this(0);
+        }
+
+        CountingInput(final int modifiers) {
+            super(new java.awt.Canvas(), MOUSE_DRAGGED, 0, modifiers, 0, 0, 0, false);
             // MouseEvent construction itself reads modifiers; count only hook work.
             reads = 0;
         }
@@ -229,6 +233,63 @@ final class NativeWarpAltMirrorBridgeTest {
                 new StubHandler(new Object()), new StubVector(1.5f, 0.6f), new StubEvent(true, false));
 
         assertEquals(2.0f, binder.grid.get(0).get(2).x, 1.0e-4f);
+        registration.close();
+    }
+
+    @Test
+    void dragMoveWithoutAltNeverTouchesHandlerBinderAndReadsModifiersOnce() {
+        final StubWarpBinder binder = StubWarpBinder.square3x3();
+        binder.select(0, 0);
+        final CountingHandler handler = new CountingHandler(binder);
+        final CountingEvent noAltEvent = new CountingEvent(false, false);
+        final var registration = participate();
+
+        for (int i = 0; i < 64; i++) {
+            NativeWarpAltMirrorBridge.mirrorWarpDragMove(handler, new StubVector(1.5f, 0.6f), noAltEvent);
+        }
+
+        assertEquals(0, handler.binderCalls, "non-Alt drag ticks must not invoke handler.a()");
+        assertEquals(64, noAltEvent.reads(), "each tick reads at most one modifier snapshot");
+        assertEquals(2.0f, binder.grid.get(0).get(2).x, 1.0e-4f);
+
+        final CountingEvent altShiftEvent = new CountingEvent(true, true);
+        NativeWarpAltMirrorBridge.mirrorWarpDragMove(handler, new StubVector(1.5f, 0.6f), altShiftEvent);
+        assertEquals(1, handler.binderCalls, "Alt+Shift tick resolves handler.a() once");
+        assertEquals(1, altShiftEvent.reads(), "Alt+Shift tick reads modifier snapshot once for both flags");
+        registration.close();
+    }
+
+    @Test
+    void boxedIntegerPairAndOutOfBoundsOrNonFiniteInputsBehaveSafely() {
+        final BoxedPairWarpBinder binder = BoxedPairWarpBinder.square3x3();
+        binder.select(0, 0);
+        NativeWarpAltMirrorBridge.setBinderClassNameForTesting(BoxedPairWarpBinder.class.getName());
+        final var registration = participate();
+
+        // Boxed Integer Pair<Integer, Integer> (Kotlin Pair shape) mirrors identically.
+        NativeWarpAltMirrorBridge.mirrorWarpDragMove(
+                new StubHandler(binder), new StubVector(1.5f, 0.6f), new StubEvent(true, false));
+        assertEquals(0.5f, binder.grid.get(0).get(2).x, 1.0e-4f);
+        assertEquals(0.6f, binder.grid.get(0).get(2).y, 1.0e-4f);
+
+        // Non-finite position coordinates must be rejected before writing counterpart.
+        NativeWarpAltMirrorBridge.mirrorWarpDragMove(
+                new StubHandler(binder), new StubVector(Float.NaN, 1.0f), new StubEvent(true, false));
+        NativeWarpAltMirrorBridge.mirrorWarpDragMove(
+                new StubHandler(binder), new StubVector(1.0f, Float.POSITIVE_INFINITY), new StubEvent(true, false));
+        assertEquals(0.5f, binder.grid.get(0).get(2).x, 1.0e-4f);
+        assertEquals(0.6f, binder.grid.get(0).get(2).y, 1.0e-4f);
+
+        // Out-of-bounds row/column index from toGridIndex must silently fail closed.
+        binder.overridePair = new BoxedIndexPair(99, 0);
+        NativeWarpAltMirrorBridge.mirrorWarpDragMove(
+                new StubHandler(binder), new StubVector(3.0f, 3.0f), new StubEvent(true, false));
+        binder.overridePair = new BoxedIndexPair(-1, 0);
+        NativeWarpAltMirrorBridge.mirrorWarpDragMove(
+                new StubHandler(binder), new StubVector(3.0f, 3.0f), new StubEvent(true, false));
+        assertEquals(0.5f, binder.grid.get(0).get(2).x, 1.0e-4f);
+        assertEquals(0.6f, binder.grid.get(0).get(2).y, 1.0e-4f);
+
         registration.close();
     }
 
@@ -376,6 +437,97 @@ final class NativeWarpAltMirrorBridgeTest {
 
         public Object a() {
             return binder;
+        }
+    }
+
+    /** Counting handler stub to assert non-Alt ticks never resolve handler.a(). */
+    static final class CountingHandler {
+        private final Object binder;
+        int binderCalls;
+
+        CountingHandler(final Object binder) {
+            this.binder = binder;
+        }
+
+        public Object a() {
+            binderCalls++;
+            return binder;
+        }
+    }
+
+    /** Counting event stub exposing a CountingInput AWT event field. */
+    static final class CountingEvent {
+        private final java.awt.event.InputEvent input;
+
+        CountingEvent(final boolean alt, final boolean shift) {
+            this.input = new CountingInput((alt ? java.awt.event.InputEvent.ALT_DOWN_MASK : 0)
+                    | (shift ? java.awt.event.InputEvent.SHIFT_DOWN_MASK : 0));
+        }
+
+        int reads() {
+            return ((CountingInput) input).reads;
+        }
+    }
+
+    /** Kotlin Pair<Int, Int>-shaped stub returning boxed Integer (erased Object) values. */
+    static final class BoxedIndexPair {
+        private final Integer first;
+        private final Integer second;
+
+        BoxedIndexPair(final Integer first, final Integer second) {
+            this.first = first;
+            this.second = second;
+        }
+
+        public Object getFirst() {
+            return first;
+        }
+
+        public Object getSecond() {
+            return second;
+        }
+    }
+
+    /** WarpBinder stub returning boxed Integer pairs matching Kotlin Pair<Int, Int>. */
+    static final class BoxedPairWarpBinder {
+        final ArrayList<ArrayList<StubVector>> grid = new ArrayList<>();
+        Integer selectedPointIndex;
+        BoxedIndexPair overridePair;
+
+        static BoxedPairWarpBinder square3x3() {
+            final BoxedPairWarpBinder binder = new BoxedPairWarpBinder();
+            for (int row = 0; row < 3; row++) {
+                final ArrayList<StubVector> points = new ArrayList<>();
+                for (int column = 0; column < 3; column++) {
+                    points.add(new StubVector(column, row));
+                }
+                binder.grid.add(points);
+            }
+            return binder;
+        }
+
+        void select(final int row, final int column) {
+            selectedPointIndex = row * 3 + column;
+        }
+
+        public ArrayList<ArrayList<StubVector>> getGridPoints() {
+            return grid;
+        }
+
+        public Integer getSelectedPointIndex() {
+            return selectedPointIndex;
+        }
+
+        public int rowPointSize() {
+            return grid.get(0).size();
+        }
+
+        public int columnPointSize() {
+            return grid.size();
+        }
+
+        public BoxedIndexPair toGridIndex(final int index) {
+            return overridePair != null ? overridePair : new BoxedIndexPair(index / 3, index % 3);
         }
     }
 }

@@ -46,7 +46,6 @@ public final class NativeWarpAltMirrorBridge {
 
     private static final String HOST_DIAG_POINT_MOVE_INDEX = hostSymbol("diagPointMove.index");
     private static final String HOST_GRID_ARRAY = hostSymbol("gridArray");
-    private static final String HOST_WARP_BINDER_BINDER = hostSymbol("warpBinder.binder");
     private static final String WARP_BINDER_CLASS = "com.live2d.cubism.view.context.temporaryHandler.warp.WarpBinder";
     private static final String WARP_POINT_REF_CLASS = "com.live2d.cubism.doc.model.deformer.warp.WarpPointRef";
     /**
@@ -546,18 +545,19 @@ public final class NativeWarpAltMirrorBridge {
                 skipOnce("NO_PARTICIPANT");
                 return;
             }
+            final var input = NativeMirrorInput.awt(event);
+            final int modifiers = input == null ? 0 : input.getModifiersEx();
+            if ((modifiers & java.awt.event.InputEvent.ALT_DOWN_MASK) == 0) {
+                skipOnce("NO_ALT");
+                return;
+            }
             final Object binder = warpBinder(handler);
             if (binder == null) {
                 skipOnce("NOT_WARP_HANDLER actual=" + handler.getClass().getName());
                 return;
             }
-            final boolean alt = modifier(event, java.awt.event.InputEvent.ALT_DOWN_MASK);
-            if (!alt) {
-                skipOnce("NO_ALT");
-                return;
-            }
-            final boolean shift = modifier(event, java.awt.event.InputEvent.SHIFT_DOWN_MASK);
-            final Integer selected = invokeInteger(binder, "getSelectedPointIndex");
+            final boolean shift = (modifiers & java.awt.event.InputEvent.SHIFT_DOWN_MASK) != 0;
+            final Integer selected = NativeWarpAltReflectionOps.warpBinderSelectedPointIndex(binder);
             if (selected == null) {
                 skipOnce("NO_SELECTED_POINT");
                 return;
@@ -576,23 +576,26 @@ public final class NativeWarpAltMirrorBridge {
     private static void mirrorCounterpart(
             final Object binder, final int selectedIndex, final Object pos, final boolean shift)
             throws ReflectiveOperationException {
-        final int width = invokeInt(binder, "rowPointSize");
-        final int height = invokeInt(binder, "columnPointSize");
+        final int width = NativeWarpAltReflectionOps.warpBinderRowPointSize(binder);
+        final int height = NativeWarpAltReflectionOps.warpBinderColumnPointSize(binder);
         if (width <= 0 || height <= 0) {
             return;
         }
-        final Object indexPair = invoke(binder, "toGridIndex", new Class<?>[] {int.class}, selectedIndex);
+        final Object indexPair = NativeWarpAltReflectionOps.warpBinderToGridIndex(binder, selectedIndex);
         if (indexPair == null) {
             return;
         }
-        final int row = invokeInt(indexPair, "getFirst");
-        final int column = invokeInt(indexPair, "getSecond");
+        final int row = NativeWarpAltReflectionOps.pairFirst(indexPair);
+        final int column = NativeWarpAltReflectionOps.pairSecond(indexPair);
+        if (row < 0 || row >= height || column < 0 || column >= width) {
+            return;
+        }
         final int counterpartRow = shift ? height - 1 - row : row;
         final int counterpartColumn = shift ? column : width - 1 - column;
         if (counterpartRow == row && counterpartColumn == column) {
             return;
         }
-        final Object grid = invoke(binder, "getGridPoints", new Class<?>[0]);
+        final Object grid = NativeWarpAltReflectionOps.warpBinderGridPoints(binder);
         if (!(grid instanceof List<?> rows) || rows.size() != height) {
             return;
         }
@@ -607,21 +610,30 @@ public final class NativeWarpAltMirrorBridge {
         if (dragged == null || counterpart == null) {
             return;
         }
-        final float positionX = invokeFloat(pos, "getX");
-        final float positionY = invokeFloat(pos, "getY");
-        final float draggedX = invokeFloat(dragged, "getX");
-        final float draggedY = invokeFloat(dragged, "getY");
+        final float positionX = NativeWarpAltReflectionOps.vectorXOrNaN(pos);
+        final float positionY = NativeWarpAltReflectionOps.vectorYOrNaN(pos);
+        final float draggedX = NativeWarpAltReflectionOps.vectorXOrNaN(dragged);
+        final float draggedY = NativeWarpAltReflectionOps.vectorYOrNaN(dragged);
+        if (!Float.isFinite(positionX)
+                || !Float.isFinite(positionY)
+                || !Float.isFinite(draggedX)
+                || !Float.isFinite(draggedY)) {
+            return;
+        }
         final float dx = positionX - draggedX;
         final float dy = positionY - draggedY;
         if (Math.abs(dx) <= AltAxisMirrorMath.MOVE_EPSILON && Math.abs(dy) <= AltAxisMirrorMath.MOVE_EPSILON) {
             return;
         }
-        final float counterpartX = invokeFloat(counterpart, "getX");
-        final float counterpartY = invokeFloat(counterpart, "getY");
+        final float counterpartX = NativeWarpAltReflectionOps.vectorXOrNaN(counterpart);
+        final float counterpartY = NativeWarpAltReflectionOps.vectorYOrNaN(counterpart);
         final float targetX = shift ? counterpartX + dx : counterpartX - dx;
         final float targetY = shift ? counterpartY - dy : counterpartY + dy;
-        invoke(counterpart, "setX", new Class<?>[] {float.class}, targetX);
-        invoke(counterpart, "setY", new Class<?>[] {float.class}, targetY);
+        if (!Float.isFinite(targetX) || !Float.isFinite(targetY)) {
+            return;
+        }
+        NativeWarpAltReflectionOps.vectorSetX(counterpart, targetX);
+        NativeWarpAltReflectionOps.vectorSetY(counterpart, targetY);
         if (MOVE_APPLIED_REPORTED.compareAndSet(false, true)) {
             diagnostic("MIRROR_APPLIED axis=" + (shift ? "horizontal" : "vertical"));
         }
@@ -691,7 +703,7 @@ public final class NativeWarpAltMirrorBridge {
 
     /** Resolves the warp binder behind a temporary handler, or null for other handlers. */
     private static Object warpBinder(final Object handler) throws ReflectiveOperationException {
-        final Object binder = invoke(handler, HOST_WARP_BINDER_BINDER, new Class<?>[0]);
+        final Object binder = NativeWarpAltReflectionOps.dragHandlerBinder(handler);
         if (binder == null || !BINDER_CLASS_NAME.get().equals(binder.getClass().getName())) {
             return null;
         }
@@ -710,21 +722,6 @@ public final class NativeWarpAltMirrorBridge {
             HostHandleBinder.open(method);
             return HostHandleBinder.invokeMethod(method, target, args);
         }
-    }
-
-    private static int invokeInt(final Object target, final String name) throws ReflectiveOperationException {
-        final Object value = invoke(target, name, new Class<?>[0]);
-        return value instanceof Number number ? number.intValue() : -1;
-    }
-
-    private static float invokeFloat(final Object target, final String name) throws ReflectiveOperationException {
-        final Object value = invoke(target, name, new Class<?>[0]);
-        return value instanceof Number number ? number.floatValue() : Float.NaN;
-    }
-
-    private static Integer invokeInteger(final Object target, final String name) throws ReflectiveOperationException {
-        final Object value = invoke(target, name, new Class<?>[0]);
-        return value instanceof Integer number ? number : null;
     }
 
     /**
@@ -1344,11 +1341,6 @@ public final class NativeWarpAltMirrorBridge {
             skipOnce("POINT_GESTURE_FAILED " + failure.getClass().getName());
             return false;
         }
-    }
-
-    private static boolean modifier(final Object event, final int mask) throws IllegalAccessException {
-        var input = NativeMirrorInput.awt(event);
-        return input != null && (input.getModifiersEx() & mask) != 0;
     }
 
     private static void diagEventModifiers(final Object event, final String stage) {
