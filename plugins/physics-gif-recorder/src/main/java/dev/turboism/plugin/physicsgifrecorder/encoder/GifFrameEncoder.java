@@ -194,15 +194,13 @@ public final class GifFrameEncoder implements AutoCloseable {
             final Color backgroundColor)
             throws IOException, InterruptedException {
         try (var encoder = new GifFrameEncoder(destination, fps)) {
-            for (Path framePath : pngFrames) {
-                if (Thread.currentThread().isInterrupted()) {
-                    throw new InterruptedException();
-                }
-                final BufferedImage decoded = FrameImageProcessor.readPng(framePath);
-                final BufferedImage flattened =
-                        FrameImageProcessor.prepare(decoded, targetWidth, targetHeight, false, backgroundColor);
-                encoder.append(flattened);
-            }
+            OrderedParallelFramePipeline.processInOrder(
+                    pngFrames,
+                    (index, framePath) -> {
+                        final BufferedImage decoded = FrameImageProcessor.readPng(framePath);
+                        return FrameImageProcessor.prepare(decoded, targetWidth, targetHeight, false, backgroundColor);
+                    },
+                    (index, flattened) -> encoder.append(flattened));
         }
     }
 

@@ -7,9 +7,8 @@ import java.awt.image.BufferedImage;
 import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferInt;
 import java.awt.image.SinglePixelPackedSampleModel;
-import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -114,63 +113,94 @@ public final class PngSequenceExporter {
         final String nameFormat = filePrefix + "%0" + digits + "d.png";
         final boolean directCopy = transparentBackground && sourceWidth == targetWidth && sourceHeight == targetHeight;
 
-        int exported = 0;
-        for (int index = 0; index < stagedFrames.size(); index++) {
-            if (Thread.currentThread().isInterrupted()) {
-                throw new InterruptedException();
-            }
-            final Path source = stagedFrames.get(index);
-            final Path destination = outputDirectory.resolve(String.format(Locale.ROOT, nameFormat, index + 1));
-            Path temp = null;
-            try {
-                temp = Files.createTempFile(outputDirectory, ".turboism-physics-frame-", ".png");
-                if (directCopy) {
-                    Files.copy(source, temp, StandardCopyOption.REPLACE_EXISTING);
-                } else {
-                    final BufferedImage decoded = FrameImageProcessor.readPng(source);
-                    final BufferedImage prepared = FrameImageProcessor.prepare(
-                            decoded, targetWidth, targetHeight, transparentBackground, backgroundColor);
-                    writePreparedPng(prepared, temp);
-                }
+        if (directCopy) {
+            int exported = 0;
+            for (int index = 0; index < stagedFrames.size(); index++) {
                 if (Thread.currentThread().isInterrupted()) {
                     throw new InterruptedException();
                 }
-                PluginAtomicFiles.moveReplacing(temp, destination, PluginAtomicFiles.Durability.NONE);
-                temp = null;
-                exported++;
-            } finally {
-                if (temp != null) {
-                    try {
-                        Files.deleteIfExists(temp);
-                    } catch (IOException ignored) {
-                        // Best-effort cleanup of partial frame file.
+                final Path source = stagedFrames.get(index);
+                final Path destination = outputDirectory.resolve(String.format(Locale.ROOT, nameFormat, index + 1));
+                Path temp = null;
+                try {
+                    temp = Files.createTempFile(outputDirectory, ".turboism-physics-frame-", ".png");
+                    Files.copy(source, temp, StandardCopyOption.REPLACE_EXISTING);
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new InterruptedException();
+                    }
+                    PluginAtomicFiles.moveReplacing(temp, destination, PluginAtomicFiles.Durability.NONE);
+                    temp = null;
+                    exported++;
+                } finally {
+                    if (temp != null) {
+                        try {
+                            Files.deleteIfExists(temp);
+                        } catch (IOException ignored) {
+                            // Best-effort cleanup of partial frame file.
+                        }
                     }
                 }
             }
+            return exported;
         }
-        return exported;
+
+        final int[] exported = new int[1];
+        OrderedParallelFramePipeline.processInOrder(
+                stagedFrames,
+                (index, source) -> {
+                    final BufferedImage decoded = FrameImageProcessor.readPng(source);
+                    final BufferedImage prepared = FrameImageProcessor.prepare(
+                            decoded, targetWidth, targetHeight, transparentBackground, backgroundColor);
+                    return encodePreparedPngBytes(prepared);
+                },
+                (index, pngBytes) -> {
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new InterruptedException();
+                    }
+                    final Path destination = outputDirectory.resolve(String.format(Locale.ROOT, nameFormat, index + 1));
+                    Path temp = null;
+                    try {
+                        temp = Files.createTempFile(outputDirectory, ".turboism-physics-frame-", ".png");
+                        Files.write(temp, pngBytes);
+                        if (Thread.currentThread().isInterrupted()) {
+                            throw new InterruptedException();
+                        }
+                        PluginAtomicFiles.moveReplacing(temp, destination, PluginAtomicFiles.Durability.NONE);
+                        temp = null;
+                        exported[0]++;
+                    } finally {
+                        if (temp != null) {
+                            try {
+                                Files.deleteIfExists(temp);
+                            } catch (IOException ignored) {
+                                // Best-effort cleanup of partial frame file.
+                            }
+                        }
+                    }
+                });
+        return exported[0];
     }
 
-    private static void writePreparedPng(final BufferedImage prepared, final Path target) throws IOException {
+    private static byte[] encodePreparedPngBytes(final BufferedImage prepared) throws IOException {
         final int width = prepared.getWidth();
         final int height = prepared.getHeight();
         final int type = prepared.getType();
         if (type == BufferedImage.TYPE_INT_ARGB || type == BufferedImage.TYPE_INT_RGB) {
             final int[] pixels = extractPackedIntData(prepared, width, height);
             if (pixels != null) {
-                try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(target))) {
-                    if (type == BufferedImage.TYPE_INT_ARGB) {
-                        LosslessPngEncoder.writeArgb(pixels, width, height, out);
-                    } else {
-                        LosslessPngEncoder.writeRgb(pixels, width, height, out);
-                    }
+                if (type == BufferedImage.TYPE_INT_ARGB) {
+                    return LosslessPngEncoder.encodeArgb(pixels, width, height);
                 }
-                return;
+                final ByteArrayOutputStream out = new ByteArrayOutputStream(Math.max(4096, width * height / 2));
+                LosslessPngEncoder.writeRgb(pixels, width, height, out);
+                return out.toByteArray();
             }
         }
-        if (!ImageIO.write(prepared, "png", target.toFile())) {
+        final ByteArrayOutputStream out = new ByteArrayOutputStream(Math.max(4096, width * height / 2));
+        if (!ImageIO.write(prepared, "png", out)) {
             throw new IOException("PNG writer is unavailable");
         }
+        return out.toByteArray();
     }
 
     private static int[] extractPackedIntData(final BufferedImage image, final int width, final int height) {
