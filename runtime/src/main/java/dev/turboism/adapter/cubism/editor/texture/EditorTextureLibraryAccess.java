@@ -7,6 +7,7 @@ import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupp
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.handler;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.list;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.registerAppliedUndo;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.runVetoedConfirmedLifecycle;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.textureManager;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.vetoOrThrow;
 
@@ -20,6 +21,7 @@ import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
+import dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.RawImageId;
@@ -71,6 +73,7 @@ final class EditorTextureLibraryAccess {
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
     private volatile TextureAtlasLifecycleEvents lifecycleEvents;
+    private volatile ModelImageLifecycleEvents modelImageLifecycleEvents;
 
     EditorTextureLibraryAccess(
             final VerifiedMemberResolver resolver,
@@ -94,6 +97,10 @@ final class EditorTextureLibraryAccess {
 
     void bindLifecycleEvents(final TextureAtlasLifecycleEvents events) {
         this.lifecycleEvents = events;
+    }
+
+    void bindModelImageLifecycleEvents(final ModelImageLifecycleEvents events) {
+        this.modelImageLifecycleEvents = events;
     }
 
     List<RawTexture> rawImages(final String identity, final Object source, final Object model) {
@@ -264,15 +271,23 @@ final class EditorTextureLibraryAccess {
         final String value = Objects.requireNonNull(name, "name");
         if (value.strip().isEmpty()) throw new IllegalArgumentException("name must not be blank");
         modelGuard.requireCurrent(identity, model);
-        final Object group = callSites.newModelImageGroupCreate().construct(value);
-        final int index = list(callSites, MODEL_IMAGE_GROUPS, textureManager(callSites, source), "model image group")
-                .size();
-        envelope(
-                "Turboism: Add Model Image Group",
-                source,
-                edit -> callSites.textureHandlerAddModelImageGroup().invoke(handler(callSites, source), group, index),
-                () -> list(callSites, MODEL_IMAGE_GROUPS, textureManager(callSites, source), "model image group")
-                        .contains(group));
+        final ModelImageLifecycleEvents.Context context = ModelImageLifecycleEvents.Context.of(
+                        ModelImageLifecycleEvent.Operation.ADD_MODEL_IMAGE_GROUP, identity)
+                .withGroupName(value);
+        runVetoedConfirmedLifecycle(modelImageLifecycleEvents, context, "Add Model Image Group", () -> {
+            final Object group = callSites.newModelImageGroupCreate().construct(value);
+            final int index = list(
+                            callSites, MODEL_IMAGE_GROUPS, textureManager(callSites, source), "model image group")
+                    .size();
+            envelope(
+                    "Turboism: Add Model Image Group",
+                    source,
+                    edit -> callSites
+                            .textureHandlerAddModelImageGroup()
+                            .invoke(handler(callSites, source), group, index),
+                    () -> list(callSites, MODEL_IMAGE_GROUPS, textureManager(callSites, source), "model image group")
+                            .contains(group));
+        });
     }
 
     void removeModelImage(final String identity, final Object source, final Object model, final ModelImageId id) {
@@ -288,11 +303,20 @@ final class EditorTextureLibraryAccess {
         Objects.requireNonNull(id, "id");
         modelGuard.requireCurrent(identity, model);
         final Object imageGuid = findModelImageGuid(callSites, source, id);
-        envelope(
-                "Turboism: Remove Model Image",
-                source,
-                edit -> callSites.textureHandlerRemoveModelImage().invoke(handler(callSites, source), imageGuid),
-                () -> !hasModelImage(source, id));
+        final ModelImageLifecycleEvents.Context context = ModelImageLifecycleEvents.Context.of(
+                        ModelImageLifecycleEvent.Operation.REMOVE_MODEL_IMAGE, identity)
+                .withModelImageId(id);
+        runVetoedConfirmedLifecycle(
+                modelImageLifecycleEvents,
+                context,
+                "Remove Model Image",
+                () -> envelope(
+                        "Turboism: Remove Model Image",
+                        source,
+                        edit -> callSites
+                                .textureHandlerRemoveModelImage()
+                                .invoke(handler(callSites, source), imageGuid),
+                        () -> !hasModelImage(source, id)));
     }
 
     TextureAtlasId addTextureAtlas(
@@ -418,33 +442,39 @@ final class EditorTextureLibraryAccess {
         requireRawImageRemoval();
         Objects.requireNonNull(id, "id");
         modelGuard.requireCurrent(identity, model);
-        if (legacyRawImageRemoval()) {
-            // Match the 5.3 handler's false branch: clear this raw image's layer inputs,
-            // then remove only its raw-image entry. Never invoke the 5.2 dialog or layer purge.
-            final List<Object> prepared = prepareRawImageRemoval5203(source, id);
-            envelope(
-                    "Turboism: Remove Raw Image",
-                    source,
-                    edit -> {
-                        for (Object undoable : prepared) {
-                            if (!Boolean.TRUE.equals(callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE))) {
-                                throw new IllegalStateException("Cubism rejected the prepared texture Undo entry.");
+        final boolean legacy = legacyRawImageRemoval();
+        final Object guid = findRawImageGuid(source, id);
+        final ModelImageLifecycleEvents.Context context = ModelImageLifecycleEvents.Context.of(
+                        ModelImageLifecycleEvent.Operation.REMOVE_RAW_IMAGE, identity)
+                .withRawImageId(id);
+        runVetoedConfirmedLifecycle(modelImageLifecycleEvents, context, "Remove Raw Image", () -> {
+            if (legacy) {
+                // Match the 5.3 handler's false branch: clear this raw image's layer inputs,
+                // then remove only its raw-image entry. Never invoke the 5.2 dialog or layer purge.
+                final List<Object> prepared = prepareRawImageRemoval5203(source, id);
+                envelope(
+                        "Turboism: Remove Raw Image",
+                        source,
+                        edit -> {
+                            for (Object undoable : prepared) {
+                                if (!Boolean.TRUE.equals(callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE))) {
+                                    throw new IllegalStateException("Cubism rejected the prepared texture Undo entry.");
+                                }
+                                callSites.textureUndoForceRedo().invoke(undoable);
                             }
-                            callSites.textureUndoForceRedo().invoke(undoable);
-                        }
-                        return edit;
-                    },
-                    () -> !hasRawImage(source, id));
-        } else {
-            final Object guid = findRawImageGuid(source, id);
-            envelope(
-                    "Turboism: Remove Raw Image",
-                    source,
-                    edit -> callSites
-                            .textureHandlerRemoveRawImage()
-                            .invoke(handler(callSites, source), guid, Boolean.FALSE),
-                    () -> !hasRawImage(source, id));
-        }
+                            return edit;
+                        },
+                        () -> !hasRawImage(source, id));
+            } else {
+                envelope(
+                        "Turboism: Remove Raw Image",
+                        source,
+                        edit -> callSites
+                                .textureHandlerRemoveRawImage()
+                                .invoke(handler(callSites, source), guid, Boolean.FALSE),
+                        () -> !hasRawImage(source, id));
+            }
+        });
     }
 
     private boolean writeAuthorized() {

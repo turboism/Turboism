@@ -4,6 +4,7 @@ import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupp
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.findModelImage;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.guidValue;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.list;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.runVetoedConfirmedLifecycle;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.runVetoedLifecycle;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.textureManager;
 
@@ -20,6 +21,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
@@ -85,6 +87,7 @@ final class EditorTextureRegistrationBindingAccess {
     final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier;
     private final java.util.function.Function<VerifiedMemberResolver, EditorImageLayers> imageLayersBinder;
     private volatile dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents lifecycleEvents;
+    private volatile ModelImageLifecycleEvents modelImageLifecycleEvents;
 
     EditorTextureRegistrationBindingAccess(
             final VerifiedMemberResolver resolver,
@@ -122,6 +125,22 @@ final class EditorTextureRegistrationBindingAccess {
 
     void bindLifecycleEvents(final dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents events) {
         this.lifecycleEvents = events;
+    }
+
+    void bindModelImageLifecycleEvents(final ModelImageLifecycleEvents events) {
+        this.modelImageLifecycleEvents = events;
+    }
+
+    ModelImageLifecycleEvents modelImageLifecycleEvents() {
+        return modelImageLifecycleEvents;
+    }
+
+    Optional<String> activeGroupName(final Object model, final AuthorizedImageContent image) {
+        final PredecodeQueue queue = predecode;
+        if (queue != null && queue.model == model && queue.grants.contains(image)) {
+            return Optional.of(queue.groupName);
+        }
+        return Optional.empty();
     }
 
     void requireRegisterBindAuthorization() {
@@ -165,7 +184,6 @@ final class EditorTextureRegistrationBindingAccess {
         Objects.requireNonNull(target, "target");
         modelGuard.requireCurrent(identity, model);
         return EditorHostThread.dispatch("Model image registration and binding", () -> {
-            image.claim();
             final long generation = generationOf(identity);
             final VerifiedEditorAuthoringTransactionHost host = selfHost(identity, source, model, generation);
             final EditorAuthoringTransactionCoordinator active = authoringCoordinator != null
@@ -180,23 +198,34 @@ final class EditorTextureRegistrationBindingAccess {
             if (existing != null) {
                 throw new IllegalStateException("Cubism art mesh already carries a texture-input extension.");
             }
-            return participateOrExecute(active, binding, "Turboism: Register and Bind Model Image", () -> {
-                final RegistrationMembers registration = buildRegistration(source, model, image);
-                active.mutate(
-                        binding,
-                        registrationContribution(
-                                binding, CubismOperation.REGISTER_MODEL_IMAGE.id(), source, registration));
-                final BindingMembers bound = buildBinding(meshSource, registration.modelImage, target);
-                active.mutate(
-                        binding,
-                        bindingContribution(
-                                binding,
-                                CubismOperation.BIND_MODEL_IMAGE.id(),
-                                meshSource,
-                                registration.modelImage,
-                                bound));
-                return handle(
-                        identity, binding, registration.rawImageGuidValue, registration.modelImageGuidValue, target);
+            final ModelImageLifecycleEvents.Context context = ModelImageLifecycleEvents.Context.of(
+                            ModelImageLifecycleEvent.Operation.REGISTER_IMAGE_AND_BIND, identity)
+                    .withArtMeshId(target)
+                    .withGroupName(activeGroupName(model, image));
+            return runVetoedLifecycle(modelImageLifecycleEvents, context, "Register and Bind Model Image", () -> {
+                image.claim();
+                return participateOrExecute(active, binding, "Turboism: Register and Bind Model Image", () -> {
+                    final RegistrationMembers registration = buildRegistration(source, model, image);
+                    active.mutate(
+                            binding,
+                            registrationContribution(
+                                    binding, CubismOperation.REGISTER_MODEL_IMAGE.id(), source, registration));
+                    final BindingMembers bound = buildBinding(meshSource, registration.modelImage, target);
+                    active.mutate(
+                            binding,
+                            bindingContribution(
+                                    binding,
+                                    CubismOperation.BIND_MODEL_IMAGE.id(),
+                                    meshSource,
+                                    registration.modelImage,
+                                    bound));
+                    return handle(
+                            identity,
+                            binding,
+                            registration.rawImageGuidValue,
+                            registration.modelImageGuidValue,
+                            target);
+                });
             });
         });
     }
@@ -243,14 +272,22 @@ final class EditorTextureRegistrationBindingAccess {
                 }
                 throw new IllegalStateException("Cubism art mesh is already bound to a different model image.");
             }
-            return participateOrExecute(active, binding, "Turboism: Bind Model Image", () -> {
-                final BindingMembers bound = buildBinding(meshSource, modelImage, target);
-                active.mutate(
-                        binding,
-                        bindingContribution(
-                                binding, CubismOperation.BIND_MODEL_IMAGE.id(), meshSource, modelImage, bound));
-                return handle(identity, binding, linkedRawImageId(modelImage), image.value(), target);
-            });
+            final ModelImageLifecycleEvents.Context context = ModelImageLifecycleEvents.Context.of(
+                            ModelImageLifecycleEvent.Operation.BIND_MODEL_IMAGE, identity)
+                    .withModelImageId(image)
+                    .withArtMeshId(target);
+            return runVetoedLifecycle(
+                    modelImageLifecycleEvents,
+                    context,
+                    "Bind Model Image",
+                    () -> participateOrExecute(active, binding, "Turboism: Bind Model Image", () -> {
+                        final BindingMembers bound = buildBinding(meshSource, modelImage, target);
+                        active.mutate(
+                                binding,
+                                bindingContribution(
+                                        binding, CubismOperation.BIND_MODEL_IMAGE.id(), meshSource, modelImage, bound));
+                        return handle(identity, binding, linkedRawImageId(modelImage), image.value(), target);
+                    }));
         });
     }
 
@@ -290,24 +327,32 @@ final class EditorTextureRegistrationBindingAccess {
             final Object meshSource = resolveArtMeshSource(source, target);
             final Object extension = requireRebindableExtension(meshSource);
             final Object modelImage = findUniqueModelImage(source, image);
-            final List<Object> oldInputs = List.copyOf(list(callSites, EXTENSION_INPUTS, extension, "texture input"));
-            final Object targetInput = resolveOrCreateModelImageInput(extension, oldInputs, modelImage, image);
-            final Object targetState = callSites.textureStateModelImage().readStatic();
-            return EditorTextureRegistrationRebindSupport.executeRebind(
-                    this,
-                    active,
-                    binding,
-                    source,
-                    target,
-                    meshSource,
-                    extension,
-                    oldInputs,
-                    targetInput,
-                    targetState,
-                    syncSourceUvs,
-                    removePreviousInputs,
-                    "Turboism: Rebind ArtMesh Model Image",
-                    "model-image:" + image.value());
+            final ModelImageLifecycleEvents.Context context = ModelImageLifecycleEvents.Context.of(
+                            ModelImageLifecycleEvent.Operation.REBIND_MODEL_IMAGE, identity)
+                    .withModelImageId(image)
+                    .withArtMeshId(target)
+                    .withRebindFlags(syncSourceUvs, removePreviousInputs);
+            return runVetoedLifecycle(modelImageLifecycleEvents, context, "Rebind ArtMesh Model Image", () -> {
+                final List<Object> oldInputs =
+                        List.copyOf(list(callSites, EXTENSION_INPUTS, extension, "texture input"));
+                final Object targetInput = resolveOrCreateModelImageInput(extension, oldInputs, modelImage, image);
+                final Object targetState = callSites.textureStateModelImage().readStatic();
+                return EditorTextureRegistrationRebindSupport.executeRebind(
+                        this,
+                        active,
+                        binding,
+                        source,
+                        target,
+                        meshSource,
+                        extension,
+                        oldInputs,
+                        targetInput,
+                        targetState,
+                        syncSourceUvs,
+                        removePreviousInputs,
+                        "Turboism: Rebind ArtMesh Model Image",
+                        "model-image:" + image.value());
+            });
         });
     }
 
@@ -674,21 +719,29 @@ final class EditorTextureRegistrationBindingAccess {
     void withImageGroup(
             final String groupName, String identity, Object model, List<AuthorizedImageContent> images, Runnable work) {
         requireRegisterBindAuthorization();
+        Objects.requireNonNull(groupName, "groupName");
+        Objects.requireNonNull(images, "images");
+        Objects.requireNonNull(work, "work");
         modelGuard.requireCurrent(identity, model);
-        if (!EditorHostThread.isCurrent()
-                || authoringCoordinator == null
-                || !authoringCoordinator.ambientScopeActive()) {
-            work.run();
-            return;
-        }
-        final var previous = predecode;
-        try (var queue = new PredecodeQueue(groupName, model, images)) {
-            predecode = queue;
-            predecode.fill();
-            work.run();
-        } finally {
-            predecode = previous;
-        }
+        final ModelImageLifecycleEvents.Context context = ModelImageLifecycleEvents.Context.of(
+                        ModelImageLifecycleEvent.Operation.WITH_IMAGE_GROUP, identity)
+                .withGroupName(groupName);
+        runVetoedConfirmedLifecycle(modelImageLifecycleEvents, context, "With Image Group", () -> {
+            if (!EditorHostThread.isCurrent()
+                    || authoringCoordinator == null
+                    || !authoringCoordinator.ambientScopeActive()) {
+                work.run();
+                return;
+            }
+            final var previous = predecode;
+            try (var queue = new PredecodeQueue(groupName, model, images)) {
+                predecode = queue;
+                predecode.fill();
+                work.run();
+            } finally {
+                predecode = previous;
+            }
+        });
     }
 
     private final class PredecodeQueue implements AutoCloseable {

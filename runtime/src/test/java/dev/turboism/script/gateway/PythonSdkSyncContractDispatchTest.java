@@ -37,6 +37,7 @@ import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
@@ -631,6 +632,25 @@ final class PythonSdkSyncContractDispatchTest {
                 assertEquals(callerThread, callbackThread.get());
                 assertTrue(cb.event().isCancelled());
                 assertEquals(Optional.of("psd-replace-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 18b. ModelImageLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(ModelImageLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("model-image-vetoed");
+            try (var cb = ModelImageLifecycleEvent.BeforeVeto.openCallback(
+                    ModelImageLifecycleEvent.Operation.ADD_MODEL_IMAGE_GROUP,
+                    "model-1",
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of("Head"),
+                    Optional.empty(),
+                    Optional.empty())) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("model-image-vetoed"), cb.event().cancellationReason());
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
@@ -1298,6 +1318,15 @@ final class PythonSdkSyncContractDispatchTest {
                         "model-1",
                         new RawImageId("raw-1"),
                         "source.psd"),
+                new ModelImageLifecycleEvent.Before(
+                        ModelImageLifecycleEvent.Operation.ADD_MODEL_IMAGE_GROUP,
+                        "model-1",
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of("Head"),
+                        Optional.empty(),
+                        Optional.empty()),
                 new AnimationResourceLifecycleEvent.Before(
                         AnimationResourceLifecycleEvent.Operation.RENAME_RESOURCE,
                         Optional.of("res-guid-1"),

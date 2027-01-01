@@ -276,6 +276,17 @@ public final class EditorTextureAccess implements AutoCloseable {
     }
 
     /**
+     * Binds the session lifecycle event publisher for model-image and raw-image write operations.
+     *
+     * @param events lifecycle event publisher
+     */
+    public void bindModelImageLifecycleEvents(final ModelImageLifecycleEvents events) {
+        this.libraryAccess.bindModelImageLifecycleEvents(events);
+        this.registrationBindingAccess.bindModelImageLifecycleEvents(events);
+        this.modelImageInputAccess.bindModelImageLifecycleEvents(events);
+    }
+
+    /**
      * Performs textures on the active editor adapter.
      *
      * @param identity identity

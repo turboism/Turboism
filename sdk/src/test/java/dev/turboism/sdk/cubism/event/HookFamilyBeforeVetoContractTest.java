@@ -302,6 +302,25 @@ final class HookFamilyBeforeVetoContractTest {
         }
         assertThrows(IllegalStateException.class, () -> psdEscaped.cancel("late"));
 
+        final ModelImageLifecycleEvent.BeforeVeto modelImageEscaped;
+        try (ModelImageLifecycleEvent.BeforeVeto.Callback callback = ModelImageLifecycleEvent.BeforeVeto.openCallback(
+                ModelImageLifecycleEvent.Operation.ADD_MODEL_IMAGE_GROUP,
+                "model-1",
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of("Head"),
+                Optional.empty(),
+                Optional.empty())) {
+            final ModelImageLifecycleEvent.BeforeVeto event = callback.event();
+            modelImageEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(Optional.of("Head"), event.groupName());
+            event.cancel("locked-image-library");
+            assertEquals(Optional.of("locked-image-library"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> modelImageEscaped.cancel("late"));
+
         final AnimationResourceLifecycleEvent.BeforeVeto animResourceEscaped;
         try (AnimationResourceLifecycleEvent.BeforeVeto.Callback callback =
                 AnimationResourceLifecycleEvent.BeforeVeto.openCallback(

@@ -6,6 +6,8 @@ import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupp
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.findModelImage;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.guidValue;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.list;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.runVetoedConfirmedLifecycle;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.runVetoedLifecycle;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.textureManager;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
@@ -15,6 +17,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
+import dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.id.RawLayerId;
@@ -63,6 +66,7 @@ final class EditorTextureModelImageInputAccess {
     private final EditorAuthoringWriter authoringWriter;
     private final EditorTextureRelationsAccess relationAccess;
     private final GeneratedEditorTextureCallSites callSites;
+    private volatile ModelImageLifecycleEvents modelImageLifecycleEvents;
 
     EditorTextureModelImageInputAccess(
             final VerifiedMemberResolver resolver,
@@ -75,6 +79,10 @@ final class EditorTextureModelImageInputAccess {
         this.authoringWriter = authoringWriter;
         this.relationAccess = Objects.requireNonNull(relationAccess, "relationAccess");
         this.callSites = Objects.requireNonNull(callSites, "callSites");
+    }
+
+    void bindModelImageLifecycleEvents(final ModelImageLifecycleEvents events) {
+        this.modelImageLifecycleEvents = events;
     }
 
     boolean supportsModelImageInputAuthoring(final String identity, final Object model) {
@@ -103,47 +111,53 @@ final class EditorTextureModelImageInputAccess {
                 return readRelation(identity, source, model, modelImageId, modelImage);
             }
 
-            final Object app = callSites.appControllerInstanceStatic().invokeStatic();
-            final Object uuUndo = callSites.uuUndoInstance().readStatic();
-            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SWITCH_RAW_SOURCE)
-                    .subject("texture:model-image-raw-source:" + modelImageId.value())
-                    .refusalLabel("Switch Model Image Raw Source")
-                    .admit((edit, transactionLabel) -> {
-                        final Object undoable = callSites
-                                .uuUndoLocalSimpleCreate()
-                                .invoke(
-                                        uuUndo,
-                                        transactionLabel,
-                                        Boolean.FALSE,
-                                        resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
-                                            callSites
-                                                    .modelImageFilterEnvSetCurrentImageGuid()
-                                                    .invoke(filterEnv, rawRef.guid);
-                                            callSites.modelImageReset().invoke(modelImage);
-                                            return null;
-                                        }),
-                                        resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
-                                            callSites
-                                                    .modelImageFilterEnvSetCurrentImageGuid()
-                                                    .invoke(filterEnv, previousGuid);
-                                            callSites.modelImageReset().invoke(modelImage);
-                                            return null;
-                                        }),
-                                        null);
-                        final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
-                        if (!Boolean.TRUE.equals(accepted)) {
-                            throw new IllegalStateException("Cubism rejected the raw-source switch Undo entry.");
-                        }
-                        attachFullRefreshListener(resolver, undoable, source, app, null);
-                    })
-                    .mutate(() -> {
-                        callSites.modelImageFilterEnvSetCurrentImageGuid().invoke(filterEnv, rawRef.guid);
-                        callSites.modelImageReset().invoke(modelImage);
-                    })
-                    .verifyApplied(() -> currentRawImageMatches(filterEnv, rawImageId))
-                    .refresh(fullRefreshRequirements())
-                    .build());
-            return readRelation(identity, source, model, modelImageId, modelImage);
+            final ModelImageLifecycleEvents.Context context = ModelImageLifecycleEvents.Context.of(
+                            ModelImageLifecycleEvent.Operation.SWITCH_MODEL_IMAGE_RAW_SOURCE, identity)
+                    .withModelImageId(modelImageId)
+                    .withRawImageId(rawImageId);
+            return runVetoedLifecycle(modelImageLifecycleEvents, context, "Switch Model Image Raw Source", () -> {
+                final Object app = callSites.appControllerInstanceStatic().invokeStatic();
+                final Object uuUndo = callSites.uuUndoInstance().readStatic();
+                authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SWITCH_RAW_SOURCE)
+                        .subject("texture:model-image-raw-source:" + modelImageId.value())
+                        .refusalLabel("Switch Model Image Raw Source")
+                        .admit((edit, transactionLabel) -> {
+                            final Object undoable = callSites
+                                    .uuUndoLocalSimpleCreate()
+                                    .invoke(
+                                            uuUndo,
+                                            transactionLabel,
+                                            Boolean.FALSE,
+                                            resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
+                                                callSites
+                                                        .modelImageFilterEnvSetCurrentImageGuid()
+                                                        .invoke(filterEnv, rawRef.guid);
+                                                callSites.modelImageReset().invoke(modelImage);
+                                                return null;
+                                            }),
+                                            resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
+                                                callSites
+                                                        .modelImageFilterEnvSetCurrentImageGuid()
+                                                        .invoke(filterEnv, previousGuid);
+                                                callSites.modelImageReset().invoke(modelImage);
+                                                return null;
+                                            }),
+                                            null);
+                            final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
+                            if (!Boolean.TRUE.equals(accepted)) {
+                                throw new IllegalStateException("Cubism rejected the raw-source switch Undo entry.");
+                            }
+                            attachFullRefreshListener(resolver, undoable, source, app, null);
+                        })
+                        .mutate(() -> {
+                            callSites.modelImageFilterEnvSetCurrentImageGuid().invoke(filterEnv, rawRef.guid);
+                            callSites.modelImageReset().invoke(modelImage);
+                        })
+                        .verifyApplied(() -> currentRawImageMatches(filterEnv, rawImageId))
+                        .refresh(fullRefreshRequirements())
+                        .build());
+                return readRelation(identity, source, model, modelImageId, modelImage);
+            });
         });
     }
 
@@ -221,51 +235,58 @@ final class EditorTextureModelImageInputAccess {
                 }
             }
 
-            final List<Object> preparedUndoables = new ArrayList<>();
-            if (existingList != null) {
-                preparedUndoables.add(callSites
-                        .newTextureUndoLayerInputCreate()
-                        .construct(selectorMap, rawRef.guid, null, Boolean.FALSE));
-            }
-            if (!requestedLayerIds.isEmpty()) {
-                final Map<RawLayerId, Object> layersById = collectRawLayers(rawRef.image);
-                final List<Object> desiredInputs = new ArrayList<>(requestedLayerIds.size());
-                for (final RawLayerId layerId : requestedLayerIds) {
-                    final Object preserved = existingByLayerId.get(layerId);
-                    if (preserved != null) {
-                        desiredInputs.add(preserved);
-                    } else {
-                        final Object layerObj = layersById.get(layerId);
-                        final Object affine = callSites.newCaffineCreate().construct();
-                        desiredInputs.add(callSites.newLayerInputDataCreate().construct(layerObj, affine, null));
-                    }
+            final ModelImageLifecycleEvents.Context context = ModelImageLifecycleEvents.Context.of(
+                            ModelImageLifecycleEvent.Operation.UPDATE_MODEL_IMAGE_LAYER_INPUTS, identity)
+                    .withModelImageId(modelImageId)
+                    .withRawImageId(rawImageId);
+            return runVetoedLifecycle(modelImageLifecycleEvents, context, "Update Model Image Layer Inputs", () -> {
+                final List<Object> preparedUndoables = new ArrayList<>();
+                if (existingList != null) {
+                    preparedUndoables.add(callSites
+                            .newTextureUndoLayerInputCreate()
+                            .construct(selectorMap, rawRef.guid, null, Boolean.FALSE));
                 }
-                preparedUndoables.add(callSites
-                        .newTextureUndoLayerInputCreate()
-                        .construct(selectorMap, rawRef.guid, desiredInputs, Boolean.TRUE));
-            }
-
-            final Object app = callSites.appControllerInstanceStatic().invokeStatic();
-            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_UPDATE_LAYER_INPUTS)
-                    .subject("texture:model-image-layer-inputs:" + modelImageId.value())
-                    .refusalLabel("Update Model Image Layer Inputs")
-                    .admit((edit, transactionLabel) -> {
-                        for (final Object undoable : preparedUndoables) {
-                            final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
-                            if (!Boolean.TRUE.equals(accepted)) {
-                                throw new IllegalStateException(
-                                        "Cubism rejected the model-image layer-input Undo entry.");
-                            }
-                            callSites.textureUndoForceRedo().invoke(undoable);
+                if (!requestedLayerIds.isEmpty()) {
+                    final Map<RawLayerId, Object> layersById = collectRawLayers(rawRef.image);
+                    final List<Object> desiredInputs = new ArrayList<>(requestedLayerIds.size());
+                    for (final RawLayerId layerId : requestedLayerIds) {
+                        final Object preserved = existingByLayerId.get(layerId);
+                        if (preserved != null) {
+                            desiredInputs.add(preserved);
+                        } else {
+                            final Object layerObj = layersById.get(layerId);
+                            final Object affine = callSites.newCaffineCreate().construct();
+                            desiredInputs.add(
+                                    callSites.newLayerInputDataCreate().construct(layerObj, affine, null));
                         }
-                        callSites.modelImageReset().invoke(modelImage);
-                        attachFullRefreshListener(resolver, callSites, edit, source, app, modelImage);
-                    })
-                    .mutate(() -> {})
-                    .verifyApplied(() -> layerInputsMatch(selectorMap, rawRef.guid, requestedLayerIds))
-                    .refresh(fullRefreshRequirements())
-                    .build());
-            return readRelation(identity, source, model, modelImageId, modelImage);
+                    }
+                    preparedUndoables.add(callSites
+                            .newTextureUndoLayerInputCreate()
+                            .construct(selectorMap, rawRef.guid, desiredInputs, Boolean.TRUE));
+                }
+
+                final Object app = callSites.appControllerInstanceStatic().invokeStatic();
+                authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_UPDATE_LAYER_INPUTS)
+                        .subject("texture:model-image-layer-inputs:" + modelImageId.value())
+                        .refusalLabel("Update Model Image Layer Inputs")
+                        .admit((edit, transactionLabel) -> {
+                            for (final Object undoable : preparedUndoables) {
+                                final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
+                                if (!Boolean.TRUE.equals(accepted)) {
+                                    throw new IllegalStateException(
+                                            "Cubism rejected the model-image layer-input Undo entry.");
+                                }
+                                callSites.textureUndoForceRedo().invoke(undoable);
+                            }
+                            callSites.modelImageReset().invoke(modelImage);
+                            attachFullRefreshListener(resolver, callSites, edit, source, app, modelImage);
+                        })
+                        .mutate(() -> {})
+                        .verifyApplied(() -> layerInputsMatch(selectorMap, rawRef.guid, requestedLayerIds))
+                        .refresh(fullRefreshRequirements())
+                        .build());
+                return readRelation(identity, source, model, modelImageId, modelImage);
+            });
         });
     }
 
@@ -286,37 +307,42 @@ final class EditorTextureModelImageInputAccess {
             if (previousMemo.equals(memo)) {
                 return null;
             }
-            final Object app = callSites.appControllerInstanceStatic().invokeStatic();
-            final Object uuUndo = callSites.uuUndoInstance().readStatic();
-            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SET_MEMO)
-                    .subject("texture:model-image-memo:" + modelImageId.value())
-                    .refusalLabel("Set Model Image Memo")
-                    .admit((edit, transactionLabel) -> {
-                        final Object undoable = callSites
-                                .uuUndoLocalSimpleCreate()
-                                .invoke(
-                                        uuUndo,
-                                        transactionLabel,
-                                        Boolean.FALSE,
-                                        resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
-                                            callSites.modelImageSetMemo().invoke(modelImage, memo);
-                                            return null;
-                                        }),
-                                        resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
-                                            callSites.modelImageSetMemo().invoke(modelImage, previousMemo);
-                                            return null;
-                                        }),
-                                        null);
-                        final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
-                        if (!Boolean.TRUE.equals(accepted)) {
-                            throw new IllegalStateException("Cubism rejected the model-image memo Undo entry.");
-                        }
-                        attachFullRefreshListener(resolver, undoable, source, app, null);
-                    })
-                    .mutate(() -> callSites.modelImageSetMemo().invoke(modelImage, memo))
-                    .verifyApplied(() -> memo.equals(readMemo(modelImage)))
-                    .refresh(fullRefreshRequirements())
-                    .build());
+            final ModelImageLifecycleEvents.Context context = ModelImageLifecycleEvents.Context.of(
+                            ModelImageLifecycleEvent.Operation.SET_MODEL_IMAGE_MEMO, identity)
+                    .withModelImageId(modelImageId);
+            runVetoedConfirmedLifecycle(modelImageLifecycleEvents, context, "Set Model Image Memo", () -> {
+                final Object app = callSites.appControllerInstanceStatic().invokeStatic();
+                final Object uuUndo = callSites.uuUndoInstance().readStatic();
+                authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SET_MEMO)
+                        .subject("texture:model-image-memo:" + modelImageId.value())
+                        .refusalLabel("Set Model Image Memo")
+                        .admit((edit, transactionLabel) -> {
+                            final Object undoable = callSites
+                                    .uuUndoLocalSimpleCreate()
+                                    .invoke(
+                                            uuUndo,
+                                            transactionLabel,
+                                            Boolean.FALSE,
+                                            resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
+                                                callSites.modelImageSetMemo().invoke(modelImage, memo);
+                                                return null;
+                                            }),
+                                            resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
+                                                callSites.modelImageSetMemo().invoke(modelImage, previousMemo);
+                                                return null;
+                                            }),
+                                            null);
+                            final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
+                            if (!Boolean.TRUE.equals(accepted)) {
+                                throw new IllegalStateException("Cubism rejected the model-image memo Undo entry.");
+                            }
+                            attachFullRefreshListener(resolver, undoable, source, app, null);
+                        })
+                        .mutate(() -> callSites.modelImageSetMemo().invoke(modelImage, memo))
+                        .verifyApplied(() -> memo.equals(readMemo(modelImage)))
+                        .refresh(fullRefreshRequirements())
+                        .build());
+            });
             return null;
         });
     }

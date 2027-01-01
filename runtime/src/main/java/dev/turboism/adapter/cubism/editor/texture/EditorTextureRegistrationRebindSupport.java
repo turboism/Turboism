@@ -1,11 +1,13 @@
 package dev.turboism.adapter.cubism.editor.texture;
 
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.list;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.runVetoedLifecycle;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.VerifiedEditorAuthoringTransactionHost;
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.ArtMeshTextureInputs;
 import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
@@ -54,39 +56,56 @@ final class EditorTextureRegistrationRebindSupport {
                     extension,
                     "texture input"));
             final Object targetState = access.callSites.textureStateModelImage().readStatic();
-            image.claim();
-            return access.participateOrExecute(active, binding, "Turboism: Register and Rebind Model Image", () -> {
-                final EditorTextureRegistrationBindingAccess.RegistrationMembers registration =
-                        access.buildRegistration(source, model, image);
-                active.mutate(
-                        binding,
-                        access.registrationContribution(
-                                binding, CubismOperation.REGISTER_MODEL_IMAGE.id(), source, registration));
-                final Object targetInput = access.callSites
-                        .newTextureInputModelImageCreate()
-                        .construct(extension, registration.modelImage);
-                final EditorTextureRegistrationBindingAccess.RebindMembers members = buildRebindMembers(
-                        access,
-                        target,
-                        meshSource,
-                        extension,
-                        oldInputs,
-                        targetInput,
-                        targetState,
-                        syncSourceUvs,
-                        removePreviousInputs,
-                        "model-image:" + registration.modelImageGuidValue);
-                active.mutate(
-                        binding,
-                        access.rebindContribution(
-                                binding,
-                                CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT.id(),
-                                meshSource,
-                                "Turboism: Register and Rebind Model Image",
-                                members));
-                return access.handle(
-                        identity, binding, registration.rawImageGuidValue, registration.modelImageGuidValue, target);
-            });
+            final ModelImageLifecycleEvents.Context context = ModelImageLifecycleEvents.Context.of(
+                            ModelImageLifecycleEvent.Operation.REGISTER_IMAGE_AND_REBIND, identity)
+                    .withArtMeshId(target)
+                    .withGroupName(access.activeGroupName(model, image))
+                    .withRebindFlags(syncSourceUvs, removePreviousInputs);
+            return runVetoedLifecycle(
+                    access.modelImageLifecycleEvents(), context, "Register and Rebind Model Image", () -> {
+                        image.claim();
+                        return access.participateOrExecute(
+                                active, binding, "Turboism: Register and Rebind Model Image", () -> {
+                                    final EditorTextureRegistrationBindingAccess.RegistrationMembers registration =
+                                            access.buildRegistration(source, model, image);
+                                    active.mutate(
+                                            binding,
+                                            access.registrationContribution(
+                                                    binding,
+                                                    CubismOperation.REGISTER_MODEL_IMAGE.id(),
+                                                    source,
+                                                    registration));
+                                    final Object targetInput = access.callSites
+                                            .newTextureInputModelImageCreate()
+                                            .construct(extension, registration.modelImage);
+                                    final EditorTextureRegistrationBindingAccess.RebindMembers members =
+                                            buildRebindMembers(
+                                                    access,
+                                                    target,
+                                                    meshSource,
+                                                    extension,
+                                                    oldInputs,
+                                                    targetInput,
+                                                    targetState,
+                                                    syncSourceUvs,
+                                                    removePreviousInputs,
+                                                    "model-image:" + registration.modelImageGuidValue);
+                                    active.mutate(
+                                            binding,
+                                            access.rebindContribution(
+                                                    binding,
+                                                    CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT.id(),
+                                                    meshSource,
+                                                    "Turboism: Register and Rebind Model Image",
+                                                    members));
+                                    return access.handle(
+                                            identity,
+                                            binding,
+                                            registration.rawImageGuidValue,
+                                            registration.modelImageGuidValue,
+                                            target);
+                                });
+                    });
         });
     }
 
