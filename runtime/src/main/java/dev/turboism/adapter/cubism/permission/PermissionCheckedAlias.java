@@ -68,10 +68,10 @@ final class PermissionCheckedAlias implements Alias {
     public void setId(final AliasId id) {
         facade.requireModelWrite("alias.setId");
         final AliasId targetId = Objects.requireNonNull(id, "id");
-        facade.runSemantic(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ALIAS_PROPERTIES,
                 delegate.id().value(),
-                delegate::id,
                 () -> delegate.setId(targetId));
     }
 

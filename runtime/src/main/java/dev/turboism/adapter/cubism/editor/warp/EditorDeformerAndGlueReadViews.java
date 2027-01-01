@@ -243,13 +243,23 @@ public final class EditorDeformerAndGlueReadViews {
         @Override
         public void setId(final DeformerId id) {
             final DeformerRef value = current();
-            inspector.setDeformerId(identity, modelSource, model, value, id);
+            EditorModelObjectLifecycleSupport.runDeformerSetId(
+                    modelObjectLifecycleEvents,
+                    value,
+                    id == null ? null : id.value(),
+                    () -> inspector.setDeformerId(identity, modelSource, model, value, id));
         }
 
         @Override
         public void setTargetDeformer(final Optional<DeformerId> target) {
+            final Optional<DeformerId> requested = Objects.requireNonNull(target, "target");
             final DeformerRef value = current();
-            inspector.setDeformerTarget(identity, modelSource, model, value, target);
+            EditorModelObjectLifecycleSupport.runDeformerReparent(
+                    modelObjectLifecycleEvents,
+                    value,
+                    requested.map(DeformerId::value),
+                    core.deformerRefs(identity, modelSource, model),
+                    () -> inspector.setDeformerTarget(identity, modelSource, model, value, requested));
         }
 
         @Override
@@ -1057,7 +1067,12 @@ public final class EditorDeformerAndGlueReadViews {
         @Override
         public void setId(final GlueId id) {
             final GlueRef value = current();
-            inspector.setGlueId(identity, modelSource, model, value, id);
+            EditorModelObjectLifecycleSupport.runSetId(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.GLUE,
+                    new ModelObjectReference(ModelObjectKind.GLUE, value.id()),
+                    id == null ? null : id.value(),
+                    () -> inspector.setGlueId(identity, modelSource, model, value, id));
         }
 
         @Override
@@ -1391,12 +1406,15 @@ public final class EditorDeformerAndGlueReadViews {
             final Object nodeSource = EditorNativeSources.nativeSourceOf(deformer, "Deformer");
             core.requireCurrentDeformerSource(identity, source, model, nodeSource);
             requireHierarchyEditAccess();
-            hierarchyEditAccess.applyToChildren(
-                    identity,
-                    source,
-                    model,
-                    nodeSource,
-                    () -> core.requireCurrentDeformerSource(identity, source, model, nodeSource));
+            EditorModelObjectLifecycleSupport.runDeleteAndReflectDeformer(
+                    modelObjectLifecycleEvents,
+                    deformer,
+                    () -> hierarchyEditAccess.applyToChildren(
+                            identity,
+                            source,
+                            model,
+                            nodeSource,
+                            () -> core.requireCurrentDeformerSource(identity, source, model, nodeSource)));
         }
 
         @Override
@@ -1405,22 +1423,9 @@ public final class EditorDeformerAndGlueReadViews {
             if (assignments == null || assignments.isEmpty()) {
                 throw new IllegalArgumentException("assignments must not be null or empty");
             }
-            final java.util.Set<dev.turboism.sdk.cubism.model.AutoDeformerSlot> distinctSlots =
-                    new java.util.LinkedHashSet<>();
-            for (final dev.turboism.sdk.cubism.model.AutoDeformerSlot slot : assignments.values()) {
-                if (slot != null && slot != dev.turboism.sdk.cubism.model.AutoDeformerSlot.NOTHING) {
-                    distinctSlots.add(slot);
-                }
-            }
-            final List<EditorModelObjectLifecycleSupport.CreateRequest> requests = distinctSlots.stream()
-                    .map(slot -> new EditorModelObjectLifecycleSupport.CreateRequest(
-                            EditorModelObjectLifecycleSupport.autoDeformerSlotKind(slot),
-                            Optional.empty(),
-                            Optional.of(slot.name())))
-                    .toList();
-            return EditorModelObjectLifecycleSupport.runCreateHeterogeneousBatch(
+            return EditorModelObjectLifecycleSupport.runAutoCreateDeformers(
                     modelObjectLifecycleEvents,
-                    requests,
+                    assignments,
                     () -> NativeDeformerLifecycleBridge.autoCreate(
                             resolver,
                             currentGuard,
@@ -1429,18 +1434,7 @@ public final class EditorDeformerAndGlueReadViews {
                             identity,
                             source,
                             model,
-                            assignments),
-                    result -> result.createdDeformers().entrySet().stream()
-                            .map(entry -> {
-                                final ModelObjectKind refKind =
-                                        EditorModelObjectLifecycleSupport.autoDeformerSlotKind(entry.getKey());
-                                return new EditorModelObjectLifecycleSupport.CreatedObject(
-                                        refKind,
-                                        new ModelObjectReference(
-                                                refKind, entry.getValue().value()),
-                                        Optional.of(entry.getValue().value()));
-                            })
-                            .toList());
+                            assignments));
         }
 
         @Override

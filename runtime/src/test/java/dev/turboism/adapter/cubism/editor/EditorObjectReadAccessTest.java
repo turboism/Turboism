@@ -1131,6 +1131,81 @@ class EditorObjectReadAccessTest {
         assertTrue(fixture.document.dirty);
     }
 
+    @Test
+    void replaceArtMeshClipMasksPublishesReplaceClipMasksLifecycleEventAndHonorsVeto() throws Exception {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("test.clip-masks.e2e");
+            owner.activate();
+            final dev.turboism.core.event.PluginEventBus bus = new dev.turboism.core.event.PluginEventBus(
+                    broker, owner.key(), dev.turboism.permissions.PermissionChecker.allowAll());
+
+            final var shouldVeto = new java.util.concurrent.atomic.AtomicBoolean(true);
+            final var recordedVetos = new java.util.concurrent.CopyOnWriteArrayList<
+                    dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto>();
+            final var afterLatch = new java.util.concurrent.CountDownLatch(2);
+
+            bus.subscribe(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.class, e -> {
+                recordedVetos.add(e);
+                if (shouldVeto.get()
+                        && e.target()
+                                .map(dev.turboism.sdk.cubism.model.ModelObjectReference::id)
+                                .filter("ArtMeshMask"::equals)
+                                .isPresent()) {
+                    e.cancel("clip-mask-blocked");
+                }
+            });
+            bus.subscribe(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.After.class, e -> {
+                afterLatch.countDown();
+            });
+
+            final var modelEvents = new dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents();
+            modelEvents.attachEventBroker(broker);
+
+            final var access = new EditorBackedCubismModelAccess(resolver("5.3.02", true), "session-a");
+            access.bindModelObjectLifecycleEvents(modelEvents);
+            final var model = access.active();
+
+            final List<ClipMaskReplacement> replacements = List.of(
+                    new ClipMaskReplacement(
+                            new ArtMeshId("ArtMeshFace"),
+                            List.of(new ArtMeshId("ArtMeshMask")),
+                            true,
+                            List.of(new ArtMeshId("ArtMeshMask")),
+                            false),
+                    new ClipMaskReplacement(
+                            new ArtMeshId("ArtMeshMask"),
+                            List.of(),
+                            false,
+                            List.of(new ArtMeshId("ArtMeshFace")),
+                            true));
+
+            // 1. Veto on second ArtMesh aborts entire batch with 0 host mutations and 0 Undo edits.
+            assertThrows(
+                    dev.turboism.sdk.cubism.model.ModelObjectOperationException.class,
+                    () -> model.replaceArtMeshClipMasks(replacements));
+            assertAbortedWithoutPublishedEffects(fixture);
+            assertEquals(2, recordedVetos.size());
+            assertTrue(recordedVetos.stream()
+                    .allMatch(v -> v.operation()
+                            == dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Operation.REPLACE_CLIP_MASKS));
+
+            // 2. Allowed path executes in 1 Undo edit and publishes After for both targets.
+            shouldVeto.set(false);
+            model.replaceArtMeshClipMasks(replacements);
+            assertTrue(afterLatch.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(1, fixture.document.editMode.edits.size());
+            assertFalse(fixture.meshSource().invertedMask());
+            assertTrue(fixture.maskSource().invertedMask());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"5.2.03", "5.3.02"})
     void clipMaskExpectedMismatchDoesNotOpenAnEdit(final String version) {

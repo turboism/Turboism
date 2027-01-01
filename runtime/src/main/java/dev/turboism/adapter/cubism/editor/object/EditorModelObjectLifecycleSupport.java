@@ -802,6 +802,190 @@ public final class EditorModelObjectLifecycleSupport {
                 succeededPredicate);
     }
 
+    /**
+     * Runs a model-object ID update wrapped with four-phase {@link ModelObjectLifecycleEvent.Operation#SET_ID} events.
+     *
+     * @param events lifecycle event publisher, or {@code null}
+     * @param kind model object kind
+     * @param target target object reference
+     * @param requestedId requested new identifier
+     * @param action ID update action
+     */
+    public static void runSetId(
+            final ModelObjectLifecycleEvents events,
+            final ModelObjectKind kind,
+            final ModelObjectReference target,
+            final String requestedId,
+            final Runnable action) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(action, "action");
+        if (events == null || events.isActiveOnCurrentThread()) {
+            dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(action);
+            return;
+        }
+        final Optional<ModelObjectReference> targetOpt = Optional.of(target);
+        final Optional<String> idOpt = nonBlankName(requestedId);
+        final Optional<String> vetoReason = events.veto(
+                ModelObjectLifecycleEvent.Operation.SET_ID, kind, targetOpt, Optional.empty(), Optional.empty(), idOpt);
+        if (vetoReason.isPresent()) {
+            throw vetoed("Set model object ID", vetoReason.orElseThrow());
+        }
+        dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+            events.before(
+                    ModelObjectLifecycleEvent.Operation.SET_ID,
+                    kind,
+                    targetOpt,
+                    Optional.empty(),
+                    Optional.empty(),
+                    idOpt);
+            boolean succeeded = false;
+            String summary = null;
+            try {
+                events.runWithinActiveScope(action);
+                succeeded = true;
+                summary = idOpt.orElse(null);
+                events.on(
+                        ModelObjectLifecycleEvent.Operation.SET_ID,
+                        kind,
+                        targetOpt,
+                        Optional.empty(),
+                        Optional.empty(),
+                        nonBlankName(summary));
+            } catch (RuntimeException failure) {
+                summary = failure.getMessage();
+                throw failure;
+            } finally {
+                events.after(
+                        ModelObjectLifecycleEvent.Operation.SET_ID,
+                        kind,
+                        targetOpt,
+                        Optional.empty(),
+                        Optional.empty(),
+                        succeeded,
+                        nonBlankName(summary));
+            }
+        });
+    }
+
+    /**
+     * Resolves the parent {@link ModelObjectReference} for a target deformer ID against a list of
+     * deformer references, returning {@link Optional#empty()} when the target is cleared.
+     *
+     * @param targetDeformerId optional target deformer ID string
+     * @param deformerRefs current model deformer references
+     * @return resolved parent reference, or empty when cleared
+     */
+    public static Optional<ModelObjectReference> resolveDeformerParentRef(
+            final Optional<String> targetDeformerId, final List<EditorObjectReadCore.DeformerRef> deformerRefs) {
+        if (targetDeformerId.isEmpty()) {
+            return Optional.empty();
+        }
+        final String targetId = targetDeformerId.get();
+        for (final EditorObjectReadCore.DeformerRef candidate : deformerRefs) {
+            if (candidate.id().equals(targetId)) {
+                final ModelObjectKind parentKind = candidate.kind() == EditorObjectReadCore.Kind.WARP
+                        ? ModelObjectKind.WARP_DEFORMER
+                        : ModelObjectKind.ROTATION_DEFORMER;
+                return Optional.of(new ModelObjectReference(parentKind, targetId));
+            }
+        }
+        return Optional.of(new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, targetId));
+    }
+
+    /**
+     * Runs a deformer {@code setId} write wrapped with {@code SET_ID} lifecycle events.
+     *
+     * @param events lifecycle event publisher, or {@code null}
+     * @param ref target deformer reference
+     * @param newId requested new ID string, or {@code null}
+     * @param action host write action
+     */
+    public static void runDeformerSetId(
+            final ModelObjectLifecycleEvents events,
+            final EditorObjectReadCore.DeformerRef ref,
+            final String newId,
+            final Runnable action) {
+        final ModelObjectKind kind = ref.kind() == EditorObjectReadCore.Kind.WARP
+                ? ModelObjectKind.WARP_DEFORMER
+                : ModelObjectKind.ROTATION_DEFORMER;
+        runSetId(events, kind, new ModelObjectReference(kind, ref.id()), newId, action);
+    }
+
+    /**
+     * Runs a deformer {@code setTargetDeformer} write wrapped with {@code REPARENT} lifecycle events.
+     *
+     * @param events lifecycle event publisher, or {@code null}
+     * @param ref target deformer reference
+     * @param targetDeformerId optional target deformer ID string
+     * @param deformerRefs current model deformer references
+     * @param action host write action
+     */
+    public static void runDeformerReparent(
+            final ModelObjectLifecycleEvents events,
+            final EditorObjectReadCore.DeformerRef ref,
+            final Optional<String> targetDeformerId,
+            final List<EditorObjectReadCore.DeformerRef> deformerRefs,
+            final Runnable action) {
+        final ModelObjectKind kind = ref.kind() == EditorObjectReadCore.Kind.WARP
+                ? ModelObjectKind.WARP_DEFORMER
+                : ModelObjectKind.ROTATION_DEFORMER;
+        runReparent(
+                events,
+                kind,
+                new ModelObjectReference(kind, ref.id()),
+                resolveDeformerParentRef(targetDeformerId, deformerRefs),
+                action);
+    }
+
+    /**
+     * Runs a void delete-and-reflect operation wrapped with four-phase model-object lifecycle events.
+     *
+     * @param events lifecycle event publisher, or {@code null}
+     * @param deformer target deformer handle
+     * @param action delete-and-reflect action
+     */
+    public static void runDeleteAndReflectDeformer(
+            final ModelObjectLifecycleEvents events, final Deformer deformer, final Runnable action) {
+        final ModelObjectKind kind = deformerKind(deformer);
+        runDeleteAndReflect(
+                events, kind, objectRef(deformer, kind, () -> deformer.id().value()), () -> {
+                    action.run();
+                    return null;
+                });
+    }
+
+    /** Runs an auto-create deformers batch wrapped with heterogeneous create lifecycle events. */
+    public static dev.turboism.sdk.cubism.model.AutoCreateDeformersResult runAutoCreateDeformers(
+            final ModelObjectLifecycleEvents events,
+            final java.util.Map<?, dev.turboism.sdk.cubism.model.AutoDeformerSlot> assignments,
+            final Supplier<dev.turboism.sdk.cubism.model.AutoCreateDeformersResult> action) {
+        final java.util.Set<dev.turboism.sdk.cubism.model.AutoDeformerSlot> distinctSlots =
+                new java.util.LinkedHashSet<>();
+        for (final dev.turboism.sdk.cubism.model.AutoDeformerSlot slot : assignments.values()) {
+            if (slot != null && slot != dev.turboism.sdk.cubism.model.AutoDeformerSlot.NOTHING) {
+                distinctSlots.add(slot);
+            }
+        }
+        final List<CreateRequest> requests = distinctSlots.stream()
+                .map(slot -> new CreateRequest(autoDeformerSlotKind(slot), Optional.empty(), Optional.of(slot.name())))
+                .toList();
+        return runCreateHeterogeneousBatch(
+                events,
+                requests,
+                action,
+                result -> result.createdDeformers().entrySet().stream()
+                        .map(entry -> {
+                            final ModelObjectKind refKind = autoDeformerSlotKind(entry.getKey());
+                            return new CreatedObject(
+                                    refKind,
+                                    new ModelObjectReference(
+                                            refKind, entry.getValue().value()),
+                                    Optional.of(entry.getValue().value()));
+                        })
+                        .toList());
+    }
+
     private static ModelObjectOperationException vetoed(final String operation, final String reason) {
         return new ModelObjectOperationException(
                 ModelObjectOperationException.Code.CONFLICT, operation + " was vetoed: " + reason);

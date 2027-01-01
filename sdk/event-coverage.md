@@ -62,10 +62,12 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.temporary-deform.intercept`.
 - `sdk.cubism.event.ModelObjectLifecycleEvent` — programmatic model-object
-  `CREATE`, `DELETE`, `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, and
-  `REPARENT` operations across both `ModelObjectService` and direct
-  `CubismModel` write boundaries (`Drawables`, `Parts`, `Deformers`, `Glues`,
-  `ArtPaths`, `Aliases`, and their individual object handles, with thread-local
+  `CREATE`, `DELETE`, `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, `REPARENT`,
+  `SET_ID`, `REPLACE_CLIP_MASKS`, and `SHIFT_DRAW_ORDERS` operations across
+  both `ModelObjectService` and direct `CubismModel` write boundaries
+  (`Drawables`, `Parts`, `Deformers`, `Glues`, `ArtPaths`, `Aliases`,
+  `renameDeformers`, `renameObjects`, `replaceArtMeshClipMasks`,
+  `shiftDrawOrders`, and their individual object handles, with thread-local
   re-entrancy guards preventing double publication); the observation phases
   require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.model-object.intercept`.
@@ -133,7 +135,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   parameter-group structure edits (`CREATE_PARAMETER`,
   `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
   `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,
-  `MOVE_PARAMETER`); the observation phases require
+  `MOVE_PARAMETER`, `RENAME_PARAMETER`); the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.parameter-structure.intercept`.
 - `sdk.cubism.event.ShapeCopyPasteLifecycleEvent` — verified shape copy/paste
@@ -383,7 +385,8 @@ synchronous subtypes.
   `TemporaryDeformLifecycleEvent.BeforeVeto` covers `ACTIVATE` (while
   unregistration, deactivation, and host unbind/switch are never vetoable);
   `ModelObjectLifecycleEvent.BeforeVeto` covers `CREATE`, `DELETE`,
-  `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, and `REPARENT` via
+  `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, `REPARENT`, `SET_ID`,
+  `REPLACE_CLIP_MASKS`, and `SHIFT_DRAW_ORDERS` via
   `ModelObjectService` and direct `CubismModel` write boundaries; `AuthoringTransactionLifecycleEvent.BeforeVeto` covers
   root `EXECUTE` and `DRY_RUN` admission before acquiring `editScopeGate`
   (rollback and recovery are never vetoable);
@@ -404,7 +407,7 @@ synchronous subtypes.
   `ParameterStructureLifecycleEvent.BeforeVeto` covers `CREATE_PARAMETER`,
   `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
   `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,
-  and `MOVE_PARAMETER`; `ShapeCopyPasteLifecycleEvent.BeforeVeto` covers
+  `MOVE_PARAMETER`, and `RENAME_PARAMETER`; `ShapeCopyPasteLifecycleEvent.BeforeVeto` covers
   `BLEND_PASTE`, `MAPPED_PASTE`, `CONSTRAINT_PASTE`, and
   `UPDATE_BLEND_SETTINGS`;
   `AnimationParameterBookmarkLifecycleEvent.BeforeVeto` covers `CREATE_LABEL`,

@@ -228,8 +228,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     public void setId(final ArtPathId id) {
         facade.requireModelWrite("artPath.setId");
         final ArtPathId targetId = Objects.requireNonNull(id, "id");
-        facade.runSemantic(
-                CubismOperation.SET_ART_PATH_ID, delegate.id().value(), delegate::id, () -> delegate.setId(targetId));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, CubismOperation.SET_ART_PATH_ID, delegate.id().value(), () -> delegate.setId(targetId));
     }
 
     @Override

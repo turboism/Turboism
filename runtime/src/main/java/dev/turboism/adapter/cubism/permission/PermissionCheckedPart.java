@@ -194,8 +194,8 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     @Override
     public void setId(final dev.turboism.sdk.cubism.model.PartId id) {
         facade.requireModelWrite("part.setId");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_PART_PROPERTIES, delegate.id().value(), () -> delegate.setId(id));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, CubismOperation.UPDATE_PART_PROPERTIES, delegate.id().value(), () -> delegate.setId(id));
     }
 
     @Override

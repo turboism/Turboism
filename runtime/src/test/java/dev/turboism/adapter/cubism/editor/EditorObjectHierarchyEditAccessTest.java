@@ -173,6 +173,241 @@ class EditorObjectHierarchyEditAccessTest {
     }
 
     @Test
+    void renameDeformersAndRenameObjectsPublishLifecycleEventsHonorAtomicVetoAndPartNameRewrite() throws Exception {
+        final Fixture fixture = new Fixture();
+        final ParameterSource param = fixture.attachParameter("ParamAngleX", "Angle X");
+        Host.install(fixture);
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("test.batch-rename.end2end");
+            owner.activate();
+            final dev.turboism.core.event.PluginEventBus bus =
+                    new dev.turboism.core.event.PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+
+            final var mode = new java.util.concurrent.atomic.AtomicReference<>("VETO_DEFORMER");
+            final var modelAfterLatch = new java.util.concurrent.CountDownLatch(5);
+            final var paramAfterLatch = new java.util.concurrent.CountDownLatch(1);
+            final var partAfterLatch = new java.util.concurrent.CountDownLatch(1);
+            final var recordedPartAfter = new java.util.concurrent.CopyOnWriteArrayList<String>();
+            final var recordedParamAfter = new java.util.concurrent.CopyOnWriteArrayList<
+                    dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.After>();
+
+            bus.subscribe(dev.turboism.sdk.cubism.event.PartNameEvent.Before.class, e -> {
+                if ("VETO_PART".equals(mode.get())) {
+                    e.cancel("part-blocked");
+                } else if ("ALLOW_REWRITE".equals(mode.get())) {
+                    e.setName("Parent_Rewritten");
+                }
+            });
+            bus.subscribe(dev.turboism.sdk.cubism.event.PartNameEvent.After.class, e -> {
+                recordedPartAfter.add(e.finalName());
+                partAfterLatch.countDown();
+            });
+            bus.subscribe(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.class, e -> {
+                if ("VETO_DEFORMER".equals(mode.get())
+                        && e.target()
+                                .map(ModelObjectReference::id)
+                                .filter("RotationA"::equals)
+                                .isPresent()) {
+                    e.cancel("rotation-blocked");
+                }
+            });
+            bus.subscribe(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.After.class, e -> {
+                modelAfterLatch.countDown();
+            });
+            bus.subscribe(dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class, e -> {
+                if ("VETO_PARAMETER".equals(mode.get())) {
+                    e.cancel("param-blocked");
+                }
+            });
+            bus.subscribe(dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.After.class, e -> {
+                recordedParamAfter.add(e);
+                paramAfterLatch.countDown();
+            });
+
+            final var modelEvents = new dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents();
+            modelEvents.attachEventBroker(broker);
+            final var paramEvents =
+                    new dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents();
+            paramEvents.attachEventBroker(broker);
+
+            final var access = new EditorBackedCubismModelAccess(resolver("5.3.02"), "session-a");
+            access.bindModelObjectLifecycleEvents(modelEvents);
+            access.bindParameterStructureLifecycleEvents(paramEvents);
+            access.bindEventBrokerSupplier(() -> broker);
+            final var model = access.active();
+
+            // 1. Veto on second deformer aborts renameDeformers with 0 host mutations and 0 Undo edits.
+            assertThrows(
+                    dev.turboism.sdk.cubism.model.ModelObjectOperationException.class,
+                    () -> model.renameDeformers(List.of(
+                            new DeformerRename(new DeformerId("WarpA"), "WarpA", "WarpA_R"),
+                            new DeformerRename(new DeformerId("RotationA"), "RotationA", "RotationA_R"))));
+            assertEquals("WarpA", fixture.warpSource.localName);
+            assertEquals("RotationA", fixture.rotationSource.localName);
+            assertEquals(0, fixture.editMode.edits.size());
+
+            // 2. Veto on PARAMETER aborts renameObjects atomically with 0 host mutations and 0 Undo edits.
+            mode.set("VETO_PARAMETER");
+            assertThrows(
+                    dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException.class,
+                    () -> model.renameObjects(List.of(
+                            ObjectRename.part("Parent", "Parent", "Parent_R"),
+                            ObjectRename.deformer(new DeformerId("WarpA"), "WarpA", "WarpA_R"),
+                            ObjectRename.artMesh(new ArtMeshId("MeshA"), "MeshA", "MeshA_R"),
+                            ObjectRename.parameter(new ParameterId("ParamAngleX"), "Angle X", "Angle X_R"))));
+            assertEquals("Parent", fixture.parentPart.localName);
+            assertEquals("WarpA", fixture.warpSource.localName);
+            assertEquals("MeshA", fixture.meshSource.localName);
+            assertEquals("Angle X", param.name());
+            assertEquals(0, fixture.editMode.edits.size());
+
+            // 3. Veto via PartNameEvent.Before aborts renameObjects atomically with 0 host mutations and 0 Undo edits.
+            mode.set("VETO_PART");
+            assertThrows(
+                    dev.turboism.sdk.cubism.model.ModelObjectOperationException.class,
+                    () -> model.renameObjects(List.of(
+                            ObjectRename.part("Parent", "Parent", "Parent_R"),
+                            ObjectRename.deformer(new DeformerId("WarpA"), "WarpA", "WarpA_R"),
+                            ObjectRename.artMesh(new ArtMeshId("MeshA"), "MeshA", "MeshA_R"),
+                            ObjectRename.parameter(new ParameterId("ParamAngleX"), "Angle X", "Angle X_R"))));
+            assertEquals("Parent", fixture.parentPart.localName);
+            assertEquals("WarpA", fixture.warpSource.localName);
+            assertEquals("MeshA", fixture.meshSource.localName);
+            assertEquals("Angle X", param.name());
+            assertEquals(0, fixture.editMode.edits.size());
+
+            // 4. Allowed renameDeformers and renameObjects with PartNameEvent rewrite write rewritten name in 1 Undo
+            // edit each.
+            mode.set("ALLOW_REWRITE");
+            model.renameDeformers(List.of(
+                    new DeformerRename(new DeformerId("WarpA"), "WarpA", "WarpA_Step1"),
+                    new DeformerRename(new DeformerId("RotationA"), "RotationA", "RotationA_Step1")));
+            assertEquals("WarpA_Step1", fixture.warpSource.localName);
+            assertEquals("RotationA_Step1", fixture.rotationSource.localName);
+            assertEquals(1, fixture.editMode.edits.size());
+
+            model.renameObjects(List.of(
+                    ObjectRename.part("Parent", "Parent", "Parent_R"),
+                    ObjectRename.deformer(new DeformerId("WarpA"), "WarpA_Step1", "WarpA_R"),
+                    ObjectRename.artMesh(new ArtMeshId("MeshA"), "MeshA", "MeshA_R"),
+                    ObjectRename.parameter(new ParameterId("ParamAngleX"), "Angle X", "Angle X_R")));
+            assertEquals("Parent_Rewritten", fixture.parentPart.localName);
+            assertEquals("WarpA_R", fixture.warpSource.localName);
+            assertEquals("MeshA_R", fixture.meshSource.localName);
+            assertEquals("Angle X_R", param.name());
+            assertEquals(2, fixture.editMode.edits.size());
+
+            assertTrue(modelAfterLatch.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(paramAfterLatch.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(partAfterLatch.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(List.of("Parent_Rewritten"), recordedPartAfter);
+            assertEquals(1, recordedParamAfter.size());
+            assertEquals(
+                    dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Operation.RENAME_PARAMETER,
+                    recordedParamAfter.get(0).operation());
+            assertEquals(
+                    List.of(new ParameterId("ParamAngleX")),
+                    recordedParamAfter.get(0).parameterIds());
+            assertTrue(recordedParamAfter.get(0).succeeded());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void applyToChildrenAndSetTargetDeformerPublishLifecycleEventsAndHonorVeto() throws Exception {
+        final Fixture fixture = new Fixture();
+        Host.install(fixture);
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("test.reparent-reflect.e2e");
+            owner.activate();
+            final dev.turboism.core.event.PluginEventBus bus =
+                    new dev.turboism.core.event.PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+
+            final var shouldVeto = new java.util.concurrent.atomic.AtomicBoolean(true);
+            final var recordedVetos = new java.util.concurrent.CopyOnWriteArrayList<
+                    dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto>();
+            final var afterLatch = new java.util.concurrent.CountDownLatch(3);
+
+            bus.subscribe(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.class, e -> {
+                recordedVetos.add(e);
+                if (shouldVeto.get()) {
+                    e.cancel("blocked-" + e.operation());
+                }
+            });
+            bus.subscribe(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.After.class, e -> {
+                afterLatch.countDown();
+            });
+
+            final var modelEvents = new dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents();
+            modelEvents.attachEventBroker(broker);
+
+            final var access = new EditorBackedCubismModelAccess(relationAliasResolver("5.3.02"), "session-a");
+            access.bindModelObjectLifecycleEvents(modelEvents);
+            final var model = access.active();
+
+            final var mesh = model.drawables().find(new ArtMeshId("MeshA"));
+            final var warp = model.warpDeformers().find(new DeformerId("WarpA"));
+
+            // 1. Veto blocks Drawable.setTargetDeformer (set & clear), Deformer.setTargetDeformer, and
+            // Deformers.applyToChildren.
+            assertThrows(
+                    dev.turboism.sdk.cubism.model.ModelObjectOperationException.class,
+                    () -> mesh.setTargetDeformer(Optional.of(new DeformerId("RotationA"))));
+            assertThrows(
+                    dev.turboism.sdk.cubism.model.ModelObjectOperationException.class,
+                    () -> mesh.setTargetDeformer(Optional.empty()));
+            assertThrows(
+                    dev.turboism.sdk.cubism.model.ModelObjectOperationException.class,
+                    () -> warp.setTargetDeformer(Optional.of(new DeformerId("RotationA"))));
+            assertThrows(
+                    dev.turboism.sdk.cubism.model.ModelObjectOperationException.class,
+                    () -> model.deformers().applyToChildren(warp));
+
+            assertEquals(0, fixture.editMode.edits.size());
+            assertEquals(4, recordedVetos.size());
+            assertEquals(
+                    dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Operation.REPARENT,
+                    recordedVetos.get(0).operation());
+            assertEquals(
+                    Optional.of(new ModelObjectReference(ModelObjectKind.ROTATION_DEFORMER, "RotationA")),
+                    recordedVetos.get(0).parent());
+            assertEquals(
+                    dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Operation.REPARENT,
+                    recordedVetos.get(1).operation());
+            assertEquals(Optional.empty(), recordedVetos.get(1).parent());
+            assertEquals(
+                    dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Operation.REPARENT,
+                    recordedVetos.get(2).operation());
+            assertEquals(
+                    dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Operation.DELETE_AND_REFLECT_TO_CHILDREN,
+                    recordedVetos.get(3).operation());
+
+            // 2. Allowed path executes and publishes After for setTargetDeformer and applyToChildren.
+            shouldVeto.set(false);
+            mesh.setTargetDeformer(Optional.of(new DeformerId("RotationA")));
+            warp.setTargetDeformer(Optional.of(new DeformerId("RotationA")));
+            final var hierarchyAccess = new EditorBackedCubismModelAccess(resolver("5.3.02"), "session-a");
+            hierarchyAccess.bindModelObjectLifecycleEvents(modelEvents);
+            final var hierarchyModel = hierarchyAccess.active();
+            hierarchyModel
+                    .deformers()
+                    .applyToChildren(hierarchyModel.warpDeformers().find(new DeformerId("WarpA")));
+            assertTrue(afterLatch.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertFalse(hierarchyModel.warpDeformers().all().stream()
+                    .anyMatch(d -> d.id().value().equals("WarpA")));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void rejects5302DefaultPartWhenRootIsMissingBeforeAnyWrite() {
         final Fixture fixture = new Fixture();
         fixture.source.rootPart = null;
