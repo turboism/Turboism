@@ -17,11 +17,14 @@ import dev.turboism.pluginmanagement.PluginUpdateGate;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.test.plugin.FakePluginContext;
+import dev.turboism.test.ui.SwingSync;
+import dev.turboism.test.ui.SwingUiTest;
 import java.io.InputStreamReader;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -41,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** UI orchestration with injected services; signed catalog/JAR integration is tested separately. */
+@SwingUiTest
 class FrameworkUpdatesWindowTest {
     @TempDir
     Path home;
@@ -148,6 +152,30 @@ class FrameworkUpdatesWindowTest {
                 window.show();
                 return null;
             });
+            final java.awt.Window shownWindow = edt(() -> SwingUtilities.getWindowAncestor(window.channelSelector()));
+            if (shownWindow != null) {
+                boolean ready = false;
+                try {
+                    SwingSync.awaitWindowActivated(shownWindow, SwingSync.DEFAULT_TIMEOUT);
+                    SwingSync.awaitShowing(window.channelSelector(), SwingSync.DEFAULT_TIMEOUT);
+                    SwingSync.flushEdt();
+                    edt(() -> {
+                        shownWindow.validate();
+                        if (shownWindow instanceof javax.swing.JFrame frame) {
+                            frame.getRootPane().validate();
+                        }
+                        return null;
+                    });
+                    ready = true;
+                } finally {
+                    if (!ready) {
+                        edt(() -> {
+                            window.close();
+                            return null;
+                        });
+                    }
+                }
+            }
         }
 
         void planned() throws Exception {
@@ -159,10 +187,14 @@ class FrameworkUpdatesWindowTest {
         }
 
         public void close() throws Exception {
+            final java.awt.Window shownWindow = edt(() -> SwingUtilities.getWindowAncestor(window.channelSelector()));
             edt(() -> {
                 window.close();
                 return null;
             });
+            if (shownWindow != null) {
+                SwingSync.awaitWindowClosed(shownWindow, SwingSync.DEFAULT_TIMEOUT);
+            }
             await(() -> !PluginUpdateGate.isHeld(home));
         }
     }
@@ -369,15 +401,21 @@ class FrameworkUpdatesWindowTest {
             final JScrollPane tableScroll = edt(
                     () -> (JScrollPane) SwingUtilities.getAncestorOfClass(JScrollPane.class, f.window.pluginTable()));
             assertNotNull(tableScroll, "available updates are listed in a scroll pane");
-            edt(() -> {
-                SwingUtilities.getRoot(message).validate();
-                return null;
+            final javax.swing.JFrame frame = edt(() -> (javax.swing.JFrame) SwingUtilities.getRoot(message));
+            SwingSync.awaitWindowActivated(frame, Duration.ofSeconds(5));
+            SwingSync.awaitShowing(message, Duration.ofSeconds(5));
+            SwingSync.flushEdt();
+            final java.awt.Rectangle[] measured = edt(() -> {
+                frame.validate();
+                frame.getRootPane().validate();
+                final java.awt.Component region = tableScroll.getParent();
+                final java.awt.Rectangle area = new java.awt.Rectangle(0, 0, region.getWidth(), region.getHeight());
+                final java.awt.Rectangle placed =
+                        SwingUtilities.convertRectangle(message.getParent(), message.getBounds(), region);
+                return new java.awt.Rectangle[] {area, placed};
             });
-            final java.awt.Component region = edt(tableScroll::getParent);
-            final java.awt.Rectangle area =
-                    edt(() -> new java.awt.Rectangle(0, 0, region.getWidth(), region.getHeight()));
-            final java.awt.Rectangle placed =
-                    edt(() -> SwingUtilities.convertRectangle(message.getParent(), message.getBounds(), region));
+            final java.awt.Rectangle area = measured[0];
+            final java.awt.Rectangle placed = measured[1];
             assertTrue(area.width > 0 && area.height > 0, "the list region must be laid out before measuring");
             assertEquals(area.getCenterX(), placed.getCenterX(), CENTER_TOLERANCE_PX, "horizontal list center");
             assertEquals(area.getCenterY(), placed.getCenterY(), CENTER_TOLERANCE_PX, "vertical list center");
@@ -937,24 +975,42 @@ class FrameworkUpdatesWindowTest {
         try (Fixture f = new Fixture(target -> List.of(), List.of(new CoreUpdateService.VersionOption("0.44.0", 1)))) {
             f.planned();
             await(() -> f.window.versionRow().isVisible());
-            final java.awt.Component root = edt(() -> {
+            final javax.swing.JFrame frame = edt(() -> {
                 final var laid = (javax.swing.JFrame) SwingUtilities.getRoot(f.window.channelSelector());
                 assertEquals(IDLE_TITLE, laid.getTitle());
                 assertFalse(f.window.progressBar().isVisible());
-                laid.setSize(laid.getMinimumSize());
-                laid.validate();
                 return laid;
             });
-            final java.awt.Rectangle channel = edt(() -> SwingUtilities.convertRectangle(
-                    f.window.channelSelector().getParent(),
-                    f.window.channelSelector().getBounds(),
-                    root));
-            final java.awt.Rectangle target = edt(() -> SwingUtilities.convertRectangle(
-                    f.window.versionSelector().getParent(),
-                    f.window.versionSelector().getBounds(),
-                    root));
-            final java.awt.Rectangle versionBlock = edt(() -> SwingUtilities.convertRectangle(
-                    f.window.versionRow().getParent(), f.window.versionRow().getBounds(), root));
+            final java.awt.Dimension minSize = edt(frame::getMinimumSize);
+            final boolean needsResize = edt(() -> !frame.getSize().equals(minSize));
+            if (needsResize) {
+                SwingSync.awaitComponentResized(
+                        frame.getContentPane(), () -> frame.setSize(minSize), SwingSync.DEFAULT_TIMEOUT);
+            }
+            SwingSync.flushEdt();
+            final java.awt.Container root = edt(frame::getContentPane);
+            final java.awt.Rectangle[] initialBounds = edt(() -> {
+                frame.validate();
+                frame.getRootPane().validate();
+                root.validate();
+                return new java.awt.Rectangle[] {
+                    SwingUtilities.convertRectangle(
+                            f.window.channelSelector().getParent(),
+                            f.window.channelSelector().getBounds(),
+                            root),
+                    SwingUtilities.convertRectangle(
+                            f.window.versionSelector().getParent(),
+                            f.window.versionSelector().getBounds(),
+                            root),
+                    SwingUtilities.convertRectangle(
+                            f.window.versionRow().getParent(),
+                            f.window.versionRow().getBounds(),
+                            root)
+                };
+            });
+            final java.awt.Rectangle channel = initialBounds[0];
+            final java.awt.Rectangle target = initialBounds[1];
+            final java.awt.Rectangle versionBlock = initialBounds[2];
             f.framework.pendingDownload = new CompletableFuture<>();
             final var pending = edt(f.window::triggerDownload);
             await(() -> f.framework.snapshot().phase() == CoreFrameworkUpdates.Phase.DOWNLOADING);
@@ -1449,11 +1505,12 @@ class FrameworkUpdatesWindowTest {
                 final int index = row;
                 assertFalse(edt(() -> f.window.tableModel().isCellEditable(index, 0)));
                 assertEquals(false, edt(() -> f.window.tableModel().getValueAt(index, 0)));
-                final var renderer = edt(() -> f.window
+                final boolean rendererEnabled = edt(() -> f.window
                         .pluginTable()
                         .getCellRenderer(index, 0)
-                        .getTableCellRendererComponent(f.window.pluginTable(), false, false, false, index, 0));
-                assertFalse(renderer.isEnabled());
+                        .getTableCellRendererComponent(f.window.pluginTable(), false, false, false, index, 0)
+                        .isEnabled());
+                assertFalse(rendererEnabled);
             }
             assertEquals(1, edt(() -> f.window.tableModel().selectedCount()));
 
