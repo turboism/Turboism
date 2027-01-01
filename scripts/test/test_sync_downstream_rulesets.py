@@ -468,7 +468,7 @@ class MainRulesetGovernanceTest(unittest.TestCase):
         )
         mq_params = rules_by_type["merge_queue"]["parameters"]
         self.assertEqual(mq_params["grouping_strategy"], "ALLGREEN")
-        self.assertEqual(mq_params["check_response_timeout_minutes"], 60)
+        self.assertEqual(mq_params["check_response_timeout_minutes"], 240)
         self.assertEqual(mq_params["min_entries_to_merge"], 1)
         self.assertEqual(mq_params["max_entries_to_build"], 5)
         self.assertEqual(mq_params["max_entries_to_merge"], 5)
