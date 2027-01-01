@@ -12,6 +12,7 @@ Bundled provider marks were sourced from the following upstream files:
 | `vibe` | [Lobe Icons mistral.svg](https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/mistral.svg) |
 | `devin` | [Lobe Icons devin.svg](https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/devin.svg) |
 | `deepseek` | [DeepSeek Harness mark](https://www.deepseek.com/harness/) (MIT, [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)) |
+| `codebuddy`, `trae`, `qwen`, `qoder`, `kimi`, `minimax`, `glm`, `copilot`, `cursor`, `kiro`, `cline`, `goose`, `junie`, `kilo`, `auggie`, `amp`, `muse`, `droid`, `fx`, `hermes`, `cortex`, `vtcode` | Original monochrome geometric provider marks authored by Turboism (64×64 transparent alpha masks with matching SVG geometry) |
 
 Paseo: Copyright (c) 2025-present Mohamed Boudra. Its Apache-2.0 license and third-party component notice are reproduced in [Paseo-LICENSE.txt](Paseo-LICENSE.txt).
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.41
+version: 0.68.42
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.41` |
+| 버전 | `0.68.42` |
 | 플러그인 ID | `dev.turboism.plugin.acp` |
 | 카테고리 | `integration` |
 | 태그 | automation, acp, agent |
@@ -166,6 +166,10 @@ Turboism은 `vibe-acp`를 실행하고 Vibe 설정 파일을 편집하지 않아
 - **세션을 불러올 수 없음**: 저장된 영구 세션이 만료되었을 수 있으며 플러그인이 자동으로 새 세션으로 폴백합니다.
 
 ## 변경 이력
+
+### 0.68.42
+
+- 내장 ACP 에이전트 프로필을 `agent-profiles.json`으로 분리하고 프로필별 환경 변수 전달과 폴백 인자 탐색(Gemini CLI `--acp` 및 `--experimental-acp` 폴백 포함)을 추가했으며, 내장 카탈로그를 31개 국내외 ACP 에이전트와 단색 아이콘으로 확장했습니다.
 
 ### 0.68.41
 

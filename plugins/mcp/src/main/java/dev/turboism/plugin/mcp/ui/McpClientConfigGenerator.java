@@ -51,7 +51,19 @@ public final class McpClientConfigGenerator {
         /** Cross-platform Stdio bridge JSON configuration ({@code TurboismMcpBridge.java}). */
         STDIO,
         /** Mistral Vibe uses one TOML table per stdio server. */
-        MISTRAL_VIBE
+        MISTRAL_VIBE,
+        /** Tencent WorkBuddy custom connector / CodeBuddy MCP Streamable HTTP configuration. */
+        WORKBUDDY,
+        /** Cursor {@code ~/.cursor/mcp.json} HTTP configuration. */
+        CURSOR,
+        /** VS Code / GitHub Copilot {@code .vscode/mcp.json} configuration using the {@code servers} root key. */
+        VSCODE_COPILOT,
+        /** OpenCode {@code opencode.json} configuration using the {@code mcp} root key and {@code remote} type. */
+        OPENCODE,
+        /** Gemini CLI {@code ~/.gemini/settings.json} configuration using {@code httpUrl}. */
+        GEMINI_CLI,
+        /** TRAE / Qoder / Cline / Kiro HTTP MCP JSON configuration. */
+        TRAE
     }
 
     private McpClientConfigGenerator() {}
@@ -103,9 +115,22 @@ public final class McpClientConfigGenerator {
         return switch (client) {
             case CLAUDE_CODE -> generateClaudeCode(endpoint, token, effectivePolicy, maskToken);
             case CODEX -> generateCodex(endpoint, token, effectivePolicy, maskToken);
-            case HTTP_JSON -> generateHttpJson(endpoint, token, effectivePolicy, maskToken);
+            case HTTP_JSON ->
+                generateHttpJsonObject("mcpServers", "http", "url", endpoint, token, effectivePolicy, maskToken);
             case STDIO -> generateStdio(stateDir, fallbackStdioConfig, effectivePolicy);
             case MISTRAL_VIBE -> generateVibe(stateDir, effectivePolicy);
+            case WORKBUDDY ->
+                generateHttpJsonObject("mcpServers", "http", "url", endpoint, token, effectivePolicy, maskToken);
+            case CURSOR ->
+                generateHttpJsonObject("mcpServers", null, "url", endpoint, token, effectivePolicy, maskToken);
+            case VSCODE_COPILOT ->
+                generateHttpJsonObject("servers", "http", "url", endpoint, token, effectivePolicy, maskToken);
+            case OPENCODE ->
+                generateHttpJsonObject("mcp", "remote", "url", endpoint, token, effectivePolicy, maskToken);
+            case GEMINI_CLI ->
+                generateHttpJsonObject("mcpServers", null, "httpUrl", endpoint, token, effectivePolicy, maskToken);
+            case TRAE ->
+                generateHttpJsonObject("mcpServers", "http", "url", endpoint, token, effectivePolicy, maskToken);
         };
     }
 
@@ -190,18 +215,30 @@ public final class McpClientConfigGenerator {
         return out.toString();
     }
 
-    private static String generateHttpJson(
-            final URI endpoint, final String token, final McpSessionToolPolicy policy, final boolean maskToken) {
+    private static String generateHttpJsonObject(
+            final String rootKey,
+            final String typeValue,
+            final String urlKey,
+            final URI endpoint,
+            final String token,
+            final McpSessionToolPolicy policy,
+            final boolean maskToken) {
         final Map<String, String> headers = buildHttpHeaders(endpoint, token, policy, maskToken);
         if (headers.isEmpty()) {
             return "";
         }
         final StringBuilder out = new StringBuilder();
         out.append("{\n");
-        out.append("  \"mcpServers\": {\n");
+        out.append("  \"").append(McpBridgeJson.escape(rootKey)).append("\": {\n");
         out.append("    \"").append(SERVER_NAME).append("\": {\n");
-        out.append("      \"type\": \"http\",\n");
-        out.append("      \"url\": \"")
+        if (typeValue != null && !typeValue.isBlank()) {
+            out.append("      \"type\": \"")
+                    .append(McpBridgeJson.escape(typeValue))
+                    .append("\",\n");
+        }
+        out.append("      \"")
+                .append(McpBridgeJson.escape(urlKey))
+                .append("\": \"")
                 .append(McpBridgeJson.escape(endpoint.toString()))
                 .append("\",\n");
         out.append("      \"headers\": {\n");

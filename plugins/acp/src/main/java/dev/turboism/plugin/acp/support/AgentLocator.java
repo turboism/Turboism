@@ -167,6 +167,21 @@ public final class AgentLocator {
      * @return the result
      */
     public static boolean probe(final Path executable, final java.time.Duration timeout) {
+        return probe(executable, timeout, Map.of());
+    }
+
+    /**
+     * Probes whether the candidate executable can be spawned with optional default environment variables.
+     *
+     * <p>Variables already present in the inherited process environment are preserved.</p>
+     *
+     * @param executable the executable
+     * @param timeout the timeout
+     * @param environment optional default environment variables for the probe process
+     * @return {@code true} when the executable exits with status {@code 0} before {@code timeout}
+     */
+    public static boolean probe(
+            final Path executable, final java.time.Duration timeout, final Map<String, String> environment) {
         Objects.requireNonNull(executable, "executable");
         Objects.requireNonNull(timeout, "timeout");
         if (!usable(executable)) return false;
@@ -174,6 +189,15 @@ public final class AgentLocator {
         try {
             final List<String> command = WindowsCommandShim.wrap(List.of(executable.toString(), "--version"));
             final ProcessBuilder builder = new ProcessBuilder(command);
+            if (environment != null && !environment.isEmpty()) {
+                final Map<String, String> target = builder.environment();
+                final boolean windows = isWindows();
+                environment.forEach((key, value) -> {
+                    if (key != null && value != null && !hasEnvironmentKey(target, key, windows)) {
+                        target.put(key, value);
+                    }
+                });
+            }
             builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
             builder.redirectError(ProcessBuilder.Redirect.DISCARD);
             process = builder.start();
@@ -198,6 +222,19 @@ public final class AgentLocator {
                 cleanupProcess(process);
             }
         }
+    }
+
+    private static boolean hasEnvironmentKey(
+            final Map<String, String> environment, final String key, final boolean caseInsensitive) {
+        if (!caseInsensitive) {
+            return environment.containsKey(key);
+        }
+        for (String existing : environment.keySet()) {
+            if (existing != null && existing.equalsIgnoreCase(key)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void cleanupProcess(final Process process) {

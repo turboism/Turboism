@@ -176,5 +176,90 @@ final class McpClientConfigGeneratorTest {
                         TOKEN,
                         McpSessionToolPolicy.DEFAULT,
                         false));
+        for (final McpClientConfigGenerator.ClientType httpType : List.of(
+                McpClientConfigGenerator.ClientType.WORKBUDDY,
+                McpClientConfigGenerator.ClientType.CURSOR,
+                McpClientConfigGenerator.ClientType.VSCODE_COPILOT,
+                McpClientConfigGenerator.ClientType.OPENCODE,
+                McpClientConfigGenerator.ClientType.GEMINI_CLI,
+                McpClientConfigGenerator.ClientType.TRAE)) {
+            assertEquals(
+                    "",
+                    McpClientConfigGenerator.generate(
+                            httpType, null, null, TOKEN, McpSessionToolPolicy.DEFAULT, false));
+            assertEquals(
+                    "",
+                    McpClientConfigGenerator.generate(
+                            httpType, ENDPOINT, null, "", McpSessionToolPolicy.DEFAULT, false));
+        }
+    }
+
+    @Test
+    void newHttpClientPresetsEmitExpectedSchemasMaskingAndPolicyHeaders() {
+        final McpSessionToolPolicy policy =
+                new McpSessionToolPolicy(McpToolShape.GROUPED, McpCapabilityScope.MODELING, true);
+
+        // WorkBuddy / CodeBuddy and TRAE use mcpServers + url + type=http; Cursor uses mcpServers + url (no type)
+        for (final McpClientConfigGenerator.ClientType type : List.of(
+                McpClientConfigGenerator.ClientType.WORKBUDDY,
+                McpClientConfigGenerator.ClientType.CURSOR,
+                McpClientConfigGenerator.ClientType.TRAE)) {
+            final String masked =
+                    McpClientConfigGenerator.generate(type, ENDPOINT, null, TOKEN, McpSessionToolPolicy.DEFAULT, true);
+            assertFalse(masked.contains(TOKEN));
+            assertTrue(masked.contains(McpClientConfigGenerator.TOKEN_MASK));
+
+            final String unmasked = McpClientConfigGenerator.generate(type, ENDPOINT, null, TOKEN, policy, false);
+            final Map<String, ?> root = Json.parseObject(unmasked);
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> servers = (Map<String, Object>) root.get("mcpServers");
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> turboism = (Map<String, Object>) servers.get("turboism");
+            if (type == McpClientConfigGenerator.ClientType.CURSOR) {
+                assertFalse(turboism.containsKey("type"));
+            } else {
+                assertEquals("http", turboism.get("type"));
+            }
+            assertEquals(ENDPOINT.toString(), turboism.get("url"));
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> headers = (Map<String, Object>) turboism.get("headers");
+            assertEquals("Bearer " + TOKEN, headers.get("Authorization"));
+            assertEquals("grouped", headers.get("X-Turboism-Tool-Shape"));
+            assertEquals("modeling", headers.get("X-Turboism-Tool-Scope"));
+            assertEquals("true", headers.get("X-Turboism-Strict-Scope"));
+        }
+
+        // VS Code / Copilot uses "servers" root key + type=http + url
+        final String vscode = McpClientConfigGenerator.generate(
+                McpClientConfigGenerator.ClientType.VSCODE_COPILOT, ENDPOINT, null, TOKEN, policy, false);
+        final Map<String, ?> vscodeRoot = Json.parseObject(vscode);
+        assertTrue(vscodeRoot.containsKey("servers"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> vscodeServer =
+                (Map<String, Object>) ((Map<String, Object>) vscodeRoot.get("servers")).get("turboism");
+        assertEquals("http", vscodeServer.get("type"));
+        assertEquals(ENDPOINT.toString(), vscodeServer.get("url"));
+
+        // OpenCode uses "mcp" root key + type=remote + url
+        final String opencode = McpClientConfigGenerator.generate(
+                McpClientConfigGenerator.ClientType.OPENCODE, ENDPOINT, null, TOKEN, policy, false);
+        final Map<String, ?> opencodeRoot = Json.parseObject(opencode);
+        assertTrue(opencodeRoot.containsKey("mcp"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> opencodeServer =
+                (Map<String, Object>) ((Map<String, Object>) opencodeRoot.get("mcp")).get("turboism");
+        assertEquals("remote", opencodeServer.get("type"));
+        assertEquals(ENDPOINT.toString(), opencodeServer.get("url"));
+
+        // Gemini CLI uses "mcpServers" root key + httpUrl (no type key)
+        final String gemini = McpClientConfigGenerator.generate(
+                McpClientConfigGenerator.ClientType.GEMINI_CLI, ENDPOINT, null, TOKEN, policy, false);
+        final Map<String, ?> geminiRoot = Json.parseObject(gemini);
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> geminiServer =
+                (Map<String, Object>) ((Map<String, Object>) geminiRoot.get("mcpServers")).get("turboism");
+        assertFalse(geminiServer.containsKey("type"));
+        assertFalse(geminiServer.containsKey("url"));
+        assertEquals(ENDPOINT.toString(), geminiServer.get("httpUrl"));
     }
 }

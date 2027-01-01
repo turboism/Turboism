@@ -37,6 +37,39 @@ final class McpConnectionUiSupport {
             case HTTP_JSON -> localization.text("tab.client.http-json", "HTTP JSON");
             case STDIO -> localization.text("tab.client.stdio", "Stdio");
             case MISTRAL_VIBE -> VIBE_LABEL;
+            case WORKBUDDY -> localization.text("tab.client.workbuddy", "WorkBuddy / CodeBuddy");
+            case CURSOR -> localization.text("tab.client.cursor", "Cursor");
+            case VSCODE_COPILOT -> localization.text("tab.client.vscode-copilot", "VS Code / Copilot");
+            case OPENCODE -> localization.text("tab.client.opencode", "OpenCode");
+            case GEMINI_CLI -> localization.text("tab.client.gemini-cli", "Gemini CLI");
+            case TRAE -> localization.text("tab.client.trae", "TRAE / Qoder / Cline / Kiro");
+        };
+    }
+
+    static String clientConfigHint(
+            final PluginLocalization localization, final McpClientConfigGenerator.ClientType type) {
+        return switch (type) {
+            case CLAUDE_CODE ->
+                localization.text("hint.client.claude-code", "Run in your terminal to register the HTTP MCP server.");
+            case CODEX -> localization.text("hint.client.codex", "Add to ~/.codex/config.toml.");
+            case HTTP_JSON ->
+                localization.text("hint.client.http-json", "Generic Streamable HTTP mcpServers JSON snippet.");
+            case STDIO -> localization.text("hint.client.stdio", "Cross-platform Stdio bridge (auto-loads mcp.token).");
+            case MISTRAL_VIBE -> localization.text("hint.client.mistral-vibe", "Add to ~/.vibe/config.toml.");
+            case WORKBUDDY ->
+                localization.text(
+                        "hint.client.workbuddy",
+                        "WorkBuddy desktop: add a Custom Connector (HTTP URL + Authorization header, or Stdio bridge); CodeBuddy CLI: paste into MCP JSON.");
+            case CURSOR -> localization.text("hint.client.cursor", "Add to ~/.cursor/mcp.json or .cursor/mcp.json.");
+            case VSCODE_COPILOT ->
+                localization.text("hint.client.vscode-copilot", "Add to .vscode/mcp.json (uses \"servers\" root key).");
+            case OPENCODE ->
+                localization.text(
+                        "hint.client.opencode", "Add to opencode.json (uses \"mcp\" root key and \"remote\" type).");
+            case GEMINI_CLI ->
+                localization.text("hint.client.gemini-cli", "Add to ~/.gemini/settings.json (uses \"httpUrl\").");
+            case TRAE ->
+                localization.text("hint.client.trae", "Paste into TRAE, Qoder, Cline, or Kiro MCP JSON configuration.");
         };
     }
 

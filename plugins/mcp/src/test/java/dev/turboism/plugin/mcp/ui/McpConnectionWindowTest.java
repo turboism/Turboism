@@ -37,7 +37,6 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import org.junit.jupiter.api.Test;
@@ -196,13 +195,15 @@ final class McpConnectionWindowTest {
                 final var banner = findByName(frame, JLabel.class, "turboism-mcp.unavailable-banner");
                 final var copyEndpoint = findByName(frame, JButton.class, "turboism-mcp.copy-endpoint");
                 final var copyClientConfig = findByName(frame, JButton.class, "turboism-mcp.copy-client-config");
-                final var clientTabs = findByName(frame, JTabbedPane.class, "turboism-mcp.client-tabs");
+                @SuppressWarnings("unchecked")
+                final JComboBox<McpClientConfigGenerator.ClientType> clientSelector =
+                        findByName(frame, JComboBox.class, "turboism-mcp.client-selector");
                 final var copyPrompt = findByName(frame, JButton.class, "turboism-mcp.copy-agent-prompt");
                 final var prompt = findByName(frame, JTextArea.class, "turboism-mcp.agent-prompt");
                 final var refreshButton = findButtonByText(frame, "button.refresh");
 
                 assertNull(findByName(frame, JButton.class, "turboism-mcp.copy-stdio-config"));
-                clientTabs.setSelectedIndex(3); // Stdio tab
+                clientSelector.setSelectedItem(McpClientConfigGenerator.ClientType.STDIO);
                 assertTrue(banner.isVisible());
                 assertEquals("status.server-unavailable", banner.getText());
                 assertFalse(copyEndpoint.isEnabled());
@@ -325,7 +326,9 @@ final class McpConnectionWindowTest {
                 window.showAndFront();
                 final var frame = findVisibleFrame();
                 final var copyEndpoint = findByName(frame, JButton.class, "turboism-mcp.copy-endpoint");
-                final var clientTabs = findByName(frame, JTabbedPane.class, "turboism-mcp.client-tabs");
+                @SuppressWarnings("unchecked")
+                final JComboBox<McpClientConfigGenerator.ClientType> clientSelector =
+                        findByName(frame, JComboBox.class, "turboism-mcp.client-selector");
                 final var copyClientConfig = findByName(frame, JButton.class, "turboism-mcp.copy-client-config");
                 final var copyPrompt = findByName(frame, JButton.class, "turboism-mcp.copy-agent-prompt");
                 final var feedback = findByName(frame, JLabel.class, "turboism-mcp.copy-feedback");
@@ -337,8 +340,8 @@ final class McpConnectionWindowTest {
                 assertEquals("status.endpoint-copied", feedback.getText());
                 assertTrue(logger.messages().contains("MCP address copied by explicit user action"));
 
-                // Switching tabs clears stale feedback; clicking copy updates feedback immediately.
-                clientTabs.setSelectedIndex(3);
+                // Switching client presets clears stale feedback; clicking copy updates feedback immediately.
+                clientSelector.setSelectedItem(McpClientConfigGenerator.ClientType.STDIO);
                 assertEquals(" ", feedback.getText());
                 copyClientConfig.doClick();
                 assertEquals(2, copied.size());
@@ -496,7 +499,10 @@ final class McpConnectionWindowTest {
                 final var toggleBtn = findByName(frame, JButton.class, "turboism-mcp.toggle-token-visibility");
                 final var copyTokenBtn = findByName(frame, JButton.class, "turboism-mcp.copy-token");
                 final var regenerateBtn = findByName(frame, JButton.class, "turboism-mcp.regenerate-token");
-                final var clientTabs = findByName(frame, JTabbedPane.class, "turboism-mcp.client-tabs");
+                @SuppressWarnings("unchecked")
+                final JComboBox<McpClientConfigGenerator.ClientType> clientSelector =
+                        findByName(frame, JComboBox.class, "turboism-mcp.client-selector");
+                final var clientHint = findByName(frame, JLabel.class, "turboism-mcp.client-config-hint");
                 final var clientConfig = findByName(frame, JTextArea.class, "turboism-mcp.client-config");
                 final var copyConfigBtn = findByName(frame, JButton.class, "turboism-mcp.copy-client-config");
                 @SuppressWarnings("unchecked")
@@ -538,24 +544,48 @@ final class McpConnectionWindowTest {
                 assertTrue(clientConfig.getText().contains("X-Turboism-Tool-Scope: modeling"));
                 assertTrue(clientConfig.getText().contains("X-Turboism-Strict-Scope: true"));
 
-                // Codex tab
-                clientTabs.setSelectedIndex(1);
+                // Codex preset
+                clientSelector.setSelectedItem(McpClientConfigGenerator.ClientType.CODEX);
+                assertEquals("hint.client.codex", clientHint.getText());
                 assertTrue(clientConfig.getText().contains("[mcp_servers.turboism]"));
                 assertTrue(clientConfig.getText().contains("\"X-Turboism-Tool-Shape\" = \"grouped\""));
 
-                // HTTP JSON tab
-                clientTabs.setSelectedIndex(2);
+                // HTTP JSON preset
+                clientSelector.setSelectedItem(McpClientConfigGenerator.ClientType.HTTP_JSON);
+                assertEquals("hint.client.http-json", clientHint.getText());
                 assertTrue(clientConfig.getText().contains("\"type\": \"http\""));
                 assertTrue(clientConfig.getText().contains("\"X-Turboism-Tool-Scope\": \"modeling\""));
 
-                // Stdio tab
-                clientTabs.setSelectedIndex(3);
+                // VS Code / Copilot preset uses "servers" root key
+                clientSelector.setSelectedItem(McpClientConfigGenerator.ClientType.VSCODE_COPILOT);
+                assertEquals("hint.client.vscode-copilot", clientHint.getText());
+                assertTrue(clientConfig.getText().contains("\"servers\""));
+
+                // OpenCode preset uses "mcp" root key and "remote" type
+                clientSelector.setSelectedItem(McpClientConfigGenerator.ClientType.OPENCODE);
+                assertEquals("hint.client.opencode", clientHint.getText());
+                assertTrue(clientConfig.getText().contains("\"mcp\""));
+                assertTrue(clientConfig.getText().contains("\"type\": \"remote\""));
+
+                // Gemini CLI preset uses "httpUrl"
+                clientSelector.setSelectedItem(McpClientConfigGenerator.ClientType.GEMINI_CLI);
+                assertEquals("hint.client.gemini-cli", clientHint.getText());
+                assertTrue(clientConfig.getText().contains("\"httpUrl\""));
+
+                // WorkBuddy / CodeBuddy preset
+                clientSelector.setSelectedItem(McpClientConfigGenerator.ClientType.WORKBUDDY);
+                assertEquals("hint.client.workbuddy", clientHint.getText());
+                assertTrue(clientConfig.getText().contains("\"mcpServers\""));
+
+                // Stdio preset
+                clientSelector.setSelectedItem(McpClientConfigGenerator.ClientType.STDIO);
+                assertEquals("hint.client.stdio", clientHint.getText());
                 assertTrue(clientConfig.getText().contains("--tool-shape=grouped"));
                 assertTrue(clientConfig.getText().contains("--tool-scope=modeling"));
                 assertTrue(clientConfig.getText().contains("--strict-scope"));
 
                 // Cancel regenerate keeps token1
-                clientTabs.setSelectedIndex(0);
+                clientSelector.setSelectedItem(McpClientConfigGenerator.ClientType.CLAUDE_CODE);
                 confirmRotate.set(false);
                 regenerateBtn.doClick();
                 copyTokenBtn.doClick();
@@ -619,7 +649,9 @@ final class McpConnectionWindowTest {
                 final var strictCheck = findByName(frame, JCheckBox.class, "turboism-mcp.policy-strict");
                 final var resetBtn = findByName(frame, JButton.class, "turboism-mcp.reset-policy-defaults");
                 final var scopeHint = findByName(frame, JLabel.class, "turboism-mcp.policy-scope-hint");
-                final var clientTabs = findByName(frame, JTabbedPane.class, "turboism-mcp.client-tabs");
+                @SuppressWarnings("unchecked")
+                final JComboBox<McpClientConfigGenerator.ClientType> clientSelector =
+                        findByName(frame, JComboBox.class, "turboism-mcp.client-selector");
                 final var clientConfig = findByName(frame, JTextArea.class, "turboism-mcp.client-config");
                 final var copyConfigBtn = findByName(frame, JButton.class, "turboism-mcp.copy-client-config");
                 final var promptArea = findByName(frame, JTextArea.class, "turboism-mcp.agent-prompt");
@@ -651,8 +683,8 @@ final class McpConnectionWindowTest {
                 assertTrue(copiedPrompt.contains("--strict-scope"));
                 assertFalse(copiedPrompt.contains(token));
 
-                // AC4: Switching to Stdio tab and clicking Copy config copies stdio JSON with policy flags
-                clientTabs.setSelectedIndex(3);
+                // AC4: Switching to Stdio preset and clicking Copy config copies stdio JSON with policy flags
+                clientSelector.setSelectedItem(McpClientConfigGenerator.ClientType.STDIO);
                 copyConfigBtn.doClick();
                 final String copiedStdio = copied.get(copied.size() - 1);
                 assertTrue(copiedStdio.contains("\"mcpServers\""));

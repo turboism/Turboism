@@ -45,7 +45,6 @@ import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
@@ -114,7 +113,8 @@ public final class McpConnectionWindow {
     private final JCheckBox strictScopeCheck = new JCheckBox();
     private final JButton resetPolicyDefaults = new JButton();
     private final JLabel policyScopeHint = new JLabel();
-    private final JTabbedPane clientTabs = new JTabbedPane();
+    private final JComboBox<McpClientConfigGenerator.ClientType> clientSelector = new JComboBox<>(CLIENT_TYPES);
+    private final JLabel clientConfigHint = new JLabel();
     private final JTextArea clientConfigArea = new JTextArea(CLIENT_CONFIG_ROWS, CLIENT_CONFIG_COLUMNS);
     private final JScrollPane clientConfigScroll = new JScrollPane(clientConfigArea);
     private final JButton copyClientConfig = new JButton();
@@ -388,15 +388,24 @@ public final class McpConnectionWindow {
         credentials.add(policyFooter, constraints);
         constraints.insets = new Insets(4, 4, 4, 4);
 
-        // Row: Client Config Tabs + snippet preview + single context-aware copy button
+        // Row: Client Config Selector + guidance hint + snippet preview + single context-aware copy button
         constraints.gridy++;
         clientConfigArea.setName("turboism-mcp.client-config");
         clientConfigScroll.setName("turboism-mcp.client-config-scroll");
-        clientConfigScroll.setBorder(BorderFactory.createEmptyBorder());
         final Dimension configSize = new Dimension(PROMPT_FIELD_WIDTH, clientConfigScroll.getPreferredSize().height);
         clientConfigScroll.setPreferredSize(configSize);
         clientConfigScroll.setMinimumSize(new Dimension(PROMPT_FIELD_WIDTH, 110));
-        configureClientTabs();
+        configureClientSelector(dark);
+
+        final JPanel clientConfigHeader = new JPanel(new BorderLayout(8, 0));
+        clientConfigHeader.setOpaque(false);
+        clientConfigHeader.add(clientSelector, BorderLayout.WEST);
+        clientConfigHeader.add(clientConfigHint, BorderLayout.CENTER);
+
+        final JPanel clientConfigPanel = new JPanel(new BorderLayout(0, 6));
+        clientConfigPanel.setOpaque(false);
+        clientConfigPanel.add(clientConfigHeader, BorderLayout.NORTH);
+        clientConfigPanel.add(clientConfigScroll, BorderLayout.CENTER);
 
         configureCopyButton(
                 copyClientConfig,
@@ -411,7 +420,7 @@ public final class McpConnectionWindow {
         credentials.add(new JLabel(localization.text("label.client-config", "Client config")), constraints);
         constraints.gridx = 1;
         constraints.weightx = 1;
-        credentials.add(clientTabs, constraints);
+        credentials.add(clientConfigPanel, constraints);
         constraints.gridx = 2;
         constraints.weightx = 0;
         credentials.add(copyClientConfig, constraints);
@@ -546,28 +555,36 @@ public final class McpConnectionWindow {
         });
     }
 
-    private void configureClientTabs() {
-        clientTabs.setName("turboism-mcp.client-tabs");
-        for (final McpClientConfigGenerator.ClientType type : CLIENT_TYPES) {
-            final JPanel tabContainer = new JPanel(new BorderLayout());
-            tabContainer.setOpaque(false);
-            clientTabs.addTab(McpConnectionUiSupport.clientTabLabel(localization, type), tabContainer);
-        }
-        attachClientConfigScrollToSelectedTab();
-        clientTabs.addChangeListener(ignored -> {
-            clearCopyFeedback();
-            attachClientConfigScrollToSelectedTab();
-            updateClientConfigView();
+    private void configureClientSelector(final boolean dark) {
+        clientSelector.setName("turboism-mcp.client-selector");
+        clientSelector.setMaximumRowCount(12);
+        clientSelector.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(
+                    final JList<?> list,
+                    final Object value,
+                    final int index,
+                    final boolean isSelected,
+                    final boolean cellHasFocus) {
+                super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                if (value instanceof McpClientConfigGenerator.ClientType type) {
+                    setText(McpConnectionUiSupport.clientTabLabel(localization, type));
+                }
+                return this;
+            }
         });
-    }
+        clientSelector.addItemListener(event -> {
+            if (event.getStateChange() == ItemEvent.SELECTED) {
+                clearCopyFeedback();
+                updateClientConfigView();
+            }
+        });
 
-    private void attachClientConfigScrollToSelectedTab() {
-        final Component selected = clientTabs.getSelectedComponent();
-        if (selected instanceof JPanel panel && clientConfigScroll.getParent() != panel) {
-            panel.add(clientConfigScroll, BorderLayout.CENTER);
-            panel.revalidate();
-            panel.repaint();
-        }
+        clientConfigHint.setName("turboism-mcp.client-config-hint");
+        clientConfigHint.setForeground(dark ? MUTED_DARK : MUTED_LIGHT);
+        clientConfigHint.setFont(clientConfigHint
+                .getFont()
+                .deriveFont(Math.max(10f, clientConfigHint.getFont().getSize2D() - 1f)));
     }
 
     private static void configureCopyButton(
@@ -661,11 +678,11 @@ public final class McpConnectionWindow {
     }
 
     private McpClientConfigGenerator.ClientType selectedClient() {
-        final int index = clientTabs.getSelectedIndex();
-        if (index < 0 || index >= CLIENT_TYPES.length) {
-            return CLIENT_TYPES[0];
+        final Object selected = clientSelector.getSelectedItem();
+        if (selected instanceof McpClientConfigGenerator.ClientType type) {
+            return type;
         }
-        return CLIENT_TYPES[index];
+        return CLIENT_TYPES[0];
     }
 
     private void toggleTokenVisibility() {
@@ -714,8 +731,12 @@ public final class McpConnectionWindow {
     }
 
     private void updateClientConfigView() {
+        final McpClientConfigGenerator.ClientType selected = selectedClient();
+        final String hint = McpConnectionUiSupport.clientConfigHint(localization, selected);
+        clientConfigHint.setText(hint);
+        clientConfigHint.setToolTipText(hint);
         final String preview = McpClientConfigGenerator.generate(
-                selectedClient(),
+                selected,
                 lastSnapshot.endpoint(),
                 lastSnapshot.stateDir(),
                 lastSnapshot.stdioConfig(),
