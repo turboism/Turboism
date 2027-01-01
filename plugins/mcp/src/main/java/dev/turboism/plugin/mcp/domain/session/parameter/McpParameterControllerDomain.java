@@ -9,7 +9,6 @@ import static dev.turboism.plugin.mcp.support.McpDomainSupport.requiredText;
 import static dev.turboism.plugin.mcp.support.McpDomainSupport.wave1Error;
 import static dev.turboism.plugin.mcp.support.McpExpectedState.matchesStrictWave1State;
 import static dev.turboism.plugin.mcp.support.McpExpectedState.parseStrictWave1State;
-import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
 import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
@@ -44,7 +43,8 @@ import java.util.function.Supplier;
 /**
  * Exposes Cubism 5.2+ Animation Parameter Controller inspection, transaction-eligible native-Undo
  * modeling authoring (upsert, remove, import, line conversion/splitting/reversal, calculation
- * order), and standalone headless preview baking on Cubism Editor 5.2.00 through 5.3.05.
+ * order), standalone headless permanent baking (with optional group filtering), and non-destructive
+ * PreviewSceneCache inspection/refresh/invalidation on Cubism Editor 5.2.00 through 5.3.05.
  */
 public final class McpParameterControllerDomain {
 
@@ -67,8 +67,14 @@ public final class McpParameterControllerDomain {
     public static final String OP_REVERSE_LINE_DIRECTION = "reverse_line_direction";
     /** Constant or field for op set calculation order. */
     public static final String OP_SET_CALCULATION_ORDER = "set_calculation_order";
-    /** Constant or field for op preview bake. */
+    /** Constant or field for op bake. */
+    public static final String OP_BAKE = "bake";
+    /** Constant or field for op preview bake (deprecated compatibility alias for permanent bake). */
     public static final String OP_PREVIEW_BAKE = "preview_bake";
+    /** Constant or field for op refresh preview cache. */
+    public static final String OP_REFRESH_PREVIEW_CACHE = "refresh_preview_cache";
+    /** Constant or field for op clear preview cache. */
+    public static final String OP_CLEAR_PREVIEW_CACHE = "clear_preview_cache";
     /** Constant or field for op upsert point. */
     public static final String OP_UPSERT_POINT = "upsert_point";
     /** Constant or field for op move point. */
@@ -84,7 +90,10 @@ public final class McpParameterControllerDomain {
             OP_SPLIT_LINE,
             OP_REVERSE_LINE_DIRECTION,
             OP_SET_CALCULATION_ORDER,
+            OP_BAKE,
             OP_PREVIEW_BAKE,
+            OP_REFRESH_PREVIEW_CACHE,
+            OP_CLEAR_PREVIEW_CACHE,
             OP_UPSERT_POINT,
             OP_MOVE_POINT,
             OP_REMOVE_POINT);
@@ -95,7 +104,9 @@ public final class McpParameterControllerDomain {
 
     static final int MAX_ID_LENGTH = 256;
     static final int MAX_JSON_LENGTH = 2 * 1024 * 1024;
-    static final Set<String> READ_KEYS = Set.of("includeJson", "includeCalculationOrder");
+    static final Set<String> READ_KEYS =
+            Set.of("includeJson", "includeCalculationOrder", "previewCacheFrame", "previewCacheRange");
+    static final Set<String> PREVIEW_CACHE_RANGE_KEYS = Set.of("startFrame", "endFrame");
     static final Set<String> APPLY_KEYS = Set.of(
             "expectedState",
             "operation",
@@ -116,7 +127,8 @@ public final class McpParameterControllerDomain {
             "startControllerGuid",
             "endControllerGuid",
             "lineControllerGuid",
-            "calculationOrder");
+            "calculationOrder",
+            "headControllerGuids");
     static final Set<String> TRACKING_KEYS = Set.of(
             "targetControllerGuid",
             "weight",
@@ -188,7 +200,23 @@ public final class McpParameterControllerDomain {
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                                 versions,
                                                 "Reads ordered Parameter Controller calculation groups when "
-                                                        + "includeCalculationOrder=true."))),
+                                                        + "includeCalculationOrder=true."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                "preview_cache_frame",
+                                                McpOperationEffect.READ,
+                                                true,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                versions,
+                                                "Checks whether the non-destructive PreviewSceneCache holds a valid "
+                                                        + "cached entry for previewCacheFrame."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                "preview_cache_range",
+                                                McpOperationEffect.READ,
+                                                true,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                versions,
+                                                "Counts valid non-destructive PreviewSceneCache entries within "
+                                                        + "previewCacheRange {startFrame, endFrame}."))),
                         execution,
                         this::read),
                 McpRegisteredTool.typed(
@@ -261,15 +289,43 @@ public final class McpParameterControllerDomain {
                                                         + "native Undo admission and joins active authoring "
                                                         + "transactions."),
                                         McpVersionSupport.OperationSupport.available(
+                                                OP_BAKE,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Runs a synchronous headless permanent Parameter Controller bake into "
+                                                        + "the active animation scene timeline via AnimationBakingBridge "
+                                                        + "(optionally filtered by headControllerGuids). Permanently "
+                                                        + "overwrites target parameter keyframes; standalone timeline "
+                                                        + "write (not modeling-transaction eligible)."),
+                                        McpVersionSupport.OperationSupport.available(
                                                 OP_PREVIEW_BAKE,
                                                 McpOperationEffect.UNDOABLE_WRITE,
                                                 false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Runs a headless Parameter Controller preview bake into the active "
-                                                        + "animation scene timeline via AnimationBakingBridge. "
+                                                "Deprecated compatibility alias for permanent headless bake into the "
+                                                        + "active animation scene timeline via AnimationBakingBridge. "
                                                         + "Standalone timeline write (not modeling-transaction "
                                                         + "eligible)."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_REFRESH_PREVIEW_CACHE,
+                                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                versions,
+                                                "Refreshes the non-destructive PreviewSceneCache for the active "
+                                                        + "animation scene without modifying permanent timeline "
+                                                        + "keyframes."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_CLEAR_PREVIEW_CACHE,
+                                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                versions,
+                                                "Clears the non-destructive PreviewSceneCache for the active animation "
+                                                        + "scene without modifying permanent timeline keyframes."),
                                         McpVersionSupport.OperationSupport.available(
                                                 OP_UPSERT_POINT,
                                                 McpOperationEffect.UNDOABLE_WRITE,
@@ -305,6 +361,10 @@ public final class McpParameterControllerDomain {
             }
             final boolean includeJson = optionalBoolean(args, "includeJson", false);
             final boolean includeCalculationOrder = optionalBoolean(args, "includeCalculationOrder", false);
+            final Integer previewCacheFrame = parseOptionalNonNegativeInt(args, "previewCacheFrame");
+            final int[] previewCacheRange = args.get("previewCacheRange") == null
+                    ? null
+                    : parsePreviewCacheRange(args.get("previewCacheRange"));
             final McpStoredAuthoringDomain.Context active = contextSupplier.get();
             final ParameterControllers handle = active.model().parameterControllers();
             final List<Map<String, Object>> controllers = projectControllers(handle.controllers());
@@ -321,6 +381,14 @@ public final class McpParameterControllerDomain {
             }
             if (includeCalculationOrder) {
                 output.put("calculationOrder", projectCalculationOrder(handle.calculationOrder()));
+            }
+            if (previewCacheFrame != null) {
+                output.put("hasPreviewCacheForFrame", handle.hasPreviewCacheForFrame(previewCacheFrame));
+            }
+            if (previewCacheRange != null) {
+                output.put(
+                        "previewCachedFrameCount",
+                        handle.countPreviewCachedFrames(previewCacheRange[0], previewCacheRange[1]));
             }
             return envelope(Collections.unmodifiableMap(output));
         } catch (RuntimeException failure) {
@@ -346,6 +414,7 @@ public final class McpParameterControllerDomain {
             String endGuid = null;
             String lineGuid = null;
             List<ParameterControllers.CalculationOrderUpdate> calcOrderUpdates = null;
+            List<String> bakeHeadControllerGuids = null;
             ParameterControllers.PointSpec upsertPointSpec = null;
             String movePointGuid = null;
             ParameterControllers.PointPosition movePointPosition = null;
@@ -423,7 +492,14 @@ public final class McpParameterControllerDomain {
                     requireAllowedArgs(args, Set.of("expectedState", "operation", "calculationOrder"), operation);
                     calcOrderUpdates = parseCalculationOrderUpdates(args.get("calculationOrder"));
                 }
-                case OP_PREVIEW_BAKE -> requireAllowedArgs(args, Set.of("expectedState", "operation"), operation);
+                case OP_BAKE -> {
+                    requireAllowedArgs(args, Set.of("expectedState", "operation", "headControllerGuids"), operation);
+                    if (args.containsKey("headControllerGuids") && args.get("headControllerGuids") != null) {
+                        bakeHeadControllerGuids = parseHeadControllerGuids(args.get("headControllerGuids"));
+                    }
+                }
+                case OP_PREVIEW_BAKE, OP_REFRESH_PREVIEW_CACHE, OP_CLEAR_PREVIEW_CACHE ->
+                    requireAllowedArgs(args, Set.of("expectedState", "operation"), operation);
                 case OP_UPSERT_POINT -> {
                     requireAllowedArgs(args, Set.of("expectedState", "operation", "point"), operation);
                     upsertPointSpec = parsePointSpec(args.get("point"), "point");
@@ -454,7 +530,10 @@ public final class McpParameterControllerDomain {
             String createdGuid = null;
             List<String> createdGuids = null;
             String affectedPointGuid = null;
+            ParameterControllers.PreviewBakeResult bakeResult = null;
             ParameterControllers.PreviewBakeResult previewBakeResult = null;
+            Boolean previewCacheRefreshed = null;
+            Boolean previewCacheCleared = null;
             switch (operation) {
                 case OP_UPSERT_CONTROLLER -> controllersHandle.upsertController(upsertSpec);
                 case OP_REMOVE_CONTROLLER -> controllersHandle.removeController(removeGuid);
@@ -464,7 +543,16 @@ public final class McpParameterControllerDomain {
                 case OP_REVERSE_LINE_DIRECTION ->
                     createdGuid = controllersHandle.reverseLineControllerDirection(lineGuid);
                 case OP_SET_CALCULATION_ORDER -> controllersHandle.setCalculationOrder(calcOrderUpdates);
-                case OP_PREVIEW_BAKE -> previewBakeResult = controllersHandle.previewBake();
+                case OP_BAKE ->
+                    bakeResult = bakeHeadControllerGuids == null
+                            ? controllersHandle.bake()
+                            : controllersHandle.bake(bakeHeadControllerGuids);
+                case OP_PREVIEW_BAKE -> previewBakeResult = controllersHandle.bake();
+                case OP_REFRESH_PREVIEW_CACHE -> previewCacheRefreshed = controllersHandle.refreshPreviewCache();
+                case OP_CLEAR_PREVIEW_CACHE -> {
+                    controllersHandle.clearPreviewCache();
+                    previewCacheCleared = Boolean.TRUE;
+                }
                 case OP_UPSERT_POINT -> affectedPointGuid = controllersHandle.upsertPoint(upsertPointSpec);
                 case OP_MOVE_POINT -> {
                     controllersHandle.movePoint(movePointGuid, movePointPosition);
@@ -494,14 +582,23 @@ public final class McpParameterControllerDomain {
             if (affectedPointGuid != null) {
                 output.put("pointGuid", affectedPointGuid);
             }
-            if (previewBakeResult != null) {
-                final Map<String, Object> bakeMap = new LinkedHashMap<>();
-                bakeMap.put("bakedGroupCount", previewBakeResult.bakedGroupCount());
-                bakeMap.put("bakedHeadControllerGuids", previewBakeResult.bakedHeadControllerGuids());
-                bakeMap.put("succeeded", previewBakeResult.succeeded());
-                output.put("previewBake", Collections.unmodifiableMap(bakeMap));
+            if (bakeResult != null) {
+                output.put("bake", projectBakeResult(bakeResult));
             }
-            output.put("undoEnvelope", "STANDALONE_NATIVE_UNDO");
+            if (previewBakeResult != null) {
+                output.put("previewBake", projectBakeResult(previewBakeResult));
+            }
+            if (previewCacheRefreshed != null) {
+                output.put("previewCacheRefreshed", previewCacheRefreshed);
+            }
+            if (previewCacheCleared != null) {
+                output.put("previewCacheCleared", previewCacheCleared);
+            }
+            output.put(
+                    "undoEnvelope",
+                    (OP_REFRESH_PREVIEW_CACHE.equals(operation) || OP_CLEAR_PREVIEW_CACHE.equals(operation))
+                            ? "NONE"
+                            : "STANDALONE_NATIVE_UNDO");
             try {
                 final McpStoredAuthoringDomain.Context after = contextSupplier.get();
                 output.put("state", after.binding());
@@ -775,6 +872,54 @@ public final class McpParameterControllerDomain {
         final float x = requiredFiniteFloat(map, "x", fieldName);
         final float y = requiredFiniteFloat(map, "y", fieldName);
         return new Point2(x, y);
+    }
+
+    private static Map<String, Object> projectBakeResult(final ParameterControllers.PreviewBakeResult result) {
+        final Map<String, Object> bakeMap = new LinkedHashMap<>();
+        bakeMap.put("bakedGroupCount", result.bakedGroupCount());
+        bakeMap.put("bakedHeadControllerGuids", result.bakedHeadControllerGuids());
+        bakeMap.put("succeeded", result.succeeded());
+        return Collections.unmodifiableMap(bakeMap);
+    }
+
+    private static List<String> parseHeadControllerGuids(final Object raw) {
+        if (!(raw instanceof List<?> items)) {
+            throw new IllegalArgumentException("headControllerGuids must be an array of controller GUID strings");
+        }
+        final List<String> guids = new ArrayList<>(items.size());
+        for (final Object item : items) {
+            if (!(item instanceof String value) || value.isBlank() || value.length() > MAX_ID_LENGTH) {
+                throw new IllegalArgumentException(
+                        "headControllerGuids entries must be non-blank strings up to " + MAX_ID_LENGTH + " chars");
+            }
+            guids.add(value);
+        }
+        return List.copyOf(guids);
+    }
+
+    private static Integer parseOptionalNonNegativeInt(final Map<String, Object> map, final String key) {
+        final Object raw = map.get(key);
+        if (raw == null) {
+            return null;
+        }
+        if (!(raw instanceof Number number)) {
+            throw new IllegalArgumentException(key + " must be a non-negative integer");
+        }
+        final double d = number.doubleValue();
+        if (!Double.isFinite(d) || d != Math.rint(d) || d < 0 || d > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(key + " must be a non-negative integer");
+        }
+        return number.intValue();
+    }
+
+    private static int[] parsePreviewCacheRange(final Object raw) {
+        final Map<String, Object> map = requireObject(raw, "previewCacheRange", PREVIEW_CACHE_RANGE_KEYS);
+        final int startFrame = requiredNonNegativeInt(map, "startFrame", "previewCacheRange");
+        final int endFrame = requiredNonNegativeInt(map, "endFrame", "previewCacheRange");
+        if (endFrame < startFrame) {
+            throw new IllegalArgumentException("previewCacheRange.endFrame must be >= startFrame");
+        }
+        return new int[] {startFrame, endFrame};
     }
 
     private static int requiredNonNegativeInt(

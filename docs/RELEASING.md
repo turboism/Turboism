@@ -279,7 +279,7 @@ version value; **digest** = retained external trust-boundary or transfer digest.
 | Framework update `manifestSha256`, entry `sha256`, `objectsSha256` | digest | update signature envelope, signed update manifest, incremental candidate descriptor | `UpdateManifestVerifier`, `UpdateManifest`, `FrameworkUpdateApplier`, `FrameworkInstallationReceiptLoader`, `distribution/incremental.mjs` | Written at update packaging/signing time. Authenticates untrusted CDN/R2 update transfers. |
 | Plugin catalog `catalogSha256`, `artifact.sha256`, `descriptorSha256`, `files[].sha256` | digest | Ed25519-signed catalog envelope, `releases[].artifact`, `.tplugin` file list | `PluginCatalogVerifier`, `PluginMarketService`, `RuntimePluginAutoUpdater`, `LocalPluginPackageInspector` | Written by the Plugin Directory publisher/packager. Verifies downloaded plugin archives against the signed catalog. |
 | External dependency & archive `sha256` | digest | `gradle/wrapper/gradle-wrapper.properties`, `gradle/verification-metadata.xml`, `packaging/managed-graal.json` | Gradle wrapper, Gradle dependency verification, `ManagedGraalRuntimeService`, Windows installer scripts | Pinned per external binary upgrade. Authenticates third-party downloads outside the repository. |
-| Reviewed host artifact `sha256` (20 releases) | digest | `compatibility/cubism/reviewed-releases.json` | `ReviewedHostArtifacts`, `ReviewedHostContract`, `CubismHostCompatibilityResolver`, `CubismNativeIconResolver` | Single whole-JAR declaration per reviewed Cubism release; `scripts/generate_reviewed_releases.py` regenerates the Java table. |
+| Reviewed host artifact `sha256` | digest | `compatibility/cubism/reviewed-releases.json` | `ReviewedHostArtifacts`, `ReviewedHostContract`, `CubismHostCompatibilityResolver`, `CubismNativeIconResolver` | Authoritative inventory of reviewed Cubism releases (single whole-JAR declaration per release; do not hardcode counts); `scripts/generate_reviewed_releases.py` regenerates the Java table. |
 | Release asset `.sha256` sidecars | digest | GitHub Release assets | `verify-release.py`, `mirror.mjs`, plugin-template `setup.sh` | Generated once at release packaging for transfer integrity. |
 
 ### Retired internal digests and reader compatibility
@@ -478,6 +478,12 @@ The manual `workflow_dispatch` entry point is restricted to `turboism/Turboism` 
 `require_token` to `true`, binds `source_sha` to the immutable `github.sha`, and executes
 `./gradlew --no-daemon verifyReviewedCubismArtifacts checkCubismVersionCoverage -PturboismRequireCubismJars=true --console=plain`.
 Confirm that the run succeeds without emitting the missing-token notice or fail-closed error summary.
+
+### Updating repository rulesets via GitHub CLI
+
+When managing repository rulesets with the GitHub CLI (`gh`), REST `PATCH /repos/{owner}/{repo}/rulesets/{id}`
+can return `404` under the `gh` OAuth token even when `GET`, `POST`, and `DELETE` succeed on the same resource.
+Update existing rulesets through the GraphQL `updateRepositoryRuleset` mutation (via `gh api graphql`) instead.
 
 ## Global build ledger
 
