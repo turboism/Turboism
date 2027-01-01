@@ -51,6 +51,7 @@ def _repo_root(anchor: Path | str = __file__) -> Path:
             for p in (path, *path.parents)
             if (p / "gradle/common-java.gradle.kts").is_file()
             or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+            or (p / "scripts" / "preview" / "host_validation.py").is_file()
         ),
         None,
     )

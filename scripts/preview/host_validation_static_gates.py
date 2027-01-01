@@ -57,6 +57,7 @@ _ROOT_CANDIDATE = next(
         for p in Path(__file__).resolve().parents
         if (p / "gradle/common-java.gradle.kts").is_file()
         or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+        or (p / "scripts" / "preview" / "host_validation.py").is_file()
     ),
     None,
 )

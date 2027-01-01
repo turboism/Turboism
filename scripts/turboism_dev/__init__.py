@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import TYPE_CHECKING
+
 from .family_records import (
     OPEN_RANGE_SUFFIX,
     RANGE_SEPARATOR,
@@ -31,7 +34,7 @@ from .java_source import (
     strip_kotlin_comments,
 )
 from .json_io import atomic_write_json, dump_json, read_json, write_json
-from .paths import REPO_ROOT, SCRIPTS_DIR, repo_root, scripts_dir
+from .paths import repo_root, scripts_dir
 from .versions import (
     compact_to_dotted,
     compare_cubism_versions,
@@ -42,6 +45,22 @@ from .versions import (
     parse_cubism_version,
     version_tag,
 )
+
+if TYPE_CHECKING:
+    from .paths import REPO_ROOT as REPO_ROOT
+    from .paths import SCRIPTS_DIR as SCRIPTS_DIR
+
+
+def __getattr__(name: str) -> Path:
+    """Lazily forward REPO_ROOT and SCRIPTS_DIR to turboism_dev.paths."""
+    if name in ("REPO_ROOT", "SCRIPTS_DIR"):
+        from . import paths as _paths
+
+        value: Path = getattr(_paths, name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "DEFAULT_CHUNK_SIZE",

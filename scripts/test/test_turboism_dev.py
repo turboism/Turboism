@@ -81,6 +81,36 @@ class TestTurboismDevPaths(unittest.TestCase):
             self.assertEqual(repo_root(deep), fake_root)
             self.assertEqual(scripts_dir(deep), fake_root / "scripts")
 
+    def test_submodule_import_succeeds_without_repo_markers(self) -> None:
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            scripts_copy = Path(tmp) / "tool" / "scripts"
+            pkg_copy = scripts_copy / "turboism_dev"
+            pkg_copy.mkdir(parents=True)
+            for py_file in (SCRIPTS_DIR / "turboism_dev").glob("*.py"):
+                (pkg_copy / py_file.name).write_bytes(py_file.read_bytes())
+            code = (
+                "import sys\n"
+                "sys.path.insert(0, sys.argv[1])\n"
+                "from turboism_dev.hashing import sha256_json\n"
+                "from turboism_dev.json_io import dump_json\n"
+                "assert len(sha256_json({'ok': True})) == 64\n"
+                "assert dump_json({'ok': True}).strip()\n"
+                "import turboism_dev\n"
+                "try:\n"
+                "    _ = turboism_dev.REPO_ROOT\n"
+                "    raise SystemExit('expected ValueError')\n"
+                "except ValueError:\n"
+                "    pass\n"
+            )
+            subprocess.run(
+                [sys.executable, "-I", "-B", "-c", code, str(scripts_copy)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+
 
 class TestTurboismDevFamilyRecords(unittest.TestCase):
     VERSIONS = ["5.0.00", "5.1.00", "5.2.00", "5.3.00", "5.3.05"]

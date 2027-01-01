@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    REPO_ROOT: Path
+    SCRIPTS_DIR: Path
 
 
 def _find_repo_root(anchor: Path | str) -> Path:
@@ -17,9 +22,29 @@ def _find_repo_root(anchor: Path | str) -> Path:
     raise ValueError(f"no Turboism repository root above {path}")
 
 
-# Canonical repository root resolved via upward marker search from this module.
-REPO_ROOT: Path = _find_repo_root(__file__)
-SCRIPTS_DIR: Path = REPO_ROOT / "scripts"
+_CACHED_REPO_ROOT: Path | None = None
+
+
+def _default_repo_root() -> Path:
+    """Lazily resolve and cache the canonical repository root from this module."""
+    global _CACHED_REPO_ROOT
+    if _CACHED_REPO_ROOT is None:
+        _CACHED_REPO_ROOT = _find_repo_root(__file__)
+    return _CACHED_REPO_ROOT
+
+
+def __getattr__(name: str) -> Path:
+    """Lazily resolve module-level REPO_ROOT and SCRIPTS_DIR on first access."""
+    if name == "REPO_ROOT":
+        value = _default_repo_root()
+        globals()["REPO_ROOT"] = value
+        return value
+    if name == "SCRIPTS_DIR":
+        value = _default_repo_root() / "scripts"
+        globals()["SCRIPTS_DIR"] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 # Deterministic build products live below this untracked root. Paths are kept
 # repository-relative so every consumer can resolve them against its own tree.
@@ -43,7 +68,7 @@ def repo_root(anchor: Path | str | None = None) -> Path:
     explicit ``--root`` must use that path as-is instead of this function.
     """
     if anchor is None:
-        return REPO_ROOT
+        return _default_repo_root()
     return _find_repo_root(anchor)
 
 
