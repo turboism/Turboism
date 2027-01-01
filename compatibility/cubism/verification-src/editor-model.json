@@ -105173,6 +105173,44 @@
           "id": "cubism.mapping.v5_3_02.editor_model.method.selector_clear_sub_selection"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.warp-bezier-extension.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/warpBezier/CWarpDeformerBezierExtension",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource;III)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.constructor.warp_bezier_extension"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.constructor.warp_bezier_extension"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.constructor.warp_bezier_extension"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -107437,7 +107475,8 @@
         2858,
         2859,
         2860,
-        2861
+        2861,
+        2862
       ]
     },
     {
@@ -109703,7 +109742,8 @@
         2858,
         2859,
         2860,
-        2861
+        2861,
+        2862
       ]
     },
     {
@@ -111970,7 +112010,8 @@
         2858,
         2859,
         2860,
-        2861
+        2861,
+        2862
       ]
     },
     {
@@ -114238,7 +114279,8 @@
         2858,
         2859,
         2860,
-        2861
+        2861,
+        2862
       ]
     },
     {
@@ -116602,7 +116644,8 @@
         2858,
         2859,
         2860,
-        2861
+        2861,
+        2862
       ]
     },
     {
@@ -118971,7 +119014,8 @@
         2858,
         2859,
         2860,
-        2861
+        2861,
+        2862
       ]
     },
     {
@@ -121340,7 +121384,8 @@
         2858,
         2859,
         2860,
-        2861
+        2861,
+        2862
       ]
     },
     {
@@ -123853,7 +123898,8 @@
         2858,
         2859,
         2860,
-        2861
+        2861,
+        2862
       ]
     },
     {
@@ -126366,7 +126412,8 @@
         2858,
         2859,
         2860,
-        2861
+        2861,
+        2862
       ]
     },
     {
@@ -128964,7 +129011,8 @@
         2858,
         2859,
         2860,
-        2861
+        2861,
+        2862
       ]
     },
     {
@@ -131570,7 +131618,8 @@
         2858,
         2859,
         2860,
-        2861
+        2861,
+        2862
       ]
     },
     {
@@ -134176,7 +134225,8 @@
         2858,
         2859,
         2860,
-        2861
+        2861,
+        2862
       ]
     },
     {
@@ -136782,7 +136832,8 @@
         2858,
         2859,
         2860,
-        2861
+        2861,
+        2862
       ]
     },
     {
@@ -139388,7 +139439,8 @@
         2858,
         2859,
         2860,
-        2861
+        2861,
+        2862
       ]
     }
   ],
