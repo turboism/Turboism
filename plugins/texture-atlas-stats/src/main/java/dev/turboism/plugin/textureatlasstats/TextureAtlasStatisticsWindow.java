@@ -116,6 +116,7 @@ final class TextureAtlasStatisticsWindow {
     private static final String KEY_TAB_PAGES = "texture-atlas-stats.window.tab.pages";
     private static final String KEY_FILTER_IMBALANCED = "texture-atlas-stats.window.filter.imbalanced";
     private static final String KEY_FILTER_SEARCH = "texture-atlas-stats.window.filter.search";
+    private static final String KEY_FILTER_NO_MATCH = "texture-atlas-stats.window.filter.no-match";
     private static final String KEY_BUTTON_GO_TO_PAGE = "texture-atlas-stats.window.button.go-to-page";
     private static final String KEY_BUTTON_FOCUS_MESH = "texture-atlas-stats.window.button.focus-mesh";
     private static final String KEY_BUTTON_SCALE_HALF = "texture-atlas-stats.window.button.scale-half";
@@ -124,6 +125,7 @@ final class TextureAtlasStatisticsWindow {
     private static final String KEY_BUTTON_SWITCH_PAGE = "texture-atlas-stats.window.button.switch-page";
     private static final String KEY_BUTTON_REFRESH = "texture-atlas-stats.window.button.refresh";
     private static final String KEY_BUTTON_CLOSE = "texture-atlas-stats.window.button.close";
+    private static final String KEY_FEEDBACK_SCALE_APPLIED = "texture-atlas-stats.window.feedback.scale-applied";
     private static final String KEY_FEEDBACK_SCALE_CLAMPED = "texture-atlas-stats.window.feedback.scale-clamped";
     private static final String KEY_FEEDBACK_SCALE_FAILED = "texture-atlas-stats.window.feedback.scale-failed";
     private static final String KEY_FEEDBACK_ACTION_UNAVAILABLE =
@@ -164,6 +166,8 @@ final class TextureAtlasStatisticsWindow {
     private final JButton switchPageButton;
     private Map<String, Integer> modelImagePageIndex = Map.of();
     private TextureAtlasStatisticsSnapshot latestSnapshot;
+    private String pendingScaleFeedback;
+    private long updateSequence;
     private boolean updatingBudgetControls;
     private boolean disposed;
 
@@ -259,11 +263,13 @@ final class TextureAtlasStatisticsWindow {
         if (disposed || snapshot == null) {
             return;
         }
+        updateSequence++;
         latestSnapshot = snapshot;
         syncBudgetControls(snapshot.budgetConfig());
         modelImagePageIndex = indexModelImagePages(snapshot.pages());
 
         if (!snapshot.available()) {
+            pendingScaleFeedback = null;
             final String unavailable = i18n.text(KEY_UNAVAILABLE);
             imagesValueLabel.setText(unavailable);
             pageValueLabel.setText(NO_DATA);
@@ -318,7 +324,7 @@ final class TextureAtlasStatisticsWindow {
         final int previousPageSelection = selectedPageIndexOrMinusOne();
         pagesModel.setPages(snapshot.pages(), snapshot.activePage());
         restorePageSelection(previousPageSelection);
-        applyDensityFilter();
+        applyDensityFilter(true);
         updatePagesActionButtons();
     }
 
@@ -386,12 +392,28 @@ final class TextureAtlasStatisticsWindow {
         return vramValueLabel;
     }
 
+    JPanel vramCard() {
+        return vramCard;
+    }
+
     JLabel pagesBudgetValueLabel() {
         return pagesBudgetValueLabel;
     }
 
+    JPanel pagesBudgetCard() {
+        return pagesBudgetCard;
+    }
+
     JLabel densityStatusLabel() {
         return densityStatusLabel;
+    }
+
+    JTextField searchField() {
+        return searchField;
+    }
+
+    JCheckBox imbalancedOnlyCheckBox() {
+        return imbalancedOnlyCheckBox;
     }
 
     private void buildUi() {
@@ -490,20 +512,15 @@ final class TextureAtlasStatisticsWindow {
         final TextureAtlasBudgetConfig config = snapshot.budgetConfig();
         final TextureAtlasBudgetConfig.BudgetEvaluation eval = snapshot.budgetEvaluation();
 
-        final String statusText = budgetStatusLabel(eval.status());
+        final TextureAtlasBudgetConfig.BudgetStatus vramStatus = eval.vramStatus();
+        final String statusText = budgetStatusLabel(vramStatus);
         vramValueLabel.setText(i18n.format(
                 KEY_CARD_VRAM_VALUE,
                 formatTwoDecimals(eval.totalVramMegabytes()),
                 formatOneDecimal(config.maxVramMegabytes()),
                 statusText));
-        final TextureAtlasBudgetConfig.BudgetStatus vramStatus = eval.vramExceeded()
-                ? TextureAtlasBudgetConfig.BudgetStatus.EXCEEDED
-                : (eval.status() == TextureAtlasBudgetConfig.BudgetStatus.WARNING && !eval.pageOccupancyWarning()
-                        ? TextureAtlasBudgetConfig.BudgetStatus.WARNING
-                        : TextureAtlasBudgetConfig.BudgetStatus.OK);
-        vramValueLabel.setForeground(budgetColor(eval.status()));
-        applyCardStatusBorder(
-                vramCard, eval.status() == TextureAtlasBudgetConfig.BudgetStatus.OK ? vramStatus : eval.status());
+        vramValueLabel.setForeground(budgetColor(vramStatus));
+        applyCardStatusBorder(vramCard, vramStatus);
 
         pagesBudgetValueLabel.setText(i18n.format(
                 KEY_CARD_PAGES_BUDGET_VALUE,
@@ -676,7 +693,7 @@ final class TextureAtlasStatisticsWindow {
         scaleResetButton.addActionListener(ignored -> handleQuickScaleSelectedMesh(RESET_SCALE_VALUE, false));
         scaleDoubleButton.addActionListener(ignored -> handleQuickScaleSelectedMesh(DOUBLE_SCALE_FACTOR, true));
 
-        final JPanel actionBar = new JPanel(new BorderLayout(FILTER_GAP, 0));
+        final JPanel actionBar = new JPanel(new BorderLayout(0, 4));
         actionBar.setOpaque(false);
         final JPanel buttonsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, FILTER_GAP, 0));
         buttonsPanel.setOpaque(false);
@@ -685,11 +702,15 @@ final class TextureAtlasStatisticsWindow {
         buttonsPanel.add(scaleHalfButton);
         buttonsPanel.add(scaleResetButton);
         buttonsPanel.add(scaleDoubleButton);
-        actionBar.add(buttonsPanel, BorderLayout.WEST);
+        actionBar.add(buttonsPanel, BorderLayout.NORTH);
 
+        final JPanel statusRow = new JPanel(new BorderLayout());
+        statusRow.setOpaque(false);
+        statusRow.setBorder(BorderFactory.createEmptyBorder(0, FILTER_GAP, 0, FILTER_GAP));
         densityStatusLabel.setForeground(TurboismThemeTokens.textMuted());
         densityStatusLabel.setFont(densityStatusLabel.getFont().deriveFont(Font.PLAIN, TITLE_FONT_SIZE));
-        actionBar.add(densityStatusLabel, BorderLayout.EAST);
+        statusRow.add(densityStatusLabel, BorderLayout.WEST);
+        actionBar.add(statusRow, BorderLayout.SOUTH);
 
         updateDensityActionButtons();
 
@@ -778,6 +799,11 @@ final class TextureAtlasStatisticsWindow {
     }
 
     private void applyDensityFilter() {
+        pendingScaleFeedback = null;
+        applyDensityFilter(false);
+    }
+
+    private void applyDensityFilter(final boolean preserveTransientFeedback) {
         final String previousMeshId =
                 selectedDensityEntry() != null ? selectedDensityEntry().artMeshId() : null;
         final TextureAtlasStatisticsSnapshot snapshot = latestSnapshot;
@@ -804,7 +830,12 @@ final class TextureAtlasStatisticsWindow {
         }
         densityModel.setEntries(filtered);
         restoreDensitySelection(previousMeshId);
-        if (summary.outliers().isEmpty()) {
+        if (preserveTransientFeedback && pendingScaleFeedback != null) {
+            densityStatusLabel.setText(pendingScaleFeedback);
+            pendingScaleFeedback = null;
+        } else if (!query.isEmpty() && filtered.isEmpty()) {
+            densityStatusLabel.setText(i18n.text(KEY_FILTER_NO_MATCH));
+        } else if (summary.outliers().isEmpty()) {
             densityStatusLabel.setText(i18n.text(KEY_DENSITY_BALANCED));
         } else {
             densityStatusLabel.setText("");
@@ -836,13 +867,18 @@ final class TextureAtlasStatisticsWindow {
             return;
         }
         final double requested = relative ? entry.atlasScale() * factorOrTarget : factorOrTarget;
+        final long sequenceBefore = updateSequence;
         final AtlasWindowActions.ScaleActionResult result = actions.scaleModelImage(entry.modelImageId(), requested);
         if (!result.applied()) {
+            pendingScaleFeedback = null;
             densityStatusLabel.setText(i18n.text(KEY_FEEDBACK_SCALE_FAILED));
-        } else if (result.clamped()) {
-            densityStatusLabel.setText(
-                    i18n.format(KEY_FEEDBACK_SCALE_CLAMPED, formatTwoDecimals(result.appliedScale())));
+            return;
         }
+        final String feedback = result.clamped()
+                ? i18n.format(KEY_FEEDBACK_SCALE_CLAMPED, formatTwoDecimals(result.appliedScale()))
+                : i18n.format(KEY_FEEDBACK_SCALE_APPLIED, formatTwoDecimals(result.appliedScale()));
+        densityStatusLabel.setText(feedback);
+        pendingScaleFeedback = updateSequence == sequenceBefore ? feedback : null;
     }
 
     private void handleSwitchToSelectedPage() {

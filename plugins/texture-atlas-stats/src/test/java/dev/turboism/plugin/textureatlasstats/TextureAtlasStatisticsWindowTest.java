@@ -13,7 +13,9 @@ import dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorItem;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorPage;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
+import java.awt.Dimension;
 import java.awt.GraphicsEnvironment;
+import java.awt.Point;
 import java.awt.event.MouseEvent;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -26,6 +28,8 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.SwingUtilities;
+import javax.swing.border.CompoundBorder;
+import javax.swing.border.LineBorder;
 import org.junit.jupiter.api.Test;
 
 class TextureAtlasStatisticsWindowTest {
@@ -110,14 +114,27 @@ class TextureAtlasStatisticsWindowTest {
                 window.focusMeshButton().doClick();
                 assertEquals(List.of("m-over"), actions.focusedMeshes);
 
+                actions.onScale = (modelImageId, requestedScale) -> {
+                    final double clamped = Math.max(
+                            AtlasWindowActions.MIN_SAFE_SCALE,
+                            Math.min(AtlasWindowActions.MAX_SAFE_SCALE, requestedScale));
+                    final boolean wasClamped = Math.abs(clamped - requestedScale) > 1e-9;
+                    window.update(sampleSnapshot(new TextureAtlasBudgetConfig(16.0, 4, 85.0), clamped, true));
+                    return AtlasWindowActions.ScaleActionResult.applied(requestedScale, clamped, wasClamped);
+                };
+
                 window.scaleHalfButton().doClick();
                 window.scaleDoubleButton().doClick();
                 window.scaleResetButton().doClick();
                 assertEquals(3, actions.scaleCalls.size());
                 assertEquals("img-over", actions.scaleCalls.get(0).modelImageId());
                 assertEquals(1.0, actions.scaleCalls.get(0).requestedScale(), 1e-6); // 2.0 * 0.5
-                assertEquals(4.0, actions.scaleCalls.get(1).requestedScale(), 1e-6); // 2.0 * 2.0
+                assertEquals(2.0, actions.scaleCalls.get(1).requestedScale(), 1e-6); // 1.0 * 2.0 (uses refreshed scale)
                 assertEquals(1.0, actions.scaleCalls.get(2).requestedScale(), 1e-6); // reset 1.0
+                assertTrue(
+                        window.densityStatusLabel().getText().contains("1.00x"),
+                        "scale success feedback should be shown: "
+                                + window.densityStatusLabel().getText());
 
                 // Budget spinner edit and Reset button trigger callbacks immediately
                 window.maxVramSpinner().setValue(64.0);
@@ -176,7 +193,181 @@ class TextureAtlasStatisticsWindowTest {
         }
     }
 
+    @Test
+    void keepsVramCardOkWhenOnlyPageCountOrOccupancyAlerts() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Swing window test requires non-headless display (xvfb-run)");
+
+        final PluginLocalization i18n = loadEnglishLocalization();
+        final RecordingActions actions = new RecordingActions();
+        final AtomicReference<TextureAtlasStatisticsWindow> windowRef = new AtomicReference<>();
+
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final TextureAtlasStatisticsWindow window =
+                        TextureAtlasStatisticsWindow.create(i18n, actions, () -> {});
+                assertNotNull(window);
+                windowRef.set(window);
+
+                // Page count exceeded (2 / 1) while VRAM (20.00 / 64.0 MB) is OK.
+                window.update(sampleSnapshot(new TextureAtlasBudgetConfig(64.0, 1, 85.0)));
+                assertTrue(
+                        window.vramValueLabel().getText().contains("(OK)"),
+                        "VRAM card must show OK when only page count exceeds budget: "
+                                + window.vramValueLabel().getText());
+                assertEquals(
+                        TurboismThemeTokens.successForeground(),
+                        window.vramValueLabel().getForeground());
+                assertEquals(TurboismThemeTokens.borderColor(), outerBorderColor(window.vramCard()));
+                assertEquals(
+                        TurboismThemeTokens.errorForeground(),
+                        window.pagesBudgetValueLabel().getForeground());
+
+                // Single-page occupancy warning (87.9% >= 85%) while VRAM (4.00 / 64.0 MB) is OK.
+                final TextureAtlasEditorPage highOccPage = new TextureAtlasEditorPage(
+                        0,
+                        "Page 0",
+                        1024,
+                        1024,
+                        true,
+                        List.of(new TextureAtlasEditorItem(
+                                "img-big", "Big", 0, 960, 960, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 960.0, 960.0)));
+                final TextureAtlasStatisticsSnapshot occWarnSnapshot = TextureAtlasStatisticsSnapshot.of(
+                        true,
+                        1,
+                        1,
+                        List.of(highOccPage),
+                        Optional.of(highOccPage),
+                        null,
+                        new TextureAtlasBudgetConfig(64.0, 4, 85.0));
+                window.update(occWarnSnapshot);
+                assertTrue(
+                        window.vramValueLabel().getText().contains("(OK)"),
+                        "VRAM card must show OK when only page occupancy warns: "
+                                + window.vramValueLabel().getText());
+                assertEquals(
+                        TurboismThemeTokens.successForeground(),
+                        window.vramValueLabel().getForeground());
+                assertEquals(TurboismThemeTokens.borderColor(), outerBorderColor(window.vramCard()));
+                assertEquals(
+                        TurboismThemeTokens.warningForeground(),
+                        window.pagesBudgetValueLabel().getForeground());
+            });
+        } finally {
+            final TextureAtlasStatisticsWindow window = windowRef.get();
+            if (window != null) {
+                SwingUtilities.invokeAndWait(window::close);
+            }
+        }
+    }
+
+    @Test
+    void separatesStatusRowAtMinimumWidthAndShowsEmptySearchAndTransientScaleFeedback() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Swing window test requires non-headless display (xvfb-run)");
+
+        final PluginLocalization i18n = loadEnglishLocalization();
+        final RecordingActions actions = new RecordingActions();
+        final AtomicReference<TextureAtlasStatisticsWindow> windowRef = new AtomicReference<>();
+
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final TextureAtlasStatisticsWindow window =
+                        TextureAtlasStatisticsWindow.create(i18n, actions, () -> {});
+                assertNotNull(window);
+                windowRef.set(window);
+
+                window.dialog().setSize(new Dimension(660, 460));
+                window.update(sampleSnapshot(TextureAtlasBudgetConfig.DEFAULTS, 3.0, true));
+                window.dialog().doLayout();
+                window.dialog().validate();
+
+                // Verify densityStatusLabel sits on a dedicated row below the 5 action buttons.
+                final Point buttonLoc = SwingUtilities.convertPoint(
+                        window.scaleDoubleButton().getParent(),
+                        window.scaleDoubleButton().getLocation(),
+                        window.dialog().getContentPane());
+                final Point statusLoc = SwingUtilities.convertPoint(
+                        window.densityStatusLabel().getParent(),
+                        window.densityStatusLabel().getLocation(),
+                        window.dialog().getContentPane());
+                assertTrue(
+                        statusLoc.y >= buttonLoc.y + window.scaleDoubleButton().getHeight(),
+                        "densityStatusLabel (y="
+                                + statusLoc.y
+                                + ") must be positioned below the action buttons row (bottom="
+                                + (buttonLoc.y + window.scaleDoubleButton().getHeight())
+                                + ")");
+
+                // Empty search result shows dedicated feedback instead of clearing the status label.
+                window.searchField().setText("nonexistent-mesh-query");
+                assertEquals(0, window.densityTable().getRowCount());
+                assertEquals(
+                        "No ArtMesh matches the current search filter.",
+                        window.densityStatusLabel().getText());
+
+                // Clearing search restores the outlier row.
+                window.searchField().setText("");
+                assertEquals(1, window.densityTable().getRowCount());
+                assertEquals("", window.densityStatusLabel().getText());
+
+                // Async refresh after clamped scale preserves clamped feedback.
+                window.densityTable().setRowSelectionInterval(0, 0);
+                final AtomicReference<Runnable> deferredRefresh = new AtomicReference<>();
+                actions.onScale = (modelImageId, requestedScale) -> {
+                    final double clamped = Math.max(
+                            AtlasWindowActions.MIN_SAFE_SCALE,
+                            Math.min(AtlasWindowActions.MAX_SAFE_SCALE, requestedScale));
+                    final boolean wasClamped = Math.abs(clamped - requestedScale) > 1e-9;
+                    deferredRefresh.set(
+                            () -> window.update(sampleSnapshot(TextureAtlasBudgetConfig.DEFAULTS, clamped, true)));
+                    return AtlasWindowActions.ScaleActionResult.applied(requestedScale, clamped, wasClamped);
+                };
+                window.scaleDoubleButton().doClick(); // 3.0 * 2.0 = 6.0 -> clamped to 4.00x
+                assertNotNull(deferredRefresh.get());
+                deferredRefresh.get().run();
+                assertEquals(
+                        "Scale clamped to safe limit (4.00x).",
+                        window.densityStatusLabel().getText());
+
+                // Scaling into balanced range while "Imbalanced only" is checked removes row, disables buttons,
+                // and keeps scale-applied feedback visible.
+                window.densityTable().setRowSelectionInterval(0, 0);
+                actions.onScale = (modelImageId, requestedScale) -> {
+                    deferredRefresh.set(() ->
+                            window.update(sampleSnapshot(TextureAtlasBudgetConfig.DEFAULTS, requestedScale, false)));
+                    return AtlasWindowActions.ScaleActionResult.applied(requestedScale, requestedScale, false);
+                };
+                window.scaleResetButton().doClick();
+                deferredRefresh.get().run();
+                assertEquals(0, window.densityTable().getRowCount());
+                assertFalse(window.goToPageButton().isEnabled());
+                assertFalse(window.focusMeshButton().isEnabled());
+                assertFalse(window.scaleHalfButton().isEnabled());
+                assertFalse(window.scaleResetButton().isEnabled());
+                assertFalse(window.scaleDoubleButton().isEnabled());
+                assertEquals(
+                        "Updated atlas scale to 1.00x.",
+                        window.densityStatusLabel().getText());
+            });
+        } finally {
+            final TextureAtlasStatisticsWindow window = windowRef.get();
+            if (window != null) {
+                SwingUtilities.invokeAndWait(window::close);
+            }
+        }
+    }
+
+    private static java.awt.Color outerBorderColor(final javax.swing.JPanel card) {
+        final CompoundBorder compound = (CompoundBorder) card.getBorder();
+        final LineBorder line = (LineBorder) compound.getOutsideBorder();
+        return line.getLineColor();
+    }
+
     private static TextureAtlasStatisticsSnapshot sampleSnapshot(final TextureAtlasBudgetConfig config) {
+        return sampleSnapshot(config, 2.0, true);
+    }
+
+    private static TextureAtlasStatisticsSnapshot sampleSnapshot(
+            final TextureAtlasBudgetConfig config, final double overScale, final boolean overStillOutlier) {
         final TextureAtlasEditorPage page0 = new TextureAtlasEditorPage(
                 0,
                 "Page 0",
@@ -185,6 +376,7 @@ class TextureAtlasStatisticsWindowTest {
                 true,
                 List.of(new TextureAtlasEditorItem(
                         "img-bal", "Face", 0, 512, 512, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 512.0, 512.0)));
+        final double scaledSize = 256.0 * overScale;
         final TextureAtlasEditorPage page1 = new TextureAtlasEditorPage(
                 1,
                 "Page 1",
@@ -192,18 +384,30 @@ class TextureAtlasStatisticsWindowTest {
                 1024,
                 false,
                 List.of(new TextureAtlasEditorItem(
-                        "img-over", "Hair Highlight", 1, 256, 256, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 512.0, 512.0)));
+                        "img-over",
+                        "Hair Highlight",
+                        1,
+                        256,
+                        256,
+                        0.0,
+                        0.0,
+                        0.0,
+                        overScale,
+                        0.0,
+                        0.0,
+                        scaledSize,
+                        scaledSize)));
         final ArtMeshTexelDensity over = new ArtMeshTexelDensity(
                 "m-over",
                 "Hair Highlight",
                 "img-over",
                 256,
                 256,
-                2.0,
+                overScale,
                 4.0,
-                8.0,
-                1.0,
-                TexelDensityStatus.OVER_SAMPLED,
+                4.0 * overScale,
+                overStillOutlier ? 1.0 : 0.0,
+                overStillOutlier ? TexelDensityStatus.OVER_SAMPLED : TexelDensityStatus.BALANCED,
                 12,
                 100.0,
                 1600.0);
@@ -221,8 +425,18 @@ class TextureAtlasStatisticsWindowTest {
                 24,
                 400.0,
                 1600.0);
-        final TexelDensitySummary summary =
-                new TexelDensitySummary(2.0, 2, 2.0, 2.0, 8.0, 0, 1, 1, List.of(over), List.of(over, bal));
+        final List<ArtMeshTexelDensity> outliers = overStillOutlier ? List.of(over) : List.of();
+        final TexelDensitySummary summary = new TexelDensitySummary(
+                2.0,
+                2,
+                2.0,
+                2.0,
+                4.0 * overScale,
+                0,
+                overStillOutlier ? 1 : 2,
+                overStillOutlier ? 1 : 0,
+                outliers,
+                List.of(over, bal));
         return TextureAtlasStatisticsSnapshot.of(
                 true, 42, 18, List.of(page0, page1), Optional.of(page0), summary, config);
     }
@@ -266,6 +480,7 @@ class TextureAtlasStatisticsWindowTest {
         final List<String> focusedMeshes = new ArrayList<>();
         final List<ScaleCall> scaleCalls = new ArrayList<>();
         final List<TextureAtlasBudgetConfig> budgetUpdates = new ArrayList<>();
+        java.util.function.BiFunction<String, Double, ScaleActionResult> onScale;
         int resetCount;
 
         @Override
@@ -302,6 +517,9 @@ class TextureAtlasStatisticsWindowTest {
         @Override
         public ScaleActionResult scaleModelImage(final String modelImageId, final double requestedScale) {
             scaleCalls.add(new ScaleCall(modelImageId, requestedScale));
+            if (onScale != null) {
+                return onScale.apply(modelImageId, requestedScale);
+            }
             return ScaleActionResult.applied(requestedScale, requestedScale, false);
         }
 
