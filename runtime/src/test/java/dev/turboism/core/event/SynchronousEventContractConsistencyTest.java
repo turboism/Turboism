@@ -34,6 +34,7 @@ import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
+import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
@@ -115,6 +116,7 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(ActionInvocationEvent.BeforeVeto.class);
         expectedInterceptEvents.add(BackupLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(ExportLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(ImportLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(HistoryLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(EditorClipboardLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(TextureAtlasLifecycleEvent.BeforeVeto.class);
@@ -172,6 +174,7 @@ final class SynchronousEventContractConsistencyTest {
                 ExportLifecycleEvent.Before.class,
                 ExternalAppLinkLifecycleEvent.Before.class,
                 HistoryLifecycleEvent.Before.class,
+                ImportLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Before.class,
