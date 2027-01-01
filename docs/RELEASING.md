@@ -479,6 +479,12 @@ The manual `workflow_dispatch` entry point is restricted to `turboism/Turboism` 
 `./gradlew --no-daemon verifyReviewedCubismArtifacts checkCubismVersionCoverage -PturboismRequireCubismJars=true --console=plain`.
 Confirm that the run succeeds without emitting the missing-token notice or fail-closed error summary.
 
+### Updating repository rulesets via GitHub CLI
+
+When managing repository rulesets with the GitHub CLI (`gh`), REST `PATCH /repos/{owner}/{repo}/rulesets/{id}`
+can return `404` under the `gh` OAuth token even when `GET`, `POST`, and `DELETE` succeed on the same resource.
+Update existing rulesets through the GraphQL `updateRepositoryRuleset` mutation (via `gh api graphql`) instead.
+
 ## Global build ledger
 
 The reusable `allocate-build.yml` workflow atomically reserves a number in the
