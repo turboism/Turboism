@@ -9,9 +9,7 @@ import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService;
 import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService.EmptyVertexPolicy;
 import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService.WeightCleanupRequest;
 import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService.WeightCleanupResult;
-import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.BorderLayout;
-import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
@@ -29,7 +27,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.swing.BorderFactory;
-import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -37,7 +34,6 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
@@ -121,7 +117,8 @@ public final class WeightCleanupPanel extends JPanel {
         setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
 
         this.artMeshSelector = new SearchableArtMeshSelector(text, selectionReader);
-        this.artMeshSelector.setOnEmptySelectionNotice(() -> setStatusWarning(text.apply("status.selectionEmpty")));
+        this.artMeshSelector.setOnEmptySelectionNotice(
+                () -> SkinningPanelUiSupport.setStatusWarning(statusLabel, text.apply("status.selectionEmpty")));
         this.artMeshSelector.addSelectionListener(this::refreshMeshGlues);
 
         this.dryRunButton = new JButton(text.apply("cleanup.button.dryRun"));
@@ -157,7 +154,7 @@ public final class WeightCleanupPanel extends JPanel {
         updateActionStates();
         if (!preserveFeedback) {
             resultSummaryArea.setText(text.apply("cleanup.preview.empty"));
-            setStatusInfo(text.apply("cleanup.status.ready"));
+            SkinningPanelUiSupport.setStatusInfo(statusLabel, text.apply("cleanup.status.ready"));
         }
     }
 
@@ -182,7 +179,9 @@ public final class WeightCleanupPanel extends JPanel {
         maxInfluencesField.setText(String.valueOf(preset.maxInfluences()));
         cutoffField.setText(String.valueOf(preset.cutoff()));
         emptyPolicyCombo.setSelectedItem(preset.emptyVertexPolicy());
-        setStatusInfo(MessageFormat.format(text.apply("cleanup.status.presetLoaded"), text.apply(preset.labelKey())));
+        SkinningPanelUiSupport.setStatusInfo(
+                statusLabel,
+                MessageFormat.format(text.apply("cleanup.status.presetLoaded"), text.apply(preset.labelKey())));
     }
 
     /**
@@ -197,7 +196,7 @@ public final class WeightCleanupPanel extends JPanel {
         }
         final Optional<SkinningWeightTransferService> serviceOpt = serviceResolver.get();
         if (serviceOpt.isEmpty()) {
-            setStatusError(text.apply("error.noActiveModel"));
+            SkinningPanelUiSupport.setStatusError(statusLabel, text.apply("error.noActiveModel"));
             return null;
         }
         try {
@@ -213,16 +212,20 @@ public final class WeightCleanupPanel extends JPanel {
             resultSummaryArea.setText(formatResult(result));
             resultSummaryArea.setCaretPosition(0);
             if (dryRun) {
-                setStatusInfo(MessageFormat.format(
-                        text.apply("cleanup.status.dryRunDone"),
-                        result.prunedBindingCount(),
-                        result.modifiedVertices(),
-                        result.fallbackVertices()));
+                SkinningPanelUiSupport.setStatusInfo(
+                        statusLabel,
+                        MessageFormat.format(
+                                text.apply("cleanup.status.dryRunDone"),
+                                result.prunedBindingCount(),
+                                result.modifiedVertices(),
+                                result.fallbackVertices()));
             } else {
-                setStatusInfo(MessageFormat.format(
-                        text.apply("cleanup.status.applyDone"),
-                        result.prunedBindingCount(),
-                        result.modifiedVertices()));
+                SkinningPanelUiSupport.setStatusInfo(
+                        statusLabel,
+                        MessageFormat.format(
+                                text.apply("cleanup.status.applyDone"),
+                                result.prunedBindingCount(),
+                                result.modifiedVertices()));
                 if (onModelMutated != null) {
                     onModelMutated.run();
                 }
@@ -231,7 +234,7 @@ public final class WeightCleanupPanel extends JPanel {
         } catch (final RuntimeException ex) {
             final String msg = SkinningErrorFormatter.format(ex, text);
             resultSummaryArea.setText(msg);
-            setStatusError(msg);
+            SkinningPanelUiSupport.setStatusError(statusLabel, msg);
             return null;
         }
     }
@@ -336,26 +339,11 @@ public final class WeightCleanupPanel extends JPanel {
     }
 
     private void configureControls() {
-        emptyPolicyCombo.setRenderer(new DefaultListCellRenderer() {
-            private static final long serialVersionUID = 1L;
-
-            @Override
-            public Component getListCellRendererComponent(
-                    final JList<?> list,
-                    final Object value,
-                    final int index,
-                    final boolean isSelected,
-                    final boolean cellHasFocus) {
-                super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-                if (value instanceof EmptyVertexPolicy policy) {
-                    setText(
-                            policy == EmptyVertexPolicy.REJECT
-                                    ? text.apply("policy.reject")
-                                    : text.apply("policy.keepDominant"));
-                }
-                return this;
-            }
-        });
+        emptyPolicyCombo.setRenderer(SkinningPanelUiSupport.enumRenderer(
+                EmptyVertexPolicy.class,
+                policy -> policy == EmptyVertexPolicy.REJECT
+                        ? text.apply("policy.reject")
+                        : text.apply("policy.keepDominant")));
 
         glueFilterField.setToolTipText(text.apply("cleanup.tooltip.glueFilter"));
         glueFilterField.getDocument().addDocumentListener(new DocumentListener() {
@@ -377,30 +365,11 @@ public final class WeightCleanupPanel extends JPanel {
 
         glueList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
         glueList.setVisibleRowCount(5);
-        glueList.setCellRenderer(new DefaultListCellRenderer() {
-            private static final long serialVersionUID = 1L;
-
-            @Override
-            public Component getListCellRendererComponent(
-                    final JList<?> list,
-                    final Object value,
-                    final int index,
-                    final boolean isSelected,
-                    final boolean cellHasFocus) {
-                super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-                if (value instanceof GlueItem item) {
-                    setText(item.displayLabel());
-                }
-                return this;
-            }
-        });
+        glueList.setCellRenderer(SkinningPanelUiSupport.glueItemRenderer());
 
         vertexIndicesField.setToolTipText(text.apply("common.tooltip.vertexIndices"));
 
-        resultSummaryArea.setEditable(false);
-        resultSummaryArea.setLineWrap(true);
-        resultSummaryArea.setWrapStyleWord(true);
-        resultSummaryArea.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+        SkinningPanelUiSupport.configureSummaryArea(resultSummaryArea);
 
         dryRunButton.addActionListener(e -> executeCleanup(true));
         applyButton.addActionListener(e -> executeCleanup(false));
@@ -415,7 +384,7 @@ public final class WeightCleanupPanel extends JPanel {
         gbc.fill = GridBagConstraints.HORIZONTAL;
 
         int row = 0;
-        addRow(form, gbc, row++, text.apply("cleanup.label.artMesh"), artMeshSelector);
+        SkinningPanelUiSupport.addRow(form, gbc, row++, text.apply("cleanup.label.artMesh"), artMeshSelector);
 
         final JPanel presetRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         presetRow.setOpaque(false);
@@ -424,7 +393,7 @@ public final class WeightCleanupPanel extends JPanel {
             btn.addActionListener(e -> applyPreset(preset));
             presetRow.add(btn);
         }
-        addRow(form, gbc, row++, text.apply("cleanup.label.presets"), presetRow);
+        SkinningPanelUiSupport.addRow(form, gbc, row++, text.apply("cleanup.label.presets"), presetRow);
 
         final JPanel paramsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         paramsRow.setOpaque(false);
@@ -432,10 +401,10 @@ public final class WeightCleanupPanel extends JPanel {
         paramsRow.add(maxInfluencesField);
         paramsRow.add(new JLabel(text.apply("cleanup.label.cutoff")));
         paramsRow.add(cutoffField);
-        addRow(form, gbc, row++, text.apply("cleanup.label.parameters"), paramsRow);
-        addRow(form, gbc, row++, text.apply("cleanup.label.emptyPolicy"), emptyPolicyCombo);
+        SkinningPanelUiSupport.addRow(form, gbc, row++, text.apply("cleanup.label.parameters"), paramsRow);
+        SkinningPanelUiSupport.addRow(form, gbc, row++, text.apply("cleanup.label.emptyPolicy"), emptyPolicyCombo);
 
-        addRow(form, gbc, row++, text.apply("common.label.vertexIndices"), vertexIndicesField);
+        SkinningPanelUiSupport.addRow(form, gbc, row++, text.apply("common.label.vertexIndices"), vertexIndicesField);
 
         final JPanel gluePanel = new JPanel(new BorderLayout(4, 4));
         gluePanel.setOpaque(false);
@@ -443,29 +412,14 @@ public final class WeightCleanupPanel extends JPanel {
         final JScrollPane glueScroll = new JScrollPane(glueList);
         glueScroll.setPreferredSize(new Dimension(380, 96));
         gluePanel.add(glueScroll, BorderLayout.CENTER);
-        addRow(form, gbc, row, text.apply("cleanup.label.restrictGlues"), gluePanel);
+        SkinningPanelUiSupport.addRow(form, gbc, row, text.apply("cleanup.label.restrictGlues"), gluePanel);
 
-        final JPanel resultCard = new JPanel(new BorderLayout(4, 4));
-        resultCard.setOpaque(false);
-        resultCard.setBorder(BorderFactory.createTitledBorder(text.apply("cleanup.section.preview")));
-        final JScrollPane resultScroll = new JScrollPane(resultSummaryArea);
-        resultScroll.setPreferredSize(new Dimension(420, 150));
-        resultCard.add(resultScroll, BorderLayout.CENTER);
+        add(
+                SkinningPanelUiSupport.buildPreviewSplitPane(
+                        form, text.apply("cleanup.section.preview"), resultSummaryArea, new Dimension(420, 150), 0.64),
+                BorderLayout.CENTER);
 
-        final JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JScrollPane(form), resultCard);
-        split.setResizeWeight(0.64);
-        split.setBorder(BorderFactory.createEmptyBorder());
-        add(split, BorderLayout.CENTER);
-
-        final JPanel footer = new JPanel(new BorderLayout(8, 0));
-        footer.setOpaque(false);
-        footer.add(statusLabel, BorderLayout.CENTER);
-        final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        buttons.setOpaque(false);
-        buttons.add(dryRunButton);
-        buttons.add(applyButton);
-        footer.add(buttons, BorderLayout.EAST);
-        add(footer, BorderLayout.SOUTH);
+        add(SkinningPanelUiSupport.buildFooter(statusLabel, dryRunButton, applyButton), BorderLayout.SOUTH);
     }
 
     private void runInMutationScope(final Runnable action) {
@@ -539,36 +493,5 @@ public final class WeightCleanupPanel extends JPanel {
                             String.join(", ", result.affectedGlueIds())));
         }
         return sb.toString();
-    }
-
-    private void setStatusInfo(final String msg) {
-        statusLabel.setForeground(TurboismThemeTokens.textPrimary());
-        statusLabel.setText(msg);
-    }
-
-    private void setStatusWarning(final String msg) {
-        statusLabel.setForeground(TurboismThemeTokens.warningBanner().foreground());
-        statusLabel.setText(msg);
-    }
-
-    private void setStatusError(final String msg) {
-        statusLabel.setForeground(TurboismThemeTokens.errorBanner().foreground());
-        statusLabel.setText(msg);
-    }
-
-    private static void addRow(
-            final JPanel panel,
-            final GridBagConstraints gbc,
-            final int row,
-            final String label,
-            final Component field) {
-        gbc.gridy = row;
-        gbc.gridwidth = 1;
-        gbc.gridx = 0;
-        gbc.weightx = 0.0;
-        panel.add(new JLabel(label), gbc);
-        gbc.gridx = 1;
-        gbc.weightx = 1.0;
-        panel.add(field, gbc);
     }
 }

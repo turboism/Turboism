@@ -7,9 +7,8 @@ import dev.turboism.plugin.physicsgifrecorder.encoder.GifFrameEncoder;
 import dev.turboism.plugin.physicsgifrecorder.encoder.PngSequenceExporter;
 import dev.turboism.plugin.physicsgifrecorder.ui.GifExportSettingsDialog;
 import dev.turboism.sdk.action.UiActionEvent;
-import dev.turboism.sdk.cubism.preview.PreviewCaptureOptions;
-import dev.turboism.sdk.cubism.preview.PreviewFrame;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
+import dev.turboism.sdk.cubism.preview.PreviewRawFrame;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
@@ -387,16 +386,18 @@ public final class GifRecordingController implements AutoCloseable {
 
     private void runRecording(final PreviewFrameSource target, final int rate) {
         FrameStagingDirectory staging = null;
+        AsyncFrameStagingPipeline pipeline = null;
         Outcome outcome = Outcome.silent(i18n.text("gif.cancelled"));
         try {
             staging = new FrameStagingDirectory(logger, maxStagingBytes);
             lastStagingDirectory = staging.directory();
+            pipeline = new AsyncFrameStagingPipeline(staging);
             long next = System.nanoTime();
             while (awaitFrame(next)) {
                 final long started = System.nanoTime();
-                final PreviewFrame frame = awaitCapture(target);
+                final PreviewRawFrame frame = awaitRawCapture(target);
                 try {
-                    staging.append(frame);
+                    pipeline.enqueue(frame);
                 } catch (FrameStagingDirectory.FrameSizeChangedException resized) {
                     throw new IllegalStateException(i18n.text("gif.resized"), resized);
                 } catch (FrameStagingDirectory.StagingLimitExceededException exceeded) {
@@ -409,6 +410,16 @@ public final class GifRecordingController implements AutoCloseable {
                 next = Math.max(started + TimeUnit.SECONDS.toNanos(1) / rate, System.nanoTime());
             }
             checkCancelled();
+            try {
+                pipeline.drain();
+            } catch (FrameStagingDirectory.StagingLimitExceededException exceeded) {
+                final long limitMb = Math.max(1L, exceeded.maxBytes() / (1024L * 1024L));
+                throw new IOException(i18n.format("gif.staging-limit-exceeded", limitMb), exceeded);
+            } finally {
+                pipeline.close();
+                pipeline = null;
+            }
+            checkCancelled();
             changeState(State.EXPORTING);
             outcome = exportRecording(staging, rate);
         } catch (InterruptedException interrupted) {
@@ -419,6 +430,9 @@ public final class GifRecordingController implements AutoCloseable {
             outcome = Outcome.warning(i18n.text("gif.failed") + " " + failure.getMessage());
             logger.error("GIF recording failed", failure);
         } finally {
+            if (pipeline != null) {
+                pipeline.close();
+            }
             if (staging != null) {
                 staging.close();
             }
@@ -438,11 +452,9 @@ public final class GifRecordingController implements AutoCloseable {
         }
     }
 
-    private PreviewFrame awaitCapture(final PreviewFrameSource target)
+    private PreviewRawFrame awaitRawCapture(final PreviewFrameSource target)
             throws InterruptedException, ExecutionException, TimeoutException {
-        return target.capture(PreviewCaptureOptions.withAlpha())
-                .toCompletableFuture()
-                .get(CAPTURE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        return target.captureRaw().toCompletableFuture().get(CAPTURE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
     }
 
     private Outcome exportRecording(final FrameStagingDirectory staging, final int rate) throws InterruptedException {

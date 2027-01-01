@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.history;
 
 import static dev.turboism.adapter.cubism.editor.history.EditorHistoryCallSiteHelper.*;
 import static dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotSupport.*;
+import static dev.turboism.adapter.cubism.editor.history.snapshot.HistorySnapshotProjectionSupport.*;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecodeResult;
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
@@ -35,7 +36,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     private final Supplier<Optional<VerifiedMemberResolver>> resolver;
     private final LongSupplier generation;
     private final Supplier<Optional<VerifiedMemberResolver>> swingResolver;
-    private final Object revisionLock = new Object();
+    private final PrimarySnapshotCache primaryCache = new PrimarySnapshotCache();
     private final BindingIdentityTracker documentIdentities;
     private final NativeHistoryDecoderRegistry nativeDecoders = new NativeHistoryDecoderRegistry();
     private final BindingIdentityTracker managerIdentities;
@@ -56,18 +57,6 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     private final AtomicLong standaloneNativeObservationCount = new AtomicLong();
     private final AtomicLong standaloneNativeProjectCount = new AtomicLong();
     private final AtomicLong nativeProjectCount = new AtomicLong();
-    private long revisionGeneration = -1;
-    private long revision;
-    private HistorySnapshot lastSnapshot;
-    private volatile boolean primaryDirty = true;
-    private long primaryMetadataEpoch = -1;
-    private WeakReference<VerifiedMemberResolver> primaryResolver = new WeakReference<>(null);
-    private WeakReference<Object> primaryDocument = new WeakReference<>(null);
-    private WeakReference<Object> primaryManager = new WeakReference<>(null);
-    private WeakReference<Object> primaryTip = new WeakReference<>(null);
-    private String primaryTipLabel;
-    private OptionalInt primaryTipGroupCount = OptionalInt.empty();
-    private List<WeakReference<Object>> primaryNativeEntries = List.of();
 
     /**
      * Creates a new {@code EditorHistorySnapshotProvider} instance.
@@ -183,7 +172,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
      * instead of returning the cached snapshot via the O(1) fast path.
      */
     public void markPrimaryDirty() {
-        primaryDirty = true;
+        primaryCache.markDirty();
     }
 
     /**
@@ -1091,16 +1080,8 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 });
             });
         } catch (Exception exception) {
-            return new HistoryMoveResult(
-                    HistoryMoveResult.Outcome.FAILED_UNKNOWN_POSITION,
-                    HistorySnapshot.unavailable(),
-                    Optional.of("history.move.failed-unknown-position"));
+            return failedUnknownPositionMove();
         }
-    }
-
-    private static HistoryMoveResult noMove(final String diagnosticId) {
-        return new HistoryMoveResult(
-                HistoryMoveResult.Outcome.NO_CHANGE, HistorySnapshot.unavailable(), Optional.of(diagnosticId));
     }
 
     private HistoryMoveResult observedMove(
@@ -1160,10 +1141,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                     expectedManagerBindingId,
                     position));
         } catch (Exception exception) {
-            return new HistoryMoveResult(
-                    HistoryMoveResult.Outcome.FAILED_UNKNOWN_POSITION,
-                    HistorySnapshot.unavailable(),
-                    Optional.of("history.move.failed-unknown-position"));
+            return failedUnknownPositionMove();
         }
     }
 
@@ -1181,17 +1159,11 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             try {
                 activeBinding = currentBinding(resolver);
             } catch (IllegalStateException unavailable) {
-                return new HistoryMoveResult(
-                        HistoryMoveResult.Outcome.REJECTED_STALE,
-                        HistorySnapshot.unavailable(),
-                        Optional.of("history.move.binding-stale"));
+                return staleBindingMove();
             }
             if (!documentBindingId(activeBinding.document()).equals(expectedDocumentBindingId)
                     || !managerBindingId(activeBinding.manager()).equals(expectedManagerBindingId)) {
-                return new HistoryMoveResult(
-                        HistoryMoveResult.Outcome.REJECTED_STALE,
-                        HistorySnapshot.unavailable(),
-                        Optional.of("history.move.binding-stale"));
+                return staleBindingMove();
             }
         }
         final HistorySnapshot before = project(resolver, currentGeneration);
@@ -1227,10 +1199,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 throw new IllegalStateException("Stale history binding");
             }
         } catch (IllegalStateException unavailable) {
-            return new HistoryMoveResult(
-                    HistoryMoveResult.Outcome.REJECTED_STALE,
-                    HistorySnapshot.unavailable(),
-                    Optional.of("history.move.binding-stale"));
+            return staleBindingMove();
         }
         final Object manager = latestBinding.manager();
         int settledCount = -1;
@@ -1301,7 +1270,8 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         final boolean canRedo = flag(invokeManagerCanRedo(resolver, manager));
         final Object tip = position > 0 ? values.get(position - 1) : null;
         final long currentMetadataEpoch = EditorHistoryMetadataRegistry.metadataEpoch();
-        final HistorySnapshot cleanCached = cleanPrimarySnapshotIfUnchanged(
+        final HistorySnapshot cleanCached = primaryCache.cleanIfUnchanged(
+                generation,
                 expectedGeneration,
                 currentMetadataEpoch,
                 resolver,
@@ -1311,31 +1281,18 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 position,
                 canUndo,
                 canRedo,
-                tip);
+                tip,
+                entry -> invokeEntryPresentationName(resolver, entry),
+                entry -> readGroupCount(resolver, entry));
         if (cleanCached != null) {
             return cleanCached;
         }
         nativeProjectCount.incrementAndGet();
-        final HistorySnapshot previousSnapshot;
-        final List<WeakReference<Object>> previousNativeEntries;
-        final boolean canReuseSettledPrefix;
-        synchronized (revisionLock) {
-            previousSnapshot = lastSnapshot;
-            previousNativeEntries = primaryNativeEntries;
-            canReuseSettledPrefix = previousSnapshot != null
-                    && revisionGeneration == expectedGeneration
-                    && primaryMetadataEpoch == currentMetadataEpoch
-                    && primaryResolver.get() == resolver
-                    && primaryDocument.get() == document
-                    && primaryManager.get() == manager;
-        }
-        final int settledPrefixLimit = canReuseSettledPrefix
-                ? Math.max(
-                        0,
-                        Math.min(
-                                Math.min(previousSnapshot.position() - 1, position - 1),
-                                Math.min(previousSnapshot.entries().size(), previousNativeEntries.size())))
-                : 0;
+        final SettledPrefixState settledPrefix = primaryCache.settledPrefixState(
+                expectedGeneration, currentMetadataEpoch, resolver, document, manager, position);
+        final HistorySnapshot previousSnapshot = settledPrefix.previousSnapshot();
+        final List<WeakReference<Object>> previousNativeEntries = settledPrefix.previousNativeEntries();
+        final int settledPrefixLimit = settledPrefix.settledPrefixLimit();
         decodedDetails.enterHistory(expectedGeneration, resolver, document, manager);
         final ArrayList<HistoryEntry> entries = new ArrayList<>(values.size());
         final ArrayList<WeakReference<Object>> nativeEntryRefs = new ArrayList<>(values.size());
@@ -1377,7 +1334,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         final OptionalInt tipGroupCount = tip != null
                 ? readGroupCountIfGroup(resolver, tip, entries.get(position - 1).detail())
                 : OptionalInt.empty();
-        return snapshotFor(
+        return primaryCache.snapshotFor(
                 expectedGeneration,
                 currentMetadataEpoch,
                 resolver,
@@ -1392,67 +1349,8 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 canUndo,
                 canRedo,
                 documentBindingId(document),
-                managerBindingId(manager));
-    }
-
-    private HistorySnapshot cleanPrimarySnapshotIfUnchanged(
-            final long currentGeneration,
-            final long currentMetadataEpoch,
-            final VerifiedMemberResolver currentResolver,
-            final Object document,
-            final Object manager,
-            final int entryCount,
-            final int position,
-            final boolean canUndo,
-            final boolean canRedo,
-            final Object tip) {
-        if (primaryDirty) {
-            return null;
-        }
-        final HistorySnapshot candidate;
-        final String cachedTipLabel;
-        final OptionalInt cachedTipGroupCount;
-        synchronized (revisionLock) {
-            candidate = lastSnapshot;
-            if (primaryDirty
-                    || candidate == null
-                    || revisionGeneration != currentGeneration
-                    || primaryMetadataEpoch != currentMetadataEpoch
-                    || primaryResolver.get() != currentResolver
-                    || primaryDocument.get() != document
-                    || primaryManager.get() != manager
-                    || candidate.entries().size() != entryCount
-                    || candidate.position() != position
-                    || candidate.canUndo() != canUndo
-                    || candidate.canRedo() != canRedo
-                    || primaryTip.get() != tip) {
-                return null;
-            }
-            cachedTipLabel = primaryTipLabel;
-            cachedTipGroupCount = primaryTipGroupCount;
-        }
-        if (tip != null) {
-            final Object rawLabel = invokeEntryPresentationName(currentResolver, tip);
-            if (!(rawLabel instanceof String text) || !Objects.equals(text, cachedTipLabel)) {
-                return null;
-            }
-            final HistoryEntry cachedTipEntry = candidate.entries().get(position - 1);
-            if (cachedTipEntry.detail().group().isPresent()) {
-                if (cachedTipEntry.detail().group().orElseThrow().truncated()) {
-                    return null;
-                }
-                final OptionalInt liveCount = readGroupCount(currentResolver, tip);
-                if (liveCount.isPresent()
-                        && cachedTipGroupCount.isPresent()
-                        && liveCount.getAsInt() != cachedTipGroupCount.getAsInt()) {
-                    return null;
-                }
-            }
-        }
-        if (generation.getAsLong() != currentGeneration) {
-            return null;
-        }
-        return candidate;
+                managerBindingId(manager),
+                EditorHistorySnapshotSupport::entriesEqual);
     }
 
     /**
@@ -1558,99 +1456,6 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     static final class BindingIdentityTracker extends HistoryBindingIdentityTracker {
         BindingIdentityTracker(final String prefix) {
             super(prefix);
-        }
-    }
-
-    private HistorySnapshot snapshotFor(
-            final long currentGeneration,
-            final long currentMetadataEpoch,
-            final VerifiedMemberResolver currentResolver,
-            final Object document,
-            final Object manager,
-            final Object tip,
-            final String tipLabel,
-            final OptionalInt tipGroupCount,
-            final List<WeakReference<Object>> nativeEntryRefs,
-            final int position,
-            final List<HistoryEntry> entries,
-            final boolean canUndo,
-            final boolean canRedo,
-            final String documentId,
-            final String managerId) {
-        synchronized (revisionLock) {
-            if (revisionGeneration != currentGeneration) {
-                revisionGeneration = currentGeneration;
-                revision = 0;
-                lastSnapshot = null;
-            }
-            final HistorySnapshot previous = lastSnapshot;
-            if (previous != null
-                    && previous.position() == position
-                    && previous.canUndo() == canUndo
-                    && previous.canRedo() == canRedo
-                    && previous.documentBindingId().equals(documentId)
-                    && previous.managerBindingId().equals(managerId)
-                    && entriesEqual(previous.entries(), entries)) {
-                recordPrimaryCacheLocked(
-                        currentMetadataEpoch,
-                        currentResolver,
-                        document,
-                        manager,
-                        tip,
-                        tipLabel,
-                        tipGroupCount,
-                        nativeEntryRefs);
-                return previous;
-            }
-            // Compare immutable values, not their formatted representation. Native objects are
-            // never retained here, and mutable host labels/metadata are still checked each read.
-            lastSnapshot = new HistorySnapshot(
-                    HistorySnapshot.Availability.AVAILABLE,
-                    currentGeneration,
-                    ++revision,
-                    position,
-                    entries,
-                    canUndo,
-                    canRedo,
-                    documentId,
-                    managerId);
-            recordPrimaryCacheLocked(
-                    currentMetadataEpoch,
-                    currentResolver,
-                    document,
-                    manager,
-                    tip,
-                    tipLabel,
-                    tipGroupCount,
-                    nativeEntryRefs);
-            return lastSnapshot;
-        }
-    }
-
-    private void recordPrimaryCacheLocked(
-            final long metadataEpoch,
-            final VerifiedMemberResolver currentResolver,
-            final Object document,
-            final Object manager,
-            final Object tip,
-            final String tipLabel,
-            final OptionalInt tipGroupCount,
-            final List<WeakReference<Object>> nativeEntryRefs) {
-        this.primaryMetadataEpoch = metadataEpoch;
-        this.primaryResolver = new WeakReference<>(currentResolver);
-        this.primaryDocument = new WeakReference<>(document);
-        this.primaryManager = new WeakReference<>(manager);
-        this.primaryTip = new WeakReference<>(tip);
-        this.primaryTipLabel = tipLabel;
-        this.primaryTipGroupCount = tipGroupCount;
-        this.primaryNativeEntries = nativeEntryRefs;
-        this.primaryDirty = false;
-    }
-
-    private record Binding(Object document, Object manager) {
-        Binding {
-            Objects.requireNonNull(document, "document");
-            Objects.requireNonNull(manager, "manager");
         }
     }
 }

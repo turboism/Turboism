@@ -49,17 +49,8 @@ public final class EditorMocExportAccess implements AutoCloseable {
             "cubism.editor-model.official-export.model-json-set-motion-sync";
     private static final String MODEL_INFO = "cubism.editor-model.model-source.model-info";
     private static final String EFFECT_PARAMETER_GROUPS = "cubism.editor-model.model-info.effect-parameter-groups";
-    private static final String HIT_AREAS_ALL_ART_MESHES =
-            EditorMocExportSelectorContract.HIT_AREAS_ALL_ART_MESHES_ALIAS;
-    private static final String HIT_AREAS_OBJECT_ID = EditorMocExportSelectorContract.HIT_AREAS_OBJECT_ID_ALIAS;
-    private static final String HIT_AREAS_ID_VALUE = EditorMocExportSelectorContract.HIT_AREAS_ID_VALUE_ALIAS;
-    private static final String HIT_AREAS_OBJECT_NAME = EditorMocExportSelectorContract.HIT_AREAS_OBJECT_NAME_ALIAS;
     private static final String EXPORT_TYPE_SDK = "cubism.editor-model.official-export.export-type-sdk";
     private static final String EXPORT_TYPE_NIZIMA = "cubism.editor-model.official-export.export-type-nizima";
-    private static final String PARAMETER_SOURCE_SET = EditorMocExportSelectorContract.PARAMETER_SOURCE_SET_ALIAS;
-    private static final String PARAMETER_SOURCE_SET_GET =
-            EditorMocExportSelectorContract.PARAMETER_SOURCE_SET_GET_ALIAS;
-    private static final String PARAMETER_SOURCE_ID = EditorMocExportSelectorContract.PARAMETER_SOURCE_ID_ALIAS;
     private static final boolean PRETTY_PRINT_DISPLAY_INFO = true;
     private static final boolean PRETTY_PRINT_MODEL_JSON = true;
     private static final boolean PRETTY_PRINT_USER_DATA = true;

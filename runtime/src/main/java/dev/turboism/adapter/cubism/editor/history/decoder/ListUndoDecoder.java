@@ -1,5 +1,8 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import static dev.turboism.adapter.cubism.editor.history.decoder.list.ListUndoPointDiffSupport.*;
+
+import dev.turboism.adapter.cubism.editor.history.decoder.list.ListUndoPointDiffSupport;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
@@ -22,8 +25,6 @@ import java.util.Optional;
 /** Decodes only exact list snapshots backed by a reviewed domain descriptor. */
 final class ListUndoDecoder implements NativeHistoryDecoder {
     private static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
-    private static final int POINT_DIMENSIONS = 2;
-    private static final double FLOAT_ROUNDING_RADIUS = 0.5D;
 
     /** One exact form family whose snapshots the decoder is allowed to compare. */
     enum FormFamily {
@@ -1211,7 +1212,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 || right.length % 2 != 0) {
             return "history.value-codec-unavailable";
         }
-        return comparePointArrays(left, right, context, changes, property);
+        return comparePointArrays(
+                left, right, context, changes, property, NativeHistoryDecodeContext.MAX_NODES, "translation");
     }
 
     private static String addArtPathControlPointsChanges(
@@ -1227,45 +1229,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         if (left == null || right == null) {
             return "history.value-codec-unavailable";
         }
-        String degradation = "";
-        if (left.positions() == null || right.positions() == null) {
-            degradation = first(degradation, "history.value-codec-unavailable");
-        } else {
-            degradation = first(
-                    degradation,
-                    comparePointArrays(left.positions(), right.positions(), context, changes, "controlPointPositions"));
-        }
-        if (left.widths() == null || right.widths() == null) {
-            degradation = first(degradation, "history.value-codec-unavailable");
-        } else {
-            degradation = first(
-                    degradation,
-                    compareBoundedFloatChannel(left.widths(), right.widths(), context, changes, "controlPointWidths"));
-        }
-        if (left.opacities() == null || right.opacities() == null) {
-            degradation = first(degradation, "history.value-codec-unavailable");
-        } else {
-            degradation = first(
-                    degradation,
-                    compareBoundedFloatChannel(
-                            left.opacities(), right.opacities(), context, changes, "controlPointOpacities"));
-        }
-        if (left.colors() == null || right.colors() == null) {
-            degradation = first(degradation, "history.value-codec-unavailable");
-        } else {
-            degradation = first(
-                    degradation,
-                    compareBoundedStringChannel(left.colors(), right.colors(), context, changes, "controlPointColors"));
-        }
-        if (left.corners() == null || right.corners() == null) {
-            degradation = first(degradation, "history.value-codec-unavailable");
-        } else {
-            degradation = first(
-                    degradation,
-                    compareBoundedBooleanChannel(
-                            left.corners(), right.corners(), context, changes, "controlPointCorners"));
-        }
-        return degradation;
+        return compareArtPathSnapshots(
+                left, right, context, changes, NativeHistoryDecodeContext.MAX_NODES, "translation");
     }
 
     private static ArtPathPointsSnapshot artPathPointsSnapshot(
@@ -1349,175 +1314,6 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 opacitiesValid ? opacities : null,
                 colorsValid ? colors : null,
                 cornersValid ? corners : null);
-    }
-
-    private static String compareBoundedFloatChannel(
-            final float[] before,
-            final float[] after,
-            final HistoryEditContext context,
-            final List<HistoryChange> changes,
-            final String property) {
-        final int shared = Math.min(before.length, after.length);
-        int changed = Math.abs(before.length - after.length);
-        for (int index = 0; index < shared; index++) {
-            if (Float.compare(before[index], after[index]) != 0) {
-                changed++;
-            }
-        }
-        return addBoundedPointsChange(before.length, after.length, changed, context, changes, property);
-    }
-
-    private static String compareBoundedStringChannel(
-            final String[] before,
-            final String[] after,
-            final HistoryEditContext context,
-            final List<HistoryChange> changes,
-            final String property) {
-        final int shared = Math.min(before.length, after.length);
-        int changed = Math.abs(before.length - after.length);
-        for (int index = 0; index < shared; index++) {
-            if (!before[index].equals(after[index])) {
-                changed++;
-            }
-        }
-        return addBoundedPointsChange(before.length, after.length, changed, context, changes, property);
-    }
-
-    private static String compareBoundedBooleanChannel(
-            final boolean[] before,
-            final boolean[] after,
-            final HistoryEditContext context,
-            final List<HistoryChange> changes,
-            final String property) {
-        final int shared = Math.min(before.length, after.length);
-        int changed = Math.abs(before.length - after.length);
-        for (int index = 0; index < shared; index++) {
-            if (before[index] != after[index]) {
-                changed++;
-            }
-        }
-        return addBoundedPointsChange(before.length, after.length, changed, context, changes, property);
-    }
-
-    private static String addBoundedPointsChange(
-            final int beforeCount,
-            final int afterCount,
-            final int changed,
-            final HistoryEditContext context,
-            final List<HistoryChange> changes,
-            final String property) {
-        if (changed == 0) return "";
-        if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
-            return "history.detail.node-or-depth-limit";
-        }
-        changes.add(boundedPointsChange(property, beforeCount, afterCount, changed, context));
-        return "";
-    }
-
-    private static HistoryChange boundedPointsChange(
-            final String property,
-            final int beforeCount,
-            final int afterCount,
-            final int changed,
-            final HistoryEditContext context) {
-        return change(
-                property,
-                HistoryVocabulary.encodeValueToken("POINTS_COUNT", Integer.toString(beforeCount)),
-                HistoryVocabulary.encodeValueToken(
-                        "POINTS_CHANGED", Integer.toString(afterCount), Integer.toString(changed)),
-                context);
-    }
-
-    private record ArtPathPointsSnapshot(
-            float[] positions, float[] widths, float[] opacities, String[] colors, boolean[] corners) {}
-
-    private static String comparePointArrays(
-            final float[] left,
-            final float[] right,
-            final HistoryEditContext context,
-            final List<HistoryChange> changes,
-            final String property) {
-        if (!finiteCoordinates(left) || !finiteCoordinates(right) || !finiteDifferences(left, right)) {
-            return "history.value-codec-unavailable";
-        }
-        final int changed = changedPoints(left, right);
-        if (changed == 0) return "";
-        if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
-            return "history.detail.node-or-depth-limit";
-        }
-        final float[] delta = left.length == right.length && changed == left.length / POINT_DIMENSIONS
-                ? uniformDelta(left, right)
-                : null;
-        if (delta != null) {
-            changes.add(new HistoryChange(
-                    HistoryChange.Operation.MOVE,
-                    Optional.of(0),
-                    Optional.of("translation"),
-                    Optional.empty(),
-                    Optional.of(point(delta[0], delta[1])),
-                    context));
-            return "";
-        }
-        changes.add(boundedPointsChange(
-                property, left.length / POINT_DIMENSIONS, right.length / POINT_DIMENSIONS, changed, context));
-        return "";
-    }
-
-    private static float[] uniformDelta(final float[] before, final float[] after) {
-        final float dx = sharedAxisDelta(before, after, 0);
-        final float dy = sharedAxisDelta(before, after, 1);
-        if (Float.isNaN(dx) || Float.isNaN(dy) || (dx == 0.0F && dy == 0.0F)) {
-            return null;
-        }
-        return new float[] {dx, dy};
-    }
-
-    /** Requires one translation that can round to every stored coordinate on the axis. */
-    private static float sharedAxisDelta(final float[] before, final float[] after, final int axis) {
-        double lower = Double.NEGATIVE_INFINITY;
-        double upper = Double.POSITIVE_INFINITY;
-        for (int index = axis; index < before.length; index += POINT_DIMENSIONS) {
-            final double delta = (double) after[index] - before[index];
-            final double radius = Math.ulp(after[index]) * FLOAT_ROUNDING_RADIUS;
-            lower = Math.max(lower, delta - radius);
-            upper = Math.min(upper, delta + radius);
-            if (lower > upper) {
-                return Float.NaN;
-            }
-        }
-        final double first = (double) after[axis] - before[axis];
-        return (float) Math.min(Math.max(first, lower), upper);
-    }
-
-    private static boolean finiteCoordinates(final float[] values) {
-        for (final float value : values) {
-            if (!Float.isFinite(value)) return false;
-        }
-        return true;
-    }
-
-    private static boolean finiteDifferences(final float[] before, final float[] after) {
-        final int shared = Math.min(before.length, after.length);
-        for (int index = 0; index < shared; index++) {
-            if (!Float.isFinite(after[index] - before[index])) return false;
-        }
-        return true;
-    }
-
-    private static String point(final float x, final float y) {
-        return "(" + Float.toString(x) + "," + Float.toString(y) + ")";
-    }
-
-    private static int changedPoints(final float[] before, final float[] after) {
-        final int shared = Math.min(before.length, after.length);
-        int changed = Math.abs(before.length - after.length) / 2;
-        for (int index = 0; index + 1 < shared; index += 2) {
-            if (Float.compare(before[index], after[index]) != 0
-                    || Float.compare(before[index + 1], after[index + 1]) != 0) {
-                changed++;
-            }
-        }
-        return changed;
     }
 
     private static String addNumberChange(
@@ -1614,46 +1410,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 : rgb + String.format(java.util.Locale.ROOT, "%02x", Math.round(alphaValue * 255.0F));
     }
 
-    private static boolean validChannel(final float value) {
-        return Float.isFinite(value) && value >= 0.0F && value <= 1.0F;
-    }
-
-    private static HistoryChange change(
-            final String property, final String before, final String after, final HistoryEditContext context) {
-        return new HistoryChange(
-                HistoryChange.Operation.SET,
-                Optional.of(0),
-                Optional.of(property),
-                Optional.of(before),
-                Optional.of(after),
-                context);
-    }
-
     private static String semanticString(final Object value) {
-        if (!(value instanceof String text)) return "";
-        final String normalized = text.strip();
-        if (normalized.isEmpty()
-                || normalized
-                        .codePoints()
-                        .anyMatch(codePoint -> Character.isISOControl(codePoint) && codePoint != '\t')) {
-            return "";
-        }
-        return normalized
-                .codePoints()
-                .limit(NativeHistoryDecodeContext.MAX_STRING_LENGTH)
-                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
-                .toString();
-    }
-
-    private static String first(final String existing, final String candidate) {
-        return existing.isEmpty() ? candidate : existing;
-    }
-
-    private record ContextProjection(HistoryEditContext context, String degradationCode) {
-        static ContextProjection degraded(final String code) {
-            return new ContextProjection(
-                    new HistoryEditContext(HistoryEditContext.Kind.UNKNOWN, Optional.empty(), List.of()), code);
-        }
+        return ListUndoPointDiffSupport.semanticString(value, NativeHistoryDecodeContext.MAX_STRING_LENGTH);
     }
 
     private record MorphKeyformContext(ContextProjection projection) {}
