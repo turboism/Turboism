@@ -322,14 +322,14 @@ abstract class EditorObjectReadAccessSupport {
                 return Optional.empty();
             }
             final DeformerId targetId = targetDeformer.get();
-            final ModelObjectKind parentKind =
-                    core.deformerRefs(currentIdentity, currentModelSource, currentModel).stream()
-                            .filter(candidate -> candidate.id().equals(targetId.value()))
-                            .findFirst()
-                            .map(candidate -> candidate.kind() == Kind.ROTATION
-                                    ? ModelObjectKind.ROTATION_DEFORMER
-                                    : ModelObjectKind.WARP_DEFORMER)
-                            .orElse(ModelObjectKind.WARP_DEFORMER);
+            final Object source = resolver.hasAlias("cubism.editor-model.model-source.all-deformers")
+                    ? core.deformerSourceById(currentIdentity, currentModelSource, currentModel, targetId)
+                    : null;
+            final ModelObjectKind parentKind = source != null
+                            && objectCallSites.hasWarpSourceClass()
+                            && !objectCallSites.warpSourceClass().isInstance(source)
+                    ? ModelObjectKind.ROTATION_DEFORMER
+                    : ModelObjectKind.WARP_DEFORMER;
             return Optional.of(new ModelObjectReference(parentKind, targetId.value()));
         }
 
