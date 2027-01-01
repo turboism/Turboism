@@ -64,12 +64,14 @@ def check_workflow_run_expressions(root: Path) -> None:
         )
 
 
-# A full regression suite executes once in the repository; a second copy is
-# duplication, not extra coverage.
+# Documentation PRs need the same worktree scan that Gradle normally provides.
+WORKTREE_SCAN = "scripts/check_remote_hygiene.py --worktree"
+DOCS_CONDITION = "steps.pr.outputs.docs == 'base' || steps.pr.outputs.docs == 'plugin'"
+PLUGIN_DOCS_CONDITION = "steps.pr.outputs.docs == 'plugin'"
 DEDUP_MARKERS = (
     ("node --test distribution/test/*.test.mjs", "the Node distribution suite"),
     ("wrangler@4.127.0 deploy --dry-run", "the Worker dry-run"),
-    ("scripts/check_remote_hygiene.py --worktree", "the worktree hygiene scan"),
+    (WORKTREE_SCAN, "the worktree hygiene scan"),
 )
 
 CHANNEL_SWITCH_CHAIN = ["beta", "nightly", "stable"]
@@ -181,13 +183,35 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
         "release.yml",
     }, "an extra workflow executes an aggregate gate"
 
+    steps = workflow["jobs"]["dev-check"]["steps"]
+    docs_checks = {
+        DOCS_CONDITION: (
+            WORKTREE_SCAN,
+            "scripts.test.test_check_markdown_links",
+            "scripts/test/check_markdown_links.py",
+        ),
+        PLUGIN_DOCS_CONDITION: (
+            "scripts.test.test_check_official_plugin_readmes",
+            "scripts.test.test_sync_plugin_api",
+            "scripts/test/check_official_plugin_readmes.py",
+            "scripts/sync_plugin_api.py",
+        ),
+    }
+    for condition, commands in docs_checks.items():
+        (step,) = [item for item in steps if item.get("if") == condition]
+        assert not step.get("continue-on-error")
+        assert all(command in step["run"] for command in commands), condition
+    assert job_runs(workflow["jobs"]["dev-check"]).count(WORKTREE_SCAN) == 1
     for marker, label in DEDUP_MARKERS:
+        expected_owners = ["unified-channel-checks.yml"]
+        if marker == WORKTREE_SCAN:
+            expected_owners.insert(0, "ci.yml")
         owners = [
             path.name
             for path in sorted((root / ".github/workflows").glob("*.yml"))
             if marker in path.read_text(encoding="utf-8")
         ]
-        assert owners == ["unified-channel-checks.yml"], f"{label} must run exactly once: {owners}"
+        assert owners == expected_owners, f"{label} has unexpected owners: {owners}"
     unified = workflow_document(root, "unified-channel-checks.yml")
     runs = "\n".join(job_runs(job) for job in unified["jobs"].values())
     # Unique archival responsibility: exact source plus the tag history bundle.
@@ -571,6 +595,17 @@ def check_host_table_jar_verification_gate(
         "host-table-jar-verification.yml workflow_dispatch must be restricted to refs/heads/main"
     )
     reusable_runs = job_runs(reusable_job)
+    (scope,) = [step for step in reusable_job["steps"] if step.get("id") == "scope"]
+    assert scope["if"] == (
+        "github.event_name == 'pull_request' && !inputs.require_token && "
+        "steps.artifact-token.outputs.available == 'true'"
+    ), "Only optional PR checks can skip host verification"
+    assert "git diff --quiet --no-renames" in scope["run"]
+    assert "steps.scope.outputs.skip != 'true'" in next(
+        step["if"]
+        for step in reusable_job["steps"]
+        if "verifyReviewedCubismArtifacts" in step.get("run", "")
+    )
     for marker in (
         "verifyReviewedCubismArtifacts",
         "checkCubismVersionCoverage",
