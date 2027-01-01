@@ -955,7 +955,14 @@ public final class EditorModelObjectLifecycleSupport {
                 });
     }
 
-    /** Runs an auto-create deformers batch wrapped with heterogeneous create lifecycle events. */
+    /**
+     * Runs an auto-create deformers batch wrapped with heterogeneous create lifecycle events.
+     *
+     * @param events model-object lifecycle event dispatcher
+     * @param assignments map from source items to target auto-deformer slots
+     * @param action batch deformer creation action
+     * @return created auto-deformer result
+     */
     public static dev.turboism.sdk.cubism.model.AutoCreateDeformersResult runAutoCreateDeformers(
             final ModelObjectLifecycleEvents events,
             final java.util.Map<?, dev.turboism.sdk.cubism.model.AutoDeformerSlot> assignments,
