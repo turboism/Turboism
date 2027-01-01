@@ -337,30 +337,6 @@ public sealed interface AnimationTimelineLifecycleEvent extends TurboismEvent
         private final CallbackScope callbackScope;
         private volatile String cancellationReason;
 
-        /**
-         * Creates a new {@code BeforeVeto} instance.
-         *
-         * @param operation logical timeline operation
-         * @param scope target granularity
-         * @param subjectGuid primary subject identifier
-         * @param sceneGuid optional enclosing scene GUID
-         * @param trackGuid optional enclosing track GUID
-         * @param attributeId optional target attribute ID
-         * @param startFrame optional start frame
-         * @param endFrame optional end frame
-         */
-        public BeforeVeto(
-                final Operation operation,
-                final Scope scope,
-                final String subjectGuid,
-                final Optional<String> sceneGuid,
-                final Optional<String> trackGuid,
-                final Optional<String> attributeId,
-                final OptionalInt startFrame,
-                final OptionalInt endFrame) {
-            this(operation, scope, subjectGuid, sceneGuid, trackGuid, attributeId, startFrame, endFrame, null);
-        }
-
         private BeforeVeto(
                 final Operation operation,
                 final Scope scope,
@@ -379,7 +355,7 @@ public sealed interface AnimationTimelineLifecycleEvent extends TurboismEvent
             this.attributeId = Objects.requireNonNull(attributeId, "attributeId");
             this.startFrame = Objects.requireNonNull(startFrame, "startFrame");
             this.endFrame = Objects.requireNonNull(endFrame, "endFrame");
-            this.callbackScope = callbackScope;
+            this.callbackScope = Objects.requireNonNull(callbackScope, "callbackScope");
         }
 
         /**
@@ -449,9 +425,7 @@ public sealed interface AnimationTimelineLifecycleEvent extends TurboismEvent
 
         @Override
         public void cancel(final String reason) {
-            if (callbackScope != null) {
-                callbackScope.requireOpen();
-            }
+            callbackScope.requireOpen();
             if (cancellationReason != null) {
                 return;
             }

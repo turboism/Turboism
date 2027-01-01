@@ -7764,51 +7764,6 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
-            "__init__": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [
-                  {
-                    "annotation": "AnimationBakeLifecycleEvent.Kind",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "kind"
-                  },
-                  {
-                    "annotation": "AnimationBakeLifecycleEvent.Mode",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "mode"
-                  },
-                  {
-                    "annotation": "str",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "target_id"
-                  },
-                  {
-                    "annotation": "str | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "scene_guid"
-                  },
-                  {
-                    "annotation": "str | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "track_guid"
-                  },
-                  {
-                    "annotation": "str | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "audio_source_id"
-                  }
-                ],
-                "return_annotation": "None"
-              }
-            ],
             "audio_source_id": [
               {
                 "is_async": false,
@@ -9513,63 +9468,6 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
-            "__init__": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [
-                  {
-                    "annotation": "AnimationTimelineLifecycleEvent.Operation",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "operation"
-                  },
-                  {
-                    "annotation": "AnimationTimelineLifecycleEvent.Scope",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "scope"
-                  },
-                  {
-                    "annotation": "str",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "subject_guid"
-                  },
-                  {
-                    "annotation": "str | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "scene_guid"
-                  },
-                  {
-                    "annotation": "str | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "track_guid"
-                  },
-                  {
-                    "annotation": "str | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "attribute_id"
-                  },
-                  {
-                    "annotation": "int | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "start_frame"
-                  },
-                  {
-                    "annotation": "int | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "end_frame"
-                  }
-                ],
-                "return_annotation": "None"
-              }
-            ],
             "attribute_id": [
               {
                 "is_async": false,

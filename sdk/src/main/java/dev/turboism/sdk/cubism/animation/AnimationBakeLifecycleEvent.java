@@ -124,26 +124,6 @@ public sealed interface AnimationBakeLifecycleEvent extends TurboismEvent
         private final CallbackScope callbackScope;
         private volatile String cancellationReason;
 
-        /**
-         * Creates a new {@code BeforeVeto} instance.
-         *
-         * @param kind bake operation kind
-         * @param mode sync or async execution mode
-         * @param targetId primary target identifier
-         * @param sceneGuid optional scene GUID
-         * @param trackGuid optional track GUID
-         * @param audioSourceId optional audio source identifier
-         */
-        public BeforeVeto(
-                final Kind kind,
-                final Mode mode,
-                final String targetId,
-                final Optional<String> sceneGuid,
-                final Optional<String> trackGuid,
-                final Optional<String> audioSourceId) {
-            this(kind, mode, targetId, sceneGuid, trackGuid, audioSourceId, null);
-        }
-
         private BeforeVeto(
                 final Kind kind,
                 final Mode mode,
@@ -158,7 +138,7 @@ public sealed interface AnimationBakeLifecycleEvent extends TurboismEvent
             this.sceneGuid = Objects.requireNonNull(sceneGuid, "sceneGuid");
             this.trackGuid = Objects.requireNonNull(trackGuid, "trackGuid");
             this.audioSourceId = Objects.requireNonNull(audioSourceId, "audioSourceId");
-            this.callbackScope = callbackScope;
+            this.callbackScope = Objects.requireNonNull(callbackScope, "callbackScope");
         }
 
         /**
@@ -214,9 +194,7 @@ public sealed interface AnimationBakeLifecycleEvent extends TurboismEvent
 
         @Override
         public void cancel(final String reason) {
-            if (callbackScope != null) {
-                callbackScope.requireOpen();
-            }
+            callbackScope.requireOpen();
             if (cancellationReason != null) {
                 return;
             }

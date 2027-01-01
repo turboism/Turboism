@@ -405,5 +405,13 @@ final class HookFamilyBeforeVetoContractTest {
             assertEquals(Optional.of("locked-bake"), event.cancellationReason());
         }
         assertThrows(IllegalStateException.class, () -> animBakeEscaped.cancel("late"));
+        assertEquals(
+                0,
+                AnimationTimelineLifecycleEvent.BeforeVeto.class.getConstructors().length,
+                "AnimationTimelineLifecycleEvent.BeforeVeto must only be constructed via openCallback(...)");
+        assertEquals(
+                0,
+                AnimationBakeLifecycleEvent.BeforeVeto.class.getConstructors().length,
+                "AnimationBakeLifecycleEvent.BeforeVeto must only be constructed via openCallback(...)");
     }
 }
