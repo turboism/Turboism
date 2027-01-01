@@ -498,10 +498,6 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
         });
     }
 
-    AcpModelEntityIndex entityIndexForTest() {
-        return entityIndex;
-    }
-
     AcpSelectionContext currentSelectionForTest() {
         return currentSelection;
     }

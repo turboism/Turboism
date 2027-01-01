@@ -51,7 +51,7 @@
       "max_matches": 1,
       "rationale": "Build-time mapping review tooling digest helper compiled outside the runtime JAR."
     },
-    "sdk/src/main/java/dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine.java": {
+    "sdk/src/main/java/dev/turboism/sdk/cubism/export/ExportContracts.java": {
       "category": "sdk-internal-sha256",
       "max_matches": 1,
       "rationale": "Internal SDK helper kept private to avoid expanding the :sdk public API or dependency surface."

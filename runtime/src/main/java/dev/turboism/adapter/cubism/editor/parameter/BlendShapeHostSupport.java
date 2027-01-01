@@ -218,13 +218,11 @@ abstract class BlendShapeHostSupport {
 
     static final String CAN_ADD = "cubism.editor-model.morph-target-set.can-add-key";
 
-    static final String UTILS = "cubism.editor-model.morph-authoring-utils.instance",
-            CREATE = "cubism.editor-model.morph-authoring-utils.create-key";
+    static final String CREATE = "cubism.editor-model.morph-authoring-utils.create-key";
 
     static final String UPDATE = "cubism.editor-model.model-source.update-instances";
 
-    static final String APP = "cubism.editor-model.app-controller.instance",
-            PACK = "cubism.editor-model.app-controller.complete-pack";
+    static final String PACK = "cubism.editor-model.app-controller.complete-pack";
     static final String PARTS = "cubism.editor-model.complete-pack.update-part-palette",
             DEFORMERS = "cubism.editor-model.complete-pack.update-deformer-palette";
 

@@ -2,6 +2,18 @@
   "schemaVersion": 1,
   "description": "Declarative UI-thread affinity exception manifest for Python SDK bindings and GeneratedSdkDispatcher.",
   "entries": [ {
+    "owner": "dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService",
+    "method": "closeWindow",
+    "affinity": "UI_THREAD_EXEMPT"
+  }, {
+    "owner": "dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService",
+    "method": "openProject",
+    "affinity": "UI_THREAD_EXEMPT"
+  }, {
+    "owner": "dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService",
+    "method": "openWindow",
+    "affinity": "UI_THREAD_EXEMPT"
+  }, {
     "owner": "dev/turboism/sdk/cubism/model/CubismModel",
     "method": "bakeMotionSync",
     "affinity": "FORBIDS_UI_THREAD"
@@ -20,6 +32,22 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
     "method": "headlessEngineInfo",
+    "affinity": "UI_THREAD_EXEMPT"
+  }, {
+    "owner": "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",
+    "method": "openWindow",
+    "affinity": "UI_THREAD_EXEMPT"
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TextureAtlasEditorSession",
+    "method": "cancelEditor",
+    "affinity": "UI_THREAD_EXEMPT"
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TextureAtlasEditorSession",
+    "method": "confirmEditor",
+    "affinity": "UI_THREAD_EXEMPT"
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TextureAtlasEditorSession",
+    "method": "openEditor",
     "affinity": "UI_THREAD_EXEMPT"
   }, {
     "owner": "dev/turboism/sdk/ui/CanvasOverlaySurface",

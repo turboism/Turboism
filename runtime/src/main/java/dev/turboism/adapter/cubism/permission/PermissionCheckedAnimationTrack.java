@@ -167,6 +167,38 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
     }
 
     @Override
+    public void shiftBy(final int deltaFrames) {
+        facade.requireModelWrite("model.animationTrack.shiftBy");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.shiftBy(deltaFrames));
+    }
+
+    @Override
+    public void shiftBy(final int deltaFrames, final boolean includeChildren) {
+        facade.requireModelWrite("model.animationTrack.shiftBy");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.shiftBy(deltaFrames, includeChildren));
+    }
+
+    @Override
+    public void shiftStartFrame(final int newStartFrame) {
+        facade.requireModelWrite("model.animationTrack.shiftStartFrame");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.shiftStartFrame(newStartFrame));
+    }
+
+    @Override
+    public void shiftStartFrame(final int newStartFrame, final boolean includeChildren) {
+        facade.requireModelWrite("model.animationTrack.shiftStartFrame");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.shiftStartFrame(newStartFrame, includeChildren));
+    }
+
+    @Override
     public void setDurationFrames(final int durationFrames) {
         facade.requireModelWrite("model.animationTrack.setDurationFrames");
         facade.runSemanticConfirmed(

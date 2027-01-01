@@ -452,9 +452,43 @@ public final class McpCompiledGridEvaluator {
             }
             return out;
         }
-        final float[] tuple = new float[dim];
-        final FloatTupleKey probe = new FloatTupleKey(tuple);
-        return contractCompiledPointGrid(0, 0, samples, grid, tuple, probe, pointsExtractor);
+        final McpGridAxisSamplingAndContraction.PointGridNavigator<F> navigator;
+        if (grid.denseCells() != null) {
+            final Object[] denseCells = grid.denseCells();
+            final int[] strides = grid.strides();
+            navigator = new McpGridAxisSamplingAndContraction.PointGridNavigator<>() {
+                @Override
+                public int step(final int axisIndex, final int state, final float key) {
+                    final int keyIdx = findExactKeyIndex(axes[axisIndex].sortedKeys(), key);
+                    return keyIdx < 0 ? -1 : state + keyIdx * strides[axisIndex];
+                }
+
+                @Override
+                public F leaf(final int state) {
+                    // denseCells stores only F instances inserted by this interpolation grid.
+                    @SuppressWarnings("unchecked")
+                    final F denseForm = (F) denseCells[state];
+                    return denseForm;
+                }
+            };
+        } else {
+            final float[] tuple = new float[dim];
+            final FloatTupleKey probe = new FloatTupleKey(tuple);
+            final Map<FloatTupleKey, F> sparseCells = grid.sparseCells();
+            navigator = new McpGridAxisSamplingAndContraction.PointGridNavigator<>() {
+                @Override
+                public int step(final int axisIndex, final int state, final float key) {
+                    tuple[axisIndex] = key;
+                    return 0;
+                }
+
+                @Override
+                public F leaf(final int state) {
+                    return sparseCells.get(probe);
+                }
+            };
+        }
+        return McpGridAxisSamplingAndContraction.contractPointGrid(samples, navigator, pointsExtractor);
     }
 
     /**
@@ -519,59 +553,7 @@ public final class McpCompiledGridEvaluator {
     }
 
     private static AxisSample sampleCompiledAxis(final GridAxisView axis, final float value) {
-        final float[] sortedKeys = axis.sortedKeys();
-        final int n = sortedKeys.length;
-        if (n == 0) {
-            return AxisSample.weighted(List.of(new AxisWeight(0.0F, 1.0)));
-        }
-        final float first = sortedKeys[0];
-        final float last = sortedKeys[n - 1];
-        if (n == 1 || value <= first + KEY_EPSILON) {
-            return AxisSample.weighted(List.of(new AxisWeight(first, 1.0)));
-        }
-        if (value >= last - KEY_EPSILON) {
-            return AxisSample.weighted(List.of(new AxisWeight(last, 1.0)));
-        }
-        int seg = n - 2;
-        for (int i = 0; i < n - 1; i++) {
-            if (value >= sortedKeys[i] && value <= sortedKeys[i + 1]) {
-                seg = i;
-                break;
-            }
-        }
-        final float lo = sortedKeys[seg];
-        final float hi = sortedKeys[seg + 1];
-        final double span = (double) hi - (double) lo;
-        if (span <= KEY_EPSILON) {
-            return AxisSample.weighted(List.of(new AxisWeight(lo, 1.0)));
-        }
-        final double t = Math.max(0.0, Math.min(1.0, ((double) value - (double) lo) / span));
-        if (t <= KEY_EPSILON) {
-            return AxisSample.weighted(List.of(new AxisWeight(lo, 1.0)));
-        }
-        if (t >= 1.0 - KEY_EPSILON) {
-            return AxisSample.weighted(List.of(new AxisWeight(hi, 1.0)));
-        }
-        final ParameterInterpolation interpolation = axis.interpolation();
-        if (interpolation != null) {
-            final ParameterInterpolation.Method method = interpolation.method();
-            if (method == ParameterInterpolation.Method.SNS_CURVE) {
-                final List<Float> ordered = new ArrayList<>(n);
-                for (float k : sortedKeys) {
-                    ordered.add(k);
-                }
-                return AxisSample.weighted(snsCurveWeights(ordered, seg, t, interpolation.insertPointCount()));
-            }
-            if (method == ParameterInterpolation.Method.ELLIPSE) {
-                final double rawAngle = Math.toRadians(span * interpolation.angleScale());
-                final double absAngle = Math.abs(rawAngle);
-                if (absAngle >= MIN_ELLIPSE_ANGLE_RAD) {
-                    final double clamped = Math.copySign(Math.min(absAngle, MAX_ELLIPSE_ANGLE_RAD), rawAngle);
-                    return AxisSample.ellipse(lo, hi, t, clamped, interpolation.insertPointCount());
-                }
-            }
-        }
-        return AxisSample.weighted(List.of(new AxisWeight(lo, 1.0 - t), new AxisWeight(hi, t)));
+        return McpGridAxisSamplingAndContraction.sampleSortedAxis(axis.sortedKeys(), value, axis.interpolation());
     }
 
     private static <F, W extends WeightedEntry<F>> List<W> normalizeWeights(
@@ -750,124 +732,5 @@ public final class McpCompiledGridEvaluator {
             accumulateSamplesSparse(
                     axisIndex + 1, weight * aw.weight(), samples, tuple, probe, sparseCells, factory, out);
         }
-    }
-
-    private static <F> float[] contractCompiledPointGrid(
-            final int axisIndex,
-            final int flatIndex,
-            final AxisSample[] samples,
-            final GridView<F> grid,
-            final float[] tuple,
-            final FloatTupleKey probe,
-            final Function<F, List<Point2>> pointsExtractor) {
-        if (axisIndex == samples.length) {
-            final F form;
-            if (grid.denseCells() != null) {
-                // denseCells stores only F instances inserted by this interpolation grid.
-                @SuppressWarnings("unchecked")
-                final F denseForm = (F) grid.denseCells()[flatIndex];
-                form = denseForm;
-            } else {
-                form = grid.sparseCells().get(probe);
-            }
-            if (form == null) {
-                return null;
-            }
-            final List<Point2> pts = pointsExtractor.apply(form);
-            final float[] arr = new float[pts.size() * 2];
-            for (int i = 0; i < pts.size(); i++) {
-                final Point2 p = pts.get(i);
-                arr[i * 2] = p.x();
-                arr[i * 2 + 1] = p.y();
-            }
-            return arr;
-        }
-        final AxisSample sample = samples[axisIndex];
-        final boolean isDense = grid.denseCells() != null;
-        final float[] sortedKeys = grid.axes()[axisIndex].sortedKeys();
-        final int stride = isDense ? grid.strides()[axisIndex] : 0;
-        if (sample.ellipseActive()) {
-            float[] lowPts = null;
-            if (isDense) {
-                final int loIdx = findExactKeyIndex(sortedKeys, sample.lowKey());
-                if (loIdx >= 0) {
-                    lowPts = contractCompiledPointGrid(
-                            axisIndex + 1, flatIndex + loIdx * stride, samples, grid, tuple, probe, pointsExtractor);
-                }
-            } else {
-                tuple[axisIndex] = sample.lowKey();
-                lowPts = contractCompiledPointGrid(axisIndex + 1, 0, samples, grid, tuple, probe, pointsExtractor);
-            }
-            float[] highPts = null;
-            if (isDense) {
-                final int hiIdx = findExactKeyIndex(sortedKeys, sample.highKey());
-                if (hiIdx >= 0) {
-                    highPts = contractCompiledPointGrid(
-                            axisIndex + 1, flatIndex + hiIdx * stride, samples, grid, tuple, probe, pointsExtractor);
-                }
-            } else {
-                tuple[axisIndex] = sample.highKey();
-                highPts = contractCompiledPointGrid(axisIndex + 1, 0, samples, grid, tuple, probe, pointsExtractor);
-            }
-            if (lowPts == null) {
-                return highPts;
-            }
-            if (highPts == null) {
-                return lowPts;
-            }
-            final int len = Math.min(lowPts.length, highPts.length);
-            final float[] out = new float[len];
-            final double[] xy = new double[2];
-            for (int i = 0; i + 1 < len; i += 2) {
-                interpolateEllipsePoint(
-                        lowPts[i],
-                        lowPts[i + 1],
-                        highPts[i],
-                        highPts[i + 1],
-                        sample.deltaThetaRad(),
-                        sample.t(),
-                        sample.insertPointCount(),
-                        xy);
-                out[i] = (float) xy[0];
-                out[i + 1] = (float) xy[1];
-            }
-            return out;
-        }
-        double[] acc = null;
-        double totalWeight = 0.0;
-        for (AxisWeight aw : sample.weights()) {
-            final float[] sub;
-            if (isDense) {
-                final int keyIdx = findExactKeyIndex(sortedKeys, aw.key());
-                if (keyIdx < 0) {
-                    continue;
-                }
-                sub = contractCompiledPointGrid(
-                        axisIndex + 1, flatIndex + keyIdx * stride, samples, grid, tuple, probe, pointsExtractor);
-            } else {
-                tuple[axisIndex] = aw.key();
-                sub = contractCompiledPointGrid(axisIndex + 1, 0, samples, grid, tuple, probe, pointsExtractor);
-            }
-            if (sub == null) {
-                continue;
-            }
-            if (acc == null) {
-                acc = new double[sub.length];
-            }
-            final double w = aw.weight();
-            for (int i = 0; i < acc.length && i < sub.length; i++) {
-                acc[i] += w * sub[i];
-            }
-            totalWeight += w;
-        }
-        if (acc == null || Math.abs(totalWeight) <= WEIGHT_EPSILON) {
-            return null;
-        }
-        final float[] out = new float[acc.length];
-        final double inv = Math.abs(totalWeight - 1.0) <= WEIGHT_EPSILON ? 1.0 : (1.0 / totalWeight);
-        for (int i = 0; i < acc.length; i++) {
-            out[i] = (float) (acc[i] * inv);
-        }
-        return out;
     }
 }

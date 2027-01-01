@@ -4,7 +4,9 @@ import dev.turboism.plugin.skinningweighttools.domain.SkinningCanvasOverlayCoord
 import dev.turboism.plugin.skinningweighttools.domain.SkinningCleanupPreset;
 import dev.turboism.plugin.skinningweighttools.domain.SkinningModelSnapshot;
 import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
+import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService;
+import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService.GeometrySpace;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
@@ -19,6 +21,9 @@ import java.text.MessageFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.swing.BorderFactory;
@@ -53,6 +58,8 @@ public final class SkinningWeightWorkbenchDialog extends JDialog {
     private final transient WeightTransferPanel transferPanel;
     private final transient WeightCleanupPanel cleanupPanel;
 
+    private final transient AtomicLong snapshotEpoch = new AtomicLong();
+
     private transient SkinningModelSnapshot snapshot;
     private transient boolean stale;
     private transient boolean modelUnavailable;
@@ -80,6 +87,87 @@ public final class SkinningWeightWorkbenchDialog extends JDialog {
             final SkinningCanvasOverlayCoordinator overlayCoordinator,
             final PluginLogger logger,
             final Runnable onClosed) {
+        this(
+                owner,
+                initialSnapshot,
+                text,
+                selectionReader,
+                snapshotResolver,
+                serviceResolver,
+                null,
+                overlayCoordinator,
+                logger,
+                onClosed);
+    }
+
+    /**
+     * Creates the non-modal Skinning Weight Workbench dialog with an on-demand single-target
+     * vertex position resolver.
+     *
+     * @param owner optional owner frame
+     * @param initialSnapshot initial model snapshot
+     * @param text localization function
+     * @param selectionReader supplier returning currently selected ArtMesh IDs
+     * @param snapshotResolver supplier resolving a fresh model snapshot on refresh
+     * @param serviceResolver supplier resolving the active {@link SkinningWeightTransferService}
+     * @param targetPositionResolver optional lazy resolver for single-target unmatched vertex positions
+     * @param overlayCoordinator canvas overlay coordinator
+     * @param logger optional plugin logger
+     * @param onClosed callback invoked when the dialog closes
+     */
+    public SkinningWeightWorkbenchDialog(
+            final Frame owner,
+            final SkinningModelSnapshot initialSnapshot,
+            final Function<String, String> text,
+            final Supplier<List<String>> selectionReader,
+            final Supplier<Optional<SkinningModelSnapshot>> snapshotResolver,
+            final Supplier<Optional<SkinningWeightTransferService>> serviceResolver,
+            final BiFunction<String, GeometrySpace, List<Point2>> targetPositionResolver,
+            final SkinningCanvasOverlayCoordinator overlayCoordinator,
+            final PluginLogger logger,
+            final Runnable onClosed) {
+        this(
+                owner,
+                initialSnapshot,
+                text,
+                selectionReader,
+                snapshotResolver,
+                serviceResolver,
+                targetPositionResolver,
+                overlayCoordinator,
+                logger,
+                onClosed,
+                null);
+    }
+
+    /**
+     * Creates the non-modal Skinning Weight Workbench dialog with an on-demand single-target
+     * vertex position resolver and an optional self-mutation scope wrapper.
+     *
+     * @param owner optional owner frame
+     * @param initialSnapshot initial model snapshot
+     * @param text localization function
+     * @param selectionReader supplier returning currently selected ArtMesh IDs
+     * @param snapshotResolver supplier resolving a fresh model snapshot on refresh
+     * @param serviceResolver supplier resolving the active {@link SkinningWeightTransferService}
+     * @param targetPositionResolver optional lazy resolver for single-target unmatched vertex positions
+     * @param overlayCoordinator canvas overlay coordinator
+     * @param logger optional plugin logger
+     * @param onClosed callback invoked when the dialog closes
+     * @param mutationScope optional scope wrapper around non-dry-run model mutations
+     */
+    public SkinningWeightWorkbenchDialog(
+            final Frame owner,
+            final SkinningModelSnapshot initialSnapshot,
+            final Function<String, String> text,
+            final Supplier<List<String>> selectionReader,
+            final Supplier<Optional<SkinningModelSnapshot>> snapshotResolver,
+            final Supplier<Optional<SkinningWeightTransferService>> serviceResolver,
+            final BiFunction<String, GeometrySpace, List<Point2>> targetPositionResolver,
+            final SkinningCanvasOverlayCoordinator overlayCoordinator,
+            final PluginLogger logger,
+            final Runnable onClosed,
+            final Consumer<Runnable> mutationScope) {
         super(owner, text.apply("workbench.dialog.title"), false);
         this.snapshot = Objects.requireNonNull(initialSnapshot, "initialSnapshot");
         this.text = Objects.requireNonNull(text, "text");
@@ -101,17 +189,23 @@ public final class SkinningWeightWorkbenchDialog extends JDialog {
         refreshButton = new JButton(text.apply("workbench.button.refreshSnapshot"));
         refreshButton.addActionListener(e -> refreshFromActiveModel());
 
-        final Runnable refreshAfterMutation = this::refreshFromActiveModel;
         this.transferPanel = new WeightTransferPanel(
                 initialSnapshot,
                 text,
                 selectionReader,
                 serviceResolver,
+                targetPositionResolver,
                 overlayCoordinator,
                 logger,
-                refreshAfterMutation);
-        this.cleanupPanel =
-                new WeightCleanupPanel(initialSnapshot, text, selectionReader, serviceResolver, refreshAfterMutation);
+                () -> refreshAfterMutation(TAB_WEIGHT_TRANSFER),
+                mutationScope);
+        this.cleanupPanel = new WeightCleanupPanel(
+                initialSnapshot,
+                text,
+                selectionReader,
+                serviceResolver,
+                () -> refreshAfterMutation(TAB_WEIGHT_CLEANUP),
+                mutationScope);
 
         buildLayout();
         updateHeader();
@@ -180,12 +274,37 @@ public final class SkinningWeightWorkbenchDialog extends JDialog {
     }
 
     /**
+     * Returns the monotonically increasing snapshot epoch counter incremented on each successful
+     * snapshot rebind.
+     *
+     * @return current snapshot epoch
+     */
+    public long snapshotEpoch() {
+        return snapshotEpoch.get();
+    }
+
+    /**
      * Marks the displayed snapshot stale and immediately clears any canvas overlay preview.
      */
     public void markModelStale() {
         this.stale = true;
+        overlayCoordinator.invalidateGeometryCache();
         overlayCoordinator.clearPreview();
         updateStaleBadge();
+    }
+
+    /**
+     * Marks the displayed snapshot stale only if {@link #snapshotEpoch()} still matches
+     * {@code expectedEpoch}, ignoring asynchronous stale notifications queued before a newer
+     * snapshot refresh.
+     *
+     * @param expectedEpoch snapshot epoch captured when the invalidation event arrived
+     */
+    public void markModelStaleIfEpochMatches(final long expectedEpoch) {
+        if (snapshotEpoch.get() != expectedEpoch) {
+            return;
+        }
+        markModelStale();
     }
 
     /**
@@ -212,6 +331,7 @@ public final class SkinningWeightWorkbenchDialog extends JDialog {
     public void markModelUnavailable() {
         this.stale = true;
         this.modelUnavailable = true;
+        overlayCoordinator.invalidateGeometryCache();
         overlayCoordinator.clearPreview();
         transferPanel.setModelAvailable(false);
         cleanupPanel.setModelAvailable(false);
@@ -231,19 +351,43 @@ public final class SkinningWeightWorkbenchDialog extends JDialog {
     }
 
     /**
+     * Reloads the latest active model snapshot after an in-workbench commit, preserving the commit
+     * summary and status bar text on {@code sourceTab} when the active model ID is unchanged.
+     *
+     * @param sourceTab tab index that triggered the commit ({@link #TAB_WEIGHT_TRANSFER} or
+     *     {@link #TAB_WEIGHT_CLEANUP})
+     */
+    public void refreshAfterMutation(final int sourceTab) {
+        final Optional<SkinningModelSnapshot> latest = snapshotResolver.get();
+        if (latest.isEmpty()) {
+            markModelUnavailable();
+            return;
+        }
+        rebindSnapshot(latest.get(), sourceTab);
+    }
+
+    /**
      * Rebinds both tabs to {@code newSnapshot} and clears the stale indicator.
      *
      * @param newSnapshot fresh model snapshot
      */
     public void rebindSnapshot(final SkinningModelSnapshot newSnapshot) {
+        rebindSnapshot(newSnapshot, -1);
+    }
+
+    private void rebindSnapshot(final SkinningModelSnapshot newSnapshot, final int preserveFeedbackTab) {
         Objects.requireNonNull(newSnapshot, "newSnapshot");
         final boolean modelSwitched = !Objects.equals(this.snapshot.modelId(), newSnapshot.modelId());
         this.snapshot = newSnapshot;
         this.stale = false;
         this.modelUnavailable = false;
+        this.snapshotEpoch.incrementAndGet();
+        overlayCoordinator.invalidateGeometryCache();
         overlayCoordinator.clearPreview();
-        transferPanel.bindSnapshot(newSnapshot, modelSwitched);
-        cleanupPanel.bindSnapshot(newSnapshot);
+        final boolean preserveTransferFeedback = !modelSwitched && preserveFeedbackTab == TAB_WEIGHT_TRANSFER;
+        final boolean preserveCleanupFeedback = !modelSwitched && preserveFeedbackTab == TAB_WEIGHT_CLEANUP;
+        transferPanel.bindSnapshot(newSnapshot, modelSwitched, preserveTransferFeedback);
+        cleanupPanel.bindSnapshot(newSnapshot, preserveCleanupFeedback);
         updateHeader();
     }
 

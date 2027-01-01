@@ -1150,6 +1150,298 @@ final class AcpChatWindowTest {
     }
 
     @Test
+    void quickCommandsLeaveGuardProtectsUnsavedEditsAndRollsBackSessionSelection() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final var config = memoryConfig();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(keyEchoLocalization(), "codex", "", "");
+            try (var settings = new dev.turboism.plugin.acp.support.AcpPluginSettings(
+                    config, dev.turboism.test.Stubs.noopLogger())) {
+                settings.saveQuickCommands(java.util.List.of(
+                        new dev.turboism.plugin.acp.support.AcpQuickCommand("Alpha Rig", "Check <head>")));
+                window.setQuickCommandSettings(settings);
+                window.showConnected(
+                        new AcpClient.AcpAgentInfo("codex", "Codex", "1.0"),
+                        java.util.List.of(),
+                        true,
+                        AcpClient.McpAttachment.NONE);
+                window.showSessions(
+                        java.util.List.of(
+                                new AcpSessionSummary("s-1", "First Session", "", ""),
+                                new AcpSessionSummary("s-2", "Second Session", "", "")),
+                        "s-1",
+                        true);
+
+                final AtomicInteger confirmCalls = new AtomicInteger();
+                final var allowDiscard = new java.util.concurrent.atomic.AtomicBoolean(false);
+                window.setQuickCommandsDiscardConfirmerForTest(() -> {
+                    confirmCalls.incrementAndGet();
+                    return allowDiscard.get();
+                });
+
+                final AtomicInteger newSessionCalls = new AtomicInteger();
+                final var selectedSessions = new java.util.ArrayList<String>();
+                window.onNewSession = newSessionCalls::incrementAndGet;
+                window.onSelectSession = selectedSessions::add;
+
+                // Clean edit + Cancel -> returns to list without confirmation.
+                window.quickCommands.doClick();
+                final javax.swing.JButton add = findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.ADD_BUTTON_NAME,
+                        javax.swing.JButton.class);
+                assertNotNull(add);
+                add.doClick();
+                final javax.swing.JButton cleanCancel = findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.CANCEL_BUTTON_NAME,
+                        javax.swing.JButton.class);
+                assertNotNull(cleanCancel);
+                cleanCancel.doClick();
+                assertEquals(0, confirmCalls.get());
+                assertNotNull(findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.SEARCH_FIELD_NAME,
+                        javax.swing.JTextField.class));
+
+                // Edit existing command, revert text with whitespace -> Back returns without confirmation.
+                final var editButtons = collectButtons(window.agentFrame.getContentPane()).stream()
+                        .filter(button -> "quick.edit".equals(button.getText()))
+                        .toList();
+                assertEquals(1, editButtons.size());
+                editButtons.get(0).doClick();
+                final javax.swing.JTextField revertedName = findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.NAME_FIELD_NAME,
+                        javax.swing.JTextField.class);
+                assertNotNull(revertedName);
+                revertedName.setText("Modified");
+                revertedName.setText("  Alpha Rig  ");
+                final javax.swing.JButton backOnClean = findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.BACK_BUTTON_NAME,
+                        javax.swing.JButton.class);
+                assertNotNull(backOnClean);
+                backOnClean.doClick();
+                assertEquals(0, confirmCalls.get());
+                assertTrue(window.conversation.isVisible());
+
+                // Dirty edit -> Back, Cancel, New session, and Session switch all prompt and stay on Continue editing.
+                window.quickCommands.doClick();
+                findNamed(
+                                window.agentFrame.getContentPane(),
+                                AcpQuickCommands.ADD_BUTTON_NAME,
+                                javax.swing.JButton.class)
+                        .doClick();
+                final javax.swing.JTextField name = findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.NAME_FIELD_NAME,
+                        javax.swing.JTextField.class);
+                final javax.swing.JTextArea body = findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.BODY_FIELD_NAME,
+                        javax.swing.JTextArea.class);
+                assertNotNull(name);
+                assertNotNull(body);
+                name.setText("Draft Command");
+                body.setText("Unsaved prompt content");
+
+                final javax.swing.JButton back = findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.BACK_BUTTON_NAME,
+                        javax.swing.JButton.class);
+                final javax.swing.JButton cancel = findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.CANCEL_BUTTON_NAME,
+                        javax.swing.JButton.class);
+                assertNotNull(back);
+                assertNotNull(cancel);
+
+                allowDiscard.set(false);
+                back.doClick();
+                assertEquals(1, confirmCalls.get());
+                assertFalse(window.conversation.isVisible());
+                assertEquals("Draft Command", name.getText());
+                assertEquals("Unsaved prompt content", body.getText());
+
+                cancel.doClick();
+                assertEquals(2, confirmCalls.get());
+                assertNotNull(findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.NAME_FIELD_NAME,
+                        javax.swing.JTextField.class));
+
+                window.newSession.doClick();
+                assertEquals(3, confirmCalls.get());
+                assertEquals(0, newSessionCalls.get());
+                assertFalse(window.conversation.isVisible());
+
+                window.sessionList.setSelectedIndex(1);
+                assertEquals(4, confirmCalls.get());
+                assertTrue(selectedSessions.isEmpty());
+                assertEquals("s-1", window.sessionList.getSelectedValue().sessionId());
+                assertFalse(window.conversation.isVisible());
+                assertEquals("Draft Command", name.getText());
+
+                // Confirm discard on session switch -> switches to target session and clears stale leave guard.
+                allowDiscard.set(true);
+                window.sessionList.setSelectedIndex(1);
+                assertEquals(5, confirmCalls.get());
+                assertEquals(java.util.List.of("s-2"), selectedSessions);
+                assertTrue(window.conversation.isVisible());
+                assertNull(window.quickCommandsLeaveGuard);
+
+                // Subsequent New session triggers no extra confirmation.
+                window.newSession.doClick();
+                assertEquals(5, confirmCalls.get());
+                assertEquals(1, newSessionCalls.get());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void quickCommandsEscapeReturnsFromEditToListAndThenToAgentWorkspace() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final var config = memoryConfig();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(keyEchoLocalization(), "codex", "", "");
+            try (var settings = new dev.turboism.plugin.acp.support.AcpPluginSettings(
+                    config, dev.turboism.test.Stubs.noopLogger())) {
+                settings.saveQuickCommands(java.util.List.of(
+                        new dev.turboism.plugin.acp.support.AcpQuickCommand("Alpha Rig", "Check <head>")));
+                window.setQuickCommandSettings(settings);
+                window.agentFrame.pack();
+                window.agentFrame.setVisible(true);
+
+                final AtomicInteger confirmCalls = new AtomicInteger();
+                final var allowDiscard = new java.util.concurrent.atomic.AtomicBoolean(false);
+                window.setQuickCommandsDiscardConfirmerForTest(() -> {
+                    confirmCalls.incrementAndGet();
+                    return allowDiscard.get();
+                });
+
+                window.quickCommands.doClick();
+                final Object escapeKey = window.quickCommandsPage
+                        .getInputMap(javax.swing.JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+                        .get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0));
+                assertNotNull(escapeKey, "quickCommandsPage must bind VK_ESCAPE on WHEN_ANCESTOR_OF_FOCUSED_COMPONENT");
+                final Action escapeAction =
+                        window.quickCommandsPage.getActionMap().get(escapeKey);
+                assertNotNull(escapeAction);
+
+                // Enter edit form and type unsaved text.
+                findNamed(
+                                window.agentFrame.getContentPane(),
+                                AcpQuickCommands.ADD_BUTTON_NAME,
+                                javax.swing.JButton.class)
+                        .doClick();
+                final javax.swing.JTextArea body = findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.BODY_FIELD_NAME,
+                        javax.swing.JTextArea.class);
+                assertNotNull(body);
+                body.setText("Draft via Esc");
+
+                // Esc with Continue editing stays in edit form.
+                allowDiscard.set(false);
+                escapeAction.actionPerformed(
+                        new java.awt.event.ActionEvent(body, java.awt.event.ActionEvent.ACTION_PERFORMED, "escape"));
+                assertEquals(1, confirmCalls.get());
+                assertEquals("Draft via Esc", body.getText());
+                assertNotNull(findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.BODY_FIELD_NAME,
+                        javax.swing.JTextArea.class));
+
+                // Esc with Discard changes returns to list view.
+                allowDiscard.set(true);
+                escapeAction.actionPerformed(
+                        new java.awt.event.ActionEvent(body, java.awt.event.ActionEvent.ACTION_PERFORMED, "escape"));
+                assertEquals(2, confirmCalls.get());
+                assertFalse(window.conversation.isVisible());
+                final javax.swing.JTextField search = findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.SEARCH_FIELD_NAME,
+                        javax.swing.JTextField.class);
+                assertNotNull(search);
+
+                // Second Esc in list view returns to WORKSPACE_AGENT without extra confirmation.
+                escapeAction.actionPerformed(
+                        new java.awt.event.ActionEvent(search, java.awt.event.ActionEvent.ACTION_PERFORMED, "escape"));
+                assertEquals(2, confirmCalls.get());
+                assertTrue(window.conversation.isVisible());
+                assertFalse(window.quickCommandsPage.isVisible());
+                assertNull(window.quickCommandsLeaveGuard);
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void quickCommandsShowsEmptyStateGuidanceWhenAllCommandsRemoved() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final var config = memoryConfig();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(keyEchoLocalization(), "codex", "", "");
+            try (var settings = new dev.turboism.plugin.acp.support.AcpPluginSettings(
+                    config, dev.turboism.test.Stubs.noopLogger())) {
+                settings.saveQuickCommands(java.util.List.of(
+                        new dev.turboism.plugin.acp.support.AcpQuickCommand("Only Command", "Do something")));
+                window.setQuickCommandSettings(settings);
+
+                window.quickCommands.doClick();
+                final var removeButtons = collectButtons(window.agentFrame.getContentPane()).stream()
+                        .filter(button -> "quick.remove".equals(button.getText()))
+                        .toList();
+                assertEquals(1, removeButtons.size());
+                removeButtons.get(0).doClick();
+                removeButtons.get(0).doClick();
+                assertTrue(settings.quickCommands().isEmpty());
+
+                final javax.swing.JLabel emptyLabel = findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.EMPTY_STATE_LABEL_NAME,
+                        javax.swing.JLabel.class);
+                assertNotNull(emptyLabel, "Empty quick commands list should render dedicated empty-state guidance");
+                assertEquals("quick.empty", emptyLabel.getText());
+                final javax.swing.JButton add = findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.ADD_BUTTON_NAME,
+                        javax.swing.JButton.class);
+                assertNotNull(add);
+                assertTrue(add.isVisible());
+
+                // Typing a search query switches to quick.search.empty; clearing restores quick.empty.
+                final javax.swing.JTextField search = findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.SEARCH_FIELD_NAME,
+                        javax.swing.JTextField.class);
+                assertNotNull(search);
+                search.setText("missing");
+                assertNull(findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.EMPTY_STATE_LABEL_NAME,
+                        javax.swing.JLabel.class));
+                assertTrue(collectLabels(window.agentFrame.getContentPane()).stream()
+                        .anyMatch(label -> "quick.search.empty".equals(label.getText())));
+
+                search.setText("");
+                final javax.swing.JLabel restoredEmpty = findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.EMPTY_STATE_LABEL_NAME,
+                        javax.swing.JLabel.class);
+                assertNotNull(restoredEmpty);
+                assertEquals("quick.empty", restoredEmpty.getText());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
     void rebuildComposerOptionsReadsDeepSeekSnapshotWithoutSynchronousDiscovery() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
         final String current = "[\"deepseek-official\",\"deepseek-v4-flash\"]";

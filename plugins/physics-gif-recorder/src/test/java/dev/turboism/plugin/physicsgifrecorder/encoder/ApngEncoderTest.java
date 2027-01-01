@@ -226,6 +226,77 @@ class ApngEncoderTest {
         assertEquals((byte) 0xFF, scanlines[pixelOffset + 3]);
     }
 
+    @Test
+    void writeFramesReportsFrameEncodingProgress(final @TempDir Path directory) throws Exception {
+        final Path png0 = directory.resolve("frame_000001.png");
+        final Path png1 = directory.resolve("frame_000002.png");
+        final Path png2 = directory.resolve("frame_000003.png");
+        javax.imageio.ImageIO.write(frame(0x20), "png", png0.toFile());
+        javax.imageio.ImageIO.write(frame(0x40), "png", png1.toFile());
+        javax.imageio.ImageIO.write(frame(0x60), "png", png2.toFile());
+
+        final List<String> events = new ArrayList<>();
+        ApngEncoder.writeFrames(
+                List.of(png0, png1, png2),
+                directory.resolve("progress.png"),
+                DELAY_MILLIS,
+                WIDTH,
+                HEIGHT,
+                true,
+                java.awt.Color.WHITE,
+                (phase, completed, total) -> events.add(phase + ":" + completed + "/" + total));
+
+        assertEquals(List.of("ENCODING:1/3", "ENCODING:2/3", "ENCODING:3/3"), events);
+    }
+
+    @Test
+    void writeFramesMatchesSequentialEncodingByteForByteAcrossMultiFrameParallelPipeline(final @TempDir Path directory)
+            throws Exception {
+        final int frameCount = 16;
+        final List<Path> staged = new ArrayList<>(frameCount);
+        final List<BufferedImage> originals = new ArrayList<>(frameCount);
+        for (int index = 0; index < frameCount; index++) {
+            final BufferedImage frame = PngSequenceExporterTest.gradientRgbaFrame(32, 24, index * 11);
+            originals.add(frame);
+            final Path png = directory.resolve(String.format("apng_%02d.png", index));
+            javax.imageio.ImageIO.write(frame, "png", png.toFile());
+            staged.add(png);
+        }
+
+        final Path parallelTransparent = directory.resolve("parallel-transparent.png");
+        final Path sequentialTransparent = directory.resolve("sequential-transparent.png");
+        ApngEncoder.writeFrames(staged, parallelTransparent, DELAY_MILLIS, 32, 24, true, java.awt.Color.WHITE);
+        try (var encoder = new ApngEncoder(sequentialTransparent, 32, 24)) {
+            for (Path path : staged) {
+                encoder.append(
+                        FrameImageProcessor.prepare(
+                                FrameImageProcessor.readPng(path), 32, 24, true, java.awt.Color.WHITE),
+                        DELAY_MILLIS);
+            }
+        }
+        assertArrayEquals(
+                Files.readAllBytes(sequentialTransparent),
+                Files.readAllBytes(parallelTransparent),
+                "parallel transparent APNG must match sequential baseline byte-for-byte");
+        assertFramesMatch(parallelTransparent, originals);
+
+        final java.awt.Color matte = new java.awt.Color(0x12, 0x34, 0x56);
+        final Path parallelScaled = directory.resolve("parallel-scaled.png");
+        final Path sequentialScaled = directory.resolve("sequential-scaled.png");
+        ApngEncoder.writeFrames(staged, parallelScaled, DELAY_MILLIS, 16, 12, false, matte);
+        try (var encoder = new ApngEncoder(sequentialScaled, 16, 12)) {
+            for (Path path : staged) {
+                encoder.append(
+                        FrameImageProcessor.prepare(FrameImageProcessor.readPng(path), 16, 12, false, matte),
+                        DELAY_MILLIS);
+            }
+        }
+        assertArrayEquals(
+                Files.readAllBytes(sequentialScaled),
+                Files.readAllBytes(parallelScaled),
+                "parallel scaled/matte APNG must match sequential baseline byte-for-byte");
+    }
+
     private static void assertFramesMatch(final Path file, final List<BufferedImage> expectedFrames) throws Exception {
         final List<Chunk> chunks = chunks(Files.readAllBytes(file));
         for (Chunk chunk : chunks) {

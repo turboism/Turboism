@@ -1340,6 +1340,8 @@ class PhysicsEditorCoordinatorTest {
         assertNoTimerFields(NativePhysicsParameterOverview.class);
         assertNoTimerFields(
                 Class.forName("dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport"));
+        assertNoTimerFields(
+                Class.forName("dev.turboism.adapter.cubism.editor.physics.PhysicsParameterPanelSurfaceSupport"));
     }
 
     private static void assertNoTimerFields(final Class<?> type) {

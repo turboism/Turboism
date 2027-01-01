@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.customtree;
 
+import static dev.turboism.adapter.cubism.customtree.CustomTreeTransferSupport.*;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.CubismModelIdentity;
@@ -10,8 +11,6 @@ import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
 import java.awt.datatransfer.DataFlavor;
-import java.awt.datatransfer.Transferable;
-import java.awt.datatransfer.UnsupportedFlavorException;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
@@ -1210,16 +1209,18 @@ public final class CustomTreeAdapterCore<E, T> {
 
     private void wrapTableTransferHandler(final JTable table, final JTree tree) {
         final TransferHandler existing = table.getTransferHandler();
-        if (existing instanceof CustomTreeAdapterCore<?, ?>.SyntheticDropAwareTransferHandler
-                || existing instanceof CustomTreeAdapterCore<?, ?>.SyntheticOnlyTransferHandler) {
+        if (existing instanceof SyntheticDropAwareTransferHandler<?, ?>
+                || existing instanceof SyntheticOnlyTransferHandler<?, ?>) {
             return;
         }
-        table.setTransferHandler(new SyntheticDropAwareTransferHandler(table, tree, existing));
+        table.setTransferHandler(
+                new SyntheticDropAwareTransferHandler<>(table, tree, existing, this::syntheticEntryAtRow, delegate));
     }
 
     private void startSyntheticDrag(final JTable table, final JTree tree, final E entry, final MouseEvent event) {
         final TransferHandler previous = table.getTransferHandler();
-        final TransferHandler syntheticHandler = new SyntheticOnlyTransferHandler(table, tree, entry, previous);
+        final TransferHandler syntheticHandler =
+                new SyntheticOnlyTransferHandler<>(table, tree, entry, previous, config, delegate);
         table.setTransferHandler(syntheticHandler);
         syntheticHandler.exportAsDrag(table, event, TransferHandler.MOVE);
     }
@@ -1460,222 +1461,5 @@ public final class CustomTreeAdapterCore<E, T> {
                 });
             }
         }
-    }
-
-    private final class SyntheticDropAwareTransferHandler extends TransferHandler {
-
-        private final WeakReference<JTable> tableRef;
-        private final WeakReference<JTree> treeRef;
-        private final TransferHandler delegateHandler;
-
-        private SyntheticDropAwareTransferHandler(
-                final JTable table, final JTree tree, final TransferHandler delegateHandler) {
-            this.tableRef = new WeakReference<>(table);
-            this.treeRef = new WeakReference<>(tree);
-            this.delegateHandler = delegateHandler;
-        }
-
-        @Override
-        public int getSourceActions(final JComponent component) {
-            return delegateHandler != null ? delegateHandler.getSourceActions(component) : NONE;
-        }
-
-        @Override
-        public void exportAsDrag(final JComponent component, final java.awt.event.InputEvent event, final int action) {
-            if (delegateHandler != null) {
-                delegateHandler.exportAsDrag(component, event, action);
-            }
-        }
-
-        @Override
-        public boolean canImport(final TransferSupport support) {
-            if (support.isDrop()) {
-                final JTable table = tableRef.get();
-                final JTree tree = treeRef.get();
-                if (table != null && tree != null) {
-                    final int row = table.rowAtPoint(support.getDropLocation().getDropPoint());
-                    final E targetSynthetic = syntheticEntryAtRow(tree, row);
-                    if (targetSynthetic != null) {
-                        return delegate.canImportNativeDropOntoSynthetic(targetSynthetic);
-                    }
-                }
-            }
-            return delegateHandler != null && delegateHandler.canImport(support);
-        }
-
-        @Override
-        public boolean importData(final TransferSupport support) {
-            if (support.isDrop()) {
-                final JTable table = tableRef.get();
-                final JTree tree = treeRef.get();
-                if (table != null && tree != null) {
-                    final int row = table.rowAtPoint(support.getDropLocation().getDropPoint());
-                    final E targetSynthetic = syntheticEntryAtRow(tree, row);
-                    if (targetSynthetic != null) {
-                        return delegate.importNativeDropOntoSynthetic(targetSynthetic);
-                    }
-                }
-            }
-            return delegateHandler != null && delegateHandler.importData(support);
-        }
-    }
-
-    private final class SyntheticOnlyTransferHandler extends TransferHandler {
-
-        private final WeakReference<JTable> tableRef;
-        private final WeakReference<JTree> treeRef;
-        private final E draggedEntry;
-        private final TransferHandler previousHandler;
-
-        private SyntheticOnlyTransferHandler(
-                final JTable table, final JTree tree, final E draggedEntry, final TransferHandler previousHandler) {
-            this.tableRef = new WeakReference<>(table);
-            this.treeRef = new WeakReference<>(tree);
-            this.draggedEntry = draggedEntry;
-            this.previousHandler = previousHandler;
-        }
-
-        @Override
-        public int getSourceActions(final JComponent component) {
-            return MOVE;
-        }
-
-        @Override
-        protected Transferable createTransferable(final JComponent component) {
-            return new SyntheticEntryTransferable(draggedEntry);
-        }
-
-        @Override
-        public boolean canImport(final TransferSupport support) {
-            if (!support.isDataFlavorSupported(config.syntheticEntryFlavor()) || !support.isDrop()) {
-                return false;
-            }
-            final JTable table = tableRef.get();
-            final JTree tree = treeRef.get();
-            if (table == null || tree == null) {
-                return false;
-            }
-            final int row = table.rowAtPoint(support.getDropLocation().getDropPoint());
-            return delegate.dropTargetAtRow(tree, row, draggedEntry).isPresent();
-        }
-
-        @Override
-        public boolean importData(final TransferSupport support) {
-            if (!support.isDataFlavorSupported(config.syntheticEntryFlavor()) || !support.isDrop()) {
-                return false;
-            }
-            final JTable table = tableRef.get();
-            final JTree tree = treeRef.get();
-            if (table == null || tree == null) {
-                return false;
-            }
-            final int row = table.rowAtPoint(support.getDropLocation().getDropPoint());
-            final Optional<T> target = delegate.dropTargetAtRow(tree, row, draggedEntry);
-            if (target.isEmpty()) {
-                return false;
-            }
-            try {
-                final Object data = support.getTransferable().getTransferData(config.syntheticEntryFlavor());
-                if (config.entryClass().isInstance(data)) {
-                    delegate.dispatchReparentRequested(config.entryClass().cast(data), target.get());
-                    return true;
-                }
-            } catch (final Exception ignored) {
-                return false;
-            }
-            return false;
-        }
-
-        @Override
-        protected void exportDone(final JComponent source, final Transferable data, final int action) {
-            final JTable table = tableRef.get();
-            if (table != null && table.getTransferHandler() == this) {
-                table.setTransferHandler(previousHandler);
-            }
-        }
-    }
-
-    private final class SyntheticEntryTransferable implements Transferable {
-
-        private final E entry;
-
-        private SyntheticEntryTransferable(final E entry) {
-            this.entry = entry;
-        }
-
-        @Override
-        public DataFlavor[] getTransferDataFlavors() {
-            return new DataFlavor[] {config.syntheticEntryFlavor()};
-        }
-
-        @Override
-        public boolean isDataFlavorSupported(final DataFlavor flavor) {
-            return config.syntheticEntryFlavor().equals(flavor);
-        }
-
-        @Override
-        public Object getTransferData(final DataFlavor flavor) throws UnsupportedFlavorException {
-            if (!isDataFlavorSupported(flavor)) {
-                throw new UnsupportedFlavorException(flavor);
-            }
-            return entry;
-        }
-    }
-
-    private static Field openUniqueFieldByType(final Class<?> owner, final Class<?> fieldType)
-            throws ReflectiveOperationException {
-        Field found = null;
-        for (final Field field : HostHandleBinder.declaredFields(owner)) {
-            if (!Modifier.isStatic(field.getModifiers()) && field.getType() == fieldType) {
-                if (found != null) {
-                    throw new NoSuchFieldException(
-                            "Ambiguous field type " + fieldType.getName() + " on " + owner.getName());
-                }
-                found = field;
-            }
-        }
-        if (found == null) {
-            throw new NoSuchFieldException("Missing field of type " + fieldType.getName() + " on " + owner.getName());
-        }
-        HostHandleBinder.open(found);
-        return found;
-    }
-
-    private static MethodHandle unreflectByReturn(final Class<?> owner, final Class<?> returnType)
-            throws ReflectiveOperationException {
-        Method found = null;
-        for (final Method method : HostHandleBinder.declaredMethods(owner)) {
-            if (!Modifier.isStatic(method.getModifiers())
-                    && method.getParameterCount() == 0
-                    && method.getReturnType() == returnType) {
-                if (found != null) {
-                    throw new NoSuchMethodException(
-                            "Ambiguous return type " + returnType.getName() + " on " + owner.getName());
-                }
-                found = method;
-            }
-        }
-        if (found == null) {
-            throw new NoSuchMethodException("Missing " + returnType.getName() + " getter on " + owner.getName());
-        }
-        return HostHandles.unreflect(found).asType(MethodType.methodType(Object.class, Object.class));
-    }
-
-    private static MethodHandle unreflectOptionalByReturn(final Class<?> owner, final Class<?> returnType)
-            throws ReflectiveOperationException {
-        for (final Method method : HostHandleBinder.declaredMethods(owner)) {
-            if (!Modifier.isStatic(method.getModifiers())
-                    && method.getParameterCount() == 0
-                    && method.getReturnType() == returnType) {
-                return HostHandles.unreflect(method).asType(MethodType.methodType(Object.class, Object.class));
-            }
-        }
-        return null;
-    }
-
-    private static MethodHandle unreflectNoArg(final Class<?> owner, final String name, final Class<?> expectedReturn)
-            throws ReflectiveOperationException {
-        final Method method = HostHandleBinder.publicMethod(owner, name);
-        return HostHandles.unreflect(method).asType(MethodType.methodType(expectedReturn, Object.class));
     }
 }

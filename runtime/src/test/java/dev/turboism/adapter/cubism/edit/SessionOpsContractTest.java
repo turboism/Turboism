@@ -723,6 +723,184 @@ final class SessionOpsContractTest {
     }
 
     @Test
+    void moveObjectWithEmptyParentReparentsToRootPartAndSupportsLosslessUndo() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        fixture.rootPart.children.clear();
+        fixture.rootPart.children.add(fixture.other);
+        fixture.rootPart.children.add(fixture.subPart);
+        fixture.other.parent = fixture.rootPart;
+        fixture.subPart.children.clear();
+        fixture.subPart.children.add(fixture.mesh);
+        fixture.mesh.parent = fixture.subPart;
+        final EditSession session = fixture.open();
+
+        assertTrue(session.partObjects()
+                .moveObjectOnPartsPalette(new PartObjectOps.MoveObjectOnPartsPalette(
+                        new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1"),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+
+        assertEquals(fixture.rootPart, fixture.mesh.parent);
+        assertEquals(List.of(fixture.other, fixture.subPart, fixture.mesh), fixture.rootPart.children);
+        assertFalse(fixture.subPart.children.contains(fixture.mesh));
+        assertTrue(fixture.access.called("cubism.editor-model.model-source.root-part"));
+        assertTrue(fixture.access.called("cubism.editor-model.part-handler.add-part-child"));
+        assertFalse(fixture.access.called("cubism.editor-model.model-handler.add-source-undo"));
+        assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
+        assertRefreshRan(fixture.access);
+
+        fixture.access.undoAll();
+        assertEquals(fixture.subPart, fixture.mesh.parent);
+        assertEquals(List.of(fixture.mesh), fixture.subPart.children);
+        assertEquals(List.of(fixture.other, fixture.subPart), fixture.rootPart.children);
+        assertTrue(fixture.access.objects.contains(fixture.mesh));
+    }
+
+    @Test
+    void moveObjectWithEmptyParentHonorsInsertIndexAndDirectRootInsertBefore() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        fixture.rootPart.children.clear();
+        fixture.rootPart.children.add(fixture.other);
+        fixture.rootPart.children.add(fixture.subPart);
+        fixture.other.parent = fixture.rootPart;
+        fixture.subPart.children.clear();
+        fixture.subPart.children.add(fixture.mesh);
+        fixture.subPart.children.add(fixture.artPath);
+        fixture.subPart.children.add(fixture.warp);
+        fixture.subPart.children.add(fixture.glue);
+        fixture.mesh.parent = fixture.subPart;
+        fixture.artPath.parent = fixture.subPart;
+        fixture.warp.parent = fixture.subPart;
+        fixture.glue.parent = fixture.subPart;
+        fixture.access.objects.add(fixture.artPath);
+        fixture.access.objects.add(fixture.glue);
+        final EditSession session = fixture.open();
+
+        assertTrue(session.partObjects()
+                .moveObjectOnPartsPalette(new PartObjectOps.MoveObjectOnPartsPalette(
+                        new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1"),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(0))));
+        assertEquals(List.of(fixture.mesh, fixture.other, fixture.subPart), fixture.rootPart.children);
+
+        assertTrue(session.partObjects()
+                .moveObjectOnPartsPalette(new PartObjectOps.MoveObjectOnPartsPalette(
+                        new ModelObjectReference(ModelObjectKind.ART_PATH, "path1"),
+                        Optional.empty(),
+                        Optional.of(new ModelObjectId("other")),
+                        Optional.empty())));
+        assertEquals(List.of(fixture.mesh, fixture.artPath, fixture.other, fixture.subPart), fixture.rootPart.children);
+
+        assertTrue(session.partObjects()
+                .moveObjectOnPartsPalette(new PartObjectOps.MoveObjectOnPartsPalette(
+                        new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "warp1"),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        assertEquals(fixture.rootPart, fixture.warp.parent);
+
+        assertTrue(session.partObjects()
+                .moveObjectOnPartsPalette(new PartObjectOps.MoveObjectOnPartsPalette(
+                        new ModelObjectReference(ModelObjectKind.GLUE, "glue1"),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        assertEquals(fixture.rootPart, fixture.glue.parent);
+
+        assertTrue(session.partObjects()
+                .moveObjectOnPartsPalette(new PartObjectOps.MoveObjectOnPartsPalette(
+                        new ModelObjectReference(ModelObjectKind.PART, "sub-part"),
+                        Optional.empty(),
+                        Optional.of(new ModelObjectId("mesh1")),
+                        Optional.empty())));
+        assertEquals(fixture.rootPart, fixture.subPart.parent);
+        assertEquals(fixture.subPart, fixture.rootPart.children.get(0));
+
+        assertFalse(fixture.access.called("cubism.editor-model.model-handler.add-source-undo"));
+    }
+
+    @Test
+    void moveObjectWithEmptyParentRejectsInsertBeforeOutsideRootChildrenAndRootSelfMove() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        fixture.rootPart.children.clear();
+        fixture.rootPart.children.add(fixture.subPart);
+        fixture.subPart.children.clear();
+        fixture.subPart.children.add(fixture.other);
+        fixture.subPart.children.add(fixture.mesh);
+        fixture.other.parent = fixture.subPart;
+        fixture.mesh.parent = fixture.subPart;
+        final EditSession session = fixture.open();
+
+        assertThrows(
+                java.util.NoSuchElementException.class,
+                () -> session.partObjects()
+                        .moveObjectOnPartsPalette(new PartObjectOps.MoveObjectOnPartsPalette(
+                                new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1"),
+                                Optional.empty(),
+                                Optional.of(new ModelObjectId("other")),
+                                Optional.empty())));
+        assertEquals(fixture.subPart, fixture.mesh.parent);
+        assertFalse(fixture.access.called("cubism.editor-model.part-handler.add-part-child"));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> session.partObjects()
+                        .moveObjectOnPartsPalette(new PartObjectOps.MoveObjectOnPartsPalette(
+                                new ModelObjectReference(ModelObjectKind.PART, "root-part"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty())));
+        assertFalse(fixture.access.called("cubism.editor-model.part-handler.add-part-child"));
+        assertFalse(fixture.access.called("cubism.editor-model.undo.add"));
+        assertFalse(fixture.access.called("cubism.editor-model.model-handler.add-source-undo"));
+    }
+
+    @Test
+    void moveObjectWithEmptyParentFailsClosedWhenRootPartIsUnavailable() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        fixture.access.on("cubism.editor-model.model-source.root-part", (t, a) -> null);
+        final EditSession session = fixture.open();
+
+        final IllegalStateException ex = assertThrows(
+                IllegalStateException.class,
+                () -> session.partObjects()
+                        .moveObjectOnPartsPalette(new PartObjectOps.MoveObjectOnPartsPalette(
+                                new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty())));
+        assertEquals("Editor root part is unavailable.", ex.getMessage());
+        assertFalse(fixture.access.called("cubism.editor-model.part-handler.add-part-child"));
+        assertFalse(fixture.access.called("cubism.editor-model.model-handler.add-source-undo"));
+    }
+
+    @Test
+    void addSourceUndoFixtureModelsDuplicateGuidNoOpAndDestructiveUndo() {
+        final Fixture fixture = new Fixture();
+        fixture.subPart.children.clear();
+        fixture.subPart.children.add(fixture.mesh);
+        fixture.mesh.parent = fixture.subPart;
+        final int initialCount = fixture.access.objects.size();
+
+        final Object returnedUndo = fixture.access.invoke(
+                "cubism.editor-model.model-handler.add-source-undo",
+                fixture.access.modelHandler,
+                fixture.mesh,
+                Integer.valueOf(0));
+        fixture.access.invoke("cubism.editor-model.undo.add", fixture.host.editToken, returnedUndo);
+
+        assertEquals(initialCount, fixture.access.objects.size());
+        assertEquals(fixture.subPart, fixture.mesh.parent);
+        assertTrue(fixture.subPart.children.contains(fixture.mesh));
+
+        fixture.access.undoAll();
+        assertFalse(fixture.access.objects.contains(fixture.mesh));
+        assertTrue(fixture.subPart.children.contains(fixture.mesh));
+    }
+
+    @Test
     void addPartSeedsAnInitialKeyformAndRegistersUndoOnTheSessionToken() throws EditSessionException {
         final Fixture fixture = new Fixture();
         final EditSession session = fixture.open();

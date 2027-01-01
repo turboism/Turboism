@@ -15,9 +15,11 @@ import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService;
+import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService.GeometrySpace;
 import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService.WeightCleanupResult;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.menu.MenuRegistry;
@@ -41,6 +43,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
@@ -85,6 +88,7 @@ public final class SkinningWeightToolsPlugin implements TurboismPlugin {
 
     private final Object windowLock = new Object();
     private final AtomicLong generation = new AtomicLong();
+    private final AtomicInteger selfMutationDepth = new AtomicInteger();
     private final SkinningCanvasOverlayCoordinator overlayCoordinator = new SkinningCanvasOverlayCoordinator();
     private final List<Registration> registrations = new ArrayList<>();
 
@@ -203,11 +207,6 @@ public final class SkinningWeightToolsPlugin implements TurboismPlugin {
     /** Returns the canvas overlay coordinator (for lifecycle tests). */
     SkinningCanvasOverlayCoordinator overlayCoordinatorForTest() {
         return overlayCoordinator;
-    }
-
-    /** Returns the current enable generation counter (for lifecycle tests). */
-    long generationForTest() {
-        return generation.get();
     }
 
     private void registerActionsAndMenus(final long enabledGeneration) {
@@ -350,17 +349,30 @@ public final class SkinningWeightToolsPlugin implements TurboismPlugin {
         synchronized (windowLock) {
             existing = activeDialog;
         }
-        final Optional<SkinningModelSnapshot> snapshotOpt = captureActiveModelSnapshot();
         if (existing != null && existing.isDisplayable()) {
-            if (snapshotOpt.isEmpty()) {
-                existing.markModelUnavailable();
-                showNoticeDialog(existing, text("error.noActiveModel"), true);
-                return;
-            }
-            if (existing.isModelUnavailable()
-                    || existing.isModelStale()
-                    || !Objects.equals(
-                            existing.boundModelId(), snapshotOpt.get().modelId())) {
+            if (!existing.isModelUnavailable() && !existing.isModelStale()) {
+                final Optional<String> activeModelIdOpt = readActiveModelId();
+                if (activeModelIdOpt.isEmpty()) {
+                    existing.markModelUnavailable();
+                    showNoticeDialog(existing, text("error.noActiveModel"), true);
+                    return;
+                }
+                if (!Objects.equals(existing.boundModelId(), activeModelIdOpt.get())) {
+                    final Optional<SkinningModelSnapshot> snapshotOpt = captureActiveModelSnapshot();
+                    if (snapshotOpt.isEmpty()) {
+                        existing.markModelUnavailable();
+                        showNoticeDialog(existing, text("error.noActiveModel"), true);
+                        return;
+                    }
+                    existing.rebindSnapshot(snapshotOpt.get());
+                }
+            } else {
+                final Optional<SkinningModelSnapshot> snapshotOpt = captureActiveModelSnapshot();
+                if (snapshotOpt.isEmpty()) {
+                    existing.markModelUnavailable();
+                    showNoticeDialog(existing, text("error.noActiveModel"), true);
+                    return;
+                }
                 existing.rebindSnapshot(snapshotOpt.get());
             }
             if (initialPreset != null) {
@@ -372,6 +384,7 @@ public final class SkinningWeightToolsPlugin implements TurboismPlugin {
             existing.requestFocus();
             return;
         }
+        final Optional<SkinningModelSnapshot> snapshotOpt = captureActiveModelSnapshot();
         if (snapshotOpt.isEmpty()) {
             showNoticeDialog(null, text("error.noActiveModel"), true);
             return;
@@ -383,6 +396,7 @@ public final class SkinningWeightToolsPlugin implements TurboismPlugin {
                 this::readSelectedArtMeshIds,
                 this::captureActiveModelSnapshot,
                 this::resolveTransferService,
+                this::resolveTargetVertexPositions,
                 overlayCoordinator,
                 safeLogger(context),
                 () -> {
@@ -391,7 +405,8 @@ public final class SkinningWeightToolsPlugin implements TurboismPlugin {
                             activeDialog = null;
                         }
                     }
-                });
+                },
+                this::runWithinSelfMutationFence);
         if (initialPreset != null) {
             dialog.openCleanupPreset(initialPreset);
         } else {
@@ -407,17 +422,32 @@ public final class SkinningWeightToolsPlugin implements TurboismPlugin {
         dialog.setVisible(true);
     }
 
+    private void runWithinSelfMutationFence(final Runnable action) {
+        selfMutationDepth.incrementAndGet();
+        try {
+            action.run();
+        } finally {
+            selfMutationDepth.decrementAndGet();
+        }
+    }
+
     private void invalidateWorkbenchAndOverlay() {
+        overlayCoordinator.invalidateGeometryCache();
         overlayCoordinator.clearPreview();
+        if (selfMutationDepth.get() > 0) {
+            return;
+        }
         final long expectedGen = generation.get();
         final UiScheduler scheduler = cachedUiScheduler;
         if (scheduler == null || GraphicsEnvironment.isHeadless()) {
             return;
         }
+        final long expectedEpoch;
         synchronized (windowLock) {
             if (activeDialog == null) {
                 return;
             }
+            expectedEpoch = activeDialog.snapshotEpoch();
         }
         scheduler.runOnUiThread(() -> {
             if (generation.get() != expectedGen || GraphicsEnvironment.isHeadless()) {
@@ -428,7 +458,7 @@ public final class SkinningWeightToolsPlugin implements TurboismPlugin {
                 dialog = activeDialog;
             }
             if (dialog != null && dialog.isDisplayable()) {
-                dialog.markModelStale();
+                dialog.markModelStaleIfEpochMatches(expectedEpoch);
             }
         });
     }
@@ -481,6 +511,50 @@ public final class SkinningWeightToolsPlugin implements TurboismPlugin {
         dialog.setResizable(false);
         dialog.setLocationRelativeTo(resolvedOwner);
         dialog.setVisible(true);
+    }
+
+    private Optional<String> readActiveModelId() {
+        final Optional<CubismFacade> cubismOpt = resolveCubismFacade();
+        if (cubismOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            final CubismFacade cubism = cubismOpt.get();
+            if (!cubism.model().isAvailable()) {
+                return Optional.empty();
+            }
+            final CubismModel model = cubism.model().active();
+            if (model == null) {
+                return Optional.empty();
+            }
+            final String id = model.id().value();
+            return id == null || id.isBlank() ? Optional.empty() : Optional.of(id);
+        } catch (final RuntimeException ex) {
+            return Optional.empty();
+        }
+    }
+
+    private List<Point2> resolveTargetVertexPositions(final String artMeshId, final GeometrySpace space) {
+        if (artMeshId == null || artMeshId.isBlank()) {
+            return List.of();
+        }
+        final Optional<CubismFacade> cubismOpt = resolveCubismFacade();
+        if (cubismOpt.isEmpty()) {
+            return List.of();
+        }
+        try {
+            final CubismFacade cubism = cubismOpt.get();
+            if (!cubism.model().isAvailable()) {
+                return List.of();
+            }
+            final CubismModel model = cubism.model().active();
+            if (model == null) {
+                return List.of();
+            }
+            return SkinningModelSnapshot.readTargetVertexPositions(model, artMeshId, space);
+        } catch (final RuntimeException ex) {
+            return List.of();
+        }
     }
 
     private Optional<SkinningModelSnapshot> captureActiveModelSnapshot() {

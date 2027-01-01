@@ -17,3 +17,8 @@ solo.preset.hide
 solo.preset.menu.dim
 solo.preset.menu.hide
 solo.preset.tooltip
+solo.status.displayControlFailed
+solo.status.emptySelection
+solo.status.presetFailed
+solo.status.toggleFailed
+solo.status.updateTargetsFailed
