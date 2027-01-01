@@ -280,7 +280,9 @@ final class VerifiedPartPackageCommandExecutor {
                                 targetParentPart,
                                 PART_PACKAGE_IMPORT_LABEL,
                                 hasPartPackageSelectionSelectors(),
-                                VerifiedPartPackageImportOperations.hasAliasSelectors(ops.resolver::hasAlias));
+                                VerifiedPartPackageImportOperations.hasAliasSelectors(ops.resolver::hasAlias),
+                                options.conflictPolicy()
+                                        == EditorModelPartPackageImportOptions.ConflictPolicy.FAIL_ON_ID_CONFLICT);
                 return switch (outcome) {
                     case EXECUTED -> executed(command);
                     case REJECTED -> rejected(command);

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.command.export.VerifiedPartPackageImportOperations;
+import dev.turboism.adapter.cubism.command.export.VerifiedPartPackageImportOrchestrator;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -29,6 +30,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -723,6 +728,314 @@ class VerifiedPartPackageCommandTest {
         assertEquals(List.of(initialSelected), host.selector.selected);
     }
 
+    @Test
+    void logsDiagnosticAndRetainsReasonWhenAssertionErrorOccursDuringImport() throws Exception {
+        FakePartPackageHost host = new FakePartPackageHost(50305);
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+
+        Path cmp3 = tempDir.resolve("assertion_failure.cmp3");
+        Files.writeString(cmp3, "cmp3-payload");
+        host.nextXmlVersion = "50300";
+
+        FakeModelImage img = new FakeModelImage("img-assert", "GroupA", "L1");
+        FakeTextureAtlas atlas = new FakeTextureAtlas("atlas-assert", List.of(new FakeAtlasEntry("img-assert")));
+        host.throwAssertionErrorOnAtlasRebuild = true;
+        host.nextDeserialized = new FakePartExportData(
+                List.of(new FakePart("PartAssert", List.of()), new FakeArtMesh("MeshAssert", "img-assert")),
+                List.of(),
+                List.of(),
+                List.of(),
+                new LinkedHashMap<>(Map.of("img-assert", img)),
+                Map.of(),
+                new LinkedHashMap<>(Map.of("atlas-assert", atlas)),
+                List.of());
+
+        List<LogRecord> records = new ArrayList<>();
+        Logger logger = Logger.getLogger(VerifiedPartPackageImportOrchestrator.class.getName());
+        Handler capture = new Handler() {
+            @Override
+            public void publish(final LogRecord record) {
+                records.add(record);
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+        logger.addHandler(capture);
+        try {
+            // 1. Host call-site AssertionError (wrapped by VerifiedMethodCallSite into VerifiedAccessException)
+            EditorCommandResult hostResult = ops.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                    cmp3,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(EditorModelPartPackageImportOptions.defaults())));
+            assertEquals(EditorCommandResult.Status.FAILED, hostResult.status());
+            assertEquals(1, host.groupUndoUndoCalls);
+            assertEquals(1, host.endEditCancelCalls);
+            assertFalse(host.nextDeserialized.isConsumed(), "Failed import must not mark package consumed");
+
+            // 2. Direct AssertionError thrown inside orchestrator collection iteration
+            host.throwAssertionErrorOnAtlasRebuild = false;
+            FakeTextureAtlas directAssertAtlas = new FakeTextureAtlas("atlas-direct", List.of()) {
+                @Override
+                public ArrayList<FakeAtlasEntry> getModelImages() {
+                    return new ArrayList<>(List.of(new FakeAtlasEntry("img-assert"))) {
+                        @Override
+                        public boolean removeIf(final java.util.function.Predicate<? super FakeAtlasEntry> filter) {
+                            throw new AssertionError("Simulated direct assertion failure");
+                        }
+                    };
+                }
+            };
+            host.nextDeserialized = new FakePartExportData(
+                    List.of(
+                            new FakePart("PartDirectAssert", List.of()),
+                            new FakeArtMesh("MeshDirectAssert", "img-assert")),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    new LinkedHashMap<>(Map.of("img-assert", img)),
+                    Map.of(),
+                    new LinkedHashMap<>(Map.of("atlas-direct", directAssertAtlas)),
+                    List.of());
+            EditorCommandResult directResult = ops.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                    cmp3,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(EditorModelPartPackageImportOptions.defaults())));
+            assertEquals(EditorCommandResult.Status.FAILED, directResult.status());
+            assertEquals(2, host.groupUndoUndoCalls);
+            assertEquals(2, host.endEditCancelCalls);
+            assertFalse(host.nextDeserialized.isConsumed(), "Failed import must not mark package consumed");
+        } finally {
+            logger.removeHandler(capture);
+        }
+
+        assertTrue(
+                records.stream()
+                        .anyMatch(r -> r.getLevel().intValue() >= Level.WARNING.intValue()
+                                && r.getMessage() != null
+                                && r.getMessage().contains("VerifiedAccessException")
+                                && r.getMessage().contains("texture-handler-rebuild-atlases")
+                                && r.getThrown() != null),
+                "Orchestrator must log WARNING with failing host alias on VerifiedAccessException");
+        assertTrue(
+                records.stream()
+                        .anyMatch(r -> r.getLevel().intValue() >= Level.WARNING.intValue()
+                                && r.getMessage() != null
+                                && r.getMessage().contains("AssertionError")
+                                && r.getMessage().contains("Simulated direct assertion failure")
+                                && r.getThrown() instanceof AssertionError),
+                "Orchestrator must log WARNING with exception class, message, and cause on direct AssertionError");
+    }
+
+    @Test
+    void doesNotMarkPackageConsumedWhenRemapperOrBeginEditFailsAndAllowsRetry() throws Exception {
+        FakePartPackageHost host = new FakePartPackageHost(50305);
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+
+        Path cmp3 = tempDir.resolve("retry.cmp3");
+        Files.writeString(cmp3, "cmp3-payload");
+        host.nextXmlVersion = "50300";
+
+        // 1. Remapper construction failure leaves consumed=false so retry succeeds
+        FakePartExportData pkgA = new FakePartExportData(
+                List.of(new FakePart("PartRetryRemapper", List.of())),
+                List.of(),
+                List.of(),
+                List.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                List.of());
+        host.nextDeserialized = pkgA;
+        host.throwOnRemapperCreate = true;
+
+        EditorCommandResult remapperFailed = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(EditorModelPartPackageImportOptions.defaults())));
+        assertEquals(EditorCommandResult.Status.FAILED, remapperFailed.status());
+        assertFalse(pkgA.isConsumed(), "Remapper creation failure must not mark package consumed");
+        assertEquals(0, host.beginEditCalls);
+
+        host.throwOnRemapperCreate = false;
+        EditorCommandResult remapperRetried = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(EditorModelPartPackageImportOptions.defaults())));
+        assertEquals(EditorCommandResult.Status.EXECUTED, remapperRetried.status());
+        assertTrue(pkgA.isConsumed(), "Successful import must mark package consumed");
+
+        // 2. beginEdit returning null leaves consumed=false so retry succeeds
+        FakePartExportData pkgB = new FakePartExportData(
+                List.of(new FakePart("PartRetryBeginEdit", List.of())),
+                List.of(),
+                List.of(),
+                List.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                List.of());
+        host.nextDeserialized = pkgB;
+        host.returnNullBeginEdit = true;
+
+        EditorCommandResult beginFailed = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(EditorModelPartPackageImportOptions.defaults())));
+        assertEquals(EditorCommandResult.Status.FAILED, beginFailed.status());
+        assertFalse(pkgB.isConsumed(), "beginEdit failure must not mark package consumed");
+
+        host.returnNullBeginEdit = false;
+        EditorCommandResult beginRetried = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(EditorModelPartPackageImportOptions.defaults())));
+        assertEquals(EditorCommandResult.Status.EXECUTED, beginRetried.status());
+        assertTrue(pkgB.isConsumed(), "Successful retry after beginEdit failure must mark package consumed");
+    }
+
+    @Test
+    void refusesToMutateSharedIdTableInstanceAndRollsBackWithoutLeakingIds() throws Exception {
+        FakePartPackageHost host = new FakePartPackageHost(50305);
+        FakeIdTable sharedLiveTable = new FakeIdTable();
+        sharedLiveTable.add("PartHead");
+        sharedLiveTable.add("PartHair");
+        host.sharedIdTable = sharedLiveTable;
+
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+        Path cmp3 = tempDir.resolve("shared_id_table.cmp3");
+        Files.writeString(cmp3, "cmp3-payload");
+        host.nextXmlVersion = "50300";
+
+        host.nextDeserialized = new FakePartExportData(
+                List.of(new FakePart("PartMustNotLeak", List.of())),
+                List.of(),
+                List.of(new FakeDeformer("DeformerMustNotLeak")),
+                List.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                List.of());
+
+        EditorCommandResult result = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(EditorModelPartPackageImportOptions.defaults())));
+        assertEquals(EditorCommandResult.Status.FAILED, result.status());
+        assertEquals(1, host.groupUndoUndoCalls);
+        assertEquals(1, host.endEditCancelCalls);
+        assertFalse(
+                sharedLiveTable.contains("PartMustNotLeak"),
+                "Package object ID must not leak into shared host ID table");
+        assertFalse(
+                sharedLiveTable.contains("DeformerMustNotLeak"),
+                "Package deformer ID must not leak into shared host ID table");
+    }
+
+    @Test
+    void handlesUnresolvedClipMaskGuidsFailFastUnderStrictPolicyAndLogsUnderMergePolicy() throws Exception {
+        FakePartPackageHost host = new FakePartPackageHost(50305);
+        host.textureManager.modelImages.put("img-clip", new FakeModelImage("img-clip", "G", "L"));
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+
+        Path cmp3 = tempDir.resolve("clip_mask.cmp3");
+        Files.writeString(cmp3, "cmp3-payload");
+        host.nextXmlVersion = "50300";
+
+        EditorModelPartPackageImportOptions strictOptions = new EditorModelPartPackageImportOptions(
+                Optional.empty(), EditorModelPartPackageImportOptions.ConflictPolicy.FAIL_ON_ID_CONFLICT);
+        int initialObjectCount = host.objects.size();
+
+        // 1. ArtMesh with unresolved clip mask GUID fails fast and rolls back under FAIL_ON_ID_CONFLICT
+        FakeArtMesh meshWithBrokenClip = new FakeArtMesh("ArtMeshClipBroken", "img-clip");
+        meshWithBrokenClip.clipGuids.add("missing-clip-mesh-guid");
+        host.nextDeserialized = new FakePartExportData(
+                List.of(meshWithBrokenClip), List.of(), List.of(), List.of(), Map.of(), Map.of(), Map.of(), List.of());
+        EditorCommandResult meshStrictResult = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(strictOptions)));
+        assertEquals(EditorCommandResult.Status.FAILED, meshStrictResult.status());
+        assertEquals(1, host.groupUndoUndoCalls);
+        assertEquals(1, host.endEditCancelCalls);
+        assertEquals(initialObjectCount, host.objects.size());
+
+        // 2. ArtPath with unresolved clip mask GUID fails fast and rolls back under FAIL_ON_ID_CONFLICT
+        FakeArtPath pathWithBrokenClip = new FakeArtPath("ArtPathClipBroken");
+        pathWithBrokenClip.clipGuids.add("missing-clip-path-guid");
+        host.nextDeserialized = new FakePartExportData(
+                List.of(pathWithBrokenClip), List.of(), List.of(), List.of(), Map.of(), Map.of(), Map.of(), List.of());
+        EditorCommandResult pathStrictResult = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(strictOptions)));
+        assertEquals(EditorCommandResult.Status.FAILED, pathStrictResult.status());
+        assertEquals(2, host.groupUndoUndoCalls);
+        assertEquals(2, host.endEditCancelCalls);
+        assertEquals(initialObjectCount, host.objects.size());
+
+        // 3. Under MERGE_COMPATIBLE, unresolved clip mask GUID logs a WARNING diagnostic instead of silently dropping
+        FakeArtMesh meshMergeClip = new FakeArtMesh("ArtMeshClipMerge", "img-clip");
+        meshMergeClip.clipGuids.add("missing-clip-merge-guid");
+        host.nextDeserialized = new FakePartExportData(
+                List.of(meshMergeClip), List.of(), List.of(), List.of(), Map.of(), Map.of(), Map.of(), List.of());
+        List<LogRecord> remapperLogs = new ArrayList<>();
+        Logger remapperLogger =
+                Logger.getLogger("dev.turboism.adapter.cubism.command.export.VerifiedPartPackageReferenceRemapper");
+        Handler capture = new Handler() {
+            @Override
+            public void publish(final LogRecord record) {
+                remapperLogs.add(record);
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+        remapperLogger.addHandler(capture);
+        try {
+            EditorCommandResult mergeResult = ops.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                    cmp3,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(EditorModelPartPackageImportOptions.defaults())));
+            assertEquals(EditorCommandResult.Status.EXECUTED, mergeResult.status());
+            assertTrue(meshMergeClip.clipGuids.isEmpty(), "Unresolved clip GUID dropped under MERGE_COMPATIBLE");
+        } finally {
+            remapperLogger.removeHandler(capture);
+        }
+        assertTrue(
+                remapperLogs.stream()
+                        .anyMatch(r -> r.getLevel().intValue() >= Level.WARNING.intValue()
+                                && r.getMessage() != null
+                                && r.getMessage().contains("missing-clip-merge-guid")),
+                "Unresolved clipping mask drop under MERGE_COMPATIBLE must emit a WARNING diagnostic");
+    }
+
     // ---- Synthetic Cubism Host Fixture ----
 
     public static final class FakePartPackageHost {
@@ -753,8 +1066,12 @@ class VerifiedPartPackageCommandTest {
         boolean useRawXmlBytesOverride;
         boolean throwOnArchiveOpen;
         boolean throwOnAtlasRebuild;
+        boolean throwAssertionErrorOnAtlasRebuild;
         boolean throwOnResolveDrawableGuid;
+        boolean throwOnRemapperCreate;
+        boolean returnNullBeginEdit;
         boolean returnNullSelector;
+        FakeIdTable sharedIdTable;
         boolean lastCreateRanOnEdt;
         boolean lastSerializeRanOnEdt;
         FakePartExportData nextDeserialized;
@@ -1852,6 +2169,9 @@ class VerifiedPartPackageCommandTest {
         public FakeGroupUndo beginEdit(final String label) {
             FakePartPackageHost host = FakePartPackageHost.ACTIVE;
             host.beginEditCalls++;
+            if (host.returnNullBeginEdit) {
+                return null;
+            }
             host.selectionDuringImport = selector.selected.stream()
                     .filter(FakePart.class::isInstance)
                     .map(p -> ((FakePart) p).id)
@@ -2237,7 +2557,7 @@ class VerifiedPartPackageCommandTest {
         }
     }
 
-    public static final class FakeTextureAtlas {
+    public static class FakeTextureAtlas {
         String guid;
         final ArrayList<FakeAtlasEntry> entries;
 
@@ -2285,6 +2605,9 @@ class VerifiedPartPackageCommandTest {
         public void rebuildAtlases() {
             FakePartPackageHost host = FakePartPackageHost.ACTIVE;
             host.atlasRebuildCalls++;
+            if (host.throwAssertionErrorOnAtlasRebuild) {
+                throw new AssertionError("Simulated atlas assertion failure");
+            }
             if (host.throwOnAtlasRebuild) {
                 throw new IllegalStateException("Simulated atlas rebuild failure");
             }
@@ -2327,8 +2650,12 @@ class VerifiedPartPackageCommandTest {
 
     public static final class FakeModelHandler {
         public FakeIdTable getIdTable() {
+            FakePartPackageHost host = FakePartPackageHost.ACTIVE;
+            if (host.sharedIdTable != null) {
+                return host.sharedIdTable;
+            }
             FakeIdTable table = new FakeIdTable();
-            for (FakeControllable obj : FakePartPackageHost.ACTIVE.objects) {
+            for (FakeControllable obj : host.objects) {
                 table.ids.add(obj.id);
             }
             return table;
@@ -2384,7 +2711,11 @@ class VerifiedPartPackageCommandTest {
     public static final class FakeRemapper {
         final Map<String, String> guidMap = new LinkedHashMap<>();
 
-        public FakeRemapper(final FakeModel model, final FakePartExportData data) {}
+        public FakeRemapper(final FakeModel model, final FakePartExportData data) {
+            if (FakePartPackageHost.ACTIVE.throwOnRemapperCreate) {
+                throw new IllegalStateException("Simulated remapper construction failure");
+            }
+        }
 
         public Map<String, String> getGuidMap() {
             return guidMap;
