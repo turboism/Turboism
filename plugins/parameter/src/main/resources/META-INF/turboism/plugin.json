@@ -6,7 +6,7 @@
   "version": "0.1.0",
   "description": "Parameter CSV import/export plus typed batch binding inversion and transfer workflows.",
   "entrypoints": [ "dev.turboism.plugin.parameter.ParameterPlugin" ],
-  "turboismApi": "[0.67.0,)",
+  "turboismApi": "[0.70.20,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],
@@ -27,6 +27,18 @@
     "scope": "application",
     "reason": "Apply parameter values and confirmed binding inversion/transfer through typed Editor authoring APIs."
   }, {
+    "id": "turboism.file.read",
+    "scope": "application",
+    "reason": "Read user-selected parameter CSV files for preflight preview and native Cubism CSV import."
+  }, {
+    "id": "turboism.file.write",
+    "scope": "application",
+    "reason": "Write native Cubism parameter CSV exports to user-selected files."
+  }, {
+    "id": "turboism.ui.dialog.contribute",
+    "scope": "application",
+    "reason": "Show parameter CSV export/import option dialogs and pre-import impact confirmations."
+  }, {
     "id": "turboism.ui.file-chooser.request",
     "scope": "application",
     "reason": "Choose CSV files for import."
@@ -41,13 +53,13 @@
   }, {
     "id": "turboism.ui.menu.contribute",
     "scope": "application",
-    "reason": "Expose parameter binding inversion and transfer through the Parameter Tools menu."
+    "reason": "Expose parameter CSV export/import and binding inversion/transfer through the Parameter Tools menu."
   }, {
     "id": "turboism.ui.context-menu.contribute",
     "scope": "application",
     "reason": "Expose typed parameter binding inversion and transfer in supported Editor context menus."
   } ],
-  "capabilities": [ "cubism.parameter.read", "cubism.parameter.write", "cubism.parameter.bindings.invert", "cubism.parameter.bindings.transfer", "ui.context-menu.contribute", "ui.file-chooser.request", "ui.status.notify" ],
+  "capabilities": [ "cubism.parameter.read", "cubism.parameter.write", "cubism.parameter.bindings.invert", "cubism.parameter.bindings.transfer", "ui.context-menu.contribute", "ui.dialog.contribute", "ui.file-chooser.request", "ui.status.notify" ],
   "environment": {
     "requiresCubism": true,
     "ui": "embedded"

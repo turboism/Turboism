@@ -27,6 +27,10 @@
     "scope": "application",
     "reason": "Mount the declarative viewport solo strip above the modeling canvas."
   }, {
+    "id": "turboism.ui.status.notify",
+    "scope": "application",
+    "reason": "Show status bar feedback when solo actions are invoked without a selection or fail."
+  }, {
     "id": "turboism.cubism.model.read",
     "scope": "application",
     "reason": "Read active modeling-view solo state and display-control availability."
@@ -47,7 +51,7 @@
     "scope": "application",
     "reason": "Subscribe to solo-state, selection, and document lifecycle events for purely event-driven refresh."
   } ],
-  "capabilities": [ "cubism.model.read", "cubism.model.write", "ui.toolbar.main.contribute" ],
+  "capabilities": [ "cubism.model.read", "cubism.model.write", "ui.status.notify", "ui.toolbar.main.contribute" ],
   "environment": {
     "requiresCubism": true,
     "ui": "none"

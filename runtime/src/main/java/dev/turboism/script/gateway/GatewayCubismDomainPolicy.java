@@ -36,6 +36,7 @@ import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
 import dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService;
 import dev.turboism.sdk.cubism.skinning.SkinningService;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry;
+import dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService;
@@ -68,6 +69,7 @@ final class GatewayCubismDomainPolicy {
     private static final Set<String> DEFORM_PATH_READ_METHODS = Set.of("inspect", "inspectTarget");
     private static final Set<String> DEFORM_BRUSH_READ_METHODS =
             Set.of("isAvailable", "capabilities", "read", "readAll");
+    private static final Set<String> TEMP_SNAPSHOT_READ_METHODS = Set.of("isAvailable", "state");
     private static final Set<String> OW_PROJECT_READ_METHODS = Set.of("capabilities", "readState");
 
     static final HandleCapabilityScope SCOPE_CUBISM_MODEL_WRITE =
@@ -87,6 +89,8 @@ final class GatewayCubismDomainPolicy {
     static final HandleCapabilityScope SCOPE_CUBISM_EDIT =
             HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_EDIT);
     static final HandleCapabilityScope SCOPE_DEFORM_BRUSH_ACCESS = HandleCapabilityScope.full(
+            Set.of(), Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_EDIT));
+    static final HandleCapabilityScope SCOPE_TEMP_SNAPSHOT_ACCESS = HandleCapabilityScope.full(
             Set.of(), Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_EDIT));
     static final HandleCapabilityScope SCOPE_NETWORK_READ =
             HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_NETWORK);
@@ -169,6 +173,9 @@ final class GatewayCubismDomainPolicy {
         }
         if (DeformBrushService.class.isAssignableFrom(concreteClass)) {
             return GatewayPermissionPrimitives.ExplicitDomain.DEFORM_BRUSH;
+        }
+        if (ModelingTempSnapshotService.class.isAssignableFrom(concreteClass)) {
+            return GatewayPermissionPrimitives.ExplicitDomain.TEMP_SNAPSHOT;
         }
         if (OwProjectService.class.isAssignableFrom(concreteClass)) {
             return GatewayPermissionPrimitives.ExplicitDomain.OW_PROJECT;
@@ -282,6 +289,16 @@ final class GatewayCubismDomainPolicy {
                 GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
                 yield SCOPE_CUBISM_EDIT;
             }
+            case TEMP_SNAPSHOT -> {
+                if (TEMP_SNAPSHOT_READ_METHODS.contains(memberName)
+                        || GatewayPermissionPrimitives.isObjectReadMethod(memberName, argCount)) {
+                    GatewayPermissionPrimitives.requirePermission(
+                            grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
+                    yield SCOPE_CUBISM_MODEL_READ;
+                }
+                GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
+                yield SCOPE_CUBISM_EDIT;
+            }
             case OW_PROJECT -> {
                 GatewayPermissionPrimitives.requirePermission(
                         grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
@@ -312,6 +329,7 @@ final class GatewayCubismDomainPolicy {
                     SKINNING,
                     DEFORM_PATH,
                     DEFORM_BRUSH,
+                    TEMP_SNAPSHOT,
                     OW_PROJECT -> true;
             default -> false;
         };

@@ -25,25 +25,6 @@ public final class NativeEffectParameterGroupsBridge {
     private static final String ACTION_NAME = "Turboism: Replace Eye Blink and Lip Sync Groups";
     private static final String REFUSAL_LABEL = "CubismModel.replaceEffectParameterGroups";
 
-    private static final String ALIAS_MODEL_INFO = "cubism.editor-model.model-source.model-info";
-    private static final String ALIAS_EFFECT_GROUPS = "cubism.editor-model.model-info.effect-parameter-groups";
-    private static final String ALIAS_EFFECT_GROUPS_CLASS = "cubism.editor-model.effect-parameter-groups.class";
-    private static final String ALIAS_GET_GROUP = "cubism.editor-model.effect-parameter-groups.get-group";
-    private static final String ALIAS_ADD_ALL = "cubism.editor-model.effect-parameter-groups.add-all";
-    private static final String ALIAS_CLEAR = "cubism.editor-model.effect-parameter-groups.clear";
-    private static final String ALIAS_UPDATE = "cubism.editor-model.effect-parameter-groups.update";
-    private static final String ALIAS_TYPE_EYE_BLINK = "cubism.editor-model.effect-parameter-type.eye-blink";
-    private static final String ALIAS_TYPE_LIPSYNC = "cubism.editor-model.effect-parameter-type.lipsync";
-
-    private static final String ALIAS_PARAMETER_SET = "cubism.editor-model.model.parameter-set";
-    private static final String ALIAS_PARAMETERS = "cubism.editor-model.parameter-set.parameters";
-    private static final String ALIAS_PARAMETER_CLASS = "cubism.editor-model.parameter.class";
-    private static final String ALIAS_PARAMETER_SOURCE = "cubism.editor-model.parameter.source";
-    private static final String ALIAS_PARAMETER_ID = "cubism.editor-model.parameter.id";
-    private static final String ALIAS_PARAM_GUID = "cubism.editor-model.parameter-source.guid";
-    private static final String ALIAS_ID_VALUE = "cubism.editor-model.id.value";
-    private static final String ALIAS_GUID_VALUE = "cubism.editor-model.guid.value";
-
     private NativeEffectParameterGroupsBridge() {}
 
     /**
