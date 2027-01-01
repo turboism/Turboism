@@ -810,7 +810,7 @@
     "mapping": {
       "legacyFileLimits": {
         "verification/BytecodeContractTable.java": 1807,
-        "verification/ReviewedResourceTable.java": 1157,
+        "verification/ReviewedResourceTable.java": 1075,
         "verification/VerifiedMemberResolver.java": 1434
       }
     },

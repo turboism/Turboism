@@ -1,6 +1,7 @@
 {
   "format": "turboism.host-table/v3",
   "schemaVersion": 3,
+  "supportedSince": "5.0.00",
   "includes": [
     "host-symbols/modeling-guide.json",
     "host-symbols/scene-blending.json",

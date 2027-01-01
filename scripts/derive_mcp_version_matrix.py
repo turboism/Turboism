@@ -58,12 +58,32 @@ def _matches_version_spec(version: str, spec: str, ordered_versions: list[str]) 
 
 
 def _resolve_host_table_values(
-    path: Path, ordered_versions: list[str]
+    path: Path, ordered_versions: list[str], *, _visiting: frozenset[Path] = frozenset()
 ) -> dict[str, dict[str, object]]:
     doc = json.loads(path.read_text(encoding="utf-8"))
+    resolved: dict[str, dict[str, object]] = {v: {} for v in ordered_versions}
+    includes = doc.get("includes")
+    if isinstance(includes, list):
+        # Resolve relative to runtime/src/main/resources/dev/turboism/mapping/
+        mapping_root = path.parent
+        while mapping_root.name != "turboism" and mapping_root.parent != mapping_root:
+            mapping_root = mapping_root.parent
+        mapping_dir = mapping_root / "mapping"
+        next_visiting = _visiting | {path.resolve()}
+        for inc in includes:
+            if not isinstance(inc, str):
+                continue
+            inc_path = (mapping_dir / inc).resolve()
+            if inc_path in next_visiting or not inc_path.is_file():
+                continue
+            inc_resolved = _resolve_host_table_values(
+                inc_path, ordered_versions, _visiting=next_visiting
+            )
+            for ver in ordered_versions:
+                resolved[ver].update(inc_resolved[ver])
     values = doc.get("values")
     if not isinstance(values, dict):
-        return {v: {} for v in ordered_versions}
+        return resolved
     default = values.get("default")
     default_map = default if isinstance(default, dict) else {}
     overrides = values.get("overrides")
@@ -74,15 +94,19 @@ def _resolve_host_table_values(
         if isinstance(supported_since, str) and supported_since in ordered_versions
         else 0
     )
-    resolved: dict[str, dict[str, object]] = {}
     for idx, ver in enumerate(ordered_versions):
         if idx < min_idx:
             resolved[ver] = {}
             continue
-        row = dict(default_map)
+        row = dict(resolved[ver])
+        row.update(default_map)
         for spec, patch in override_map.items():
             if isinstance(patch, dict) and _matches_version_spec(ver, spec, ordered_versions):
-                row.update(patch)
+                for key, val in patch.items():
+                    if val is None:
+                        row.pop(key, None)
+                    else:
+                        row[key] = val
         resolved[ver] = row
     return resolved
 
