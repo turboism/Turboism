@@ -60,7 +60,7 @@ class StaticVerificationRecordRepositoryTest {
                                     "Live2D_Cubism.jar",
                                     ReviewedHostArtifacts.CUBISM_5_2_03.size(),
                                     ReviewedHostArtifacts.CUBISM_5_2_03.sha256(),
-                                    2514,
+                                    38,
                                     projectWorkspaceManifestAliases(),
                                     projectWorkspaceImplementationAliases(),
                                     projectWorkspaceMemberAliases(),
@@ -84,7 +84,7 @@ class StaticVerificationRecordRepositoryTest {
                                     ProjectWorkspaceVerificationManifest.RECORD_5_3_02
                                             .artifact()
                                             .sha256(),
-                                    2607,
+                                    38,
                                     projectWorkspaceManifestAliases(),
                                     projectWorkspaceImplementationAliases(),
                                     projectWorkspaceMemberAliases(),
@@ -110,7 +110,7 @@ class StaticVerificationRecordRepositoryTest {
                                     ClipMaskVerificationManifest.RECORD_5_3_02
                                             .artifact()
                                             .sha256(),
-                                    2607,
+                                    32,
                                     clipMask53ManifestAliases(),
                                     clipMask53ImplementationAliases(),
                                     clipMask53MethodAliases(),
@@ -376,7 +376,7 @@ class StaticVerificationRecordRepositoryTest {
                         ProtectedExportVerificationManifest.RECORD_5_3_02
                                 .artifact()
                                 .sha256(),
-                        2607,
+                        229,
                         ProtectedExportVerificationManifest.REQUIRED_ALIASES,
                         VerifiedProtectedExportHostOperations.REQUIRED_ALIASES,
                         VerifiedProtectedExportHostOperations.methodAliasesUsed(),
@@ -561,7 +561,7 @@ class StaticVerificationRecordRepositoryTest {
                         "Live2D_Cubism.jar",
                         ReviewedHostArtifacts.CUBISM_5_2_03.size(),
                         ReviewedHostArtifacts.CUBISM_5_2_03.sha256(),
-                        2514,
+                        78,
                         EmbeddedPanelVerificationManifest.REQUIRED_ALIASES,
                         EmbeddedPanelVerificationManifest.REQUIRED_ALIASES,
                         embeddedPanelMethodAliases(),
@@ -586,7 +586,7 @@ class StaticVerificationRecordRepositoryTest {
                         EmbeddedPanelVerificationManifest.RECORD_5_3_02
                                 .artifact()
                                 .sha256(),
-                        2607,
+                        78,
                         EmbeddedPanelVerificationManifest.REQUIRED_ALIASES,
                         EmbeddedPanelVerificationManifest.REQUIRED_ALIASES,
                         embeddedPanelMethodAliases(),
@@ -811,7 +811,7 @@ class StaticVerificationRecordRepositoryTest {
                         "Live2D_Cubism.jar",
                         ReviewedHostArtifacts.CUBISM_5_2_03.size(),
                         ReviewedHostArtifacts.CUBISM_5_2_03.sha256(),
-                        2514,
+                        27,
                         StatusBarVerificationManifest.REQUIRED_ALIASES,
                         StatusBarVerificationManifest.REQUIRED_ALIASES,
                         statusBarMethodAliases(),
