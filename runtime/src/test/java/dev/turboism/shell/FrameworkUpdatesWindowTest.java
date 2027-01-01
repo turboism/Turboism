@@ -17,11 +17,13 @@ import dev.turboism.pluginmanagement.PluginUpdateGate;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.test.plugin.FakePluginContext;
+import dev.turboism.test.ui.SwingSync;
 import java.io.InputStreamReader;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -937,13 +939,22 @@ class FrameworkUpdatesWindowTest {
         try (Fixture f = new Fixture(target -> List.of(), List.of(new CoreUpdateService.VersionOption("0.44.0", 1)))) {
             f.planned();
             await(() -> f.window.versionRow().isVisible());
-            final java.awt.Component root = edt(() -> {
+            final javax.swing.JFrame frame = edt(() -> {
                 final var laid = (javax.swing.JFrame) SwingUtilities.getRoot(f.window.channelSelector());
                 assertEquals(IDLE_TITLE, laid.getTitle());
                 assertFalse(f.window.progressBar().isVisible());
-                laid.setSize(laid.getMinimumSize());
-                laid.validate();
                 return laid;
+            });
+            SwingSync.awaitWindowActivated(frame, Duration.ofSeconds(5));
+            final boolean needsResize = edt(() -> !frame.getSize().equals(frame.getMinimumSize()));
+            if (needsResize) {
+                SwingSync.awaitComponentResized(
+                        frame, () -> frame.setSize(frame.getMinimumSize()), Duration.ofSeconds(5));
+            }
+            SwingSync.flushEdt();
+            final java.awt.Component root = edt(() -> {
+                frame.validate();
+                return frame.getContentPane();
             });
             final java.awt.Rectangle channel = edt(() -> SwingUtilities.convertRectangle(
                     f.window.channelSelector().getParent(),
