@@ -108,7 +108,15 @@ final class RuntimeWarpAltMirrorParticipationTest {
                 false,
                 MouseEvent.BUTTON1));
         listener.eventDispatched(new MouseEvent(
-                canvas, MouseEvent.MOUSE_RELEASED, System.currentTimeMillis(), 0, 10, 10, 1, false, MouseEvent.BUTTON1));
+                canvas,
+                MouseEvent.MOUSE_RELEASED,
+                System.currentTimeMillis(),
+                0,
+                10,
+                10,
+                1,
+                false,
+                MouseEvent.BUTTON1));
 
         assertTrue(latch.await(5, TimeUnit.SECONDS), "expected pressed and released fallback events");
         assertTrue(dispatchedOffCallingThread.get(), "fallback gestures must be dispatched off-EDT on worker lane");
@@ -178,7 +186,15 @@ final class RuntimeWarpAltMirrorParticipationTest {
                 false,
                 MouseEvent.BUTTON1));
         listener.eventDispatched(new MouseEvent(
-                canvas, MouseEvent.MOUSE_RELEASED, System.currentTimeMillis(), 0, 10, 10, 1, false, MouseEvent.BUTTON1));
+                canvas,
+                MouseEvent.MOUSE_RELEASED,
+                System.currentTimeMillis(),
+                0,
+                10,
+                10,
+                1,
+                false,
+                MouseEvent.BUTTON1));
 
         assertTrue(latch.await(5, TimeUnit.SECONDS), "fallback gestures must be delivered after native deactivation");
         assertEquals(

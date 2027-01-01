@@ -157,8 +157,8 @@ public final class NativeWarpAltMirrorBridge {
     }
 
     static Object actionView(final Object manager) throws ReflectiveOperationException {
-        final Binding binding = INSTALLED.get();
-        return binding == null || !binding.enabled() ? null : binding.actionContext().view(manager);
+        final Binding b = INSTALLED.get();
+        return b != null && b.enabled() ? b.actionContext().view(manager) : null;
     }
 
     /** Revokes the bridge and resets session-scoped state. */

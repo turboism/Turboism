@@ -200,10 +200,8 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
     }
 
     @Override
-    public Registration subscribe(
-            final PluginEventOwnerKey owner, final Consumer<EditorUiHostSnapshot> listener) {
-        return subscribeInternal(
-                Objects.requireNonNull(owner, "owner"), Objects.requireNonNull(listener, "listener"));
+    public Registration subscribe(final PluginEventOwnerKey owner, final Consumer<EditorUiHostSnapshot> listener) {
+        return subscribeInternal(Objects.requireNonNull(owner, "owner"), Objects.requireNonNull(listener, "listener"));
     }
 
     private Registration subscribeInternal(
@@ -221,8 +219,7 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
     }
 
     @Override
-    public Registration subscribeReadinessSurface(
-            final PluginEventOwnerKey owner, final Runnable listener) {
+    public Registration subscribeReadinessSurface(final PluginEventOwnerKey owner, final Runnable listener) {
         final Runnable registered = Objects.requireNonNull(listener, "listener");
         final long id;
         final EditorUiHostSnapshot current;
@@ -424,8 +421,8 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
             final long id, final PluginEventOwnerKey owner, final Consumer<EditorUiHostSnapshot> listener) {
         final Registration registration;
         if (owner == null) {
-            registration = eventBroker.subscribeInternal(
-                    internalOwner, SnapshotEvent.class, EventPriority.NORMAL, event -> {
+            registration =
+                    eventBroker.subscribeInternal(internalOwner, SnapshotEvent.class, EventPriority.NORMAL, event -> {
                         if (event.source() == this) {
                             listener.accept(event.snapshot());
                         }
@@ -433,11 +430,7 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
         } else {
             final PluginEventOwnerKey effectiveOwner = resolveOwnerLocked(owner);
             registration = eventBroker.subscribeInternal(
-                    effectiveOwner,
-                    SnapshotEvent.class,
-                    EventPriority.NORMAL,
-                    HOST_LIFECYCLE_OPERATION_ID,
-                    event -> {
+                    effectiveOwner, SnapshotEvent.class, EventPriority.NORMAL, HOST_LIFECYCLE_OPERATION_ID, event -> {
                         if (event.source() == this) {
                             listener.accept(event.snapshot());
                         }

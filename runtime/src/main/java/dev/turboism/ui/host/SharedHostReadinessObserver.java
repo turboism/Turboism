@@ -96,13 +96,18 @@ final class SharedHostReadinessObserver {
     private boolean pendingCanvasObserved;
 
     SharedHostReadinessObserver(final Runnable onReadinessSurfaceObserved) {
-        this(TOOLKIT_REGISTRAR, SharedHostReadinessObserver::isCanvasComponent, DEFAULT_DEFER_EXECUTOR,
+        this(
+                TOOLKIT_REGISTRAR,
+                SharedHostReadinessObserver::isCanvasComponent,
+                DEFAULT_DEFER_EXECUTOR,
                 onReadinessSurfaceObserved);
     }
 
-    SharedHostReadinessObserver(
-            final AwtListenerRegistrar registrar, final Runnable onReadinessSurfaceObserved) {
-        this(registrar, SharedHostReadinessObserver::isCanvasComponent, DEFAULT_DEFER_EXECUTOR,
+    SharedHostReadinessObserver(final AwtListenerRegistrar registrar, final Runnable onReadinessSurfaceObserved) {
+        this(
+                registrar,
+                SharedHostReadinessObserver::isCanvasComponent,
+                DEFAULT_DEFER_EXECUTOR,
                 onReadinessSurfaceObserved);
     }
 
@@ -181,9 +186,7 @@ final class SharedHostReadinessObserver {
     }
 
     static boolean isTargetReady(final EditorUiHostSnapshot snapshot) {
-        return snapshot != null
-                && snapshot.isReady(EditorUiFamily.PANEL)
-                && snapshot.isReady(EditorUiFamily.MENU);
+        return snapshot != null && snapshot.isReady(EditorUiFamily.PANEL) && snapshot.isReady(EditorUiFamily.MENU);
     }
 
     private boolean shouldWatch(final EditorUiHostSnapshot snapshot) {

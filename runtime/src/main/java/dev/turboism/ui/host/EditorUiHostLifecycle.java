@@ -29,8 +29,7 @@ public interface EditorUiHostLifecycle {
      * @param listener receives each new snapshot
      * @return a registration that unsubscribes the listener when disposed
      */
-    default Registration subscribe(
-            final PluginEventOwnerKey owner, final Consumer<EditorUiHostSnapshot> listener) {
+    default Registration subscribe(final PluginEventOwnerKey owner, final Consumer<EditorUiHostSnapshot> listener) {
         Objects.requireNonNull(owner, "owner");
         return subscribe(listener);
     }
@@ -43,8 +42,7 @@ public interface EditorUiHostLifecycle {
      * @param listener invoked when a host readiness surface is observed
      * @return a registration that unsubscribes the listener when disposed
      */
-    default Registration subscribeReadinessSurface(
-            final PluginEventOwnerKey owner, final Runnable listener) {
+    default Registration subscribeReadinessSurface(final PluginEventOwnerKey owner, final Runnable listener) {
         Objects.requireNonNull(listener, "listener");
         return () -> {};
     }

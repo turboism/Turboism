@@ -186,8 +186,8 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
             try {
                 registration.close();
             } catch (RuntimeException failure) {
-                logger.warn("PaletteFlyoutPlugin failed to close UI host readiness registration: "
-                        + failure.getMessage());
+                logger.warn(
+                        "PaletteFlyoutPlugin failed to close UI host readiness registration: " + failure.getMessage());
             }
         }
     }

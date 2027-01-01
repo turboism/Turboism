@@ -177,7 +177,8 @@ public final class WarpDeformerAltSymmetryPlugin implements TurboismPlugin {
             try {
                 fallback.close();
             } catch (RuntimeException failure) {
-                logger.warn("fallback registration close failed: " + failure.getClass().getSimpleName());
+                logger.warn("fallback registration close failed: "
+                        + failure.getClass().getSimpleName());
             }
         }
         armed = null;

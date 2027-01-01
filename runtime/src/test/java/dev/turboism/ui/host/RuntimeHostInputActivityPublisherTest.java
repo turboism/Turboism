@@ -10,9 +10,9 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
-import dev.turboism.sdk.ui.surface.HostInputActivityEvent;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.surface.HostInputActivityEvent;
 import java.awt.event.AWTEventListener;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
@@ -94,14 +94,22 @@ final class RuntimeHostInputActivityPublisherTest {
                     false,
                     MouseEvent.BUTTON1));
             // Duplicate active input while already active must not emit a duplicate true event.
-            listener.eventDispatched(new KeyEvent(
-                    source, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, KeyEvent.VK_SPACE, ' '));
+            listener.eventDispatched(
+                    new KeyEvent(source, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, KeyEvent.VK_SPACE, ' '));
             // Releasing mouse while key is still held keeps input active.
             listener.eventDispatched(new MouseEvent(
-                    source, MouseEvent.MOUSE_RELEASED, System.currentTimeMillis(), 0, 10, 10, 1, false, MouseEvent.BUTTON1));
+                    source,
+                    MouseEvent.MOUSE_RELEASED,
+                    System.currentTimeMillis(),
+                    0,
+                    10,
+                    10,
+                    1,
+                    false,
+                    MouseEvent.BUTTON1));
             // Releasing the last held key transitions back to idle.
-            listener.eventDispatched(new KeyEvent(
-                    source, KeyEvent.KEY_RELEASED, System.currentTimeMillis(), 0, KeyEvent.VK_SPACE, ' '));
+            listener.eventDispatched(
+                    new KeyEvent(source, KeyEvent.KEY_RELEASED, System.currentTimeMillis(), 0, KeyEvent.VK_SPACE, ' '));
 
             assertTrue(latchRef.get().await(5, TimeUnit.SECONDS), "expected active and idle transitions");
             assertEquals(List.of(true, false), received);

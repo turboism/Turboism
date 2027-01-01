@@ -145,8 +145,7 @@ public final class RuntimeWarpAltMirrorParticipation implements WarpAltMirrorPar
         if (shouldMount && !fallbackListenerMounted) {
             if (injectedExecutor == null && ownedFallbackExecutor == null) {
                 ownedFallbackExecutor = RuntimeThreads.serialLane(
-                        FALLBACK_QUEUE_CAPACITY,
-                        RuntimeThreads.daemonThreadsWithFixedName(FALLBACK_THREAD_NAME));
+                        FALLBACK_QUEUE_CAPACITY, RuntimeThreads.daemonThreadsWithFixedName(FALLBACK_THREAD_NAME));
             }
             awtRegistrar.add(fallbackAwtListener, AWTEvent.MOUSE_EVENT_MASK);
             fallbackListenerMounted = true;

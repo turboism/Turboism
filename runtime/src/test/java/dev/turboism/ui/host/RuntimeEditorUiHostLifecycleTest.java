@@ -193,7 +193,8 @@ class RuntimeEditorUiHostLifecycleTest {
             final long gen1 = lifecycle.connecting().generation();
             lifecycle.ready(gen1, Set.of(EditorUiFamily.PANEL, EditorUiFamily.MENU));
 
-            assertEquals(1, healthySnapshots.get(), "healthy plugin must still receive snapshot despite plugin A throwing");
+            assertEquals(
+                    1, healthySnapshots.get(), "healthy plugin must still receive snapshot despite plugin A throwing");
             assertEquals(1, failures.size(), "failure from plugin A must be recorded");
             assertEquals(
                     "plugin.failing", failures.get(0).owner().pluginId(), "failure must be attributed to plugin A");

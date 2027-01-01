@@ -122,8 +122,7 @@ public final class RuntimeHostInputActivityPublisher implements AutoCloseable {
     }
 
     private void onSubscriptionDemand(final Class<?> eventType) {
-        if (eventType == HostInputActivityEvent.class
-                || eventType.isAssignableFrom(HostInputActivityEvent.class)) {
+        if (eventType == HostInputActivityEvent.class || eventType.isAssignableFrom(HostInputActivityEvent.class)) {
             reconcileDemand();
         }
     }
