@@ -974,6 +974,182 @@ final class RuntimeEditSessionManagerTest {
                         .toList());
     }
 
+    @Test
+    void asyncBrokerIsolatesSlowAndThrowingUndoCancelListenerAndReleasesGateFirst() throws Exception {
+        final Fixture fixture = new Fixture();
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
+        final List<RuntimeEventBroker.SubscriberFailure> failures = new CopyOnWriteArrayList<>();
+        final RuntimeEventBroker broker =
+                new RuntimeEventBroker(scheduler, 64, diagnostics::add, failures::add, java.time.Duration.ofMillis(10));
+        final RuntimeEventBroker.Owner owner = broker.admit("plugin.test");
+        owner.activate();
+        fixture.manager.attachEventBroker(broker);
+
+        final java.util.concurrent.CountDownLatch listenerEntered = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch releaseListener = new java.util.concurrent.CountDownLatch(1);
+        final AtomicBoolean gateWasFalseInsideListener = new AtomicBoolean();
+        final AtomicReference<CancelSource> deliveredSource = new AtomicReference<>();
+
+        try {
+            final EditSession session = fixture.manager.open(
+                    fixture.host.binding,
+                    DOCUMENT,
+                    EditSessionOptions.defaults().withUndoCancelListener((cancelled, source) -> {
+                        gateWasFalseInsideListener.set(!fixture.editScopeGate.get());
+                        deliveredSource.set(source);
+                        listenerEntered.countDown();
+                        try {
+                            releaseListener.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                        throw new RuntimeException("undo cancel listener boom");
+                    }),
+                    owner.key());
+
+            fixture.lock.context.cancelRequest().run();
+
+            // Host cancel must return immediately without waiting for the blocked listener, and editScopeGate is free.
+            assertFalse(fixture.editScopeGate.get(), "editScopeGate must be released before undo-cancel delivery");
+            assertEquals(EditSessionState.CANCELLED, session.state());
+            assertTrue(
+                    listenerEntered.await(3, java.util.concurrent.TimeUnit.SECONDS),
+                    "undo-cancel listener must run asynchronously on broker");
+            assertTrue(gateWasFalseInsideListener.get(), "editScopeGate must already be false when listener runs");
+            assertEquals(CancelSource.USER, deliveredSource.get());
+
+            releaseListener.countDown();
+            dev.turboism.test.concurrent.Await.condition(
+                    "throwing undo-cancel listener must be recorded in subscriberFailureSink with exact owner",
+                    () -> failures.stream()
+                            .anyMatch(f -> owner.key().equals(f.owner())
+                                    && EditSessionLifecycleEvents.UNDO_CANCEL_OPERATION_ID.equals(f.operationId())),
+                    java.time.Duration.ofSeconds(3));
+        } finally {
+            releaseListener.countDown();
+            closeOwner(owner);
+        }
+    }
+
+    @Test
+    void attachEventBrokerMigratesOpenSessionUndoCancelListenerToAsyncBroker() throws Exception {
+        final Fixture fixture = new Fixture();
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final List<RuntimeEventBroker.SubscriberFailure> failures = new CopyOnWriteArrayList<>();
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, ignored -> {}, failures::add);
+        final RuntimeEventBroker.Owner owner = broker.admit("plugin.test");
+        owner.activate();
+
+        final java.util.concurrent.CountDownLatch delivered = new java.util.concurrent.CountDownLatch(1);
+        final AtomicReference<Thread> callbackThread = new AtomicReference<>();
+
+        try {
+            // Open session BEFORE attaching the async broker.
+            fixture.manager.open(
+                    fixture.host.binding,
+                    DOCUMENT,
+                    EditSessionOptions.defaults().withUndoCancelListener((cancelled, source) -> {
+                        callbackThread.set(Thread.currentThread());
+                        delivered.countDown();
+                        throw new RuntimeException("migrated listener failure");
+                    }),
+                    owner.key());
+
+            fixture.manager.attachEventBroker(broker);
+            fixture.lock.context.cancelRequest().run();
+
+            assertTrue(
+                    delivered.await(3, java.util.concurrent.TimeUnit.SECONDS),
+                    "migrated undo-cancel listener must be delivered on async broker");
+            assertFalse(
+                    Thread.currentThread().equals(callbackThread.get()),
+                    "migrated undo-cancel listener must execute asynchronously off the host cancel thread");
+            dev.turboism.test.concurrent.Await.condition(
+                    "migrated listener failure must attribute to exact owner key",
+                    () -> failures.stream()
+                            .anyMatch(f -> owner.key().equals(f.owner())
+                                    && EditSessionLifecycleEvents.UNDO_CANCEL_OPERATION_ID.equals(f.operationId())),
+                    java.time.Duration.ofSeconds(3));
+        } finally {
+            closeOwner(owner);
+        }
+    }
+
+    @Test
+    void retiredOwnerSilencesUndoCancelNotification() throws Exception {
+        final Fixture fixture = new Fixture();
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {});
+        final RuntimeEventBroker.Owner owner = broker.admit("plugin.test");
+        owner.activate();
+        fixture.manager.attachEventBroker(broker);
+
+        final AtomicInteger calls = new AtomicInteger();
+        try {
+            fixture.manager.open(
+                    fixture.host.binding,
+                    DOCUMENT,
+                    EditSessionOptions.defaults()
+                            .withUndoCancelListener((cancelled, source) -> calls.incrementAndGet()),
+                    owner.key());
+
+            closeOwner(owner);
+            fixture.manager.forceCancelFor("plugin.test", CancelSource.HOST);
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+
+            assertEquals(0, calls.get(), "retired owner must not receive undo-cancel notification");
+            assertFalse(fixture.editScopeGate.get());
+        } finally {
+            closeOwner(owner);
+        }
+    }
+
+    private static void closeOwner(final RuntimeEventBroker.Owner owner) {
+        owner.beginClosing();
+        owner.awaitQuiescence(java.time.Duration.ofSeconds(2));
+        owner.close();
+    }
+
+    @Test
+    void synchronousFallbackLogsRuntimeExceptionToRuntimeDiagnosticsInsteadOfSwallowing() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final List<String> recordedCategories = new CopyOnWriteArrayList<>();
+        final List<Throwable> recordedErrors = new CopyOnWriteArrayList<>();
+        RuntimeDiagnostics.clear();
+        RuntimeDiagnostics.install((level, component, message, failure) -> {
+            if (level == RuntimeDiagnostics.Level.ERROR) {
+                recordedCategories.add(component);
+                if (failure != null) {
+                    recordedErrors.add(failure);
+                }
+            }
+        });
+        try {
+            final RuntimeException expected = new RuntimeException("sync fallback undo-cancel boom");
+            final EditSession session = fixture.manager.open(
+                    fixture.host.binding,
+                    DOCUMENT,
+                    EditSessionOptions.defaults().withUndoCancelListener((cancelled, source) -> {
+                        assertFalse(
+                                fixture.editScopeGate.get(),
+                                "editScopeGate must be released before fallback listener runs");
+                        throw expected;
+                    }));
+
+            fixture.lock.context.cancelRequest().run();
+
+            assertEquals(EditSessionState.CANCELLED, session.state());
+            assertFalse(fixture.editScopeGate.get());
+            assertTrue(
+                    recordedErrors.contains(expected),
+                    "synchronous fallback must log RuntimeException via RuntimeDiagnostics.error");
+            assertTrue(recordedCategories.contains("cubism.edit"));
+        } finally {
+            RuntimeDiagnostics.clear();
+        }
+    }
+
     /** Minimal coordinator host so mutual-exclusion tests exercise the real coordinator. */
     private static final class FakeCoordinatorHost implements EditorAuthoringTransactionCoordinator.Host {
 

@@ -15,6 +15,8 @@ Turboism 的所有重要变更都记录在本文件中。
 - 新增官方内置插件：**虚拟骨骼变形器（Virtual Bone Deformer）**（支持 Spine 2D FK/IK、4 自由度物理、LBS/DQS 烘焙、画布空间批量曲面关键帧写入与隔离导出）、**旋转链 IK/FK（Rotation Chain IK/FK）**、**建模辅助线（Modeling Guide）** 与 **参数锁（Parameter Lock）**，并将 **Turbo Mesh** 正式上架插件市场。
 - 新增宿主画布覆盖层渲染与指针/取消分发桥接、原生 CAFF 文档归档扩展 API 与生命周期钩子、`ModelSelectionService`（支持全部对象类型、多选与清空选择）、单 ArtMesh 纹素密度指标与独立**纹理图集统计**窗口，以及绑定图像替换与 PSD 重载 UV Alpha 覆盖诊断。
 - 扩展 SDK、时间轴与 MCP 能力：新增二维点关键帧空间拐角、纯选区变速与贝塞尔段偏移粘贴、无缝循环闭合与 `exactLoop` 导出、`AnimationParameterGroup` 投影与无损 `attrFrameStep`、跨版本 MOC3 能力矩阵与保真度损失报告、跨 ArtMesh 蒙皮与 Glue 权重迁移、保留绑定的局部网格拓扑编辑、60 Hz 物理/VTS 面捕审计、无光栅区间扫描（`turboism.validation.interval_scan`）、事件驱动草稿会话、SSE 流与离线静态 MCP 帮助目录。
+- 将参数控制器（Parameter Controller）的永久时间轴烘焙与非破坏性 `PreviewSceneCache` 预览缓存彻底分离：`bake()` 与 `bakeParameterControllers()` 以可选的 `headControllerGuids` 计算组过滤执行显式永久烘焙，`refreshPreviewCache()`、`hasPreviewCacheForFrame()`、`countPreviewCachedFrames()` 与 `clearPreviewCache()` 在不改动永久关键帧的前提下检查与管理预览状态，并提供对应的 MCP 工具 `bake`、`refresh_preview_cache`、`clear_preview_cache` 以及 `preview_cache_frame`/`preview_cache_range` 读取查询。
+- 新增官方插件**模型模板工作台（Model Template Workbench）**（事件驱动的模板浏览与管理、试运行 ArtMesh 映射检查与合并配置）与**视口单显栏（Viewport Solo Bar）**（建模画布上方的单显切换栏，实时显示目标计数并提供变暗/隐藏预设）；AutoFace 支持按部件的变形器分割与 7 区域动作滑杆；口型（LipSync）与眨眼（EyeBlink）特效可烘焙为可编辑参数曲线；新增与 `AnimationTrack.setStartFrame` 对齐的原生整轨平移 API；新增 11 列参数 CSV 导出与预检导入，支持 `replaceExisting` 导入与 `emptyGuid` 模板导出（Cubism 5.0.00–5.3.05）；实现无头选择性与镜像形状粘贴选项描述符（Cubism 5.2+）。
 - 新增启动器**安全模式**（崩溃恢复与批量禁用插件）、无损**受限模式**、`turboism://` URI 深链拉起、便携配置导出/导入、插件市场回滚/批量更新/变更日志预览、WebDAV 远程快照浏览器、**ACP** 会话搜索/重命名/置顶/Markdown 导出、**设置**默认值契约与跨页签搜索、**快捷键**按键搜索与 JSON 方案，以及**命令面板** `@` 实体提示与快捷键同步。
 - 支持从多条音轨烘焙口型关键帧并拟合贝塞尔曲线。新增阶跃响应图，方便查看物理效果。
 - 支持导出两种分辨率的 NIZIMA 资源包，并可为 PNG 和 PSD 导出指定背景色。
@@ -26,6 +28,12 @@ Turboism 的所有重要变更都记录在本文件中。
 - 将运行时反射热路径迁移至声明式预绑定调用点表，引入加载会话代际隔离与统一模型打开内存预算，并优化物理瞬态热路径、渲染通道拓扑纪元、软引用图集 LRU 缓存、纯内存解析 `DRY_RUN` 姿势求解以及 PSD/PNG 加载性能。
 - 对齐 `EDIT_MULTIKEY`、`EDIT_MULTIKEY_FOR_ARTPATH`、网格绘制顺序命令与 `EditorMotionExportOptions` 的原生 Cubism Editor 语义，并在插件管理中展示结构化失败诊断与过滤日志跳转。
 - 批量重命名现支持多种对象类型，自动生成网格时可选用预设。
+- 永久参数控制器烘焙在 Cubism Editor 5.2.00–5.3.05 上改为严格无头同步执行，不再触发 Swing 模态对话框或计时器；`headControllerGuids` 输入经校验去重并保持宿主执行顺序；烘焙入口前新增 JSON 外置化的 `CFrame` 预检，以带诊断信息的 `IllegalStateException` 取代静默返回 `false`；21 JAR 静态宿主校验现已覆盖全部已审核 Cubism Editor 版本（5.0.00–5.3.05）中新增的烘焙与预览缓存选择器。
+- 整合本批性能优化：拖拽安全的物理编辑与原地图表更新、异步暂存且按序并行的 GIF 导出（支持安全取消/放弃与事件驱动进度）、更快的 PSD/PNG 加载与 MOC/NIZIMA 导出、网格镜像与建模笔刷热路径缓存、按窗口状态触发的 ACP 选区刷新，以及延迟启动织入与宿主类加载。
+
+### 已弃用
+
+- `previewBake()` 与 `previewBakeParameterControllers()`（以及 MCP 的 `preview_bake` 工具）已弃用，作为 `bake()` / `bakeParameterControllers()` 的二进制兼容别名保留；请改用显式永久烘焙或非破坏性预览缓存 API。
 
 ### 修复
 
@@ -33,6 +41,7 @@ Turboism 的所有重要变更都记录在本文件中。
 - 修复 Python SDK 网关编解码（`OptionalLong`、`BigDecimal`/`BigInteger`、`SdkWritableStream`、重载关键字参数绑定）、每所有者 FIFO 回调派发、ZIP 扩展守卫以及 Python AST 扫描规则。
 - 修复动作导入 Undo 与无损叠加合并、历史面板 Swing 宿主 ID 解包与本地化目标词元，并统一全部 44 个官方内置插件的安装与分发说明文案。
 - 更新纹理时会重新加载 GPU 纹理，并以相对路径保存纹理引用。
+- 整合本批数十项较小修复：曲面变形器（Warp Deformer）分割重采样、物理烘焙步进采样与稀疏回写、关键帧形状移动保留与 BlendShape 关键帧路由、动作淡入淡出时间合并、部件面板重新挂载、NIZIMA 导出原子性、纹理图集统计状态、视口单显设置、蒙皮权重工具反馈、历史面板解码与分组合并、ACP 快捷命令编辑守卫，以及 Python SDK EDT 亲和守卫。
 
 ## [0.70.19-beta.1] - 2026-12-25
 

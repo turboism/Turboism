@@ -116,7 +116,7 @@
     "filechooser": [ "optimization" ],
     "guide": [ "optimization" ],
     "integration": [ "optimization" ],
-    "lifecycle": [ "editor/history" ],
+    "lifecycle": [ "command/export", "editor/history" ],
     "mesh": [ "mesh/mirror", "optimization" ],
     "mesh/mirror": [ ],
     "mirror": [ "editor/transaction", "mesh", "optimization" ],
