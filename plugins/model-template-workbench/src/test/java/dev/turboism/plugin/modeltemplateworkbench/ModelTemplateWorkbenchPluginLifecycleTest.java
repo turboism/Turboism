@@ -311,6 +311,62 @@ final class ModelTemplateWorkbenchPluginLifecycleTest {
     }
 
     @Test
+    void onModelTemplateAfterPreservesUnappliedManualEditsAndMarksPreviewStale() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Requires Xvfb or desktop display");
+
+        final FakeTemplateService templateService = new FakeTemplateService(true);
+        final RecordingActionRegistry actions = new RecordingActionRegistry();
+        final FakeDirectUiScheduler scheduler = new FakeDirectUiScheduler();
+
+        final PluginContext context = FakePluginContext.builder()
+                .actions(actions)
+                .menus(new RecordingMenuRegistry())
+                .uiScheduler(scheduler)
+                .cubism(new StubCubismFacade(templateService))
+                .build();
+
+        final ModelTemplateWorkbenchPlugin plugin = new ModelTemplateWorkbenchPlugin();
+        plugin.init(context);
+        plugin.enable();
+
+        SwingUtilities.invokeAndWait(() -> actions.invoke(ModelTemplateWorkbenchPlugin.OPEN_WORKBENCH_ACTION_ID));
+        final ModelTemplateWorkbenchDialog dialog = plugin.activeDialogForTest();
+        assertNotNull(dialog);
+
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                assertTrue(dialog.mappingPreviewPanel().isReplaceAutoMappings());
+                dialog.mappingPreviewPanel().reassignMapping("TplEyeL", null);
+                dialog.mappingPreviewPanel().reassignMapping("TplMouth", "TargetHair");
+                assertTrue(dialog.mappingPreviewPanel().hasUnappliedManualEdits());
+                assertFalse(dialog.mappingPreviewPanel().isStale());
+            });
+
+            // External template CREATE triggers refreshCatalog() while the same template remains selected.
+            templateService.entries.add(
+                    new TemplateEntry("local-ext", "External Local", Scope.LOCAL, "Ext", "External", false, 0));
+            plugin.onModelTemplateAfter(new ModelTemplateLifecycleEvent.After(
+                    ModelTemplateLifecycleEvent.Operation.CREATE, "local-ext", true));
+
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(3, dialog.catalogPanel().visibleCount());
+                assertTrue(
+                        dialog.mappingPreviewPanel().isStale(),
+                        "Same-template catalog refresh with unapplied edits must mark preview stale");
+                assertEquals(
+                        List.of(new ArtMeshMapping("TplMouth", "TargetHair")),
+                        dialog.mappingPreviewPanel()
+                                .mappingState()
+                                .orElseThrow()
+                                .buildExplicitMappings(),
+                        "Unapplied manual edits must not be wiped by same-template catalog refresh");
+            });
+        } finally {
+            plugin.shutdown();
+        }
+    }
+
+    @Test
     void cubism50UnavailableServiceActivatesLegacyFallbackAndExecutesModelingTemplateCommand() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless(), "Requires Xvfb or desktop display");
 
