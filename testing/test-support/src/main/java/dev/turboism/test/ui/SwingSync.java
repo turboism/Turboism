@@ -1,6 +1,7 @@
 package dev.turboism.test.ui;
 
 import java.awt.Component;
+import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.KeyboardFocusManager;
 import java.awt.Toolkit;
@@ -13,6 +14,7 @@ import java.awt.event.HierarchyListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.event.WindowListener;
+import java.awt.event.WindowStateListener;
 import java.beans.PropertyChangeListener;
 import java.lang.reflect.InvocationTargetException;
 import java.time.Duration;
@@ -34,6 +36,10 @@ public final class SwingSync {
 
     /** Default maximum duration for event-driven Swing waits. */
     public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(5);
+
+    private static final String ICONIFICATION_WAIT = "awaitIconification";
+    private static final String ICONIFICATION_FAILURE = "Missing frame iconification transition to ";
+    private static final int SINGLE_TRANSITION = 1;
 
     private SwingSync() {}
 
@@ -294,6 +300,33 @@ public final class SwingSync {
             awaitLatch(latch, timeout, "Component did not resize: " + describe(component));
         } finally {
             runOnEdt(() -> component.removeComponentListener(listener));
+        }
+    }
+
+    /**
+     * Waits for the window manager to confirm a minimize or restore request.
+     *
+     * @param frame target window
+     * @param expectedState Frame.ICONIFIED or Frame.NORMAL
+     * @param trigger action that requests the transition on the event thread
+     */
+    public static void awaitIconification(final Frame frame, final int expectedState, final Runnable trigger) {
+        assertNotOnEdt(ICONIFICATION_WAIT);
+        final CountDownLatch latch = new CountDownLatch(SINGLE_TRANSITION);
+        final WindowStateListener listener = event -> {
+            if ((event.getOldState() & Frame.ICONIFIED) != expectedState
+                    && (event.getNewState() & Frame.ICONIFIED) == expectedState) {
+                latch.countDown();
+            }
+        };
+        try {
+            runOnEdt(() -> {
+                frame.addWindowStateListener(listener);
+                trigger.run();
+            });
+            awaitLatch(latch, DEFAULT_TIMEOUT, ICONIFICATION_FAILURE + expectedState);
+        } finally {
+            runOnEdt(() -> frame.removeWindowStateListener(listener));
         }
     }
 

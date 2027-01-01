@@ -118,7 +118,6 @@ final class CoreDialogsTest {
             });
             awaitWindowReady(frameRef.get());
 
-            final AtomicReference<Point> beforeRefocus = new AtomicReference<>();
             SwingSync.runOnEdt(() -> {
                 final JFrame frame = frameRef.get();
                 final Rectangle usable = CoreDialogs.usableBounds(frame);
@@ -126,23 +125,19 @@ final class CoreDialogsTest {
             });
             awaitWindowManagerRoundTrip();
 
-            SwingSync.runOnEdt(() -> {
-                final JFrame frame = frameRef.get();
-                beforeRefocus.set(frame.getLocation());
-                frame.setExtendedState(frame.getExtendedState() | Frame.ICONIFIED);
-                CoreDialogs.show(frame);
-            });
+            final JFrame target = frameRef.get();
+            final Point beforeRefocus = SwingSync.callOnEdt(target::getLocation);
+            final Runnable minimize = () -> target.setExtendedState(target.getExtendedState() | Frame.ICONIFIED);
+            SwingSync.awaitIconification(target, Frame.ICONIFIED, minimize);
+            SwingSync.awaitIconification(target, Frame.NORMAL, () -> CoreDialogs.show(target));
             awaitWindowManagerRoundTrip();
 
             SwingSync.runOnEdt(() -> {
                 final JFrame frame = frameRef.get();
                 assertEquals(
-                        beforeRefocus.get(),
+                        beforeRefocus,
                         frame.getLocation(),
-                        () -> "refocusing visible frame moved it from "
-                                + beforeRefocus.get()
-                                + " to "
-                                + frame.getLocation());
+                        () -> "refocusing visible frame moved it from " + beforeRefocus + " to " + frame.getLocation());
                 assertEquals(0, frame.getExtendedState() & Frame.ICONIFIED);
             });
         } finally {
