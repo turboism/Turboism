@@ -12,7 +12,10 @@ public final class AnimationBakeVetoedException extends IllegalStateException {
 
     private static final long serialVersionUID = 1L;
 
+    /** Vetoed animation bake operation kind. */
     private final AnimationBakeLifecycleEvent.Kind kind;
+
+    /** Cancellation reason supplied by the vetoing subscriber. */
     private final String reason;
 
     /**

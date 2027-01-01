@@ -11,7 +11,10 @@ public final class AnimationTimelineVetoedException extends IllegalStateExceptio
 
     private static final long serialVersionUID = 1L;
 
+    /** Vetoed logical animation timeline operation. */
     private final AnimationTimelineLifecycleEvent.Operation operation;
+
+    /** Cancellation reason supplied by the vetoing subscriber. */
     private final String reason;
 
     /**
