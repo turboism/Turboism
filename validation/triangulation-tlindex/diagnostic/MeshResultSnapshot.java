@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.InvocationTargetException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -88,7 +89,7 @@ final class MeshResultSnapshot {
     private static Object call(Object receiver, String name) throws Exception {
         if (receiver == null) throw new IllegalStateException("missing native mesh");
         try {
-            return receiver.getClass().getMethod(name).invoke(receiver);
+            return ProbeReflect.publicMethod(receiver.getClass(), name).invoke(receiver);
         } catch (InvocationTargetException wrapped) {
             Throwable cause = wrapped.getCause();
             if (cause instanceof Error error) throw error;

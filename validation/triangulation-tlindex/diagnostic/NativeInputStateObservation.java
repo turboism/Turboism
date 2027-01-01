@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
@@ -66,7 +67,7 @@ final class NativeInputStateObservation {
     private static Field field(Class<?> type, String name) throws Exception {
         for (Class<?> current = type; current != null; current = current.getSuperclass()) {
             try {
-                Field f = current.getDeclaredField(name);
+                Field f = ProbeReflect.declaredField(current, name);
                 f.setAccessible(true);
                 return f;
             } catch (NoSuchFieldException missing) {
@@ -88,7 +89,7 @@ final class NativeInputStateObservation {
         for (Class<?> type = value.getClass();
                 type != null && type.getName().startsWith("com.live2d.");
                 type = type.getSuperclass()) {
-            for (Field f : type.getDeclaredFields()) {
+            for (Field f : ProbeReflect.declaredFields(type)) {
                 if (Modifier.isStatic(f.getModifiers())
                         || (!f.getType().isPrimitive() && !f.getType().isEnum())) continue;
                 f.setAccessible(true);
@@ -104,8 +105,12 @@ final class NativeInputStateObservation {
     static Snapshot capture(Object doc) throws Exception {
         if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("input snapshot requires EDT");
         ClassLoader loader = doc.getClass().getClassLoader();
-        Class<?> mouse = Class.forName("com.live2d.ui.event.m", false, loader);
-        Class<?> tool = Class.forName(
+        Class<?> mouse = ProbeReflect.loadClass(
+                dev.turboism.validation.shared.mapping.ProbeHostMappingResolver.loadDefault()
+                        .resolveClassOrThrow("editor.uiEventMouse"),
+                false,
+                loader);
+        Class<?> tool = ProbeReflect.loadClass(
                 "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual", false, loader);
         Object widget = field(mouse, "i").get(null);
         Object subtool = field(tool, "currentMeshEditSubTool").get(null);

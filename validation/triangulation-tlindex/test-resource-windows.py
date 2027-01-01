@@ -4,9 +4,9 @@ import csv
 import datetime
 import importlib.util
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
     "windows", Path(__file__).with_name("analyze-resource-windows.py")
@@ -129,7 +129,7 @@ class WindowAccountingTest(unittest.TestCase):
                     "type": "jdk.ExecutionSample",
                     "values": {
                         "startTime": datetime.datetime.fromtimestamp(
-                            epoch, datetime.timezone.utc
+                            epoch, datetime.UTC
                         ).isoformat(),
                         "stackTrace": {
                             "frames": [
@@ -166,9 +166,7 @@ class WindowAccountingTest(unittest.TestCase):
             {
                 "type": "jdk.ExecutionSample",
                 "values": {
-                    "startTime": datetime.datetime.fromtimestamp(
-                        epoch, datetime.timezone.utc
-                    ).isoformat(),
+                    "startTime": datetime.datetime.fromtimestamp(epoch, datetime.UTC).isoformat(),
                     "stackTrace": {"frames": frames},
                 },
             }

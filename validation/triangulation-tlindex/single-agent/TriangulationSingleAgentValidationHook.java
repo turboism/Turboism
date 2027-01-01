@@ -1,6 +1,7 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.InvocationTargetException;
@@ -116,7 +117,7 @@ public final class TriangulationSingleAgentValidationHook implements HookContrib
         // Keep official-typed capture classes in the system loader. Putting them
         // on Boot-Class-Path would prevent their official host types from linking.
         instrumentation.appendToSystemClassLoaderSearch(sidecar.jar);
-        Class<?> entry = Class.forName(sidecar.premain, false, ClassLoader.getSystemClassLoader());
+        Class<?> entry = ProbeReflect.loadClass(sidecar.premain, false, ClassLoader.getSystemClassLoader());
         if (entry.getClassLoader() != ClassLoader.getSystemClassLoader()
                 || !sidecar.path
                         .toUri()
@@ -133,7 +134,8 @@ public final class TriangulationSingleAgentValidationHook implements HookContrib
 
     private static void start(Class<?> entry, Instrumentation instrumentation) throws Exception {
         try {
-            entry.getMethod("premain", String.class, Instrumentation.class).invoke(null, null, instrumentation);
+            ProbeReflect.publicMethod(entry, "premain", String.class, Instrumentation.class)
+                    .invoke(null, null, instrumentation);
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof Exception exception) throw exception;
             if (failure.getCause() instanceof Error error) throw error;
@@ -193,10 +195,10 @@ public final class TriangulationSingleAgentValidationHook implements HookContrib
                         }
                     });
             Class<?> probe = append(instrumentation, files.get(0));
-            Class<?> configType =
-                    Class.forName("dev.turboism.validation.triweave.WeaveAbConfig", true, probe.getClassLoader());
-            Object config = configType.getConstructor().newInstance();
-            var validate = configType.getDeclaredMethod("validate");
+            Class<?> configType = ProbeReflect.loadClass(
+                    "dev.turboism.validation.triweave.WeaveAbConfig", true, probe.getClassLoader());
+            Object config = ProbeReflect.publicConstructor(configType).newInstance();
+            var validate = ProbeReflect.declaredMethod(configType, "validate");
             validate.setAccessible(true);
             Object rejection = validate.invoke(config);
             if (rejection != null) throw new IllegalArgumentException("probe config rejected: " + rejection);
@@ -227,8 +229,8 @@ public final class TriangulationSingleAgentValidationHook implements HookContrib
             }
             if (mode.equals("scene")) {
                 Class<?> scene = append(instrumentation, files.get(1));
-                Class<?> configClass = Class.forName(SCENE + "$DriverConfig", true, scene.getClassLoader());
-                var from = configClass.getDeclaredMethod("fromSystemProperties");
+                Class<?> configClass = ProbeReflect.loadClass(SCENE + "$DriverConfig", true, scene.getClassLoader());
+                var from = ProbeReflect.declaredMethod(configClass, "fromSystemProperties");
                 from.setAccessible(true);
                 from.invoke(null);
                 if (System.getProperty("turboism.validation.atlasImageShadow.version", "")
@@ -264,7 +266,7 @@ public final class TriangulationSingleAgentValidationHook implements HookContrib
                 start(scene, instrumentation);
                 if (System.getProperty("turboism.validation.atlasImageShadow.version", "")
                         .equals("5303")) {
-                    var producer = scene.getDeclaredField("producerWeave");
+                    var producer = ProbeReflect.declaredField(scene, "producerWeave");
                     producer.setAccessible(true);
                     if (producer.get(null) == null
                             || Thread.getAllStackTraces().keySet().stream()

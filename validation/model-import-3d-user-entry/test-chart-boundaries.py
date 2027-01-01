@@ -1,7 +1,8 @@
 import copy
-from pathlib import Path
 import runpy
 import unittest
+from pathlib import Path
+
 import numpy as np
 
 measure = runpy.run_path(str(Path(__file__).with_name("measure-chart-boundaries.py")))["measure"]

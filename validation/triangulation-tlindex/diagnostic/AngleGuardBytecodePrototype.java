@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
@@ -65,16 +66,18 @@ final class AngleGuardBytecodePrototype implements Opcodes {
         int branch = site + 3;
         if (ops.get(branch).getOpcode() == FCONST_0) branch++;
         else {
+            String point2dInternal =
+                    ProbeHostMappingResolver.loadDefault().resolveClassInternalOrThrow("triangulation.point2d");
             require(
                     ops.get(branch) instanceof FieldInsnNode field
                             && field.getOpcode() == GETSTATIC
-                            && field.owner.equals("com/live2d/util/L")
+                            && field.owner.equals(point2dInternal)
                             && field.name.equals("a"),
                     "threshold singleton");
             branch++;
             require(
                     ops.get(branch) instanceof MethodInsnNode m
-                            && m.owner.equals("com/live2d/util/L")
+                            && m.owner.equals(point2dInternal)
                             && m.name.equals("f")
                             && m.desc.equals("()F"),
                     "threshold method");

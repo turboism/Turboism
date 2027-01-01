@@ -5,6 +5,7 @@ import hashlib
 import math
 import runpy
 from pathlib import Path
+
 import numpy as np
 
 SOURCE_SHA = "3b31ef1167d6aa75c5746906838ad1e37447718ece116512c187337be0f87999"
@@ -53,7 +54,7 @@ def prepared(directory):
 
     require(tuple(read(">i4", 3)) == (238, 119, 98), "prepared source header")
     meshes = []
-    for mesh in range(98):
+    for _mesh in range(98):
         n, t = map(int, read(">i4", 2))
         require(0 < n <= 1609 and t > 0, "source mesh domain")
         xyz = read(">f4", n * 3, (n, 3))
@@ -61,7 +62,7 @@ def prepared(directory):
         local = read(">f4", n * 2, (n, 2))
         identity = read(">i4", n * 3, (n, 3))
         ix = read(">i4", t * 3, (t, 3))
-        refs = read(">i4", t * 2, (t, 2))
+        _ = read(">i4", t * 2, (t, 2))
         image = np.empty((n, 2), dtype=">f4")
         image[:, 0] = identity[:, 0] * 512 + 1 + uv[:, 0].astype(float) * 256
         image[:, 1] = 1 + uv[:, 1].astype(float) * 128
@@ -78,7 +79,7 @@ def prepared(directory):
             }
         )
     residual = float(read(">f8", 1)[0])
-    controls = read(">f8", 28680 * 3, (28680, 3))
+    _ = read(">f8", 28680 * 3, (28680, 3))
     require(offset == len(packed) and math.isfinite(residual), "prepared source footer")
     xy = memoryview(raw["controls-xy-f32.bin"])
     forms = {
@@ -339,7 +340,7 @@ def verify(report, run_id, directory, captures, pixels):
             / "model-import-3d-host-probe/verify-pixel-sampling.py"
         )
     )["_pixels"]
-    for i, (frame, pose) in enumerate(zip(s["pixelFrames"], POSES)):
+    for i, (frame, pose) in enumerate(zip(s["pixelFrames"], POSES, strict=False)):
         name = f"canonical-warp-pixels/{i}.png"
         raw = pixels[name]
         require(

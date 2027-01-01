@@ -322,7 +322,7 @@ def verify_evaluation(r, verify_snapshot):
     samples = e["samples"]
     require([s["id"] for s in samples] == [s[0] for s in SAMPLES], "sample inventory/order")
     stable_parameters = None
-    for row, (name, x, expected) in zip(samples, SAMPLES):
+    for row, (name, x, expected) in zip(samples, SAMPLES, strict=False):
         require(
             row["status"] == "PASS"
             and row["x"] == x
@@ -383,7 +383,10 @@ def verify_evaluation(r, verify_snapshot):
             f["coordinateType"] in ("DeformerLocal", "Canvas") and f["drawOrder"] in orders,
             "calculated metadata",
         )
-        error = max(math.hypot(a[0] - b[0], a[1] - b[1]) for a, b in zip(f["positions"], expected))
+        error = max(
+            math.hypot(a[0] - b[0], a[1] - b[1])
+            for a, b in zip(f["positions"], expected, strict=False)
+        )
         require(
             error <= 0.1
             and number(row["maxErrorPixels"])

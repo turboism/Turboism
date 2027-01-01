@@ -7,7 +7,6 @@ import hashlib
 import json
 from pathlib import Path
 
-
 FIELDS = [
     "phase",
     "operation",
@@ -84,6 +83,7 @@ def analyze(rows, require_windows=False):
         for a, b in zip(
             [r for r in rows if r["phase"] == "auto-connect-returned"],
             [r for r in rows if r["phase"] == "auto-connect-start"][1:],
+            strict=False,
         )
     ):
         raise ValueError("overlapping command CPU spans")

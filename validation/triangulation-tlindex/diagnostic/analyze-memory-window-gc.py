@@ -5,8 +5,8 @@ import argparse
 import csv
 import hashlib
 import json
-from pathlib import Path
 import runpy
+from pathlib import Path
 
 HELPERS = runpy.run_path(str(Path(__file__).with_name("analyze-command-allocation-gc.py")))
 epoch, seconds, overlap = (HELPERS[n] for n in ("epoch", "seconds", "overlap"))
@@ -37,7 +37,10 @@ def windows(markers):
         add("command", cycle, "auto-connect-start", "auto-connect-returned")
         add("post-return", cycle, "auto-connect-returned", "mesh-retained-start")
         add("retained", cycle, "mesh-retained-start", "mesh-retained-end")
-    if any(a["endEpochMillis"] > b["startEpochMillis"] for a, b in zip(result, result[1:])):
+    if any(
+        a["endEpochMillis"] > b["startEpochMillis"]
+        for a, b in zip(result, result[1:], strict=False)
+    ):
         raise ValueError("overlapping windows")
     return result
 

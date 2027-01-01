@@ -5,9 +5,9 @@ import hashlib
 import importlib.util
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
 
 GROWTH = Path(__file__).resolve().parent
 SOURCE = GROWTH.parent

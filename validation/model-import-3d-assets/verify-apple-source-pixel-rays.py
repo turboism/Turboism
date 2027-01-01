@@ -6,11 +6,12 @@ This does not validate a native image or prove continuous-domain visibility.
 
 import argparse
 import hashlib
-import json
-import struct
 import io
+import json
 import math
+import struct
 from pathlib import Path
+
 import numpy as np
 from PIL import Image
 

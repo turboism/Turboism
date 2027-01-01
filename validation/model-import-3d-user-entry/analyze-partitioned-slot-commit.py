@@ -52,7 +52,10 @@ def analyze(controller):
     assert len(groups) == 5
     seen = []
     slots = 0
-    f32 = lambda v: struct.unpack(">f", struct.pack(">f", v))[0]
+
+    def f32(v):
+        return struct.unpack(">f", struct.pack(">f", v))[0]
+
     for row in groups:
         before = row["before"]
         after = row["committed"]
@@ -68,7 +71,8 @@ def analyze(controller):
             and oriented(indices) == oriented(after["indices"])
         )
         assert all(
-            [f32(u), f32(v)] == [f32(x / 1024), f32(y / 256)] for (x, y), (u, v) in zip(p, uv)
+            [f32(u), f32(v)] == [f32(x / 1024), f32(y / 256)]
+            for (x, y), (u, v) in zip(p, uv, strict=False)
         )
         for t, face in enumerate(ids):
             for corner in range(3):

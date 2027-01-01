@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix="mi3d-menu-refusal-") as name:
     )
     rows = []
     for (name, digest, reason), folder in zip(
-        module["FIXTURES"], ("intersecting-sheets", "cyclic-sheets")
+        module["FIXTURES"], ("intersecting-sheets", "cyclic-sheets"), strict=False
     ):
         shutil.copyfile(root / f"artifacts/{folder}/sheets.glb", artifacts / name)
         for appearance in module["APPEARANCES"]:

@@ -12,7 +12,7 @@ OUT=""
 DRY=0
 
 usage() {
-    cat <<'EOF'
+  cat <<'EOF'
 usage: selfcheck.sh [--dry-run] [--out <dir>]
 
   --dry-run   print the plan; no compile, no files, no queue job, no host
@@ -21,13 +21,29 @@ EOF
 }
 
 while [ $# -gt 0 ]; do
-    case "$1" in
-        --dry-run) DRY=1; shift ;;
-        --out) [ $# -ge 2 ] || { echo "missing value for --out" >&2; exit 3; }
-               OUT=$2; shift 2 ;;
-        -h|--help) usage; exit 0 ;;
-        *) echo "unknown argument: $1" >&2; usage >&2; exit 3 ;;
-    esac
+  case "$1" in
+  --dry-run)
+    DRY=1
+    shift
+    ;;
+  --out)
+    [ $# -ge 2 ] || {
+      echo "missing value for --out" >&2
+      exit 3
+    }
+    OUT=$2
+    shift 2
+    ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *)
+    echo "unknown argument: $1" >&2
+    usage >&2
+    exit 3
+    ;;
+  esac
 done
 
 [ -n "$OUT" ] || OUT=$(new_run_path "$OUT_ROOT")
@@ -43,42 +59,52 @@ echo "  run(c)   = $CANON/run-c   (repeat of a, payload must be identical)"
 echo "  negatives= $CANON/neg-*   (arg/path/verifier counterexamples)"
 echo "  verify   = python3 $SCRIPT_DIR/selfcheck/verify_report.py"
 if [ "$DRY" -eq 1 ]; then
-    echo "dry-run: nothing written, nothing compiled, no queue job, no host"
-    exit 0
+  echo "dry-run: nothing written, nothing compiled, no queue job, no host"
+  exit 0
 fi
 
 # build claims this absent run atomically. Never pre-delete or reuse outputs.
 bash "$SCRIPT_DIR/build.sh" --out "$CLASSES"
 on_exit() {
-    local code=$?
-    seal_run "$CANON" "$code" || exit 3
+  local code=$?
+  seal_run "$CANON" "$code" || exit 3
 }
 trap on_exit EXIT
 umask 077
 LOG="$CANON/selfcheck-log.txt"
-(set -o noclobber; : > "$LOG")
-record() { { printf '$'; printf ' %q' "$@"; printf '\n'; } >> "$LOG"; }
+(
+  set -o noclobber
+  : >"$LOG"
+)
+record() { {
+  printf '$'
+  printf ' %q' "$@"
+  printf '\n'
+} >>"$LOG"; }
 
 JAVACMD=(java -Djava.awt.headless=true -cp "$CLASSES"
-    dev.turboism.validation.modelimport3d.Main)
+  dev.turboism.validation.modelimport3d.Main)
 SELFTEST=(java -Djava.awt.headless=true -cp "$CLASSES"
-    dev.turboism.validation.modelimport3d.SelfTest)
+  dev.turboism.validation.modelimport3d.SelfTest)
 
 run_logged() { # label, expected_exit, argv...
-    local label=$1 want=$2; shift 2
-    record "$@"
-    set +e
-    "$@" 2>&1 | tee -a "$LOG"
-    local st=("${PIPESTATUS[@]}")
-    set -e
-    echo "exit=${st[0]}" >> "$LOG"
-    if [ "${st[1]:-0}" -ne 0 ]; then
-        echo "FAIL[$label]: tee/log write failed" | tee -a "$LOG"; exit 1
-    fi
-    if [ "${st[0]}" -ne "$want" ]; then
-        echo "FAIL[$label]: expected exit $want, got ${st[0]}" \
-            | tee -a "$LOG"; exit 1
-    fi
+  local label=$1 want=$2
+  shift 2
+  record "$@"
+  set +e
+  "$@" 2>&1 | tee -a "$LOG"
+  local st=("${PIPESTATUS[@]}")
+  set -e
+  echo "exit=${st[0]}" >>"$LOG"
+  if [ "${st[1]:-0}" -ne 0 ]; then
+    echo "FAIL[$label]: tee/log write failed" | tee -a "$LOG"
+    exit 1
+  fi
+  if [ "${st[0]}" -ne "$want" ]; then
+    echo "FAIL[$label]: expected exit $want, got ${st[0]}" |
+      tee -a "$LOG"
+    exit 1
+  fi
 }
 
 # --- regression unit: every R1 defect must be absent ---
@@ -93,10 +119,12 @@ run_logged run-c 0 "${JAVACMD[@]}" --out "$CANON/run-c"
 PA=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["payloadSha256"])' "$CANON/run-a/report.json")
 PC=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["payloadSha256"])' "$CANON/run-c/report.json")
 if [ "$PA" != "$PC" ]; then
-    echo "FAIL: payloadSha256 differs run-a=$PA run-c=$PC" | tee -a "$LOG"; exit 1
+  echo "FAIL: payloadSha256 differs run-a=$PA run-c=$PC" | tee -a "$LOG"
+  exit 1
 fi
 if ! cmp -s "$CANON/run-a/material.png" "$CANON/run-c/material.png"; then
-    echo "FAIL: material.png not deterministic" | tee -a "$LOG"; exit 1
+  echo "FAIL: material.png not deterministic" | tee -a "$LOG"
+  exit 1
 fi
 echo "determinism: payloadSha256=$PA identical; material.png identical" | tee -a "$LOG"
 
@@ -119,13 +147,14 @@ run_logged out-symlink-inside-root 3 "${JAVACMD[@]}" --out "$NEG/inside-link/run
 ln -s "$CANON/nonexistent-target" "$NEG/dangling"
 run_logged out-dangling-symlink 3 "${JAVACMD[@]}" --out "$NEG/dangling/run"
 mkdir "$NEG/leaf"
-echo "DO NOT OVERWRITE" > "$NEG/leaf/report.json.sentinel"
+echo "DO NOT OVERWRITE" >"$NEG/leaf/report.json.sentinel"
 ln -s "$NEG/leaf/report.json.sentinel" "$NEG/leaf/report.json"
 SB=$(sha256sum "$NEG/leaf/report.json.sentinel" | awk '{print $1}')
 run_logged leaf-symlink-refused 3 "${JAVACMD[@]}" --out "$NEG/leaf"
 SA=$(sha256sum "$NEG/leaf/report.json.sentinel" | awk '{print $1}')
 if [ "$SB" != "$SA" ]; then
-    echo "FAIL: sentinel overwritten ($SB -> $SA)" | tee -a "$LOG"; exit 1
+  echo "FAIL: sentinel overwritten ($SB -> $SA)" | tee -a "$LOG"
+  exit 1
 fi
 echo "leaf-symlink sentinel intact: $SA" | tee -a "$LOG"
 run_logged script-symlink-out 3 bash "$SCRIPT_DIR/build.sh" --dry-run --out "$NEG/inside-link/classes"
@@ -139,7 +168,7 @@ run_logged main-frozen-dir 3 "${JAVACMD[@]}" --out "$OUT_ROOT/main-review-r1/new
 VPY=(python3 "$CANON/inputs/selfcheck/verify_report.py")
 run_logged verify-run-a 0 "${VPY[@]}" "$CANON/run-a/report.json"
 run_logged report-integrity 0 python3 "$CANON/inputs/selfcheck/test_report_integrity.py" \
-    "$CANON/run-a/report.json"
+  "$CANON/run-a/report.json"
 
 echo "selfcheck PASS (offline only; native assertions remain NOT_RUN/BLOCKED)"
 echo "log: $LOG"

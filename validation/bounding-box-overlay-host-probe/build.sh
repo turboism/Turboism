@@ -133,8 +133,7 @@ for entry in \
   dev/turboism/validation/boundingbox/BoundingBoxOverlayHostValidationPlugin.class \
   dev/turboism/validation/boundingbox/BoundingBoxIconDetector.class \
   icons/icon-a.png \
-  icons/icon-b.png
-do
+  icons/icon-b.png; do
   if ! jar tf "$output" | grep -Fqx "$entry"; then
     echo "error: probe jar is missing $entry" >&2
     missing=1

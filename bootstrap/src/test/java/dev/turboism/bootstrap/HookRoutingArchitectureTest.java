@@ -42,6 +42,8 @@ import org.junit.jupiter.api.Test;
 class HookRoutingArchitectureTest {
 
     private static final Pattern ADD_TRANSFORMER_CALL = Pattern.compile("\\.addTransformer\\(");
+    private static final Pattern DIRECT_RETRANSFORM_CALL = Pattern.compile("\\.retransformClasses\\(");
+    private static final Pattern CAPTURE_FRESH_CALL = Pattern.compile("LoadedClassIndex\\.captureFresh\\(");
 
     /**
      * Approved files that call {@code Instrumentation.addTransformer(...)} directly because the
@@ -181,6 +183,34 @@ class HookRoutingArchitectureTest {
                 unapproved,
                 "Unapproved addTransformer(...) call(s) found. Implement TargetedClassFileTransformer or use "
                         + "HookInstrumentation.addTargetedTransformer(...) and update APPROVED_ADD_TRANSFORMER_FILES.");
+    }
+
+    @Test
+    void sourceGuardPreventsDirectRetransformAndFreshIndexInInstallers() throws IOException {
+        final Path repoRoot = repoRoot();
+        final Path installerRoot = repoRoot.resolve("bootstrap/src/main/java/dev/turboism/bootstrap/installer");
+        assertTrue(Files.isDirectory(installerRoot), "missing installer directory: " + installerRoot);
+        final List<String> violations = new ArrayList<>();
+        try (Stream<Path> walk = Files.walk(installerRoot)) {
+            final List<Path> javaFiles =
+                    walk.filter(p -> p.toString().endsWith(".java")).sorted().toList();
+            for (final Path file : javaFiles) {
+                final String relative = repoRoot.relativize(file).toString().replace('\\', '/');
+                final String content = Files.readString(file);
+                if (DIRECT_RETRANSFORM_CALL.matcher(content).find()) {
+                    violations.add(relative + " calls .retransformClasses(...) directly");
+                }
+                if (CAPTURE_FRESH_CALL.matcher(content).find()) {
+                    violations.add(relative + " calls LoadedClassIndex.captureFresh(...) directly");
+                }
+            }
+        }
+        assertEquals(
+                List.of(),
+                violations,
+                "Bootstrap installers must route retransformation and loaded-class discovery through VerifiedInstall "
+                        + "or VerifiedHookInstallerSupport instead of calling Instrumentation.retransformClasses(...) "
+                        + "or LoadedClassIndex.captureFresh(...) directly.");
     }
 
     @Test

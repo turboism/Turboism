@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -50,12 +51,12 @@ final class NativeObserverFreeAutoConnect {
         // Resolve command and configure both options before measuring. No reflective
         // method discovery, source hashing or filesystem I/O inside the interval.
         Method command = resolveCommand(controller, doc);
-        Class<?> manual = Class.forName(
+        Class<?> manual = ProbeReflect.loadClass(
                 "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual",
                 false,
                 mode.getClass().getClassLoader());
         Object panel = NativeAutoConnect.callReturning(
-                manual.getField("INSTANCE").get(null),
+                ProbeReflect.publicField(manual, "INSTANCE").get(null),
                 "getToolPanel",
                 "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolPanel_MeshEdit");
         for (String getter : List.of("getCheckboxRebuildMesh", "getCheckboxSaveBorderOfEdge")) {
@@ -69,9 +70,14 @@ final class NativeObserverFreeAutoConnect {
         // Exact 5303 autoConnect returns early for empty native boundary loops with
         // preserveBorder=true. Evaluate the native read-only loop builder before
         // measurement; never skip a source or substitute a success marker.
-        Class<?> loops = Class.forName(
-                "com.live2d.graphics3d.editableMesh.b", false, mode.getClass().getClassLoader());
-        Object builder = loops.getField("a").get(null);
+        var hostMappings = dev.turboism.validation.shared.mapping.ProbeHostMappingResolver.loadDefault();
+        Class<?> loops = ProbeReflect.loadClass(
+                hostMappings.resolveClassOrThrow("triangulation.editableMeshHelper"),
+                false,
+                mode.getClass().getClassLoader());
+        Object builder = ProbeReflect.publicField(
+                        loops, hostMappings.resolveFieldOrThrow("triangulation.editableMeshHelper", "instance"))
+                .get(null);
         for (Input input : inputs) {
             Object value = NativeAutoConnect.invokeNamed(builder, "b", input.mesh());
             require(
@@ -102,7 +108,7 @@ final class NativeObserverFreeAutoConnect {
         CommandCpuBoundary.Sample after;
         Throwable invocationFailure = null;
         try {
-            command.invoke(controller, doc);
+            ProbeReflect.invoke(command, controller, doc);
         } catch (InvocationTargetException failure) {
             invocationFailure = failure.getCause();
         } finally {
@@ -219,7 +225,7 @@ final class NativeObserverFreeAutoConnect {
 
     private static Method resolveCommand(Object controller, Object doc) {
         Method selected = null;
-        for (Method method : controller.getClass().getMethods()) {
+        for (Method method : ProbeReflect.publicMethods(controller.getClass())) {
             if (!method.getName().equals("command_meshEditConnectAuto")
                     || method.isBridge()
                     || method.getParameterCount() != 1

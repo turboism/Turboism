@@ -1,6 +1,7 @@
 import com.live2d.graphics3d.editableMesh.triangulation.TriPoint;
 import com.live2d.graphics3d.editableMesh.triangulation.j;
 import com.live2d.graphics3d.editableMesh.triangulation.k;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
@@ -38,7 +39,7 @@ public final class BorrowedEdgeMembershipSelfCheck {
     private static void controls(String profile) throws Exception {
         java.lang.reflect.Method nativeCoordinate = null;
         try {
-            nativeCoordinate = j.class.getDeclaredMethod("a", j.class, boolean.class);
+            nativeCoordinate = ProbeReflect.declaredMethod(j.class, "a", j.class, boolean.class);
         } catch (NoSuchMethodException absent) {
             require(profile.equals("5203"), "coordinate method absent only in 5203");
         }
@@ -58,7 +59,7 @@ public final class BorrowedEdgeMembershipSelfCheck {
                 if (nativeCoordinate != null) {
                     for (j compared : new j[] {query, borrowed, new j(borrowed.b(), borrowed.a())}) {
                         require(
-                                (boolean) nativeCoordinate.invoke(borrowed, compared, false)
+                                (boolean) ProbeReflect.invoke(nativeCoordinate, borrowed, compared, false)
                                         == coordinateEqual(borrowed, compared),
                                 "actual native coordinate predicate");
                     }
@@ -103,7 +104,7 @@ public final class BorrowedEdgeMembershipSelfCheck {
         FailingList altered = new FailingList();
         altered.add(member);
         k subclass = new k();
-        var field = k.class.getDeclaredField("a");
+        var field = ProbeReflect.declaredField(k.class, "a");
         field.setAccessible(true);
         field.set(subclass, altered); // Owned fixture only; no production field mutation.
         require(!initialContains(subclass, edge(10, 11, 3, 4)), "first scan completes");

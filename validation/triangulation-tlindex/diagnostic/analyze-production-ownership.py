@@ -4,15 +4,14 @@ Diagnostic observations only: counts/weights are not exact CPU cost or live byte
 """
 
 import argparse
-from collections import Counter
 import csv
 import datetime
 import hashlib
 import importlib.util
 import json
-from pathlib import Path
 import subprocess
-
+from collections import Counter
+from pathlib import Path
 
 EVENTS = "jdk.ExecutionSample,jdk.NativeMethodSample,jdk.ObjectAllocationSample,jdk.GCHeapSummary,jdk.GarbageCollection,jdk.GCPhasePause,jdk.Deoptimization"
 TRI = "com.live2d.graphics3d.editableMesh.triangulation."
@@ -52,10 +51,10 @@ def analyze(recording, boundaries, reader):
         raise ValueError("six ordered native CPU boundaries required")
     windows = [
         (int(a["readEndEpochMillis"]), int(b["readStartEpochMillis"]))
-        for a, b in zip(rows[::2], rows[1::2])
+        for a, b in zip(rows[::2], rows[1::2], strict=False)
     ]
     if any(a >= b for a, b in windows) or any(
-        b >= c for (_, b), (c, _) in zip(windows, windows[1:])
+        b >= c for (_, b), (c, _) in zip(windows, windows[1:], strict=False)
     ):
         raise ValueError("invalid native windows")
     counters = [

@@ -2,11 +2,11 @@
 
 import copy
 import hashlib
-from pathlib import Path
 import runpy
 import unittest
+from pathlib import Path
 
-O = runpy.run_path(str(Path(__file__).with_name("verify-xyz-persistence.py")))
+MOD = runpy.run_path(str(Path(__file__).with_name("verify-xyz-persistence.py")))
 
 
 class PairTest(unittest.TestCase):
@@ -21,7 +21,7 @@ class PairTest(unittest.TestCase):
                     dict(id=str(i), order=i, positions=[[1, 2], [3, 4], [5, 6]]) for i in range(6)
                 ],
             )
-            for p in O["O"]["POSES"]
+            for p in MOD["MOD"]["POSES"]
         ]
         a = dict(
             schemaVersion="mi3d-cube-xyz360-v1",
@@ -50,7 +50,7 @@ class PairTest(unittest.TestCase):
         return a, b, artifact
 
     def test_complete_pair(self):
-        self.assertEqual(12, len(O["paired"](*self.pair())["frames"]))
+        self.assertEqual(12, len(MOD["paired"](*self.pair())["frames"]))
 
     def test_reject_session_reuse_form_loss_and_geometry_corruption(self):
         for change in ("process", "bank", "geometry", "order", "axis", "status", "count", "target"):
@@ -72,10 +72,10 @@ class PairTest(unittest.TestCase):
             if change == "target":
                 a["persistenceSave"]["artifact"] = "foreign.cmo3"
             with self.subTest(change=change), self.assertRaises(ValueError):
-                O["paired"](a, b, data)
+                MOD["paired"](a, b, data)
         a, b, data = self.pair()
         with self.assertRaises(ValueError):
-            O["paired"](a, b, data + b"changed")
+            MOD["paired"](a, b, data + b"changed")
 
 
 if __name__ == "__main__":

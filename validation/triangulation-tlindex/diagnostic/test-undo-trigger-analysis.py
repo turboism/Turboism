@@ -2,9 +2,9 @@ import csv
 import datetime
 import importlib.util
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
     "undo_analysis", Path(__file__).with_name("analyze-undo-trigger.py")
@@ -57,9 +57,7 @@ class AnalysisTest(unittest.TestCase):
             {
                 "type": "jdk.ExecutionSample",
                 "values": {
-                    "startTime": datetime.datetime.fromtimestamp(
-                        s, datetime.timezone.utc
-                    ).isoformat(),
+                    "startTime": datetime.datetime.fromtimestamp(s, datetime.UTC).isoformat(),
                     "stackTrace": {
                         "frames": [
                             {

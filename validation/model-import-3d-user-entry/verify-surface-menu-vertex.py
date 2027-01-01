@@ -301,7 +301,7 @@ def verify_capture(report, glb, run, artifact_reader):
     history(restored)
     frames = s["frames"]
     require(len(frames) == 9, "capture frame inventory")
-    for i, (frame, pose) in enumerate(zip(frames, POSES)):
+    for i, (frame, pose) in enumerate(zip(frames, POSES, strict=False)):
         require(
             frame["index"] == i
             and frame["pose"] == list(pose)

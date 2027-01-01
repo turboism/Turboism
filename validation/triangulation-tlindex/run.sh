@@ -11,23 +11,36 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 wtroot="$(cd "$root/../.." && pwd)"
 
-dep() {  # dep <env-var> <glob...>
-  local var="$1"; shift
-  if [[ -n "${!var:-}" && -f "${!var}" ]]; then printf '%s' "${!var}"; return 0; fi
+dep() { # dep <env-var> <glob...>
+  local var="$1"
+  shift
+  if [[ -n "${!var:-}" && -f "${!var}" ]]; then
+    printf '%s' "${!var}"
+    return 0
+  fi
   local p
   for p in "$@"; do
-    if [[ -f "$p" ]]; then printf '%s' "$p"; return 0; fi
+    if [[ -f "$p" ]]; then
+      printf '%s' "$p"
+      return 0
+    fi
   done
   return 1
 }
 
 ASM_JAR="$(dep TLI_ASM_JAR \
-  $HOME/.gradle/caches/modules-2/files-2.1/org.ow2.asm/asm/9.7.1/*/asm-9.7.1.jar)" \
-  || { echo "FAIL: asm jar not found (set TLI_ASM_JAR)"; exit 2; }
+  $HOME/.gradle/caches/modules-2/files-2.1/org.ow2.asm/asm/9.7.1/*/asm-9.7.1.jar)" ||
+  {
+    echo "FAIL: asm jar not found (set TLI_ASM_JAR)"
+    exit 2
+  }
 KOTLIN_JAR="$(dep TLI_KOTLIN_JAR \
   $HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/*/*/kotlin-stdlib-*.jar \
-  "$HOME/.proton/pfx/drive_c/Program Files/Live2D Cubism 5.3.03/app/lib/kotlin-stdlib-1.7.21.jar")" \
-  || { echo "FAIL: kotlin-stdlib not found (set TLI_KOTLIN_JAR)"; exit 2; }
+  "$HOME/.proton/pfx/drive_c/Program Files/Live2D Cubism 5.3.03/app/lib/kotlin-stdlib-1.7.21.jar")" ||
+  {
+    echo "FAIL: kotlin-stdlib not found (set TLI_KOTLIN_JAR)"
+    exit 2
+  }
 CP_DEPS="$ASM_JAR:$KOTLIN_JAR"
 echo "deps: asm=$ASM_JAR"
 echo "deps: kotlin=$KOTLIN_JAR"
@@ -64,6 +77,7 @@ trap 'rm -rf "$work"' EXIT
 src="$root/src/dev/turboism/validation/tlindex"
 javac -cp "$CP_DEPS" -d "$work/classes" \
   "$wtroot/validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java" \
+  "$wtroot/validation/shared/src/dev/turboism/validation/shared/reflect/ProbeReflect.java" \
   "$src/Shadow.java" "$src/Bridge.java" "$src/IdxList.java" \
   "$src/TliWeave.java" "$src/own/OwnTri.java" "$src/own/OwnTriBad.java" \
   "$src/Negatives.java" "$src/SelfCheck.java" "$src/WeaveSelfCheck.java" \

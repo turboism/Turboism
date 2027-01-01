@@ -6,6 +6,7 @@ import dev.turboism.bootstrap.TriangulationSingleAgentShadowPreHook;
 import dev.turboism.bootstrap.TriangulationSingleAgentValidationHook;
 import dev.turboism.bootstrap.TurboismAgent;
 import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -62,13 +63,13 @@ public final class SingleAgentShadowPremainSelfCheck {
                 TriangulationSingleAgentShadowPreHook.status().equals("REMOVED_AFTER_PRODUCTION_REGISTRATION"),
                 "shadow did not complete before scene");
         ClassLoader loader = ClassLoader.getSystemClassLoader();
-        Class<?> scene =
-                Class.forName("dev.turboism.validation.atlasimage.shadow.T040ShadowSceneDriverAgent", false, loader);
-        var producer = scene.getDeclaredField("producerWeave");
+        Class<?> scene = ProbeReflect.loadClass(
+                "dev.turboism.validation.atlasimage.shadow.T040ShadowSceneDriverAgent", false, loader);
+        var producer = ProbeReflect.declaredField(scene, "producerWeave");
         producer.setAccessible(true);
         Object weave = producer.get(null);
         require(weave != null, "producer weave absent");
-        var status = weave.getClass().getDeclaredMethod("status");
+        var status = ProbeReflect.declaredMethod(weave.getClass(), "status");
         status.setAccessible(true);
         require(status.invoke(weave).equals("REGISTERED_NOT_OBSERVED"), "producer observed before metadata check");
         ProbeHostMappingResolver mappings = ProbeHostMappingResolver.loadDefault();
@@ -76,16 +77,17 @@ public final class SingleAgentShadowPremainSelfCheck {
         String shadowClass = mappings.resolveClassOrThrow("atlasImage.tiledDrawWorkaround", "5.3.03");
         String shadowInternal = shadowClass.replace('.', '/');
         String hostEngineClass = mappings.resolveClassOrThrow("triangulation.hostEngine");
-        Class<?> mesh = Class.forName(meshHelperClass, false, loader);
-        mesh.getDeclaredMethods();
-        mesh.getDeclaredFields();
-        mesh.getDeclaredConstructors();
-        var installed = weave.getClass().getDeclaredMethod("requireInstalled");
+        Class<?> mesh = ProbeReflect.loadClass(meshHelperClass, false, loader);
+        ProbeReflect.declaredMethods(mesh);
+        ProbeReflect.declaredFields(mesh);
+        ProbeReflect.declaredConstructors(mesh);
+        var installed = ProbeReflect.declaredMethod(weave.getClass(), "requireInstalled");
         installed.setAccessible(true);
         installed.invoke(weave);
         require(status.invoke(weave).equals("INITIAL_DEFINITION_WOVEN"), "producer initial definition not woven");
-        Class<?> shadow = Class.forName("dev.turboism.validation.atlasimage.t039.T039ShadowAgent", false, loader);
-        Class<?> target = Class.forName(shadowClass, false, loader);
+        Class<?> shadow =
+                ProbeReflect.loadClass("dev.turboism.validation.atlasimage.t039.T039ShadowAgent", false, loader);
+        Class<?> target = ProbeReflect.loadClass(shadowClass, false, loader);
         require(
                 target.getClassLoader() == loader
                         && target.getProtectionDomain()
@@ -103,13 +105,16 @@ public final class SingleAgentShadowPremainSelfCheck {
         require(
                 sha(original).equals("ff1d1ce9b4291212d255c6e84c8b57242234c1fa174af09e440c1162a4a1f8d6"),
                 "official byte pin");
-        Class<?> bridge = Class.forName("dev.turboism.validation.atlasimage.t035.T039ShadowPatchBridge", false, loader);
-        Object result = bridge.getMethod("patchOfficial5303", byte[].class, String.class, String.class)
+        Class<?> bridge =
+                ProbeReflect.loadClass("dev.turboism.validation.atlasimage.t035.T039ShadowPatchBridge", false, loader);
+        Object result = ProbeReflect.publicMethod(bridge, "patchOfficial5303", byte[].class, String.class, String.class)
                 .invoke(null, original, "dev/turboism/validation/atlasimage/t039/T039ShadowHelper", "(II[III[IIIIIZ)J");
         require(
-                Boolean.TRUE.equals(result.getClass().getMethod("accepted").invoke(result)),
+                Boolean.TRUE.equals(
+                        ProbeReflect.publicMethod(result.getClass(), "accepted").invoke(result)),
                 "independent shadow data patch");
-        byte[] shadowBytes = (byte[]) result.getClass().getMethod("candidate").invoke(result);
+        byte[] shadowBytes = (byte[])
+                ProbeReflect.publicMethod(result.getClass(), "candidate").invoke(result);
         require(
                 sha(shadowBytes).equals("800e3f6758e47bb1d8d974e72dcfed220f8773e15a5f05cac101ae2b56c1d160"),
                 "shadow byte pin");
@@ -122,16 +127,17 @@ public final class SingleAgentShadowPremainSelfCheck {
                 observed != null && sha(observed).equals(sha(composed)),
                 "actual initial weave differs from independent composition");
         System.out.println("SHADOW_COMPOSED_INITIAL_DEFINITION_SHA256=" + sha(observed));
-        Class<?> host = Class.forName(hostEngineClass, false, loader);
-        host.getDeclaredMethods();
-        host.getDeclaredFields();
-        host.getDeclaredConstructors();
+        Class<?> host = ProbeReflect.loadClass(hostEngineClass, false, loader);
+        ProbeReflect.declaredMethods(host);
+        ProbeReflect.declaredFields(host);
+        ProbeReflect.declaredConstructors(host);
         try (AutoCloseable lease = LazyTriangulationEdgeBridge.enter(host)) {
             require((lease != null) == Boolean.parseBoolean(args[1]), "fresh lazy admission after shadow removal");
         }
         @SuppressWarnings("unchecked")
-        Map<String, String> frozen = (Map<String, String>) shadow.getMethod("freezeCapture", String.class)
-                .invoke(null, System.getProperty("turboism.validation.t039.runId"));
+        Map<String, String> frozen =
+                (Map<String, String>) ProbeReflect.publicMethod(shadow, "freezeCapture", String.class)
+                        .invoke(null, System.getProperty("turboism.validation.t039.runId"));
         require(
                 frozen.size() == 43
                         && frozen.get("state").equals("SHADOW_READY")

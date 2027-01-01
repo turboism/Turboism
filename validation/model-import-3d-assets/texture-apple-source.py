@@ -12,6 +12,7 @@ import json
 import math
 import struct
 from pathlib import Path
+
 import numpy as np
 from PIL import Image
 
@@ -62,7 +63,7 @@ def run(source, out):
     binary = bytearray(original)
     out.mkdir(parents=True, exist_ok=False)
     images = []
-    for i, (name, pixels) in enumerate(zip(("stem", "skin"), textures())):
+    for _i, (name, pixels) in enumerate(zip(("stem", "skin"), textures(), strict=False)):
         file = out / (name + ".png")
         Image.fromarray(pixels).save(file)
         png = file.read_bytes()

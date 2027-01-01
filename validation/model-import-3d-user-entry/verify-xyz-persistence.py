@@ -3,12 +3,12 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import runpy
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-O = runpy.run_path(str(HERE / "verify-xyz-content.py"))
-require = O["require"]
+MOD = runpy.run_path(str(HERE / "verify-xyz-content.py"))
+require = MOD["require"]
 
 
 def paired(save, reopen, artifact):
@@ -52,16 +52,16 @@ def paired(save, reopen, artifact):
     a, b = save["frames"], reopen["frames"]
     require(len(a) == len(b) == 12, "complete paired pose bank")
     errors = []
-    for x, y, pose in zip(a, b, O["POSES"]):
+    for x, y, pose in zip(a, b, MOD["POSES"], strict=False):
         require(x["poseXYZ"] == y["poseXYZ"] == list(pose), "paired pose identity")
         require(len(x["evaluated"]) == len(y["evaluated"]) == 6, "paired mesh inventory")
         maximum = 0
-        for m, n in zip(x["evaluated"], y["evaluated"]):
+        for m, n in zip(x["evaluated"], y["evaluated"], strict=False):
             require(
                 m["id"] == n["id"] and m["order"] == n["order"],
                 "paired source and native layer order",
             )
-            maximum = max(maximum, O["G"]["error"](m["positions"], n["positions"]))
+            maximum = max(maximum, MOD["G"]["error"](m["positions"], n["positions"]))
         require(maximum <= 0.001, "native geometry changed after save/reopen")
         errors.append(
             dict(
@@ -94,8 +94,8 @@ if __name__ == "__main__":
 
     reports = [json.loads(read(root, "report.json")) for root in roots]
     content = [
-        O["verify"](r, args.cube, args.textured, lambda name, root=root: read(root, name))
-        for r, root in zip(reports, roots)
+        MOD["verify"](r, args.cube, args.textured, lambda name, root=root: read(root, name))
+        for r, root in zip(reports, roots, strict=False)
     ]
     result = paired(*reports, read(roots[0], reports[0]["persistenceSave"]["artifact"]))
     result["independentContent"] = content

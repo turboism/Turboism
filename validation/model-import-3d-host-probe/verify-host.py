@@ -7,13 +7,12 @@ import hashlib
 import itertools
 import json
 import os
-from pathlib import Path
 import re
+import runpy
 import sys
 import tarfile
 import zipfile
-
-import runpy
+from pathlib import Path
 
 EVALUATION = runpy.run_path(str(Path(__file__).with_name("verify-evaluation.py")))
 ORDER = runpy.run_path(str(Path(__file__).with_name("verify-order.py")))
@@ -1256,7 +1255,7 @@ def verify_build(run):
     )
     logs = []
     for i, c in enumerate(commands):
-        require(c["log"] == "command-%02d.log" % i, "unexpected build log path")
+        require(c["log"] == f"command-{i:02d}.log", "unexpected build log path")
         log = path_checked(run / c["log"])
         require(sha(log) == c["logSha256"], "build log changed")
         logs.append(log.read_text(encoding="utf-8"))
@@ -1756,7 +1755,7 @@ def verify_ordinary(r):
     targets = o["targets"]
     require(len(targets) == 3, "N3a target inventory")
     guids = []
-    for target, coordinates in zip(targets, wanted):
+    for target, coordinates in zip(targets, wanted, strict=False):
         found = [
             c["formGuid"]
             for c in baseline["cells"]

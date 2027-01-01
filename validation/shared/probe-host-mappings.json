@@ -121,13 +121,128 @@
       }
     },
     "triangulation.editableMeshHelper": {
-      "default": "com.live2d.graphics3d.editableMesh.b"
+      "default": "com.live2d.graphics3d.editableMesh.b",
+      "fields": {
+        "instance": {
+          "default": "a"
+        }
+      },
+      "methods": {
+        "build": {
+          "default": "a"
+        },
+        "opB": {
+          "default": "b"
+        },
+        "opC": {
+          "default": "c"
+        }
+      }
     },
     "triangulation.hostEngine": {
-      "default": "com.live2d.graphics3d.editableMesh.triangulation.h"
+      "default": "com.live2d.graphics3d.editableMesh.triangulation.h",
+      "fields": {
+        "fieldA": {
+          "default": "a",
+          "overrides": {
+            "5.0.00..5.0.05": null
+          }
+        },
+        "fieldB": {
+          "default": "b",
+          "overrides": {
+            "5.0.00..5.2.03": null
+          }
+        }
+      },
+      "methods": {
+        "opA": {
+          "default": "a"
+        },
+        "opB": {
+          "default": "b"
+        },
+        "opC": {
+          "default": "c"
+        },
+        "opD": {
+          "default": "d"
+        }
+      }
     },
     "triangulation.edgeList": {
-      "default": "com.live2d.graphics3d.editableMesh.triangulation.j"
+      "default": "com.live2d.graphics3d.editableMesh.triangulation.j",
+      "fields": {
+        "fieldA": {
+          "default": "a"
+        },
+        "fieldB": {
+          "default": "b"
+        }
+      },
+      "methods": {
+        "opA": {
+          "default": "a"
+        },
+        "opB": {
+          "default": "b"
+        },
+        "opC": {
+          "default": "c"
+        }
+      }
+    },
+    "triangulation.vector2d": {
+      "default": "com.live2d.util.K",
+      "fields": {
+        "fieldA": {
+          "default": "a"
+        },
+        "fieldB": {
+          "default": "b"
+        }
+      },
+      "methods": {
+        "opA": {
+          "default": "a"
+        }
+      }
+    },
+    "triangulation.meshEditManualMode": {
+      "default": "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual$a"
+    },
+    "triangulation.actionManagerState": {
+      "default": "com.live2d.cubism.view.context.actionManager.N"
+    },
+    "triangulation.logger": {
+      "default": "com.live2d.util.log.a"
+    },
+    "triangulation.triangleList": {
+      "default": "com.live2d.graphics3d.editableMesh.triangulation.TriangleList",
+      "methods": {
+        "add": {
+          "default": "a"
+        },
+        "remove": {
+          "default": "c"
+        }
+      }
+    },
+    "triangulation.fusionGuard": {
+      "default": "com.live2d.graphics3d.editableMesh.triangulation.c",
+      "fields": {
+        "instance": {
+          "default": "a"
+        }
+      }
+    },
+    "triangulation.fusionGuardState": {
+      "default": "com.live2d.graphics3d.editableMesh.triangulation.c$a",
+      "methods": {
+        "isEnabled": {
+          "default": "b"
+        }
+      }
     },
     "triangulation.angleGuard": {
       "default": "com.live2d.graphics3d.editableMesh.triangulation.r",
@@ -147,11 +262,35 @@
       "fields": {
         "instance": {
           "default": "a"
+        },
+        "fieldB": {
+          "default": "b"
+        },
+        "fieldC": {
+          "default": "c"
+        },
+        "fieldD": {
+          "default": "d",
+          "overrides": {
+            "5.0.00..5.1.03": null
+          }
         }
       },
       "methods": {
         "x": {
           "default": "a"
+        },
+        "opB": {
+          "default": "b"
+        },
+        "opC": {
+          "default": "c"
+        },
+        "opD": {
+          "default": "d",
+          "overrides": {
+            "5.0.00..5.1.03": null
+          }
         },
         "y": {
           "default": "f",
@@ -218,6 +357,11 @@
         "instance": {
           "default": "a"
         }
+      },
+      "methods": {
+        "lookup": {
+          "default": "a"
+        }
       }
     },
     "externalPsd.treeTable": {
@@ -263,6 +407,58 @@
       "fields": {
         "companion": {
           "default": "b"
+        }
+      }
+    },
+    "warpSymmetry.selectionSpaceCompanion": {
+      "default": "com.live2d.doc.selection.d$a",
+      "methods": {
+        "defaultSpace": {
+          "default": "a"
+        }
+      }
+    },
+    "warpSymmetry.bezierPointRef": {
+      "default": "com.live2d.cubism.doc.model.deformer.warp.bezier.CBezierGrid$a",
+      "methods": {
+        "col": {
+          "default": "c"
+        },
+        "row": {
+          "default": "d"
+        },
+        "kind": {
+          "default": "e"
+        }
+      }
+    },
+    "warpSymmetry.tempHandlerManager": {
+      "default": "com.live2d.cubism.view.context.temporaryHandler.f",
+      "overrides": {
+        "5.0.00..5.2.03": "com.live2d.cubism.view.context.temporaryHandler.TemporaryHandlerManager"
+      },
+      "methods": {
+        "handler": {
+          "default": "a"
+        },
+        "busy": {
+          "default": "b"
+        }
+      }
+    },
+    "warpSymmetry.nearestPointResult": {
+      "default": "com.live2d.doc.selection.m",
+      "methods": {
+        "ref": {
+          "default": "a"
+        }
+      }
+    },
+    "warpSymmetry.warpPointRef": {
+      "default": "com.live2d.cubism.doc.model.deformer.warp.WarpPointRef",
+      "methods": {
+        "index": {
+          "default": "a"
         }
       }
     },
@@ -342,6 +538,36 @@
         },
         "release": {
           "default": "b"
+        }
+      }
+    },
+    "editor.uiEventInput": {
+      "default": "com.live2d.ui.event.h"
+    },
+    "modelImport3d.graphicsContext": {
+      "default": "com.live2d.graphics3d.a"
+    },
+    "modelImport3d.backupManager": {
+      "default": "com.live2d.cubism.util.a",
+      "fields": {
+        "instance": {
+          "default": "a"
+        }
+      },
+      "methods": {
+        "backup": {
+          "default": "h"
+        },
+        "backupDir": {
+          "default": "i"
+        }
+      }
+    },
+    "modelImport3d.archiveFileInfo": {
+      "default": "com.live2d.serialize.archiver.ArchiveFormat$b",
+      "methods": {
+        "path": {
+          "default": "a"
         }
       }
     }

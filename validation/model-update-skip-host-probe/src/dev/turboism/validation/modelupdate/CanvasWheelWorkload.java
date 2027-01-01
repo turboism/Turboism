@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.EventQueue;
@@ -291,7 +292,7 @@ final class CanvasWheelWorkload {
                 throw new IllegalArgumentException("glRedundancy requires the modelUpdateGlCalls probe");
             }
             if (factor.equals("uploadElision")) {
-                final java.util.Properties slots = System.getProperties();
+                final java.util.Properties slots = ProbeReflect.systemProperties();
                 if (!(slots.get(ELISION_PREDICATE) instanceof java.util.function.BiPredicate)
                         || !(slots.get(ELISION_GATE) instanceof java.util.function.Consumer)) {
                     throw new IllegalArgumentException(
@@ -300,7 +301,7 @@ final class CanvasWheelWorkload {
                 report.append("uploadElision.installed=true\n");
             }
             if (factor.equals("redundantState")) {
-                final java.util.Properties slots = System.getProperties();
+                final java.util.Properties slots = ProbeReflect.systemProperties();
                 if (!(slots.get(STATE_CONSULT) instanceof java.lang.invoke.MethodHandle)
                         || !(slots.get(STATE_GATE) instanceof java.util.function.Consumer)) {
                     throw new IllegalArgumentException(
@@ -309,7 +310,7 @@ final class CanvasWheelWorkload {
                 report.append("stateElision.installed=true\n");
             }
             if (factor.equals("inputPath")) {
-                final java.util.Properties slots = System.getProperties();
+                final java.util.Properties slots = ProbeReflect.systemProperties();
                 if (!(slots.get(INPUTPATH_PREDICATE) instanceof java.util.function.Predicate)
                         || !(slots.get(INPUTPATH_GATE) instanceof java.util.function.Consumer)) {
                     throw new IllegalArgumentException("inputPath factor requires the inputPathElision hook installed");
@@ -317,7 +318,7 @@ final class CanvasWheelWorkload {
                 report.append("inputPath.installed=true\n");
             }
             if (factor.equals("canvasComposite")) {
-                final java.util.Properties slots = System.getProperties();
+                final java.util.Properties slots = ProbeReflect.systemProperties();
                 if (!(slots.get(COMPOSITE_PREDICATE) instanceof java.util.function.Predicate)
                         || !(slots.get(COMPOSITE_GATE) instanceof java.util.function.Consumer)) {
                     throw new IllegalArgumentException(
@@ -441,7 +442,7 @@ final class CanvasWheelWorkload {
                         canvas.repaint();
                     } else if (factor.equals("uploadElision")) {
                         System.setProperty(ENABLE, "true");
-                        final Object gate = System.getProperties().get(ELISION_GATE);
+                        final Object gate = ProbeReflect.systemProperties().get(ELISION_GATE);
                         if (enabled && !(gate instanceof java.util.function.Consumer)) {
                             throw new IllegalStateException("upload elision gate absent");
                         }
@@ -451,7 +452,7 @@ final class CanvasWheelWorkload {
                         canvas.repaint();
                     } else if (factor.equals("redundantState")) {
                         System.setProperty(ENABLE, "true");
-                        final Object gate = System.getProperties().get(STATE_GATE);
+                        final Object gate = ProbeReflect.systemProperties().get(STATE_GATE);
                         if (enabled && !(gate instanceof java.util.function.Consumer)) {
                             throw new IllegalStateException("state elision gate absent");
                         }
@@ -2509,7 +2510,7 @@ final class CanvasWheelWorkload {
     }
 
     private static Map<String, Long> snapshot() {
-        final Object callback = System.getProperties().get(STATS);
+        final Object callback = ProbeReflect.systemProperties().get(STATS);
         if (!(callback instanceof Supplier<?> supplier) || !(supplier.get() instanceof Map<?, ?> raw)) {
             throw new IllegalStateException("installed model-update statistics absent");
         }
@@ -2529,7 +2530,7 @@ final class CanvasWheelWorkload {
     }
 
     private static Map<String, Long> statsSlot(final String property) {
-        final Object callback = System.getProperties().get(property);
+        final Object callback = ProbeReflect.systemProperties().get(property);
         if (!(callback instanceof Supplier<?> supplier) || !(supplier.get() instanceof Map<?, ?> raw)) {
             return Map.of();
         }
@@ -2592,7 +2593,7 @@ final class CanvasWheelWorkload {
 
     /** Arms/disarms the input-path elision bridge for the current leg. */
     private static void setInputPathArmed(final boolean enabled) {
-        final Object gate = System.getProperties().get(INPUTPATH_GATE);
+        final Object gate = ProbeReflect.systemProperties().get(INPUTPATH_GATE);
         if (enabled && !(gate instanceof java.util.function.Consumer)) {
             throw new IllegalStateException("input path elision gate absent");
         }
@@ -2602,7 +2603,7 @@ final class CanvasWheelWorkload {
     }
 
     private static Map<String, Long> inputPathStats() {
-        final Object callback = System.getProperties().get(INPUTPATH_STATS);
+        final Object callback = ProbeReflect.systemProperties().get(INPUTPATH_STATS);
         if (!(callback instanceof Supplier<?> supplier) || !(supplier.get() instanceof Map<?, ?> raw)) {
             return Map.of();
         }
@@ -2615,7 +2616,7 @@ final class CanvasWheelWorkload {
 
     /** Arms/disarms the canvas-composite elision bridge for the current leg. */
     private static void setCompositeArmed(final boolean enabled) {
-        final Object gate = System.getProperties().get(COMPOSITE_GATE);
+        final Object gate = ProbeReflect.systemProperties().get(COMPOSITE_GATE);
         if (enabled && !(gate instanceof java.util.function.Consumer)) {
             throw new IllegalStateException("canvas composite elision gate absent");
         }
@@ -2625,7 +2626,7 @@ final class CanvasWheelWorkload {
     }
 
     private static Map<String, Long> compositeStats() {
-        final Object callback = System.getProperties().get(COMPOSITE_STATS);
+        final Object callback = ProbeReflect.systemProperties().get(COMPOSITE_STATS);
         if (!(callback instanceof Supplier<?> supplier) || !(supplier.get() instanceof Map<?, ?> raw)) {
             return Map.of();
         }

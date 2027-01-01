@@ -589,7 +589,7 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
      */
     private List<Class<?>> currentlyLoadedTargets() {
         final Set<String> instrumentedOwners = transformer.wovenOwners();
-        return LoadedClassIndex.captureFresh(instrumentation)
+        return VerifiedHookInstallerSupport.captureFreshLoadedClasses(instrumentation)
                 .select(
                         hostClassLoader,
                         candidate ->

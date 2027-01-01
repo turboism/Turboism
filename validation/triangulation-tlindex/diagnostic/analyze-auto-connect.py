@@ -67,14 +67,14 @@ def analyze(markers, selected, results, protocol, jfr, outcome):
         )
     expected.extend((phase, 0) for phase in ("mesh-cancel-start", "mesh-cancel-end"))
     require(len(rows) == len(expected), "incomplete diagnostic markers")
-    for row, (phase, n) in zip(rows, expected):
+    for row, (phase, n) in zip(rows, expected, strict=False):
         require(row["phase"] == phase and int(row["operation"]) == n, "unexpected diagnostic phase")
         for key in ("epochMillis", "monotonicNanos"):
             row[key] = int(row[key])
     require(
         all(
             b["monotonicNanos"] > a["monotonicNanos"] and b["epochMillis"] >= a["epochMillis"]
-            for a, b in zip(rows, rows[1:])
+            for a, b in zip(rows, rows[1:], strict=False)
         ),
         "unordered markers",
     )

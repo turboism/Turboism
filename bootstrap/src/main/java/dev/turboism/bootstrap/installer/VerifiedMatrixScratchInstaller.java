@@ -425,7 +425,8 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
             HostSlotRegistry.put(properties, MatrixScratchBridge.STATS_PROPERTY, bridge.statistics());
         }
         // Re-sample loaded classes freshly to close any TOCTOU window between prepareTargets() and guard registration.
-        final LoadedClassIndex index = LoadedClassIndex.captureFresh(context.instrumentation());
+        final LoadedClassIndex index =
+                VerifiedHookInstallerSupport.captureFreshLoadedClasses(context.instrumentation());
         final Map<String, List<Body>> currentDependencies = dependenciesByOwner;
         final Map<String, byte[]> currentVerifiedBytes = verifiedBytesByOwner;
         final Map<Class<?>, String> loadedOwners = new LinkedHashMap<>();

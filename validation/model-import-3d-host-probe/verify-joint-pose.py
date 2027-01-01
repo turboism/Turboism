@@ -59,7 +59,7 @@ def error(actual, expected):
         and all(isinstance(p, list) and len(p) == 2 and all(number(v) for v in p) for p in actual),
         "finite vertex positions",
     )
-    return max(math.dist(a, e) for a, e in zip(actual, expected))
+    return max(math.dist(a, e) for a, e in zip(actual, expected, strict=False))
 
 
 def poses():
@@ -306,7 +306,7 @@ def verify_joint_pose(report):
     prior_revision = e["writeAfter"]["revision"]
     prior_pose = (0.0, 0.0)
     expected_position = e["writeAfter"]["position"]
-    for index, (sample, pose) in enumerate(zip(samples, expected_poses)):
+    for index, (sample, pose) in enumerate(zip(samples, expected_poses, strict=False)):
         require(
             sample["index"] == index
             and sample["pose"] == list(pose)
@@ -319,7 +319,7 @@ def verify_joint_pose(report):
         # Each changed parameter setter is an authoring operation before the
         # read-only evaluation interval; unchanged setters are no-ops. Do not
         # confuse those admitted writes with mutation by evaluation reads.
-        expected_position += sum(a != b for a, b in zip(prior_pose, pose))
+        expected_position += sum(a != b for a, b in zip(prior_pose, pose, strict=False))
         require(
             h == sample["historyAfter"]
             and h["position"] == expected_position
@@ -351,7 +351,7 @@ def verify_joint_pose(report):
                 and actual["consumed"]["updateVersion"] != requested["consumed"]["updateVersion"],
                 "fresh native consumption",
             )
-            for p, value in zip(PARAMETERS, pose):
+            for p, value in zip(PARAMETERS, pose, strict=False):
                 require(
                     live.get(bindings[i][p]) == (p, value)
                     and sum(v[0] == p for v in live.values()) == 1,

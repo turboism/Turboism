@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.composite;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
@@ -10,9 +10,7 @@ import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.List;
 import java.util.Objects;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -151,11 +149,11 @@ public final class CanvasCompositeElisionTransformer implements ClassFileTransfo
                 failure = "canvas composite method shape changed: " + name;
                 return null;
             }
-            final ClassReader reader = HostClassWriters.newClassReader(bytes);
-            final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final boolean[] applied = {false};
-            reader.accept(
-                    HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+            final byte[] rewritten = AdapterBytecode.rewriteClass(
+                    bytes,
+                    loader,
+                    writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                         private int classVersion;
 
                         @Override
@@ -200,16 +198,16 @@ public final class CanvasCompositeElisionTransformer implements ClassFileTransfo
                             }
                             return visitor;
                         }
-                    }),
-                    ClassReader.EXPAND_FRAMES);
-            if (!applied[0]) {
+                    },
+                    () -> applied[0]);
+            if (rewritten == null) {
                 failure = "canvas composite elision anchor drift on " + name;
                 return null;
             }
 
             matches++;
             sites++;
-            return writer.toByteArray();
+            return rewritten;
         } catch (Exception | LinkageError rejected) {
             final StackTraceElement[] trace = rejected.getStackTrace();
             failure = rejected + " at " + (trace.length == 0 ? "<no frames>" : trace[0].toString());

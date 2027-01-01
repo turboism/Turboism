@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Cross-check raster witnesses using independent Moller-Trumbore source-space rays."""
 
-from pathlib import Path
 import argparse
 import hashlib
 import json
 import struct
+from pathlib import Path
+
 import numpy as np
 
 
@@ -76,7 +77,7 @@ def verify(source, reference):
                 )
                 assert valid.any()
                 found.append(float(t[valid].min() - 2 * radius))
-            error = max(abs(a - b) for a, b in zip(found, w["depths"]))
+            error = max(abs(a - b) for a, b in zip(found, w["depths"], strict=False))
             assert error < 1e-6, (pose, label, error)
             checks.append(
                 dict(

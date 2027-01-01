@@ -1,6 +1,7 @@
 import dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationEdgeBridge;
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle;
 import dev.turboism.agent.shaded.asm.*;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.lang.instrument.ClassFileTransformer;
 import java.net.*;
 import java.nio.file.*;
@@ -33,13 +34,14 @@ public final class PointTriangleLoggerCallbackSelfCheck {
 
     public static void main(String[] args) throws Exception {
         life = PointTrianglePremainSelfCheck.lifecycle();
+        String loggerInternal =
+                ProbeHostMappingResolver.loadDefault().resolveClassInternalOrThrow("triangulation.logger");
         ClassFileTransformer loggerProbe = new ClassFileTransformer() {
             @Override
             public byte[] transform(
                     ClassLoader loader, String name, Class<?> type, ProtectionDomain domain, byte[] raw) {
-                if (type != null
-                        || loader != ClassLoader.getSystemClassLoader()
-                        || !"com/live2d/util/log/a".equals(name)) return null;
+                if (type != null || loader != ClassLoader.getSystemClassLoader() || !loggerInternal.equals(name))
+                    return null;
                 ClassReader reader = new ClassReader(raw);
                 ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
                 int[] sites = {0, 0};
@@ -53,7 +55,8 @@ public final class PointTriangleLoggerCallbackSelfCheck {
                                         ? "init"
                                         : name.equals("c")
                                                         && descriptor.equals(
-                                                                "(Lcom/live2d/util/log/a;Ljava/lang/Object;ZLjava/lang/String;ILjava/lang/Object;)V")
+                                                                "(L" + loggerInternal
+                                                                        + ";Ljava/lang/Object;ZLjava/lang/String;ILjava/lang/Object;)V")
                                                 ? "log"
                                                 : null;
                                 if (phase == null) return out;

@@ -1,9 +1,9 @@
 """Protocol controls use manufactured calculated orders; no native order evidence."""
 
-from pathlib import Path
 import json
 import runpy
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 API = runpy.run_path(str(ROOT / "validation/model-import-3d-host-probe/verify-sheet-order.py"))
@@ -62,7 +62,7 @@ class SheetOrderTest(unittest.TestCase):
         try:
             self.assertEqual(API["verify_order"](self.r, self.glb)["samples"], 6441)
         finally:
-            for m, value in zip(row["meshes"], old):
+            for m, value in zip(row["meshes"], old, strict=False):
                 for key in ("actual", "lastObservation"):
                     m[key]["calculated"]["drawOrder"] = value
 

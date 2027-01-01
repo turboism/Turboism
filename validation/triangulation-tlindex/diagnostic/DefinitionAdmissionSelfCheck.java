@@ -1,5 +1,6 @@
 package dev.turboism.validation.tlindex.diagnostic;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
@@ -115,7 +116,8 @@ public final class DefinitionAdmissionSelfCheck implements Opcodes {
     }
 
     private static int value(Class<?> type) throws Exception {
-        return (int) type.getMethod("value").invoke(type.getConstructor().newInstance());
+        return (int) ProbeReflect.publicMethod(type, "value")
+                .invoke(ProbeReflect.publicConstructor(type).newInstance());
     }
 
     private static ClassFileTransformer change(Class<?> target) {
