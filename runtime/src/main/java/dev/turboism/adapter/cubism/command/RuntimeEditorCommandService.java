@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.CubismFacadeImpl;
+import dev.turboism.adapter.cubism.command.export.EditorCommandRouting;
+import dev.turboism.adapter.cubism.command.export.ImportLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
@@ -25,6 +27,7 @@ import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogReque
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.ui.UserFileHandle;
@@ -33,7 +36,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -48,12 +50,16 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     /** Write permission. */
     public static final String WRITE_PERMISSION = CubismFacadeImpl.MODEL_WRITE_PERMISSION;
 
+    private static final System.Logger LOG = System.getLogger(RuntimeEditorCommandService.class.getName());
+    static final String DIAGNOSTIC_COMPONENT = "editor-command";
+
     private final EditorCommandAdapter adapter;
     private final CubismPermissionGate permissions;
     private final EditorFileCommandResolver fileResolver;
     private final BooleanSupplier active;
     private final SemanticOperationLifecycleCoordinator semanticLifecycle;
     private final ExportLifecycleCoordinator exportLifecycle;
+    private final ImportLifecycleCoordinator importLifecycle;
     private final Supplier<ExportIdentity> activeIdentitySupplier;
 
     /**
@@ -115,7 +121,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             final CubismPermissionGate permissions,
             final EditorFileCommandResolver fileResolver,
             final BooleanSupplier active) {
-        this(adapter, permissions, fileResolver, active, null, null, () -> ExportIdentity.EMPTY, false);
+        this(adapter, permissions, fileResolver, active, null, null, null, () -> ExportIdentity.EMPTY, false);
     }
 
     /**
@@ -140,6 +146,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                 fileResolver,
                 active,
                 Objects.requireNonNull(semanticLifecycle, "semanticLifecycle"),
+                null,
                 null,
                 () -> ExportIdentity.EMPTY,
                 true);
@@ -170,6 +177,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                 active,
                 semanticLifecycle,
                 Objects.requireNonNull(exportLifecycle, "exportLifecycle"),
+                null,
                 () -> ExportIdentity.EMPTY,
                 true);
     }
@@ -201,6 +209,41 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                 active,
                 semanticLifecycle,
                 Objects.requireNonNull(exportLifecycle, "exportLifecycle"),
+                null,
+                Objects.requireNonNull(activeIdentitySupplier, "activeIdentitySupplier"),
+                true);
+    }
+
+    /**
+     * Creates a command service wired to semantic operation lifecycle, typed export lifecycle,
+     * typed import lifecycle, and an active document/model identity supplier.
+     *
+     * @param adapter host command adapter
+     * @param permissions plugin permission gate
+     * @param fileResolver resolver for file-command handles
+     * @param active supplier indicating whether the plugin scope is active
+     * @param semanticLifecycle coordinator publishing semantic operation lifecycle events
+     * @param exportLifecycle coordinator publishing four-phase {@link ExportLifecycleEvent}
+     * @param importLifecycle coordinator publishing four-phase {@link ImportLifecycleEvent}
+     * @param activeIdentitySupplier supplier resolving the active document and model identifiers
+     */
+    public RuntimeEditorCommandService(
+            final EditorCommandAdapter adapter,
+            final CubismPermissionGate permissions,
+            final EditorFileCommandResolver fileResolver,
+            final BooleanSupplier active,
+            final SemanticOperationLifecycleCoordinator semanticLifecycle,
+            final ExportLifecycleCoordinator exportLifecycle,
+            final ImportLifecycleCoordinator importLifecycle,
+            final Supplier<ExportIdentity> activeIdentitySupplier) {
+        this(
+                adapter,
+                permissions,
+                fileResolver,
+                active,
+                semanticLifecycle,
+                Objects.requireNonNull(exportLifecycle, "exportLifecycle"),
+                Objects.requireNonNull(importLifecycle, "importLifecycle"),
                 Objects.requireNonNull(activeIdentitySupplier, "activeIdentitySupplier"),
                 true);
     }
@@ -212,6 +255,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             final BooleanSupplier active,
             final SemanticOperationLifecycleCoordinator semanticLifecycle,
             final ExportLifecycleCoordinator exportLifecycle,
+            final ImportLifecycleCoordinator importLifecycle,
             final Supplier<ExportIdentity> activeIdentitySupplier,
             final boolean ignored) {
         this.adapter = Objects.requireNonNull(adapter, "adapter");
@@ -220,6 +264,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         this.active = Objects.requireNonNull(active, "active");
         this.semanticLifecycle = semanticLifecycle;
         this.exportLifecycle = exportLifecycle;
+        this.importLifecycle = importLifecycle;
         this.activeIdentitySupplier = Objects.requireNonNull(activeIdentitySupplier, "activeIdentitySupplier");
     }
 
@@ -283,6 +328,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         }
         final CubismOperation semanticOperation = semanticOperationOf(request, resolved);
         final ExportLifecycleEvent.Kind exportKind = exportKindOf(request.command());
+        final ImportLifecycleEvent.Kind importKind = importKindOf(request.command());
         final boolean vetoGuarded =
                 isVetoGuardedFileCommand(request.command()) && DeferredSemanticLifecycleScope.isVetoGuarded(adapter);
         if (exportKind == ExportLifecycleEvent.Kind.EMBEDDED_MODEL
@@ -315,14 +361,30 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                     () -> executeResolvedFileCommand(request, resolved),
                     EditorCommandResult::executed);
         };
-        if (exportKind == null || exportLifecycle == null || exportLifecycle.isActiveOnCurrentThread()) {
-            return invocation.get();
+        if (exportKind != null && exportLifecycle != null && !exportLifecycle.isActiveOnCurrentThread()) {
+            final Optional<String> targetName = ExportLifecycleCoordinator.sanitizeTargetName(resolved.file())
+                    .or(() -> ExportLifecycleCoordinator.sanitizeTargetName(
+                            request.file().displayName()));
+            return runWithExportLifecycle(
+                    exportKind,
+                    ExportLifecycleEvent.Origin.SDK_FILE_COMMAND,
+                    targetName,
+                    request.commandId(),
+                    invocation);
         }
-        final Optional<String> targetName = ExportLifecycleCoordinator.sanitizeTargetName(resolved.file())
-                .or(() -> ExportLifecycleCoordinator.sanitizeTargetName(
-                        request.file().displayName()));
-        return runWithExportLifecycle(
-                exportKind, ExportLifecycleEvent.Origin.SDK_FILE_COMMAND, targetName, request.commandId(), invocation);
+        if (importKind != null && importLifecycle != null && !importLifecycle.isActiveOnCurrentThread()) {
+            final Optional<String> sourceName = ImportLifecycleCoordinator.sanitizeSourceName(resolved.file())
+                    .or(() -> ImportLifecycleCoordinator.sanitizeSourceName(
+                            request.file().displayName()));
+            return runWithImportLifecycle(
+                    importKind,
+                    ImportLifecycleEvent.Origin.SDK_FILE_COMMAND,
+                    sourceName,
+                    request.commandId(),
+                    isDestructiveReplace(request),
+                    invocation);
+        }
+        return invocation.get();
     }
 
     private EditorCommandResult executeCommand(final EditorCommand command) {
@@ -358,54 +420,12 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     }
 
     private static CubismOperation semanticOperationOf(final EditorCommand command) {
-        return switch (command) {
-            case RELOAD_MODEL -> CubismOperation.RELOAD_DOCUMENT;
-            case SAVE -> CubismOperation.SAVE_DOCUMENT;
-            case NEW_MODEL -> CubismOperation.OPEN_DOCUMENT;
-            case UNDO -> CubismOperation.UNDO;
-            case REDO -> CubismOperation.REDO;
-            default -> CubismOperation.EXECUTE_EDITOR_COMMAND;
-        };
+        return EditorCommandRouting.semanticOperationOf(command);
     }
 
     private static CubismOperation semanticOperationOf(
             final EditorFileCommandRequest request, final ResolvedEditorFileCommand resolved) {
-        return switch (request.command()) {
-            case SAVE_AS -> CubismOperation.SAVE_DOCUMENT_AS;
-            case OPEN -> isPsdTarget(request, resolved) ? CubismOperation.IMPORT_PROJECT : null;
-            case IMPORT_SCENE_FROM_ANIMATION,
-                    IMPORT_MOTION,
-                    MODELING_TEMPLATE,
-                    REIMPORT_PSD,
-                    IMPORT_MODEL_PART_PACKAGE -> CubismOperation.IMPORT_PROJECT;
-            case EXPORT_EMBEDDED_MODEL,
-                    EXPORT_AS_TEMPLATE,
-                    EXPORT_MOTION,
-                    EXPORT_PHYSICS_SETTINGS,
-                    EXPORT_VIDEO,
-                    EXPORT_ANIMATED_GIF,
-                    EXPORT_PNG_SEQUENCE,
-                    EXPORT_COLLECTED_ANIMATION,
-                    EXPORT_MODEL_PART_PACKAGE,
-                    CSV_EXPORT_MODEL_IDS -> CubismOperation.EXPORT_PROJECT;
-            case CSV_IMPORT_MODEL_IDS -> CubismOperation.IMPORT_MODEL_IDS;
-            case CSV_IMPORT_MODEL_IDS_PARAMETER -> CubismOperation.IMPORT_PARAMETER_VALUES;
-            case CSV_EXPORT_MODEL_IDS_PARAMETER -> CubismOperation.EXPORT_PARAMETER_VALUES;
-            case REPLACE_MODEL, REPLACE_MODEL_RESOURCE -> CubismOperation.MANAGE_ANIMATION_RESOURCES;
-        };
-    }
-
-    private static boolean isPsdTarget(
-            final EditorFileCommandRequest request, final ResolvedEditorFileCommand resolved) {
-        if (resolved != null && resolved.file().getFileName() != null) {
-            return resolved.file()
-                    .getFileName()
-                    .toString()
-                    .toLowerCase(Locale.ROOT)
-                    .endsWith(".psd");
-        }
-        final String displayName = request.file().displayName();
-        return displayName != null && displayName.toLowerCase(Locale.ROOT).endsWith(".psd");
+        return EditorCommandRouting.semanticOperationOf(request, resolved == null ? null : resolved.file());
     }
 
     @Override
@@ -507,6 +527,44 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                                 ? EditorCommandResult.Status.FAILED.name()
                                 : outcome.status().name());
         exportLifecycle.complete(invocation, succeeded, failureSummary);
+        return outcome;
+    }
+
+    private EditorCommandResult runWithImportLifecycle(
+            final ImportLifecycleEvent.Kind kind,
+            final ImportLifecycleEvent.Origin origin,
+            final Optional<String> sourceName,
+            final String commandId,
+            final boolean destructiveReplace,
+            final Supplier<EditorCommandResult> action) {
+        final ExportIdentity identity = resolveActiveIdentity();
+        final ImportLifecycleEvent.Descriptor descriptor = new ImportLifecycleEvent.Descriptor(
+                kind,
+                origin,
+                identity.documentId(),
+                identity.modelId(),
+                sourceName,
+                Optional.of(commandId),
+                destructiveReplace);
+        final ImportLifecycleCoordinator.Invocation invocation = importLifecycle.begin(descriptor);
+        if (invocation.isCancelled()) {
+            return result(commandId, EditorCommandResult.Status.REJECTED);
+        }
+        final EditorCommandResult outcome;
+        try {
+            outcome = importLifecycle.runWithinActiveScope(action);
+        } catch (RuntimeException exception) {
+            importLifecycle.complete(invocation, false, Optional.of(EditorCommandResult.Status.FAILED.name()));
+            throw exception;
+        }
+        final boolean succeeded = outcome != null && outcome.executed();
+        final Optional<String> failureSummary = succeeded
+                ? Optional.empty()
+                : Optional.of(
+                        outcome == null
+                                ? EditorCommandResult.Status.FAILED.name()
+                                : outcome.status().name());
+        importLifecycle.complete(invocation, succeeded, failureSummary);
         return outcome;
     }
 
@@ -616,73 +674,49 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     }
 
     private static boolean isVetoGuardedCommand(final EditorCommand command) {
-        return switch (command) {
-            case COPY, CUT, PASTE, UNDO, REDO, SAVE, NEW_MODEL -> true;
-            default -> false;
-        };
+        return EditorCommandRouting.isVetoGuardedCommand(command);
     }
 
     private static boolean isVetoGuardedFileCommand(final EditorFileCommand command) {
-        return switch (command) {
-            case SAVE_AS,
-                    REIMPORT_PSD,
-                    REPLACE_MODEL,
-                    REPLACE_MODEL_RESOURCE,
-                    MODELING_TEMPLATE,
-                    EXPORT_EMBEDDED_MODEL -> true;
-            default -> false;
-        };
+        return EditorCommandRouting.isVetoGuardedFileCommand(command);
     }
 
     private static boolean isVetoGuardedParameterizedCommand(final EditorParameterizedCommand command) {
-        return switch (command) {
-            case EXTERNAL_APP_SETTING,
-                    OPEN_PARAMETER_GROUP_SETTING,
-                    RESIZE_ARTMESH_WITH_SCALE,
-                    GENERATE_MESH_IN_MODELING_MODE,
-                    GENERATE_MESH_IN_MESH_EDITOR_MODE,
-                    AUTO_CREATE_DEFORMERS,
-                    TEXTURE_ATLAS,
-                    CREATE_SCENE_FROM_SOUNDS -> true;
-            default -> false;
-        };
+        return EditorCommandRouting.isVetoGuardedParameterizedCommand(command);
     }
 
     private ExportIdentity resolveActiveIdentity() {
+        return resolveActiveIdentity(activeIdentitySupplier, LOG);
+    }
+
+    static ExportIdentity resolveActiveIdentity(final Supplier<ExportIdentity> supplier, final System.Logger logger) {
         try {
-            final ExportIdentity resolved = activeIdentitySupplier.get();
+            final ExportIdentity resolved = supplier.get();
             return resolved == null ? ExportIdentity.EMPTY : resolved;
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException failure) {
+            ImportLifecycleCoordinator.warnIdentityResolutionFailure(DIAGNOSTIC_COMPONENT, failure);
+            logger.log(
+                    System.Logger.Level.WARNING,
+                    "Failed to resolve active document/model identity for lifecycle event metadata; falling back to empty identity.",
+                    failure);
             return ExportIdentity.EMPTY;
         }
     }
 
     static ExportLifecycleEvent.Kind exportKindOf(final EditorFileCommand command) {
-        return switch (command) {
-            case EXPORT_EMBEDDED_MODEL -> ExportLifecycleEvent.Kind.EMBEDDED_MODEL;
-            case EXPORT_AS_TEMPLATE -> ExportLifecycleEvent.Kind.TEMPLATE;
-            case EXPORT_MOTION -> ExportLifecycleEvent.Kind.MOTION;
-            case EXPORT_PHYSICS_SETTINGS -> ExportLifecycleEvent.Kind.PHYSICS_SETTINGS;
-            case EXPORT_VIDEO -> ExportLifecycleEvent.Kind.VIDEO;
-            case EXPORT_ANIMATED_GIF -> ExportLifecycleEvent.Kind.ANIMATED_GIF;
-            case EXPORT_PNG_SEQUENCE -> ExportLifecycleEvent.Kind.PNG_SEQUENCE;
-            case EXPORT_COLLECTED_ANIMATION -> ExportLifecycleEvent.Kind.COLLECTED_ANIMATION;
-            case CSV_EXPORT_MODEL_IDS -> ExportLifecycleEvent.Kind.CSV_MODEL_IDS;
-            case CSV_EXPORT_MODEL_IDS_PARAMETER -> ExportLifecycleEvent.Kind.CSV_PARAMETER_VALUES;
-            case EXPORT_MODEL_PART_PACKAGE -> ExportLifecycleEvent.Kind.MODEL_PART_PACKAGE;
-            default -> null;
-        };
+        return EditorCommandRouting.exportKindOf(command);
     }
 
     static ExportLifecycleEvent.Kind exportKindOf(final EditorParameterizedCommand command) {
-        return switch (command) {
-            case EXPORT_MODEL_AS_PNG -> ExportLifecycleEvent.Kind.MODEL_PNG;
-            case EXPORT_MODEL_AS_PSD -> ExportLifecycleEvent.Kind.MODEL_PSD;
-            case EXPORT_SCENE_AS_PNG -> ExportLifecycleEvent.Kind.SCENE_PNG;
-            case EXPORT_SCENE_AS_ANIMATED_GIF -> ExportLifecycleEvent.Kind.ANIMATED_GIF;
-            case EXPORT_SCENE_AS_VIDEO -> ExportLifecycleEvent.Kind.VIDEO;
-            default -> null;
-        };
+        return EditorCommandRouting.exportKindOf(command);
+    }
+
+    static ImportLifecycleEvent.Kind importKindOf(final EditorFileCommand command) {
+        return EditorCommandRouting.importKindOf(command);
+    }
+
+    static boolean isDestructiveReplace(final EditorFileCommandRequest request) {
+        return EditorCommandRouting.isDestructiveReplace(request);
     }
 
     @Override
@@ -805,22 +839,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     }
 
     private static CubismOperation semanticOperationOf(final EditorParameterizedCommand command) {
-        return switch (command) {
-            case EXPORT_MODEL_AS_PNG,
-                    EXPORT_MODEL_AS_PSD,
-                    EXPORT_SCENE_AS_PNG,
-                    EXPORT_SCENE_AS_ANIMATED_GIF,
-                    EXPORT_SCENE_AS_VIDEO -> CubismOperation.EXPORT_PROJECT;
-            case CREATE_YURE -> CubismOperation.UPDATE_AUTO_YURE_BINDING;
-            case BLEND_SHAPE -> CubismOperation.UPDATE_BLEND_SHAPE_BINDING;
-            case TEXTURE_ATLAS -> CubismOperation.UPDATE_MODEL_TEXTURES;
-            case OPEN_PARAMETER_SETTING -> CubismOperation.UPDATE_PARAMETER_DEFINITION;
-            case OPEN_PARAMETER_GROUP_SETTING -> CubismOperation.MANAGE_PARAMETER_GROUPS;
-            case GENERATE_MESH_IN_MODELING_MODE, GENERATE_MESH_IN_MESH_EDITOR_MODE ->
-                CubismOperation.AUTO_GENERATE_DRAWABLE_MESH;
-            case MODEL_SETTING -> CubismOperation.UPDATE_MODEL_SETTINGS;
-            default -> CubismOperation.EXECUTE_EDITOR_COMMAND;
-        };
+        return EditorCommandRouting.semanticOperationOf(command);
     }
 
     private Path resolveWriteTarget(final UserFileHandle file, final EditorOverwritePolicy overwritePolicy) {
@@ -832,50 +851,11 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     }
 
     static Set<String> filePermissions(final EditorFileCommand command) {
-        return switch (command) {
-            case OPEN,
-                    CSV_IMPORT_MODEL_IDS,
-                    CSV_IMPORT_MODEL_IDS_PARAMETER,
-                    IMPORT_SCENE_FROM_ANIMATION,
-                    MODELING_TEMPLATE,
-                    REPLACE_MODEL,
-                    REPLACE_MODEL_RESOURCE,
-                    REIMPORT_PSD,
-                    IMPORT_MOTION,
-                    IMPORT_MODEL_PART_PACKAGE ->
-                Set.of(WRITE_PERMISSION, READ_PERMISSION, PermissionIds.TURBOISM_FILE_READ);
-            case EXPORT_VIDEO ->
-                Set.of(PermissionIds.TURBOISM_PROCESS, WRITE_PERMISSION, PermissionIds.TURBOISM_FILE_WRITE);
-            case SAVE_AS,
-                    CSV_EXPORT_MODEL_IDS,
-                    CSV_EXPORT_MODEL_IDS_PARAMETER,
-                    EXPORT_AS_TEMPLATE,
-                    EXPORT_EMBEDDED_MODEL,
-                    EXPORT_MOTION,
-                    EXPORT_PHYSICS_SETTINGS,
-                    EXPORT_ANIMATED_GIF,
-                    EXPORT_PNG_SEQUENCE,
-                    EXPORT_COLLECTED_ANIMATION,
-                    EXPORT_MODEL_PART_PACKAGE -> Set.of(WRITE_PERMISSION, PermissionIds.TURBOISM_FILE_WRITE);
-        };
+        return EditorCommandRouting.filePermissions(command);
     }
 
     static Set<String> parameterizedPermissions(final EditorParameterizedCommand command) {
-        return switch (command) {
-            case EXTERNAL_APP_SETTING -> Set.of(PermissionIds.TURBOISM_NETWORK, PermissionIds.TURBOISM_PROCESS);
-            case GRID_SETTING,
-                    MODELING_STATISTICS,
-                    PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG,
-                    VALIDATE_DEFORMER_DIALOG,
-                    VALIDATE_PARAMETER_MAPPING_DIALOG -> Set.of(READ_PERMISSION);
-            case EXPORT_MODEL_AS_PNG,
-                    EXPORT_MODEL_AS_PSD,
-                    EXPORT_SCENE_AS_PNG,
-                    EXPORT_SCENE_AS_ANIMATED_GIF,
-                    EXPORT_SCENE_AS_VIDEO -> Set.of(READ_PERMISSION, PermissionIds.TURBOISM_FILE_WRITE);
-            case CREATE_SCENE_FROM_SOUNDS -> Set.of(WRITE_PERMISSION, PermissionIds.TURBOISM_FILE_READ);
-            default -> Set.of(WRITE_PERMISSION);
-        };
+        return EditorCommandRouting.parameterizedPermissions(command);
     }
 
     private boolean hasPermissions(final EditorCommand command) {
@@ -892,65 +872,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     }
 
     private static Set<String> permissions(final EditorCommand command) {
-        return switch (command) {
-            case SAVE -> Set.of(WRITE_PERMISSION, PermissionIds.TURBOISM_FILE_WRITE);
-            case OPEN_COMMUNITY_PAGE,
-                    OPEN_DOWNLOAD_PAGE,
-                    OPEN_FAQ_PAGE,
-                    OPEN_HOME_PAGE,
-                    OPEN_LIVE2D_HELP_PAGE,
-                    OPEN_MANUAL_PAGE,
-                    OPEN_PRODUCT_PAGE,
-                    OPEN_SAMPLE_MODEL_PAGE,
-                    OPEN_STORE_PAGE,
-                    SHOW_TUTORIAL_VIDEO -> Set.of(READ_PERMISSION, PermissionIds.TURBOISM_NETWORK);
-            case OPEN_BACKUP_DIR, OPEN_LOG_FILE -> Set.of(READ_PERMISSION, PermissionIds.TURBOISM_PROCESS);
-            case FOCUS_ON_SELECTED_OBJECTS,
-                    MOVE_START,
-                    MOVE_START_WORKSPACE,
-                    MOVE_TAB_NEXT,
-                    MOVE_TAB_PREV,
-                    NEXT_FRAME,
-                    PREV_FRAME,
-                    NEXT_KEYFRAME,
-                    PREV_KEYFRAME,
-                    NEXT_TRACK_KEYFRAME,
-                    PREV_TRACK_KEYFRAME,
-                    NEXT_TIMELINE_MARKER,
-                    PREV_TIMELINE_MARKER,
-                    NEXT_ONIONSKIN_MARKER,
-                    PREV_ONIONSKIN_MARKER,
-                    SET_ALL_VIEWS_TO_SAME_DISPLAY_POSITION,
-                    SHOW_FULL_SCENE,
-                    SHOW_FULL_WORKSPACE,
-                    SHOW_DEFAULT_ZOOM,
-                    SHOW_DEFORMER_PALETTE,
-                    SHOW_INSPECTOR_PALETTE,
-                    SHOW_LOG_PALETTE,
-                    SHOW_PARAMETER_PALETTE,
-                    SHOW_PARTS_PALETTE,
-                    SHOW_PROJECT_PALETTE,
-                    SHOW_SCENE_PALETTE,
-                    SHOW_TEMPLATE_PALETTE,
-                    SHOW_TIMELINE_PALETTE,
-                    SHOW_TOOL_PALETTE,
-                    SHOW_HOME_DIALOG,
-                    OPEN_ABOUT,
-                    SHOW_ARTMESH_POINT,
-                    SHOW_CHILD_UNDER_WARP_DEFORMER_CTRL_MODE,
-                    SHOW_GUI_GRID,
-                    SHOW_GUI_GUIDE,
-                    SHOW_GUI_GUIDE_FOR_MODELING,
-                    SHOW_MODEL_BY_RAW_IMAGE,
-                    SHOW_MODEL_BY_TEXTURE_ATLAS,
-                    SHOW_PARAMETER_BOOKMARK_FORM_SELECTED_ATTRIBUTE,
-                    SHOW_PARAM_CONTROLLER_TARGET_TRACKING,
-                    SHOW_PARAM_CTRL_MARKER,
-                    SHOW_POPUP_HOVERING_OBJECT,
-                    SHOW_USER_OPERATION,
-                    SHOW_VERTEX_INDEX -> Set.of(READ_PERMISSION);
-            default -> Set.of(WRITE_PERMISSION);
-        };
+        return EditorCommandRouting.permissions(command);
     }
 
     @Override

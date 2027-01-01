@@ -45,6 +45,7 @@ import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.event.CancellableEvent;
@@ -128,6 +129,8 @@ class EventFamilyPermissionContractTest {
                 Set.of(PermissionIds.BACKUP_INTERCEPT), requiredPermissions(BackupLifecycleEvent.BeforeVeto.class));
         assertEquals(
                 Set.of(PermissionIds.EXPORT_INTERCEPT), requiredPermissions(ExportLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.IMPORT_INTERCEPT), requiredPermissions(ImportLifecycleEvent.BeforeVeto.class));
         assertEquals(
                 Set.of(PermissionIds.ARCHIVE_INTERCEPT),
                 requiredPermissions(DocumentArchiveLifecycleEvent.BeforeVeto.class));
@@ -292,6 +295,10 @@ class EventFamilyPermissionContractTest {
         assertEquals(Set.of(PermissionIds.EXPORT_OBSERVE), requiredPermissions(ExportLifecycleEvent.Before.class));
         assertEquals(Set.of(PermissionIds.EXPORT_OBSERVE), requiredPermissions(ExportLifecycleEvent.On.class));
         assertEquals(Set.of(PermissionIds.EXPORT_OBSERVE), requiredPermissions(ExportLifecycleEvent.After.class));
+        assertEquals(Set.of(PermissionIds.IMPORT_OBSERVE), requiredPermissions(ImportLifecycleEvent.class));
+        assertEquals(Set.of(PermissionIds.IMPORT_OBSERVE), requiredPermissions(ImportLifecycleEvent.Before.class));
+        assertEquals(Set.of(PermissionIds.IMPORT_OBSERVE), requiredPermissions(ImportLifecycleEvent.On.class));
+        assertEquals(Set.of(PermissionIds.IMPORT_OBSERVE), requiredPermissions(ImportLifecycleEvent.After.class));
         assertEquals(Set.of(PermissionIds.ARCHIVE_READ), requiredPermissions(DocumentArchiveLifecycleEvent.class));
         assertEquals(
                 Set.of(PermissionIds.ARCHIVE_READ), requiredPermissions(DocumentArchiveLifecycleEvent.Before.class));
@@ -312,6 +319,7 @@ class EventFamilyPermissionContractTest {
         assertTrue(EditorExitEvent.class.isAssignableFrom(EditorExitEvent.BeforeVeto.class));
         assertTrue(BackupLifecycleEvent.class.isAssignableFrom(BackupLifecycleEvent.BeforeVeto.class));
         assertTrue(ExportLifecycleEvent.class.isAssignableFrom(ExportLifecycleEvent.BeforeVeto.class));
+        assertTrue(ImportLifecycleEvent.class.isAssignableFrom(ImportLifecycleEvent.BeforeVeto.class));
         assertTrue(
                 DocumentArchiveLifecycleEvent.class.isAssignableFrom(DocumentArchiveLifecycleEvent.BeforeVeto.class));
         assertTrue(
@@ -323,6 +331,7 @@ class EventFamilyPermissionContractTest {
                 BackupLifecycleEvent.BeforeVeto.class,
                 ActionInvocationEvent.BeforeVeto.class,
                 ExportLifecycleEvent.BeforeVeto.class,
+                ImportLifecycleEvent.BeforeVeto.class,
                 DocumentArchiveLifecycleEvent.BeforeVeto.class,
                 ExternalAppLinkLifecycleEvent.BeforeVeto.class,
                 EditSessionLifecycleEvent.BeforeVeto.class,
@@ -455,6 +464,14 @@ class EventFamilyPermissionContractTest {
                             Optional.empty(),
                             Optional.empty(),
                             Optional.empty())),
+                    new ImportLifecycleEvent.Before(new ImportLifecycleEvent.Descriptor(
+                            ImportLifecycleEvent.Kind.MODEL_PART_PACKAGE,
+                            ImportLifecycleEvent.Origin.SDK_FILE_COMMAND,
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            false)),
                     new CubismOperationLifecycleEvent.On(cubismOperation()))) {
                 assertFalse(
                         RuntimeEventContractCatalogAllows.publish(owner, event),
@@ -875,6 +892,10 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EXPORT_OBSERVE;
         private static final String EXPORT_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EXPORT_INTERCEPT;
+        private static final String IMPORT_OBSERVE =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_IMPORT_OBSERVE;
+        private static final String IMPORT_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_IMPORT_INTERCEPT;
         private static final String ARCHIVE_READ =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_ARCHIVE_READ;
         private static final String ARCHIVE_INTERCEPT =

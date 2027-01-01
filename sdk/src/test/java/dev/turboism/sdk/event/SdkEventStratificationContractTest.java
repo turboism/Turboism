@@ -48,6 +48,7 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.cubism.backup.BackupLifecycleEvent",
             "dev.turboism.sdk.cubism.export.ExportLifecycleEvent",
             "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent",
+            "dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent",
             "dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent",
             "dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent",
             "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent",
