@@ -213,6 +213,15 @@ final class DynamicCubismModelAccess
             final String pluginId,
             final java.util.function.Supplier<java.util.Optional<dev.turboism.sdk.cubism.id.DocumentId>>
                     activeDocumentId) {
+        return editSessions(pluginId, null, activeDocumentId);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.edit.EditSessionService editSessions(
+            final String pluginId,
+            final dev.turboism.core.event.PluginEventOwnerKey eventOwner,
+            final java.util.function.Supplier<java.util.Optional<dev.turboism.sdk.cubism.id.DocumentId>>
+                    activeDocumentId) {
         final String owner = Objects.requireNonNull(pluginId, "pluginId").strip();
         if (owner.isEmpty()) {
             throw new IllegalArgumentException("pluginId must not be blank");
@@ -232,7 +241,10 @@ final class DynamicCubismModelAccess
                                 throw new dev.turboism.sdk.cubism.edit.EditUnavailableException(
                                         "cubism.edit.unavailable", "Editor edit sessions are unavailable on this host");
                             }
-                            return provider.editSessions(owner, checkedDocument).isEditApproved(context);
+                            final dev.turboism.sdk.cubism.edit.EditSessionService delegate = eventOwner != null
+                                    ? provider.editSessions(owner, eventOwner, checkedDocument)
+                                    : provider.editSessions(owner, checkedDocument);
+                            return delegate.isEditApproved(context);
                         });
             }
 
@@ -253,7 +265,10 @@ final class DynamicCubismModelAccess
                                 throw new dev.turboism.sdk.cubism.edit.EditUnavailableException(
                                         "cubism.edit.unavailable", "Editor edit sessions are unavailable on this host");
                             }
-                            return provider.editSessions(owner, checkedDocument).open(context, document, options);
+                            final dev.turboism.sdk.cubism.edit.EditSessionService delegate = eventOwner != null
+                                    ? provider.editSessions(owner, eventOwner, checkedDocument)
+                                    : provider.editSessions(owner, checkedDocument);
+                            return delegate.open(context, document, options);
                         });
             }
         };
