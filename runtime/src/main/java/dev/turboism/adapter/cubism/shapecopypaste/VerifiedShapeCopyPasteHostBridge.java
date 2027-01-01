@@ -9,6 +9,9 @@ import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeMirrorP
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeObjectKind;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapePasteAttributeFilter;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -74,6 +77,8 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
     static final String ALIAS_V52_FORM_INTERPOLATE = "shape.copypaste.v52.form.interpolate";
     static final String ALIAS_V52_CONTROLLABLE_SOURCE_GET_MODEL_SOURCE =
             "shape.copypaste.v52.controllable-source.get-model-source";
+    static final String ALIAS_V52_CONTROLLABLE_SOURCE_GET_ALL_PARENT_DEFORMERS =
+            "shape.copypaste.v52.controllable-source.get-all-parent-deformers";
     static final String ALIAS_V52_MODEL_SOURCE_UPDATE_INSTANCES = "shape.copypaste.v52.model-source.update-instances";
     static final String ALIAS_V53_TYPE_PART = "shape.copypaste.v53.type.part";
     static final String ALIAS_V53_TYPE_ALIAS = "shape.copypaste.v53.type.alias";
@@ -142,6 +147,8 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
             ALIAS_V52_FORM_INTERPOLATE,
             ALIAS_V52_CONTROLLABLE_SOURCE_GET_MODEL_SOURCE,
             ALIAS_V52_MODEL_SOURCE_UPDATE_INSTANCES);
+    private static final Set<String> PARENT_DEFORMER_HIERARCHY_ALIASES =
+            Set.of(ALIAS_V52_CONTROLLABLE_SOURCE_GET_ALL_PARENT_DEFORMERS);
     private static final Set<String> V53_CAPABILITY_ALIASES = Set.of(
             ALIAS_V53_TYPE_PART,
             ALIAS_V53_TYPE_ALIAS,
@@ -234,6 +241,7 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
     private final boolean v53Authorized;
     private final boolean v52PasteOptionsAuthorized;
     private final boolean v53PasteOptionsAuthorized;
+    private final boolean parentDeformerHierarchyAuthorized;
 
     /**
      * Creates a verified host bridge bound to a {@link VerifiedMemberResolver} for the active
@@ -259,6 +267,14 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
                 ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_3, CAPABILITY_ID, V53_PASTE_OPTION_ALIASES);
         this.v52PasteOptionsAuthorized = resolver.authorizesFeature(
                 ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_2, CAPABILITY_ID, V52_PASTE_OPTION_ALIASES);
+        this.parentDeformerHierarchyAuthorized = resolver.authorizesFeature(
+                        ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_3,
+                        CAPABILITY_ID,
+                        PARENT_DEFORMER_HIERARCHY_ALIASES)
+                || resolver.authorizesFeature(
+                        ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_2,
+                        CAPABILITY_ID,
+                        PARENT_DEFORMER_HIERARCHY_ALIASES);
     }
 
     @Override
@@ -470,10 +486,98 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
                     nonDeformerPairs.add(pair);
                 }
             }
-            applyPasteOptionsBatch(deformerPairs, snapshotsByHost, blendWeight, attributeFilter, mirrorConfig, true);
-            applyPasteOptionsBatch(
-                    nonDeformerPairs, snapshotsByHost, blendWeight, attributeFilter, mirrorConfig, false);
+            final Map<OptionCacheKey, CachedPasteOption> optionCache = new HashMap<>();
+            if (!deformerPairs.isEmpty()) {
+                if (!mirrorConfig.isActive() || deformerPairs.size() == 1) {
+                    applyPasteOptionsBatch(
+                            deformerPairs,
+                            snapshotsByHost,
+                            blendWeight,
+                            attributeFilter,
+                            mirrorConfig,
+                            optionCache,
+                            false,
+                            true);
+                } else if (!parentDeformerHierarchyAuthorized) {
+                    applyPasteOptionsBatch(
+                            deformerPairs,
+                            snapshotsByHost,
+                            blendWeight,
+                            attributeFilter,
+                            mirrorConfig,
+                            optionCache,
+                            true,
+                            false);
+                } else {
+                    for (final List<Map.Entry<CapturedShape, ResolvedObject>> layer :
+                            groupDeformersByHierarchyDepth(deformerPairs)) {
+                        applyPasteOptionsBatch(
+                                layer,
+                                snapshotsByHost,
+                                blendWeight,
+                                attributeFilter,
+                                mirrorConfig,
+                                optionCache,
+                                false,
+                                true);
+                    }
+                }
+            }
+            if (!nonDeformerPairs.isEmpty()) {
+                applyPasteOptionsBatch(
+                        nonDeformerPairs,
+                        snapshotsByHost,
+                        blendWeight,
+                        attributeFilter,
+                        mirrorConfig,
+                        optionCache,
+                        false,
+                        false);
+            }
         });
+    }
+
+    private List<List<Map.Entry<CapturedShape, ResolvedObject>>> groupDeformersByHierarchyDepth(
+            final List<Map.Entry<CapturedShape, ResolvedObject>> deformerPairs) {
+        final int count = deformerPairs.size();
+        final Object[] sources = new Object[count];
+        final Set<Object> batchSources = Collections.newSetFromMap(new IdentityHashMap<>(count));
+        for (int i = 0; i < count; i++) {
+            final Object source = pasteOptionHandles
+                    .controllableGetSource()
+                    .invoke(deformerPairs.get(i).getValue().hostObject());
+            sources[i] = source;
+            if (source != null) {
+                batchSources.add(source);
+            }
+        }
+        final List<List<Map.Entry<CapturedShape, ResolvedObject>>> layers = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            int depth = 0;
+            final Object source = sources[i];
+            if (source != null) {
+                final Object ancestorsObj = pasteOptionHandles
+                        .controllableSourceGetAllParentDeformers()
+                        .invoke(source);
+                if (ancestorsObj instanceof Iterable<?> ancestors) {
+                    final Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+                    visited.add(source);
+                    for (final Object ancestor : ancestors) {
+                        if (ancestor == null || !visited.add(ancestor)) {
+                            break;
+                        }
+                        if (batchSources.contains(ancestor)) {
+                            depth++;
+                        }
+                    }
+                }
+            }
+            while (layers.size() <= depth) {
+                layers.add(new ArrayList<>());
+            }
+            layers.get(depth).add(deformerPairs.get(i));
+        }
+        return layers;
     }
 
     private void applyPasteOptionsBatch(
@@ -482,18 +586,30 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
             final float blendWeight,
             final ShapePasteAttributeFilter attributeFilter,
             final ShapeMirrorPasteConfig mirrorConfig,
-            final boolean updateModelInstancesAfterEach) {
+            final Map<OptionCacheKey, CachedPasteOption> optionCache,
+            final boolean updateModelInstancesAfterEach,
+            final boolean updateModelInstancesAfterBatch) {
+        final Set<Object> pendingModelSources =
+                updateModelInstancesAfterBatch ? Collections.newSetFromMap(new IdentityHashMap<>()) : null;
         for (final Map.Entry<CapturedShape, ResolvedObject> pair : batch) {
             final Object copyData = pair.getKey().hostCopyData();
             final ResolvedObject target = pair.getValue();
             final Object targetHost = target.hostObject();
             final TargetFormSnapshot snapshot = snapshotsByHost.get(targetHost);
-            final Object optionDescriptor = buildPasteOptionDescriptor(target.kind(), attributeFilter, mirrorConfig);
-            if (Boolean.TRUE.equals(pasteOptionHandles.copyDataIsMorphTarget().invoke(copyData))) {
-                pasteOptionHandles.pasteOptionDisableNonMorph().invoke(optionDescriptor);
-            }
-            final boolean hasMirror = Boolean.TRUE.equals(
-                    pasteOptionHandles.pasteOptionHasMirror().invoke(optionDescriptor));
+            final boolean isMorphTarget = Boolean.TRUE.equals(
+                    pasteOptionHandles.copyDataIsMorphTarget().invoke(copyData));
+            final CachedPasteOption cachedOption =
+                    optionCache.computeIfAbsent(new OptionCacheKey(target.kind(), isMorphTarget), key -> {
+                        final Object descriptor = buildPasteOptionDescriptor(key.kind(), attributeFilter, mirrorConfig);
+                        if (key.morphTarget()) {
+                            pasteOptionHandles.pasteOptionDisableNonMorph().invoke(descriptor);
+                        }
+                        final boolean hasMirror = Boolean.TRUE.equals(
+                                pasteOptionHandles.pasteOptionHasMirror().invoke(descriptor));
+                        return new CachedPasteOption(descriptor, hasMirror);
+                    });
+            final Object optionDescriptor = cachedOption.optionDescriptor();
+            final boolean hasMirror = cachedOption.hasMirror();
             final Object sourceForm = hasMirror
                     ? pasteOptionHandles.copyDataGetMirroredForm().invoke(copyData, optionDescriptor, targetHost)
                     : pasteOptionHandles.copyDataGetForm().invoke(copyData);
@@ -513,19 +629,32 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
                                 optionDescriptor,
                                 snapshot.interpolatedFormClone());
             }
-            if (updateModelInstancesAfterEach) {
+            if (updateModelInstancesAfterEach || updateModelInstancesAfterBatch) {
                 final Object source = pasteOptionHandles.controllableGetSource().invoke(targetHost);
                 if (source != null) {
                     final Object modelSource = pasteOptionHandles
                             .controllableSourceGetModelSource()
                             .invoke(source);
                     if (modelSource != null) {
-                        pasteOptionHandles.modelSourceUpdateInstances().invoke(modelSource);
+                        if (updateModelInstancesAfterEach) {
+                            pasteOptionHandles.modelSourceUpdateInstances().invoke(modelSource);
+                        } else {
+                            pendingModelSources.add(modelSource);
+                        }
                     }
                 }
             }
         }
+        if (pendingModelSources != null) {
+            for (final Object modelSource : pendingModelSources) {
+                pasteOptionHandles.modelSourceUpdateInstances().invoke(modelSource);
+            }
+        }
     }
+
+    private record OptionCacheKey(ShapeObjectKind kind, boolean morphTarget) {}
+
+    private record CachedPasteOption(Object optionDescriptor, boolean hasMirror) {}
 
     private Object buildPasteOptionDescriptor(
             final ShapeObjectKind kind, final ShapePasteAttributeFilter filter, final ShapeMirrorPasteConfig mirror) {
