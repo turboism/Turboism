@@ -59,9 +59,19 @@ public final class ProtectedExportTextureEncoder {
     /** Pluggable single-page PNG writer seam for deterministic unit testing. */
     @FunctionalInterface
     public interface PngWriter {
+        /**
+         * Encodes a single ARGB texture buffer to a PNG file at {@code path}.
+         *
+         * @param path destination PNG file path
+         * @param width image width in pixels
+         * @param height image height in pixels
+         * @param argb packed ARGB pixel buffer
+         * @throws IOException if encoding or writing the file fails
+         */
         void write(Path path, int width, int height, int[] argb) throws IOException;
     }
 
+    /** Standard {@link ImageIO}-backed lossless PNG writer. */
     public static final PngWriter IMAGE_IO_WRITER = (path, width, height, argb) -> {
         ensureParentDirectory(path);
         final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
@@ -93,12 +103,23 @@ public final class ProtectedExportTextureEncoder {
         return writer == FAST_PNG_WRITER || writer == IMAGE_IO_WRITER;
     }
 
-    /** Encodes every dirty loaded texture page to disk using {@link #FAST_PNG_WRITER}. */
+    /**
+     * Encodes every dirty loaded texture page to disk using {@link #FAST_PNG_WRITER}.
+     *
+     * @param pages texture pages to inspect and encode
+     * @throws IOException if encoding or writing any page fails
+     */
     public static void writeDirtyPages(final List<ProtectedExportTexturePage> pages) throws IOException {
         writeDirtyPages(pages, FAST_PNG_WRITER);
     }
 
-    /** Encodes every dirty loaded texture page to disk in parallel using {@code writer}. */
+    /**
+     * Encodes every dirty loaded texture page to disk in parallel using {@code writer}.
+     *
+     * @param pages texture pages to inspect and encode
+     * @param writer PNG writer implementation to invoke for each dirty page
+     * @throws IOException if encoding or writing any page fails
+     */
     public static void writeDirtyPages(final List<ProtectedExportTexturePage> pages, final PngWriter writer)
             throws IOException {
         writeDirtyPages(pages, writer, false, DEFAULT_BUDGET);
@@ -107,6 +128,9 @@ public final class ProtectedExportTextureEncoder {
     /**
      * Encodes every dirty loaded texture page to disk and drops references from {@code mutablePages}
      * as each page finishes so completed pixel arrays become GC-eligible mid-batch.
+     *
+     * @param mutablePages mutable list of texture pages whose references are cleared as encoding completes
+     * @throws IOException if encoding or writing any page fails
      */
     public static void writeAndReleaseDirtyPages(final List<ProtectedExportTexturePage> mutablePages)
             throws IOException {
@@ -116,12 +140,25 @@ public final class ProtectedExportTextureEncoder {
     /**
      * Encodes every dirty loaded texture page using {@code writer} and drops references from
      * {@code mutablePages} as each page finishes.
+     *
+     * @param mutablePages mutable list of texture pages whose references are cleared as encoding completes
+     * @param writer PNG writer implementation to invoke for each dirty page
+     * @throws IOException if encoding or writing any page fails
      */
     public static void writeAndReleaseDirtyPages(
             final List<ProtectedExportTexturePage> mutablePages, final PngWriter writer) throws IOException {
         writeDirtyPages(mutablePages, writer, true, DEFAULT_BUDGET);
     }
 
+    /**
+     * Encodes every dirty loaded texture page to disk with configurable release and byte-budget controls.
+     *
+     * @param pages texture pages to inspect and encode
+     * @param writer PNG writer implementation to invoke for each dirty page
+     * @param releasePages whether to clear references in {@code pages} as each page finishes
+     * @param budget concurrent encode byte budget controlling parallelism
+     * @throws IOException if encoding or writing any page fails
+     */
     public static void writeDirtyPages(
             final List<ProtectedExportTexturePage> pages,
             final PngWriter writer,

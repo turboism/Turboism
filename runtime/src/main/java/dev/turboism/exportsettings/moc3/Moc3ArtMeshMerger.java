@@ -26,7 +26,9 @@ import java.util.Set;
  */
 public final class Moc3ArtMeshMerger {
 
+    /** Maximum total vertex count permitted in a single merged ArtMesh. */
     public static final int MAX_MERGED_VERTICES = 16_384;
+
     private static final float PROPERTY_EPSILON = 1e-6f;
     private static final int INT_BYTES = 4;
     private static final int SHORT_BYTES = 2;
@@ -35,14 +37,35 @@ public final class Moc3ArtMeshMerger {
 
     private Moc3ArtMeshMerger() {}
 
-    /** Provenance of one original ArtMesh slice inside a merged drawable's vertex buffer. */
+    /**
+     * Provenance of one original ArtMesh slice inside a merged drawable's vertex buffer.
+     *
+     * @param originalDrawableId original drawable ID before merging
+     * @param vertexFloatOffset starting float offset within the merged vertex buffer
+     * @param vertexFloatCount number of floats belonging to this original drawable
+     */
     public record MergedSlice(String originalDrawableId, int vertexFloatOffset, int vertexFloatCount) {
+        /**
+         * Validates that {@code originalDrawableId} is non-null.
+         *
+         * @param originalDrawableId original drawable ID before merging
+         * @param vertexFloatOffset starting float offset within the merged vertex buffer
+         * @param vertexFloatCount number of floats belonging to this original drawable
+         */
         public MergedSlice {
             Objects.requireNonNull(originalDrawableId, "originalDrawableId");
         }
     }
 
-    /** Result of one merge pass, including exact provenance for behavior-oracle verification. */
+    /**
+     * Result of one merge pass, including exact provenance for behavior-oracle verification.
+     *
+     * @param mocBytes resulting MOC3 binary bytes
+     * @param merged whether any ArtMeshes were merged
+     * @param originalArtMeshCount ArtMesh count prior to merging
+     * @param mergedArtMeshCount ArtMesh count after merging
+     * @param provenanceByDrawableId mapping from merged drawable ID to constituent original slices
+     */
     public record MergeResult(
             byte[] mocBytes,
             boolean merged,
@@ -53,6 +76,9 @@ public final class Moc3ArtMeshMerger {
     /**
      * Attempts conservative ArtMesh merging on {@code moc}. Returns unchanged bytes when no safe
      * merge group exists or when the file carries unsupported extended Cubism 5.3 tail sections.
+     *
+     * @param moc parsed MOC3 binary to analyze and merge
+     * @return merge result containing updated or unchanged MOC3 bytes and provenance
      */
     public static MergeResult merge(final Moc3Binary moc) {
         Objects.requireNonNull(moc, "moc");

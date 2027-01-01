@@ -8,7 +8,9 @@ import java.util.Arrays;
  */
 public final class Moc3UvMaskUtils {
 
+    /** Number of float components per UV coordinate (u, v). */
     public static final int FLOATS_PER_UV = 2;
+    /** Number of vertex indices per triangle. */
     public static final int INDICES_PER_TRIANGLE = 3;
 
     private static final float PIXEL_CENTER_OFFSET = 0.5f;
@@ -20,6 +22,19 @@ public final class Moc3UvMaskUtils {
     /**
      * Rasterizes all triangles of one ArtMesh into {@code mask} over the sub-rectangle
      * {@code [offsetX, offsetX + maskW) x [offsetY, offsetY + maskH)} in atlas pixel space.
+     *
+     * @param mask output occupancy mask of length {@code maskW * maskH}
+     * @param maskW width of {@code mask} in pixels
+     * @param maskH height of {@code mask} in pixels
+     * @param offsetX X origin of {@code mask} in atlas pixel coordinates
+     * @param offsetY Y origin of {@code mask} in atlas pixel coordinates
+     * @param uvBegin starting float offset in {@code uvs} for this mesh
+     * @param idxBegin starting index offset in {@code indices} for this mesh
+     * @param idxCount number of triangle vertex indices in this mesh
+     * @param uvs flat UV float buffer for the model
+     * @param indices flat triangle index buffer for the model
+     * @param atlasW full atlas width in pixels
+     * @param atlasH full atlas height in pixels
      */
     public static void rasterizeMeshTriangles(
             final boolean[] mask,
@@ -54,7 +69,19 @@ public final class Moc3UvMaskUtils {
         }
     }
 
-    /** Rasterizes a single triangle into {@code mask} using pixel-center sampling with edge tolerance. */
+    /**
+     * Rasterizes a single triangle into {@code mask} using pixel-center sampling with edge tolerance.
+     *
+     * @param mask output occupancy mask of length {@code maskW * maskH}
+     * @param maskW width of {@code mask} in pixels
+     * @param maskH height of {@code mask} in pixels
+     * @param x0 first vertex X coordinate
+     * @param y0 first vertex Y coordinate
+     * @param x1 second vertex X coordinate
+     * @param y1 second vertex Y coordinate
+     * @param x2 third vertex X coordinate
+     * @param y2 third vertex Y coordinate
+     */
     public static void rasterizeTriangle(
             final boolean[] mask,
             final int maskW,
@@ -82,7 +109,15 @@ public final class Moc3UvMaskUtils {
         }
     }
 
-    /** Dilates a binary mask by {@code radius} four-connected steps using at most two ping-pong buffers. */
+    /**
+     * Dilates a binary mask by {@code radius} four-connected steps using at most two ping-pong buffers.
+     *
+     * @param mask input binary mask
+     * @param width mask width in pixels
+     * @param height mask height in pixels
+     * @param radius number of dilation steps
+     * @return dilated binary mask
+     */
     public static boolean[] dilateMask(final boolean[] mask, final int width, final int height, final int radius) {
         if (radius <= 0) {
             return mask;
@@ -93,6 +128,13 @@ public final class Moc3UvMaskUtils {
     /**
      * Dilates a binary mask by {@code radius} four-connected steps without mutating {@code mask},
      * reusing ping-pong scratch buffers inside {@code workspace} and returning an exact-length copy.
+     *
+     * @param mask input binary mask
+     * @param width mask width in pixels
+     * @param height mask height in pixels
+     * @param radius number of dilation steps
+     * @param workspace reusable ping-pong buffer workspace
+     * @return dilated binary mask copy
      */
     public static boolean[] dilateMask(
             final boolean[] mask, final int width, final int height, final int radius, final MaskWorkspace workspace) {
@@ -120,6 +162,12 @@ public final class Moc3UvMaskUtils {
      * Dilates the primary buffer ({@link MaskWorkspace#primary()}) by {@code radius} four-connected
      * steps using ping-pong reuse inside {@code workspace}. The returned array is owned by
      * {@code workspace} and valid in {@code [0, width * height)} until the next workspace operation.
+     *
+     * @param workspace workspace whose primary buffer holds the input mask
+     * @param width mask width in pixels
+     * @param height mask height in pixels
+     * @param radius number of dilation steps
+     * @return workspace-owned buffer containing the dilated mask
      */
     public static boolean[] dilateWorkspaceMask(
             final MaskWorkspace workspace, final int width, final int height, final int radius) {
@@ -160,6 +208,12 @@ public final class Moc3UvMaskUtils {
      * Computes exact squared Euclidean distance to the nearest {@code true} pixel in
      * {@code forbidden}, capped at {@code capSq} (where {@code 1 <= capSq <= Byte.MAX_VALUE}),
      * using cache-friendly row-major sweeps.
+     *
+     * @param forbidden occupancy mask of forbidden pixels
+     * @param width mask width in pixels
+     * @param height mask height in pixels
+     * @param capSq maximum squared distance cap in {@code [1, 127]}
+     * @return per-pixel capped squared distance array
      */
     public static byte[] cappedSquaredDistanceTransform(
             final boolean[] forbidden, final int width, final int height, final int capSq) {
@@ -178,6 +232,13 @@ public final class Moc3UvMaskUtils {
      * {@code forbidden}, capped at {@code capSq} (where {@code 1 <= capSq <= Byte.MAX_VALUE}),
      * reusing scratch and output buffers from {@code workspace}. The returned array is owned by
      * {@code workspace} and valid in {@code [0, width * height)} until the next call.
+     *
+     * @param forbidden occupancy mask of forbidden pixels
+     * @param width mask width in pixels
+     * @param height mask height in pixels
+     * @param capSq maximum squared distance cap in {@code [1, 127]}
+     * @param workspace reusable distance-transform scratch workspace
+     * @return workspace-owned per-pixel capped squared distance array
      */
     public static byte[] cappedSquaredDistanceTransform(
             final boolean[] forbidden,
@@ -298,6 +359,14 @@ public final class Moc3UvMaskUtils {
         boolean[] bufB = EMPTY;
         private int allocationCount;
 
+        /** Creates an empty reusable mask workspace. */
+        public MaskWorkspace() {}
+
+        /**
+         * Ensures both internal ping-pong buffers can hold at least {@code requiredSize} elements.
+         *
+         * @param requiredSize minimum required buffer length
+         */
         public void ensureCapacity(final int requiredSize) {
             if (bufA.length < requiredSize) {
                 bufA = new boolean[requiredSize];
@@ -306,16 +375,32 @@ public final class Moc3UvMaskUtils {
             }
         }
 
+        /**
+         * Clears the first {@code requiredSize} entries of the primary buffer and returns it.
+         *
+         * @param requiredSize number of entries to clear and make available
+         * @return cleared primary buffer
+         */
         public boolean[] clearPrimary(final int requiredSize) {
             ensureCapacity(requiredSize);
             Arrays.fill(bufA, 0, requiredSize, false);
             return bufA;
         }
 
+        /**
+         * Returns the primary workspace buffer.
+         *
+         * @return primary boolean buffer
+         */
         public boolean[] primary() {
             return bufA;
         }
 
+        /**
+         * Returns the cumulative number of backing arrays allocated by this workspace.
+         *
+         * @return allocation count
+         */
         public int allocationCount() {
             return allocationCount;
         }
@@ -333,6 +418,15 @@ public final class Moc3UvMaskUtils {
         double[] parabolaZ = EMPTY_DOUBLES;
         private int distSqAllocations;
 
+        /** Creates an empty reusable distance-transform workspace. */
+        public DistanceTransformWorkspace() {}
+
+        /**
+         * Ensures output and per-row scratch arrays can accommodate {@code width} and {@code size}.
+         *
+         * @param width atlas row width in pixels
+         * @param size total pixel count ({@code width * height})
+         */
         public void ensureCapacity(final int width, final int size) {
             if (distSq.length < size) {
                 distSq = new byte[size];
@@ -345,6 +439,11 @@ public final class Moc3UvMaskUtils {
             }
         }
 
+        /**
+         * Returns the number of times the {@code distSq} output buffer has been allocated.
+         *
+         * @return allocation count for {@code distSq}
+         */
         public int distSqAllocations() {
             return distSqAllocations;
         }

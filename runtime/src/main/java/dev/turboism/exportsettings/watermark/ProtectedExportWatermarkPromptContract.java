@@ -53,7 +53,22 @@ public final class ProtectedExportWatermarkPromptContract {
             boolean visibleWatermarkEnabled,
             String initialVisibleWatermarkText) {
 
-        /** Normalizes null inputs so dialog rendering and preview stay safe. */
+        /**
+         * Normalizes null inputs so dialog rendering and preview stay safe.
+         *
+         * @param exportedAt export timestamp
+         * @param modelGuid model GUID
+         * @param modelName model name
+         * @param initialAuthor initial author text
+         * @param initialRecipient initial recipient text
+         * @param initialNote initial note text
+         * @param initialTemplate initial payload template
+         * @param watermarkSecret watermark secret salt
+         * @param locale display locale
+         * @param invisibleWatermarkEnabled whether invisible watermarking is enabled
+         * @param visibleWatermarkEnabled whether visible watermarking is enabled
+         * @param initialVisibleWatermarkText initial visible watermark text template
+         */
         public PromptRequest {
             exportedAt = exportedAt == null ? Instant.now() : exportedAt;
             modelGuid = modelGuid == null ? "" : modelGuid.strip();
@@ -122,7 +137,15 @@ public final class ProtectedExportWatermarkPromptContract {
     public record WatermarkInput(
             String author, String recipient, String note, String payloadTemplate, String visibleWatermarkText) {
 
-        /** Normalizes confirmed text fields. */
+        /**
+         * Normalizes confirmed text fields.
+         *
+         * @param author confirmed author text
+         * @param recipient confirmed recipient text
+         * @param note confirmed note text
+         * @param payloadTemplate confirmed payload template
+         * @param visibleWatermarkText confirmed visible watermark text template
+         */
         public WatermarkInput {
             author = author == null ? "" : author.strip();
             recipient = recipient == null ? "" : recipient.strip();
@@ -153,6 +176,13 @@ public final class ProtectedExportWatermarkPromptContract {
      * @param resolvedVisibleText resolved visible texture-gutter watermark text
      */
     public record Preview(String resolvedPayload, String tagHex, String resolvedVisibleText) {
+        /**
+         * Validates that all preview fields are non-null.
+         *
+         * @param resolvedPayload resolved invisible watermark payload text
+         * @param tagHex 48-bit watermark tag hex string
+         * @param resolvedVisibleText resolved visible texture-gutter watermark text
+         */
         public Preview {
             resolvedPayload = Objects.requireNonNull(resolvedPayload, "resolvedPayload");
             tagHex = Objects.requireNonNull(tagHex, "tagHex");

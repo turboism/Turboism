@@ -35,26 +35,63 @@ import java.util.function.BiConsumer;
  */
 public final class VerifiedProtectedExportHostOperations implements ProtectedExportHostOperations, AutoCloseable {
 
+    /** Unmodifiable set of required host mapping aliases across supported Cubism versions. */
+    public static final Set<String> REQUIRED_ALIASES = ProtectedExportHostVersionGates.REQUIRED_ALIASES;
+
+    /**
+     * Returns all method aliases used across supported Cubism versions.
+     *
+     * @return unmodifiable set of method aliases
+     */
     public static Set<String> methodAliasesUsed() {
         return ProtectedExportHostVersionGates.methodAliasesUsed();
     }
 
+    /**
+     * Returns all class aliases used across supported Cubism versions.
+     *
+     * @return unmodifiable set of class aliases
+     */
     public static Set<String> classAliasesUsed() {
         return ProtectedExportHostVersionGates.classAliasesUsed();
     }
 
+    /**
+     * Returns the required aliases for the given Cubism version.
+     *
+     * @param cubismVersion Cubism Editor version string
+     * @return unmodifiable set of required aliases
+     */
     public static Set<String> requiredAliasesFor(final String cubismVersion) {
         return ProtectedExportHostVersionGates.requiredAliasesFor(cubismVersion);
     }
 
+    /**
+     * Returns the method aliases used for the given Cubism version.
+     *
+     * @param cubismVersion Cubism Editor version string
+     * @return unmodifiable set of method aliases
+     */
     public static Set<String> methodAliasesUsedFor(final String cubismVersion) {
         return ProtectedExportHostVersionGates.methodAliasesUsedFor(cubismVersion);
     }
 
+    /**
+     * Returns the class aliases used for the given Cubism version.
+     *
+     * @param cubismVersion Cubism Editor version string
+     * @return unmodifiable set of class aliases
+     */
     public static Set<String> classAliasesUsedFor(final String cubismVersion) {
         return ProtectedExportHostVersionGates.classAliasesUsedFor(cubismVersion);
     }
 
+    /**
+     * Returns the feature gates applicable to the given Cubism version.
+     *
+     * @param cubismVersion Cubism Editor version string
+     * @return unmodifiable map of feature gate names to reasons
+     */
     public static Map<String, String> featureGatesFor(final String cubismVersion) {
         return ProtectedExportHostVersionGates.featureGatesFor(cubismVersion);
     }

@@ -26,6 +26,12 @@ public final class HostDocumentExportSettingsIdentitySource
      * @param modelId active model id
      */
     public record ActiveDocumentModel(String documentId, ModelId modelId) {
+        /**
+         * Validates that {@code documentId} is non-blank and {@code modelId} is non-null.
+         *
+         * @param documentId active MODEL document id
+         * @param modelId active model id
+         */
         public ActiveDocumentModel {
             Objects.requireNonNull(documentId, "documentId");
             if (documentId.isBlank()) {

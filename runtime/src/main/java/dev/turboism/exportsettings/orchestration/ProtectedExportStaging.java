@@ -1,6 +1,7 @@
 package dev.turboism.exportsettings.orchestration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.core.io.RecursiveDeletes;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.exportsettings.moc3.Moc3ArtMeshMerger;
 import dev.turboism.exportsettings.watermark.HardeningParameterExpectation;
@@ -193,6 +194,18 @@ public final class ProtectedExportStaging {
         static final HardeningValidation NONE =
                 new HardeningValidation(Map.of(), false, Set.of(), Map.of(), false, false, "", 0);
 
+        /**
+         * Creates a hardening validation spec with empty pre-verified watermark receipts.
+         *
+         * @param parameterIdRemap original-to-obfuscated parameter ID remap
+         * @param allowSurvivingDeformers whether surviving deformers are permitted
+         * @param expectedDeformerIds expected surviving deformer IDs
+         * @param mergeProvenance ArtMesh merge provenance by drawable ID
+         * @param verifyGeometricWatermark whether to verify geometric watermark
+         * @param verifyTextureWatermark whether to verify texture watermark
+         * @param expectedWatermarkTagHex expected 48-bit watermark tag hex
+         * @param expectedWatermarkFlags expected watermark flags bitmask
+         */
         public HardeningValidation(
                 final Map<String, String> parameterIdRemap,
                 final boolean allowSurvivingDeformers,
@@ -214,6 +227,12 @@ public final class ProtectedExportStaging {
                     ProtectedExportWatermarkReceipts.ReceiptSet.EMPTY);
         }
 
+        /**
+         * Builds a hardening validation specification from a completed hardening outcome.
+         *
+         * @param outcome completed hardening outcome
+         * @return validation specification matching {@code outcome}
+         */
         public static HardeningValidation fromOutcome(final ProtectedExportHardener.HardenedOutcome outcome) {
             return new HardeningValidation(
                     outcome.parameterIdRemap(),
@@ -227,6 +246,19 @@ public final class ProtectedExportStaging {
                     outcome.preVerifiedWatermarks());
         }
 
+        /**
+         * Defensively copies collections and normalizes nullable fields.
+         *
+         * @param parameterIdRemap original-to-obfuscated parameter ID remap
+         * @param allowSurvivingDeformers whether surviving deformers are permitted
+         * @param expectedDeformerIds expected surviving deformer IDs
+         * @param mergeProvenance ArtMesh merge provenance by drawable ID
+         * @param verifyGeometricWatermark whether to verify geometric watermark
+         * @param verifyTextureWatermark whether to verify texture watermark
+         * @param expectedWatermarkTagHex expected 48-bit watermark tag hex
+         * @param expectedWatermarkFlags expected watermark flags bitmask
+         * @param preVerifiedWatermarks receipts already verified in memory
+         */
         public HardeningValidation {
             parameterIdRemap = parameterIdRemap == null ? Map.of() : Map.copyOf(parameterIdRemap);
             expectedDeformerIds = expectedDeformerIds == null ? Set.of() : Set.copyOf(expectedDeformerIds);
@@ -664,15 +696,39 @@ public final class ProtectedExportStaging {
         return out.append(']').toString();
     }
 
+    /**
+     * Compares two behavior snapshots without parameter-ID remapping and returns a drift message, or {@code null}.
+     *
+     * @param reference reference behavior snapshot
+     * @param candidate candidate behavior snapshot
+     * @return drift diagnostic message, or {@code null} when within tolerance
+     */
     public static String behaviorDrift(final BehaviorSnapshot reference, final BehaviorSnapshot candidate) {
         return ProtectedExportBehaviorValidator.behaviorDrift(reference, candidate, Map.of());
     }
 
+    /**
+     * Compares two behavior snapshots with optional parameter-ID remapping and returns a drift message, or {@code null}.
+     *
+     * @param reference reference behavior snapshot
+     * @param candidate candidate behavior snapshot
+     * @param guidToToken mapping from original parameter IDs to obfuscated tokens
+     * @return drift diagnostic message, or {@code null} when within tolerance
+     */
     public static String behaviorDrift(
             final BehaviorSnapshot reference, final BehaviorSnapshot candidate, final Map<String, String> guidToToken) {
         return ProtectedExportBehaviorValidator.behaviorDrift(reference, candidate, guidToToken);
     }
 
+    /**
+     * Atomically publishes validated staged outputs to the destination selected by {@code realPick}.
+     *
+     * @param stagedPick staged export target file
+     * @param stagedFiles validated staged files to publish
+     * @param realPick final user-selected destination file
+     * @return published destination paths
+     * @throws IOException if moving or rollback fails
+     */
     public List<Path> publish(final File stagedPick, final List<Path> stagedFiles, final File realPick)
             throws IOException {
         return publish(stagedPick, stagedFiles, realPick, moveOp);
@@ -683,10 +739,23 @@ public final class ProtectedExportStaging {
         return ProtectedExportAtomicPublisher.publish(stagedPick, stagedFiles, realPick, moveOp);
     }
 
+    /**
+     * Deletes a staging directory tree using the canonical fail-fast recursive deleter.
+     *
+     * @param root root path to delete recursively
+     * @throws IOException if deletion fails
+     */
     public static void deleteRecursively(final Path root) throws IOException {
-        ProtectedExportAtomicPublisher.deleteRecursively(root);
+        RecursiveDeletes.delete(root, RecursiveDeletes.ErrorPolicy.FAIL_FAST);
     }
 
+    /**
+     * Deletes a single path if it exists, clearing read-only attributes when needed.
+     *
+     * @param path path to delete
+     * @return {@code true} if the entry existed and was deleted
+     * @throws IOException if deletion fails
+     */
     public static boolean deleteIfExists(final Path path) throws IOException {
         return ProtectedExportAtomicPublisher.deleteIfExists(path);
     }

@@ -65,7 +65,13 @@ public final class ExportSettingsVetoDialog {
         EdtDispatch.post("export settings veto dialog", show);
     }
 
-    /** Formats the localized user-facing warning body and compact diagnostic footer. */
+    /**
+     * Formats the localized user-facing warning body and compact diagnostic footer.
+     *
+     * @param diagnostic veto diagnostic to format
+     * @param locale locale used to resolve localized message templates
+     * @return formatted warning message text
+     */
     public static String formatMessage(final ExportSettingsVetoDiagnostic diagnostic, final Locale locale) {
         Objects.requireNonNull(diagnostic, "diagnostic");
         final ResourceBundle bundle = loadBundle(locale);

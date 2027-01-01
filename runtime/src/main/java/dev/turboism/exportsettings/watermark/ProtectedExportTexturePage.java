@@ -36,6 +36,12 @@ public final class ProtectedExportTexturePage {
     /**
      * Creates a page backed by pre-extracted in-memory ARGB pixels that have not yet been written
      * to disk.
+     *
+     * @param path destination texture file path
+     * @param width texture width in pixels
+     * @param height texture height in pixels
+     * @param argb packed ARGB pixel buffer of length {@code width * height}
+     * @return dirty in-memory texture page
      */
     public static ProtectedExportTexturePage fromMemory(
             final Path path, final int width, final int height, final int[] argb) {
@@ -50,31 +56,64 @@ public final class ProtectedExportTexturePage {
     /**
      * Creates a lazy disk-backed page whose pixels are decoded on demand at most once if a
      * hardening stage needs to inspect or modify them.
+     *
+     * @param path backing texture file path on disk
+     * @return unloaded disk-backed texture page
      */
     public static ProtectedExportTexturePage fromDisk(final Path path) {
         return new ProtectedExportTexturePage(path, 0, 0, null, false);
     }
 
+    /**
+     * Returns the backing texture file path.
+     *
+     * @return texture file path
+     */
     public Path path() {
         return path;
     }
 
+    /**
+     * Returns the texture width in pixels, or {@code 0} when not yet loaded.
+     *
+     * @return texture width in pixels
+     */
     public int width() {
         return width;
     }
 
+    /**
+     * Returns the texture height in pixels, or {@code 0} when not yet loaded.
+     *
+     * @return texture height in pixels
+     */
     public int height() {
         return height;
     }
 
+    /**
+     * Returns the loaded packed ARGB pixel array, or {@code null} if unloaded.
+     *
+     * @return packed ARGB pixel array or {@code null}
+     */
     public int[] argb() {
         return argb;
     }
 
+    /**
+     * Reports whether pixel data is currently loaded in memory.
+     *
+     * @return {@code true} when pixels and positive dimensions are loaded
+     */
     public boolean isLoaded() {
         return argb != null && width > 0 && height > 0;
     }
 
+    /**
+     * Reports whether this page has in-memory modifications pending encoding to disk.
+     *
+     * @return {@code true} when the page is dirty
+     */
     public boolean isDirty() {
         return dirty;
     }
@@ -85,6 +124,7 @@ public final class ProtectedExportTexturePage {
      *
      * @return {@code true} if valid pixels are available in memory; {@code false} if the backing
      *     file is absent or unreadable as an image
+     * @throws IOException if reading or decoding the backing file fails
      */
     public boolean ensureLoaded() throws IOException {
         if (isLoaded()) {

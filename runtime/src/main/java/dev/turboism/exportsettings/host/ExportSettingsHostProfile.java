@@ -79,7 +79,11 @@ public record ExportSettingsHostProfile(
         windowJDialog = Objects.requireNonNull(windowJDialog, "windowJDialog");
     }
 
-    /** @return every pinned selector of this profile in installer order */
+    /**
+     * Returns every pinned selector of this profile in installer order.
+     *
+     * @return every pinned selector of this profile in installer order
+     */
     public List<StaticSelector> selectors() {
         return List.of(
                 dialogOwner,
@@ -102,7 +106,11 @@ public record ExportSettingsHostProfile(
         return hostVersion != null && forReviewedVersion(hostVersion).isPresent();
     }
 
-    /** @return the host versions whose reviewed artifacts carry an export-settings record */
+    /**
+     * Returns the host versions whose reviewed artifacts carry an export-settings record.
+     *
+     * @return the host versions whose reviewed artifacts carry an export-settings record
+     */
     public static List<String> supportedHostVersions() {
         return ReviewedReleaseTable.versions().stream()
                 .filter(ExportSettingsHostProfile::supportsHostVersion)

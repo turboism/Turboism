@@ -85,7 +85,26 @@ public final class ProtectedExportHardener {
 
     private ProtectedExportHardener() {}
 
-    /** Updated expectations and diagnostics produced by one hardening pass. */
+    /**
+     * Updated expectations and diagnostics produced by one hardening pass.
+     *
+     * @param stagedPaths updated list of staged output paths
+     * @param expectedDrawableIds expected drawable IDs after hardening
+     * @param expectedParameters expected parameter definitions after hardening
+     * @param parameterIdRemap original-to-obfuscated parameter ID remap
+     * @param expectedPartIds expected part IDs after hardening
+     * @param expectedGlueIds expected glue IDs after hardening
+     * @param allowSurvivingDeformers whether surviving deformers are permitted
+     * @param expectedDeformerIds expected surviving deformer IDs
+     * @param mergeProvenance ArtMesh merge provenance by drawable ID
+     * @param verifyGeometricWatermark whether geometric watermark verification is required
+     * @param verifyTextureWatermark whether texture watermark verification is required
+     * @param expectedWatermarkTagHex expected 48-bit watermark tag hex
+     * @param expectedWatermarkFlags expected watermark flags bitmask
+     * @param watermarkLedgerEntry watermark ledger entry, or {@code null}
+     * @param preVerifiedWatermarks receipts already verified in memory prior to disk write
+     * @param summary compact counters recorded for diagnostics
+     */
     public record HardenedOutcome(
             List<String> stagedPaths,
             Set<String> expectedDrawableIds,
@@ -104,6 +123,26 @@ public final class ProtectedExportHardener {
             ProtectedExportWatermarkReceipts.ReceiptSet preVerifiedWatermarks,
             Summary summary) {
 
+        /**
+         * Normalizes {@code preVerifiedWatermarks} to an empty receipt set when null.
+         *
+         * @param stagedPaths updated list of staged output paths
+         * @param expectedDrawableIds expected drawable IDs after hardening
+         * @param expectedParameters expected parameter definitions after hardening
+         * @param parameterIdRemap original-to-obfuscated parameter ID remap
+         * @param expectedPartIds expected part IDs after hardening
+         * @param expectedGlueIds expected glue IDs after hardening
+         * @param allowSurvivingDeformers whether surviving deformers are permitted
+         * @param expectedDeformerIds expected surviving deformer IDs
+         * @param mergeProvenance ArtMesh merge provenance by drawable ID
+         * @param verifyGeometricWatermark whether geometric watermark verification is required
+         * @param verifyTextureWatermark whether texture watermark verification is required
+         * @param expectedWatermarkTagHex expected 48-bit watermark tag hex
+         * @param expectedWatermarkFlags expected watermark flags bitmask
+         * @param watermarkLedgerEntry watermark ledger entry, or {@code null}
+         * @param preVerifiedWatermarks receipts already verified in memory prior to disk write
+         * @param summary compact counters recorded for diagnostics
+         */
         public HardenedOutcome {
             preVerifiedWatermarks = preVerifiedWatermarks == null
                     ? ProtectedExportWatermarkReceipts.ReceiptSet.EMPTY
@@ -111,7 +150,23 @@ public final class ProtectedExportHardener {
         }
     }
 
-    /** Compact counters recorded in diagnostics logs after hardening completes. */
+    /**
+     * Compact counters recorded in diagnostics logs after hardening completes.
+     *
+     * @param partsFlattened number of part hierarchies flattened
+     * @param partsObfuscated number of part IDs obfuscated
+     * @param internalParamsObfuscated number of internal parameter IDs obfuscated
+     * @param gluesObfuscated number of glue IDs obfuscated
+     * @param deformersObfuscated number of deformer IDs obfuscated
+     * @param atlasPagesScrambled number of texture atlas pages scrambled
+     * @param artMeshesBefore ArtMesh count before merging
+     * @param artMeshesAfter ArtMesh count after merging
+     * @param visibleWatermarkPages number of texture pages stamped with visible watermarks
+     * @param visibleWatermarkPlacements number of visible watermark placements written
+     * @param geometricWatermarkBits number of geometric watermark bits embedded
+     * @param textureWatermarkPages number of texture pages embedded with invisible watermarks
+     * @param cdiDisposition disposition applied to {@code .cdi3.json}
+     */
     public record Summary(
             int partsFlattened,
             int partsObfuscated,
@@ -130,6 +185,18 @@ public final class ProtectedExportHardener {
     /**
      * Hardens the staged export directory according to {@code policy} using the current timestamp
      * and an empty model name for watermark template expansion.
+     *
+     * @param policy hardening policy flags and watermark settings
+     * @param stagedDir root directory containing staged export artifacts
+     * @param reportedPaths relative paths reported by the native exporter
+     * @param modelSeed deterministic model seed for obfuscation and scrambling
+     * @param expectedDrawableIds expected drawable IDs prior to hardening
+     * @param stagedParameters expected parameters prior to hardening
+     * @param expectedPartIds expected part IDs prior to hardening
+     * @param expectedGlueIds expected glue IDs prior to hardening
+     * @param allowSurvivingDeformers whether surviving deformers are permitted
+     * @return updated expectations and diagnostics produced by hardening
+     * @throws IOException if reading or writing staged artifacts fails
      */
     public static HardenedOutcome harden(
             final ProtectedExportHardeningPolicy policy,
@@ -160,6 +227,20 @@ public final class ProtectedExportHardener {
      * Hardens the staged export directory according to {@code policy} and returns the updated
      * validation contract. Returns an unmodified pass-through outcome when {@code policy}
      * requests no post-export hardening.
+     *
+     * @param policy hardening policy flags and watermark settings
+     * @param stagedDir root directory containing staged export artifacts
+     * @param reportedPaths relative paths reported by the native exporter
+     * @param modelSeed deterministic model seed for obfuscation and scrambling
+     * @param expectedDrawableIds expected drawable IDs prior to hardening
+     * @param stagedParameters expected parameters prior to hardening
+     * @param expectedPartIds expected part IDs prior to hardening
+     * @param expectedGlueIds expected glue IDs prior to hardening
+     * @param allowSurvivingDeformers whether surviving deformers are permitted
+     * @param exportedAt export timestamp for watermark template expansion
+     * @param modelName model name for watermark template expansion
+     * @return updated expectations and diagnostics produced by hardening
+     * @throws IOException if reading or writing staged artifacts fails
      */
     public static HardenedOutcome harden(
             final ProtectedExportHardeningPolicy policy,
@@ -193,6 +274,21 @@ public final class ProtectedExportHardener {
     /**
      * Hardens the staged export directory using optional pre-extracted in-memory texture pages,
      * keeping all texture modifications in memory and encoding dirty pages once in parallel.
+     *
+     * @param policy hardening policy flags and watermark settings
+     * @param stagedDir root directory containing staged export artifacts
+     * @param reportedPaths relative paths reported by the native exporter
+     * @param modelSeed deterministic model seed for obfuscation and scrambling
+     * @param expectedDrawableIds expected drawable IDs prior to hardening
+     * @param stagedParameters expected parameters prior to hardening
+     * @param expectedPartIds expected part IDs prior to hardening
+     * @param expectedGlueIds expected glue IDs prior to hardening
+     * @param allowSurvivingDeformers whether surviving deformers are permitted
+     * @param exportedAt export timestamp for watermark template expansion
+     * @param modelName model name for watermark template expansion
+     * @param preloadedTextures optional preloaded in-memory texture pages
+     * @return updated expectations and diagnostics produced by hardening
+     * @throws IOException if reading or writing staged artifacts fails
      */
     public static HardenedOutcome harden(
             final ProtectedExportHardeningPolicy policy,
@@ -225,7 +321,25 @@ public final class ProtectedExportHardener {
                 ProtectedExportTextureEncoder.FAST_PNG_WRITER);
     }
 
-    /** Test seam accepting a custom {@link ProtectedExportTextureEncoder.PngWriter}. */
+    /**
+     * Test seam accepting a custom {@link ProtectedExportTextureEncoder.PngWriter}.
+     *
+     * @param policy hardening policy flags and watermark settings
+     * @param stagedDir root directory containing staged export artifacts
+     * @param reportedPaths relative paths reported by the native exporter
+     * @param modelSeed deterministic model seed for obfuscation and scrambling
+     * @param expectedDrawableIds expected drawable IDs prior to hardening
+     * @param stagedParameters expected parameters prior to hardening
+     * @param expectedPartIds expected part IDs prior to hardening
+     * @param expectedGlueIds expected glue IDs prior to hardening
+     * @param allowSurvivingDeformers whether surviving deformers are permitted
+     * @param exportedAt export timestamp for watermark template expansion
+     * @param modelName model name for watermark template expansion
+     * @param preloadedTextures optional preloaded in-memory texture pages
+     * @param pngWriter custom PNG writer for dirty texture pages
+     * @return updated expectations and diagnostics produced by hardening
+     * @throws IOException if reading or writing staged artifacts fails
+     */
     public static HardenedOutcome harden(
             final ProtectedExportHardeningPolicy policy,
             final Path stagedDir,
@@ -261,6 +375,23 @@ public final class ProtectedExportHardener {
     /**
      * Hardens staged artifacts and optionally releases preloaded texture buffers as each dirty page
      * finishes PNG encoding.
+     *
+     * @param policy hardening policy flags and watermark settings
+     * @param stagedDir root directory containing staged export artifacts
+     * @param reportedPaths relative paths reported by the native exporter
+     * @param modelSeed deterministic model seed for obfuscation and scrambling
+     * @param expectedDrawableIds expected drawable IDs prior to hardening
+     * @param stagedParameters expected parameters prior to hardening
+     * @param expectedPartIds expected part IDs prior to hardening
+     * @param expectedGlueIds expected glue IDs prior to hardening
+     * @param allowSurvivingDeformers whether surviving deformers are permitted
+     * @param exportedAt export timestamp for watermark template expansion
+     * @param modelName model name for watermark template expansion
+     * @param preloadedTextures optional preloaded in-memory texture pages
+     * @param releasePagesAfterWrite whether to release pixel buffers as pages finish encoding
+     * @param pngWriter PNG writer for dirty texture pages
+     * @return updated expectations and diagnostics produced by hardening
+     * @throws IOException if reading or writing staged artifacts fails
      */
     public static HardenedOutcome harden(
             final ProtectedExportHardeningPolicy policy,

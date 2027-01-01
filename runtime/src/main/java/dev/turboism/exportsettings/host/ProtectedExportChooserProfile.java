@@ -73,7 +73,11 @@ public record ProtectedExportChooserProfile(
         gatedChooser = Objects.requireNonNull(gatedChooser, "gatedChooser");
     }
 
-    /** @return every pinned selector of this profile in installer order */
+    /**
+     * Returns every pinned selector of this profile in installer order.
+     *
+     * @return every pinned selector of this profile in installer order
+     */
     public List<StaticSelector> selectors() {
         return List.of(exporterOwner, exportEntry, moc3Continuation, moc3Chooser, gatedContinuation, gatedChooser);
     }
