@@ -153,7 +153,46 @@ val requireCubismJars =
         .orElse(false)
 val strictCubismJarTasks = setOf("reviewedCubismArtifactTest", "hostTableArtifactTest")
 
+// Serialize only Test tasks that interact with the shared X11/Xvfb display across parallel
+// subprojects while keeping all headless modules and non-display Test tasks free to run
+// concurrently.
+val x11DisplayLock =
+    gradle.sharedServices.registerIfAbsent(
+        "turboismX11DisplayLock",
+        dev.turboism.gradle.internal.X11DisplayLockService::class.java,
+    ) {
+        maxParallelUsages.set(1)
+    }
+val displayUsingTestTasks =
+    setOf(
+        ":bootstrap:test",
+        ":sdk:test",
+        ":runtime:test",
+        ":runtime:admissionUnitTests",
+        ":runtime:updateUiRegressionTest",
+        ":testing:test-support:test",
+        ":testing:integration-tests:test",
+        ":plugins:acp:test",
+        ":plugins:animation-curve-tools:test",
+        ":plugins:clipmask-viewer:test",
+        ":plugins:geometric-mesh-layout:test",
+        ":plugins:main-view-ime-lock:test",
+        ":plugins:model-import-3d:test",
+        ":plugins:parameter-sync:test",
+        ":plugins:physics-gif-recorder:test",
+        ":plugins:protected-export:test",
+        ":plugins:psd-clip-mask-import:test",
+        ":plugins:scene-palette-enhancer:test",
+        ":plugins:shared:swing-utils:test",
+        ":plugins:skinning-weight-tools:test",
+        ":plugins:ui-theme:test",
+        ":plugins:webdav-backup:test",
+    )
+
 tasks.withType<Test>().configureEach {
+    if (path in displayUsingTestTasks) {
+        usesService(x11DisplayLock)
+    }
     val disallowSkips = requireCubismJars.get() && name in strictCubismJarTasks
     dev.turboism.gradle.internal.TestExecutionGuard.apply(
         this,
