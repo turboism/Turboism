@@ -16,6 +16,7 @@ import dev.turboism.internal.core.KeybindingService.Scope;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.shell.service.KeyRecordingSession;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;

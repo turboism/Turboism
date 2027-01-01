@@ -1,4 +1,4 @@
-package dev.turboism.shell;
+package dev.turboism.shell.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

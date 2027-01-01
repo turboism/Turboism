@@ -1,4 +1,4 @@
-package dev.turboism.shell;
+package dev.turboism.shell.service;
 
 import dev.turboism.internal.core.KeybindingService;
 import dev.turboism.sdk.plugin.Registration;
@@ -19,7 +19,7 @@ import java.util.function.BooleanSupplier;
  * currently showing and active; if not, the session terminates itself immediately and lets the
  * event pass through to the active window.</p>
  */
-final class KeyRecordingSession implements AutoCloseable {
+public final class KeyRecordingSession implements AutoCloseable {
 
     private final KeyboardFocusManager focusManager;
     private final BooleanSupplier targetActive;
@@ -60,7 +60,7 @@ final class KeyRecordingSession implements AutoCloseable {
      * @param onClose optional callback invoked once when the session closes (including auto-termination)
      * @return the started recording session
      */
-    static KeyRecordingSession start(
+    public static KeyRecordingSession start(
             final Window targetWindow,
             final KeybindingService keybindings,
             final KeyEventDispatcher delegate,
@@ -74,12 +74,27 @@ final class KeyRecordingSession implements AutoCloseable {
                 onClose);
     }
 
-    static boolean isWindowActive(final Window window) {
+    /**
+     * Returns whether {@code window} is non-null, currently showing on screen, and active.
+     *
+     * @param window candidate target window
+     * @return {@code true} if {@code window} is showing and active
+     */
+    public static boolean isWindowActive(final Window window) {
         return window != null && window.isShowing() && window.isActive();
     }
 
-    /** Package-private factory for deterministic unit tests with custom focus manager and active predicate. */
-    static KeyRecordingSession start(
+    /**
+     * Starts a keyboard recording session using an explicit focus manager and active-window predicate.
+     *
+     * @param focusManager keyboard focus manager on which to register the guarded dispatcher
+     * @param targetActive predicate checked before forwarding each dispatched key event
+     * @param keybindings keybinding service whose global interception is suspended during recording
+     * @param delegate dispatcher invoked only while the session is open and {@code targetActive} is true
+     * @param onClose optional callback invoked once when the session closes
+     * @return the started recording session
+     */
+    public static KeyRecordingSession start(
             final KeyboardFocusManager focusManager,
             final BooleanSupplier targetActive,
             final KeybindingService keybindings,
@@ -88,12 +103,21 @@ final class KeyRecordingSession implements AutoCloseable {
         return new KeyRecordingSession(focusManager, targetActive, keybindings, delegate, onClose);
     }
 
-    boolean isClosed() {
+    /**
+     * Returns whether this recording session has been closed.
+     *
+     * @return {@code true} after {@link #close()} or automatic termination has run
+     */
+    public boolean isClosed() {
         return closed.get();
     }
 
-    /** Package-private accessor for tests verifying dispatcher gating behavior. */
-    KeyEventDispatcher dispatcher() {
+    /**
+     * Returns the guarded {@link KeyEventDispatcher} registered with {@link KeyboardFocusManager}.
+     *
+     * @return the guarded key event dispatcher
+     */
+    public KeyEventDispatcher dispatcher() {
         return guardedDispatcher;
     }
 

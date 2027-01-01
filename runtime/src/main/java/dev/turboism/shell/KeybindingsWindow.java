@@ -7,6 +7,8 @@ import dev.turboism.keybinding.KeyStrokeCodec;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismCardPageView;
+import dev.turboism.shell.service.KeyRecordingSession;
+import dev.turboism.shell.service.KeybindingsTableModel;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -28,14 +30,9 @@ import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -58,7 +55,6 @@ import javax.swing.ListSelectionModel;
 import javax.swing.RowFilter;
 import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
-import javax.swing.table.AbstractTableModel;
 import javax.swing.table.TableRowSorter;
 
 /**
@@ -109,9 +105,9 @@ final class KeybindingsWindow implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicBoolean transferInProgress = new AtomicBoolean();
     private JDialog dialog;
-    private Model model;
+    private KeybindingsTableModel model;
     private JTable table;
-    private TableRowSorter<Model> sorter;
+    private TableRowSorter<KeybindingsTableModel> sorter;
     private JTextField filterField;
     private JToggleButton recordKeys;
     private JCheckBox conflictsOnly;
@@ -291,7 +287,7 @@ final class KeybindingsWindow implements AutoCloseable {
             }
         });
 
-        model = new Model();
+        model = new KeybindingsTableModel(i18n);
         table = new JTable(model) {
             @Override
             public String getToolTipText(final MouseEvent event) {
@@ -550,10 +546,11 @@ final class KeybindingsWindow implements AutoCloseable {
                     ? java.util.regex.Pattern.compile(
                             java.util.regex.Pattern.quote(query), java.util.regex.Pattern.CASE_INSENSITIVE)
                     : null;
-            final String normalizedRecorded = strokeMode ? normalizeStrokeKey(recordedStroke) : "";
+            final String normalizedRecorded =
+                    strokeMode ? KeybindingsTableModel.normalizeStrokeKey(recordedStroke) : "";
             sorter.setRowFilter(new RowFilter<>() {
                 @Override
-                public boolean include(final Entry<? extends Model, ? extends Integer> entry) {
+                public boolean include(final Entry<? extends KeybindingsTableModel, ? extends Integer> entry) {
                     final int rowIndex = entry.getIdentifier();
                     if (onlyConflicts && !model.hasCollision(rowIndex)) {
                         return false;
@@ -562,7 +559,8 @@ final class KeybindingsWindow implements AutoCloseable {
                         final KeybindingService.Row row = model.row(rowIndex);
                         return !row.disabled()
                                 && !row.effectiveStroke().isBlank()
-                                && normalizeStrokeKey(row.effectiveStroke()).equals(normalizedRecorded);
+                                && KeybindingsTableModel.normalizeStrokeKey(row.effectiveStroke())
+                                        .equals(normalizedRecorded);
                     }
                     if (textPattern != null) {
                         for (int col = 0; col < entry.getValueCount(); col++) {
@@ -1417,138 +1415,5 @@ final class KeybindingsWindow implements AutoCloseable {
 
     private String text(final String key) {
         return i18n.text(key);
-    }
-
-    private static String normalizeStrokeKey(final String stroke) {
-        if (stroke == null || stroke.isBlank()) {
-            return "";
-        }
-        try {
-            return KeyStrokeCodec.display(stroke);
-        } catch (RuntimeException ignored) {
-            return stroke.trim();
-        }
-    }
-
-    private static String displayCommandName(final KeybindingService.Row row) {
-        if (row.scope() == KeybindingService.Scope.PLUGIN) {
-            final String label = row.label().isBlank() ? row.actionId() : row.label();
-            if (!row.owner().isBlank() && !row.owner().equals(label)) {
-                return row.owner() + ": " + label;
-            }
-            return label;
-        }
-        return row.label().isBlank() ? row.id() : row.label();
-    }
-
-    /** The row table: scope, command, effective shortcut, conflict marker. */
-    private final class Model extends AbstractTableModel {
-        private final String[] columns = {
-            text("keybindings.column.scope"),
-            text("keybindings.column.command"),
-            text("keybindings.column.shortcut"),
-            text("keybindings.column.conflict")
-        };
-        private List<KeybindingService.Row> rows = List.of();
-        private Map<String, List<KeybindingService.Row>> byStroke = Map.of();
-
-        void setRows(final List<KeybindingService.Row> value) {
-            rows = List.copyOf(value);
-            final Map<String, List<KeybindingService.Row>> grouped = new LinkedHashMap<>();
-            for (final KeybindingService.Row row : rows) {
-                if (row.disabled() || row.effectiveStroke().isBlank()) {
-                    continue;
-                }
-                final String key = normalizeStrokeKey(row.effectiveStroke());
-                if (!key.isBlank()) {
-                    grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(row);
-                }
-            }
-            byStroke = grouped;
-            fireTableDataChanged();
-        }
-
-        KeybindingService.Row row(final int index) {
-            return rows.get(index);
-        }
-
-        List<String> collidingCommands(final int index) {
-            final KeybindingService.Row row = rows.get(index);
-            final List<String> peers = row.disabled() || row.effectiveStroke().isBlank()
-                    ? List.of()
-                    : commandsUsingStroke(row.effectiveStroke(), row.id());
-            if (!peers.isEmpty()) {
-                return peers;
-            }
-            if (row.conflict() && !row.conflictWinner().isBlank()) {
-                return List.of(row.conflictWinner());
-            }
-            return List.of();
-        }
-
-        List<String> commandsUsingStroke(final String stroke, final String excludeRowId) {
-            final String key = normalizeStrokeKey(stroke);
-            if (key.isBlank()) {
-                return List.of();
-            }
-            final List<KeybindingService.Row> matches = byStroke.get(key);
-            if (matches == null || matches.isEmpty()) {
-                return List.of();
-            }
-            final Set<String> names = new LinkedHashSet<>();
-            for (final KeybindingService.Row candidate : matches) {
-                if (!candidate.id().equals(excludeRowId)) {
-                    names.add(displayCommandName(candidate));
-                }
-            }
-            return List.copyOf(names);
-        }
-
-        boolean hasCollision(final int index) {
-            return rows.get(index).conflict() || !collidingCommands(index).isEmpty();
-        }
-
-        int shadowedCount() {
-            int count = 0;
-            for (final KeybindingService.Row row : rows) {
-                if (row.conflict()) {
-                    count++;
-                }
-            }
-            return count;
-        }
-
-        @Override
-        public int getRowCount() {
-            return rows.size();
-        }
-
-        @Override
-        public int getColumnCount() {
-            return columns.length;
-        }
-
-        @Override
-        public String getColumnName(final int column) {
-            return columns[column];
-        }
-
-        @Override
-        public Object getValueAt(final int index, final int column) {
-            final KeybindingService.Row row = rows.get(index);
-            return switch (column) {
-                case 0 ->
-                    row.scope() == KeybindingService.Scope.PLUGIN ? row.owner() : text("keybindings.scope.native");
-                case 1 -> row.label();
-                case 2 -> row.disabled() ? text("keybindings.disabled") : row.effectiveStroke();
-                default -> {
-                    final List<String> colliding = collidingCommands(index);
-                    if (!colliding.isEmpty()) {
-                        yield i18n.format("keybindings.conflict.with", String.join(", ", colliding));
-                    }
-                    yield row.conflict() ? text("keybindings.conflict") : "";
-                }
-            };
-        }
     }
 }
