@@ -82,27 +82,6 @@ final class TextureRegionSegmenter {
     /** Minimum border discontinuity (CIELAB jump or ridge barrier) for full region-mean separation. */
     static final double SMOOTH_BORDER_GATE = 2.5;
 
-    /** Maximum 4-connected interior depth of a thin transition or outline sliver, in pixels. */
-    static final int SLIVER_MAX_DEPTH = 1;
-
-    /** Maximum 4-connected interior depth of a colour-blended transition ribbon, in pixels. */
-    static final int TRANSITION_RIBBON_MAX_DEPTH = 2;
-
-    /** Minimum interior depth margin by which a host region must exceed an absorbed sliver. */
-    static final int SLIVER_HOST_DEPTH_MARGIN = 2;
-
-    /** Maximum triangle-inequality ratio for a ribbon colour to count as a blend between two hosts. */
-    static final double TRANSITION_COLINEARITY = 1.25;
-
-    /** Minimum CIELAB separation between two hosts for an intermediate band to count as a transition. */
-    static final double MIN_TRANSITION_SPAN_LAB = 8.0;
-
-    /** CIELAB distance weight per pixel step when splitting a sliver between neighbouring regions. */
-    static final double SLIVER_COLOUR_AFFINITY = 0.08;
-
-    /** Maximum peeling passes to collapse stacked multi-strip colour-transition bands. */
-    static final int MAX_SLIVER_PASSES = 4;
-
     /** Divisors of the Scharr kernel, which keeps the gradient on the 8-bit colour scale. */
     private static final double SCHARR_KERNEL_SUM = 32.0;
 

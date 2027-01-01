@@ -775,3 +775,108 @@ def case_validation_catalog_passes_and_fails_closed_on_parity_drift(root: Path) 
     assert stale.returncode == 1, f"stale plugin references must fail closed, got:\n{stale.stdout}"
     assert "deleted-module" in stale.stdout
     assert "deleted-alias" in stale.stdout
+
+
+def case_edt_affinity_guard_enforces_manifest_and_exemptions(root: Path) -> None:
+    adapter_rel = "runtime/src/main/java/dev/turboism/adapter/cubism/demo/DemoWindowController.java"
+    adapter_src = (
+        "package dev.turboism.adapter.cubism.demo;\n"
+        "import java.awt.AWTEvent;\n"
+        "import java.awt.Toolkit;\n"
+        "import java.util.concurrent.CompletableFuture;\n"
+        "import javax.swing.SwingUtilities;\n"
+        "final class DemoWindowController {\n"
+        "    boolean openWindow() {\n"
+        "        if (SwingUtilities.isEventDispatchThread()) {\n"
+        "            return false;\n"
+        "        }\n"
+        "        CompletableFuture<Boolean> opened = new CompletableFuture<>();\n"
+        "        Toolkit.getDefaultToolkit().addAWTEventListener(e -> opened.complete(true), AWTEvent.WINDOW_EVENT_MASK);\n"
+        "        return opened.getNow(false);\n"
+        "    }\n"
+        "}\n"
+    )
+    write(root, adapter_rel, adapter_src)
+    write(
+        root,
+        "scripts/python-sdk-thread-affinity-manifest.json",
+        '{"schemaVersion": 1, "entries": ['
+        '{"owner": "dev/turboism/sdk/cubism/demo/DemoWindowService", '
+        '"method": "openWindow", "affinity": "UI_THREAD_EXEMPT"}'
+        "]}\n",
+    )
+    write(
+        root,
+        "scripts/test/edt-affinity-guard-config.json",
+        '{"schemaVersion": 1, "sdkMappings": {'
+        f'"{adapter_rel}": ['
+        '{"owner": "dev/turboism/sdk/cubism/demo/DemoWindowService", "method": "openWindow"}'
+        ']}, "exemptions": {}}\n',
+    )
+
+    passing = run(root, "edt-affinity-guard")
+    assert passing.returncode == 0, (
+        f"mapped and registered adapter must pass, got:\n{passing.stdout}"
+    )
+
+    # Removing the manifest entry must fail closed and name the missing owner#method.
+    write(
+        root,
+        "scripts/python-sdk-thread-affinity-manifest.json",
+        '{"schemaVersion": 1, "entries": []}\n',
+    )
+    missing_entry = run(root, "edt-affinity-guard")
+    assert missing_entry.returncode == 1, (
+        f"missing manifest entry must fail, got:\n{missing_entry.stdout}"
+    )
+    assert "dev/turboism/sdk/cubism/demo/DemoWindowService#openWindow" in missing_entry.stdout
+
+    # Restore manifest entry and add an unmapped new adapter file with EDT skip-wait pattern.
+    write(
+        root,
+        "scripts/python-sdk-thread-affinity-manifest.json",
+        '{"schemaVersion": 1, "entries": ['
+        '{"owner": "dev/turboism/sdk/cubism/demo/DemoWindowService", '
+        '"method": "openWindow", "affinity": "UI_THREAD_EXEMPT"}'
+        "]}\n",
+    )
+    new_adapter_rel = (
+        "runtime/src/main/java/dev/turboism/adapter/cubism/demo/UnmappedController.java"
+    )
+    write(root, new_adapter_rel, adapter_src.replace("DemoWindowController", "UnmappedController"))
+    unmapped = run(root, "edt-affinity-guard")
+    assert unmapped.returncode == 1, (
+        f"unmapped EDT skip-wait adapter must fail, got:\n{unmapped.stdout}"
+    )
+    assert new_adapter_rel in unmapped.stdout
+
+    # Inline @edt-affinity-exempt annotation allows an audited internal EDT path.
+    write(
+        root,
+        new_adapter_rel,
+        adapter_src.replace("DemoWindowController", "UnmappedController").replace(
+            "if (SwingUtilities.isEventDispatchThread()) {",
+            "// @edt-affinity-exempt: internal helper not exposed on SDK\n"
+            "        if (SwingUtilities.isEventDispatchThread()) {",
+        ),
+    )
+    inline_exempt = run(root, "edt-affinity-guard")
+    assert inline_exempt.returncode == 0, (
+        f"inline exemption must pass, got:\n{inline_exempt.stdout}"
+    )
+
+    # Stale exemption entry must fail closed.
+    write(
+        root,
+        "scripts/test/edt-affinity-guard-config.json",
+        '{"schemaVersion": 1, "sdkMappings": {'
+        f'"{adapter_rel}": ['
+        '{"owner": "dev/turboism/sdk/cubism/demo/DemoWindowService", "method": "openWindow"}'
+        ']}, "exemptions": {'
+        '"runtime/src/main/java/dev/turboism/adapter/cubism/demo/GhostHelper.java": '
+        '{"rationale": "stale"}'
+        "}}\n",
+    )
+    stale_exempt = run(root, "edt-affinity-guard")
+    assert stale_exempt.returncode == 1, f"stale exemption must fail, got:\n{stale_exempt.stdout}"
+    assert "stale exemptions entry" in stale_exempt.stdout

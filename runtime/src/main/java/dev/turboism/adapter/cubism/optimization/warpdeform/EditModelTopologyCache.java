@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.TopologyAndElisionSupport;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -158,35 +159,23 @@ final class EditModelTopologyCache {
     }
 
     static <T> T deref(final WeakReference<T> ref) {
-        return ref == null ? null : ref.get();
+        return TopologyAndElisionSupport.deref(ref);
     }
 
     static <T> WeakReference<T> toWeakRef(final T target) {
-        return target == null ? null : new WeakReference<>(target);
+        return TopologyAndElisionSupport.toWeakRef(target);
     }
 
     static <T> WeakReference<T> updateWeakRef(final WeakReference<T> existing, final T target) {
-        if (target == null) {
-            return null;
-        }
-        if (existing != null && existing.get() == target) {
-            return existing;
-        }
-        return new WeakReference<>(target);
+        return TopologyAndElisionSupport.updateWeakRef(existing, target);
     }
 
     static boolean matchesWeakRef(final WeakReference<?> ref, final Object current) {
-        if (ref == null) {
-            return current == null;
-        }
-        final Object recorded = ref.get();
-        return recorded != null && recorded == current;
+        return TopologyAndElisionSupport.matchesWeakRef(ref, current);
     }
 
-    // Java forbids generic array creation; array slots only store WeakReference<Object> entries.
-    @SuppressWarnings("unchecked")
     static WeakReference<Object>[] newWeakArray(final int length) {
-        return (WeakReference<Object>[]) new WeakReference<?>[length];
+        return TopologyAndElisionSupport.newWeakArray(length);
     }
 
     void armAppearanceSkip(final Thread thread, final boolean[] dirtyMeshes) {
@@ -1079,8 +1068,10 @@ final class EditModelTopologyCache {
         lastGlueSourceVer[i] = acc.glueSourceGetEditVersion(src);
         final Object form = acc.glueGetInterpolatedForm(aff);
         lastGlueIntensityBits[i] = form == null ? 0 : Float.floatToRawIntBits(acc.glueFormGetIntensity(form));
-        lastGlueWeights[i] = copyFloatsInto(acc.glueSourceGetWeights(src), lastGlueWeights[i]);
-        lastGlueBindUids[i] = copyLongsInto(acc.glueSourceGetBindVertexUids(src), lastGlueBindUids[i]);
+        lastGlueWeights[i] =
+                TopologyAndElisionSupport.copyFloatsInto(acc.glueSourceGetWeights(src), lastGlueWeights[i]);
+        lastGlueBindUids[i] =
+                TopologyAndElisionSupport.copyLongsInto(acc.glueSourceGetBindVertexUids(src), lastGlueBindUids[i]);
         lastGlueKeyformIntensityBits[i] =
                 captureGlueKeyformIntensities(acc.sourceGetKeyforms(src), lastGlueKeyformIntensityBits[i], acc);
     }
@@ -1104,46 +1095,13 @@ final class EditModelTopologyCache {
         if (form != null && Float.floatToRawIntBits(acc.glueFormGetIntensity(form)) != lastGlueIntensityBits[i]) {
             return true;
         }
-        if (!floatArraysRawEqual(acc.glueSourceGetWeights(src), lastGlueWeights[i])) {
+        if (!TopologyAndElisionSupport.floatArraysRawEqual(acc.glueSourceGetWeights(src), lastGlueWeights[i])) {
             return true;
         }
         if (!Arrays.equals(acc.glueSourceGetBindVertexUids(src), lastGlueBindUids[i])) {
             return true;
         }
         return !glueKeyformIntensitiesEqual(acc.sourceGetKeyforms(src), lastGlueKeyformIntensityBits[i], acc);
-    }
-
-    private static float[] copyFloatsInto(final float[] source, final float[] target) {
-        if (source == null) {
-            return null;
-        }
-        final float[] out = target != null && target.length == source.length ? target : new float[source.length];
-        System.arraycopy(source, 0, out, 0, source.length);
-        return out;
-    }
-
-    private static long[] copyLongsInto(final long[] source, final long[] target) {
-        if (source == null) {
-            return null;
-        }
-        final long[] out = target != null && target.length == source.length ? target : new long[source.length];
-        System.arraycopy(source, 0, out, 0, source.length);
-        return out;
-    }
-
-    private static boolean floatArraysRawEqual(final float[] first, final float[] second) {
-        if (first == second) {
-            return true;
-        }
-        if (first == null || second == null || first.length != second.length) {
-            return false;
-        }
-        for (int i = 0; i < first.length; i++) {
-            if (Float.floatToRawIntBits(first[i]) != Float.floatToRawIntBits(second[i])) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static int[] captureGlueKeyformIntensities(
