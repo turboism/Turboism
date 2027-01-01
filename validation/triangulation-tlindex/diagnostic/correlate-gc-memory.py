@@ -2,9 +2,9 @@
 
 import argparse
 import csv
-import io
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 
@@ -98,7 +98,7 @@ def main():
                 gcId=b["gcId"],
                 changeBytes=b["committedHeapBytes"] - a["committedHeapBytes"],
             )
-            for a, b in zip(active, active[1:])
+            for a, b in zip(active, active[1:], strict=False)
             if a["committedHeapBytes"] != b["committedHeapBytes"]
         ]
         samples = [
@@ -112,7 +112,7 @@ def main():
         largest = max(
             (
                 {"startEpochMillis": a[0], "endEpochMillis": b[0], "rssChangeBytes": b[1] - a[1]}
-                for a, b in zip(points, points[1:])
+                for a, b in zip(points, points[1:], strict=False)
             ),
             key=lambda x: x["rssChangeBytes"],
         )

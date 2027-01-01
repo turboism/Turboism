@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.cursor;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
@@ -9,9 +9,7 @@ import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.List;
 import java.util.Objects;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -163,11 +161,11 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
             failure = "Container method shape mismatch";
             return null;
         }
-        final ClassReader reader = HostClassWriters.newClassReader(bytes);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, ClassLoader.getPlatformClassLoader());
         final int[] localSites = {0};
-        reader.accept(
-                HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+        final byte[] rewritten = AdapterBytecode.rewriteClass(
+                bytes,
+                ClassLoader.getPlatformClassLoader(),
+                writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                     private int classVersion;
 
                     @Override
@@ -201,15 +199,15 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
                         }
                         return mv;
                     }
-                }),
-                ClassReader.EXPAND_FRAMES);
-        if (localSites[0] != EXPECTED_CONTAINER_SITES) {
+                },
+                () -> localSites[0] == EXPECTED_CONTAINER_SITES);
+        if (rewritten == null) {
             failure = "Container site count mismatch: " + localSites[0];
             return null;
         }
         matches++;
         sites += localSites[0];
-        return writer.toByteArray();
+        return rewritten;
     }
 
     private byte[] rewriteComponent(final byte[] bytes) {
@@ -239,11 +237,11 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
             failure = "Component method shape mismatch";
             return null;
         }
-        final ClassReader reader = HostClassWriters.newClassReader(bytes);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, ClassLoader.getPlatformClassLoader());
         final int[] localSites = {0};
-        reader.accept(
-                HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+        final byte[] rewritten = AdapterBytecode.rewriteClass(
+                bytes,
+                ClassLoader.getPlatformClassLoader(),
+                writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                     private int classVersion;
 
                     @Override
@@ -280,15 +278,15 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
                         localSites[0]++;
                         return wrapDirtyNotifier(mv, classVersion);
                     }
-                }),
-                ClassReader.EXPAND_FRAMES);
-        if (localSites[0] != EXPECTED_COMPONENT_SITES) {
+                },
+                () -> localSites[0] == EXPECTED_COMPONENT_SITES);
+        if (rewritten == null) {
             failure = "Component site count mismatch: " + localSites[0];
             return null;
         }
         matches++;
         sites += localSites[0];
-        return writer.toByteArray();
+        return rewritten;
     }
 
     private static MethodVisitor wrapValidate(

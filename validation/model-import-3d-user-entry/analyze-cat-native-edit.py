@@ -2,10 +2,10 @@
 """Compare field-level native Cat no-write commits; diagnosis is not edit acceptance."""
 
 import argparse
-from collections import Counter
 import hashlib
 import json
 import math
+from collections import Counter
 from pathlib import Path
 
 SOURCE_SHA = "4d0688298a366bfd5501918a7afac5dfd4f6aa35445a4f73077435045ba02ee7"
@@ -34,13 +34,15 @@ def compare_points(before, after):
         all(len(point) == 2 and all(math.isfinite(x) for x in point) for point in before + after),
         "finite 2D coordinates",
     )
-    errors = [math.dist(a, b) for a, b in zip(before, after)]
+    errors = [math.dist(a, b) for a, b in zip(before, after, strict=False)]
     return dict(
         changedSlots=sum(error != 0 for error in errors),
         maximumDistance=max(errors),
         allAfterInteger=all(x == round(x) for point in after for x in point),
         allAfterNearestInteger=all(
-            b == round(a) for p, q in zip(before, after) for a, b in zip(p, q)
+            b == round(a)
+            for p, q in zip(before, after, strict=False)
+            for a, b in zip(p, q, strict=False)
         ),
     )
 

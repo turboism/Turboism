@@ -1,8 +1,8 @@
 """Independent stored/evaluated order gate for the fixed parallel sheets, not pixels."""
 
-from pathlib import Path
 import itertools
 import runpy
+from pathlib import Path
 
 GEOMETRY = runpy.run_path(str(Path(__file__).with_name("verify-surface-geometry.py")))
 require, f32 = GEOMETRY["require"], GEOMETRY["f32"]
@@ -46,7 +46,7 @@ def verify_order(report, glb):
     transition = min(k for k in keys if k > 0)
     separated = ordered = 0
     minimum_gap = None
-    for row, pose in zip(report["samples"], poses):
+    for row, pose in zip(report["samples"], poses, strict=False):
         yaw, pitch = pose
         actual = [m["actual"]["calculated"] for m in row["meshes"]]
         orders = [m["drawOrder"] for m in actual]

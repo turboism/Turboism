@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Component;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -80,7 +81,7 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
         Method getContext = null;
         if (observePayloads || redundant) {
             try {
-                getContext = api.getMethod("getContext");
+                getContext = ProbeReflect.publicMethod(api, "getContext");
             } catch (NoSuchMethodException absent) {
                 throw new IllegalArgumentException(
                         "payload/redundancy observation requires the public GL context accessor", absent);
@@ -92,7 +93,7 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
         if (categories != null) {
             for (int index = 0; index < categories.length; index++) categories[index] = new Metric();
         }
-        for (Method method : api.getMethods()) {
+        for (Method method : ProbeReflect.publicMethods(api)) {
             if (method.getName().startsWith("gl")) {
                 int spec = redundant ? GlRedundancyTracker.classify(method) : 0;
                 methods.put(
@@ -113,7 +114,7 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
 
     private Object readContext() {
         try {
-            return contextGetter.invoke(downstream, NO_ARGS);
+            return ProbeReflect.invoke(contextGetter, downstream, NO_ARGS);
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("GL context read failed", failure);
         }
@@ -121,28 +122,28 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
 
     static GlSubmissionProbe attach(Component drawable) throws Exception {
         ClassLoader loader = drawable.getClass().getClassLoader();
-        Class<?> autoDrawable = Class.forName("com.jogamp.opengl.GLAutoDrawable", false, loader);
-        Class<?> gl = Class.forName("com.jogamp.opengl.GL", false, loader);
+        Class<?> autoDrawable = ProbeReflect.loadClass("com.jogamp.opengl.GLAutoDrawable", false, loader);
+        Class<?> gl = ProbeReflect.loadClass("com.jogamp.opengl.GL", false, loader);
         // GL4bc has 2926 inherited methods and exceeds the JDK Proxy method-size
         // limit. The verified renderer obtains GL3 (942 methods), which also covers
         // its GL2ES2 calls and GLJPanel's GL2ES3 view. Do not use only GL2ES3: the
         // renderer's getGL3() would escape that decorator and miss its submissions.
-        Class<?> api = Class.forName("com.jogamp.opengl.GL3", false, loader);
-        Method get = autoDrawable.getMethod("getGL");
-        Method set = autoDrawable.getMethod("setGL", gl);
-        Object original = get.invoke(drawable);
+        Class<?> api = ProbeReflect.loadClass("com.jogamp.opengl.GL3", false, loader);
+        Method get = ProbeReflect.publicMethod(autoDrawable, "getGL");
+        Method set = ProbeReflect.publicMethod(autoDrawable, "setGL", gl);
+        Object original = ProbeReflect.invoke(get, drawable);
         GlSubmissionProbe probe = new GlSubmissionProbe(api, original);
         probe.drawable = drawable;
         probe.getGl = get;
         probe.setGl = set;
         try {
-            set.invoke(drawable, probe.pipeline);
-            if (get.invoke(drawable) != probe.pipeline) {
+            ProbeReflect.invoke(set, drawable, probe.pipeline);
+            if (ProbeReflect.invoke(get, drawable) != probe.pipeline) {
                 throw new IllegalStateException("GL decorator was not installed");
             }
             return probe;
         } catch (Throwable failure) {
-            if (get.invoke(drawable) == probe.pipeline) set.invoke(drawable, original);
+            if (ProbeReflect.invoke(get, drawable) == probe.pipeline) ProbeReflect.invoke(set, drawable, original);
             throw failure;
         }
     }
@@ -159,7 +160,7 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
                 case "hashCode" -> System.identityHashCode(proxy);
                 case "toString" ->
                     "TurboismValidationGlAttribution[" + downstream.getClass().getName() + "]";
-                default -> method.invoke(downstream, args);
+                default -> ProbeReflect.invoke(method, downstream, args);
             };
         }
         boolean active = collecting;
@@ -173,7 +174,8 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
         boolean identicalPayload = false;
         if (metric != null && payloads != null && observesBufferState(method.getName())) {
             try {
-                identicalPayload = payloads.before(contextGetter.invoke(downstream), method.getName(), args);
+                identicalPayload =
+                        payloads.before(ProbeReflect.invoke(contextGetter, downstream), method.getName(), args);
             } catch (Throwable observationFailure) {
                 payloads.observerFailure();
             }
@@ -188,7 +190,7 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
         long started = metric == null ? 0L : System.nanoTime();
         long returnedAt = 0L;
         try {
-            Object result = method.invoke(downstream, args);
+            Object result = ProbeReflect.invoke(method, downstream, args);
             if (metric != null) returnedAt = System.nanoTime();
             if (metric != null) {
                 if (method.getName().equals("glBufferSubData") && args != null && args.length > 2) {
@@ -520,10 +522,11 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
     public void close() throws Exception {
         stop();
         if (drawable == null) return;
-        Object current = getGl.invoke(drawable);
+        Object current = ProbeReflect.invoke(getGl, drawable);
         if (current != pipeline) throw new IllegalStateException("GL pipeline ownership changed; not overwriting");
         setGl.invoke(drawable, downstream);
-        if (getGl.invoke(drawable) != downstream) throw new IllegalStateException("GL pipeline restoration failed");
+        if (ProbeReflect.invoke(getGl, drawable) != downstream)
+            throw new IllegalStateException("GL pipeline restoration failed");
         drawable = null;
     }
 }

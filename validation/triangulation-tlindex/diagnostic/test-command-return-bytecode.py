@@ -1,9 +1,9 @@
 """Decoder boundary checks, including operand bytes that resemble member opcodes."""
 
 import importlib.util
-from pathlib import Path
 import struct
 import unittest
+from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
     "inspection", Path(__file__).with_name("inspect-command-return-bytecode.py")

@@ -28,7 +28,7 @@ def projected(yaw, pitch):
 
 def error(actual, expected):
     require(len(actual) == len(expected), "control/vertex count")
-    return max(math.hypot(a[0] - b[0], a[1] - b[1]) for a, b in zip(actual, expected))
+    return max(math.hypot(a[0] - b[0], a[1] - b[1]) for a, b in zip(actual, expected, strict=False))
 
 
 def verify(report, run_id):

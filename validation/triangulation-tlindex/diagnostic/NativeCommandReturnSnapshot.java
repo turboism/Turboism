@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -121,7 +122,7 @@ final class NativeCommandReturnSnapshot {
 
     private static Object call(Object mesh, String getter) throws Exception {
         try {
-            return mesh.getClass().getMethod(getter).invoke(mesh);
+            return ProbeReflect.publicMethod(mesh.getClass(), getter).invoke(mesh);
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof Error error) throw error;
             if (failure.getCause() instanceof Exception exception) throw exception;

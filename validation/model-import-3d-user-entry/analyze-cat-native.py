@@ -6,6 +6,7 @@ import math
 import runpy
 import sys
 from pathlib import Path
+
 from PIL import Image
 
 PAIR = runpy.run_path(str(Path(__file__).with_name("analyze-derived-persistence.py")))
@@ -49,7 +50,7 @@ def analyze(root):
     inventory = None
     source_guids = None
     measurements = []
-    for i, (frame, pose) in enumerate(zip(report["frames"], POSES)):
+    for i, (frame, pose) in enumerate(zip(report["frames"], POSES, strict=False)):
         assert frame["XYZ"] == pose and frame["artifact"] == f"cat-frames/{i}.png"
         path = PAIR["read_artifact"](root, frame["artifact"])
         assert PAIR["digest"](path) == frame["sha256"]
@@ -73,7 +74,7 @@ def analyze(root):
             assert live == consumed
             parameters = {r[1]: r[2] for r in consumed}
             assert len(parameters) == len(consumed)
-            for label, wanted in zip(("Pitch", "Yaw", "Roll"), pose):
+            for label, wanted in zip(("Pitch", "Yaw", "Roll"), pose, strict=False):
                 matched = [
                     v for name, v in parameters.items() if name.startswith("Param3D" + label)
                 ]

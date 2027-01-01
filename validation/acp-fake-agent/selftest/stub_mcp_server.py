@@ -10,12 +10,12 @@ the production gate.
 
 import base64
 import hashlib
+import json
 import os
 import struct
-import zlib
-import json
 import sys
 import threading
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TOKEN = "selftest-token-0123456789abcdef0123456789abcdef"

@@ -3,8 +3,8 @@
 
 import hashlib
 import math
-import struct
 import runpy
+import struct
 from pathlib import Path
 
 FIXTURE_SHA = "9320e7ae7a44f905cfab5827fe84f334b370e7e0f3ea9057fe05c01e4bd69360"
@@ -49,7 +49,7 @@ def fixture(raw):
         slots = list(struct.iter_unpack(">3i", view[offset + n * 8 : offset + n * 20]))
         image = bytearray()
         shader = bytearray()
-        for (u, v), (component, _, _) in zip(struct.iter_unpack(">2f", uv), slots):
+        for (u, v), (component, _, _) in zip(struct.iter_unpack(">2f", uv), slots, strict=False):
             x, y = struct.unpack(
                 ">2f", struct.pack(">2f", component * 512 + 1 + 256 * u, 1 + 128 * v)
             )
@@ -189,7 +189,7 @@ def verify(report, run_id, raw, captures, pixels=None):
         y, p = map(math.radians, r["pose"])
         cy, sy, cp, sp = math.cos(y), math.sin(y), math.cos(p), math.sin(p)
         error = 0
-        for (x, y0, z), (a, b) in zip(mesh["xyz"], struct.iter_unpack(">2f", data)):
+        for (x, y0, z), (a, b) in zip(mesh["xyz"], struct.iter_unpack(">2f", data), strict=False):
             require(math.isfinite(a) and math.isfinite(b), "finite native coordinates")
             yp = cp * (y0 - 130.6125549674034) - sp * z
             zp = sp * (y0 - 130.6125549674034) + cp * z
@@ -227,7 +227,7 @@ def verify(report, run_id, raw, captures, pixels=None):
         decode = runpy.run_path(str(Path(__file__).with_name("verify-pixel-sampling.py")))[
             "_pixels"
         ]
-        for i, (frame, pose) in enumerate(zip(s["pixelFrames"], POSES)):
+        for i, (frame, pose) in enumerate(zip(s["pixelFrames"], POSES, strict=False)):
             name = f"source-warp-pixels/{i}.png"
             png = pixels[name]
             require(

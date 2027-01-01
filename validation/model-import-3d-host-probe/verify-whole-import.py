@@ -1,8 +1,8 @@
 """Independent whole-import transaction and stored-geometry gate; not a rendering/export gate."""
 
-from pathlib import Path
-import runpy
 import re
+import runpy
+from pathlib import Path
 
 CUBE = runpy.run_path(str(Path(__file__).with_name("verify-cube-geometry.py")))
 RENDER = runpy.run_path(str(Path(__file__).with_name("verify-cube-render.py")))
@@ -269,7 +269,7 @@ def verify_cube_persistence_capture(capture, input_path, *, texture=None, padded
     require(len(images) == 1 and images[0][2:] == dimensions, "persisted model image")
     source, patches = CUBE["cube_source"](input_path)
     guids = set()
-    for i, (row, snapshot) in enumerate(zip(meshes, snapshots)):
+    for i, (row, snapshot) in enumerate(zip(meshes, snapshots, strict=False)):
         patch = dict(patches[i])
         patch["uvs"] = (
             [
@@ -698,6 +698,7 @@ def verify_cube_atlas_report(
                 capture["state"]["meshes"],
                 initial["state"]["meshes"],
                 normalized["state"]["meshes"],
+                strict=False,
             )
         ):
             require(
@@ -873,7 +874,10 @@ def verify_cube_export(report, artifacts, *, cube=None, texture=None):
             for sx in range(source.width):
                 observed = pixels[y + 1 + sy][4 * (x + 1 + sx) : 4 * (x + 1 + sx) + 4]
                 require(
-                    all(abs(a - b) <= 2 for a, b in zip(observed, source.getpixel((sx, sy)))),
+                    all(
+                        abs(a - b) <= 2
+                        for a, b in zip(observed, source.getpixel((sx, sy)), strict=False)
+                    ),
                     "export atlas differs from source texture",
                 )
     else:

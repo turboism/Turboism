@@ -4,9 +4,9 @@ import argparse
 import importlib.util
 import json
 import os
-from pathlib import Path
 import sys
 import zipfile
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]

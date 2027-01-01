@@ -335,7 +335,7 @@ def patch_failures(rows, shift_x):
                     or abs(b - rgba[2]) > TOL
                     or a != 255
                 ):
-                    failures.append("%s@%d,%d" % (name, px, py))
+                    failures.append(f"{name}@{px},{py}")
                     bad = True
                     break
             if bad:
@@ -360,7 +360,7 @@ def _positions_close(actual, expected, where):
         isinstance(actual, list) and len(actual) == len(expected),
         where + ": position count differs",
     )
-    for i, pair in enumerate(zip(actual, expected)):
+    for i, pair in enumerate(zip(actual, expected, strict=False)):
         a, e = pair
         require(
             isinstance(a, (list, tuple))
@@ -370,7 +370,7 @@ def _positions_close(actual, expected, where):
         )
         require(
             math.hypot(a[0] - e[0], a[1] - e[1]) <= POSITION_TOLERANCE,
-            where + ": position %d outside 0.1px: %r vs %r" % (i, a, e),
+            f"{where}: position {i} outside 0.1px: {a!r} vs {e!r}",
         )
 
 
@@ -536,7 +536,7 @@ def verify_pixel_sampling(r, frames):
         require(isinstance(row, dict) and set(row) == FRAME_KEYS, "frame field inventory")
         pose = row["pose"]
         require(row["width"] == OUT and row["height"] == OUT, pose + " dimensions")
-        require(row["artifact"] == "pixel-sampling/%s.png" % pose, pose + " artifact path")
+        require(row["artifact"] == f"pixel-sampling/{pose}.png", pose + " artifact path")
         png = frames[pose]
         require(
             hashlib.sha256(png).hexdigest() == row["artifactSha256"], pose + " PNG sha mismatch"
@@ -998,7 +998,7 @@ def verify_persistence_reopen(r, frames):
         require(isinstance(row, dict) and set(row) == FRAME_KEYS, "reopen frame field inventory")
         pose = row["pose"]
         require(row["width"] == OUT and row["height"] == OUT, pose + " dimensions")
-        require(row["artifact"] == "pixel-sampling/%s.png" % pose, pose + " artifact path")
+        require(row["artifact"] == f"pixel-sampling/{pose}.png", pose + " artifact path")
         png = frames[pose]
         require(
             hashlib.sha256(png).hexdigest() == row["artifactSha256"], pose + " PNG sha mismatch"

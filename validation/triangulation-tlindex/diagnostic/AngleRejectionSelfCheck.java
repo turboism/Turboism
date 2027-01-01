@@ -1,4 +1,5 @@
 import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -52,7 +53,8 @@ public final class AngleRejectionSelfCheck {
             final ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
             Class<?> vector = loader.loadClass("com.live2d.graphics3d.type.GVector2");
             Class<?> type = loader.loadClass(hostMappings.resolveClassOrThrow("triangulation.angleGuard"));
-            utility = type.getField(hostMappings.resolveFieldOrThrow("triangulation.angleGuard", "instance"))
+            utility = ProbeReflect.publicField(
+                            type, hostMappings.resolveFieldOrThrow("triangulation.angleGuard", "instance"))
                     .get(null);
             MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             construct = lookup.findConstructor(vector, MethodType.methodType(void.class, float.class, float.class))
@@ -63,15 +65,16 @@ public final class AngleRejectionSelfCheck {
                             MethodType.methodType(float.class, vector, vector))
                     .asType(MethodType.methodType(float.class, Object.class, Object.class, Object.class));
             Class<?> constants = loader.loadClass(hostMappings.resolveClassOrThrow("triangulation.point2d"));
-            Object singleton = constants
-                    .getField(hostMappings.resolveFieldOrThrow("triangulation.point2d", "instance"))
+            Object singleton = ProbeReflect.publicField(
+                            constants, hostMappings.resolveFieldOrThrow("triangulation.point2d", "instance"))
                     .get(null);
-            float threshold = (float) constants
-                    .getMethod(hostMappings.resolveMethodOrThrow("triangulation.point2d", "y"))
+            float threshold = (float) ProbeReflect.publicMethod(
+                            constants, hostMappings.resolveMethodOrThrow("triangulation.point2d", "y"))
                     .invoke(singleton);
             require(Float.floatToRawIntBits(threshold) == Float.floatToRawIntBits(EPSILON), "native threshold");
             require(
-                    loader.loadClass("kotlin._Assertions").getField("ENABLED").getBoolean(null),
+                    ProbeReflect.publicField(loader.loadClass("kotlin._Assertions"), "ENABLED")
+                            .getBoolean(null),
                     "native assertions enabled");
         }
 

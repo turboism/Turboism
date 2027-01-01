@@ -7,6 +7,7 @@ import json
 import re
 import runpy
 from pathlib import Path
+
 import numpy as np
 
 C = runpy.run_path(
@@ -270,7 +271,7 @@ def verify(r, run, prepared, artifacts, layer_keys=None):
             / "model-import-3d-host-probe/verify-pixel-sampling.py"
         )
     )["_pixels"]
-    for i, (f, pose) in enumerate(zip(frames, POSES)):
+    for i, (f, pose) in enumerate(zip(frames, POSES, strict=False)):
         name = f"source-texture-render/{i}.png"
         file = artifacts / name
         require(not file.is_symlink(), "regular native PNG")
@@ -294,7 +295,7 @@ def verify(r, run, prepared, artifacts, layer_keys=None):
             len(f["requested"]) == len(f["lastObservation"]) == len(f["evaluationBefore"]) == 98,
             "full evaluated chart inventory",
         )
-        for requested, actual in zip(f["requested"], f["lastObservation"]):
+        for requested, actual in zip(f["requested"], f["lastObservation"], strict=False):
             require(
                 requested["artMeshId"] == actual["artMeshId"]
                 and requested["sourceGuid"] == actual["sourceGuid"]

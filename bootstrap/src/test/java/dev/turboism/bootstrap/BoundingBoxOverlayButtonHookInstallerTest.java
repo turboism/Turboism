@@ -290,25 +290,16 @@ class BoundingBoxOverlayButtonHookInstallerTest {
         final HostFixtureLoader hostLoader = new HostFixtureLoader(fake, original);
         final var installer = new BoundingBoxOverlayButtonHookInstaller(fake.instrumentation());
         final AtomicBoolean callbackFired = new AtomicBoolean();
-        final List<dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant> captured = new ArrayList<>();
+        final List<DeferredWeave> captured;
         final Registration registration;
-        try (AutoCloseable ignored = dev.turboism.adapter.cubism.optimization.BatchRetransform.openWeaveSink(
-                new dev.turboism.adapter.cubism.optimization.BatchRetransform.WeaveSink() {
-                    @Override
-                    public void defer(
-                            final dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant participant) {
-                        captured.add(participant);
-                    }
-
-                    @Override
-                    public void afterWeave(final Runnable action) {}
-                })) {
+        try (WeaveDeferral.Batch batch = WeaveDeferral.begin()) {
             registration = install(installer, hostLoader, jar, "nonExistentHelper");
+            captured = batch.weaves();
         }
         assertEquals(1, captured.size());
-        final var participant = captured.get(0);
-        participant.setLazyFailureCallback(() -> callbackFired.set(true));
-        participant.weave();
+        final DeferredWeave weave = captured.get(0);
+        weave.setLazyFailureCallback(() -> callbackFired.set(true));
+        weave.weave();
 
         hostLoader.allowOwner(true);
         final Class<?> owner = Class.forName(OWNER_DOT, false, hostLoader);

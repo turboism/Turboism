@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 import copy
-from pathlib import Path
 import runpy
 import unittest
+from pathlib import Path
+
 from PIL import Image
 
 M = runpy.run_path(str(Path(__file__).with_name("verify-texture-pixels.py")))

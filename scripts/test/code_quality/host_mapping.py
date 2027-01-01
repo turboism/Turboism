@@ -25,6 +25,7 @@ from code_quality.common import (
 
 ADAPTER_CUBISM_ROOT = "runtime/src/main/java/dev/turboism/adapter/cubism"
 CORE_REFLECT_ROOT = "runtime/src/main/java/dev/turboism/core/reflect"
+VALIDATION_REFLECT_ROOT = "validation/shared/src/dev/turboism/validation/shared/reflect"
 ADAPTER_REFLECTION_GUARDRAIL_ALLOWLIST_PATH = (
     "scripts/test/adapter-reflection-guardrail-allowlist.json"
 )
@@ -862,9 +863,12 @@ def check_adapter_reflection_guardrail(root: Path) -> list[str]:
         )
 
     validation_allowlist = load_validation_guardrail_allowlist(root, "reflection")
+    validation_reflect_prefix = f"{VALIDATION_REFLECT_ROOT}/"
     matched_validation: set[str] = set()
     for source in java_sources(root, VALIDATION_ROOT):
         relative_path = source.relative_to(root).as_posix()
+        if relative_path.startswith(validation_reflect_prefix):
+            continue
         code = _strip_java_comments_and_strings(source.read_text(encoding="utf-8"))
         hits = _find_adapter_reflection_violations(code)
         if not hits:

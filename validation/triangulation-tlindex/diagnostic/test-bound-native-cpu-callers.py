@@ -2,9 +2,8 @@
 
 import datetime
 import importlib.util
-from pathlib import Path
 import unittest
-
+from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
     "callers", Path(__file__).with_name("analyze-bound-native-cpu-callers.py")
@@ -38,9 +37,7 @@ def event(millis, frames=None, thread=29, kind="jdk.ExecutionSample", truncated=
     return {
         "type": kind,
         "values": {
-            "startTime": datetime.datetime.fromtimestamp(
-                millis / 1000, datetime.timezone.utc
-            ).isoformat(),
+            "startTime": datetime.datetime.fromtimestamp(millis / 1000, datetime.UTC).isoformat(),
             "sampledThread": {"javaThreadId": thread, "javaName": "AWT-EventQueue-0"},
             "stackTrace": {"frames": frames or [], "truncated": truncated},
         },

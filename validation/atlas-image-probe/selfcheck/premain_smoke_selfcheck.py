@@ -5,11 +5,11 @@ import contextlib
 import hashlib
 import importlib.util
 import io
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "premain-smoke.py"

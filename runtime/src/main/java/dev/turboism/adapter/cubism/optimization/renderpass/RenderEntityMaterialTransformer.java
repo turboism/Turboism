@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.renderpass;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
@@ -15,7 +15,6 @@ import java.util.Objects;
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -239,11 +238,11 @@ public final class RenderEntityMaterialTransformer implements ClassFileTransform
                 GET_RENDERER_DESCRIPTOR)) {
             throw new IllegalArgumentException("GEntity.getRenderer shape mismatch");
         }
-        final ClassReader reader = HostClassWriters.newClassReader(bytes);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final int[] applied = {0};
-        reader.accept(
-                HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+        final byte[] rewritten = AdapterBytecode.rewriteClass(
+                bytes,
+                loader,
+                writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -258,14 +257,14 @@ public final class RenderEntityMaterialTransformer implements ClassFileTransform
                         }
                         return new IdentitySentinelRewriter(downstream, applied);
                     }
-                }),
-                ClassReader.EXPAND_FRAMES);
-        if (applied[0] != EXPECTED_ENTITY_EQUALITY_SITES) {
+                },
+                () -> applied[0] == EXPECTED_ENTITY_EQUALITY_SITES);
+        if (rewritten == null) {
             throw new IllegalStateException("GEntity.getRenderer rewrite sites != 1: " + applied[0]);
         }
         matches++;
         sites += applied[0];
-        return writer.toByteArray();
+        return rewritten;
     }
 
     private byte[] transformMaterial(final byte[] bytes) {
@@ -292,12 +291,12 @@ public final class RenderEntityMaterialTransformer implements ClassFileTransform
                 throw new IllegalArgumentException("GMaterial." + key.name() + " shape mismatch");
             }
         }
-        final ClassReader reader = HostClassWriters.newClassReader(bytes);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final int[] appliedClear = {0};
         final int[] appliedPairs = {0};
-        reader.accept(
-                HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+        final byte[] rewritten = AdapterBytecode.rewriteClass(
+                bytes,
+                loader,
+                writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                     private int classVersion;
 
                     @Override
@@ -330,15 +329,15 @@ public final class RenderEntityMaterialTransformer implements ClassFileTransform
                         }
                         return downstream;
                     }
-                }),
-                ClassReader.EXPAND_FRAMES);
-        if (appliedClear[0] != 1 || appliedPairs[0] != EXPECTED_PAIR_SITES) {
+                },
+                () -> appliedClear[0] == 1 && appliedPairs[0] == EXPECTED_PAIR_SITES);
+        if (rewritten == null) {
             throw new IllegalStateException(
                     "GMaterial rewrite sites clear=" + appliedClear[0] + " pairs=" + appliedPairs[0]);
         }
         matches++;
         sites++;
-        return writer.toByteArray();
+        return rewritten;
     }
 
     private static Map<MethodKey, Integer> buildPairKeyMethods() {
@@ -397,7 +396,7 @@ public final class RenderEntityMaterialTransformer implements ClassFileTransform
 
     private static int countEntitySentinelChecks(final byte[] bytes) {
         final int[] count = {0};
-        HostClassWriters.newClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -445,7 +444,7 @@ public final class RenderEntityMaterialTransformer implements ClassFileTransform
 
     private static void verifyClearValuesPattern(final byte[] bytes) {
         final int[] counts = new int[2];
-        HostClassWriters.newClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -490,7 +489,7 @@ public final class RenderEntityMaterialTransformer implements ClassFileTransform
 
     private static void verifyPairKeyPatterns(final byte[] bytes) {
         final int[] count = {0};
-        HostClassWriters.newClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

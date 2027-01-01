@@ -59,7 +59,7 @@ def verify(saved, reopened, save_run, reopen_run, save_artifacts, artifacts):
         "complete eleven pose namespace",
     )
     identities = {m["id"]: m["sourceGuid"] for m in packed["meshes"]}
-    for i, (before, frame, pose) in enumerate(zip(a["frames"], b["frames"], POSES)):
+    for i, (before, frame, pose) in enumerate(zip(a["frames"], b["frames"], POSES, strict=False)):
         file = root / f"{i}.png"
         raw = file.read_bytes()
         name = f"source-texture-render/{i}.png"
@@ -90,7 +90,7 @@ def verify(saved, reopened, save_run, reopen_run, save_artifacts, artifacts):
             and {v["artMeshId"]: v["sourceGuid"] for v in frame["lastObservation"]} == identities,
             "complete chart consumption",
         )
-        for requested, observed in zip(frame["requested"], frame["lastObservation"]):
+        for requested, observed in zip(frame["requested"], frame["lastObservation"], strict=False):
             require(
                 requested["artMeshId"] == observed["artMeshId"]
                 and requested["sourceGuid"] == observed["sourceGuid"]

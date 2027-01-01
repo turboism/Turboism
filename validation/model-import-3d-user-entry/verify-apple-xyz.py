@@ -6,14 +6,15 @@ Does not fit captured coordinates; raster visibility is outside this geometry ga
 import argparse
 import hashlib
 import json
-from pathlib import Path
-import numpy as np
 import runpy
+from pathlib import Path
+
+import numpy as np
 
 HERE = Path(__file__).resolve().parent
-O = runpy.run_path(str(HERE / "verify-xyz-content.py"))
-POSES = O["POSES"]
-require = O["require"]
+MOD = runpy.run_path(str(HERE / "verify-xyz-content.py"))
+POSES = MOD["POSES"]
+require = MOD["require"]
 SOURCE_SHA = "3b31ef1167d6aa75c5746906838ad1e37447718ece116512c187337be0f87999"
 CENTER = np.array([0, 130.6125549674034, 0])
 SCALE = 2.954462184876577
@@ -85,10 +86,10 @@ def verify(report, charts, artifact_reader):
         and all(a["keys"] == [-180 + 7.5 * i for i in range(49)] for a in warps[0]["axes"]),
         "dense X/Y geometry keys",
     )
-    O["rotation_inventory"](report)
+    MOD["rotation_inventory"](report)
     meshes = imported["meshes"]
     require(len(meshes) == len(charts) == 98, "complete native apple chart inventory")
-    for mesh, chart in zip(meshes, charts):
+    for mesh, chart in zip(meshes, charts, strict=False):
         require(
             mesh["vertexCount"] == chart["count"]
             and mesh["triangleCount"] == chart["triangles"]
@@ -105,7 +106,7 @@ def verify(report, charts, artifact_reader):
     frames = report["frames"]
     require(len(frames) == 12, "complete XYZ pose bank")
     results = []
-    for i, (frame, pose) in enumerate(zip(frames, POSES)):
+    for i, (frame, pose) in enumerate(zip(frames, POSES, strict=False)):
         require(
             frame["poseXYZ"] == list(pose) and len(frame["evaluated"]) == 98, "pose/mesh identity"
         )
@@ -115,8 +116,10 @@ def verify(report, charts, artifact_reader):
             "complete native consumption witness",
         )
         wanted = {p[0]: p[4] for p in imported["parameters"]}
-        wanted.update({axes[axis]: value for axis, value in zip(("X", "Y", "Z"), pose)})
-        for observation, mesh in zip(frame["lastObservation"], meshes):
+        wanted.update(
+            {axes[axis]: value for axis, value in zip(("X", "Y", "Z"), pose, strict=False)}
+        )
+        for observation, mesh in zip(frame["lastObservation"], meshes, strict=False):
             require(
                 observation["artMeshId"] == mesh["id"]
                 and observation["sourceGuid"] == mesh["sourceGuid"],
@@ -137,9 +140,9 @@ def verify(report, charts, artifact_reader):
             0 < len(raw) <= 8 * 1024 * 1024 and hashlib.sha256(raw).hexdigest() == frame["sha256"],
             "native PNG identity and budget",
         )
-        matrix = np.array([O["transform"](v, pose) for v in np.eye(3)]).T
+        matrix = np.array([MOD["transform"](v, pose) for v in np.eye(3)]).T
         maximum = 0
-        for observation, mesh, chart in zip(frame["evaluated"], meshes, charts):
+        for observation, mesh, chart in zip(frame["evaluated"], meshes, charts, strict=False):
             require(observation["id"] == mesh["id"], "native source identity/order")
             expected = (chart["xyz"] - CENTER) @ matrix.T
             expected = np.column_stack((512 + SCALE * expected[:, 0], 512 - SCALE * expected[:, 1]))
@@ -154,8 +157,8 @@ def verify(report, charts, artifact_reader):
     for a, b in ((1, 2), (3, 4), (5, 6)):
         require(
             max(
-                O["G"]["error"](x["positions"], y["positions"])
-                for x, y in zip(frames[a]["evaluated"], frames[b]["evaluated"])
+                MOD["G"]["error"](x["positions"], y["positions"])
+                for x, y in zip(frames[a]["evaluated"], frames[b]["evaluated"], strict=False)
             )
             <= 0.001,
             "apple +/-180 native seam",

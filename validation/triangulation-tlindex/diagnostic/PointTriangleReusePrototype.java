@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.*;
 import java.net.*;
 import java.nio.file.*;
@@ -147,34 +148,34 @@ public final class PointTriangleReusePrototype {
         Arm(URL[] urls, boolean candidate) throws Exception {
             loader = new Loader(urls, candidate);
             vector = loader.loadClass(VECTOR.replace('/', '.'));
-            constructor = vector.getConstructor(float.class, float.class);
-            count = vector.getField("ownedConstructorCount");
+            constructor = ProbeReflect.publicConstructor(vector, float.class, float.class);
+            count = ProbeReflect.publicField(vector, "ownedConstructorCount");
             Class<?> outer = loader.loadClass(POINT.replace('/', '.'));
             Class<?> type = loader.loadClass((POINT + "$a").replace('/', '.'));
-            Field field = Arrays.stream(outer.getDeclaredFields())
+            Field field = Arrays.stream(ProbeReflect.declaredFields(outer))
                     .filter(f -> Modifier.isStatic(f.getModifiers()) && f.getType() == type)
                     .findFirst()
                     .orElseThrow();
             field.setAccessible(true);
             companion = field.get(null);
-            method = type.getMethod("a", vector, float[].class, int[].class, int.class, boolean.class);
+            method = ProbeReflect.publicMethod(type, "a", vector, float[].class, int[].class, int.class, boolean.class);
         }
 
         String invoke(Float px, Float py, float[] coords, int[] indices, int stride, boolean nullable)
                 throws Exception {
-            Object p = px == null ? null : constructor.newInstance(px, py);
+            Object p = px == null ? null : ProbeReflect.construct(constructor, px, py);
             float[] before = coords == null ? null : coords.clone();
             int[] beforeIndices = indices == null ? null : indices.clone();
             try {
-                Object result = method.invoke(companion, p, coords, indices, stride, nullable);
+                Object result = ProbeReflect.invoke(method, companion, p, coords, indices, stride, nullable);
                 if (!Arrays.equals(before, coords) || !Arrays.equals(beforeIndices, indices))
                     throw new AssertionError("input mutated");
                 if (p != null
-                        && (Float.floatToRawIntBits(
-                                                (float) vector.getMethod("getX").invoke(p))
+                        && (Float.floatToRawIntBits((float) ProbeReflect.publicMethod(vector, "getX")
+                                                .invoke(p))
                                         != Float.floatToRawIntBits(px)
-                                || Float.floatToRawIntBits(
-                                                (float) vector.getMethod("getY").invoke(p))
+                                || Float.floatToRawIntBits((float) ProbeReflect.publicMethod(vector, "getY")
+                                                .invoke(p))
                                         != Float.floatToRawIntBits(py))) throw new AssertionError("point mutated");
                 return snapshot(result);
             } catch (InvocationTargetException e) {
@@ -196,7 +197,7 @@ public final class PointTriangleReusePrototype {
     static String snapshot(Object value) throws Exception {
         if (value == null) return "null";
         List<String> fields = new ArrayList<>();
-        for (Field f : value.getClass().getDeclaredFields())
+        for (Field f : ProbeReflect.declaredFields(value.getClass()))
             if (!Modifier.isStatic(f.getModifiers())) {
                 f.setAccessible(true);
                 Object v = f.get(value);

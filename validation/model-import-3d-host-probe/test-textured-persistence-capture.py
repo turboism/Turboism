@@ -3,11 +3,11 @@
 import copy
 import json
 import os
-from pathlib import Path
 import runpy
 import struct
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULE = runpy.run_path(str(ROOT / "scripts/test/test_model_import_3d_whole_import.py"))
@@ -83,7 +83,9 @@ class TexturedPersistenceCaptureTests(unittest.TestCase):
     def test_rejects_projected_source_with_rehashed_snapshot(self):
         c = copy.deepcopy(self.base)
         sources, _ = GATE["CUBE"]["cube_source"](CUBE)
-        for row, snapshot, vertices in zip(c["state"]["meshes"], c["snapshots"], sources):
+        for row, snapshot, vertices in zip(
+            c["state"]["meshes"], c["snapshots"], sources, strict=False
+        ):
             snapshot["positions"] = GATE["CUBE"]["truth"](vertices, 0, 0)
             row["snapshotSha256"] = GATE["RENDER"]["fingerprint"](snapshot)
         with self.assertRaisesRegex(ValueError, "image-space texture source geometry"):

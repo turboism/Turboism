@@ -3,11 +3,11 @@
 
 import copy
 import json
-from pathlib import Path
 import runpy
 import shutil
 import sys
 import tempfile
+from pathlib import Path
 
 artifacts = Path(sys.argv[1])
 saved = json.loads((artifacts / "report.json").read_text())

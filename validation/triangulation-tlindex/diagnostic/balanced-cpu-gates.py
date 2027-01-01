@@ -2,7 +2,6 @@
 
 import math
 
-
 ORDER = [
     ("baseline1", "baseline"),
     ("candidate1", "candidate"),
@@ -25,7 +24,7 @@ def evaluate(legs):
         raise ValueError("expected exactly four predeclared ABBA legs")
     sequences = [x["sequence"] for x in legs]
     if any(not isinstance(s, int) or s <= 0 for s in sequences) or any(
-        a >= b for a, b in zip(sequences, sequences[1:])
+        a >= b for a, b in zip(sequences, sequences[1:], strict=False)
     ):
         raise ValueError("invalid submission order")
     if len({x["jobId"] for x in legs}) != 4 or len({x["runId"] for x in legs}) != 4:

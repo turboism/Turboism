@@ -6,6 +6,7 @@ import hashlib
 import json
 import runpy
 from pathlib import Path
+
 import numpy as np
 from PIL import Image
 
@@ -89,7 +90,7 @@ def verify_export_section(r, artifacts):
         "exact packed source namespace",
     )
     source = {m["id"]: m for m in r["reopened"]["meshes"]}
-    for i, (mesh, row) in enumerate(zip(packed["meshes"], e["packedSource"])):
+    for i, (mesh, row) in enumerate(zip(packed["meshes"], e["packedSource"], strict=False)):
         old = source[mesh["id"]]
         for field in (
             "sourceGuid",
@@ -147,7 +148,7 @@ def verify_export_section(r, artifacts):
         {p.name for p in root.iterdir()} == {f"{i}.png" for i in range(11)},
         "exact atlas PNG namespace",
     )
-    for i, (frame, pose) in enumerate(zip(capture["frames"], PAIR["POSES"])):
+    for i, (frame, pose) in enumerate(zip(capture["frames"], PAIR["POSES"], strict=False)):
         raw = (root / f"{i}.png").read_bytes()
         require(
             frame["index"] == i
@@ -173,7 +174,7 @@ def verify_export_section(r, artifacts):
             == 98,
             "full atlas consumption",
         )
-        for request, actual in zip(frame["requested"], frame["lastObservation"]):
+        for request, actual in zip(frame["requested"], frame["lastObservation"], strict=False):
             require(
                 request["artMeshId"] == actual["artMeshId"]
                 and request["sourceGuid"] == actual["sourceGuid"]

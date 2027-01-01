@@ -1,12 +1,12 @@
 """Stream allocation samples bound to same-recording native EDT envelopes."""
 
 import argparse
-from collections import Counter
 import datetime
 import importlib.util
 import json
-from pathlib import Path
 import subprocess
+from collections import Counter
+from pathlib import Path
 
 
 def module(name, path):
@@ -20,7 +20,8 @@ def summarize(events, windows, chain):
     if [w["cycle"] for w in windows] != [1, 2, 3] or len({w["javaThreadId"] for w in windows}) != 1:
         raise ValueError("three ordered scopes on one EDT required")
     if any(w["startEpochMillis"] >= w["endEpochMillis"] for w in windows) or any(
-        a["endEpochMillis"] >= b["startEpochMillis"] for a, b in zip(windows, windows[1:])
+        a["endEpochMillis"] >= b["startEpochMillis"]
+        for a, b in zip(windows, windows[1:], strict=False)
     ):
         raise ValueError("invalid invocation windows")
     counters = [
@@ -120,11 +121,11 @@ def summarize(events, windows, chain):
                 (f.get("method") or {}).get("descriptor", ""),
                 f.get("bytecodeIndex"),
             )
-            for (owner, name), f in zip(pairs, frames)
+            for (owner, name), f in zip(pairs, frames, strict=False)
         )
         c["sites"][(cls, partition, sites, bool(trace.get("truncated")))] += weight
     cycles = []
-    for window, c in zip(windows, counters):
+    for window, c in zip(windows, counters, strict=False):
         if c["counts"]["samples"] == 0:
             raise ValueError("missing native EDT allocation samples")
         if any(

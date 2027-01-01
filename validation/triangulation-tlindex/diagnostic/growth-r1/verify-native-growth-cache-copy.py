@@ -5,8 +5,8 @@ import hashlib
 import importlib.util
 import json
 import os
-from pathlib import Path
 import shutil
+from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("guard", SOURCE / "verify-native-mesh-edge-loop.py")

@@ -30,7 +30,10 @@ def verify(report, axes):
         "isolated history tip",
     )
     require(len(saved) == len(axes) == 2 and len(set(axes)) == 2, "two driver axes")
-    hashes = lambda entries: [hashlib.sha256(e.encode()).hexdigest() for e in entries]
+
+    def hashes(entries):
+        return [hashlib.sha256(e.encode()).hexdigest() for e in entries]
+
     prefix = hashes(root["entries"])
     ready = None
     previous_revision = root["revision"]
@@ -84,7 +87,7 @@ def verify(report, axes):
             require(before == ready, "unowned history between poses")
         changes = [
             (axis, old, new)
-            for axis, old, new in zip(axes, saved, row["pose"])
+            for axis, old, new in zip(axes, saved, row["pose"], strict=False)
             if number(old) != number(new)
         ]
         priming = row.get("priming")
@@ -125,7 +128,7 @@ def verify(report, axes):
                 "driver entry count/revision",
             )
             seen = {e["entryId"] for e in before["entries"] if e["entryId"]}
-            for e, (axis, old, new) in zip(driven["entries"][position:], changes):
+            for e, (axis, old, new) in zip(driven["entries"][position:], changes, strict=False):
                 require(
                     e["significant"] is True
                     and e["entryId"]
@@ -197,7 +200,10 @@ def verify_pixels(section, geometry, axes):
         "managerBindingId",
         "entryIds",
     )
-    summary = lambda full: {k: full[k] for k in summary_keys}
+
+    def summary(full):
+        return {k: full[k] for k in summary_keys}
+
     require(
         section["entryHistory"] == summary(geometry["historyAfter"]),
         "pixel entry history is not geometry exit",
@@ -259,7 +265,7 @@ def verify_priming(prime, returned, axes):
         require(len({p["guid"] for p in rows}) == len(rows), "priming parameter identities")
         return {p["guid"]: (p["id"], number(p["value"])) for p in rows}
 
-    for detail, back in zip(prime["meshes"], returned):
+    for detail, back in zip(prime["meshes"], returned, strict=False):
         requested, actual = detail["requested"], detail["actual"]
         require(
             detail["waitReason"] == "CONSUMED"
@@ -281,7 +287,7 @@ def verify_priming(prime, returned, axes):
             params(requested, "live") == params(actual, "live") == params(actual, "consumed"),
             "priming consumed values",
         )
-        for axis, value in zip(axes, prime["pose"]):
+        for axis, value in zip(axes, prime["pose"], strict=False):
             require(
                 [v for name, v in params(actual, "live").values() if name == axis]
                 == [number(value)],

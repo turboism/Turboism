@@ -42,8 +42,11 @@ done
 
 if [ -n "${TURBOISM_VALIDATION_MOC_FIXTURE:-}" ]; then
   moc_hash="$(sha256sum "$TURBOISM_VALIDATION_MOC_FIXTURE" | cut -d ' ' -f 1)"
-  [ "$moc_hash" = 'aa59f7a3dc3b30b23b5f10afd9192ed755e4d01dc9a12442d99b972a418e2543' ] \
-    || { echo 'error: official MOC fixture hash mismatch' >&2; exit 1; }
+  [ "$moc_hash" = 'aa59f7a3dc3b30b23b5f10afd9192ed755e4d01dc9a12442d99b972a418e2543' ] ||
+    {
+      echo 'error: official MOC fixture hash mismatch' >&2
+      exit 1
+    }
   mkdir -p "$out/validation/moc"
   cp "$TURBOISM_VALIDATION_MOC_FIXTURE" "$out/validation/moc/Haru.moc3"
   cp "$base/moc-fixture-source.json" "$out/validation/moc/source.json"

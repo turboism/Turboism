@@ -199,11 +199,7 @@ def _ref_positions():
         "controls": {
             "before": st(),
             **reset(),
-            **{
-                "pair-%s-%s" % (o, s): rolled()
-                for o in ("false", "true")
-                for s in ("false", "true")
-            },
+            **{f"pair-{o}-{s}": rolled() for o in ("false", "true") for s in ("false", "true")},
             "triple": rolled(),
             "mixedCommit": {
                 "before": st(),
@@ -858,7 +854,7 @@ def verify_morph_order(r, verify_snapshot, common):
     }
     rows = section["samples"]
     require([s["id"] for s in rows] == [s[0] for s in SAMPLES], "sample inventory")
-    for row, (name, m, n, order) in zip(rows, SAMPLES):
+    for row, (name, m, n, order) in zip(rows, SAMPLES, strict=False):
         require(
             row["status"] == "PASS"
             and "failure" not in row
@@ -963,7 +959,9 @@ def verify_morph_order(r, verify_snapshot, common):
             and f["drawOrder"] == order,
             "calculated order " + name,
         )
-        error = max(math.hypot(a[0] - b[0], a[1] - b[1]) for a, b in zip(f["positions"], B))
+        error = max(
+            math.hypot(a[0] - b[0], a[1] - b[1]) for a, b in zip(f["positions"], B, strict=False)
+        )
         require(
             error <= 0.1
             and common["number"](row["maxErrorPixels"])
@@ -1016,7 +1014,7 @@ def verify_morph_order(r, verify_snapshot, common):
             common["history"](w["historyAfter"], initial)
         require(writes[0]["historyBefore"] == expected_writes[0], "reset history anchor")
         require(writes[0]["historyAfter"] == writes[1]["historyBefore"], "reset write chain")
-        for w, changed in zip(writes, (before_params[2] != 0, before_params[3] != 0)):
+        for w, changed in zip(writes, (before_params[2] != 0, before_params[3] != 0), strict=False):
             if changed:
                 param_transition(w["historyBefore"], w["historyAfter"])
             else:
@@ -1055,7 +1053,7 @@ def verify_morph_order(r, verify_snapshot, common):
     mutated_diff = moved(ordered(half_written, fm, 800), fn, V)
     for order_first in (False, True):
         for same in (False, True):
-            name = "pair-%s-%s" % (str(order_first).lower(), str(same).lower())
+            name = f"pair-{str(order_first).lower()}-{str(same).lower()}"
             row = controls[name]
             state(row["before"], half_written)
             state(row["after"], half_written)
@@ -1131,16 +1129,16 @@ def verify_morph_order(r, verify_snapshot, common):
     require(mc["mutated"]["history"] == controls_history, "mixedCommit in-flight committed early")
     state(mc["after"], mixed)
     for i in (1, 2):
-        state(mc["undone%d" % i], half_written)
+        state(mc[f"undone{i}"], half_written)
         require(
-            mc["undone%d" % i]["history"]["position"] == mc["before"]["history"]["position"]
-            and mc["undone%d" % i]["history"]["entryIds"] == mc["after"]["history"]["entryIds"],
+            mc[f"undone{i}"]["history"]["position"] == mc["before"]["history"]["position"]
+            and mc[f"undone{i}"]["history"]["entryIds"] == mc["after"]["history"]["entryIds"],
             "mixedCommit undo identity",
         )
-        state(mc["redone%d" % i], mixed)
+        state(mc[f"redone{i}"], mixed)
         require(
-            mc["redone%d" % i]["history"]["position"] == mc["after"]["history"]["position"]
-            and mc["redone%d" % i]["history"]["entryIds"] == mc["after"]["history"]["entryIds"],
+            mc[f"redone{i}"]["history"]["position"] == mc["after"]["history"]["position"]
+            and mc[f"redone{i}"]["history"]["entryIds"] == mc["after"]["history"]["entryIds"],
             "mixedCommit redo must restore the committed entry identity",
         )
     state(mc["final"], half_written)
@@ -1244,6 +1242,6 @@ def verify_morph_order(r, verify_snapshot, common):
     clocks = [v[k] for v in receipts for k in ("historyBefore", "historyAfter")]
     require(
         len({h["generation"] for h in clocks}) == 1
-        and all(a["revision"] <= b["revision"] for a, b in zip(clocks, clocks[1:])),
+        and all(a["revision"] <= b["revision"] for a, b in zip(clocks, clocks[1:], strict=False)),
         "provider-local clock drift",
     )

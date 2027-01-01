@@ -43,7 +43,10 @@ def analyze(controller):
     assert (n, k) == (1108, 6144)
     flat = struct.unpack_from(">" + str(n * 2) + "f", raw, 8)
     ix = struct.unpack_from(">" + str(k) + "i", raw, 8 + n * 8)
-    f32 = lambda v: struct.unpack(">f", struct.pack(">f", v))[0]
+
+    def f32(v):
+        return struct.unpack(">f", struct.pack(">f", v))[0]
+
     source = report["candidateGeometry"]
     before = report["candidateBefore"]
     after = report["candidateCommitted"]
@@ -52,7 +55,7 @@ def analyze(controller):
     assert before["positions"] == source["positions"] and before["uvs"] == source["uvs"]
     assert all(
         [f32(u), f32(v)] == [f32(x / 1024), f32(y / 256)]
-        for (x, y), (u, v) in zip(source["positions"], source["uvs"])
+        for (x, y), (u, v) in zip(source["positions"], source["uvs"], strict=False)
     )
     assert before["positions"] == after["positions"] and before["uvs"] == after["uvs"]
     assert (

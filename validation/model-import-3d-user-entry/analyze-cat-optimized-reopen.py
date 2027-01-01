@@ -6,6 +6,7 @@ import math
 import runpy
 import sys
 from pathlib import Path
+
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
@@ -34,7 +35,7 @@ def analyze(save_root, reopen_root):
     )
     assert len(report["frames"]) == 9
     identities = None
-    for i, (frame, pose) in enumerate(zip(report["frames"], POSES)):
+    for i, (frame, pose) in enumerate(zip(report["frames"], POSES, strict=False)):
         assert frame["XYZ"] == pose and frame["artifact"] == f"cat-frames/{i}.png"
         path = PAIR["read_artifact"](root, frame["artifact"])
         assert PAIR["digest"](path) == frame["sha256"]
@@ -51,7 +52,7 @@ def analyze(save_root, reopen_root):
         for row in rows:
             assert row["live"]["values"] == row["consumed"]["values"]
             parameters = {r[1]: r[2] for r in row["consumed"]["values"]}
-            for label, wanted in zip(("Pitch", "Yaw", "Roll"), pose):
+            for label, wanted in zip(("Pitch", "Yaw", "Roll"), pose, strict=False):
                 assert [v for n, v in parameters.items() if n.startswith("Param3D" + label)] == [
                     wanted
                 ]

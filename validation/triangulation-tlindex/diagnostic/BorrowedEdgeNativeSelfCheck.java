@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
@@ -112,17 +113,17 @@ public final class BorrowedEdgeNativeSelfCheck {
             StringBuilder row =
                     new StringBuilder().append(faceIds.get(triangle)).append('|');
             for (String getter : new String[] {"a", "b", "c"}) {
-                Object vertex = face.getMethod(getter).invoke(triangle);
+                Object vertex = ProbeReflect.publicMethod(face, getter).invoke(triangle);
                 require(pointIds.containsKey(vertex), "no substituted endpoint identities");
                 row.append(pointIds.get(vertex))
                         .append(':')
-                        .append(point.getMethod("getIndex").invoke(vertex))
+                        .append(ProbeReflect.publicMethod(point, "getIndex").invoke(vertex))
                         .append(':')
                         .append(Float.floatToRawIntBits(
-                                (float) point.getMethod("getX").invoke(vertex)))
+                                (float) ProbeReflect.publicMethod(point, "getX").invoke(vertex)))
                         .append(':')
                         .append(Float.floatToRawIntBits(
-                                (float) point.getMethod("getY").invoke(vertex)))
+                                (float) ProbeReflect.publicMethod(point, "getY").invoke(vertex)))
                         .append(';');
             }
             rows.add(row.toString());
@@ -135,9 +136,9 @@ public final class BorrowedEdgeNativeSelfCheck {
         Class<?> host = loader.loadClass(p + "h"), point = loader.loadClass(p + "TriPoint");
         Class<?> face = loader.loadClass(p + "l"), list = loader.loadClass(p + "TriangleList");
         Class<?> edge = loader.loadClass(p + "j"), collection = loader.loadClass(p + "k");
-        Object operation = host.getConstructor().newInstance();
-        Object triangles = list.getConstructor().newInstance();
-        Object edges = collection.getConstructor().newInstance();
+        Object operation = ProbeReflect.publicConstructor(host).newInstance();
+        Object triangles = ProbeReflect.publicConstructor(list).newInstance();
+        Object edges = ProbeReflect.publicConstructor(collection).newInstance();
         IdentityHashMap<Object, Integer> pointIds = new IdentityHashMap<>(), faceIds = new IdentityHashMap<>();
         ArrayList<Object> points = new ArrayList<>();
         Random random = new Random(590000L + fixture);
@@ -163,36 +164,38 @@ public final class BorrowedEdgeNativeSelfCheck {
             }
             if (fixture >= 8 && fixture % 9 == 5 && i == 2) x = Float.NaN;
             if (fixture >= 8 && fixture % 9 == 6 && i == 2) y = Float.POSITIVE_INFINITY;
-            Object vertex =
-                    point.getConstructor(float.class, float.class, int.class).newInstance(x, y, i);
+            Object vertex = ProbeReflect.publicConstructor(point, float.class, float.class, int.class)
+                    .newInstance(x, y, i);
             pointIds.put(vertex, pointIds.size());
             points.add(vertex);
         }
         for (int i = 1; i + 1 < size; i++) {
-            Object triangle = face.getConstructor(point, point, point)
+            Object triangle = ProbeReflect.publicConstructor(face, point, point, point)
                     .newInstance(points.get(0), points.get(i), points.get(i + 1));
             faceIds.put(triangle, faceIds.size());
-            list.getMethod("a", face).invoke(triangles, triangle);
+            ProbeReflect.publicMethod(list, "a", face).invoke(triangles, triangle);
         }
         if (fixture >= 8 && fixture % 9 == 7 && size > 2) {
-            point.getMethod("setX", float.class).invoke(points.get(1), 0.0f);
-            point.getMethod("setY", float.class).invoke(points.get(2), -0.0f);
+            ProbeReflect.publicMethod(point, "setX", float.class).invoke(points.get(1), 0.0f);
+            ProbeReflect.publicMethod(point, "setY", float.class).invoke(points.get(2), -0.0f);
         }
         @SuppressWarnings("unchecked")
         ArrayList<Object> nativeEdges =
-                (ArrayList<Object>) collection.getMethod("a").invoke(edges);
+                (ArrayList<Object>) ProbeReflect.publicMethod(collection, "a").invoke(edges);
         if (size > 0) {
             int count = fixture < 8 ? 1 : 1 + fixture % 7;
             for (int i = 0; i < count; i++) {
                 float y = fixture < 8 ? 0.5f : -8 + i * 2;
-                Object a = point.getConstructor(float.class, float.class, int.class)
+                Object a = ProbeReflect.publicConstructor(point, float.class, float.class, int.class)
                         .newInstance(-20.0f, y, 1000 + i * 2);
-                Object b = point.getConstructor(float.class, float.class, int.class)
+                Object b = ProbeReflect.publicConstructor(point, float.class, float.class, int.class)
                         .newInstance(20.0f, y, 1001 + i * 2);
-                nativeEdges.add(edge.getConstructor(point, point).newInstance(a, b));
+                nativeEdges.add(
+                        ProbeReflect.publicConstructor(edge, point, point).newInstance(a, b));
             }
             if (fixture >= 8 && fixture % 9 == 8) {
-                nativeEdges.add(edge.getConstructor(point, point).newInstance(points.get(0), points.get(1)));
+                nativeEdges.add(
+                        ProbeReflect.publicConstructor(edge, point, point).newInstance(points.get(0), points.get(1)));
             }
         }
         boolean subclass = fixture == 2 || fixture == 3;
@@ -211,12 +214,12 @@ public final class BorrowedEdgeNativeSelfCheck {
                     return super.iterator();
                 }
             };
-            var field = collection.getDeclaredField("a");
+            var field = ProbeReflect.declaredField(collection, "a");
             field.setAccessible(true);
             field.set(edges, replacement);
         }
         if (fixture == 4) nativeEdges.add(0, null);
-        var method = host.getDeclaredMethod("a", list, collection);
+        var method = ProbeReflect.declaredMethod(host, "a", list, collection);
         method.setAccessible(true);
         Control.reset(fast);
         Object returned = null;

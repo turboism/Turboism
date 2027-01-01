@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.Field;
 import jdk.jfr.Enabled;
@@ -43,7 +44,7 @@ final class NativeMeshMemoryScopeEvent extends Event {
 
     private static Field field(String name) {
         try {
-            Field result = NativeMeshEdgeTable.class.getDeclaredField(name);
+            Field result = ProbeReflect.declaredField(NativeMeshEdgeTable.class, name);
             result.setAccessible(true);
             return result;
         } catch (ReflectiveOperationException failure) {

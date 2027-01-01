@@ -3,8 +3,9 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import runpy
+from pathlib import Path
+
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
@@ -15,7 +16,7 @@ require = APPLE["require"]
 def measure(charts, report):
     meshes = report["imported"]["meshes"]
     require(len(charts) == len(meshes) > 0, "boundary chart inventory")
-    for chart, mesh in zip(charts, meshes):
+    for chart, mesh in zip(charts, meshes, strict=False):
         require(
             chart["count"] == mesh["vertexCount"]
             and chart["geometrySha256"] == mesh["geometrySha256"],
@@ -42,7 +43,7 @@ def measure(charts, report):
     for frame in report["frames"]:
         require(len(frame["evaluated"]) == len(meshes), "complete native boundary capture")
         arrays = []
-        for captured, mesh in zip(frame["evaluated"], meshes):
+        for captured, mesh in zip(frame["evaluated"], meshes, strict=False):
             require(captured["id"] == mesh["id"], "boundary captured mesh identity")
             points = np.array(captured["positions"], dtype=float)
             require(

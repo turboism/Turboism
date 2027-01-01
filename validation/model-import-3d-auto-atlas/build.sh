@@ -11,10 +11,31 @@ runtime_path=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --sdk) [[ $# -ge 2 ]] || { echo "error: --sdk requires path" >&2; exit 2; }; sdk_path="$2"; shift 2 ;;
-    --runtime) [[ $# -ge 2 ]] || exit 2; runtime_path="$2"; shift 2 ;;
-    --out-dir) [[ $# -ge 2 ]] || { echo "error: --out-dir requires path" >&2; exit 2; }; out_dir="$2"; shift 2 ;;
-    *) echo "error: unknown argument $1" >&2; exit 2 ;;
+  --sdk)
+    [[ $# -ge 2 ]] || {
+      echo "error: --sdk requires path" >&2
+      exit 2
+    }
+    sdk_path="$2"
+    shift 2
+    ;;
+  --runtime)
+    [[ $# -ge 2 ]] || exit 2
+    runtime_path="$2"
+    shift 2
+    ;;
+  --out-dir)
+    [[ $# -ge 2 ]] || {
+      echo "error: --out-dir requires path" >&2
+      exit 2
+    }
+    out_dir="$2"
+    shift 2
+    ;;
+  *)
+    echo "error: unknown argument $1" >&2
+    exit 2
+    ;;
   esac
 done
 
