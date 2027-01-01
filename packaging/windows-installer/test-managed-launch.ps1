@@ -1,4 +1,4 @@
-# Synthetic production-seam gate for the Windows managed launcher.
+﻿# Synthetic production-seam gate for the Windows managed launcher.
 # It creates only temporary Cubism-shaped fixtures; it never discovers or starts
 # an installed Cubism host. Subprocess fixtures use a test-only probe/argument-echo executable;
 # real application-artifact admission is covered separately by Java/host validation.

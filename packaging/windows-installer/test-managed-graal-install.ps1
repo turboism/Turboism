@@ -1,4 +1,4 @@
-# Offline regression for the production native Graal installer.
+﻿# Offline regression for the production native Graal installer.
 # All files are synthetic; no Cubism, Java executable, or network is used.
 [CmdletBinding()]
 param()
