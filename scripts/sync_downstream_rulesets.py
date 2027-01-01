@@ -39,12 +39,10 @@ import urllib.request
 from pathlib import Path
 from typing import Any, TypeGuard
 
-_REPO_ROOT = next(
-    p
-    for p in Path(__file__).resolve().parents
-    if (p / "gradle/common-java.gradle.kts").is_file()
-    or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
-)
+_MARKER = "gradle/common-java.gradle.kts"
+_REPO_ROOT = next((p for p in Path(__file__).resolve().parents if (p / _MARKER).is_file()), None)
+if _REPO_ROOT is None:
+    raise ValueError(f"no Turboism repository root above {Path(__file__).resolve()}")
 DEFAULT_CONFIG_PATH = _REPO_ROOT / "tooling" / "rulesets" / "downstream-rulesets.json"
 MAIN_RULESET_CONFIG_PATH = _REPO_ROOT / "tooling" / "rulesets" / "main-ruleset.json"
 DEFAULT_API_BASE = "https://api.github.com"

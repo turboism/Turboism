@@ -193,8 +193,13 @@ def resolve_draft_releases(source: dict, versions: list[str]) -> list[str]:
         if not isinstance(envelopes, list) or not envelopes:
             raise ValueError("missing 'releases' and 'envelopes'")
         covered: set[str] = set()
-        for envelope in envelopes:
-            covered.update(expand(envelope["versions"], versions))
+        for idx, envelope in enumerate(envelopes):
+            if not isinstance(envelope, dict) or "versions" not in envelope:
+                raise ValueError(f"envelopes[{idx}] missing required 'versions' field")
+            env_versions = envelope["versions"]
+            if not isinstance(env_versions, str) or not env_versions.strip():
+                raise ValueError(f"envelopes[{idx}]['versions'] must be a non-empty string")
+            covered.update(expand(env_versions, versions))
         resolved = [v for v in versions if v in covered]
     elif isinstance(declared, str):
         resolved = expand(declared, versions)

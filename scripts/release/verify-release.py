@@ -14,27 +14,25 @@ import zipfile
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
-_SCRIPTS_DIR = str(
-    next(p for p in Path(__file__).resolve().parents if (p / "turboism_dev").is_dir())
-)
+
+def _find_scripts_dir(anchor: Path | str = __file__) -> Path:
+    """Resolve the repository ``scripts/`` directory by searching upward from ``anchor``."""
+    path = Path(anchor).resolve()
+    scripts_dir = next((p for p in (path, *path.parents) if (p / "turboism_dev").is_dir()), None)
+    if scripts_dir is None:
+        raise ValueError(f"no scripts/turboism_dev directory above {path}")
+    return scripts_dir
+
+
+_SCRIPTS_DIR = str(_find_scripts_dir())
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from turboism_dev.hashing import sha256_file as sha256
+from turboism_dev.hashing import sha256_file as sha256  # noqa: E402
+from turboism_dev.paths import repo_root  # noqa: E402
 
 STRICT_VERSION = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
-FORBIDDEN_CUBISM_JAR_LIST = (
-    (
-        next(
-            p
-            for p in Path(__file__).resolve().parents
-            if (p / "gradle/common-java.gradle.kts").is_file()
-            or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
-        )
-    )
-    / "packaging"
-    / "forbidden-cubism-jars.txt"
-)
+FORBIDDEN_CUBISM_JAR_LIST = repo_root(__file__) / "packaging" / "forbidden-cubism-jars.txt"
 
 
 def load_forbidden_cubism_jars() -> frozenset[str]:

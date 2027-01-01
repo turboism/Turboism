@@ -175,6 +175,41 @@ class DeclarativeDraftReleasesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             resolve_draft_releases({"envelopes": []}, self.VERSIONS)
 
+    def test_malformed_envelopes_raise_contextual_value_error(self):
+        with self.assertRaisesRegex(ValueError, r"envelopes\[0\].*versions"):
+            resolve_draft_releases({"envelopes": [{"value": {}}]}, self.VERSIONS)
+        with self.assertRaisesRegex(ValueError, r"envelopes\[1\].*versions"):
+            resolve_draft_releases(
+                {"envelopes": [{"versions": "5.0.00-", "value": {}}, "not-a-dict"]},
+                self.VERSIONS,
+            )
+        with self.assertRaisesRegex(ValueError, r"envelopes\[0\]\['versions'\]"):
+            resolve_draft_releases({"envelopes": [{"versions": "", "value": {}}]}, self.VERSIONS)
+
+    def test_render_wraps_missing_envelope_versions_as_value_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            version = "9.9.99"
+
+            def put(relative, value):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(value), encoding="utf-8")
+
+            put("compatibility/cubism/reviewed-releases.json", json.loads(table([version])))
+            put(
+                f"build/generated/verification/cubism-{version}-ui-test.json",
+                {"selectors": []},
+            )
+            put(
+                "compatibility/cubism/draft-src/ui-test.json",
+                {"family": "ui-test", "envelopes": [{"value": {}}], "entries": {}},
+            )
+            with self.assertRaises(ValueError) as failure:
+                render(root)
+            self.assertIn("invalid family/release declaration", str(failure.exception))
+            self.assertIn("envelopes[0]", str(failure.exception))
+
 
 if __name__ == "__main__":
     unittest.main()
