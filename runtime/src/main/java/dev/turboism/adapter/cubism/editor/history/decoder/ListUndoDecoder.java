@@ -1180,9 +1180,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             return "history.value-codec-unavailable";
         }
         if (left.booleanValue() == right.booleanValue()) return "";
-        if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
-            return "history.detail.node-or-depth-limit";
-        }
+        if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) return "history.detail.node-or-depth-limit";
         changes.add(change(
                 property, HistoryVocabulary.encodeBoolean(left), HistoryVocabulary.encodeBoolean(right), context));
         return "";
