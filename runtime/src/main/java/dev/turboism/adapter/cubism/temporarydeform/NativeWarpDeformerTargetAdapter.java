@@ -45,7 +45,9 @@ final class NativeWarpDeformerTargetAdapter
     private final String bezierCacheKeyClassName;
 
     private Object actionContext;
+    private TemporaryDeformFrameBatch frameBatch;
     private List<Point2> strokeConversionBaseline;
+    private List<?> strokePointRefs;
     private Object cachedBezierGrid;
     private int bezierCols;
     private int bezierRows;
@@ -112,7 +114,15 @@ final class NativeWarpDeformerTargetAdapter
     /** Binds the active stroke action context used to resolve the editable keyform. */
     @Override
     public void setActionContext(final Object actionContext) {
-        this.actionContext = actionContext;
+        if (this.actionContext != actionContext) {
+            this.actionContext = actionContext;
+            this.strokePointRefs = null;
+        }
+    }
+
+    @Override
+    public void setFrameBatch(final TemporaryDeformFrameBatch batch) {
+        this.frameBatch = batch;
     }
 
     @Override
@@ -134,7 +144,9 @@ final class NativeWarpDeformerTargetAdapter
     @Override
     public void snapshotStrokeBaseline() {
         try {
-            strokeConversionBaseline = captureConversionCanvasPoints();
+            final List<?> refs = resolveEditablePointRefExList();
+            strokePointRefs = refs;
+            strokeConversionBaseline = NativeTargetHostSupport.captureCanvasPoints(bindings, refs);
             cachedBezierGrid = resolveBezierGrid();
             if (cachedBezierGrid != null) {
                 captureBezierBaseline(cachedBezierGrid);
@@ -143,6 +155,7 @@ final class NativeWarpDeformerTargetAdapter
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            strokePointRefs = null;
             RuntimeDiagnostics.warn(
                     LOG_COMPONENT,
                     "Failed to snapshot warp baseline: " + failure.getClass().getSimpleName());
@@ -154,6 +167,7 @@ final class NativeWarpDeformerTargetAdapter
     public void clearStrokeBaseline() {
         strokeConversionBaseline = null;
         strokeBezierBaseline = null;
+        strokePointRefs = null;
     }
 
     @Override
@@ -217,12 +231,26 @@ final class NativeWarpDeformerTargetAdapter
         try {
             final List<Point2> baseline =
                     strokeConversionBaseline != null ? strokeConversionBaseline : captureConversionCanvasPoints();
-            final List<?> refs = resolveEditablePointRefExList();
+            List<?> refs = strokePointRefs;
+            if (refs == null || refs.size() != baseline.size()) {
+                refs = resolveEditablePointRefExList();
+                if (strokeConversionBaseline != null) {
+                    strokePointRefs = refs;
+                }
+            }
             if (refs == null || refs.size() != baseline.size()) {
                 return;
             }
+            final TemporaryDeformFrameBatch batch = frameBatch;
+            if (batch != null) {
+                batch.beforeTargetWrite(this);
+            }
             NativeTargetHostSupport.setPointRefPositions(bindings, classes, refs, baseline, deltaByPointIndex);
-            NativeTargetHostSupport.propagateModelChanges(model);
+            if (batch != null) {
+                batch.markDirty(this, model);
+            } else {
+                NativeTargetHostSupport.propagateModelChanges(model);
+            }
             notifySourceUpdated();
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to apply conversion deltas", failure);
@@ -291,18 +319,26 @@ final class NativeWarpDeformerTargetAdapter
             final int convRows =
                     bindings.invokeInt0("warpDeformerSource", "warpDeformerSourceGetRow", source, "getRow") + 1;
             final float[] projectedCanvas = createPointsOnBezier(grid, convCols, convRows);
-            final List<?> convRefs = resolveEditablePointRefExList();
-            if (convRefs != null && projectedCanvas != null && projectedCanvas.length >= convRefs.size() * STRIDE_2D) {
-                Method fallbackMove = null;
-                for (int i = 0; i < convRefs.size(); i++) {
-                    final Object ref = convRefs.get(i);
-                    final Object canvasVec = bindings.newVec2(
-                            vecClass, projectedCanvas[i * STRIDE_2D], projectedCanvas[i * STRIDE_2D + 1]);
-                    fallbackMove = NativeTargetHostSupport.setSinglePointRefPosition(
-                            bindings, ref, vecClass, canvasVec, fallbackMove);
+            List<?> convRefs = strokePointRefs;
+            if (convRefs == null
+                    || (strokeConversionBaseline != null && convRefs.size() != strokeConversionBaseline.size())) {
+                convRefs = resolveEditablePointRefExList();
+                if (strokeConversionBaseline != null) {
+                    strokePointRefs = convRefs;
                 }
             }
-            NativeTargetHostSupport.propagateModelChanges(model);
+            final TemporaryDeformFrameBatch batch = frameBatch;
+            if (batch != null) {
+                batch.beforeTargetWrite(this);
+            }
+            if (convRefs != null && projectedCanvas != null && projectedCanvas.length >= convRefs.size() * STRIDE_2D) {
+                NativeTargetHostSupport.setPointRefCanvasPositions(bindings, classes, convRefs, projectedCanvas);
+            }
+            if (batch != null) {
+                batch.markDirty(this, model);
+            } else {
+                NativeTargetHostSupport.propagateModelChanges(model);
+            }
             notifySourceUpdated();
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to apply bezier deltas", failure);

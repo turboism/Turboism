@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext;
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Method;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Native-backed {@link TemporaryDeformContext.RotationDeformerTarget} wrapping one selected
@@ -32,6 +33,7 @@ final class NativeRotationDeformerTargetAdapter
     private final TemporaryDeformHostBindings bindings;
 
     private Object actionContext;
+    private TemporaryDeformFrameBatch frameBatch;
     private TransformBaseline strokeBaseline;
 
     NativeRotationDeformerTargetAdapter(
@@ -77,6 +79,11 @@ final class NativeRotationDeformerTargetAdapter
     @Override
     public void setActionContext(final Object actionContext) {
         this.actionContext = actionContext;
+    }
+
+    @Override
+    public void setFrameBatch(final TemporaryDeformFrameBatch batch) {
+        this.frameBatch = batch;
     }
 
     @Override
@@ -155,6 +162,10 @@ final class NativeRotationDeformerTargetAdapter
             throw new IllegalArgumentException("scaleMultiplier must be finite and positive");
         }
         try {
+            final TemporaryDeformFrameBatch batch = frameBatch;
+            if (batch != null) {
+                batch.beforeTargetWrite(this);
+            }
             final TransformBaseline base = strokeBaseline != null ? strokeBaseline : readBaseline();
             final Object form = resolveEditableForm();
             writeOrigin(form, base.origin().x() + originDelta.x(), base.origin().y() + originDelta.y());
@@ -166,7 +177,11 @@ final class NativeRotationDeformerTargetAdapter
                     base.angleDegrees() + angleDeltaDegrees);
             bindings.invokeVoidFloat(
                     "rotationDeformerForm", "rotationFormSetScale", form, "setScale", base.scale() * scaleMultiplier);
-            NativeTargetHostSupport.propagateModelChanges(model);
+            if (batch != null) {
+                batch.markDirty(this, model);
+            } else {
+                NativeTargetHostSupport.propagateModelChanges(model);
+            }
             notifySourceUpdated();
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to apply RotationDeformer transform delta", failure);
@@ -269,9 +284,10 @@ final class NativeRotationDeformerTargetAdapter
                 bindings.invokeVoid0("deformerSource", "deformerSourceSetUpdatedFlag", source, SET_UPDATED_FLAG_METHOD);
                 return;
             }
-            final Method setUpdated = HostHandleBinder.optionalPublicMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
-            if (setUpdated != null) {
-                TemporaryDeformHostBindings.invokeMethod(setUpdated, source);
+            final Optional<MethodHandle> setUpdated =
+                    HostHandleBinder.optionalMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
+            if (setUpdated.isPresent()) {
+                TemporaryDeformHostBindings.invokeHandle(setUpdated.get(), source);
             }
         } catch (ReflectiveOperationException ignored) {
         }
