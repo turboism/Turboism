@@ -3,8 +3,8 @@ turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.viewport-temp-snapshot-bar
 version: 0.70.20
 kind: feature
-status: development
-delivery: development-only
+status: preview
+delivery: store-candidate
 category: workflow
 tags: snapshot, ghosting, onion-skin, viewport, modeling
 turboismApi: "[0.70.20,)"
@@ -14,7 +14,7 @@ interface: none
 
 # Viewport Temp Snapshot Bar
 
-> **Official Turboism plugin** · **Status: Development**
+> **Official Turboism plugin** · **Status: Preview**
 
 Adds a purely event-driven temporary snapshot control bar directly above the Live2D Cubism modeling canvas for 4-slot pose capture, one-click ghosting toggle, and instant hide across all 21 reviewed Cubism Editor versions (`5.0.00`–`5.3.05`).
 
@@ -40,6 +40,7 @@ Adds a purely event-driven temporary snapshot control bar directly above the Liv
 
 - Turboism API `[0.70.20,)`
 - Live2D Cubism Editor `5.0.00` – `5.3.05`
+- **Distribution & installation:** Distributed exclusively via the official **Turboism Plugin Marketplace / Plugin Directory** (`turboism-plugin-directory`). Not bundled in standard Turboism release packages or installers.
 
 <!-- compatibility:begin -->
 **Cubism Editor version support (generated):** all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions).
@@ -49,8 +50,8 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-- This is a **development-only** source-repository plugin. It is not currently distributed in standard Turboism release packages, the installer bundle, or the official Plugin Marketplace / Plugin Directory.
-- Build and load it from this repository's development runtime, then enable **Viewport Temp Snapshot Bar** in **Turboism → Plugin Management** and restart Cubism if prompted.
+- This plugin is distributed **exclusively via the official Turboism Plugin Marketplace / Plugin Directory** and is not bundled in standard Turboism release packages or the installer bundle.
+- Open **Turboism → Plugin Management → Marketplace** (or download from the official Plugin Directory), install **Viewport Temp Snapshot Bar**, enable it, and restart Cubism Editor if prompted.
 
 ## How to use
 
@@ -82,7 +83,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Status and limitations
 
-- Status: Development.
+- Status: Preview.
 - Requires an active Cubism modeling view; automatically hides when viewing animation timelines or when no document is open.
 - Does not intercept Cubism's native temporary snapshot menu items or native shortcuts; use the **Refresh Snapshot State** action (`Ctrl+Alt+R` or via **Snap ▾**) to resync if changed via native menus.
 
