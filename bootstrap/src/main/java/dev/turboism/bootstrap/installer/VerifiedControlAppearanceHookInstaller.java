@@ -30,6 +30,11 @@ public final class VerifiedControlAppearanceHookInstaller implements AutoCloseab
     private static final String PREFIX = "cubism.ui-control-appearance.";
 
     private final HookInstallSession session;
+    private final NativeDeformerTreeAppearanceBridge.Selectors deformerTreeSelectors;
+    private final NativeDeformerControlRowAppearanceBridge.Selectors deformerControlSelectors;
+    private final NativeParameterAppearanceBridge.Selectors parameterSelectors;
+    private final NativePartTreeAppearanceBridge.Selectors partSelectors;
+    private boolean bound;
 
     private VerifiedControlAppearanceHookInstaller(
             final Instrumentation instrumentation,
@@ -45,36 +50,16 @@ public final class VerifiedControlAppearanceHookInstaller implements AutoCloseab
             final LoadedClassIndex loadedClasses) {
         Objects.requireNonNull(instrumentation, "instrumentation");
         Objects.requireNonNull(hostClassLoader, "hostClassLoader");
-        Objects.requireNonNull(deformerTreeSelectors, "deformerTreeSelectors");
-        Objects.requireNonNull(deformerControlSelectors, "deformerControlSelectors");
-        Objects.requireNonNull(parameterSelectors, "parameterSelectors");
-        Objects.requireNonNull(partSelectors, "partSelectors");
-        Objects.requireNonNull(coordinator, "coordinator");
+        this.deformerTreeSelectors = Objects.requireNonNull(deformerTreeSelectors, "deformerTreeSelectors");
+        this.deformerControlSelectors = Objects.requireNonNull(deformerControlSelectors, "deformerControlSelectors");
+        this.parameterSelectors = Objects.requireNonNull(parameterSelectors, "parameterSelectors");
+        this.partSelectors = Objects.requireNonNull(partSelectors, "partSelectors");
         this.session = HookInstallSession.builder(instrumentation, hostClassLoader, Set.copyOf(targetClassNames))
                 .loadedClasses(loadedClasses)
                 .transformers(transformers)
                 .bridge(
-                        () -> {
-                            NativeDeformerTreeAppearanceBridge.install(
-                                    hostGeneration,
-                                    deformerTreeSelectors,
-                                    new DeformerTreeControlAppearanceProvider(coordinator));
-                            NativeDeformerControlRowAppearanceBridge.install(
-                                    hostGeneration,
-                                    deformerControlSelectors,
-                                    new DeformerControlRowAppearanceProvider(coordinator));
-                            NativeParameterAppearanceBridge.install(
-                                    parameterSelectors,
-                                    new ParameterControlAppearanceProvider(hostGeneration, coordinator));
-                            NativePartTreeAppearanceBridge.install(
-                                    hostGeneration, partSelectors, new PartTreeControlAppearanceProvider(coordinator));
-                        },
-                        () -> {
-                            NativeParameterAppearanceBridge.uninstall();
-                            NativePartTreeAppearanceBridge.uninstall();
-                            NativeDeformerControlRowAppearanceBridge.uninstall();
-                            NativeDeformerTreeAppearanceBridge.uninstall();
-                        })
+                        coordinator != null ? () -> bind(hostGeneration, coordinator) : () -> {},
+                        this::uninstallBridges)
                 .restorePolicy(HookInstallSession.RestorePolicy.BEST_EFFORT_AFTER_BRIDGE_UNINSTALL)
                 .useSnapshotOnRestore()
                 .build();
@@ -113,9 +98,38 @@ public final class VerifiedControlAppearanceHookInstaller implements AutoCloseab
             final PaletteAppearanceCoordinator coordinator,
             final LoadedClassIndex loadedClasses) {
         Objects.requireNonNull(resolver, "resolver");
+        Objects.requireNonNull(coordinator, "coordinator");
         if (hostGeneration <= 0) {
             throw new IllegalArgumentException("control appearance requires an exact supported active generation");
         }
+        return createFromVerifiedResolver(instrumentation, resolver, hostGeneration, coordinator, loadedClasses);
+    }
+
+    /**
+     * Builds an installer for early ({@code HOST_RESOLVED}) transformer installation without
+     * publishing native appearance bridges until {@link #bind(long, PaletteAppearanceCoordinator)}
+     * runs during {@code RUNTIME_STARTED}.
+     *
+     * @param instrumentation the instrumentation
+     * @param resolver the verified member resolver
+     * @param loadedClasses the loaded-class snapshot of this install phase, or {@code null} to
+     *     enumerate the loaded classes on install
+     * @return the early-install hook installer
+     */
+    public static VerifiedControlAppearanceHookInstaller fromVerifiedResolverForEarlyInstall(
+            final Instrumentation instrumentation,
+            final VerifiedMemberResolver resolver,
+            final LoadedClassIndex loadedClasses) {
+        Objects.requireNonNull(resolver, "resolver");
+        return createFromVerifiedResolver(instrumentation, resolver, 0L, null, loadedClasses);
+    }
+
+    private static VerifiedControlAppearanceHookInstaller createFromVerifiedResolver(
+            final Instrumentation instrumentation,
+            final VerifiedMemberResolver resolver,
+            final long hostGeneration,
+            final PaletteAppearanceCoordinator coordinator,
+            final LoadedClassIndex loadedClasses) {
         final ClassLoader loader = resolver.hostClassLoader();
         final StaticSelector deformerRenderer = instanceMethod(resolver, "deformer-label.renderer");
         final StaticSelector deformerRowSource = instanceMethod(resolver, "deformer-row.source");
@@ -253,6 +267,40 @@ public final class VerifiedControlAppearanceHookInstaller implements AutoCloseab
                         loader),
                 coordinator,
                 loadedClasses);
+    }
+
+    /**
+     * Publishes the four control-appearance bridges once the runtime coordinator and host
+     * generation are available.
+     *
+     * @param hostGeneration the exact supported active host generation
+     * @param coordinator the runtime palette appearance coordinator
+     */
+    public synchronized void bind(final long hostGeneration, final PaletteAppearanceCoordinator coordinator) {
+        Objects.requireNonNull(coordinator, "coordinator");
+        if (hostGeneration <= 0) {
+            throw new IllegalArgumentException("control appearance requires an exact supported active generation");
+        }
+        NativeDeformerTreeAppearanceBridge.install(
+                hostGeneration, deformerTreeSelectors, new DeformerTreeControlAppearanceProvider(coordinator));
+        NativeDeformerControlRowAppearanceBridge.install(
+                hostGeneration, deformerControlSelectors, new DeformerControlRowAppearanceProvider(coordinator));
+        NativeParameterAppearanceBridge.install(
+                parameterSelectors, new ParameterControlAppearanceProvider(hostGeneration, coordinator));
+        NativePartTreeAppearanceBridge.install(
+                hostGeneration, partSelectors, new PartTreeControlAppearanceProvider(coordinator));
+        bound = true;
+    }
+
+    private synchronized void uninstallBridges() {
+        if (!bound) {
+            return;
+        }
+        bound = false;
+        NativeParameterAppearanceBridge.uninstall();
+        NativePartTreeAppearanceBridge.uninstall();
+        NativeDeformerControlRowAppearanceBridge.uninstall();
+        NativeDeformerTreeAppearanceBridge.uninstall();
     }
 
     /**

@@ -18,7 +18,9 @@ import java.util.stream.Collectors;
 /** Installs exact model/animation file and editor-exit lifecycle transformers. */
 public final class VerifiedProjectLifecycleHookInstaller implements AutoCloseable {
 
+    private final ProjectLifecycleHostProfile profile;
     private final HookInstallSession session;
+    private NativeProjectLifecycleBridge bridge;
 
     /**
      * Creates a new {@code VerifiedProjectLifecycleHookInstaller} instance.
@@ -54,24 +56,56 @@ public final class VerifiedProjectLifecycleHookInstaller implements AutoCloseabl
             final ProjectFileLifecycleCoordinator projectFiles,
             final EditorLifecycleCoordinator editor,
             final LoadedClassIndex loadedClasses) {
+        this(
+                instrumentation,
+                hostClassLoader,
+                profile,
+                Objects.requireNonNull(projectFiles, "projectFiles"),
+                Objects.requireNonNull(editor, "editor"),
+                loadedClasses,
+                true);
+    }
+
+    /**
+     * Creates an installer for early ({@code HOST_RESOLVED}) transformer installation without
+     * publishing the native bridge until
+     * {@link #bind(ProjectFileLifecycleCoordinator, EditorLifecycleCoordinator)} runs.
+     *
+     * @param instrumentation the instrumentation
+     * @param hostClassLoader the hostClassLoader
+     * @param profile the profile
+     * @param loadedClasses the loaded-class snapshot of this install phase, or {@code null} to
+     *     enumerate the loaded classes on install
+     */
+    public VerifiedProjectLifecycleHookInstaller(
+            final Instrumentation instrumentation,
+            final ClassLoader hostClassLoader,
+            final ProjectLifecycleHostProfile profile,
+            final LoadedClassIndex loadedClasses) {
+        this(instrumentation, hostClassLoader, profile, null, null, loadedClasses, false);
+    }
+
+    private VerifiedProjectLifecycleHookInstaller(
+            final Instrumentation instrumentation,
+            final ClassLoader hostClassLoader,
+            final ProjectLifecycleHostProfile profile,
+            final ProjectFileLifecycleCoordinator projectFiles,
+            final EditorLifecycleCoordinator editor,
+            final LoadedClassIndex loadedClasses,
+            final boolean bindOnInstall) {
         Objects.requireNonNull(instrumentation, "instrumentation");
         Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         final ProjectLifecycleHostProfile reviewed = Objects.requireNonNull(profile, "profile");
+        this.profile = reviewed;
         final ProjectLifecycleNativeMethodTransformer transformer =
                 new ProjectLifecycleNativeMethodTransformer(reviewed.bindings(), hostClassLoader);
-        final NativeProjectLifecycleBridge bridge = new NativeProjectLifecycleBridge(
-                Objects.requireNonNull(projectFiles, "projectFiles"),
-                Objects.requireNonNull(editor, "editor"),
-                reviewed.hostVersion());
         final Set<String> targetClassNames = reviewed.bindings().stream()
                 .map(binding -> VerifiedHookInstallerSupport.toBinaryName(binding.ownerInternalName()))
                 .collect(Collectors.toUnmodifiableSet());
         this.session = HookInstallSession.builder(instrumentation, hostClassLoader, targetClassNames)
                 .loadedClasses(loadedClasses)
                 .transformer(transformer)
-                .bridge(
-                        () -> NativeProjectLifecycleBridge.install(bridge),
-                        () -> NativeProjectLifecycleBridge.uninstall(bridge))
+                .bridge(bindOnInstall ? () -> bind(projectFiles, editor) : () -> {}, this::uninstallBridge)
                 .afterRetransform(retransformed -> {
                     final Set<String> seenLoaded = new HashSet<>();
                     for (final Class<?> type : retransformed) {
@@ -87,6 +121,30 @@ public final class VerifiedProjectLifecycleHookInstaller implements AutoCloseabl
                                             .collect(Collectors.toUnmodifiableSet()));
                 })
                 .build();
+    }
+
+    /**
+     * Publishes the native project-lifecycle bridge once the runtime coordinators are available.
+     *
+     * @param projectFiles the runtime project-file lifecycle coordinator
+     * @param editor the runtime editor lifecycle coordinator
+     */
+    public synchronized void bind(
+            final ProjectFileLifecycleCoordinator projectFiles, final EditorLifecycleCoordinator editor) {
+        final NativeProjectLifecycleBridge next = new NativeProjectLifecycleBridge(
+                Objects.requireNonNull(projectFiles, "projectFiles"),
+                Objects.requireNonNull(editor, "editor"),
+                profile.hostVersion());
+        this.bridge = next;
+        NativeProjectLifecycleBridge.install(next);
+    }
+
+    private synchronized void uninstallBridge() {
+        final NativeProjectLifecycleBridge active = this.bridge;
+        if (active != null) {
+            this.bridge = null;
+            NativeProjectLifecycleBridge.uninstall(active);
+        }
     }
 
     /**

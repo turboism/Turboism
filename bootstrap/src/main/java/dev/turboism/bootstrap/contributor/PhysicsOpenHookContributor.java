@@ -31,7 +31,7 @@ public final class PhysicsOpenHookContributor implements HookContributor {
 
     @Override
     public Phase phase() {
-        return Phase.RUNTIME_STARTED;
+        return Phase.HOST_RESOLVED;
     }
 
     @Override

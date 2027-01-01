@@ -138,13 +138,15 @@ public interface HookContributor {
      * Reports whether this contributor may declare any {@link #precaptureTargets(HookEnvironment)}.
      *
      * <p>The pipeline uses this hint to skip the pre-capture pass with zero executor overhead when
-     * no contributor in the phase declares pre-capture targets. Defaults to {@code true} so custom
-     * contributors overriding {@link #precaptureTargets(HookEnvironment)} continue to run.</p>
+     * no contributor in the phase declares pre-capture targets. Defaults to {@code false} so
+     * contributors without pre-capture targets incur no phase-level thread-pool spin; contributors
+     * that override {@link #precaptureTargets(HookEnvironment)} must also override this method to
+     * return {@code true}.</p>
      *
-     * @return {@code false} only when {@link #precaptureTargets(HookEnvironment)} is guaranteed empty
+     * @return {@code true} when {@link #precaptureTargets(HookEnvironment)} may return targets
      */
     default boolean hasPrecaptureTargets() {
-        return true;
+        return false;
     }
 
     /**

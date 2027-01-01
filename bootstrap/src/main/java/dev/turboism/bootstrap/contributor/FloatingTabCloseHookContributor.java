@@ -15,7 +15,7 @@ public final class FloatingTabCloseHookContributor implements HookContributor {
 
     @Override
     public Phase phase() {
-        return Phase.RUNTIME_STARTED;
+        return Phase.HOST_RESOLVED;
     }
 
     @Override
@@ -52,9 +52,13 @@ public final class FloatingTabCloseHookContributor implements HookContributor {
                 host.classLoader(),
                 environment.loadedClasses());
         installer.install();
+        return installer;
+    }
+
+    @Override
+    public void bind(final HookEnvironment environment) {
         environment
                 .runtime()
                 .ifPresent(runtime -> runtime.info("bootstrap", "Turboism floating-tab close hook installed"));
-        return installer;
     }
 }
