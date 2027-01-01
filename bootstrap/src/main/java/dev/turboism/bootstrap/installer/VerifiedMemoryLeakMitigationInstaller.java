@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Installs and restores the verified memory, GL buffer/texture, undo, image resource, and UI
@@ -135,12 +136,15 @@ public final class VerifiedMemoryLeakMitigationInstaller implements VerifiedHook
 
     private static List<WeaveTarget> targets(final MemoryLeakMitigationTarget target, final WeaveSource source)
             throws Exception {
+        final List<String> owners = target.rewrittenOwners();
+        final Set<String> rewritten = Set.copyOf(owners);
         for (final String dependency : target.targetClasses()) {
-            source.verifyClass(dependency);
+            if (!rewritten.contains(dependency)) {
+                source.verifyClass(dependency);
+            }
         }
         final MemoryLeakMitigationTransformer transformer =
                 new MemoryLeakMitigationTransformer(source.loader(), source.artifact(), target);
-        final List<String> owners = target.rewrittenOwners();
         final List<WeaveTarget> weaveTargets = new ArrayList<>(owners.size());
         for (final String owner : owners) {
             weaveTargets.add(
