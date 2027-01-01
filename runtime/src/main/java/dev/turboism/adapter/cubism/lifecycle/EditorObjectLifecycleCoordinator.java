@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
+import dev.turboism.adapter.cubism.command.export.ImportLifecycleCoordinator;
 import dev.turboism.adapter.cubism.editor.history.HistoryLifecycleEvents;
 import java.util.Objects;
 
@@ -11,6 +12,7 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
     private final HistoryLifecycleEvents historyEvents = new HistoryLifecycleEvents();
     private final EditorClipboardLifecycleCoordinator clipboardEvents = new EditorClipboardLifecycleCoordinator();
     private final ExportLifecycleCoordinator exportLifecycle = new ExportLifecycleCoordinator();
+    private final ImportLifecycleCoordinator importLifecycle = new ImportLifecycleCoordinator();
     private final OwViewerLifecycleEvents owViewerEvents = new OwViewerLifecycleEvents();
 
     /** Creates a new {@code EditorObjectLifecycleCoordinator} instance. */
@@ -76,6 +78,11 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
         return exportLifecycle;
     }
 
+    /** @return the shared coordinator for this editor session's import lifecycle. */
+    public ImportLifecycleCoordinator importLifecycle() {
+        return importLifecycle;
+    }
+
     /** @return the shared publisher for this editor session's OW viewer lifecycle. */
     public OwViewerLifecycleEvents owViewerEvents() {
         return owViewerEvents;
@@ -94,11 +101,13 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
         historyEvents.attachEventBroker(value);
         clipboardEvents.attachEventBroker(value);
         exportLifecycle.attachEventBroker(value);
+        importLifecycle.attachEventBroker(value);
         owViewerEvents.attachEventBroker(value);
     }
 
     @Override
     public void close() {
+        importLifecycle.close();
         exportLifecycle.close();
         clipboardEvents.close();
         semantic.close();
