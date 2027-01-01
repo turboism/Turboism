@@ -227,6 +227,29 @@ class ApngEncoderTest {
     }
 
     @Test
+    void writeFramesReportsFrameEncodingProgress(final @TempDir Path directory) throws Exception {
+        final Path png0 = directory.resolve("frame_000001.png");
+        final Path png1 = directory.resolve("frame_000002.png");
+        final Path png2 = directory.resolve("frame_000003.png");
+        javax.imageio.ImageIO.write(frame(0x20), "png", png0.toFile());
+        javax.imageio.ImageIO.write(frame(0x40), "png", png1.toFile());
+        javax.imageio.ImageIO.write(frame(0x60), "png", png2.toFile());
+
+        final List<String> events = new ArrayList<>();
+        ApngEncoder.writeFrames(
+                List.of(png0, png1, png2),
+                directory.resolve("progress.png"),
+                DELAY_MILLIS,
+                WIDTH,
+                HEIGHT,
+                true,
+                java.awt.Color.WHITE,
+                (phase, completed, total) -> events.add(phase + ":" + completed + "/" + total));
+
+        assertEquals(List.of("ENCODING:1/3", "ENCODING:2/3", "ENCODING:3/3"), events);
+    }
+
+    @Test
     void writeFramesMatchesSequentialEncodingByteForByteAcrossMultiFrameParallelPipeline(final @TempDir Path directory)
             throws Exception {
         final int frameCount = 16;

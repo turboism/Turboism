@@ -90,6 +90,43 @@ public class PngSequenceExporterTest {
     }
 
     @Test
+    void exportReportsFrameEncodingProgress() throws Exception {
+        final Path outputDir = tempDir.resolve("png-seq-progress");
+        final Path scaledOutputDir = tempDir.resolve("png-seq-progress-scaled");
+        final java.util.List<String> directCopyEvents = new java.util.ArrayList<>();
+        final java.util.List<String> parallelEvents = new java.util.ArrayList<>();
+        try (var staging = new FrameStagingDirectory(NoopPluginLogger.INSTANCE)) {
+            staging.append(toPreviewFrame(gradientRgbaFrame(8, 8, 0)));
+            staging.append(toPreviewFrame(gradientRgbaFrame(8, 8, 10)));
+            staging.append(toPreviewFrame(gradientRgbaFrame(8, 8, 20)));
+            final int exportedDirect = PngSequenceExporter.export(
+                    staging.frames(),
+                    outputDir,
+                    8,
+                    8,
+                    8,
+                    8,
+                    true,
+                    Color.WHITE,
+                    (phase, completed, total) -> directCopyEvents.add(phase + ":" + completed + "/" + total));
+            assertEquals(3, exportedDirect);
+            final int exportedParallel = PngSequenceExporter.export(
+                    staging.frames(),
+                    scaledOutputDir,
+                    8,
+                    8,
+                    4,
+                    4,
+                    false,
+                    Color.WHITE,
+                    (phase, completed, total) -> parallelEvents.add(phase + ":" + completed + "/" + total));
+            assertEquals(3, exportedParallel);
+        }
+        assertEquals(List.of("ENCODING:1/3", "ENCODING:2/3", "ENCODING:3/3"), directCopyEvents);
+        assertEquals(List.of("ENCODING:1/3", "ENCODING:2/3", "ENCODING:3/3"), parallelEvents);
+    }
+
+    @Test
     void parallelNonDirectCopyMatchesSequentialPreparedPixelsInExactFrameOrder() throws Exception {
         final int frameCount = 16;
         final Color matte = new Color(0x20, 0x40, 0x60);

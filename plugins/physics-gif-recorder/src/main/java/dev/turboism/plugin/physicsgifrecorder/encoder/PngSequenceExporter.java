@@ -68,7 +68,49 @@ public final class PngSequenceExporter {
                 targetHeight,
                 transparentBackground,
                 backgroundColor,
-                DEFAULT_PREFIX);
+                DEFAULT_PREFIX,
+                null);
+    }
+
+    /**
+     * Exports staged PNG frames into {@code outputDirectory} using {@link #DEFAULT_PREFIX},
+     * reporting frame progress synchronously to {@code progress} when provided.
+     *
+     * @param stagedFrames ordered staged PNG frame files
+     * @param outputDirectory target output directory
+     * @param sourceWidth captured frame width in pixels
+     * @param sourceHeight captured frame height in pixels
+     * @param targetWidth requested output width in pixels
+     * @param targetHeight requested output height in pixels
+     * @param transparentBackground {@code true} to preserve alpha, {@code false} to flatten onto {@code backgroundColor}
+     * @param backgroundColor matte color when flattening alpha
+     * @param progress optional progress listener invoked synchronously after each frame
+     * @return number of exported PNG frames
+     * @throws IOException when reading or writing fails
+     * @throws InterruptedException when interrupted between frames
+     */
+    public static int export(
+            final List<Path> stagedFrames,
+            final Path outputDirectory,
+            final int sourceWidth,
+            final int sourceHeight,
+            final int targetWidth,
+            final int targetHeight,
+            final boolean transparentBackground,
+            final Color backgroundColor,
+            final ExportProgressListener progress)
+            throws IOException, InterruptedException {
+        return export(
+                stagedFrames,
+                outputDirectory,
+                sourceWidth,
+                sourceHeight,
+                targetWidth,
+                targetHeight,
+                transparentBackground,
+                backgroundColor,
+                DEFAULT_PREFIX,
+                progress);
     }
 
     /**
@@ -98,6 +140,49 @@ public final class PngSequenceExporter {
             final Color backgroundColor,
             final String prefix)
             throws IOException, InterruptedException {
+        return export(
+                stagedFrames,
+                outputDirectory,
+                sourceWidth,
+                sourceHeight,
+                targetWidth,
+                targetHeight,
+                transparentBackground,
+                backgroundColor,
+                prefix,
+                null);
+    }
+
+    /**
+     * Exports staged PNG frames into {@code outputDirectory} with a custom filename prefix and
+     * optional progress listener.
+     *
+     * @param stagedFrames ordered staged PNG frame files
+     * @param outputDirectory target output directory
+     * @param sourceWidth captured frame width in pixels
+     * @param sourceHeight captured frame height in pixels
+     * @param targetWidth requested output width in pixels
+     * @param targetHeight requested output height in pixels
+     * @param transparentBackground {@code true} to preserve alpha, {@code false} to flatten onto {@code backgroundColor}
+     * @param backgroundColor matte color when flattening alpha
+     * @param prefix filename prefix for exported frames
+     * @param progress optional progress listener invoked synchronously after each frame
+     * @return number of exported PNG frames
+     * @throws IOException when reading or writing fails
+     * @throws InterruptedException when interrupted between frames
+     */
+    public static int export(
+            final List<Path> stagedFrames,
+            final Path outputDirectory,
+            final int sourceWidth,
+            final int sourceHeight,
+            final int targetWidth,
+            final int targetHeight,
+            final boolean transparentBackground,
+            final Color backgroundColor,
+            final String prefix,
+            final ExportProgressListener progress)
+            throws IOException, InterruptedException {
         Objects.requireNonNull(stagedFrames, "stagedFrames");
         Objects.requireNonNull(outputDirectory, "outputDirectory");
         if (stagedFrames.isEmpty()) {
@@ -108,14 +193,14 @@ public final class PngSequenceExporter {
         }
         final String filePrefix = (prefix == null || prefix.isBlank()) ? DEFAULT_PREFIX : prefix;
         Files.createDirectories(outputDirectory);
-        final int digits =
-                Math.max(MIN_DIGITS, Integer.toString(stagedFrames.size()).length());
+        final int total = stagedFrames.size();
+        final int digits = Math.max(MIN_DIGITS, Integer.toString(total).length());
         final String nameFormat = filePrefix + "%0" + digits + "d.png";
         final boolean directCopy = transparentBackground && sourceWidth == targetWidth && sourceHeight == targetHeight;
 
         if (directCopy) {
             int exported = 0;
-            for (int index = 0; index < stagedFrames.size(); index++) {
+            for (int index = 0; index < total; index++) {
                 if (Thread.currentThread().isInterrupted()) {
                     throw new InterruptedException();
                 }
@@ -131,6 +216,9 @@ public final class PngSequenceExporter {
                     PluginAtomicFiles.moveReplacing(temp, destination, PluginAtomicFiles.Durability.NONE);
                     temp = null;
                     exported++;
+                    if (progress != null) {
+                        progress.onProgress(ExportProgressListener.Phase.ENCODING, exported, total);
+                    }
                 } finally {
                     if (temp != null) {
                         try {
@@ -168,6 +256,9 @@ public final class PngSequenceExporter {
                         PluginAtomicFiles.moveReplacing(temp, destination, PluginAtomicFiles.Durability.NONE);
                         temp = null;
                         exported[0]++;
+                        if (progress != null) {
+                            progress.onProgress(ExportProgressListener.Phase.ENCODING, exported[0], total);
+                        }
                     } finally {
                         if (temp != null) {
                             try {
