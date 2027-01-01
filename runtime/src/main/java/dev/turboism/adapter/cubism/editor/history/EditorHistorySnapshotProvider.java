@@ -527,8 +527,17 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         final boolean canUndo = flag(invokeManagerCanUndo(modelResolver, manager));
         final boolean canRedo = flag(invokeManagerCanRedo(modelResolver, manager));
         final Object tip = position > 0 ? values.get(position - 1) : null;
+        final long currentMetadataEpoch = EditorHistoryMetadataRegistry.metadataEpoch();
         final HistorySnapshot cached = standaloneNativeManagers.cleanSnapshotIfUnchanged(
-                manager, currentGeneration, modelResolver, values.size(), position, canUndo, canRedo, tip);
+                manager,
+                currentGeneration,
+                currentMetadataEpoch,
+                modelResolver,
+                values.size(),
+                position,
+                canUndo,
+                canRedo,
+                tip);
         if (cached != null) {
             return cached;
         }
@@ -567,6 +576,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         return standaloneNativeManagers.snapshotFor(
                 manager,
                 currentGeneration,
+                currentMetadataEpoch,
                 modelResolver,
                 tip,
                 position,
@@ -715,20 +725,30 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
 
     private HistorySnapshot projectSwingManager(
             final Object swingUndoManager, final VerifiedMemberResolver swingResolver, final long currentGeneration) {
+        final long currentMetadataEpoch = EditorHistoryMetadataRegistry.metadataEpoch();
         final List<?> values;
         final boolean canUndo;
         final boolean canRedo;
         final boolean groupActive;
         final int resolvedPosition;
         final Object tip;
-        if (isVerifiedInterfaceManager(swingUndoManager, swingResolver)) {
-            final Object rawEdits = invokeSwingInterfaceEdits(swingResolver, swingUndoManager);
+        final boolean verifiedInterface = isVerifiedInterfaceManager(swingUndoManager, swingResolver);
+        if (verifiedInterface || isVerifiedLegacyManager(swingUndoManager, swingResolver)) {
+            final Object rawEdits = verifiedInterface
+                    ? invokeSwingInterfaceEdits(swingResolver, swingUndoManager)
+                    : invokeSwingLegacyEdits(swingResolver, swingUndoManager);
             if (!(rawEdits instanceof List<?> list)) {
                 return HistorySnapshot.unavailable();
             }
             values = list;
-            canUndo = flag(invokeSwingInterfaceCanUndo(swingResolver, swingUndoManager));
-            canRedo = flag(invokeSwingInterfaceCanRedo(swingResolver, swingUndoManager));
+            canUndo = flag(
+                    verifiedInterface
+                            ? invokeSwingInterfaceCanUndo(swingResolver, swingUndoManager)
+                            : invokeSwingLegacyCanUndo(swingResolver, swingUndoManager));
+            canRedo = flag(
+                    verifiedInterface
+                            ? invokeSwingInterfaceCanRedo(swingResolver, swingUndoManager)
+                            : invokeSwingLegacyCanRedo(swingResolver, swingUndoManager));
             groupActive = readSwingGroupActive(swingUndoManager, swingResolver);
             resolvedPosition = resolveSwingPosition(values, values.size(), canUndo, canRedo, groupActive);
             tip = resolvedPosition > 0 && resolvedPosition <= values.size() ? values.get(resolvedPosition - 1) : null;
@@ -736,31 +756,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 final HistorySnapshot cached = swingManagers.cleanSnapshotIfUnchanged(
                         swingUndoManager,
                         currentGeneration,
-                        swingResolver,
-                        values.size(),
-                        resolvedPosition,
-                        canUndo,
-                        canRedo,
-                        tip);
-                if (cached != null) {
-                    return cached;
-                }
-            }
-        } else if (isVerifiedLegacyManager(swingUndoManager, swingResolver)) {
-            final Object rawEdits = invokeSwingLegacyEdits(swingResolver, swingUndoManager);
-            if (!(rawEdits instanceof List<?> list)) {
-                return HistorySnapshot.unavailable();
-            }
-            values = list;
-            canUndo = flag(invokeSwingLegacyCanUndo(swingResolver, swingUndoManager));
-            canRedo = flag(invokeSwingLegacyCanRedo(swingResolver, swingUndoManager));
-            groupActive = readSwingGroupActive(swingUndoManager, swingResolver);
-            resolvedPosition = resolveSwingPosition(values, values.size(), canUndo, canRedo, groupActive);
-            tip = resolvedPosition > 0 && resolvedPosition <= values.size() ? values.get(resolvedPosition - 1) : null;
-            if (!groupActive) {
-                final HistorySnapshot cached = swingManagers.cleanSnapshotIfUnchanged(
-                        swingUndoManager,
-                        currentGeneration,
+                        currentMetadataEpoch,
                         swingResolver,
                         values.size(),
                         resolvedPosition,
@@ -793,6 +789,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             final HistorySnapshot cached = swingManagers.cleanSnapshotIfUnchanged(
                     swingUndoManager,
                     currentGeneration,
+                    currentMetadataEpoch,
                     swingResolver,
                     summary.entryCount(),
                     summary.position(),
@@ -843,6 +840,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         return swingManagers.snapshotFor(
                 swingUndoManager,
                 currentGeneration,
+                currentMetadataEpoch,
                 swingResolver,
                 tip,
                 finalPosition,
