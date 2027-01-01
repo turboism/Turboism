@@ -52,8 +52,7 @@ final class PhysicsParameterPanelSurfaceSupport {
         T get() throws Exception;
     }
 
-    static void clearTopSlotOnEdt(
-            final Object borderPane, final Object expectedRoot, final String failureLogMessage) {
+    static void clearTopSlotOnEdt(final Object borderPane, final Object expectedRoot, final String failureLogMessage) {
         if (borderPane == null || expectedRoot == null) {
             return;
         }
@@ -91,8 +90,7 @@ final class PhysicsParameterPanelSurfaceSupport {
         return box;
     }
 
-    void runSafely(
-            final BooleanSupplier skipCondition, final CheckedRunnable action, final String failureLogMessage) {
+    void runSafely(final BooleanSupplier skipCondition, final CheckedRunnable action, final String failureLogMessage) {
         refreshGuard.runSafely(skipCondition, action, failureLogMessage);
     }
 
@@ -142,8 +140,7 @@ final class PhysicsParameterPanelSurfaceSupport {
                 FatalErrors.rethrowIfFatal(failure);
                 if (!failureReported) {
                     failureReported = true;
-                    dev.turboism.runtime.log.RuntimeDiagnostics.error(
-                            DIAGNOSTIC_COMPONENT, failureLogMessage, failure);
+                    dev.turboism.runtime.log.RuntimeDiagnostics.error(DIAGNOSTIC_COMPONENT, failureLogMessage, failure);
                 }
             }
         }

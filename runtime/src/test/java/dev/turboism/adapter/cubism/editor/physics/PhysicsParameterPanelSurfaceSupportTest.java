@@ -269,7 +269,8 @@ final class PhysicsParameterPanelSurfaceSupportTest {
         final Object sectionBox = PhysicsParameterPanelSurfaceSupport.createSectionBox(loader, sectionBg);
         assertEquals("com.live2d.ui.container.CVBox", sectionBox.getClass().getName());
         assertEquals(Boolean.TRUE, sectionBox.getClass().getField("opaque").get(sectionBox));
-        assertEquals(sectionBg, sectionBox.getClass().getField("backgroundColor").get(sectionBox));
+        assertEquals(
+                sectionBg, sectionBox.getClass().getField("backgroundColor").get(sectionBox));
         assertEquals(
                 NativePhysicsParameterSurfaceSupport.ROW_GAP,
                 sectionBox.getClass().getField("spacing").getInt(sectionBox));
@@ -317,17 +318,14 @@ final class PhysicsParameterPanelSurfaceSupportTest {
 
     private static ClassLoader compileBoxFixtureLoader() throws Exception {
         final Map<String, String> sources = Map.of(
-                "com.live2d.type.CColor",
-                """
+                "com.live2d.type.CColor", """
                 package com.live2d.type;
                 import java.awt.Color;
                 public final class CColor {
                     public final Color color;
                     public CColor(final Color color) { this.color = color; }
                 }
-                """,
-                "com.live2d.type.CInsets",
-                """
+                """, "com.live2d.type.CInsets", """
                 package com.live2d.type;
                 public final class CInsets {
                     public final int top;
@@ -341,9 +339,7 @@ final class PhysicsParameterPanelSurfaceSupportTest {
                         this.right = right;
                     }
                 }
-                """,
-                "com.live2d.ui.container.CVBox",
-                """
+                """, "com.live2d.ui.container.CVBox", """
                 package com.live2d.ui.container;
                 import com.live2d.type.CColor;
                 import com.live2d.type.CInsets;
@@ -366,38 +362,38 @@ final class PhysicsParameterPanelSurfaceSupportTest {
         assertNotNull(compiler, "JDK JavaCompiler is required");
         final Map<String, byte[]> compiled = new HashMap<>();
         final StandardJavaFileManager standard = compiler.getStandardFileManager(null, null, null);
-        final ForwardingJavaFileManager<StandardJavaFileManager> manager =
-                new ForwardingJavaFileManager<>(standard) {
+        final ForwardingJavaFileManager<StandardJavaFileManager> manager = new ForwardingJavaFileManager<>(standard) {
+            @Override
+            public JavaFileObject getJavaFileForOutput(
+                    final Location location,
+                    final String className,
+                    final JavaFileObject.Kind kind,
+                    final FileObject sibling) {
+                return new SimpleJavaFileObject(
+                        URI.create("mem:///" + className.replace('.', '/') + kind.extension), kind) {
                     @Override
-                    public JavaFileObject getJavaFileForOutput(
-                            final Location location,
-                            final String className,
-                            final JavaFileObject.Kind kind,
-                            final FileObject sibling) {
-                        return new SimpleJavaFileObject(
-                                URI.create("mem:///" + className.replace('.', '/') + kind.extension), kind) {
+                    public OutputStream openOutputStream() {
+                        return new ByteArrayOutputStream() {
                             @Override
-                            public OutputStream openOutputStream() {
-                                return new ByteArrayOutputStream() {
-                                    @Override
-                                    public void close() {
-                                        compiled.put(className, toByteArray());
-                                    }
-                                };
+                            public void close() {
+                                compiled.put(className, toByteArray());
                             }
                         };
                     }
                 };
+            }
+        };
         final List<JavaFileObject> units = new ArrayList<>(sources.size());
         for (final Map.Entry<String, String> entry : sources.entrySet()) {
-            units.add(new SimpleJavaFileObject(
-                    URI.create("string:///" + entry.getKey().replace('.', '/') + ".java"),
-                    JavaFileObject.Kind.SOURCE) {
-                @Override
-                public CharSequence getCharContent(final boolean ignoreEncodingErrors) {
-                    return entry.getValue();
-                }
-            });
+            units.add(
+                    new SimpleJavaFileObject(
+                            URI.create("string:///" + entry.getKey().replace('.', '/') + ".java"),
+                            JavaFileObject.Kind.SOURCE) {
+                        @Override
+                        public CharSequence getCharContent(final boolean ignoreEncodingErrors) {
+                            return entry.getValue();
+                        }
+                    });
         }
         assertTrue(
                 compiler.getTask(null, manager, null, List.of(), null, units).call(),
