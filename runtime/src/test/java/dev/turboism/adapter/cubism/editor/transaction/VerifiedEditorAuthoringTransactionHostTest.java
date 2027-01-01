@@ -119,4 +119,131 @@ final class VerifiedEditorAuthoringTransactionHostTest {
         assertFalse(delC1.chars().anyMatch(Character::isISOControl));
         assertTrue(delC1.contains("a b c"));
     }
+
+    @Test
+    void endEditThrowsWhenHostReturnsFalseOnCommitAndAllowsFalseOnAbort() {
+        dev.turboism.adapter.cubism.editor.host.EditorHostThread.dispatch("endEdit-verification-test", () -> {
+            final FakeEditMode editMode = new FakeEditMode();
+            final FakeDocument document = new FakeDocument(editMode);
+            final VerifiedEditorAuthoringTransactionHost host = createTransactionHost(document);
+            final EditorAuthoringTransactionCoordinator.Binding binding =
+                    host.binding("test-plugin").orElseThrow();
+
+            // 1. Commit returning true succeeds
+            editMode.endResult = true;
+            final Object edit1 = host.beginEdit(binding, "Commit Success");
+            host.endEdit(binding, edit1, false);
+            assertEquals(1, editMode.endCallCount);
+            assertFalse(editMode.lastCancelFlag);
+
+            // 2. Commit returning false throws IllegalStateException
+            editMode.endResult = false;
+            final Object edit2 = host.beginEdit(binding, "Commit Dropped");
+            final IllegalStateException dropped =
+                    assertThrows(IllegalStateException.class, () -> host.endEdit(binding, edit2, false));
+            assertTrue(dropped.getMessage().contains("returned false"));
+            assertEquals(2, editMode.endCallCount);
+            assertFalse(editMode.lastCancelFlag);
+
+            // 3. Abort returning false does NOT throw (native ACEditMode.endEdit(true, null) always returns false)
+            editMode.endResult = false;
+            final Object edit3 = host.beginEdit(binding, "Abort Edit");
+            host.endEdit(binding, edit3, true);
+            assertEquals(3, editMode.endCallCount);
+            assertTrue(editMode.lastCancelFlag);
+            return null;
+        });
+    }
+
+    private static VerifiedEditorAuthoringTransactionHost createTransactionHost(final FakeDocument document) {
+        final String cap = "cubism.editor-model.write";
+        final List<dev.turboism.mapping.verification.StaticSelector> selectors = List.of(
+                dev.turboism.mapping.verification.StaticSelector.method(
+                        "cubism.editor-model.modeling-document.edit-mode",
+                        FakeDocument.class.getName().replace('.', '/'),
+                        "getEditMode",
+                        "()Ljava/lang/Object;",
+                        dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC),
+                dev.turboism.mapping.verification.StaticSelector.method(
+                        "cubism.editor-model.edit-mode.begin",
+                        FakeEditMode.class.getName().replace('.', '/'),
+                        "beginEdit",
+                        "(Ljava/lang/String;)Ljava/lang/Object;",
+                        dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC),
+                dev.turboism.mapping.verification.StaticSelector.method(
+                        "cubism.editor-model.edit-mode.end",
+                        FakeEditMode.class.getName().replace('.', '/'),
+                        "endEdit",
+                        "(ZLjava/lang/Object;)Z",
+                        dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+        final dev.turboism.mapping.verification.VerifiedMemberResolver resolver =
+                dev.turboism.mapping.verification.TestVerifiedResolvers.create(
+                        "5.3.05",
+                        "adapter.editor-model.readwrite",
+                        java.util.Set.of(cap),
+                        java.util.Map.of(
+                                cap,
+                                selectors.stream()
+                                        .map(dev.turboism.mapping.verification.StaticSelector::alias)
+                                        .toList()),
+                        selectors,
+                        VerifiedEditorAuthoringTransactionHostTest.class.getClassLoader());
+        final VerifiedEditorAuthoringTransactionHost.NativeBinding nativeBinding =
+                new VerifiedEditorAuthoringTransactionHost.NativeBinding(
+                        "doc-1", 1L, document, new Object(), new Object());
+        return new VerifiedEditorAuthoringTransactionHost(
+                resolver, () -> nativeBinding, () -> 1L, new AuthoringHistoryPort() {
+                    @Override
+                    public dev.turboism.sdk.cubism.history.HistorySnapshot snapshot() {
+                        return dev.turboism.sdk.cubism.history.HistorySnapshot.unavailable();
+                    }
+
+                    @Override
+                    public void registerTransaction(final Object nativeEntry, final String transactionId) {}
+
+                    @Override
+                    public void registerTransaction(
+                            final Object nativeEntry,
+                            final String transactionId,
+                            final dev.turboism.sdk.cubism.history.HistoryEntryDetail detail,
+                            final Optional<dev.turboism.sdk.cubism.history.HistoryAction> action) {}
+
+                    @Override
+                    public String prepareTransaction(
+                            final Object nativeEntry,
+                            final String transactionId,
+                            final dev.turboism.sdk.cubism.history.HistoryEntryDetail detail,
+                            final Optional<dev.turboism.sdk.cubism.history.HistoryAction> action) {
+                        return transactionId;
+                    }
+                });
+    }
+
+    public static final class FakeDocument {
+        private final FakeEditMode editMode;
+
+        public FakeDocument(final FakeEditMode editMode) {
+            this.editMode = editMode;
+        }
+
+        public Object getEditMode() {
+            return editMode;
+        }
+    }
+
+    public static final class FakeEditMode {
+        boolean endResult = true;
+        int endCallCount;
+        boolean lastCancelFlag;
+
+        public Object beginEdit(final String label) {
+            return new Object();
+        }
+
+        public boolean endEdit(final boolean cancel, final Object callback) {
+            endCallCount++;
+            lastCancelFlag = cancel;
+            return endResult;
+        }
+    }
 }

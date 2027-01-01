@@ -161,7 +161,11 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
         if (editMode == null) {
             throw new IllegalArgumentException("Editor authoring edit token is invalid or closed");
         }
-        require(callSites().editModeEnd(), "cubism.editor-model.edit-mode.end").invoke(editMode, abort, null);
+        final Object committed = require(callSites().editModeEnd(), "cubism.editor-model.edit-mode.end")
+                .invoke(editMode, abort, null);
+        if (!abort && Boolean.FALSE.equals(committed)) {
+            throw new IllegalStateException("Editor authoring edit end returned false");
+        }
     }
 
     @Override
