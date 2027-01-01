@@ -431,9 +431,16 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
         final java.util.function.BooleanSupplier activeScope = () -> !scopeClosed.get()
                 && !dependencies.disposableScope().isSealed()
                 && checkedGenerationAdmission.getAsBoolean();
+        final dev.turboism.core.event.PluginEventOwnerKey pluginEventOwner =
+                dependencies.eventBus() instanceof dev.turboism.core.event.PluginEventBus pluginEventBus
+                        ? pluginEventBus.owner()
+                        : dependencies
+                                .eventBroker()
+                                .pluginOwner(dependencies.descriptor().id());
         final ModelAccessCapabilityResolver.ResolvedCapabilities capabilities = ModelAccessCapabilityResolver.resolve(
                 modelAccess,
                 dependencies.descriptor().id(),
+                pluginEventOwner,
                 dependencies.disposableScope(),
                 () -> activeDocumentId(hostAdapters.projectWorkspace()));
         final CubismModelAccess pluginModelAccess = PluginScopedCubismModelAccess.bind(
@@ -444,12 +451,6 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 appearanceSource,
                 paletteAppearanceCoordinator,
                 capabilities.labelColorAuthoring());
-        final dev.turboism.core.event.PluginEventOwnerKey pluginEventOwner =
-                dependencies.eventBus() instanceof dev.turboism.core.event.PluginEventBus pluginEventBus
-                        ? pluginEventBus.owner()
-                        : dependencies
-                                .eventBroker()
-                                .pluginOwner(dependencies.descriptor().id());
         final RuntimePsdExportService psdExportService;
         if (pluginTasks == null) {
             psdExportService = null;

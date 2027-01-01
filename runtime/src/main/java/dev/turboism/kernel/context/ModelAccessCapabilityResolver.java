@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.editor.deformer.RuntimeSkinningProvider;
 import dev.turboism.adapter.cubism.editor.model.RuntimeModelTemplateProvider;
 import dev.turboism.adapter.cubism.editor.transaction.RuntimeAuthoringTransactionProvider;
 import dev.turboism.adapter.cubism.warp.RuntimeWarpMirrorProvider;
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.sdk.cubism.deformpath.DeformPathService;
 import dev.turboism.sdk.cubism.edit.EditSessionService;
 import dev.turboism.sdk.cubism.id.DocumentId;
@@ -47,6 +48,15 @@ final class ModelAccessCapabilityResolver {
             final String pluginId,
             final DisposableScope disposableScope,
             final Supplier<Optional<DocumentId>> activeDocumentId) {
+        return resolve(modelAccess, pluginId, null, disposableScope, activeDocumentId);
+    }
+
+    static ResolvedCapabilities resolve(
+            final CubismModelAccess modelAccess,
+            final String pluginId,
+            final PluginEventOwnerKey pluginEventOwner,
+            final DisposableScope disposableScope,
+            final Supplier<Optional<DocumentId>> activeDocumentId) {
         Objects.requireNonNull(modelAccess, "modelAccess");
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(disposableScope, "disposableScope");
@@ -57,7 +67,9 @@ final class ModelAccessCapabilityResolver {
                         ? provider.authoringTransactions(pluginId)
                         : AuthoringTransactionService.unavailable();
         final EditSessionService editSessions = modelAccess instanceof RuntimeEditSessionProvider provider
-                ? provider.editSessions(pluginId, activeDocumentId)
+                ? (pluginEventOwner != null
+                        ? provider.editSessions(pluginId, pluginEventOwner, activeDocumentId)
+                        : provider.editSessions(pluginId, activeDocumentId))
                 : EditSessionService.unavailable();
         if (editSessions instanceof RuntimeEditSessionService runtimeService) {
             disposableScope.register(runtimeService::shutdown);
