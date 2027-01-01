@@ -273,11 +273,6 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
     static final String MOVIE_INFO_SET_BEZIER_RESTRICTED =
             "cubism.editor-command.file.movie-info.set-bezier-restricted";
 
-    static final String CREATE_SCENE_FROM_SOUNDS_INSTANCE =
-            "cubism.editor-command.file.create-scene-from-sounds.instance";
-    static final String CREATE_SCENE_FROM_SOUNDS_EXECUTE =
-            "cubism.editor-command.file.create-scene-from-sounds.execute";
-
     static final String PART_PACKAGE_CONSTANTS_INSTANCE = "cubism.editor-command.file.part-package.constants-instance";
     static final String PART_PACKAGE_FILE_EXTENSION = "cubism.editor-command.file.part-package.file-extension";
     static final String PART_PACKAGE_FORMAT_VERSION = "cubism.editor-command.file.part-package.format-version";
