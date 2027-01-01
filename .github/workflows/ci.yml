@@ -1,13 +1,5 @@
-# Minimum ordinary CI gate. Expensive host and release integration checks remain
-# in their dedicated workflows and completed-commit verification paths.
-#
-# The required devCheck job selects checks for documentation and plugin changes.
-# Runtime changes retain devCheck and affected tests. Shared build, SDK, core
-# and unknown changes run the full PR suite. Gradle runs on an isolated Xvfb
-# display. Merge queue (`merge_group`) and pushes to `main` execute the full
-# `devCheck` + `checkCompletedCommit` closure (all module tests, packaged
-# verification, Javadoc, formatting and tooling selftests). This workflow never
-# publishes, allocates a build number or launches a host.
+# PRs select affected checks. Unknown changes retain the full PR suite.
+# Merge groups and main require both devCheck and checkCompletedCommit.
 
 name: CI
 
@@ -51,19 +43,23 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
           cache-cleanup: always
 
-      - name: Ensure isolated display and shell lint tools
+      - name: Prepare display, lint and architecture tools in parallel
         run: |
+          set -euo pipefail
+          npm install --global '@ast-grep/cli@0.51.4' --no-audit --no-fund &
+          npm_pid=$!
+          (
+            python3 -m venv "$RUNNER_TEMP/ci-tools-venv"
+            "$RUNNER_TEMP/ci-tools-venv/bin/python" -m pip install 'PyYAML==6.0.3' 'ruff==0.16.9' 'mypy==2.4.1'
+          ) &
+          python_pid=$!
           if ! command -v xvfb-run >/dev/null || ! command -v shellcheck >/dev/null || ! command -v shfmt >/dev/null; then
             sudo apt-get update
             sudo apt-get install --yes --no-install-recommends xvfb shellcheck shfmt
           fi
-
-      - name: Install pinned lint and architecture tools
-        run: |
-          python3 -m venv "$RUNNER_TEMP/ci-tools-venv"
-          "$RUNNER_TEMP/ci-tools-venv/bin/python" -m pip install 'PyYAML==6.0.3' 'ruff==0.16.9' 'mypy==2.4.1'
+          wait "$npm_pid"
+          wait "$python_pid"
           printf '%s\n' "$RUNNER_TEMP/ci-tools-venv/bin" >> "$GITHUB_PATH"
-          npm install --global '@ast-grep/cli@0.51.4'
 
       - name: Verify the CI coverage contract
         run: python3 scripts/test/test_ci_coverage.py
@@ -72,18 +68,22 @@ jobs:
         run: python3 scripts/check-workflows.py
 
       - name: Run development checks and affected tests on pull requests
+        id: pr
         if: github.event_name == 'pull_request'
         env:
           TURBOISM_SDK_API_BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           SELECTED="$(python3 scripts/select_affected_tests.py --pr --base "$TURBOISM_SDK_API_BASE_REF")"
-          if [[ -z "$SELECTED" ]]; then
-            echo "::error::The PR selector returned no verification tasks."
-            exit 1
-          fi
+          : "${SELECTED:?The PR selector returned no verification tasks.}"
           mapfile -t TASKS <<< "$SELECTED"
-          echo "PR tasks (${#TASKS[@]}): ${TASKS[*]}"
+          case "${TASKS[*]}" in
+            'checkMarkdownLinks checkRepositoryHygiene') echo 'docs=base' >> "$GITHUB_OUTPUT"; exit 0 ;;
+            'checkMarkdownLinks checkOfficialPluginReadmes checkPluginApiRanges checkRepositoryHygiene') echo 'docs=plugin' >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          printf '### PR verification\n\n%d Gradle tasks selected for `%s`.\n' "${#TASKS[@]}" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          trap 'printf "\nGradle elapsed time: %ss (exit %s)\n" "$SECONDS" "$?" >> "$GITHUB_STEP_SUMMARY"' EXIT
+          SECONDS=0
           xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon "${TASKS[@]}" --console=plain --init-script gradle/init-ci-cache.gradle.kts
 
       - name: Install image optimizer for completed-commit verification
@@ -98,6 +98,25 @@ jobs:
           TURBOISM_TEST_GIFSICLE: /usr/bin/gifsicle
           TURBOISM_SDK_API_BASE_REF: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || '') }}
         run: xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck checkCompletedCommit --console=plain --init-script gradle/init-ci-cache.gradle.kts
+
+      # Only the two exact Python-only task sets can bypass Gradle startup.
+      - name: Verify documentation links and repository hygiene
+        if: steps.pr.outputs.docs == 'base' || steps.pr.outputs.docs == 'plugin'
+        run: |
+          set -euo pipefail
+          python3 -m unittest scripts.test.test_check_markdown_links
+          python3 scripts/test/check_markdown_links.py
+          python3 scripts/check_remote_hygiene.py --worktree
+          echo 'Documentation links and repository hygiene passed.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify plugin documentation and API ranges
+        if: steps.pr.outputs.docs == 'plugin'
+        run: |
+          set -euo pipefail
+          python3 -m unittest scripts.test.test_check_official_plugin_readmes scripts.test.test_sync_plugin_api
+          python3 scripts/test/check_official_plugin_readmes.py
+          python3 scripts/sync_plugin_api.py
+          echo 'Plugin README and API range checks passed.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish JUnit failure annotations and summary
         if: failure()
@@ -124,9 +143,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Same-repo pushes, merge queue groups, and PRs run 21-JAR verification via the protected reusable
-  # workflow whenever CUBISM_HOST_ARTIFACTS_TOKEN is configured, and skip with a notice otherwise.
-  # Fork PRs cannot access secrets. Changes to host tables or sidecars retain full devCheck.
+  # The reusable workflow limits path exclusions to optional PR checks.
   host-table-jar-verification:
     name: Host table JAR verification
     if: >-
