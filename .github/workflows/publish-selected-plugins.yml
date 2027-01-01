@@ -22,7 +22,8 @@ on:
       - "settings.gradle.kts"
       - "gradle.properties"
       - "buildSrc/**"
-      - "gradle/**"
+      - "gradle/common-java.gradle.kts"
+      - "gradle/libs.versions.toml"
       - "sdk/**"
   workflow_dispatch:
     inputs:
