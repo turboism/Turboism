@@ -27,8 +27,6 @@ import dev.turboism.sdk.ui.EmbeddedPanelContribution;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.UiScheduler;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -91,18 +89,6 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
     /** Left inset of a single-row card's name and timestamp, keeping them off the thumbnail. */
     static final int ROW_TEXT_INSET = 16;
 
-    /** Extension identifying Cubism animation project files. */
-    private static final String ANIMATION_PROJECT_EXTENSION = ".can3";
-
-    /** Relative icon size inside a grid preview cell so native file icons balance model thumbnails. */
-    private static final double ANIMATION_ICON_GRID_RATIO = 0.65d;
-
-    /** Logical native icon size inside a single-row card's thumbnail cell. */
-    private static final int ROW_ANIMATION_ICON_SIZE = 48;
-
-    /** Height reserved for the card action row so cards without a delete control stay aligned. */
-    private static final int CARD_ACTION_BAR_HEIGHT = 30;
-
     /** Breathing room above the board title, so the header never touches the overlay edge. */
     private static final int HEADER_TOP_INSET = 10;
     /** Left inset that keeps the header text off the overlay edge. */
@@ -128,9 +114,6 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
 
     /** Bundled Lucide mask used by the header clear-filter control. */
     private static final StoragePath LAYOUT_PATH = new StoragePath(StorageRoot.DATA, "recent-project-board/layout.txt");
-
-    private static final DateTimeFormatter MODIFIED_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
 
     private final Map<String, byte[]> previews = new ConcurrentHashMap<>();
     private final Map<String, byte[]> icons = new ConcurrentHashMap<>();
@@ -724,10 +707,6 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
                 && pinnedStore.isPinned(file.id().value());
     }
 
-    boolean hasActiveFilter() {
-        return !searchQuery.isBlank() || typeFilter != ProjectTypeFilter.ALL;
-    }
-
     boolean matchesFilter(final RecentFileSummary file) {
         if (file == null || !typeFilter.matches(file)) {
             return false;
@@ -974,9 +953,5 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
                 }
             }
         }
-    }
-
-    boolean isEnabled() {
-        return enabled;
     }
 }
