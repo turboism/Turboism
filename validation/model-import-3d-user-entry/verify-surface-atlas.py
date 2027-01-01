@@ -7,6 +7,7 @@ import json
 import runpy
 import struct
 from pathlib import Path
+
 import numpy as np
 from PIL import Image
 
@@ -34,20 +35,20 @@ def bits(v):
 
 def verify_meshes(raw, packed, placement):
     require(len(raw) == len(packed) in (1, 2), "complete surface mesh inventory")
-    for old, new in zip(raw, packed):
+    for old, new in zip(raw, packed, strict=False):
         require(
             set(old) == set(new) and all(old[k] == new[k] for k in old if k != "uvs"),
             "all source XY/indices/forms/identities exact",
         )
         require(len(new["uvs"]) == len(old["uvs"]), "all UV slots retained")
-        for previous, current in zip(old["uvs"], new["uvs"]):
+        for previous, current in zip(old["uvs"], new["uvs"], strict=False):
             wanted = [
                 f32((f32(previous[0]) * 512 + placement[2]) / 1024),
                 f32((f32(previous[1]) * 256 + placement[3]) / 1024),
             ]
             require(
                 len(current) == 2
-                and all(abs(bits(a) - bits(b)) <= 1 for a, b in zip(current, wanted)),
+                and all(abs(bits(a) - bits(b)) <= 1 for a, b in zip(current, wanted, strict=False)),
                 "fixed source UV atlas transform within one float32 ULP",
             )
 
@@ -96,7 +97,7 @@ def verify_section(r, glb, artifacts):
             len(state["atlases"]) == 1 and state["atlases"][0][2:] == [1024, 1024, 1],
             "atlas state dimensions",
         )
-        for old, new in zip(original["meshMetadata"], state["meshMetadata"]):
+        for old, new in zip(original["meshMetadata"], state["meshMetadata"], strict=False):
             require(
                 {k: v for k, v in old.items() if k != "input"}
                 == {k: v for k, v in new.items() if k != "input"}
@@ -155,7 +156,7 @@ def verify_section(r, glb, artifacts):
         == {f"{i}.bin" for i in range(count)},
         "packed geometry namespace",
     )
-    for i, (mesh, row) in enumerate(zip(packed["meshes"], e["packedSource"])):
+    for i, (mesh, row) in enumerate(zip(packed["meshes"], e["packedSource"], strict=False)):
         name = f"packed-source/{i}.bin"
         raw = (artifacts / name).read_bytes()
         expected = b"".join(
@@ -188,7 +189,7 @@ def verify_section(r, glb, artifacts):
         capture["sourceTextureRender"]["entryHistory"]["position"],
     )
     differences = []
-    for x, y in zip(frames, r["sourceTextureRender"]["frames"]):
+    for x, y in zip(frames, r["sourceTextureRender"]["frames"], strict=False):
         require(x["pose"] == y["pose"], "same raw/atlas raster pose")
         with Image.open(
             io.BytesIO((artifacts / "atlas-capture" / x["artifact"]).read_bytes())

@@ -11,6 +11,7 @@ import json
 import struct
 import subprocess
 from pathlib import Path
+
 import numpy as np
 
 JAR_SHA = "988ef6a8b5fede84bd43c6dc3a9a045d9a6a974986c3f49fb6f567ccf8c84f21"
@@ -35,7 +36,7 @@ def evaluate(controls, parameter, cells):
 def fit(parameter, source, cells):
     ids, weights = basis(parameter, cells)
     count = (cells + 1) ** 2
-    lookup = {tuple(p): s for p, s in zip(parameter, source)}
+    lookup = {tuple(p): s for p, s in zip(parameter, source, strict=False)}
     grid = np.stack(
         np.meshgrid(np.arange(cells + 1) / cells, np.arange(cells + 1) / cells), axis=-1
     ).reshape(-1, 2)
@@ -107,7 +108,7 @@ def run(a):
         controls = []
         residuals = []
         seams = {}
-        for chart, p, source, resolution, source_ids in charts:
+        for _chart, p, source, resolution, source_ids in charts:
             fit_cells = min(cells, resolution)
             cage = fit(p, source, fit_cells)
             if fit_cells != cells:
@@ -119,7 +120,7 @@ def run(a):
             residuals.append(np.linalg.norm(predicted - source, axis=1))
             controls.append(cage)
             # A shared source position can have independent chart fits; measure separation.
-            for source_id, fitted in zip(source_ids, predicted):
+            for source_id, fitted in zip(source_ids, predicted, strict=False):
                 seams.setdefault(int(source_id), []).append(fitted)
         residual = np.concatenate(residuals)
         seam_max = 0

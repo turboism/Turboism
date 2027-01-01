@@ -1,11 +1,11 @@
 """Owned SDK differential prototype; no production integration or editor launch."""
 
-from pathlib import Path
 import argparse
 import hashlib
 import importlib.util
 import json
 import os
+from pathlib import Path
 
 
 def main():
@@ -21,10 +21,12 @@ def main():
     spec.loader.exec_module(g)
     if g.quiet_jobs():
         raise RuntimeError("formal performance job present")
-    sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+    def sha(p):
+        return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
     jars = []
     pins = {}
-    urls = []
     for version in ["5203", "5302", "5303"]:
         argv = json.loads(
             (

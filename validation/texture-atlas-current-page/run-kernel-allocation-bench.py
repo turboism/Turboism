@@ -2,9 +2,9 @@
 """Compile/run the isolated kernel at the working tree or an immutable git ref."""
 
 import argparse
-from pathlib import Path
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 KERNEL = Path("plugins/atlas-dalsoo-polygon/src/main/java/dev/turboism/plugin/atlasdalsoo/dalsoo")

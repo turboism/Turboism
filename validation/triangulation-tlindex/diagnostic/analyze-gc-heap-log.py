@@ -4,9 +4,8 @@ import argparse
 import datetime
 import hashlib
 import json
-from pathlib import Path
 import re
-
+from pathlib import Path
 
 PREFIX = re.compile(r"^\[([^]]+)\]\[(\d+)ms\]\[\s*(info|debug)\s*\]\[([^]]+)\]\s*(.*)$")
 PHASE = re.compile(r"GC\((\d+)\) Heap (before|after) GC invocations=")

@@ -1,7 +1,7 @@
 import datetime
 import importlib.util
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 
 def load(name, filename):
@@ -28,9 +28,7 @@ def event(stamp, weight=100, frames=None, thread=29, truncated=False):
     return dict(
         type="jdk.ObjectAllocationSample",
         values=dict(
-            startTime=datetime.datetime.fromtimestamp(
-                stamp / 1000, datetime.timezone.utc
-            ).isoformat(),
+            startTime=datetime.datetime.fromtimestamp(stamp / 1000, datetime.UTC).isoformat(),
             weight=weight,
             eventThread=dict(javaThreadId=thread),
             objectClass=dict(name="java/lang/Object"),

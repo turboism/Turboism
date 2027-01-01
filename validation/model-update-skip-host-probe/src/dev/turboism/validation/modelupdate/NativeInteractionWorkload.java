@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.EventQueue;
@@ -116,7 +117,7 @@ final class NativeInteractionWorkload {
                 .append("geometryChecks=source-all-keyforms-interpolated-calculated-raw-bits\n")
                 .append("authoringDriver=native-mouse-not-SDK-replaceGeometry\n");
         if (elision) {
-            final java.util.Properties slots = System.getProperties();
+            final java.util.Properties slots = ProbeReflect.systemProperties();
             if (!(slots.get("turboism.upload-elision.predicate") instanceof java.util.function.BiPredicate<?, ?>)
                     || !(slots.get(ELISION_GATE) instanceof java.util.function.Consumer<?>)) {
                 throw new IllegalArgumentException(
@@ -125,7 +126,7 @@ final class NativeInteractionWorkload {
             report.append("uploadElision.installed=true\n");
         }
         if (stateElision) {
-            final java.util.Properties slots = System.getProperties();
+            final java.util.Properties slots = ProbeReflect.systemProperties();
             if (!(slots.get(STATE_CONSULT) instanceof java.lang.invoke.MethodHandle)
                     || !(slots.get(STATE_GATE) instanceof java.util.function.Consumer<?>)) {
                 throw new IllegalArgumentException(
@@ -134,7 +135,7 @@ final class NativeInteractionWorkload {
             report.append("stateElision.installed=true\n");
         }
         if (inputPath) {
-            final java.util.Properties slots = System.getProperties();
+            final java.util.Properties slots = ProbeReflect.systemProperties();
             if (!(slots.get("turboism.input-path.focus") instanceof java.util.function.Predicate<?>)
                     || !(slots.get(INPUTPATH_GATE) instanceof java.util.function.Consumer<?>)) {
                 throw new IllegalArgumentException("inputPath factor requires the inputPathElision hook installed");
@@ -142,7 +143,7 @@ final class NativeInteractionWorkload {
             report.append("inputPath.installed=true\n");
         }
         if (composite) {
-            final java.util.Properties slots = System.getProperties();
+            final java.util.Properties slots = ProbeReflect.systemProperties();
             if (!(slots.get(COMPOSITE_PREDICATE) instanceof java.util.function.Predicate<?>)
                     || !(slots.get(COMPOSITE_GATE) instanceof java.util.function.Consumer<?>)) {
                 throw new IllegalArgumentException(
@@ -1097,7 +1098,7 @@ final class NativeInteractionWorkload {
     }
 
     private static Map<String, Long> modelStats() {
-        Object slot = System.getProperties().get("turboism.model-update-skip.stats");
+        Object slot = ProbeReflect.systemProperties().get("turboism.model-update-skip.stats");
         if (!(slot instanceof java.util.function.Supplier<?> supplier)
                 || !(supplier.get() instanceof Map<?, ?> values)) {
             throw new IllegalStateException("model-update counters missing");
@@ -1110,7 +1111,7 @@ final class NativeInteractionWorkload {
     }
     /** Arms/disarms the upload-elision bridge for the current leg. */
     private static void setElisionArmed(final boolean enabled) {
-        final Object gate = System.getProperties().get(ELISION_GATE);
+        final Object gate = ProbeReflect.systemProperties().get(ELISION_GATE);
         if (enabled && !(gate instanceof java.util.function.Consumer)) {
             throw new IllegalStateException("upload elision gate absent");
         }
@@ -1121,7 +1122,7 @@ final class NativeInteractionWorkload {
 
     /** Arms/disarms the redundant-state elision bridge for the current leg. */
     private static void setStateElisionArmed(final boolean enabled) {
-        final Object gate = System.getProperties().get(STATE_GATE);
+        final Object gate = ProbeReflect.systemProperties().get(STATE_GATE);
         if (enabled && !(gate instanceof java.util.function.Consumer)) {
             throw new IllegalStateException("state elision gate absent");
         }
@@ -1131,7 +1132,7 @@ final class NativeInteractionWorkload {
     }
 
     private static Map<String, Long> stateElisionStats() {
-        final Object callback = System.getProperties().get(STATE_STATS);
+        final Object callback = ProbeReflect.systemProperties().get(STATE_STATS);
         if (!(callback instanceof java.util.function.Supplier<?> supplier)
                 || !(supplier.get() instanceof Map<?, ?> raw)) {
             return Map.of();
@@ -1146,7 +1147,7 @@ final class NativeInteractionWorkload {
     }
 
     private static Map<String, Long> uploadElisionStats() {
-        final Object callback = System.getProperties().get(ELISION_STATS);
+        final Object callback = ProbeReflect.systemProperties().get(ELISION_STATS);
         if (!(callback instanceof java.util.function.Supplier<?> supplier)
                 || !(supplier.get() instanceof Map<?, ?> raw)) {
             return Map.of();
@@ -1162,7 +1163,7 @@ final class NativeInteractionWorkload {
 
     /** Arms/disarms the input-path elision bridge for the current leg. */
     private static void setInputPathArmed(final boolean enabled) {
-        final Object gate = System.getProperties().get(INPUTPATH_GATE);
+        final Object gate = ProbeReflect.systemProperties().get(INPUTPATH_GATE);
         if (enabled && !(gate instanceof java.util.function.Consumer)) {
             throw new IllegalStateException("input path elision gate absent");
         }
@@ -1172,7 +1173,7 @@ final class NativeInteractionWorkload {
     }
 
     private static Map<String, Long> inputPathStats() {
-        final Object callback = System.getProperties().get(INPUTPATH_STATS);
+        final Object callback = ProbeReflect.systemProperties().get(INPUTPATH_STATS);
         if (!(callback instanceof java.util.function.Supplier<?> supplier)
                 || !(supplier.get() instanceof Map<?, ?> raw)) {
             return Map.of();
@@ -1188,7 +1189,7 @@ final class NativeInteractionWorkload {
 
     /** Arms/disarms the canvas-composite elision bridge for the current leg. */
     private static void setCompositeArmed(final boolean enabled) {
-        final Object gate = System.getProperties().get(COMPOSITE_GATE);
+        final Object gate = ProbeReflect.systemProperties().get(COMPOSITE_GATE);
         if (enabled && !(gate instanceof java.util.function.Consumer)) {
             throw new IllegalStateException("canvas composite elision gate absent");
         }
@@ -1198,7 +1199,7 @@ final class NativeInteractionWorkload {
     }
 
     private static Map<String, Long> clipMaskStats() {
-        final Object callback = System.getProperties().get(CLIPMASK_STATS);
+        final Object callback = ProbeReflect.systemProperties().get(CLIPMASK_STATS);
         if (!(callback instanceof java.util.function.Supplier<?> supplier)
                 || !(supplier.get() instanceof Map<?, ?> raw)) {
             return Map.of();
@@ -1213,7 +1214,7 @@ final class NativeInteractionWorkload {
     }
 
     private static Map<String, Long> compositeStats() {
-        final Object callback = System.getProperties().get(COMPOSITE_STATS);
+        final Object callback = ProbeReflect.systemProperties().get(COMPOSITE_STATS);
         if (!(callback instanceof java.util.function.Supplier<?> supplier)
                 || !(supplier.get() instanceof Map<?, ?> raw)) {
             return Map.of();

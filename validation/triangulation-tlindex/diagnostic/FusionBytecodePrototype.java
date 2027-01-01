@@ -65,16 +65,20 @@ public final class FusionBytecodePrototype implements Opcodes {
             sites.add(block);
         }
         require(sites.size() == 2, "exactly two sites required");
+        var hostMappings = dev.turboism.validation.shared.mapping.ProbeHostMappingResolver.loadDefault();
+        String fusionInstance = hostMappings.resolveFieldOrThrow("triangulation.fusionGuard", "instance");
+        String fusionEnabled = hostMappings.resolveMethodOrThrow("triangulation.fusionGuardState", "isEnabled");
+        String triangleListAdd = hostMappings.resolveMethodOrThrow("triangulation.triangleList", "add");
         for (AbstractInsnNode[] block : sites) {
             FrameNode frame = precedingFrame(block[0]);
             LabelNode original = new LabelNode();
             InsnList guard = new InsnList();
-            guard.add(new FieldInsnNode(GETSTATIC, PACKAGE + "c", "a", "L" + PACKAGE + "c$a;"));
-            guard.add(new MethodInsnNode(INVOKEVIRTUAL, PACKAGE + "c$a", "b", "()Z", false));
+            guard.add(new FieldInsnNode(GETSTATIC, PACKAGE + "c", fusionInstance, "L" + PACKAGE + "c$a;"));
+            guard.add(new MethodInsnNode(INVOKEVIRTUAL, PACKAGE + "c$a", fusionEnabled, "()Z", false));
             guard.add(new JumpInsnNode(IFNE, original));
             guard.add(new VarInsnNode(ALOAD, 4));
             guard.add(new VarInsnNode(ALOAD, ((VarInsnNode) block[1]).var));
-            guard.add(new MethodInsnNode(INVOKEVIRTUAL, LIST, "a", ARG, false));
+            guard.add(new MethodInsnNode(INVOKEVIRTUAL, LIST, triangleListAdd, ARG, false));
             guard.add(new InsnNode(POP));
             guard.add(new JumpInsnNode(GOTO, ((JumpInsnNode) block[3]).label));
             guard.add(original);

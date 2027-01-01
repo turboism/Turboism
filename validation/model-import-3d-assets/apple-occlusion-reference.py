@@ -12,6 +12,7 @@ import json
 import struct
 import time
 from pathlib import Path
+
 import numpy as np
 from PIL import Image
 
@@ -108,7 +109,7 @@ def run(source, out, poses=None):
         )
         np.savez_compressed(out / f"depth-{yaw}-{pitch}.npz", component0=first, component1=second)
 
-        def witness(mask):
+        def witness(mask, first=first, second=second):
             coords = np.argwhere(mask)
             if not len(coords):
                 return None

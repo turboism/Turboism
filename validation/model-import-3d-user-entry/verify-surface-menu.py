@@ -147,7 +147,7 @@ def verify_ui(r, glb, run):
         == count,
         "distinct native source identities",
     )
-    for snapshot, points, patch in zip(snapshots, vertices, patches):
+    for snapshot, points, patch in zip(snapshots, vertices, patches, strict=False):
         G["stored"](
             snapshot,
             points,
@@ -201,7 +201,7 @@ def verify_frames(frames, glb, reader):
     raw = Path(glb).read_bytes()
     require(len(frames) == 9, "nine actual raster frames")
     results = []
-    for i, (frame, pose) in enumerate(zip(frames, POSES)):
+    for i, (frame, pose) in enumerate(zip(frames, POSES, strict=False)):
         name = f"source-texture-render/{i}.png"
         require(
             frame["index"] == i and frame["pose"] == list(pose) and frame["artifact"] == name,
@@ -313,7 +313,7 @@ def verify_render(report, glb, artifact_reader, stored_state, history_position):
     frames = section["frames"]
     require(len(frames) == 9, "capture frame inventory")
     identity = None
-    for frame, pose in zip(frames, POSES):
+    for frame, pose in zip(frames, POSES, strict=False):
         require(
             frame["pose"] == list(pose)
             and frame["waitReason"] == "CONSUMED"
@@ -344,7 +344,7 @@ def verify_render(report, glb, artifact_reader, stored_state, history_position):
             requested = frame["requested"][i]
             actual = frame["lastObservation"][i]
 
-            def values(state):
+            def values(state, expected=expected):
                 rows = state["values"]
                 require(len(rows) == len(expected), "parameter observation inventory")
                 require(

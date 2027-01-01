@@ -19,7 +19,7 @@ counter = 0
 for file in inputs:
     raw, vertices, patches = API["sources"](file)
     snapshots = []
-    for mesh, (points, patch) in enumerate(zip(vertices, patches)):
+    for mesh, (points, patch) in enumerate(zip(vertices, patches, strict=False)):
         forms = []
         cells = []
         for y in API["KEYS"]:
@@ -50,7 +50,7 @@ for file in inputs:
                 indices=patch["indices"],
                 axes=[
                     dict(id=a, guid=g, minimum=-30, default=0, maximum=30, keys=API["KEYS"])
-                    for a, g in zip(axes, guids)
+                    for a, g in zip(axes, guids, strict=False)
                 ],
                 forms=forms,
                 cells=cells,
@@ -138,7 +138,7 @@ for file in inputs:
         raise AssertionError("accepted synthetic geometry corruption")
 
     # Whole stored interpolation error and raster inverse map are independent from Java.
-    def raster(pose, weld=False, flip=False):
+    def raster(pose, weld=False, flip=False, raw=raw, vertices=vertices):
         image = API["PIXELS"]["source"](raw)[3]
         y, p = map(math.radians, pose)
         cy, sy, cp, sp = math.cos(y), math.sin(y), math.cos(p), math.sin(p)

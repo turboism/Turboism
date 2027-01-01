@@ -9562,6 +9562,16 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AtlasTexture accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AutoFace#adjustMotionSliders(Ldev/turboism/sdk/cubism/model/AutoFace$MotionSliderAdjustmentRequest;)Ldev/turboism/sdk/cubism/model/AutoFace$MotionSliderState;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.auto_face.apply",
+    "operation": "adjust_motion_sliders",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Adjusts post-generation 7-region XY facial motion strength sliders (0..25) headlessly without re-running ONNX inference via CoordinatorAuthoringWriter with native AutoFaceDeformerSliderUndo admission."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AutoFace#generateDeformers(Ldev/turboism/sdk/cubism/model/AutoFaceDeformerRequest;)V",
     "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.auto_face.apply",
@@ -9570,7 +9580,7 @@
     "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Generates facial deformers headlessly for explicit part assignments via CoordinatorAuthoringWriter with native SimpleUndo admission; joins ambient modeling transactions."
+    "reason": "Generates facial deformers headlessly for explicit part assignments and optional per-part division overrides via CoordinatorAuthoringWriter with native SimpleUndo admission; joins ambient modeling transactions."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AutoFace#generateMotion(Ldev/turboism/sdk/cubism/model/AutoFaceMotionRequest;)V",
     "classification": "MCP_WRITE_UNDOABLE",
@@ -9591,6 +9601,16 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Checks local Auto Facial Motion ONNX model file presence without network downloads or OrtEnvironment initialization and returns a fresh state token."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AutoFace#motionSliders()Ldev/turboism/sdk/cubism/model/AutoFace$MotionSliderState;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.auto_face.status",
+    "operation": "status",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads the current 7-region XY facial motion strength slider snapshot and active session status for the active model."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog#applyTo(Ldev/turboism/sdk/cubism/model/Drawable;Ljava/lang/String;)V",
     "classification": "MCP_WRITE_UNDOABLE",

@@ -1,7 +1,7 @@
 import json
-from pathlib import Path
 import runpy
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 API = runpy.run_path(str(ROOT / "validation/model-import-3d-host-probe/verify-surface-geometry.py"))

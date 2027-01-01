@@ -18,7 +18,7 @@ def read(path: Path):
         text,
         re.M,
     ):
-        for mode, body in zip(("stored", "exact"), match.groups()[1:]):
+        for mode, body in zip(("stored", "exact"), match.groups()[1:], strict=False):
             values = dict(field.split("=") for field in body.split(", "))
             measurements[(int(match[1]), mode)] = {k: float(v) for k, v in values.items()}
     expected = {(yaw, mode) for yaw in (0, -30, 30, -90, 90, 180) for mode in ("stored", "exact")}

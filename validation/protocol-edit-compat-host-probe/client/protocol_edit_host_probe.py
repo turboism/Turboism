@@ -39,7 +39,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 # ---------------------------------------------------------------------------
 # environment / constants
@@ -354,7 +354,7 @@ class Frame:
     def data_object(self) -> dict[str, Any]:
         return self.data if isinstance(self.data, dict) else {}
 
-    def result_flag(self) -> Optional[bool]:
+    def result_flag(self) -> bool | None:
         value = self.data_object().get("Result")
         return value if isinstance(value, bool) else None
 
@@ -670,13 +670,13 @@ class Probe:
                 return "EditParameter", str(entry["Id"]), str(entry.get("Name", ""))
         raise ValidationFailure("model exposes no parameter or group to rename")
 
-    def first_art_mesh(self, conn: Connection, model_uid: str) -> Optional[str]:
+    def first_art_mesh(self, conn: Connection, model_uid: str) -> str | None:
         for node in self._walk_tree(self.part_structure(conn, model_uid)):
             if node.get("Type") == "ArtMesh" and node.get("Id"):
                 return str(node["Id"])
         return None
 
-    def first_parameter_id(self, conn: Connection, model_uid: str) -> Optional[str]:
+    def first_parameter_id(self, conn: Connection, model_uid: str) -> str | None:
         for entry in self._walk_entries(self.parameter_structure(conn, model_uid)):
             if entry.get("EntryType") == "Parameter" and entry.get("Id"):
                 return str(entry["Id"])
@@ -684,7 +684,7 @@ class Probe:
 
     def pick_occupied_key_pair(
         self, conn: Connection, model_uid: str
-    ) -> Optional[tuple[str, float, float]]:
+    ) -> tuple[str, float, float] | None:
         """Finds a parameter carrying >=2 keys on any art mesh, for the
         occupied-slot move refusal check."""
         mesh = self.first_art_mesh(conn, model_uid)

@@ -41,7 +41,7 @@ def compare(before, after):
             or len({r["sourceIdBase64"] for r in b}) != 711
         ):
             raise ValueError("unique sources required")
-        for old, new in zip(a, b):
+        for old, new in zip(a, b, strict=False):
             changed = [k for k in FIELDS if old[k] != new[k]]
             if transition(old) != transition(new):
                 changed.append("edgeDeltaAndCacheValidity")

@@ -20,6 +20,7 @@ import dev.turboism.sdk.cubism.model.RawLayerBinding;
 import dev.turboism.sdk.cubism.model.TextureInputBinding;
 import dev.turboism.sdk.cubism.model.TextureRelationsSnapshot;
 import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Window;
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -989,7 +990,7 @@ public final class OfficialPsdFixturePreparationTest {
                 final ClassLoader isolatedPlugin = new ClassLoader(null) {};
                 thread.setContextClassLoader(isolatedPlugin);
                 try {
-                    Class.forName("com.live2d.cubism.CEAppCtrl", false, isolatedPlugin);
+                    ProbeReflect.loadClass("com.live2d.cubism.CEAppCtrl", false, isolatedPlugin);
                     throw new AssertionError("isolated plugin loader unexpectedly sees Cubism");
                 } catch (ClassNotFoundException expected) {
                     // Reproduce the real plugin worker's inability to resolve host classes.
@@ -1056,7 +1057,7 @@ public final class OfficialPsdFixturePreparationTest {
             exactMethod(app, "access$get_instance$cp", app, true);
             exactMethod(app, "getMainFrameCtrl", mainFrameController, false);
             exactMethod(mainFrameController, "getMainFrame", cFrame, false);
-            final Method swingWindow = cFrame.getMethod("getJWindow");
+            final Method swingWindow = ProbeReflect.publicMethod(cFrame, "getJWindow");
             assertEquals(Window.class, swingWindow.getReturnType(), "V.getJWindow return shape");
             assertEquals(windowBase, swingWindow.getDeclaringClass(), "CFrame window getter is inherited from V");
             exactMethod(cFrame, "getJFrame", JFrame.class, false);
@@ -1076,11 +1077,12 @@ public final class OfficialPsdFixturePreparationTest {
             exactMethod(guid, "getUuidString", String.class, false);
             assertTrue(AbstractButton.class.isAssignableFrom(button), "exact j button is a Swing button");
             assertTrue(AbstractButton.class.isAssignableFrom(buttonSubclass), "verified CButton$b is a Swing button");
-            final java.lang.reflect.Constructor<?> buttonActionConstructor = cButton.getConstructor(action);
+            final java.lang.reflect.Constructor<?> buttonActionConstructor =
+                    ProbeReflect.publicConstructor(cButton, action);
             assertEquals(cButton, buttonActionConstructor.getDeclaringClass(), "CButton(CAction) shape is exact");
 
-            final Field instance =
-                    localizer.getDeclaredField(hostMappings.resolveFieldOrThrow("externalPsd.localizer", "instance"));
+            final Field instance = ProbeReflect.declaredField(
+                    localizer, hostMappings.resolveFieldOrThrow("externalPsd.localizer", "instance"));
             assertTrue(
                     Modifier.isPublic(instance.getModifiers())
                             && Modifier.isStatic(instance.getModifiers())
@@ -1092,7 +1094,7 @@ public final class OfficialPsdFixturePreparationTest {
             final Object localizerObject = instance.get(null);
             for (final String key :
                     List.of("CUB3-0418", "CUB3-4408", "CUB3-0421", "CUB3-0420", "CUBI-0003", "CUB3-1430")) {
-                final Object value = localize.invoke(localizerObject, key, new String[0]);
+                final Object value = ProbeReflect.invoke(localize, localizerObject, key, new String[0]);
                 assertTrue(
                         value instanceof String text && !text.isBlank(), "runtime locale text is available for " + key);
             }
@@ -1102,7 +1104,7 @@ public final class OfficialPsdFixturePreparationTest {
     }
 
     private static Class<?> load(final ClassLoader loader, final String name) throws ClassNotFoundException {
-        return Class.forName(name, false, loader);
+        return ProbeReflect.loadClass(name, false, loader);
     }
 
     private static Method exactMethod(
@@ -1112,7 +1114,7 @@ public final class OfficialPsdFixturePreparationTest {
             final boolean staticRequired,
             final Class<?>... parameters)
             throws ReflectiveOperationException {
-        final Method method = owner.getDeclaredMethod(name, parameters);
+        final Method method = ProbeReflect.declaredMethod(owner, name, parameters);
         assertTrue(
                 Modifier.isPublic(method.getModifiers())
                         && Modifier.isStatic(method.getModifiers()) == staticRequired

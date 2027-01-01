@@ -3923,7 +3923,15 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AutoFace",
+    "method": "adjustMotionSliders",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AutoFace",
     "method": "modelStatus",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AutoFace",
+    "method": "motionSliders",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AutoMeshPresetCatalog",

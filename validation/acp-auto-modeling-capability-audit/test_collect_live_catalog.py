@@ -2,11 +2,11 @@ import contextlib
 import io
 import json
 import os
-from pathlib import Path
-import sys
 import subprocess
+import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import collect_live_catalog as audit

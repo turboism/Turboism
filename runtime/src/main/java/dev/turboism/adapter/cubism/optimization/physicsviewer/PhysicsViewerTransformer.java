@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.physicsviewer;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -14,7 +14,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -139,7 +138,7 @@ public final class PhysicsViewerTransformer implements ClassFileTransformer {
      * @return the declared local slot count, or {@link #NO_LOCAL_SLOT} when the method does not qualify
      */
     static int localSlots(final byte[] bytes, final String owner, final String method, final String descriptor) {
-        final ClassReader reader = HostClassWriters.newClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!owner.equals(reader.getClassName())) {
             return NO_LOCAL_SLOT;
         }
@@ -244,11 +243,11 @@ public final class PhysicsViewerTransformer implements ClassFileTransformer {
                 failure = FAILURE_SHAPE_MISMATCH;
                 return null;
             }
-            final ClassReader reader = HostClassWriters.newClassReader(bytes);
-            final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] appliedSites = {0};
-            final ClassVisitor visitor =
-                    HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+            final byte[] rewritten = AdapterBytecode.rewriteClass(
+                    bytes,
+                    loader,
+                    writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                         private int classVersion;
 
                         @Override
@@ -280,16 +279,16 @@ public final class PhysicsViewerTransformer implements ClassFileTransformer {
                                     : new ParameterMapMethodVisitor(
                                             delegate, classVersion, target, parameterMapLocals, appliedSites);
                         }
-                    });
-            reader.accept(visitor, ClassReader.EXPAND_FRAMES);
-            if (appliedSites[0] != 1) {
+                    },
+                    () -> appliedSites[0] == 1);
+            if (rewritten == null) {
                 failure = FAILURE_NOT_APPLIED + " (" + appliedSites[0] + ")";
                 return null;
             }
             sites += appliedSites[0];
             matches++;
             transformedOwners.add(name);
-            return writer.toByteArray();
+            return rewritten;
         } catch (final Exception | LinkageError rejected) {
             final StackTraceElement[] trace = rejected.getStackTrace();
             failure =

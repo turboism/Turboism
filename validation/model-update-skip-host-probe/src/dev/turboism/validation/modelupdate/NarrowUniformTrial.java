@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.EventQueue;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -34,7 +35,7 @@ final class NarrowUniformTrial implements AutoCloseable {
 
     NarrowUniformTrial(boolean matrixComparison) {
         this.matrixComparison = matrixComparison;
-        Object gate = System.getProperties().get(MATRIX_ADMISSION);
+        Object gate = ProbeReflect.systemProperties().get(MATRIX_ADMISSION);
         matrixAdmission = gate instanceof java.util.concurrent.atomic.AtomicBoolean active ? active : null;
         if (matrixComparison) requireMatrixAdmission();
     }
@@ -47,10 +48,10 @@ final class NarrowUniformTrial implements AutoCloseable {
         requireEdt();
         NarrowUniformTrial trial = new NarrowUniformTrial(matrixComparison);
         ClassLoader loader = canvas.getClass().getClassLoader();
-        Class<?> auto = Class.forName("com.jogamp.opengl.GLAutoDrawable", false, loader);
-        Class<?> callback = Class.forName("com.jogamp.opengl.GLEventListener", false, loader);
+        Class<?> auto = ProbeReflect.loadClass("com.jogamp.opengl.GLAutoDrawable", false, loader);
+        Class<?> callback = ProbeReflect.loadClass("com.jogamp.opengl.GLEventListener", false, loader);
         trial.drawable = canvas;
-        trial.removeListener = auto.getMethod("removeGLEventListener", callback);
+        trial.removeListener = ProbeReflect.publicMethod(auto, "removeGLEventListener", callback);
         trial.listener =
                 java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[] {callback}, (proxy, method, args) -> {
                     if (method.getDeclaringClass() == Object.class)
@@ -65,7 +66,7 @@ final class NarrowUniformTrial implements AutoCloseable {
                     }
                     return null;
                 });
-        auto.getMethod("addGLEventListener", callback).invoke(canvas, trial.listener);
+        ProbeReflect.publicMethod(auto, "addGLEventListener", callback).invoke(canvas, trial.listener);
         return trial;
     }
 
@@ -83,14 +84,14 @@ final class NarrowUniformTrial implements AutoCloseable {
     private void requireMatrixAdmission() {
         if (matrixAdmission == null
                 || !matrixAdmission.get()
-                || System.getProperties().get(MATRIX_ADMISSION) != matrixAdmission) {
+                || ProbeReflect.systemProperties().get(MATRIX_ADMISSION) != matrixAdmission) {
             throw new IllegalStateException("matrix comparison requires the original armed installer gate");
         }
     }
 
     Map<String, Long> snapshot() {
         if (ownerLost) throw new IllegalStateException("display counter drawable identity changed");
-        Object callback = System.getProperties().get(STATS);
+        Object callback = ProbeReflect.systemProperties().get(STATS);
         if (!(callback instanceof Supplier<?> supplier) || !(supplier.get() instanceof Map<?, ?> values)) {
             throw new IllegalStateException("production uniform-hook statistics missing; installation not verified");
         }
@@ -200,7 +201,7 @@ final class NarrowUniformTrial implements AutoCloseable {
         requireEdt();
         try {
             if (drawable != null) {
-                removeListener.invoke(drawable, listener);
+                ProbeReflect.invoke(removeListener, drawable, listener);
                 drawable = null;
             }
         } catch (ReflectiveOperationException failure) {

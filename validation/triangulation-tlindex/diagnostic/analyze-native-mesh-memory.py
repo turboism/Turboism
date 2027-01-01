@@ -2,14 +2,13 @@
 
 import argparse
 import datetime
-from decimal import Decimal
 import hashlib
 import importlib.util
 import json
-from pathlib import Path
 import re
 import subprocess
-
+from decimal import Decimal
+from pathlib import Path
 
 EVENT = "dev.turboism.validation.NativeMeshMemoryScope"
 HERE = Path(__file__).resolve().parent

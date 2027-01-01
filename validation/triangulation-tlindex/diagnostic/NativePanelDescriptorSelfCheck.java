@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -25,12 +26,12 @@ public final class NativePanelDescriptorSelfCheck {
             if (urls.isEmpty()) throw new IllegalArgumentException("no jars: " + directory);
             try (URLClassLoader loader =
                     new URLClassLoader(urls.toArray(URL[]::new), ClassLoader.getPlatformClassLoader())) {
-                Class<?> manual = Class.forName(
+                Class<?> manual = ProbeReflect.loadClass(
                         "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual",
                         false,
                         loader);
                 int exact = 0;
-                for (Method method : manual.getMethods()) {
+                for (Method method : ProbeReflect.publicMethods(manual)) {
                     if (!method.getName().equals("getToolPanel") || method.getParameterCount() != 0) continue;
                     System.out.println(
                             directory + " " + method.getReturnType().getName() + " bridge=" + method.isBridge());

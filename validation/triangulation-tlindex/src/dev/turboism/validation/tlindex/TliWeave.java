@@ -499,11 +499,22 @@ public final class TliWeave {
         Label orig = new Label();
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         mv.visitFieldInsn(Opcodes.GETFIELD, cfg.ownerInternal, cfg.setFieldName, setGet);
+        var hostMappings = dev.turboism.validation.shared.mapping.ProbeHostMappingResolver.loadDefault();
         mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, cfg.jInternal, "a", "()" + cfg.tpDesc(), false);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                cfg.jInternal,
+                hostMappings.resolveMethodOrThrow("triangulation.edgeList", "opA"),
+                "()" + cfg.tpDesc(),
+                false);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, cfg.triPointInternal, "getIndex", "()I", false);
         mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, cfg.jInternal, "b", "()" + cfg.tpDesc(), false);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                cfg.jInternal,
+                hostMappings.resolveMethodOrThrow("triangulation.edgeList", "opB"),
+                "()" + cfg.tpDesc(),
+                false);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, cfg.triPointInternal, "getIndex", "()I", false);
         mv.visitMethodInsn(
                 Opcodes.INVOKESTATIC,

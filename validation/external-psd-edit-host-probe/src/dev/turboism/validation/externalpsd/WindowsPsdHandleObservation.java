@@ -1,5 +1,6 @@
 package dev.turboism.validation.externalpsd;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -32,16 +33,16 @@ final class WindowsPsdHandleObservation {
             final Class<?> nativeType = checked(loader, hostArtifact, "com.sun.jna.Native");
             final Class<?> function = checked(loader, hostArtifact, "com.sun.jna.Function");
             final Class<?> pointer = checked(loader, hostArtifact, "com.sun.jna.Pointer");
-            if (nativeType.getField("POINTER_SIZE").getInt(null) != 8)
+            if (ProbeReflect.publicField(nativeType, "POINTER_SIZE").getInt(null) != 8)
                 throw new IllegalStateException("64-bit layout required");
-            final Method get = function.getMethod("getFunction", String.class, String.class);
-            final Method invoke = function.getMethod("invokeInt", Object[].class);
-            final Method lastError = nativeType.getMethod("getLastError");
-            final Method clearError = nativeType.getMethod("setLastError", int.class);
-            final Object query = get.invoke(null, "ntdll", "NtQuerySystemInformation");
-            final Object getPid = get.invoke(null, "kernel32", "GetCurrentProcessId");
-            final Object type = get.invoke(null, "kernel32", "GetFileType");
-            final Object name = get.invoke(null, "kernel32", "GetFinalPathNameByHandleW");
+            final Method get = ProbeReflect.publicMethod(function, "getFunction", String.class, String.class);
+            final Method invoke = ProbeReflect.publicMethod(function, "invokeInt", Object[].class);
+            final Method lastError = ProbeReflect.publicMethod(nativeType, "getLastError");
+            final Method clearError = ProbeReflect.publicMethod(nativeType, "setLastError", int.class);
+            final Object query = ProbeReflect.invoke(get, null, "ntdll", "NtQuerySystemInformation");
+            final Object getPid = ProbeReflect.invoke(get, null, "kernel32", "GetCurrentProcessId");
+            final Object type = ProbeReflect.invoke(get, null, "kernel32", "GetFileType");
+            final Object name = ProbeReflect.invoke(get, null, "kernel32", "GetFinalPathNameByHandleW");
             final long pid = Integer.toUnsignedLong(call(invoke, getPid));
             result.setProperty(prefix + "processId", Long.toString(pid));
             final long deadline = System.nanoTime() + 2_000_000_000L;
@@ -63,10 +64,11 @@ final class WindowsPsdHandleObservation {
                     break;
                 }
                 seen++;
-                final Object h = pointer.getMethod("createConstant", long.class).invoke(null, handle);
-                clearError.invoke(null, 0);
+                final Object h = ProbeReflect.publicMethod(pointer, "createConstant", long.class)
+                        .invoke(null, handle);
+                ProbeReflect.invoke(clearError, null, 0);
                 final int fileType = call(invoke, type, h);
-                final int typeError = (Integer) lastError.invoke(null);
+                final int typeError = (Integer) ProbeReflect.invoke(lastError, null);
                 if (fileType == 0) {
                     recordQueryFailure(result, prefix, "fileType", typeError);
                     failed++;
@@ -78,9 +80,9 @@ final class WindowsPsdHandleObservation {
                 } // Never query pipes.
                 diskHandles++;
                 final char[] buffer = new char[32768];
-                clearError.invoke(null, 0);
+                ProbeReflect.invoke(clearError, null, 0);
                 final int length = call(invoke, name, h, buffer, buffer.length, 0);
-                final int nameError = (Integer) lastError.invoke(null);
+                final int nameError = (Integer) ProbeReflect.invoke(lastError, null);
                 if (length <= 0 || length >= buffer.length) {
                     recordQueryFailure(result, prefix, length <= 0 ? "path" : "pathBufferTooSmall", nameError);
                     failed++;
@@ -132,11 +134,11 @@ final class WindowsPsdHandleObservation {
     }
 
     private static int call(Method invoke, Object function, Object... args) throws Exception {
-        return (Integer) invoke.invoke(function, (Object) args);
+        return (Integer) ProbeReflect.invoke(invoke, function, (Object) args);
     }
 
     private static Class<?> checked(ClassLoader loader, Path host, String name) throws Exception {
-        final Class<?> type = Class.forName(name, false, loader);
+        final Class<?> type = ProbeReflect.loadClass(name, false, loader);
         final Path actual =
                 Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
         if (type.getClassLoader() != loader

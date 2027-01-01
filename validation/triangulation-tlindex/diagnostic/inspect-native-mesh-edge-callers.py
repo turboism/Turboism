@@ -4,8 +4,8 @@ import argparse
 import hashlib
 import importlib.util
 import json
-from pathlib import Path
 import zipfile
+from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
     "bytecode", Path(__file__).with_name("inspect-command-return-bytecode.py")

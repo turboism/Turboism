@@ -36,7 +36,7 @@ def main():
     uv = accessor([0, 0, 1, 0, 0, 1], "VEC2", 3)
     indices = accessor([0, 1, 2], "SCALAR", 3, 5125)
     names = ["Near pivot", "Outer shell"]
-    for name, points in zip(names, triangles):
+    for name, points in zip(names, triangles, strict=False):
         bounds = (
             [min(p[a] for p in points) for a in range(3)],
             [max(p[a] for p in points) for a in range(3)],

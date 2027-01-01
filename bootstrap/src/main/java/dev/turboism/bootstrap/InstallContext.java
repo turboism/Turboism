@@ -48,7 +48,6 @@ public record InstallContext(
      */
     public InstallContext {
         Objects.requireNonNull(instrumentation, "instrumentation");
-        Objects.requireNonNull(artifact, "artifact");
         Objects.requireNonNull(hostLoader, "hostLoader");
         Objects.requireNonNull(loadedClasses, "loadedClasses");
         Objects.requireNonNull(declaredGeneration, "declaredGeneration");
@@ -72,7 +71,14 @@ public record InstallContext(
             final RuntimeStartupConfig policy,
             final int jvmFeature,
             final LoadedClassSnapshot loadedClasses) {
-        this(instrumentation, artifact, hostLoader, policy, jvmFeature, loadedClasses, Optional.empty());
+        this(
+                instrumentation,
+                Objects.requireNonNull(artifact, "artifact"),
+                hostLoader,
+                policy,
+                jvmFeature,
+                loadedClasses,
+                Optional.empty());
     }
 
     /**
@@ -91,7 +97,32 @@ public record InstallContext(
             final ClassLoader hostLoader,
             final RuntimeStartupConfig policy,
             final int jvmFeature) {
-        this(instrumentation, artifact, hostLoader, policy, jvmFeature, new LoadedClassSnapshot(instrumentation));
+        this(
+                instrumentation,
+                Objects.requireNonNull(artifact, "artifact"),
+                hostLoader,
+                policy,
+                jvmFeature,
+                new LoadedClassSnapshot(instrumentation));
+    }
+
+    /**
+     * Facts for a hook whose selectors were already verified upstream and which does not read raw
+     * reference bytes from a host JAR archive.
+     *
+     * @param instrumentation the instrumentation the hook registers through
+     * @param hostLoader the host class loader
+     * @return a context with no startup policy and no host artifact JAR
+     */
+    public static InstallContext withoutArtifact(final Instrumentation instrumentation, final ClassLoader hostLoader) {
+        return new InstallContext(
+                instrumentation,
+                null,
+                hostLoader,
+                null,
+                Runtime.version().feature(),
+                new LoadedClassSnapshot(instrumentation),
+                Optional.empty());
     }
 
     /**

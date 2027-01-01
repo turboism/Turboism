@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.animation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationAnimationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -293,11 +293,11 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
             }
             final DynamicLocalAllocator locals =
                     scratchAllocator(reference, methodName, methodDescriptor, contractMethodKey);
-            final ClassReader reader = HostClassWriters.newClassReader(reference);
-            final ClassWriter writer = HostClassWriters.newObjectFrameWriter(reader);
+            final ClassReader reader = AdapterBytecode.newClassReader(reference);
+            final ClassWriter writer = AdapterBytecode.newObjectFrameWriter(reader);
             final int[] applied = {0};
             final ClassVisitor visitor =
-                    HostClassWriters.preservingClassVersion(reference, new ClassVisitor(Opcodes.ASM9, writer) {
+                    AdapterBytecode.preservingClassVersion(reference, new ClassVisitor(Opcodes.ASM9, writer) {
                         private int classVersion;
 
                         @Override
@@ -372,12 +372,12 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
     }
 
     private byte[] rewriteOwner(final String owner, final byte[] bytes) {
-        final ClassReader reader = HostClassWriters.newClassReader(bytes);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final int[] applied = {0};
         final int expectedSitesForOwner = expectedSitesForOwner(owner);
-        final ClassVisitor visitor =
-                HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+        final byte[] rewritten = AdapterBytecode.rewriteClass(
+                bytes,
+                loader,
+                writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                     private int classVersion;
 
                     @Override
@@ -403,14 +403,14 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                                 super.visitMethod(access, name, descriptor, signature, exceptions);
                         return adaptMethod(owner, name, descriptor, delegate, classVersion, bytes, applied);
                     }
-                });
-        reader.accept(visitor, ClassReader.EXPAND_FRAMES);
-        if (applied[0] != expectedSitesForOwner) {
+                },
+                () -> applied[0] == expectedSitesForOwner);
+        if (rewritten == null) {
             failure = FAILURE_NOT_APPLIED + " (" + owner + ": " + applied[0] + "/" + expectedSitesForOwner + ")";
             return null;
         }
         totalSites += applied[0];
-        return writer.toByteArray();
+        return rewritten;
     }
 
     private MethodVisitor adaptMethod(
@@ -617,7 +617,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
 
     private static boolean detectSubframeNegation(final byte[] movieInfoBytes) {
         final int[] formatCalls = {0};
-        final ClassReader reader = HostClassWriters.newClassReader(movieInfoBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(movieInfoBytes);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9) {
                     @Override
@@ -657,7 +657,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         final String utilsOwner = target.timelineUtilsOwner();
         final String[] scanned = new String[5];
         final boolean[] scannedNeg = {false};
-        final ClassReader reader = HostClassWriters.newClassReader(utilsBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(utilsBytes);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9) {
                     @Override
@@ -783,7 +783,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
 
     private static AnimationMethodEmitters.GraphDrawCurveShape detectGraphDrawCurveShape(final byte[] graphBytes) {
         final String[] colorDescs = {null, null};
-        final ClassReader reader = HostClassWriters.newClassReader(graphBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(graphBytes);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9) {
                     @Override
