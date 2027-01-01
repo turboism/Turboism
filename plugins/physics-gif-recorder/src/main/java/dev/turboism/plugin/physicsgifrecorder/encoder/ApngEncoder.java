@@ -106,21 +106,64 @@ public final class ApngEncoder implements AutoCloseable {
             final boolean transparentBackground,
             final Color backgroundColor)
             throws IOException, InterruptedException {
+        writeFrames(
+                pngFrames,
+                destination,
+                delayMillis,
+                targetWidth,
+                targetHeight,
+                transparentBackground,
+                backgroundColor,
+                null);
+    }
+
+    /**
+     * Encodes a sequence of lossless PNG frame files directly into a true-color RGBA animated PNG,
+     * reporting frame progress synchronously to {@code progress} when provided.
+     *
+     * @param pngFrames ordered staged PNG frame files, never {@code null} or empty
+     * @param destination file to write, never {@code null}
+     * @param delayMillis per-frame delay in milliseconds
+     * @param targetWidth requested output width in pixels, at least 1
+     * @param targetHeight requested output height in pixels, at least 1
+     * @param transparentBackground {@code true} to keep alpha, {@code false} to flatten onto
+     *     {@code backgroundColor}
+     * @param backgroundColor matte color when {@code transparentBackground} is {@code false}
+     * @param progress optional progress listener invoked synchronously after each frame
+     * @throws IOException when a frame cannot be read or the destination cannot be written
+     * @throws InterruptedException when the calling thread is interrupted between frames
+     */
+    public static void writeFrames(
+            final List<Path> pngFrames,
+            final Path destination,
+            final int delayMillis,
+            final int targetWidth,
+            final int targetHeight,
+            final boolean transparentBackground,
+            final Color backgroundColor,
+            final ExportProgressListener progress)
+            throws IOException, InterruptedException {
         Objects.requireNonNull(pngFrames, "pngFrames");
         Objects.requireNonNull(destination, "destination");
         if (pngFrames.isEmpty()) {
             throw new IOException("recorded animation has no frames");
         }
+        final int total = pngFrames.size();
         try (var encoder = new ApngEncoder(destination, targetWidth, targetHeight)) {
-            for (Path framePath : pngFrames) {
-                if (Thread.currentThread().isInterrupted()) {
-                    throw new InterruptedException();
-                }
-                final BufferedImage decoded = FrameImageProcessor.readPng(framePath);
-                final BufferedImage prepared = FrameImageProcessor.prepare(
-                        decoded, targetWidth, targetHeight, transparentBackground, backgroundColor);
-                encoder.append(prepared, delayMillis);
-            }
+            OrderedParallelFramePipeline.processInOrder(
+                    pngFrames,
+                    (index, framePath) -> {
+                        final BufferedImage decoded = FrameImageProcessor.readPng(framePath);
+                        final BufferedImage prepared = FrameImageProcessor.prepare(
+                                decoded, targetWidth, targetHeight, transparentBackground, backgroundColor);
+                        return compressFrameStateless(prepared, targetWidth, targetHeight);
+                    },
+                    (index, compressed) -> {
+                        encoder.appendCompressed(compressed, delayMillis);
+                        if (progress != null) {
+                            progress.onProgress(ExportProgressListener.Phase.ENCODING, index + 1, total);
+                        }
+                    });
         }
     }
 
@@ -217,14 +260,122 @@ public final class ApngEncoder implements AutoCloseable {
             throw new IOException("frame size changed during recording");
         }
         final int compressedLength = compressFrame(frame);
+        appendCompressed(compressedBuffer.buffer(), compressedLength, delayMillis);
+    }
+
+    private void appendCompressed(final byte[] compressed, final int delayMillis) throws IOException {
+        if (closed) throw new IllegalStateException("animated PNG is already closed");
+        appendCompressed(compressed, compressed.length, delayMillis);
+    }
+
+    private void appendCompressed(final byte[] compressed, final int compressedLength, final int delayMillis)
+            throws IOException {
         final byte[] control = frameControl(sequence++, delayMillis);
         writeChunk(TYPE_FCTL, control);
         if (frameCount == 0) {
-            writeChunk(TYPE_IDAT, compressedBuffer.buffer(), 0, compressedLength);
+            writeChunk(TYPE_IDAT, compressed, 0, compressedLength);
         } else {
-            writeFrameDataChunk(sequence++, compressedBuffer.buffer(), compressedLength);
+            writeFrameDataChunk(sequence++, compressed, compressedLength);
         }
         frameCount++;
+    }
+
+    private static byte[] compressFrameStateless(
+            final BufferedImage frame, final int expectedWidth, final int expectedHeight) throws IOException {
+        if (frame.getWidth() != expectedWidth || frame.getHeight() != expectedHeight) {
+            throw new IOException("frame size changed during recording");
+        }
+        final int rawLength =
+                Math.multiplyExact(Math.addExact(Math.multiplyExact(expectedWidth, CHANNEL_COUNT), 1), expectedHeight);
+        final byte[] scanlines = new byte[rawLength];
+        if (!extractIntScanlinesInto(frame, expectedWidth, expectedHeight, scanlines)) {
+            final int[] row = new int[expectedWidth];
+            int dstOffset = 0;
+            for (int y = 0; y < expectedHeight; y++) {
+                frame.getRGB(0, y, expectedWidth, 1, row, 0, expectedWidth);
+                scanlines[dstOffset++] = (byte) FILTER_TYPE_NONE;
+                for (int x = 0; x < expectedWidth; x++) {
+                    final int argb = row[x];
+                    scanlines[dstOffset++] = (byte) (argb >> 16);
+                    scanlines[dstOffset++] = (byte) (argb >> 8);
+                    scanlines[dstOffset++] = (byte) argb;
+                    scanlines[dstOffset++] = (byte) (argb >>> 24);
+                }
+            }
+        }
+        final Deflater localDeflater = new Deflater(Deflater.DEFAULT_COMPRESSION);
+        try {
+            localDeflater.setInput(scanlines);
+            localDeflater.finish();
+            final ByteArrayOutputStream compressed =
+                    new ByteArrayOutputStream(Math.max(BUFFER_FLOOR_BYTES, rawLength / 4));
+            final byte[] scratch = new byte[BUFFER_FLOOR_BYTES];
+            while (!localDeflater.finished()) {
+                final int produced = localDeflater.deflate(scratch);
+                compressed.write(scratch, 0, produced);
+            }
+            return compressed.toByteArray();
+        } finally {
+            localDeflater.end();
+        }
+    }
+
+    private static boolean extractIntScanlinesInto(
+            final BufferedImage frame, final int width, final int height, final byte[] target) {
+        final int type = frame.getType();
+        if (type != BufferedImage.TYPE_INT_ARGB && type != BufferedImage.TYPE_INT_RGB) {
+            return false;
+        }
+        final WritableRaster raster = frame.getRaster();
+        if (raster.getMinX() != 0 || raster.getMinY() != 0) {
+            return false;
+        }
+        if (!(raster.getDataBuffer() instanceof DataBufferInt dataBuffer) || dataBuffer.getNumBanks() != 1) {
+            return false;
+        }
+        if (!(raster.getSampleModel() instanceof SinglePixelPackedSampleModel sampleModel)) {
+            return false;
+        }
+        final int scanlineStride = sampleModel.getScanlineStride();
+        final int baseX = -raster.getSampleModelTranslateX();
+        final int baseY = -raster.getSampleModelTranslateY();
+        if (scanlineStride < width || baseX < 0 || baseY < 0) {
+            return false;
+        }
+        final int[] data = dataBuffer.getData();
+        final long start = (long) dataBuffer.getOffset() + (long) baseY * scanlineStride + baseX;
+        final long end = start + (long) (height - 1) * scanlineStride + width;
+        if (start < 0 || end > data.length) {
+            return false;
+        }
+        int srcOffset = (int) start;
+        int dstOffset = 0;
+        if (type == BufferedImage.TYPE_INT_ARGB) {
+            for (int y = 0; y < height; y++) {
+                target[dstOffset++] = (byte) FILTER_TYPE_NONE;
+                for (int x = 0; x < width; x++) {
+                    final int argb = data[srcOffset + x];
+                    target[dstOffset++] = (byte) (argb >> 16);
+                    target[dstOffset++] = (byte) (argb >> 8);
+                    target[dstOffset++] = (byte) argb;
+                    target[dstOffset++] = (byte) (argb >>> 24);
+                }
+                srcOffset += scanlineStride;
+            }
+        } else {
+            for (int y = 0; y < height; y++) {
+                target[dstOffset++] = (byte) FILTER_TYPE_NONE;
+                for (int x = 0; x < width; x++) {
+                    final int rgb = data[srcOffset + x];
+                    target[dstOffset++] = (byte) (rgb >> 16);
+                    target[dstOffset++] = (byte) (rgb >> 8);
+                    target[dstOffset++] = (byte) rgb;
+                    target[dstOffset++] = (byte) 0xFF;
+                }
+                srcOffset += scanlineStride;
+            }
+        }
+        return true;
     }
 
     /**
