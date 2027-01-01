@@ -400,29 +400,30 @@ class PaletteLabelStylePluginTest {
         context.storage()
                 .seed(LabelStylePersistence.filePath("project-1").relativePath(), "PARAMETER_TAB:p1:text=#E53935\n");
         final PaletteLabelStylePlugin plugin = new PaletteLabelStylePlugin();
-        plugin.init(context);
-        plugin.enable();
-        context.storage().awaitOperations(1);
+        try {
+            plugin.init(context);
+            plugin.enable();
+            context.storage().awaitOperations(1);
+            context.model().parameter("p1").entry.awaitTextEvents(1);
 
-        context.actions().execute("palette-label-style.text.blue", parameterSelection("p1"));
-        context.storage().awaitOperations(2);
-        assertEquals(
-                List.of("text:#E53935", "text:closed", "text:#2196F3"),
-                context.model().parameter("p1").entry.events());
+            context.actions().execute("palette-label-style.text.blue", parameterSelection("p1"));
+            context.storage().awaitOperations(2);
+            assertEquals(
+                    List.of("text:#E53935", "text:closed", "text:#2196F3"),
+                    context.model().parameter("p1").entry.events());
 
-        context.eventBus().publish(modelFileEvent(ProjectFileOperationType.OPEN));
-        context.storage().awaitOperations(3);
-        // The replay applies colors in the read's continuation, after the storage operation completes.
-        final long deadline =
-                System.nanoTime() + java.time.Duration.ofSeconds(5).toNanos();
-        while (context.model().parameter("p1").entry.events().size() < 5 && System.nanoTime() < deadline) {
-            Thread.onSpinWait();
+            context.eventBus().publish(modelFileEvent(ProjectFileOperationType.OPEN));
+            context.storage().awaitOperations(3);
+            // The replay applies colors in the read's continuation, after the storage operation completes.
+            context.model().parameter("p1").entry.awaitEvents(5);
+
+            // Replay reads the persisted file, which now stores the blue override.
+            assertEquals(
+                    List.of("text:#E53935", "text:closed", "text:#2196F3", "text:closed", "text:#2196F3"),
+                    context.model().parameter("p1").entry.events());
+        } finally {
+            plugin.shutdown();
         }
-
-        // Replay reads the persisted file, which now stores the blue override.
-        assertEquals(
-                List.of("text:#E53935", "text:closed", "text:#2196F3", "text:closed", "text:#2196F3"),
-                context.model().parameter("p1").entry.events());
     }
 
     private static ProjectFileLifecycleEvent.On modelFileEvent(final ProjectFileOperationType operation) {
