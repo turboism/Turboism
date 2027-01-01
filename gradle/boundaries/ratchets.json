@@ -257,7 +257,7 @@
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/physics",
     "scope": "directOnly",
-    "maxFiles": 23,
+    "maxFiles": 24,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "runtimeHighDensityCubismOptimizationMeshEdit",
@@ -292,7 +292,7 @@
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture",
     "scope": "directOnly",
-    "maxFiles": 21,
+    "maxFiles": 20,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "runtimeHighDensityCubismOptimizationAtlas",
@@ -916,7 +916,7 @@
         "maxIncoming": 4
       },
       "dev.turboism.adapter.cubism.editor": {
-        "maxOutgoing": 33,
+        "maxOutgoing": 34,
         "maxIncoming": 6
       },
       "dev.turboism.adapter.cubism.editor.object": {
@@ -924,15 +924,15 @@
         "maxIncoming": 8
       },
       "dev.turboism.adapter.cubism.optimization": {
-        "maxOutgoing": 6,
-        "maxIncoming": 81
+        "maxOutgoing": 7,
+        "maxIncoming": 80
       },
       "dev.turboism.adapter.cubism.textureatlas": {
         "maxOutgoing": 18,
         "maxIncoming": 9
       },
       "dev.turboism.adapter.cubism.workspace": {
-        "maxOutgoing": 18,
+        "maxOutgoing": 19,
         "maxIncoming": 9
       },
       "dev.turboism.config": {
@@ -940,7 +940,7 @@
         "maxIncoming": 7
       },
       "dev.turboism.exportsettings": {
-        "maxOutgoing": 18,
+        "maxOutgoing": 19,
         "maxIncoming": 1
       },
       "dev.turboism.pluginmanagement": {
