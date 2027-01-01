@@ -29,6 +29,7 @@ import dev.turboism.sdk.ui.FormDialogRequest;
 import dev.turboism.sdk.ui.FormFieldKind;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
+import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileLifetime;
@@ -36,6 +37,7 @@ import dev.turboism.sdk.ui.UserFileMode;
 import dev.turboism.sdk.ui.UserFileRequest;
 import dev.turboism.sdk.ui.UserFileRequestStatus;
 import java.text.MessageFormat;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -94,9 +96,11 @@ public final class ParameterCsvService {
     static final int MAX_CSV_CHARACTERS = 1_000_000;
     static final int MAX_CSV_ROWS = 10_000;
     private static final List<String> CSV_EXTENSIONS = List.of("csv");
+    private static final Duration PREFLIGHT_UI_TIMEOUT = Duration.ofSeconds(15);
 
     private final CubismFacade cubism;
     private final UiHostCapabilityService uiHost;
+    private final UiScheduler uiScheduler;
     private final CsvContentProvider csvContentProvider;
     private final UserFileAccessService userFiles;
     private final EditorCommandService editorCommands;
@@ -208,6 +212,7 @@ public final class ParameterCsvService {
         this.cubism = Objects.requireNonNull(cubism, "cubism");
         Objects.requireNonNull(pluginContext, "pluginContext");
         this.uiHost = Objects.requireNonNull(uiHost, "uiHost");
+        this.uiScheduler = pluginContext.uiScheduler();
         this.csvContentProvider = Objects.requireNonNull(csvContentProvider, "csvContentProvider");
         this.userFiles = Objects.requireNonNull(userFiles, "userFiles");
         this.editorCommands = Objects.requireNonNull(editorCommands, "editorCommands");
@@ -542,16 +547,24 @@ public final class ParameterCsvService {
                         return;
                     }
 
-                    final CubismModel activeModel = activeModelOrNull();
-                    if (activeModel == null) {
+                    final NativeParameterCsvPreflight.ImportImpactSummary summary;
+                    try {
+                        summary = analyzePreflightOnUiThread(parsed, replaceExisting);
+                    } catch (RuntimeException preflightFailure) {
+                        closeQuietly(handle);
+                        logger.warn("Parameter CSV preflight analysis failed: " + safeMessage(preflightFailure));
+                        uiHost.notifyStatus(new StatusNotification(
+                                IMPORT_FAILED,
+                                "WARNING",
+                                format("parameter.csv.import.failed", safeMessage(preflightFailure))));
+                        return;
+                    }
+                    if (summary == null) {
                         closeQuietly(handle);
                         uiHost.notifyStatus(new StatusNotification(
                                 IMPORT_UNAVAILABLE, "WARNING", text("parameter.csv.import.no-model")));
                         return;
                     }
-
-                    final NativeParameterCsvPreflight.ImportImpactSummary summary =
-                            NativeParameterCsvPreflight.analyze(activeModel, parsed, replaceExisting);
                     final String confirmBody = buildImportConfirmationBody(summary, replaceExisting);
                     final boolean confirmed;
                     try {
@@ -604,6 +617,18 @@ public final class ParameterCsvService {
                                 IMPORT_FAILED, "WARNING", format("parameter.csv.import.failed", safeMessage(failure))));
                     }
                 });
+    }
+
+    private NativeParameterCsvPreflight.ImportImpactSummary analyzePreflightOnUiThread(
+            final NativeParameterCsvPreflight.ParseResult parsed, final boolean replaceExisting) {
+        final Supplier<NativeParameterCsvPreflight.ImportImpactSummary> work = () -> {
+            final CubismModel activeModel = activeModelOrNull();
+            if (activeModel == null) {
+                return null;
+            }
+            return NativeParameterCsvPreflight.analyze(activeModel, parsed, replaceExisting);
+        };
+        return uiScheduler != null ? uiScheduler.callOnUiThread(work, PREFLIGHT_UI_TIMEOUT) : work.get();
     }
 
     private String buildImportConfirmationBody(
