@@ -56,6 +56,7 @@ When Cubism runs under a FREE licence, saving is subject to the FREE parameter-c
 | `rotation-chain-ik-fk` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | — |
 | `scene-palette-enhancer` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | — |
 | `selection-brush` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | host-verified 5.2.03, 5.3.02–5.3.03 |
+| `shape-paste-workbench` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | full feature set requires 5.3.00+ | — |
 | `skinning-weight-tools` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | — |
 | `texture-atlas-stats` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | — |
 | `turbo-mesh` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | host-verified 5.2.03, 5.3.02–5.3.03 |
