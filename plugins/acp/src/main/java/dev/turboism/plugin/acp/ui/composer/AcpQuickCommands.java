@@ -5,20 +5,18 @@ import dev.turboism.plugin.acp.support.AcpQuickCommand;
 import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
 import dev.turboism.plugin.acp.ui.theme.AcpChatTheme;
 import dev.turboism.plugin.acp.ui.theme.AcpIcons;
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -28,7 +26,6 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
-import javax.swing.KeyStroke;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
@@ -212,14 +209,8 @@ public final class AcpQuickCommands {
     }
 
     private void bindEscapeShortcut() {
-        shell.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), ESCAPE_ACTION_KEY);
-        shell.getActionMap().put(ESCAPE_ACTION_KEY, new AbstractAction() {
-            @Override
-            public void actionPerformed(final ActionEvent event) {
-                handleEscape();
-            }
-        });
+        SwingDialogShortcuts.installEscapeKey(
+                shell, JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, ESCAPE_ACTION_KEY, this::handleEscape);
     }
 
     private void handleEscape() {
