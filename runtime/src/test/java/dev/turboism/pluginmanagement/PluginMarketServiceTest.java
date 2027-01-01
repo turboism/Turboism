@@ -1025,6 +1025,8 @@ class PluginMarketServiceTest {
                 assertTrue(pending.apply().applied());
             } finally {
                 releaseDownload.countDown();
+                market.close();
+                awaitMarketExecutorsTerminated(market);
             }
         }
     }
