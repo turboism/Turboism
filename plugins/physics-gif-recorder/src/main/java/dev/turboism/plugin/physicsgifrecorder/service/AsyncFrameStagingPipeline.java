@@ -189,6 +189,8 @@ final class AsyncFrameStagingPipeline implements AutoCloseable {
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
         } catch (Throwable failure) {
             if (!aborted.get() && !staging.isClosed()) {
                 recordFailure(failure);
