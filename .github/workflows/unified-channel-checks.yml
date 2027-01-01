@@ -66,12 +66,8 @@ on:
     paths:
       - 'gradle/common-java.gradle.kts'
       - 'gradle/asm-admission.gradle.kts'
-      - 'gradle/verification.gradle.kts'
-      - 'gradle/verification/**'
-      - 'gradle/gates.txt'
       - 'gradle/libs.versions.toml'
       - 'gradle/wrapper/**'
-      - 'runtime/build.gradle.kts'
       - 'runtime/src/main/java/dev/turboism/core/FrameworkBuildInfo.java'
       - 'runtime/src/test/java/dev/turboism/core/FrameworkBuildInfoTest.java'
       - 'scripts/release/**'
@@ -99,11 +95,8 @@ on:
       - '.github/workflows/publish-selected-plugins.yml'
       - 'docs/RELEASING.md'
       - 'LICENSE'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
       - 'gradlew'
       - 'gradlew.bat'
-      - 'buildSrc/**'
       - 'distribution/**'
 permissions:
   contents: read

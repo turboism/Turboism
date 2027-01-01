@@ -143,12 +143,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The reusable workflow limits path exclusions to optional PR checks.
+  # Host table 21-JAR verification runs on merge queue and main (plus release.yml),
+  # keeping pull requests on one runner while devCheck enforces offline sidecar integrity.
   host-table-jar-verification:
     name: Host table JAR verification
     if: >-
       github.repository == 'turboism/Turboism' &&
-      (github.event_name == 'push' || github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)
+      (github.event_name == 'push' || github.event_name == 'merge_group')
     uses: ./.github/workflows/host-table-jar-verification.yml
     secrets: inherit
     with:
