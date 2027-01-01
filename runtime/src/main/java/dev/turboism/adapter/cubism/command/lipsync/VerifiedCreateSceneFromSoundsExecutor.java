@@ -31,64 +31,110 @@ import java.util.function.Supplier;
  */
 public final class VerifiedCreateSceneFromSoundsExecutor {
 
+    /** Alias for {@code CResourceManager.getRefList()}. */
     public static final String RESOURCE_MANAGER_REF_LIST = "cubism.editor-command.file.resource-manager.ref-list";
+    /** Alias for {@code CResourceData.getRef()}. */
     public static final String RESOURCE_DATA_REF = "cubism.editor-command.file.resource-data.ref";
+    /** Alias for {@code ACResource.getSrcFile()}. */
     public static final String RESOURCE_GET_SRC_FILE = "cubism.editor-command.file.resource.get-src-file";
+    /** Alias for {@code CResourceGroup.remove(ACResourceEntry)}. */
     public static final String RESOURCE_GROUP_REMOVE = "cubism.editor-command.file.resource-group.remove";
+    /** Alias for {@code CSceneSource.<init>(CAnimation, String)}. */
     public static final String SCENE_SOURCE_CREATE = "cubism.editor-command.file.scene-source.create";
+    /** Alias for {@code CSceneSource.getRootTrack()}. */
     public static final String SCENE_SOURCE_ROOT_TRACK = "cubism.editor-command.file.scene-source.root-track";
+    /** Alias for {@code CSceneSource.getCanvas()}. */
     public static final String SCENE_SOURCE_CANVAS = "cubism.editor-command.file.scene-source.canvas";
+    /** Alias for {@code CImageCanvas.setPixelWidth(int)}. */
     public static final String IMAGE_CANVAS_SET_PIXEL_WIDTH = "cubism.editor-command.file.image-canvas.set-pixel-width";
+    /** Alias for {@code CImageCanvas.setPixelHeight(int)}. */
     public static final String IMAGE_CANVAS_SET_PIXEL_HEIGHT =
             "cubism.editor-command.file.image-canvas.set-pixel-height";
+    /** Alias for {@code CMvMovieInfo.setDuration(int)}. */
     public static final String MOVIE_INFO_SET_DURATION = "cubism.editor-command.file.movie-info.set-duration";
+    /** Alias for {@code CMvMovieInfo.setWorkspaceEnd(int)}. */
     public static final String MOVIE_INFO_SET_WORKSPACE_END = "cubism.editor-command.file.movie-info.set-workspace-end";
+    /** Alias for {@code CMvTrack_Live2DModel_Source.Companion}. */
     public static final String TRACK_LIVE2D_MODEL_COMPANION = "cubism.editor-command.file.track.live2d-model.companion";
+    /** Alias for {@code CMvTrack_Live2DModel_Source.Companion.create(CSceneSource, File)}. */
     public static final String TRACK_LIVE2D_MODEL_CREATE = "cubism.editor-command.file.track.live2d-model.create";
+    /** Alias for {@code CMvTrack_Group_Source.addChild(ICMvTrack_Source, int, boolean)}. */
     public static final String TRACK_GROUP_ADD_CHILD = "cubism.editor-command.file.track.group.add-child";
+    /** Alias for {@code CMvTrack_JavaSoundTrack_Source} constructor. */
     public static final String TRACK_SOUND_CREATE = "cubism.editor-command.file.track.sound.create";
+    /** Alias for {@code GVector2.<init>(float, float)}. */
     public static final String VECTOR2_CREATE = "cubism.editor-command.file.vector2.create";
+    /** Alias for {@code ICMvTrack_Source.setDuration(int)}. */
     public static final String TRACK_SET_DURATION = "cubism.editor-command.file.track.set-duration";
+    /** Alias for {@code ICMvTrack_Source.getEnd()}. */
     public static final String TRACK_END = "cubism.editor-command.file.track.end";
+    /** Alias for {@code ICMvTrack_Source.getVisualEffect()}. */
     public static final String TRACK_VISUAL_EFFECT = "cubism.editor-command.file.track.visual-effect";
+    /** Alias for {@code CMvEffect_VisualDefault.getAttrXY()}. */
     public static final String VISUAL_EFFECT_ATTR_XY = "cubism.editor-command.file.visual-effect.attr-xy";
+    /** Alias for {@code CMvEffect_VisualDefault.getAttrAnchorXY()}. */
     public static final String VISUAL_EFFECT_ATTR_ANCHOR_XY = "cubism.editor-command.file.visual-effect.attr-anchor-xy";
+    /** Alias for {@code CMvEffect_VisualDefault.getAttrScaleX()}. */
     public static final String VISUAL_EFFECT_ATTR_SCALE_X = "cubism.editor-command.file.visual-effect.attr-scale-x";
+    /** Alias for {@code CMvEffect_VisualDefault.getAttrScaleY()}. */
     public static final String VISUAL_EFFECT_ATTR_SCALE_Y = "cubism.editor-command.file.visual-effect.attr-scale-y";
+    /** Alias for {@code CMvAttrPt.getPoint(int)}. */
     public static final String ATTR_PT_GET_POINT = "cubism.editor-command.file.attr-pt.get-point";
+    /** Alias for {@code CMvAttrPt.setValueAuto(int, Object)}. */
     public static final String ATTR_PT_SET_VALUE_AUTO = "cubism.editor-command.file.attr-pt.set-value-auto";
+    /** Alias for the {@code CMvAttrF} class selector. */
     public static final String ATTR_F_CLASS = "cubism.editor-command.file.attr-f.class";
+    /** Alias for {@code CMvAttrF.getValueData()}. */
     public static final String ATTR_F_GET_VALUE_DATA = "cubism.editor-command.file.attr-f.get-value-data";
+    /** Alias for {@code CMvAttrF.getDoubleValue(int)}. */
     public static final String ATTR_F_GET_DOUBLE_VALUE = "cubism.editor-command.file.attr-f.get-double-value";
+    /** Alias for {@code ICValueSequence.setBaseValue(double)}. */
     public static final String VALUE_SEQUENCE_SET_BASE_VALUE =
             "cubism.editor-command.file.value-sequence.set-base-value";
+    /** Alias for {@code CMvTrack_Live2DModel_Source.getModel()}. */
     public static final String TRACK_LIVE2D_MODEL_MODEL = "cubism.editor-command.file.track.live2d-model.model";
+    /** Alias for {@code CModelSource.getModelInfo()}. */
     public static final String MODEL_MODEL_INFO = "cubism.editor-command.file.model.model-info";
+    /** Alias for {@code CModelInfo.getEffectParameterGroups()}. */
     public static final String MODEL_INFO_EFFECT_PARAMETER_GROUPS =
             "cubism.editor-command.file.model-info.effect-parameter-groups";
+    /** Alias for {@code CEffectParameterGroups.getParameterGroup(EffectParameterType)}. */
     public static final String EFFECT_PARAMETER_GROUPS_GET =
             "cubism.editor-command.file.effect-parameter-groups.parameter-group";
+    /** Alias for {@code EffectParameterType.LIPSYNC}. */
     public static final String EFFECT_PARAMETER_TYPE_LIPSYNC =
             "cubism.editor-command.file.effect-parameter-type.lipsync";
+    /** Alias for {@code CMvTrack_Live2DModel_Source.getLipSyncEffect()}. */
     public static final String TRACK_LIVE2D_MODEL_LIPSYNC_EFFECT =
             "cubism.editor-command.file.track.live2d-model.lipsync-effect";
+    /** Alias for {@code CMvEffect_LipSync.Companion}. */
     public static final String LIPSYNC_EFFECT_COMPANION = "cubism.editor-command.file.lipsync-effect.companion";
+    /** Alias for {@code CMvEffect_LipSync.Companion.ATTR_SOUND_LEVEL}. */
     public static final String LIPSYNC_EFFECT_ATTR_SOUND_LEVEL =
             "cubism.editor-command.file.lipsync-effect.attr-sound-level";
+    /** Alias for {@code ICMvEffect.getAttr(CAttrId)}. */
     public static final String EFFECT_GET_ATTR = "cubism.editor-command.file.effect.get-attr";
+    /** Alias for the {@code CMutableSequence} class selector. */
     public static final String MUTABLE_SEQUENCE_CLASS = "cubism.editor-command.file.mutable-sequence.class";
+    /** Alias for {@code CMutableSequence.removeDoubleValueAuto(int)}. */
     public static final String MUTABLE_SEQUENCE_REMOVE_DOUBLE_VALUE_AUTO =
             "cubism.editor-command.file.mutable-sequence.remove-double-value-auto";
+    /** Alias for {@code CMutableSequence.setDoubleValueAuto(int, double)}. */
     public static final String MUTABLE_SEQUENCE_SET_DOUBLE_VALUE_AUTO =
             "cubism.editor-command.file.mutable-sequence.set-double-value-auto";
+    /** Alias for {@code CMutableSequence.Companion}. */
     public static final String MUTABLE_SEQUENCE_COMPANION = "cubism.editor-command.file.mutable-sequence.companion";
+    /** Alias for {@code CMutableSequence.Companion.optimizeCurve(CMutableSequence, IProgressMonitor)}. */
     public static final String MUTABLE_SEQUENCE_OPTIMIZE_CURVE =
             "cubism.editor-command.file.mutable-sequence.optimize-curve";
-    public static final String NULL_PROGRESS_MONITOR_CREATE =
-            "cubism.editor-command.file.null-progress-monitor.create";
+    /** Alias for the no-op progress monitor constructor. */
+    public static final String NULL_PROGRESS_MONITOR_CREATE = "cubism.editor-command.file.null-progress-monitor.create";
+    /** Alias for {@code CMvTrack_JavaSoundTrack_Source.getSoundLevel(IProgressMonitor)}. */
     public static final String SOUND_TRACK_GET_SOUND_LEVEL = "cubism.editor-command.file.sound-track.get-sound-level";
+    /** Alias for {@code MovieSoundLevel.getLevel01(double)}. */
     public static final String MOVIE_SOUND_LEVEL_GET_LEVEL01 =
             "cubism.editor-command.file.movie-sound-level.get-level01";
+    /** Undo label used for the single {@code GroupUndo} transaction. */
     public static final String CREATE_SCENE_FROM_SOUNDS_UNDO_LABEL = "Turboism Create Scene From Sounds";
 
     private static final String FILE_UNDO_FACTORY_CREATE = "cubism.editor-command.file.undo-factory.create";
@@ -182,6 +228,17 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
     private final Function<EditorModelTrackTarget, Object> resolveLive2DModelTrack;
     private volatile GeneratedCreateSceneFromSoundsCallSites callSites;
 
+    /**
+     * Creates a headless executor for creating scenes from audio files.
+     *
+     * @param resolverSupplier supplier for the verified host member resolver
+     * @param hasSceneAnimationAliases supplier returning whether base scene/animation aliases are available
+     * @param hasAllAliases predicate checking whether all required aliases are verified
+     * @param activeSceneDocument supplier returning the active {@code CSceneDocument}, or {@code null}
+     * @param animationContentForSceneDoc function resolving {@code CAnimationFileContent} for a scene document
+     * @param activeAnimation supplier returning the active {@code CAnimation}, or {@code null}
+     * @param resolveLive2DModelTrack function resolving the target {@code CMvTrack_Live2DModel_Source}
+     */
     public VerifiedCreateSceneFromSoundsExecutor(
             final Supplier<VerifiedMemberResolver> resolverSupplier,
             final BooleanSupplier hasSceneAnimationAliases,
@@ -215,6 +272,14 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
         }
     }
 
+    /**
+     * Creates one scene per audio file with model and audio tracks, optional headless lip-sync
+     * keyframe baking, and a single atomic {@code GroupUndo} transaction.
+     *
+     * @param soundFiles ordered non-empty list of audio files to turn into scenes
+     * @param targetModelName optional model track name to copy and bind into each created scene
+     * @return command execution result describing success, rejection, unavailability, invalid state, or failure
+     */
     public EditorCommandResult execute(final List<File> soundFiles, final Optional<String> targetModelName) {
         final String commandId = EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.id();
         if (soundFiles == null || soundFiles.isEmpty() || soundFiles.stream().anyMatch(Objects::isNull)) {

@@ -359,10 +359,10 @@ class VerifiedEditorFileCommandOperationsTest {
         var result = ops.executeCreateSceneFromSounds(List.of(existingWav.toFile(), newWav.toFile()), Optional.empty());
         assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
         assertEquals(2, host.sceneDoc.content.addedScenes.size());
-        FakeHost.FakeSoundTrack firstSoundTrack =
-                (FakeHost.FakeSoundTrack) host.sceneDoc.content.addedScenes.get(0).tracks.get(0);
-        FakeHost.FakeSoundTrack secondSoundTrack =
-                (FakeHost.FakeSoundTrack) host.sceneDoc.content.addedScenes.get(1).tracks.get(0);
+        FakeHost.FakeSoundTrack firstSoundTrack = (FakeHost.FakeSoundTrack)
+                host.sceneDoc.content.addedScenes.get(0).tracks.get(0);
+        FakeHost.FakeSoundTrack secondSoundTrack = (FakeHost.FakeSoundTrack)
+                host.sceneDoc.content.addedScenes.get(1).tracks.get(0);
         assertSame(preRegistered, firstSoundTrack.soundResource);
         assertEquals(newWav.toFile(), secondSoundTrack.soundResource.srcFile);
         assertEquals(2, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
@@ -6837,7 +6837,8 @@ class VerifiedEditorFileCommandOperationsTest {
                 Objects.requireNonNull(scene, "scene");
                 Objects.requireNonNull(modelFile, "modelFile");
                 FakeLinkedModel linked = new FakeLinkedModel(modelFile);
-                FakeModelTrack created = new FakeModelTrack(linked, "model-guid-" + scene.sceneName, modelFile.getName());
+                FakeModelTrack created =
+                        new FakeModelTrack(linked, "model-guid-" + scene.sceneName, modelFile.getName());
                 created.model.modelInfo.effectParameterGroups.lipSyncParams = nextLipSyncParams;
                 return created;
             }

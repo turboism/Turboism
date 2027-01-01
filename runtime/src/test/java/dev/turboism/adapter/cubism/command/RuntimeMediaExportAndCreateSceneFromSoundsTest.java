@@ -224,7 +224,8 @@ final class RuntimeMediaExportAndCreateSceneFromSoundsTest {
             host.app.viewContext = host.sceneView;
             host.sceneDoc.width = 1280;
             host.sceneDoc.height = 720;
-            host.track.visualEffect.xy.value = new VerifiedEditorFileCommandOperationsTest.FakeHost.FakeVector2(12f, 34f);
+            host.track.visualEffect.xy.value =
+                    new VerifiedEditorFileCommandOperationsTest.FakeHost.FakeVector2(12f, 34f);
             host.track.visualEffect.anchorXY.value =
                     new VerifiedEditorFileCommandOperationsTest.FakeHost.FakeVector2(5f, 6f);
             host.track.visualEffect.scaleX.sequence.baseValue = 1.5;
@@ -358,7 +359,9 @@ final class RuntimeMediaExportAndCreateSceneFromSoundsTest {
                     failingWav.toRealPath().toFile();
             final EditorCommandResult failedOnLipSync = host1.ops("5.3.05")
                     .executeCreateSceneFromSounds(
-                            List.of(firstWav.toRealPath().toFile(), failingWav.toRealPath().toFile()),
+                            List.of(
+                                    firstWav.toRealPath().toFile(),
+                                    failingWav.toRealPath().toFile()),
                             Optional.empty());
             assertEquals(EditorCommandResult.Status.FAILED, failedOnLipSync.status());
             assertEquals(1, host1.sceneDoc.animation.resourceManager.rootGroup.entries.size());
@@ -380,7 +383,9 @@ final class RuntimeMediaExportAndCreateSceneFromSoundsTest {
 
             final EditorCommandResult failedOnAddScene = host2.ops("5.3.05")
                     .executeCreateSceneFromSounds(
-                            List.of(firstWav.toRealPath().toFile(), failingWav.toRealPath().toFile()),
+                            List.of(
+                                    firstWav.toRealPath().toFile(),
+                                    failingWav.toRealPath().toFile()),
                             Optional.empty());
             assertEquals(EditorCommandResult.Status.FAILED, failedOnAddScene.status());
             assertEquals(1, host2.sceneDoc.animation.resourceManager.rootGroup.entries.size());
@@ -418,7 +423,9 @@ final class RuntimeMediaExportAndCreateSceneFromSoundsTest {
 
             final EditorCommandResult result = host.ops("5.3.05")
                     .executeCreateSceneFromSounds(
-                            List.of(existingWav.toRealPath().toFile(), newWav.toRealPath().toFile()),
+                            List.of(
+                                    existingWav.toRealPath().toFile(),
+                                    newWav.toRealPath().toFile()),
                             Optional.empty());
             assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
             assertEquals(2, host.sceneDoc.content.sceneDocs.size());
