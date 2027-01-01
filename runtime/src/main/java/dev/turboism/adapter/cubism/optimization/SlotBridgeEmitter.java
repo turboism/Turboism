@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization;
 
 import dev.turboism.core.reflect.HostSlotRegistry;
+import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.ConstantDynamic;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Label;
@@ -76,11 +78,33 @@ public final class SlotBridgeEmitter {
             SYSTEM_PROPERTIES_CONDY,
             HostSlotRegistry.SLOT_CELL_RESOLVER_PROPERTY);
 
+    private static final ThreadLocal<Set<String>> ACTIVE_SLOT_KEY_CAPTURE = new ThreadLocal<>();
+
     static {
         HostSlotRegistry.ensureCellResolverPublished();
     }
 
     private SlotBridgeEmitter() {}
+
+    /**
+     * Captures every slot key passed to {@link #emitGetSlot(MethodVisitor, int, String)} on the
+     * calling thread until the returned scope is closed.
+     *
+     * @param sink mutable set receiving emitted slot keys
+     * @return scope handle restoring the prior capture state on close
+     */
+    public static AutoCloseable captureSlotKeys(final Set<String> sink) {
+        Objects.requireNonNull(sink, "sink");
+        final Set<String> previous = ACTIVE_SLOT_KEY_CAPTURE.get();
+        ACTIVE_SLOT_KEY_CAPTURE.set(sink);
+        return () -> {
+            if (previous == null) {
+                ACTIVE_SLOT_KEY_CAPTURE.remove();
+            } else {
+                ACTIVE_SLOT_KEY_CAPTURE.set(previous);
+            }
+        };
+    }
 
     /**
      * Pushes {@code System.getProperties()}: the JVM system {@link java.util.Properties} instance.
@@ -102,6 +126,20 @@ public final class SlotBridgeEmitter {
     }
 
     /**
+     * Records {@code key} into the active {@link #captureSlotKeys(Set)} scope on the calling
+     * thread, if any.
+     *
+     * @param key non-null slot key
+     */
+    public static void recordSlotKey(final String key) {
+        Objects.requireNonNull(key, "key");
+        final Set<String> capture = ACTIVE_SLOT_KEY_CAPTURE.get();
+        if (capture != null) {
+            capture.add(key);
+        }
+    }
+
+    /**
      * Pushes the current value stored for {@code key}, or {@code null} when absent.
      *
      * <p>On Java 11+ classfiles this loads the stable per-key
@@ -114,6 +152,7 @@ public final class SlotBridgeEmitter {
      * @param key exact property key the bridge published its callback under
      */
     public static void emitGetSlot(final MethodVisitor visitor, final int classVersion, final String key) {
+        recordSlotKey(key);
         if (supportsConstantDynamic(classVersion)) {
             HostSlotRegistry.ensureCellResolverPublished();
             visitor.visitLdcInsn(new ConstantDynamic(

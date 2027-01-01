@@ -3,9 +3,12 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElisionTarget;
 import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElisionTransformer;
 import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTransformer;
+import dev.turboism.adapter.cubism.optimization.stateelision.RedundantStateElisionTarget;
 import dev.turboism.adapter.cubism.optimization.stateelision.RedundantStateElisionTransformer;
+import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTarget;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTransformer;
 import dev.turboism.bootstrap.installer.VerifiedCanvasCompositeElisionInstaller;
 import dev.turboism.bootstrap.installer.VerifiedInputPathElisionInstaller;
@@ -158,6 +161,7 @@ class VerifiedElisionInstallerRollbackTest {
         final Hook hook;
         final URLClassLoader loader;
         final List<ClassFileTransformer> active = new ArrayList<>();
+        final Set<Class<?>> loadedClasses = new LinkedHashSet<>();
         final Map<Class<?>, byte[]> original = new LinkedHashMap<>(), installed = new LinkedHashMap<>();
         final Set<Class<?>> rewritten = new LinkedHashSet<>();
         final Instrumentation instrumentation;
@@ -175,12 +179,21 @@ class VerifiedElisionInstallerRollbackTest {
                     urls.add(path.toUri().toURL());
                 }
             }
-            loader = new URLClassLoader(urls.toArray(URL[]::new), getClass().getClassLoader());
+            loader = new URLClassLoader(urls.toArray(URL[]::new), ClassLoader.getPlatformClassLoader()) {
+                @Override
+                protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                    final Class<?> defined = super.findClass(name);
+                    loadedClasses.add(defined);
+                    return defined;
+                }
+            };
+            preloadTargetsForEagerRollback(hook);
             instrumentation = (Instrumentation) Proxy.newProxyInstance(
                     getClass().getClassLoader(),
                     new Class<?>[] {Instrumentation.class},
                     (proxy, method, args) -> switch (method.getName()) {
                         case "isRetransformClassesSupported", "isModifiableClass" -> true;
+                        case "getAllLoadedClasses" -> loadedClasses.toArray(Class<?>[]::new);
                         case "addTransformer" -> {
                             active.add((ClassFileTransformer) args[0]);
                             yield null;
@@ -192,6 +205,23 @@ class VerifiedElisionInstallerRollbackTest {
                         }
                         default -> throw new UnsupportedOperationException(method.getName());
                     });
+        }
+
+        private void preloadTargetsForEagerRollback(final Hook targetHook) throws Exception {
+            switch (targetHook) {
+                case UPLOAD -> {
+                    for (final String owner : SkippedFrameUploadElisionTarget.OWNERS) {
+                        loader.loadClass(owner.replace('/', '.'));
+                    }
+                }
+                case COMPOSITE -> {
+                    loadedClasses.add(
+                            Class.forName(CanvasCompositeElisionTarget.PAINT_OWNER.replace('/', '.'), false, null));
+                    loader.loadClass(CanvasCompositeElisionTarget.FILL_OWNER.replace('/', '.'));
+                }
+                case STATE -> loader.loadClass(RedundantStateElisionTarget.OWNER.replace('/', '.'));
+                case INPUT -> {}
+            }
         }
 
         Installer installer() throws Exception {

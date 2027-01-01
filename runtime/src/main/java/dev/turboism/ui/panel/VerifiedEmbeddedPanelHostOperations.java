@@ -51,7 +51,6 @@ import java.util.function.Supplier;
 import javax.swing.Icon;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
-import javax.swing.SwingUtilities;
 
 /** Exact-version Cubism embedded-panel operations restricted to verified aliases. */
 public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelHostOperations {
@@ -203,7 +202,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             stableContentRoots.clear();
             floatingBridge.clearFloatTimestamps();
         }
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("verified-embedded-panel-host-operations", () -> {
             observedNativePaletteIds.clear();
             sharedFlyoutHost.dispose();
             for (final SharedComponentPortal portal : List.copyOf(sharedPortals.values())) {
@@ -589,7 +588,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         final var sections = PanelCollapsibleContentCoordinator.shared();
         final Registration sectionChanges = sections.onContentChanged(
                 panelId,
-                () -> SwingUtilities.invokeLater(() -> {
+                () -> EdtDispatch.postDeferred("verified-embedded-panel-host-operations", () -> {
                     if (live.getAsBoolean()) {
                         updateFlyoutContent(root, current.get(), historyViewport);
                     }
@@ -700,7 +699,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         final Registration sectionChanges = PanelCollapsibleContentCoordinator.shared()
                 .onContentChanged(
                         panelId,
-                        () -> SwingUtilities.invokeLater(() -> {
+                        () -> EdtDispatch.postDeferred("verified-embedded-panel-host-operations", () -> {
                             if (closed.get()
                                     || installedGeneration != hostGeneration
                                     || (installedGeneration != Long.MIN_VALUE && !hostActive)) return;

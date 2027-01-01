@@ -61,12 +61,24 @@ public final class RuntimeEventBroker {
         return new RuntimeEventBroker();
     }
 
+    /** Narrow deferred UI-thread dispatch callback injected by composition layers without coupling {@code core} to {@code ui}. */
+    @FunctionalInterface
+    public interface UiDeferredDispatcher {
+        /**
+         * Enqueues {@code task} for execution on a subsequent turn of the UI event loop.
+         *
+         * @param label diagnostic label for failures
+         * @param task deferred work to execute on the UI thread
+         */
+        void postDeferred(String label, Runnable task);
+    }
+
     private RuntimeEventBroker() {
         this.synchronousOnly = true;
         this.failureRecorder = new EventSubscriberFailureRecorder(ignored -> {});
         this.diagnostics = new EventDeliveryDiagnostics(ignored -> {}, DEFAULT_SLOW_DELIVERY);
         this.generations = new EventOwnerGenerations(null, DEFAULT_MAILBOX_CAPACITY, diagnostics);
-        this.pipeline = new EventDeliveryPipeline(null, generations, registry, diagnostics, publicRoutes);
+        this.pipeline = new EventDeliveryPipeline(null, generations, registry, diagnostics, publicRoutes, null);
         this.syncDispatcher = new RuntimeEventSyncDispatcher(registry, generations, diagnostics, pipeline);
         this.retainedStore = new RuntimeEventRetainedStore(registry, generations, pipeline, publicRoutes);
         this.subscriberRegistrar =
@@ -79,11 +91,27 @@ public final class RuntimeEventBroker {
      * @param scheduler the scheduler
      */
     public RuntimeEventBroker(final RuntimeScheduler scheduler) {
-        this(scheduler, DEFAULT_MAILBOX_CAPACITY, ignored -> {}, ignored -> {});
+        this(scheduler, DEFAULT_MAILBOX_CAPACITY, ignored -> {}, ignored -> {}, DEFAULT_SLOW_DELIVERY, null);
+    }
+
+    /**
+     * Creates a new {@code RuntimeEventBroker} with a deferred UI dispatcher.
+     *
+     * @param scheduler the scheduler
+     * @param uiDeferredDispatcher deferred UI dispatcher
+     */
+    public RuntimeEventBroker(final RuntimeScheduler scheduler, final UiDeferredDispatcher uiDeferredDispatcher) {
+        this(
+                scheduler,
+                DEFAULT_MAILBOX_CAPACITY,
+                ignored -> {},
+                ignored -> {},
+                DEFAULT_SLOW_DELIVERY,
+                uiDeferredDispatcher);
     }
 
     RuntimeEventBroker(final RuntimeScheduler scheduler, final int mailboxCapacity) {
-        this(scheduler, mailboxCapacity, ignored -> {}, ignored -> {});
+        this(scheduler, mailboxCapacity, ignored -> {}, ignored -> {}, DEFAULT_SLOW_DELIVERY, null);
     }
 
     /**
@@ -97,7 +125,7 @@ public final class RuntimeEventBroker {
             final RuntimeScheduler scheduler,
             final int mailboxCapacity,
             final Consumer<DeliveryDiagnostic> diagnosticSink) {
-        this(scheduler, mailboxCapacity, diagnosticSink, ignored -> {});
+        this(scheduler, mailboxCapacity, diagnosticSink, ignored -> {}, DEFAULT_SLOW_DELIVERY, null);
     }
 
     /**
@@ -113,19 +141,17 @@ public final class RuntimeEventBroker {
             final int mailboxCapacity,
             final Consumer<DeliveryDiagnostic> diagnosticSink,
             final Consumer<SubscriberFailure> subscriberFailureSink) {
-        this(scheduler, mailboxCapacity, diagnosticSink, subscriberFailureSink, DEFAULT_SLOW_DELIVERY);
+        this(scheduler, mailboxCapacity, diagnosticSink, subscriberFailureSink, DEFAULT_SLOW_DELIVERY, null);
     }
 
     /**
-     * Creates a session-scoped event broker with explicit diagnostic sinks and slow-delivery
-     * threshold.
+     * Creates a session-scoped event broker with explicit diagnostic sinks and slow-delivery threshold.
      *
      * @param scheduler runtime scheduler owning asynchronous delivery drains
      * @param mailboxCapacity maximum queued deliveries per plugin generation
      * @param diagnosticSink sink receiving structured delivery diagnostics
      * @param subscriberFailureSink sink receiving structured subscriber failure records
-     * @param slowDeliveryThreshold duration past which a subscriber delivery reports
-     *     {@link DeliveryDiagnostic.Code#SUBSCRIBER_SLOW}
+     * @param slowDeliveryThreshold duration past which a subscriber delivery reports slow delivery
      */
     public RuntimeEventBroker(
             final RuntimeScheduler scheduler,
@@ -133,6 +159,26 @@ public final class RuntimeEventBroker {
             final Consumer<DeliveryDiagnostic> diagnosticSink,
             final Consumer<SubscriberFailure> subscriberFailureSink,
             final Duration slowDeliveryThreshold) {
+        this(scheduler, mailboxCapacity, diagnosticSink, subscriberFailureSink, slowDeliveryThreshold, null);
+    }
+
+    /**
+     * Creates a session-scoped event broker with explicit sinks, slow-delivery threshold, and deferred UI dispatcher.
+     *
+     * @param scheduler runtime scheduler owning asynchronous delivery drains
+     * @param mailboxCapacity maximum queued deliveries per plugin generation
+     * @param diagnosticSink sink receiving structured delivery diagnostics
+     * @param subscriberFailureSink sink receiving structured subscriber failure records
+     * @param slowDeliveryThreshold duration past which a subscriber delivery reports slow delivery
+     * @param uiDeferredDispatcher deferred UI-thread dispatcher for {@link EventThreadAffinity#UI} routes
+     */
+    public RuntimeEventBroker(
+            final RuntimeScheduler scheduler,
+            final int mailboxCapacity,
+            final Consumer<DeliveryDiagnostic> diagnosticSink,
+            final Consumer<SubscriberFailure> subscriberFailureSink,
+            final Duration slowDeliveryThreshold,
+            final UiDeferredDispatcher uiDeferredDispatcher) {
         final RuntimeScheduler value = Objects.requireNonNull(scheduler, "scheduler");
         if (mailboxCapacity < 1) {
             throw new IllegalArgumentException("mailboxCapacity must be positive");
@@ -141,7 +187,8 @@ public final class RuntimeEventBroker {
         this.failureRecorder = new EventSubscriberFailureRecorder(subscriberFailureSink);
         this.diagnostics = new EventDeliveryDiagnostics(diagnosticSink, slowDeliveryThreshold);
         this.generations = new EventOwnerGenerations(value, mailboxCapacity, diagnostics);
-        this.pipeline = new EventDeliveryPipeline(value, generations, registry, diagnostics, publicRoutes);
+        this.pipeline = new EventDeliveryPipeline(
+                value, generations, registry, diagnostics, publicRoutes, uiDeferredDispatcher);
         this.syncDispatcher = new RuntimeEventSyncDispatcher(registry, generations, diagnostics, pipeline);
         this.retainedStore = new RuntimeEventRetainedStore(registry, generations, pipeline, publicRoutes);
         this.subscriberRegistrar =
@@ -167,8 +214,7 @@ public final class RuntimeEventBroker {
     }
 
     /**
-     * Returns the unique route sequence ID of the event subscription currently being delivered on
-     * this thread, or {@code 0L} when called outside an asynchronous delivery turn.
+     * Returns the route sequence ID of the delivery currently active on this thread, or {@code 0L}.
      *
      * @return positive route sequence ID during delivery, or {@code 0L}
      */
@@ -177,8 +223,7 @@ public final class RuntimeEventBroker {
     }
 
     /**
-     * Reports an uncaught failure raised inside a remote one-way asynchronous subscriber callback
-     * (such as an out-of-process Python event handler) into this broker's delivery diagnostics.
+     * Reports an uncaught remote one-way async subscriber failure into delivery diagnostics.
      *
      * @param owner plugin generation key that owns the failing subscriber
      * @param eventTypeName concrete binary class name of the delivered event
@@ -188,14 +233,13 @@ public final class RuntimeEventBroker {
     }
 
     /**
-     * Reports an uncaught failure raised inside a remote one-way asynchronous subscriber callback
-     * into both delivery diagnostics and the structured subscriber failure sink.
+     * Reports an uncaught remote one-way async subscriber failure into diagnostics and the failure sink.
      *
      * @param owner plugin generation key that owns the failing subscriber
      * @param eventTypeName concrete binary class name of the delivered event
-     * @param routeId optional route sequence ID from {@code CB_DIAG}, or {@code <= 0} if absent
+     * @param routeId optional route sequence ID, or {@code <= 0} if absent
      * @param callbackId optional remote callback ID, or {@code < 0} if absent
-     * @param exceptionType remote exception type name (e.g. Python {@code errType}), or {@code null}
+     * @param exceptionType remote exception type name, or {@code null}
      * @param message optional error message detail, or {@code null}
      */
     public void reportAsyncSubscriberFailure(
@@ -205,28 +249,15 @@ public final class RuntimeEventBroker {
             final int callbackId,
             final String exceptionType,
             final String message) {
-        final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
-        if (eventTypeName == null || eventTypeName.isBlank()) {
-            return;
-        }
-        if (generations.find(key) == null) {
-            return;
-        }
-        diagnostics.reportAsyncSubscriberFailed(key, eventTypeName);
-        final EventSubscription<? extends EventBus.TurboismEvent> route =
-                routeId > 0L ? registry.findBySequence(key, routeId) : null;
-        final String operationId;
-        if (route != null && route.operationId() != null && !route.operationId().isBlank()) {
-            operationId = route.operationId();
-        } else if (callbackId >= 0) {
-            operationId = PROGRAMMATIC_FAILURE_BOUNDARY + "#cb" + callbackId;
-        } else {
-            operationId = PROGRAMMATIC_FAILURE_BOUNDARY;
-        }
-        final String resolvedExceptionType = exceptionType != null && !exceptionType.isBlank()
-                ? exceptionType.trim()
-                : "PythonAsyncCallbackException";
-        failureRecorder.record(key, operationId, eventTypeName, resolvedExceptionType, false, message);
+        pipeline.reportAsyncSubscriberFailure(
+                failureRecorder,
+                PROGRAMMATIC_FAILURE_BOUNDARY,
+                owner,
+                eventTypeName,
+                routeId,
+                callbackId,
+                exceptionType,
+                message);
     }
 
     /**
@@ -1163,14 +1194,6 @@ public final class RuntimeEventBroker {
         retainedStore.replay(owner);
     }
 
-    private void beginInitializing(final PluginEventOwnerKey owner) {
-        generations.beginInitializing(owner);
-    }
-
-    private void beginEnabling(final PluginEventOwnerKey owner) {
-        generations.beginEnabling(owner);
-    }
-
     private void activate(final PluginEventOwnerKey owner) {
         generations.activate(owner, () -> publicRoutes.activate(owner));
         replayRetained(owner);
@@ -1184,14 +1207,6 @@ public final class RuntimeEventBroker {
         }
     }
 
-    private boolean awaitQuiescence(final PluginEventOwnerKey owner, final Duration timeout) {
-        return generations.awaitQuiescence(owner, timeout);
-    }
-
-    private void whenQuiesced(final PluginEventOwnerKey owner, final Runnable callback) {
-        generations.whenQuiesced(owner, callback);
-    }
-
     private void close(final PluginEventOwnerKey owner) {
         if (!generations.close(owner)) {
             return;
@@ -1200,26 +1215,6 @@ public final class RuntimeEventBroker {
         publicRoutes.remove(owner);
         pipeline.releaseOwner(owner);
         diagnostics.release(owner);
-    }
-
-    private void claimExecutors(final PluginEventOwnerKey key) {
-        generations.claimExecutors(key);
-    }
-
-    private void releaseExecutors(final PluginEventOwnerKey key) {
-        generations.releaseExecutors(key);
-    }
-
-    private void discardExecutors(final PluginEventOwnerKey key) {
-        generations.discardExecutors(key);
-    }
-
-    private OwnerLifecycle lifecycle(final PluginEventOwnerKey owner) {
-        return generations.lifecycle(owner);
-    }
-
-    private long droppedDeliveries(final PluginEventOwnerKey owner) {
-        return generations.droppedDeliveries(owner);
     }
 
     /** Lifecycle handle retained by the exact plugin generation that was admitted. */
@@ -1265,12 +1260,12 @@ public final class RuntimeEventBroker {
 
         /** Advances this owner into plugin initialization. */
         public void beginInitializing() {
-            broker.beginInitializing(key);
+            broker.generations.beginInitializing(key);
         }
 
         /** Advances this owner into plugin enabling. */
         public void beginEnabling() {
-            broker.beginEnabling(key);
+            broker.generations.beginEnabling(key);
         }
 
         /** Activates staged subscriptions for event delivery. */
@@ -1289,7 +1284,7 @@ public final class RuntimeEventBroker {
          * Idempotent per generation.
          */
         public void claimExecutors() {
-            broker.claimExecutors(key);
+            broker.generations.claimExecutors(key);
         }
 
         /**
@@ -1298,7 +1293,7 @@ public final class RuntimeEventBroker {
          * load path closes the owner before its executor release runs — and idempotent.
          */
         public void releaseExecutors() {
-            broker.releaseExecutors(key);
+            broker.generations.releaseExecutors(key);
         }
 
         /**
@@ -1308,7 +1303,7 @@ public final class RuntimeEventBroker {
          * already fenced, where a graceful shutdown has nothing admissible left to drain.
          */
         public void discardExecutors() {
-            broker.discardExecutors(key);
+            broker.generations.discardExecutors(key);
         }
 
         /**
@@ -1318,7 +1313,7 @@ public final class RuntimeEventBroker {
          * @return {@code true} if await quiescence succeeds
          */
         public boolean awaitQuiescence(final Duration timeout) {
-            return broker.awaitQuiescence(key, timeout);
+            return broker.generations.awaitQuiescence(key, timeout);
         }
 
         /**
@@ -1327,7 +1322,7 @@ public final class RuntimeEventBroker {
          * @param callback action to invoke once the owner mailbox is quiescent
          */
         public void whenQuiesced(final Runnable callback) {
-            broker.whenQuiesced(key, callback);
+            broker.generations.whenQuiesced(key, callback);
         }
 
         /** Releases this generation and all of its subscriptions and retained references. */
@@ -1341,7 +1336,7 @@ public final class RuntimeEventBroker {
          * @return the lifecycle
          */
         public OwnerLifecycle lifecycle() {
-            return broker.lifecycle(key);
+            return broker.generations.lifecycle(key);
         }
 
         /**
@@ -1350,7 +1345,7 @@ public final class RuntimeEventBroker {
          * @return the dropped deliveries
          */
         public long droppedDeliveries() {
-            return broker.droppedDeliveries(key);
+            return broker.generations.droppedDeliveries(key);
         }
 
         /**

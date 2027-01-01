@@ -33,7 +33,7 @@ final class EditorTexturePsdCoordinator {
             new LinkedHashMap<>(MAX_EXPORT_DIAGNOSTIC_SESSIONS, 0.75f, true);
 
     private final VerifiedMemberResolver resolver;
-    private final EditorTextureCallSites callSites;
+    private final GeneratedEditorTextureCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final LongSupplier generationSupplier;
@@ -65,7 +65,7 @@ final class EditorTexturePsdCoordinator {
             final EditorModelGuard modelGuard,
             final LongSupplier generationSupplier,
             final EditorTextureRelationsAccess relationAccess,
-            final EditorTextureCallSites sharedCallSites) {
+            final GeneratedEditorTextureCallSites sharedCallSites) {
         this(
                 resolver,
                 modelGuard,
@@ -81,10 +81,11 @@ final class EditorTexturePsdCoordinator {
             final LongSupplier generationSupplier,
             final EditorTextureRelationsAccess relationAccess,
             final PsdTextureReplaceLifecycleEvents lifecycleEvents,
-            final EditorTextureCallSites sharedCallSites) {
+            final GeneratedEditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
+        this.callSites =
+                sharedCallSites != null ? sharedCallSites : GeneratedEditorTextureCallSites.bind(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.generationSupplier = Objects.requireNonNull(generationSupplier, "generationSupplier");
         this.relationAccess = Objects.requireNonNull(relationAccess, "relationAccess");

@@ -42,6 +42,7 @@ import dev.turboism.ui.contribution.EditorUiContribution;
 import dev.turboism.ui.contribution.EditorUiContributionAuthority;
 import dev.turboism.ui.contribution.EditorUiContributionIdentity;
 import dev.turboism.ui.host.EditorUiFamily;
+import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.RuntimeEditorUiHostLifecycle;
 import dev.turboism.ui.panel.PanelCollapsibleContentCoordinator;
 import dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator;
@@ -50,7 +51,6 @@ import dev.turboism.ui.surface.StatusToolbarAdapter;
 import dev.turboism.ui.surface.UiSurfaceAdapter;
 import java.awt.AWTEvent;
 import java.awt.Component;
-import java.awt.EventQueue;
 import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
@@ -1041,7 +1041,7 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
                     return;
                 }
                 if (isHostReadinessSurfaceEvent(event) && awtNotifyQueued.compareAndSet(false, true)) {
-                    EventQueue.invokeLater(() -> {
+                    EdtDispatch.postDeferred("runtime-ui-host-capability-service", () -> {
                         awtNotifyQueued.set(false);
                         notifyReady.run();
                     });

@@ -20,7 +20,7 @@ _SDK_API_DIR = str(Path(__file__).resolve().parents[1] / "sdk-api")
 if _SDK_API_DIR not in sys.path:
     sys.path.insert(0, _SDK_API_DIR)
 
-from code_quality.common import (  # noqa: E402, F401
+from code_quality.common import (  # noqa: F401
     ALL_RULES,
     ASSET_ROOT,
     CUBISM_VERSION_TOKEN,
@@ -45,7 +45,7 @@ from code_quality.common import (  # noqa: E402, F401
     java_sources,
     load_validation_guardrail_allowlist,
 )
-from code_quality.host_mapping import (  # noqa: E402, F401
+from code_quality.host_mapping import (  # noqa: F401
     ADAPTER_CLASS_FOR_NAME_PATTERN,
     ADAPTER_CLASS_VALUE_PATTERN,
     ADAPTER_CTOR_DECL_PATTERN,
@@ -103,7 +103,7 @@ from code_quality.host_mapping import (  # noqa: E402, F401
     check_adapter_reflection_guardrail,
     check_host_mapping_externalization,
 )
-from code_quality.javadoc import (  # noqa: E402, F401
+from code_quality.javadoc import (  # noqa: F401
     JAVADOC_COMPILE_TIMEOUT_SECONDS,
     JAVADOC_HELPER,
     JAVADOC_HELPER_MAIN,
@@ -123,9 +123,9 @@ from code_quality.javadoc import (  # noqa: E402, F401
     check_javadoc_packages,
     check_javadoc_tags,
 )
-from code_quality.kdoc import check_kdoc  # noqa: E402, F401
-from code_quality.ratchet import main  # noqa: E402, F401
-from code_quality.source_rules import (  # noqa: E402, F401
+from code_quality.kdoc import check_kdoc  # noqa: F401
+from code_quality.ratchet import main  # noqa: F401
+from code_quality.source_rules import (  # noqa: F401
     _PYTHON_SHARED_JSON_NAMES,
     _PYTHON_SHARED_SHA256_NAMES,
     _PYTHON_SHARED_STRIP_NAMES,
@@ -176,7 +176,7 @@ from code_quality.source_rules import (  # noqa: E402, F401
     check_validation_catalog,
     python_runtime_and_plugin_sources,
 )
-from turboism_dev.java_source import (  # noqa: E402, F401
+from turboism_dev.java_source import (  # noqa: F401
     strip_java_comments as _strip_java_comments,
 )
 
@@ -184,19 +184,19 @@ from turboism_dev.java_source import (  # noqa: E402, F401
 # `--tighten-ratchet` can update it in place.
 PYTHON_DOCSTRING_BACKLOG_BY_DIR: dict[str, int] = {
     "<root>": 0,
-    "artwork": 3,
-    "compat_matrix": 15,
+    "artwork": 0,
+    "compat_matrix": 0,
     "dev": 0,
-    "monitor": 13,
-    "packaging": 49,
-    "plugins": 22,
+    "monitor": 0,
+    "packaging": 0,
+    "plugins": 0,
     "preview": 0,
     "python_sdk_gen": 0,
     "python_sdk_template": 0,
     "release": 0,
-    "reviewed_releases": 32,
+    "reviewed_releases": 0,
     "sdk-api": 0,
-    "testing": 51,
+    "testing": 0,
     "turboism_dev": 0,
 }
 PYTHON_DOCSTRING_BACKLOG_MAXIMUM = sum(PYTHON_DOCSTRING_BACKLOG_BY_DIR.values())

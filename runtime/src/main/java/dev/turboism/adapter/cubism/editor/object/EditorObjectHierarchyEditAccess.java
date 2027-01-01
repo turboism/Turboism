@@ -134,7 +134,7 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
             final EditorModelGuard currentGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
-            final EditorObjectCallSites sharedObjectCallSites) {
+            final GeneratedEditorObjectCallSites sharedObjectCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
         if ((authoringCoordinator == null) != (authoringBinding == null)) {
@@ -149,7 +149,7 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
     }
 
     @Override
-    EditorObjectHierarchyEditCallSites handles() {
+    GeneratedEditorObjectHierarchyEditCallSites handles() {
         return super.handles();
     }
 

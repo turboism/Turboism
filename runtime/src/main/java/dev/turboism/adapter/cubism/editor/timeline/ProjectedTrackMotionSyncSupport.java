@@ -3,8 +3,10 @@ package dev.turboism.adapter.cubism.editor.timeline;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncBridge;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
+import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
+import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.AnimationTrackMotionSyncState;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
@@ -22,6 +24,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** Track-scoped temporary MotionSync read, write, and async bake helpers for {@link ProjectedTrack}. */
 final class ProjectedTrackMotionSyncSupport {
+
+    private static final String LIVE2D_PARAM_ATTR_PREFIX = "live2dParam_";
 
     private ProjectedTrackMotionSyncSupport() {}
 
@@ -267,7 +271,7 @@ final class ProjectedTrackMotionSyncSupport {
             final IdentityHashMap<Object, Boolean> seenTargets = new IdentityHashMap<>();
 
             final GeneratedTimelineTrackCurveCallSites tc = core.handles().trackCurve();
-            final TimelineSceneMovieCallSites sm = core.handles().sceneMovie();
+            final GeneratedTimelineSceneMovieCallSites sm = core.handles().sceneMovie();
             final boolean adjustLength = options.adjustTrackLength();
             final int requiredEnd = startFrame + frameCount;
             final boolean hasTrackStart = tc.hasTrackSourceStart();
@@ -293,19 +297,19 @@ final class ProjectedTrackMotionSyncSupport {
             final boolean updateTrackDuration =
                     adjustLength && hasTrackSetDuration && targetTrackDuration != currentTrackDuration;
 
-            final boolean hasSceneMovieInfo = sm.sceneSourceMovieInfo != null;
+            final boolean hasSceneMovieInfo = sm.hasSceneSourceMovieInfo();
             final Object movieInfo = adjustLength && hasSceneMovieInfo
                     ? sm.sceneSourceMovieInfo().invoke(track.sceneSource)
                     : null;
             final boolean canUpdateSceneDuration =
-                    movieInfo != null && sm.movieInfoDuration != null && sm.movieInfoSetDuration != null;
+                    movieInfo != null && sm.hasMovieInfoDuration() && sm.hasMovieInfoSetDuration();
             final int currentSceneDuration = canUpdateSceneDuration
                     ? core.intValue(sm.movieInfoDuration().invoke(movieInfo), "Editor animation scene duration")
                     : 0;
             final int targetSceneDuration =
                     canUpdateSceneDuration ? Math.max(currentSceneDuration, requiredEnd) : currentSceneDuration;
             final boolean canUpdateWorkspaceStart =
-                    movieInfo != null && sm.movieInfoWorkspaceStart != null && sm.movieInfoSetWorkspaceStart != null;
+                    movieInfo != null && sm.hasMovieInfoWorkspaceStart() && sm.hasMovieInfoSetWorkspaceStart();
             final int currentWorkspaceStart = canUpdateWorkspaceStart
                     ? core.intValue(
                             sm.movieInfoWorkspaceStart().invoke(movieInfo), "Editor animation scene workspace start")
@@ -313,7 +317,7 @@ final class ProjectedTrackMotionSyncSupport {
             final int targetWorkspaceStart =
                     canUpdateWorkspaceStart ? Math.min(currentWorkspaceStart, startFrame) : currentWorkspaceStart;
             final boolean canUpdateWorkspaceEnd =
-                    movieInfo != null && sm.movieInfoWorkspaceEnd != null && sm.movieInfoSetWorkspaceEnd != null;
+                    movieInfo != null && sm.hasMovieInfoWorkspaceEnd() && sm.hasMovieInfoSetWorkspaceEnd();
             final int currentWorkspaceEnd = canUpdateWorkspaceEnd
                     ? core.intValue(
                             sm.movieInfoWorkspaceEnd().invoke(movieInfo), "Editor animation scene workspace end")
@@ -814,6 +818,143 @@ final class ProjectedTrackMotionSyncSupport {
         curve.bezierCtrlPointSetPos().invoke(targetCtrlPoint, pos);
         curve.bezierCtrlPointSetValue().invoke(targetCtrlPoint, value);
         curve.bezierCtrlPointSetCorner().invoke(targetCtrlPoint, corner);
+    }
+
+    static AnimationTrack.EffectParameterBakeResult bakeEffectToParameters(
+            final ProjectedTrack track, final boolean lipSync, final boolean clearSourceEffect) {
+        final String effectName = lipSync ? "LipSync" : "EyeBlink";
+        final EditorTimelineAccessCore core = track.core;
+        return EditorHostThread.dispatch("Cubism animation " + effectName + " parameter bake", () -> {
+            requireEffectParameterBakeAuthorization(core);
+            core.requireCurrent();
+            final var tc = core.handles().trackCurve();
+            if ((track.kind != AnimationTrackKind.LIVE2D_MODEL && track.kind != AnimationTrackKind.MOC3)
+                    || !tc.trackMotionExportableClass().isInstance(track.trackSource)) {
+                throw new IllegalStateException("Track is not a motion-exportable model track: " + track.guid);
+            }
+            final Object nativeEffect =
+                    (lipSync ? tc.trackModelLipSync() : tc.trackModelEyeBlink()).invoke(track.trackSource);
+            if (nativeEffect == null) {
+                throw new IllegalStateException(
+                        "Motion-exportable track has no " + effectName + " effect: " + track.guid);
+            }
+            core.requireInstance(
+                    lipSync
+                            ? "cubism.editor-model.effect-lip-sync.class"
+                            : "cubism.editor-model.effect-eye-blink.class",
+                    nativeEffect,
+                    "Editor animation " + effectName + " effect is invalid.");
+            final List<ParameterId> paramIds = decodeEffectParameterIds(
+                    core,
+                    (lipSync ? tc.effectLipSyncParamAttrIds() : tc.effectEyeBlinkParamAttrIds()).invoke(nativeEffect));
+            final Object keyParamEffect = tc.trackMotionExportableKeyParam().invoke(track.trackSource);
+            final Map<String, Object> keyParamByAttrId = new LinkedHashMap<>();
+            if (keyParamEffect != null) {
+                for (final Object attr : core.objectArray(
+                        tc.effectAttrs().invoke(keyParamEffect), "Editor animation parameter attributes")) {
+                    if (attr != null) {
+                        keyParamByAttrId.putIfAbsent(
+                                core.text(
+                                        core.handles()
+                                                .sceneMovie()
+                                                .idValue()
+                                                .invoke(tc.attrId().invoke(attr)),
+                                        "attr id"),
+                                attr);
+                    }
+                }
+            }
+            final Map<ParameterId, Object> targetAttrs = new LinkedHashMap<>();
+            for (final ParameterId paramId : paramIds) {
+                final Object attr = keyParamByAttrId.get(LIVE2D_PARAM_ATTR_PREFIX + paramId.value());
+                if (attr != null) {
+                    targetAttrs.putIfAbsent(paramId, attr);
+                }
+            }
+            final Object baker = tc.timelineEffectBakeSingleton().readStatic();
+            if (baker == null) {
+                throw new IllegalStateException("Cubism timeline effect baker singleton is unavailable.");
+            }
+            if (targetAttrs.isEmpty()) {
+                return new AnimationTrack.EffectParameterBakeResult(List.of(), Map.of(), false);
+            }
+            final List<Object> sourceEffectAttrs = clearSourceEffect
+                    ? core.objectArray(
+                            tc.effectAttrs().invoke(nativeEffect),
+                            "Editor animation " + effectName + " effect attributes")
+                    : List.of();
+            final List<Object> undoTargets = new ArrayList<>();
+            final IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
+            for (final Object attr : targetAttrs.values()) {
+                if (seen.putIfAbsent(attr, Boolean.TRUE) == null) {
+                    undoTargets.add(attr);
+                }
+            }
+            if (clearSourceEffect && seen.putIfAbsent(nativeEffect, Boolean.TRUE) == null) {
+                undoTargets.add(nativeEffect);
+            }
+            core.writeBatch(
+                    core.sceneDocument(track.fileContent, track.sceneSource),
+                    undoTargets,
+                    "Turboism: Bake " + effectName + " to Parameters",
+                    () -> {
+                        (lipSync ? tc.timelineEffectBakeLipSync() : tc.timelineEffectBakeEyeBlink())
+                                .invoke(baker, track.trackSource);
+                        for (final Object attr : sourceEffectAttrs) {
+                            if (attr != null) {
+                                tc.attrClearValue().invoke(attr);
+                            }
+                        }
+                    },
+                    () -> {
+                        for (final Object attr : sourceEffectAttrs) {
+                            if (attr != null && !core.keyframeFrames(attr).isEmpty()) {
+                                return false;
+                            }
+                        }
+                        return true;
+                    });
+            final Map<ParameterId, Integer> counts = new LinkedHashMap<>();
+            for (final Map.Entry<ParameterId, Object> entry : targetAttrs.entrySet()) {
+                counts.put(entry.getKey(), core.keyframeFrames(entry.getValue()).size());
+            }
+            return new AnimationTrack.EffectParameterBakeResult(
+                    List.copyOf(targetAttrs.keySet()), counts, clearSourceEffect);
+        });
+    }
+
+    private static void requireEffectParameterBakeAuthorization(final EditorTimelineAccessCore core) {
+        if (!core.writeAuthorized()
+                || !core.resolver.authorizesFeature(
+                        EditorAnimationTimelineEditSelectorContract.ADAPTER_SLICE_ID,
+                        EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID,
+                        EditorAnimationTimelineEditSelectorContract.EFFECT_PARAMETER_BAKE_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Animation track effect parameter baking is unavailable without exact verified host evidence.");
+        }
+    }
+
+    private static List<ParameterId> decodeEffectParameterIds(
+            final EditorTimelineAccessCore core, final Object rawList) {
+        if (rawList == null) {
+            return List.of();
+        }
+        final List<?> items = core.list(rawList, "Editor animation effect parameter attribute ids");
+        final List<ParameterId> result = new ArrayList<>(items.size());
+        for (final Object attrId : items) {
+            if (attrId == null) {
+                continue;
+            }
+            final String raw = core.text(
+                    core.handles().sceneMovie().idValue().invoke(attrId),
+                    "Editor animation effect parameter attribute id");
+            final String paramId =
+                    raw.startsWith(LIVE2D_PARAM_ATTR_PREFIX) ? raw.substring(LIVE2D_PARAM_ATTR_PREFIX.length()) : raw;
+            if (!paramId.isBlank()) {
+                result.add(new ParameterId(paramId));
+            }
+        }
+        return List.copyOf(result);
     }
 
     private record BoundaryHandleSnapshot(float pos, double value, boolean corner) {}

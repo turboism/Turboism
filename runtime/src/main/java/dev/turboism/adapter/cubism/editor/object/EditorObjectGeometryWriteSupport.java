@@ -461,7 +461,8 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                                 final Object handler = handles()
                                         .parameterControllableSourceHandler()
                                         .invoke(source);
-                                undo = handles().undoSite(UndoKind.ALL_EDIT).invoke(handler, transactionLabel);
+                                undo = EditorObjectCallSiteRouting.undoSite(handles(), UndoKind.ALL_EDIT)
+                                        .invoke(handler, transactionLabel);
                             }
                             if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                 throw new IllegalStateException("Warp grid Undo admission failed");
@@ -579,8 +580,8 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                             final Object handler = handles()
                                     .parameterControllableSourceHandler()
                                     .invoke(source);
-                            final Object undo =
-                                    handles().undoSite(UndoKind.ALL_EDIT).invoke(handler, transactionLabel);
+                            final Object undo = EditorObjectCallSiteRouting.undoSite(handles(), UndoKind.ALL_EDIT)
+                                    .invoke(handler, transactionLabel);
                             if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                 throw new IllegalStateException("Rotation form Undo admission failed");
                             }
@@ -695,8 +696,8 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                                     final Object handler = handles()
                                             .parameterControllableSourceHandler()
                                             .invoke(objectSource);
-                                    final Object undo =
-                                            handles().undoSite(undoKind).invoke(handler, transactionLabel);
+                                    final Object undo = EditorObjectCallSiteRouting.undoSite(handles(), undoKind)
+                                            .invoke(handler, transactionLabel);
                                     if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                         throw new IllegalStateException("Artmesh Undo admission failed");
                                     }
@@ -819,7 +820,8 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                             final Object handler = handles()
                                     .parameterControllableSourceHandler()
                                     .invoke(objectSource);
-                            final Object undo = handles().undoSite(undoKind).invoke(handler, transactionLabel);
+                            final Object undo = EditorObjectCallSiteRouting.undoSite(handles(), undoKind)
+                                    .invoke(handler, transactionLabel);
                             if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                 throw new IllegalStateException("ArtPath Undo admission failed");
                             }
@@ -923,7 +925,8 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                             final Object handler = handles()
                                     .parameterControllableSourceHandler()
                                     .invoke(objectSource);
-                            final Object undo = handles().undoSite(undoKind).invoke(handler, transactionLabel);
+                            final Object undo = EditorObjectCallSiteRouting.undoSite(handles(), undoKind)
+                                    .invoke(handler, transactionLabel);
                             if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                 throw new IllegalStateException("Glue Undo admission failed");
                             }

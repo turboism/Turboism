@@ -74,7 +74,7 @@ final class CollectedAnimationExporter implements AutoCloseable {
             (source, target) -> Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
 
     private final VerifiedMemberResolver resolver;
-    private final VerifiedCommandCallSites callSites;
+    private final GeneratedCommandCallSites callSites;
     private final ActiveSceneContextResolver sceneContext;
     private final FileMover fileMover;
 
@@ -90,7 +90,7 @@ final class CollectedAnimationExporter implements AutoCloseable {
     CollectedAnimationExporter(
             final VerifiedMemberResolver resolver, final String appInstanceAlias, final FileMover fileMover) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = VerifiedCommandCallSites.open(this.resolver, appInstanceAlias);
+        this.callSites = GeneratedCommandCallSites.bind(this.resolver);
         this.sceneContext = new ActiveSceneContextResolver(
                 this.resolver, Objects.requireNonNull(appInstanceAlias, "appInstanceAlias"));
         this.fileMover = Objects.requireNonNull(fileMover, "fileMover");

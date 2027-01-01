@@ -399,6 +399,29 @@ class EditorObjectHierarchyEditAccessTest {
         assertTrue(fixture.document.selector.selected().isEmpty());
     }
 
+    @Test
+    void selectsMultipleMeshesInInputOrderInsideAndOutsideReadScope() {
+        final Fixture fixture = new Fixture();
+        Host.install(fixture);
+        final var model = new EditorBackedCubismModelAccess(resolver("5.3.02"), "session-a").active();
+        final var first = model.drawables().all().get(0);
+        final var second =
+                model.drawables().create("Second Mesh", model.parts().find(new PartId("Root")), -1, nativeGeometry());
+        final Object secondSource = fixture.source.drawableSet.sources.get(1);
+
+        // Unscoped multi-ID selection preserves exact input order.
+        model.drawables().select(List.of(second.id(), first.id()));
+        assertEquals(List.of(secondSource, fixture.meshSource), fixture.document.selector.selected());
+
+        // Scoped multi-ID selection inside ReadScope preserves exact input order.
+        try (var ignored = model.openReadScope()) {
+            model.drawables().select(List.of(first.id(), second.id()));
+            assertEquals(List.of(fixture.meshSource, secondSource), fixture.document.selector.selected());
+            model.drawables().select(List.of(second.id(), first.id()));
+            assertEquals(List.of(secondSource, fixture.meshSource), fixture.document.selector.selected());
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"5.3.02", "5.3.04"})
     void sourceGeometryBatchPublishesOnceAndPreservesBothCoordinateDomains(final String version) {

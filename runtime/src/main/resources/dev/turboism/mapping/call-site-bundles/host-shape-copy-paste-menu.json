@@ -1,0 +1,95 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.host",
+  "className": "GeneratedHostShapeCopyPasteMenuCallSites",
+  "description": "Prebound verified top-menu call-site handle table for HostShapeCopyPasteModelingSessionAccess.",
+  "strictAccessors": true,
+  "entries": {
+    "appControllerInstance": {
+      "alias": "cubism.ui-top-menu.app-controller.instance",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "canvasBeginEdit": {
+      "alias": "cubism.editor-command.canvas.begin-edit",
+      "kind": "method",
+      "optional": true
+    },
+    "canvasCanvas": {
+      "alias": "cubism.editor-command.canvas.canvas",
+      "kind": "method",
+      "optional": true
+    },
+    "canvasCurrentViewContext": {
+      "alias": "cubism.editor-command.canvas.current-view-context",
+      "kind": "method",
+      "optional": true
+    },
+    "canvasEditMode": {
+      "alias": "cubism.editor-command.canvas.edit-mode",
+      "kind": "method",
+      "optional": true
+    },
+    "canvasEditModeMain": {
+      "alias": "cubism.editor-command.canvas.edit-mode-main",
+      "kind": "class",
+      "optional": true
+    },
+    "canvasEndEditDefault": {
+      "alias": "cubism.editor-command.canvas.end-edit-default",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "canvasGroupAdd": {
+      "alias": "cubism.editor-command.canvas.group-add",
+      "kind": "method",
+      "optional": true
+    },
+    "canvasIsEditing": {
+      "alias": "cubism.editor-command.canvas.is-editing",
+      "kind": "method",
+      "optional": true
+    },
+    "canvasMarkDirty": {
+      "alias": "cubism.editor-command.canvas.mark-dirty",
+      "kind": "method",
+      "optional": true
+    },
+    "canvasModel": {
+      "alias": "cubism.editor-command.canvas.model",
+      "kind": "method",
+      "optional": true
+    },
+    "canvasModelSource": {
+      "alias": "cubism.editor-command.canvas.model-source",
+      "kind": "method",
+      "optional": true
+    },
+    "canvasModelingDoc": {
+      "alias": "cubism.editor-command.canvas.modeling-doc",
+      "kind": "method",
+      "optional": true
+    },
+    "canvasModelingView": {
+      "alias": "cubism.editor-command.canvas.modeling-view",
+      "kind": "class",
+      "optional": true
+    },
+    "canvasUndo": {
+      "alias": "cubism.editor-command.canvas.undo",
+      "kind": "method",
+      "optional": true
+    },
+    "canvasUndoManager": {
+      "alias": "cubism.editor-command.canvas.undo-manager",
+      "kind": "method",
+      "optional": true
+    },
+    "canvasUndoPos": {
+      "alias": "cubism.editor-command.canvas.undo-pos",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

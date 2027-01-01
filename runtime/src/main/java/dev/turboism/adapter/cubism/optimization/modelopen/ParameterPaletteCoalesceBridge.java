@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.ui.host.EdtDispatch;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
@@ -10,7 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
-import javax.swing.SwingUtilities;
 
 /**
  * Coalesces redundant post-load Parameter Palette structure rebuild bursts on the Swing EDT while
@@ -193,7 +193,8 @@ public final class ParameterPaletteCoalesceBridge {
             return;
         }
         flushScheduled = true;
-        SwingUtilities.invokeLater(ParameterPaletteCoalesceBridge::runScheduledEdtFlush);
+        EdtDispatch.postDeferred(
+                "parameter-palette-coalesce-bridge", ParameterPaletteCoalesceBridge::runScheduledEdtFlush);
     }
 
     private static void runScheduledEdtFlush() {

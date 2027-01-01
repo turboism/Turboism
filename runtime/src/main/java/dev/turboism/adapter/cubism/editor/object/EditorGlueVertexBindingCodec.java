@@ -14,11 +14,11 @@ import java.util.Objects;
 final class EditorGlueVertexBindingCodec {
 
     private final VerifiedMemberResolver resolver;
-    private final EditorObjectCallSites callSites;
+    private final GeneratedEditorObjectCallSites callSites;
 
     public EditorGlueVertexBindingCodec(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorObjectCallSites.open(this.resolver);
+        this.callSites = GeneratedEditorObjectCallSites.bind(this.resolver);
     }
 
     public void requireReadAuthorized() {

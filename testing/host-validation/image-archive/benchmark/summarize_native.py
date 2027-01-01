@@ -26,6 +26,7 @@ ORDER = [
 
 
 def case(root: Path) -> dict:
+    """Validate one native benchmark run directory and extract its timing and memory metrics."""
     envelope = json.loads((root / "envelope.json").read_text(encoding="utf-8"))
     assert not envelope.get("profiling", False), "profiled run is never a performance sample"
     assert envelope.get("experiment", "none") == "none" and not envelope.get(
@@ -72,6 +73,7 @@ def case(root: Path) -> dict:
 
 
 def summarize(root: Path, destination: Path) -> dict:
+    """Summarize all nine native benchmark runs into ``native-loads.csv`` and ``native-receipt.json``."""
     rows = [case(root / f"{arm}-r{round_id}") for arm, round_id in ORDER]
     destination.mkdir(parents=True, exist_ok=True)
     with (destination / "native-loads.csv").open("w", newline="", encoding="utf-8") as stream:

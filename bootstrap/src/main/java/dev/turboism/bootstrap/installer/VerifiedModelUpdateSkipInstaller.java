@@ -23,7 +23,6 @@ import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.bootstrap.installer.modelupdate.ModelUpdateDependencyVerifier;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.nio.file.Path;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -148,61 +147,38 @@ public final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInsta
                 : Optional.empty();
     }
 
-    /**
-     * Declares every dependency owner verified during installation so the phase pass can
-     * pre-capture their loaded bytes in a single batch.
-     * @param environment the environment
-     * @return the result
-     */
-    public static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
-        final InstallContext context = InstallContext.of(environment);
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature(), () -> true)) {
-            return List.of();
-        }
-        final Optional<ReviewedHostContract.Bound<ModelUpdateSkipTarget>> resolved = resolve(context);
-        if (resolved.isEmpty()) {
-            return List.of();
-        }
-        final ModelUpdateSkipTarget target = resolved.get().contract();
-        return ModelUpdateDependencyVerifier.collectPrecaptureTargets(
-                target.dependencies(),
-                ModelUpdateSkipTarget.Dep::owner,
-                owner -> VerifiedHookInstallerSupport.loadClassForPrecapture(context.hostLoader(), owner),
-                (targets, type) ->
-                        VerifiedHookInstallerSupport.addPrecaptureClass(targets, context.instrumentation(), type));
-    }
-
     private static List<WeaveTarget> targets(
             final ReviewedHostContract.Bound<ModelUpdateSkipTarget> contract, final WeaveSource source)
             throws Exception {
         final ModelUpdateSkipTarget target = contract.contract();
-        final Class<?> entry = source.load(target.owner());
-        final Class<?> colorChooser = source.load(ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER);
-        final byte[] entryReference = source.referenceBytes(entry);
-        final byte[] colorChooserReference = source.referenceBytes(colorChooser);
-        final Map<Class<?>, byte[]> referenceBytesByType = new HashMap<>();
-        referenceBytesByType.put(entry, entryReference);
-        referenceBytesByType.put(colorChooser, colorChooserReference);
+        final byte[] entryReference = source.referenceBytes(target.owner());
+        final byte[] colorChooserReference = source.referenceBytes(ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER);
+        final Map<String, byte[]> referenceBytesByOwner = new HashMap<>();
+        referenceBytesByOwner.put(target.owner(), entryReference);
+        referenceBytesByOwner.put(ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER, colorChooserReference);
         final ModelUpdateSkipTransformer transformer = new ModelUpdateSkipTransformer(
                 source.loader(), source.artifact(), entryReference, colorChooserReference, target);
-        DEPENDENCY_VERIFIER.captureAndVerifyDependencies(
-                ModelUpdateDependencyVerifier.VerificationSource.of(
-                        source::load,
-                        source::referenceBytes,
-                        (types, unmodifiable, absent) -> VerifiedHookInstallerSupport.captureLoadedBytes(
-                                source.instrumentation(), types, unmodifiable, absent, null),
-                        (type, unmodifiable, absent) -> VerifiedHookInstallerSupport.captureLoadedBytes(
-                                source.instrumentation(), type, unmodifiable, absent)),
+        DEPENDENCY_VERIFIER.verifyDependencies(
+                source::loadedOrNull,
+                source::referenceBytes,
+                (types, unmodifiable, absent) -> VerifiedHookInstallerSupport.captureLoadedBytes(
+                        source.instrumentation(), types, unmodifiable, absent, null),
+                source::verifyMethod,
                 target.dependencies(),
                 ModelUpdateSkipTarget.Dep::owner,
                 ModelUpdateSkipTarget.Dep::name,
                 ModelUpdateSkipTarget.Dep::descriptor,
-                referenceBytesByType);
+                referenceBytesByOwner);
         contract.requireUnchanged(source.artifact());
         return List.of(
-                WeaveTarget.single(entry, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
-                WeaveTarget.single(
-                        colorChooser, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+                source.target(
+                        target.owner(), transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
+                source.target(
+                        ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER,
+                        transformer,
+                        EXPECTED_MATCHES,
+                        transformer::matches,
+                        transformer::failure));
     }
 
     @Override

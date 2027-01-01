@@ -1085,6 +1085,349 @@ class VerifiedInstallTest {
         }
     }
 
+    @Test
+    void eagerHookDefersBridgeCreationOutOfBindAndPrepareReadOnlyAndInstallsBeforeRegister() throws Exception {
+        final Fake fake = new Fake();
+        final Woven woven = fake.transformer("only", HostA.class);
+        final var spec = new WeaveSpec<>(
+                ADMISSION,
+                "eager deferred-bridge hook",
+                artifact -> Optional.of(new Contract("eager-bound")),
+                WeavePlan.parallelPrepare(
+                        (contract, source) -> List.of(target(woven, HostA.class)), WeavePlan.PostCheck.NONE),
+                (contract, ctx) -> {
+                    fake.events.add("bridge-create");
+                    return new RecordingBridge(fake.events);
+                },
+                WeaveEffects.none());
+        final var bound = assertInstanceOf(
+                        VerifiedInstall.Attempt.Installed.class,
+                        VerifiedInstall.bind(spec, context(fake, openPolicy())))
+                .hook();
+
+        assertTrue(fake.events.isEmpty(), "bind() must not construct or install the bridge");
+        bound.prepareReadOnly();
+        assertTrue(fake.events.isEmpty(), "prepareReadOnly() must not construct or install the bridge");
+
+        final List<Class<?>> targets = bound.prepareAndRegister();
+        assertEquals(List.of(HostA.class), targets);
+        assertEquals(
+                List.of("bridge-create", "bridge-install", "add:only"),
+                fake.events,
+                "eager hook must construct and install bridge strictly before transformer registration");
+
+        fake.instrumentation().retransformClasses(targets.toArray(Class<?>[]::new));
+        bound.finishAfterRetransform();
+        bound.close();
+        assertTrue(bound.restored());
+        assertTrue(fake.events.contains("bridge-close"));
+    }
+
+    @Test
+    void pureLazyHookDefersBridgeConstructionUntilFirstConcurrentSlotInvocation() throws Exception {
+        final String slotKey = "turboism.test.verified-install.lazy-slot." + System.nanoTime();
+        final byte[] hostBBytes = classBytes(HostB.class);
+        final Path syntheticJar = buildJarWithClass(HostB.class, hostBBytes);
+        final String hostBInternal = WeaveTarget.internalName(HostB.class);
+        final Fake fake = new Fake();
+        final List<Class<?>> jvmLoaded = new ArrayList<>();
+        jvmLoaded.add(HostA.class);
+        final Instrumentation instrumentation = instrumentationWithLoadedList(fake, jvmLoaded);
+        final LoadedClassSnapshot snapshot = new LoadedClassSnapshot(instrumentation);
+        final java.util.concurrent.atomic.AtomicInteger bridgeCreateCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger bridgeInstallCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger bridgeCloseCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicReference<dev.turboism.core.reflect.HostSlotRegistry.Lease> slotLease =
+                new java.util.concurrent.atomic.AtomicReference<>();
+
+        final LazyTestTransformer delegate = new LazyTestTransformer(hostBInternal);
+        final ClassFileTransformer slotRecordingTransformer = slotRecordingTransformer(delegate, slotKey);
+
+        try (java.net.URLClassLoader childLoader = new java.net.URLClassLoader(
+                new java.net.URL[] {syntheticJar.toUri().toURL()}, null)) {
+            final var spec = new WeaveSpec<>(
+                    ADMISSION,
+                    "pure-lazy slot bridge hook",
+                    artifact -> Optional.of(new Contract("lazy-bridge")),
+                    WeavePlan.parallelPrepare(
+                            (contract, source) -> List.of(source.target(
+                                    hostBInternal, slotRecordingTransformer, 1, delegate::matches, delegate::failure)),
+                            WeavePlan.PostCheck.NONE),
+                    (contract, ctx) -> {
+                        bridgeCreateCalls.incrementAndGet();
+                        return new BridgeLayer() {
+                            @Override
+                            public void install() {
+                                bridgeInstallCalls.incrementAndGet();
+                                slotLease.set(dev.turboism.core.reflect.HostSlotRegistry.publish(
+                                        slotKey, (java.util.function.Predicate<Object>) "hit"::equals));
+                            }
+
+                            @Override
+                            public void close() {
+                                bridgeCloseCalls.incrementAndGet();
+                                final var lease = slotLease.getAndSet(null);
+                                if (lease != null) {
+                                    lease.close();
+                                }
+                            }
+                        };
+                    },
+                    WeaveEffects.none());
+            final InstallContext ctx = new InstallContext(
+                    instrumentation,
+                    syntheticJar,
+                    childLoader,
+                    openPolicy(),
+                    Runtime.version().feature(),
+                    snapshot);
+            final var bound = assertInstanceOf(VerifiedInstall.Attempt.Installed.class, VerifiedInstall.bind(spec, ctx))
+                    .hook();
+
+            assertEquals(0, bridgeCreateCalls.get(), "bind must not create lazy bridge");
+            bound.prepareReadOnly();
+            assertEquals(0, bridgeCreateCalls.get(), "prepareReadOnly must not create lazy bridge");
+            final List<Class<?>> eagerTargets = bound.prepareAndRegister();
+            assertTrue(eagerTargets.isEmpty(), "unloaded target must stay pure-lazy");
+            bound.finishAfterRetransform();
+            assertEquals(0, bridgeCreateCalls.get(), "prepareAndRegister/finish must not create lazy bridge");
+            assertEquals(0, bridgeInstallCalls.get());
+
+            // Simulate JVM first-load transformation: bridge must STILL not be created inside transform().
+            final ClassFileTransformer registered = fake.active.get(0);
+            final byte[] wovenBytes = registered.transform(childLoader, hostBInternal, null, null, hostBBytes);
+            assertTrue(wovenBytes != null && wovenBytes.length > 0);
+            assertEquals(0, bridgeCreateCalls.get(), "transform() must never construct lazy bridge");
+            assertEquals(0, bridgeInstallCalls.get(), "transform() must never install lazy bridge");
+
+            // Race 4 threads on the very first ConstantDynamic slot cell resolution.
+            final java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+            try {
+                final List<java.util.concurrent.Future<Boolean>> results = new ArrayList<>();
+                for (int i = 0; i < 4; i++) {
+                    results.add(pool.submit(() -> {
+                        start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                        return invokeSlotPredicate(slotKey, "hit");
+                    }));
+                }
+                start.countDown();
+                for (final var future : results) {
+                    assertTrue(
+                            future.get(10, java.util.concurrent.TimeUnit.SECONDS),
+                            "every concurrent first call must observe materialized slot callback");
+                }
+            } finally {
+                pool.shutdownNow();
+            }
+
+            assertEquals(1, bridgeCreateCalls.get(), "lazy bridge must be created exactly once");
+            assertEquals(1, bridgeInstallCalls.get(), "lazy bridge must be installed exactly once");
+            assertFalse(invokeSlotPredicate(slotKey, "miss"));
+
+            final Class<?> loadedHostB = childLoader.loadClass(HostB.class.getName());
+            fake.official.put(loadedHostB, hostBBytes);
+            fake.current.put(loadedHostB, wovenBytes);
+            jvmLoaded.add(loadedHostB);
+            bound.close();
+            assertEquals(1, bridgeCloseCalls.get(), "close must close materialized lazy bridge once");
+            assertFalse(invokeSlotPredicate(slotKey, "hit"), "closing lazy bridge must withdraw slot callback");
+            assertTrue(bound.restored());
+        } finally {
+            dev.turboism.core.reflect.HostSlotRegistry.remove(slotKey);
+        }
+    }
+
+    @Test
+    void pureLazyHookBridgeMaterializationFailureFailsClosedWithdrawsEffectsAndInvokesCallback() throws Exception {
+        final String slotKey = "turboism.test.verified-install.lazy-fail." + System.nanoTime();
+        final byte[] hostBBytes = classBytes(HostB.class);
+        final Path syntheticJar = buildJarWithClass(HostB.class, hostBBytes);
+        final String hostBInternal = WeaveTarget.internalName(HostB.class);
+        final Fake fake = new Fake();
+        final List<Class<?>> jvmLoaded = new ArrayList<>();
+        jvmLoaded.add(HostA.class);
+        final Instrumentation instrumentation = instrumentationWithLoadedList(fake, jvmLoaded);
+        final LoadedClassSnapshot snapshot = new LoadedClassSnapshot(instrumentation);
+        final List<String> events = new ArrayList<>();
+        final java.util.concurrent.atomic.AtomicInteger bridgeCreateCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicBoolean capabilityRevoked =
+                new java.util.concurrent.atomic.AtomicBoolean();
+
+        final LazyTestTransformer delegate = new LazyTestTransformer(hostBInternal);
+        final ClassFileTransformer slotRecordingTransformer = slotRecordingTransformer(delegate, slotKey);
+
+        try (java.net.URLClassLoader childLoader = new java.net.URLClassLoader(
+                new java.net.URL[] {syntheticJar.toUri().toURL()}, null)) {
+            final var spec = new WeaveSpec<>(
+                    ADMISSION,
+                    "pure-lazy failing bridge hook",
+                    artifact -> Optional.of(new Contract("lazy-bridge-fail")),
+                    WeavePlan.parallelPrepare(
+                            (contract, source) -> List.of(source.target(
+                                    hostBInternal, slotRecordingTransformer, 1, delegate::matches, delegate::failure)),
+                            WeavePlan.PostCheck.NONE),
+                    (contract, ctx) -> {
+                        bridgeCreateCalls.incrementAndGet();
+                        throw new IllegalStateException("injected lazy bridge construction failure");
+                    },
+                    new RecordingEffects(events));
+            final InstallContext ctx = new InstallContext(
+                    instrumentation,
+                    syntheticJar,
+                    childLoader,
+                    openPolicy(),
+                    Runtime.version().feature(),
+                    snapshot);
+            final var bound = assertInstanceOf(VerifiedInstall.Attempt.Installed.class, VerifiedInstall.bind(spec, ctx))
+                    .hook();
+            bound.setLazyFailureCallback(() -> capabilityRevoked.set(true));
+
+            bound.weave();
+            final ClassFileTransformer registered = fake.active.get(0);
+            final byte[] wovenBytes = registered.transform(childLoader, hostBInternal, null, null, hostBBytes);
+            assertTrue(wovenBytes != null && wovenBytes.length > 0);
+            assertTrue(events.contains("confirmed:lazy-bridge-fail"));
+
+            // First slot resolution triggers lazy materialization, which fails and must fail-closed (null slot ->
+            // false).
+            assertFalse(
+                    invokeSlotPredicate(slotKey, "hit"),
+                    "failed lazy bridge materialization must fall back to native path");
+            assertEquals(1, bridgeCreateCalls.get());
+            assertTrue(events.contains("withdrawn"), "lazy bridge failure must withdraw effects");
+            assertTrue(capabilityRevoked.get(), "lazy bridge failure must invoke lazyFailureCallback");
+
+            // Subsequent calls stay fail-closed and do not retry bridge construction.
+            assertFalse(invokeSlotPredicate(slotKey, "hit"));
+            assertEquals(1, bridgeCreateCalls.get(), "failed lazy bridge must stay latched");
+
+            final Class<?> loadedHostB = childLoader.loadClass(HostB.class.getName());
+            fake.official.put(loadedHostB, hostBBytes);
+            fake.current.put(loadedHostB, wovenBytes);
+            jvmLoaded.add(loadedHostB);
+            bound.close();
+            assertTrue(bound.restored());
+        } finally {
+            dev.turboism.core.reflect.HostSlotRegistry.remove(slotKey);
+        }
+    }
+
+    @Test
+    void pureLazyHookCloseAndRollbackBeforeMaterializationSkipBridgeClose() throws Exception {
+        final String slotKey = "turboism.test.verified-install.lazy-close." + System.nanoTime();
+        final byte[] hostBBytes = classBytes(HostB.class);
+        final Path syntheticJar = buildJarWithClass(HostB.class, hostBBytes);
+        final String hostBInternal = WeaveTarget.internalName(HostB.class);
+        final Fake fake = new Fake();
+        final List<Class<?>> jvmLoaded = new ArrayList<>();
+        jvmLoaded.add(HostA.class);
+        final Instrumentation instrumentation = instrumentationWithLoadedList(fake, jvmLoaded);
+        final LoadedClassSnapshot snapshot = new LoadedClassSnapshot(instrumentation);
+        final java.util.concurrent.atomic.AtomicInteger bridgeCreateCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger bridgeCloseCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+
+        final LazyTestTransformer delegate = new LazyTestTransformer(hostBInternal);
+        final ClassFileTransformer slotRecordingTransformer = slotRecordingTransformer(delegate, slotKey);
+
+        try (java.net.URLClassLoader childLoader = new java.net.URLClassLoader(
+                new java.net.URL[] {syntheticJar.toUri().toURL()}, null)) {
+            final var spec = new WeaveSpec<>(
+                    ADMISSION,
+                    "pure-lazy close-before-materialize hook",
+                    artifact -> Optional.of(new Contract("lazy-close")),
+                    WeavePlan.parallelPrepare(
+                            (contract, source) -> List.of(source.target(
+                                    hostBInternal, slotRecordingTransformer, 1, delegate::matches, delegate::failure)),
+                            WeavePlan.PostCheck.NONE),
+                    (contract, ctx) -> {
+                        bridgeCreateCalls.incrementAndGet();
+                        return new BridgeLayer() {
+                            @Override
+                            public void install() {}
+
+                            @Override
+                            public void close() {
+                                bridgeCloseCalls.incrementAndGet();
+                            }
+                        };
+                    },
+                    WeaveEffects.none());
+            final InstallContext ctx = new InstallContext(
+                    instrumentation,
+                    syntheticJar,
+                    childLoader,
+                    openPolicy(),
+                    Runtime.version().feature(),
+                    snapshot);
+            final var bound = assertInstanceOf(VerifiedInstall.Attempt.Installed.class, VerifiedInstall.bind(spec, ctx))
+                    .hook();
+
+            bound.prepareAndRegister();
+            bound.resetAfterBatchRollback();
+            assertTrue(fake.active.isEmpty(), "batch rollback must remove lazy transformer");
+            assertEquals(0, bridgeCreateCalls.get());
+            assertEquals(0, bridgeCloseCalls.get());
+
+            // Replay cleanly after rollback, transform class, then close BEFORE any slot call.
+            bound.weave();
+            final ClassFileTransformer registered = fake.active.get(0);
+            final byte[] wovenBytes = registered.transform(childLoader, hostBInternal, null, null, hostBBytes);
+            final Class<?> loadedHostB = childLoader.loadClass(HostB.class.getName());
+            fake.official.put(loadedHostB, hostBBytes);
+            fake.current.put(loadedHostB, wovenBytes);
+            jvmLoaded.add(loadedHostB);
+
+            bound.close();
+            assertTrue(bound.restored());
+            assertEquals(0, bridgeCreateCalls.get(), "closing before first slot call must never create bridge");
+            assertEquals(0, bridgeCloseCalls.get(), "closing unmaterialized bridge must not call bridge.close()");
+
+            // Resolving the slot after close must NOT trigger bridge creation either.
+            assertFalse(invokeSlotPredicate(slotKey, "hit"));
+            assertEquals(0, bridgeCreateCalls.get(), "slot call after close must not materialize bridge");
+        } finally {
+            dev.turboism.core.reflect.HostSlotRegistry.remove(slotKey);
+        }
+    }
+
+    private static ClassFileTransformer slotRecordingTransformer(
+            final LazyTestTransformer delegate, final String slotKey) {
+        return new ClassFileTransformer() {
+            @Override
+            public byte[] transform(
+                    final ClassLoader loader,
+                    final String name,
+                    final Class<?> redefined,
+                    final ProtectionDomain domain,
+                    final byte[] bytes) {
+                final byte[] out = delegate.transform(loader, name, redefined, domain, bytes);
+                if (out != null) {
+                    dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter.recordSlotKey(slotKey);
+                }
+                return out;
+            }
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static boolean invokeSlotPredicate(final String slotKey, final Object input) {
+        dev.turboism.core.reflect.HostSlotRegistry.ensureCellResolverPublished();
+        final java.util.function.Function<Object, Object> resolver = (java.util.function.Function<Object, Object>)
+                System.getProperties().get(dev.turboism.core.reflect.HostSlotRegistry.SLOT_CELL_RESOLVER_PROPERTY);
+        final java.util.concurrent.atomic.AtomicReference<Object> cell =
+                (java.util.concurrent.atomic.AtomicReference<Object>) resolver.apply(slotKey);
+        final Object value = cell.get();
+        return value instanceof java.util.function.Predicate<?> predicate
+                && ((java.util.function.Predicate<Object>) predicate).test(input);
+    }
+
     private byte[] classBytes(final Class<?> type) throws Exception {
         final String resource = WeaveTarget.internalName(type) + ".class";
         try (var in = type.getClassLoader().getResourceAsStream(resource)) {

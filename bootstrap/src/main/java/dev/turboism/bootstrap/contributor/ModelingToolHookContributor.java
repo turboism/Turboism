@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.modeling.NativeModelingToolBridge;
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode;
 import dev.turboism.bootstrap.HookContributor;
 import dev.turboism.bootstrap.HookEnvironment;
+import dev.turboism.bootstrap.WeaveDeferral;
 import dev.turboism.bootstrap.installer.VerifiedModelingToolHookInstaller;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.SelectorAdmission;
@@ -21,6 +22,11 @@ public final class ModelingToolHookContributor implements HookContributor {
     @Override
     public Phase phase() {
         return Phase.RUNTIME_STARTED;
+    }
+
+    @Override
+    public boolean defersWeave() {
+        return true;
     }
 
     @Override
@@ -72,7 +78,7 @@ public final class ModelingToolHookContributor implements HookContributor {
         try {
             coordinator.connect(resolver, generation);
             installer.install();
-            coordinator.lifecycleReady(generation, true);
+            WeaveDeferral.afterWeave(() -> coordinator.lifecycleReady(generation, true));
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: disconnects and closes installer before rethrow with fatal prioritized
             Throwable toThrow = failure;

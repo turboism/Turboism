@@ -1,12 +1,14 @@
 package dev.turboism.adapter.cubism.optimization.atlas.image;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.atlas.DirectArgbTileBlitter;
 import dev.turboism.adapter.cubism.optimization.atlas.DirectEdgeFillOp;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -17,12 +19,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ForkJoinPool;
-import java.util.concurrent.ForkJoinTask;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
@@ -61,6 +66,11 @@ public final class AtlasTileBboxDelegate {
 
     private static final int TYPE_BYTE_GRAY = BufferedImage.TYPE_BYTE_GRAY;
     private static final long PARALLEL_TRANSFORM_PIXELS = 65_536L;
+    private static final int MIN_MASK_WORKERS = 1;
+    private static final int MAX_MASK_WORKERS = 4;
+    private static final int MASK_QUEUE_CAPACITY = 32;
+    private static final Duration MASK_IDLE_KEEP_ALIVE = Duration.ofSeconds(30);
+    private static final String MASK_WORKER_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-atlas-tile-mask";
     private static final int PUBLIC_STATIC_FLAGS = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC;
     private static final String CLASS_RESOURCE_SUFFIX = ".class";
     private static final String BOOTSTRAP_UNREACHABLE =
@@ -71,6 +81,25 @@ public final class AtlasTileBboxDelegate {
     private static final Map<String, Set<String>> REQUIRED_HELPER_SIGNATURES = requiredHelperSignatures();
 
     private static volatile Helpers helpers;
+    private static volatile ExecutorService maskWorkerPoolOverrideForTesting;
+
+    private static final class MaskPoolHolder {
+        private static final ExecutorService INSTANCE = OptimizationRuntimeSignals.WorkerPools.boundedElastic(
+                OptimizationRuntimeSignals.WorkerPools.clampWorkers(MIN_MASK_WORKERS, MAX_MASK_WORKERS),
+                MASK_QUEUE_CAPACITY,
+                MASK_IDLE_KEEP_ALIVE,
+                MASK_WORKER_PREFIX,
+                AtlasTileBboxDelegate.class);
+    }
+
+    static ExecutorService maskWorkerPool() {
+        final ExecutorService override = maskWorkerPoolOverrideForTesting;
+        return override != null ? override : MaskPoolHolder.INSTANCE;
+    }
+
+    static void setMaskWorkerPoolForTesting(final ExecutorService executor) {
+        maskWorkerPoolOverrideForTesting = executor;
+    }
 
     private AtlasTileBboxDelegate() {}
 
@@ -155,7 +184,7 @@ public final class AtlasTileBboxDelegate {
         BufferedImage s9 = null;
         BufferedImage s10 = null;
         Graphics2D g16 = null;
-        ForkJoinTask<?> maskTask = null;
+        Future<?> maskTask = null;
         try {
             s8 = host.poolGet(s7.getWidth(), s7.getHeight(), TYPE_BYTE_GRAY);
 
@@ -256,25 +285,35 @@ public final class AtlasTileBboxDelegate {
             if ((long) clipW * clipH >= PARALLEL_TRANSFORM_PIXELS) {
                 final BufferedImage maskDst = s10;
                 final BufferedImage maskSrc = s8;
-                maskTask = ForkJoinPool.commonPool().submit(() -> {
+                final Runnable maskResample = () -> {
                     if (!DirectArgbTileBlitter.tryResampleByteGrayBilinear(
                             maskDst, clipW, clipH, shifted, maskSrc, x, y, logicalSrcW, logicalSrcH)) {
                         drawMaskFallback(
                                 host, maskDst, b14, clipW, clipH, shifted, maskSrc, x, y, logicalSrcW, logicalSrcH);
                     }
-                });
+                };
                 try {
-                    g16.drawImage(s7, x, y, null);
-                } catch (Throwable drawFailure) {
-                    // @containment-exempt: joins maskTask before UtCache release and rethrows with fatal prioritized
-                    maskTask.quietlyJoin();
-                    final Throwable maskError = maskTask.getException();
+                    maskTask = maskWorkerPool().submit(maskResample);
+                } catch (RejectedExecutionException saturated) {
                     maskTask = null;
-                    throw FatalErrors.propagate(FatalErrors.mergeForCleanup(drawFailure, maskError));
                 }
-                final ForkJoinTask<?> completedTask = maskTask;
-                maskTask = null;
-                completedTask.join();
+                if (maskTask != null) {
+                    try {
+                        g16.drawImage(s7, x, y, null);
+                    } catch (Throwable drawFailure) {
+                        // @containment-exempt: awaits maskTask before UtCache release and rethrows with fatal
+                        // prioritized
+                        final Throwable maskError = awaitMaskFailureQuietly(maskTask);
+                        maskTask = null;
+                        throw FatalErrors.propagate(FatalErrors.mergeForCleanup(drawFailure, maskError));
+                    }
+                    final Future<?> completedTask = maskTask;
+                    maskTask = null;
+                    awaitMaskCompletion(completedTask);
+                } else {
+                    g16.drawImage(s7, x, y, null);
+                    maskResample.run();
+                }
             } else {
                 g16.drawImage(s7, x, y, null);
                 if (!DirectArgbTileBlitter.tryResampleByteGrayBilinear(
@@ -311,7 +350,7 @@ public final class AtlasTileBboxDelegate {
         } finally {
             try {
                 if (maskTask != null) {
-                    maskTask.quietlyJoin();
+                    awaitMaskFailureQuietly(maskTask);
                 }
             } finally {
                 try {
@@ -325,6 +364,36 @@ public final class AtlasTileBboxDelegate {
                     if (s9 != null) host.poolRelease(s9);
                     if (s10 != null) host.poolRelease(s10);
                 }
+            }
+        }
+    }
+
+    private static void awaitMaskCompletion(final Future<?> maskTask) {
+        final Throwable failure = awaitMaskFailureQuietly(maskTask);
+        if (failure != null) {
+            throw FatalErrors.propagate(failure);
+        }
+    }
+
+    private static Throwable awaitMaskFailureQuietly(final Future<?> maskTask) {
+        boolean interrupted = false;
+        try {
+            while (true) {
+                try {
+                    maskTask.get();
+                    return null;
+                } catch (InterruptedException interruptedWait) {
+                    interrupted = true;
+                } catch (ExecutionException executionFailure) {
+                    return executionFailure.getCause() != null ? executionFailure.getCause() : executionFailure;
+                } catch (Throwable unexpected) {
+                    // @containment-exempt: caller merges/propagates with fatal priority after UtCache safety
+                    return unexpected;
+                }
+            }
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
             }
         }
     }

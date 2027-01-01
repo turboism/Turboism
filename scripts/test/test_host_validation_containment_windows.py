@@ -31,8 +31,8 @@ ROOT = Path(__file__).resolve().parents[2]
 PREVIEW = ROOT / "scripts/preview"
 sys.path.insert(0, str(PREVIEW))
 
-import hvq.common as common  # noqa: E402
-import hvq.display as display  # noqa: E402
+import hvq.common as common
+import hvq.display as display
 
 MODULE_PATH = PREVIEW / "host_validation_containment.py"
 SPEC = importlib.util.spec_from_file_location("host_validation_containment", MODULE_PATH)

@@ -55,7 +55,7 @@ final class CoreStructuralTracerFactory {
 
         try {
             return CoreProviderResult.success(new CoreStructuralTracer(
-                    provider.providerId(), artifactProfile, CoreCallSiteTable.bind(resolver, artifactProfile)));
+                    provider.providerId(), artifactProfile, CoreStructuralProjector.bind(resolver, artifactProfile)));
         } catch (VerifiedAccessException exception) {
             return failed(
                     exception.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION

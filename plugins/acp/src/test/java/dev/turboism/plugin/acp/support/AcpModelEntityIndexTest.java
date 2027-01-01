@@ -57,7 +57,7 @@ import org.junit.jupiter.api.Test;
 final class AcpModelEntityIndexTest {
 
     @Test
-    void lazyBuildAggregatesHierarchyReadCapabilitiesAndModelObjectsAndCachesUntilInvalidated() {
+    void lazyBuildAggregatesHierarchyAndModelObjectsWithoutRedundantReadCapabilityAndCachesUntilInvalidated() {
         final AtomicInteger hierarchyCalls = new AtomicInteger();
         final AtomicInteger readCalls = new AtomicInteger();
         final AtomicInteger objectCalls = new AtomicInteger();
@@ -78,30 +78,43 @@ final class AcpModelEntityIndexTest {
                 HierarchyNode.Kind.DEFORMER,
                 Optional.of(part.id()),
                 List.of());
+        final HierarchyNode paramNode = new HierarchyNode(
+                new ModelObjectId("ParamAngleX"),
+                "Angle X",
+                HierarchyNode.Kind.PARAMETER,
+                Optional.of(root.id()),
+                List.of());
 
         final ModelHierarchyQueryService hierarchyService = new StubHierarchyService(() -> {
             hierarchyCalls.incrementAndGet();
-            return Optional.of(new ModelHierarchy(root, List.of(root, part, hairMesh, rotDeformer)));
+            return Optional.of(new ModelHierarchy(root, List.of(root, part, hairMesh, rotDeformer, paramNode)));
         });
         final CubismReadCapabilityService readService = stubReadService(
                 () -> {
                     readCalls.incrementAndGet();
-                    return List.of(new ArtMeshSnapshot("ArtMeshHair", "Hair Front", Optional.empty(), true, true));
+                    return List.of();
                 },
-                () -> List.of(
-                        new DeformerSnapshot(
-                                "D_NeckRot",
-                                "Neck Rotation",
-                                DeformerType.ROTATION,
-                                Optional.of("PartHead"),
-                                List.of()),
-                        new DeformerSnapshot(
-                                "D_HeadWarp", "Head Warp", DeformerType.WARP, Optional.of("PartHead"), List.of())),
-                () -> List.of(new ParameterSnapshot("ParamAngleX", "Angle X", -30.0, 30.0, 0.0, 0.0, false, false)));
+                () -> {
+                    readCalls.incrementAndGet();
+                    return List.of();
+                },
+                () -> {
+                    readCalls.incrementAndGet();
+                    return List.of();
+                });
         final ModelObjectService objectService = new StubModelObjectService(() -> {
             objectCalls.incrementAndGet();
-            return List.of(new ModelObjectDescriptor(
-                    new ModelObjectReference(ModelObjectKind.PART, "PartBody"), "Body", Optional.empty()));
+            return List.of(
+                    new ModelObjectDescriptor(
+                            new ModelObjectReference(ModelObjectKind.ROTATION_DEFORMER, "D_NeckRot"),
+                            "Neck Rotation",
+                            Optional.of(new ModelObjectReference(ModelObjectKind.PART, "PartHead"))),
+                    new ModelObjectDescriptor(
+                            new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "D_HeadWarp"),
+                            "Head Warp",
+                            Optional.of(new ModelObjectReference(ModelObjectKind.PART, "PartHead"))),
+                    new ModelObjectDescriptor(
+                            new ModelObjectReference(ModelObjectKind.PART, "PartBody"), "Body", Optional.empty()));
         });
 
         final FakePluginContext context = contextWith(hierarchyService, readService, objectService, null);
@@ -117,7 +130,8 @@ final class AcpModelEntityIndexTest {
         assertTrue(first.hasActiveModel());
         assertFalse(index.isDirty());
         assertEquals(1, hierarchyCalls.get());
-        assertEquals(1, readCalls.get());
+        assertEquals(
+                0, readCalls.get(), "Read capability must be skipped when hierarchy/object services observe model");
         assertEquals(1, objectCalls.get());
         assertEquals(6, first.entities().size());
 
@@ -130,7 +144,7 @@ final class AcpModelEntityIndexTest {
         assertEquals(
                 AcpModelEntityIndex.EntityKind.ROTATION_DEFORMER,
                 neckRot.kind(),
-                "Read capability must refine generic hierarchy deformer kind to ROTATION_DEFORMER");
+                "ModelObjectService must refine generic hierarchy deformer kind to ROTATION_DEFORMER");
         assertEquals("Head", neckRot.parentSummary());
 
         final var headWarp = first.findById("D_HeadWarp").orElseThrow();
@@ -147,7 +161,7 @@ final class AcpModelEntityIndexTest {
         final AcpModelEntityIndex.ModelEntitySnapshot second = index.snapshot(context);
         assertEquals(first, second);
         assertEquals(1, hierarchyCalls.get());
-        assertEquals(1, readCalls.get());
+        assertEquals(0, readCalls.get());
         assertEquals(1, objectCalls.get());
 
         // Invalidate marks dirty without wiping cached entries until rebuild.
@@ -160,6 +174,47 @@ final class AcpModelEntityIndexTest {
         assertTrue(index.isDirty());
         assertFalse(index.hasActiveModel());
         assertTrue(index.cachedSnapshot().entities().isEmpty());
+    }
+
+    @Test
+    void fallsBackToReadCapabilityWhenHierarchyAndModelObjectsAreUnavailable() {
+        final AtomicInteger readCalls = new AtomicInteger();
+        final CubismReadCapabilityService readService = stubReadService(
+                () -> {
+                    readCalls.incrementAndGet();
+                    return List.of(new ArtMeshSnapshot("ArtMeshHair", "Hair Front", Optional.empty(), true, true));
+                },
+                () -> List.of(
+                        new DeformerSnapshot(
+                                "D_NeckRot",
+                                "Neck Rotation",
+                                DeformerType.ROTATION,
+                                Optional.of("D_HeadWarp"),
+                                List.of()),
+                        new DeformerSnapshot(
+                                "D_HeadWarp", "Head Warp", DeformerType.WARP, Optional.empty(), List.of())),
+                () -> List.of(new ParameterSnapshot("ParamAngleX", "Angle X", -30.0, 30.0, 0.0, 0.0, false, false)));
+
+        final FakePluginContext readOnlyContext = contextWith(null, readService, null, null);
+        final AcpModelEntityIndex index = new AcpModelEntityIndex();
+
+        final AcpModelEntityIndex.ModelEntitySnapshot snapshot = index.snapshot(readOnlyContext);
+        assertTrue(snapshot.hasActiveModel());
+        assertEquals(1, readCalls.get());
+        assertEquals(4, snapshot.entities().size());
+        assertEquals(
+                AcpModelEntityIndex.EntityKind.ART_MESH,
+                snapshot.findById("ArtMeshHair").orElseThrow().kind());
+        assertEquals(
+                AcpModelEntityIndex.EntityKind.ROTATION_DEFORMER,
+                snapshot.findById("D_NeckRot").orElseThrow().kind());
+        assertEquals("Head Warp", snapshot.findById("D_NeckRot").orElseThrow().parentSummary());
+        assertEquals(
+                AcpModelEntityIndex.EntityKind.WARP_DEFORMER,
+                snapshot.findById("D_HeadWarp").orElseThrow().kind());
+        assertEquals(
+                AcpModelEntityIndex.EntityKind.PARAMETER,
+                snapshot.findById("ParamAngleX").orElseThrow().kind());
     }
 
     @Test

@@ -236,6 +236,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.csv.format-param-guid-v534": [
+      {
+        "versions": "5.3.04-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.csv.handler.apply": [
       {
         "versions": "5.0.00-5.3.05",
@@ -626,6 +632,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.model-handler.remove-param": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.model.all-objects": [
       {
         "versions": "5.0.00-5.3.05",
@@ -650,6 +662,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.model.parameter-set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.model.root-part": [
       {
         "versions": "5.0.00-5.3.05",
@@ -669,6 +687,12 @@
       }
     ],
     "cubism.editor-command.file.modeling-doc.edit-mode": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.modeling-view.model": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -800,6 +824,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.param-group-handler.remove-group": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.param-group-id.id-string": [
       {
         "versions": "5.0.00-5.3.05",
@@ -807,6 +837,12 @@
       }
     ],
     "cubism.editor-command.file.param-group.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.param-group.handler": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -825,6 +861,12 @@
       }
     ],
     "cubism.editor-command.file.param-group.name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.param-group.parent-group": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1340,6 +1382,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.scene-doc.scene-source": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.scene-document": [
       {
         "versions": "5.0.00-5.3.05",
@@ -1373,12 +1421,6 @@
     "cubism.editor-command.file.scene-source.deep-copy": [
       {
         "versions": "5.0.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.editor-command.file.scene-doc.scene-source": [
-      {
-        "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],

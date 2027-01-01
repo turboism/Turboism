@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.command.csv.CsvParameterReplaceSupport;
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
@@ -283,6 +284,150 @@ class NativeCsvEngineBridgeTest {
     }
 
     @Test
+    void replaceExistingAtomicallyReplacesParametersAndNestedGroupsAndRollsBackOnFailure() throws Exception {
+        NativeCsvFakeHost host = new NativeCsvFakeHost();
+        // Add a nested child group under paramGroup to verify child-first deletion order
+        NativeCsvFakeHost.FakeParamGroup childGroup = new NativeCsvFakeHost.FakeParamGroup(
+                new NativeCsvFakeHost.FakeGuid(UUID.randomUUID()),
+                "ParamGroupEyes",
+                "Eyes",
+                "PRESET:#445566",
+                host.paramGroup,
+                host.modelSource);
+        host.modelSource.groups.add(childGroup);
+        NativeCsvFakeHost.FakeParam secondParam = new NativeCsvFakeHost.FakeParam(
+                UUID.randomUUID(), "ParamEyeLOpen", "Eye L", childGroup, 0f, 1f, 1f, false, "Eye");
+        host.modelSource.params.add(secondParam);
+
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", true);
+
+        // 1. Pre-validation failure (invalid ID / bounds / Part ID collision) must NOT open GroupUndo or delete
+        Path badCsv = tempDir.resolve("replace-invalid.csv");
+        Files.writeString(
+                badCsv,
+                "GUID,Types,ID,Name,Group,Min,Default,Max,Repeat,Description,Label color\n"
+                        + ",PARAMETER,PartRoot,Collides With Part,,0.0,0.0,1.0,false,,\n",
+                StandardCharsets.UTF_8);
+        EditorCsvParameterImportOptions replaceOpts =
+                new EditorCsvParameterImportOptions(EditorCsvEncoding.UTF_8, true);
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER, badCsv, replaceOpts))
+                        .status());
+        assertEquals(0, host.editMode.beginLabels.size());
+        assertEquals(2, host.modelSource.params.size());
+        assertEquals(3, host.modelSource.groups.size());
+
+        // 2. Mid-batch failure during replaceExisting rolls back all deletions and creations via single GroupUndo
+        host.csvEngine.failOnApplyParamId = "ParamBoom";
+        Path failingReplaceCsv = tempDir.resolve("replace-mid-fail.csv");
+        Files.writeString(
+                failingReplaceCsv,
+                "GUID,Types,ID,Name,Group,Min,Default,Max,Repeat,Description,Label color\n"
+                        + ",PARAMETER_GROUP,ParamGroupNew,New Group,,,,,,,PRESET:#00FF00\n"
+                        + ",PARAMETER,ParamGood,Good,ParamGroupNew,-10.0,0.0,10.0,false,ok,\n"
+                        + ",PARAMETER,ParamBoom,Boom,ParamGroupNew,-10.0,0.0,10.0,false,boom,\n",
+                StandardCharsets.UTF_8);
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER, failingReplaceCsv, replaceOpts))
+                        .status());
+        assertEquals(1, host.editMode.abortedCount);
+        assertEquals(0, host.editMode.committedCount);
+        assertEquals(2, host.modelSource.params.size(), "deleted params must be restored on rollback");
+        assertEquals(3, host.modelSource.groups.size(), "deleted groups must be restored on rollback");
+        assertTrue(host.modelSource.groups.contains(host.rootGroup));
+
+        // 3. Successful replaceExisting with empty + foreign GUIDs clears old params & non-root groups child-first
+        host.csvEngine.failOnApplyParamId = null;
+        host.deletedGroupIds.clear();
+        Path validReplaceCsv = tempDir.resolve("replace-valid.csv");
+        Files.writeString(
+                validReplaceCsv,
+                "GUID,Types,ID,Name,Group,Min,Default,Max,Repeat,Description,Label color\n"
+                        + UUID.randomUUID()
+                        + ",PARAMETER_GROUP,ParamGroupBody,Body Group,,,,,,,PRESET:#123456\n"
+                        + ",PARAMETER,ParamBodyX,Body X,ParamGroupBody,-15.0,0.0,15.0,false,Replaced X,\n"
+                        + UUID.randomUUID()
+                        + ",PARAMETER,ParamAngleX,Reused Old ID,,-30.0,0.0,30.0,false,Reused ID,\n",
+                StandardCharsets.UTF_8);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER, validReplaceCsv, replaceOpts))
+                        .status());
+        assertEquals(1, host.editMode.committedCount);
+        assertEquals(
+                List.of("ParamGroupEyes", "ParamGroupHead"),
+                host.deletedGroupIds,
+                "child group must be deleted before parent group");
+        assertTrue(host.modelSource.groups.contains(host.rootGroup), "root parameter group must be preserved");
+        assertEquals(2, host.modelSource.groups.size(), "root + 1 new group");
+        assertEquals(2, host.modelSource.params.size(), "exactly 2 new params");
+        assertEquals("ParamGroupBody", host.modelSource.groups.get(1).id.idString);
+        assertEquals("ParamBodyX", host.modelSource.params.get(0).id.idString);
+        assertEquals("ParamAngleX", host.modelSource.params.get(1).id.idString);
+        assertEquals(1, host.completePack.updateParameterCount);
+        assertEquals(1, host.csvEngine.refreshCount);
+    }
+
+    @Test
+    void emptyGuidExportProducesIdentical11ColumnTemplateAcrossVersionsAndImportsIntoAnotherModel() throws Exception {
+        // Export from model A on 5.0.00 (legacy path) and 5.3.05 (native 5.3.04+ helper present)
+        NativeCsvFakeHost host50 = new NativeCsvFakeHost();
+        VerifiedTypedEditorCommandOperations ops50 = host50.ops("5.0.00", false);
+        Path template50 = tempDir.resolve("template-50.csv");
+        EditorCsvParameterExportOptions emptyGuidOpts =
+                new EditorCsvParameterExportOptions(EditorCsvEncoding.UTF_8, true);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops50.execute(resolved(EditorFileCommand.CSV_EXPORT_MODEL_IDS_PARAMETER, template50, emptyGuidOpts))
+                        .status());
+
+        NativeCsvFakeHost host535 = new NativeCsvFakeHost();
+        VerifiedTypedEditorCommandOperations ops535 = host535.ops("5.3.05", true);
+        Path template535 = tempDir.resolve("template-535.csv");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops535.execute(resolved(EditorFileCommand.CSV_EXPORT_MODEL_IDS_PARAMETER, template535, emptyGuidOpts))
+                        .status());
+
+        List<String[]> rows50 = CsvWireCodec.read(template50, StandardCharsets.UTF_8);
+        List<String[]> rows535 = CsvWireCodec.read(template535, StandardCharsets.UTF_8);
+        assertEquals(3, rows50.size());
+        assertEquals(3, rows535.size());
+        for (int i = 0; i < rows50.size(); i++) {
+            assertEquals(11, rows50.get(i).length);
+            assertEquals(11, rows535.get(i).length);
+            assertEquals(List.of(rows50.get(i)), List.of(rows535.get(i)));
+        }
+        assertEquals("", rows50.get(1)[0], "parameter group GUID column must be empty");
+        assertEquals("PARAMETER_GROUP", rows50.get(1)[1]);
+        assertEquals("", rows50.get(2)[0], "parameter GUID column must be empty");
+        assertEquals("PARAMETER", rows50.get(2)[1]);
+
+        // Import the empty-GUID template directly into another model B with replaceExisting = true
+        NativeCsvFakeHost targetModel = new NativeCsvFakeHost();
+        targetModel.paramGroup.id.idString = "OldGroup";
+        targetModel.paramGroup.name = "Old Group";
+        targetModel.param.id.idString = "OldParam";
+        targetModel.param.name = "Old Param";
+        VerifiedTypedEditorCommandOperations targetOps = targetModel.ops("5.1.02", false);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                targetOps
+                        .execute(resolved(
+                                EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER,
+                                template535,
+                                new EditorCsvParameterImportOptions(EditorCsvEncoding.UTF_8, true)))
+                        .status());
+        assertEquals(2, targetModel.modelSource.groups.size());
+        assertEquals("ParamGroupHead", targetModel.modelSource.groups.get(1).id.idString);
+        assertEquals(1, targetModel.modelSource.params.size());
+        assertEquals("ParamAngleX", targetModel.modelSource.params.get(0).id.idString);
+        assertEquals("ParamGroupHead", targetModel.modelSource.params.get(0).parentGroup.id.idString);
+    }
+
+    @Test
     void csvWireCodecHandlesMultilineQuotedFieldsBomAndErrors() {
         List<String[]> input =
                 List.of(new String[] {"GUID", "Description"}, new String[] {"abc", "Line 1\n\"Quoted\", Line 2"});
@@ -326,23 +471,41 @@ class NativeCsvEngineBridgeTest {
         final FakeObject partObj = new FakeObject(UUID.randomUUID(), "PART", "PartRoot", "Root Part", "NONE:#FFFFFF");
         final FakeObject artMesh = new FakeObject(UUID.randomUUID(), "ARTMESH", "ArtMesh1", "Face", "NONE:#FFFFFF");
         final FakeObject aliasObj = new FakeObject(UUID.randomUUID(), "ALIAS", "Alias1", "Head Alias", "NONE:#FFFFFF");
-        final FakeParamGroup rootGroup =
-                new FakeParamGroup(FakeParamGroupGuidCompanion.ROOT_GUID, "", "Root", "NONE:#FFFFFF");
-        final FakeParamGroup paramGroup =
-                new FakeParamGroup(new FakeGuid(UUID.randomUUID()), "ParamGroupHead", "Head", "PRESET:#112233");
-        final FakeParam param =
-                new FakeParam(UUID.randomUUID(), "ParamAngleX", "Angle X", paramGroup, -30f, 0f, 30f, false, "Head X");
+        final List<String> deletedGroupIds = new ArrayList<>();
+        final FakeParamGroup rootGroup;
+        final FakeParamGroup paramGroup;
+        final FakeParam param;
         final FakeRootPart rootPart = new FakeRootPart(List.of(partObj, artMesh, aliasObj));
-        final FakeModelSource modelSource = new FakeModelSource(
-                rootPart, List.of(partObj, artMesh, aliasObj), List.of(rootGroup, paramGroup), List.of(param));
+        final FakeModelSource modelSource;
+        final FakeParameterSet parameterSet = new FakeParameterSet();
+        final FakeModel model = new FakeModel(parameterSet);
         final FakeEditMode editMode = new FakeEditMode();
         final FakeCompletePack completePack = new FakeCompletePack();
-        final FakeModelingDoc modelingDoc = new FakeModelingDoc(modelSource, editMode, completePack);
-        final FakeModelingView view = new FakeModelingView(modelingDoc);
-        final FakeApp app = new FakeApp(view);
+        final FakeModelingDoc modelingDoc;
+        final FakeModelingView view;
+        final FakeApp app;
         final FakeCsvEngine csvEngine = new FakeCsvEngine();
 
         NativeCsvFakeHost() {
+            this.modelSource = new FakeModelSource(
+                    rootPart, List.of(partObj, artMesh, aliasObj), List.of(), List.of(), deletedGroupIds);
+            this.rootGroup = new FakeParamGroup(
+                    FakeParamGroupGuidCompanion.ROOT_GUID, "", "Root", "NONE:#FFFFFF", null, modelSource);
+            this.paramGroup = new FakeParamGroup(
+                    new FakeGuid(UUID.randomUUID()),
+                    "ParamGroupHead",
+                    "Head",
+                    "PRESET:#112233",
+                    rootGroup,
+                    modelSource);
+            this.param = new FakeParam(
+                    UUID.randomUUID(), "ParamAngleX", "Angle X", paramGroup, -30f, 0f, 30f, false, "Head X");
+            this.modelSource.groups.add(rootGroup);
+            this.modelSource.groups.add(paramGroup);
+            this.modelSource.params.add(param);
+            this.modelingDoc = new FakeModelingDoc(modelSource, editMode, completePack);
+            this.view = new FakeModelingView(modelingDoc, model);
+            this.app = new FakeApp(view);
             activeApp = app;
             activeCsvEngine = csvEngine;
             typeHandlers = Map.of(
@@ -415,6 +578,14 @@ class NativeCsvEngineBridgeTest {
                         EditorTestFixtures.internal(FakeFilter.class),
                         "(ZZZZZZ)V",
                         1));
+            }
+            if ("5.3.04".equals(cubismVersion) || "5.3.05".equals(cubismVersion)) {
+                s.add(StaticSelector.staticMethod(
+                        CsvParameterReplaceSupport.CSV_FORMAT_PARAM_GUID_V534,
+                        EditorTestFixtures.internal(FakeCsvEngine.class),
+                        "formatParamGuidV534",
+                        "(Ljava/lang/Object;" + EditorTestFixtures.type(FakeGuid.class) + ")Ljava/lang/String;",
+                        9));
             }
             s.add(StaticSelector.staticMethod(
                     VerifiedEditorFileCommandOperations.CSV_COLLECT_OBJECT_ROWS,
@@ -553,6 +724,25 @@ class NativeCsvEngineBridgeTest {
                     "idTable",
                     "()L" + FakeIdTable.class.getName().replace('.', '/') + ";"));
             s.add(EditorTestFixtures.method(
+                    CsvParameterReplaceSupport.MODEL_HANDLER_REMOVE_PARAM,
+                    FakeModelHandler.class,
+                    "removeParam",
+                    "("
+                            + EditorTestFixtures.type(FakeGuid.class)
+                            + EditorTestFixtures.type(FakeParameterSet.class)
+                            + "Z)"
+                            + EditorTestFixtures.type(FakeUndoable.class)));
+            s.add(EditorTestFixtures.method(
+                    CsvParameterReplaceSupport.MODELING_VIEW_MODEL,
+                    FakeModelingView.class,
+                    "getModel",
+                    "()" + EditorTestFixtures.type(FakeModel.class)));
+            s.add(EditorTestFixtures.method(
+                    CsvParameterReplaceSupport.MODEL_PARAMETER_SET,
+                    FakeModel.class,
+                    "getParameterSet",
+                    "()" + EditorTestFixtures.type(FakeParameterSet.class)));
+            s.add(EditorTestFixtures.method(
                     VerifiedEditorFileCommandOperations.ID_TABLE_ALL_IDS,
                     FakeIdTable.class,
                     "allIds",
@@ -626,6 +816,25 @@ class NativeCsvEngineBridgeTest {
                     FakeParamGroup.class,
                     "getVisibilityColor",
                     "()Ljava/lang/String;"));
+            s.add(EditorTestFixtures.method(
+                    CsvParameterReplaceSupport.PARAM_GROUP_PARENT_GROUP,
+                    FakeParamGroup.class,
+                    "getParentGroup",
+                    "()" + EditorTestFixtures.type(FakeParamGroup.class)));
+            s.add(EditorTestFixtures.method(
+                    CsvParameterReplaceSupport.PARAM_GROUP_HANDLER,
+                    FakeParamGroup.class,
+                    "getHandler",
+                    "()" + EditorTestFixtures.type(FakeParamGroupHandler.class)));
+            s.add(EditorTestFixtures.method(
+                    CsvParameterReplaceSupport.PARAM_GROUP_HANDLER_REMOVE_GROUP,
+                    FakeParamGroupHandler.class,
+                    "removeGroup",
+                    "("
+                            + EditorTestFixtures.type(FakeParamGroup.class)
+                            + EditorTestFixtures.type(FakeParameterSet.class)
+                            + "ZZ)"
+                            + EditorTestFixtures.type(FakeUndoable.class)));
             s.add(EditorTestFixtures.method(
                     VerifiedEditorFileCommandOperations.LABEL_COLOR_TYPE,
                     FakeLabelColor.class,
@@ -701,6 +910,11 @@ class NativeCsvEngineBridgeTest {
                     "endEdit",
                     "(ZLjava/lang/Object;)Z"));
             s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.FILE_GROUP_UNDO_ADD_EDIT,
+                    FakeGroupUndo.class,
+                    "addEdit",
+                    "(" + EditorTestFixtures.type(FakeUndoable.class) + "Z)Z"));
+            s.add(EditorTestFixtures.method(
                     VerifiedEditorFileCommandOperations.GROUP_UNDO_UNDO, FakeGroupUndo.class, "undo", "()V"));
 
             VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
@@ -774,13 +988,41 @@ class NativeCsvEngineBridgeTest {
 
         public static final class FakeModelingView {
             final FakeModelingDoc doc;
+            final FakeModel model;
 
-            FakeModelingView(FakeModelingDoc doc) {
+            FakeModelingView(FakeModelingDoc doc, FakeModel model) {
                 this.doc = doc;
+                this.model = model;
             }
 
             public FakeModelingDoc doc() {
                 return doc;
+            }
+
+            public FakeModel getModel() {
+                return model;
+            }
+        }
+
+        public static final class FakeModel {
+            final FakeParameterSet parameterSet;
+
+            FakeModel(FakeParameterSet parameterSet) {
+                this.parameterSet = parameterSet;
+            }
+
+            public FakeParameterSet getParameterSet() {
+                return parameterSet;
+            }
+        }
+
+        public static final class FakeParameterSet {}
+
+        public static final class FakeUndoable {
+            final Runnable undoAction;
+
+            FakeUndoable(Runnable undoAction) {
+                this.undoAction = undoAction;
             }
         }
 
@@ -850,6 +1092,13 @@ class NativeCsvEngineBridgeTest {
                 undos.add(undo);
             }
 
+            public boolean addEdit(FakeUndoable undoable, boolean flag) {
+                if (undoable != null) {
+                    undos.add(undoable.undoAction);
+                }
+                return true;
+            }
+
             public void undo() {
                 for (int i = undos.size() - 1; i >= 0; i--) {
                     undos.get(i).run();
@@ -910,17 +1159,20 @@ class NativeCsvEngineBridgeTest {
             final List<FakeObject> objects;
             final List<FakeParamGroup> groups;
             final List<FakeParam> params;
+            final List<String> deletedGroupIds;
             final FakeModelHandler handler;
 
             FakeModelSource(
                     FakeRootPart rootPart,
                     List<FakeObject> objects,
                     List<FakeParamGroup> groups,
-                    List<FakeParam> params) {
+                    List<FakeParam> params,
+                    List<String> deletedGroupIds) {
                 this.rootPart = rootPart;
                 this.objects = new ArrayList<>(objects);
                 this.groups = new ArrayList<>(groups);
                 this.params = new ArrayList<>(params);
+                this.deletedGroupIds = deletedGroupIds;
                 this.handler = new FakeModelHandler(this);
             }
 
@@ -938,14 +1190,28 @@ class NativeCsvEngineBridgeTest {
         }
 
         public static final class FakeModelHandler {
+            final FakeModelSource source;
             final FakeIdTable table;
 
             FakeModelHandler(FakeModelSource source) {
+                this.source = source;
                 this.table = new FakeIdTable(source);
             }
 
             public FakeIdTable idTable() {
                 return table;
+            }
+
+            public FakeUndoable removeParam(FakeGuid paramGuid, FakeParameterSet paramSet, boolean flag) {
+                for (int i = 0; i < source.params.size(); i++) {
+                    FakeParam p = source.params.get(i);
+                    if (p.guid.uuid.equals(paramGuid.uuid)) {
+                        int idx = i;
+                        source.params.remove(i);
+                        return new FakeUndoable(() -> source.params.add(Math.min(idx, source.params.size()), p));
+                    }
+                }
+                return null;
             }
         }
 
@@ -1007,12 +1273,22 @@ class NativeCsvEngineBridgeTest {
             final FakeIdObj id;
             String name;
             String labelColorText;
+            FakeParamGroup parentGroup;
+            final FakeParamGroupHandler handler;
 
-            FakeParamGroup(FakeGuid guid, String id, String name, String labelColorText) {
+            FakeParamGroup(
+                    FakeGuid guid,
+                    String id,
+                    String name,
+                    String labelColorText,
+                    FakeParamGroup parentGroup,
+                    FakeModelSource source) {
                 this.guid = guid;
                 this.id = new FakeIdObj(id);
                 this.name = name;
                 this.labelColorText = labelColorText;
+                this.parentGroup = parentGroup;
+                this.handler = new FakeParamGroupHandler(source);
             }
 
             public FakeGuid getGuid() {
@@ -1027,6 +1303,14 @@ class NativeCsvEngineBridgeTest {
                 return name;
             }
 
+            public FakeParamGroup getParentGroup() {
+                return parentGroup;
+            }
+
+            public FakeParamGroupHandler getHandler() {
+                return handler;
+            }
+
             public FakeLabelColor getLabelColor() {
                 int colon = labelColorText.indexOf(':');
                 return new FakeLabelColor(colon >= 0 ? labelColorText.substring(0, colon) : "NONE");
@@ -1035,6 +1319,25 @@ class NativeCsvEngineBridgeTest {
             public String getVisibilityColor() {
                 int colon = labelColorText.indexOf(':');
                 return colon >= 0 ? labelColorText.substring(colon + 1) : "#FFFFFF";
+            }
+        }
+
+        public static final class FakeParamGroupHandler {
+            final FakeModelSource source;
+
+            FakeParamGroupHandler(FakeModelSource source) {
+                this.source = source;
+            }
+
+            public FakeUndoable removeGroup(
+                    FakeParamGroup group, FakeParameterSet paramSet, boolean flag1, boolean flag2) {
+                int idx = source.groups.indexOf(group);
+                if (idx >= 0) {
+                    source.groups.remove(idx);
+                    source.deletedGroupIds.add(group.id.idString);
+                    return new FakeUndoable(() -> source.groups.add(Math.min(idx, source.groups.size()), group));
+                }
+                return null;
             }
         }
 
@@ -1308,6 +1611,11 @@ class NativeCsvEngineBridgeTest {
 
         public static final class FakeCsvEngine {
             int refreshCount;
+            String failOnApplyParamId;
+
+            public static String formatParamGuidV534(Object dialog, FakeGuid guid) {
+                return dialog == null ? "" : guid.getUuidString();
+            }
 
             public static void collectObjectRows(FakeFilter filter, ArrayList<String[]> out, List<?> children) {
                 for (Object item : children) {
@@ -1356,9 +1664,22 @@ class NativeCsvEngineBridgeTest {
                         return;
                     }
                 }
+                FakeParamGroup root = source.groups.isEmpty() ? null : source.groups.get(0);
+                FakeParamGroup created = new FakeParamGroup(
+                        new FakeGuid(UUID.randomUUID()),
+                        row.id,
+                        row.name,
+                        row.labelColor.isBlank() ? "NONE:#FFFFFF" : row.labelColor,
+                        root,
+                        source);
+                source.groups.add(created);
+                groupUndo.add(() -> source.groups.remove(created));
             }
 
             public void applyParam(FakeParamRow row, FakeModelSource source, FakeGroupUndo groupUndo) {
+                if (failOnApplyParamId != null && failOnApplyParamId.equals(row.id)) {
+                    throw new IllegalStateException("injected param apply failure: " + row.id);
+                }
                 Map<String, FakeParamGroup> groupsById = new LinkedHashMap<>();
                 for (FakeParamGroup g : source.groups) {
                     groupsById.put(g.id.idString, g);
@@ -1396,6 +1717,12 @@ class NativeCsvEngineBridgeTest {
                         return;
                     }
                 }
+                FakeParamGroup parent =
+                        groupsById.getOrDefault(row.group, source.groups.isEmpty() ? null : source.groups.get(0));
+                FakeParam created = new FakeParam(
+                        UUID.randomUUID(), row.id, row.name, parent, row.min, row.def, row.max, row.repeat, row.desc);
+                source.params.add(created);
+                groupUndo.add(() -> source.params.remove(created));
             }
 
             public void refreshDocument(FakeModelingDoc doc, FakeModelingView view) {

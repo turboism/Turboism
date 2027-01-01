@@ -29,7 +29,7 @@ import java.util.Objects;
 public final class EditorObjectBindingReadAccess implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
-    private final EditorObjectCallSites callSites;
+    private final GeneratedEditorObjectCallSites callSites;
     private final boolean ownsCallSites;
     private final MorphTargetOwnerLookup morphTargetAccess;
     private final EditorObjectReadCore core;
@@ -60,10 +60,10 @@ public final class EditorObjectBindingReadAccess implements AutoCloseable {
             final VerifiedMemberResolver resolver,
             final MorphTargetOwnerLookup morphTargetAccess,
             final EditorObjectReadCore core,
-            final EditorObjectCallSites sharedCallSites) {
+            final GeneratedEditorObjectCallSites sharedCallSites) {
         this.resolver = resolver;
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorObjectCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : GeneratedEditorObjectCallSites.bind(this.resolver);
         this.morphTargetAccess = morphTargetAccess;
         this.core = core;
     }

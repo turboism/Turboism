@@ -42,7 +42,7 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
             "cubism.editor-model.undo.add");
 
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCallSites callSites;
+    private final GeneratedEditorParameterCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final ParameterSourceLookup sourceLookup;
@@ -84,9 +84,9 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
             final ParameterSourceLookup sourceLookup,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final EditorAuthoringWriter authoringWriter,
-            final EditorParameterCallSites sharedCallSites) {
+            final GeneratedEditorParameterCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : GeneratedEditorParameterCallSites.bind(resolver);
         this.ownsCallSites = sharedCallSites == null;
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.sourceLookup = Objects.requireNonNull(sourceLookup, "sourceLookup");

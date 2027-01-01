@@ -47,16 +47,16 @@ abstract class EditorObjectPropertyWriteSupport {
     Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
 
     EditorAuthoringWriter authoringWriter;
-    EditorObjectCallSites sharedObjectCallSites;
-    volatile EditorObjectWriteCallSites callSites;
+    GeneratedEditorObjectCallSites sharedObjectCallSites;
+    volatile GeneratedEditorObjectWriteCallSites callSites;
 
     volatile boolean closed;
 
-    EditorObjectWriteCallSites handles() {
+    GeneratedEditorObjectWriteCallSites handles() {
         if (closed) {
             throw new IllegalStateException("EditorObjectWriteAccess is closed.");
         }
-        EditorObjectWriteCallSites current = callSites;
+        GeneratedEditorObjectWriteCallSites current = callSites;
         if (current != null) {
             return current;
         }
@@ -66,7 +66,7 @@ abstract class EditorObjectPropertyWriteSupport {
             }
             current = callSites;
             if (current == null) {
-                current = EditorObjectWriteCallSites.bind(resolver, sharedObjectCallSites);
+                current = GeneratedEditorObjectWriteCallSites.bind(resolver);
                 callSites = current;
             }
             return current;
@@ -76,7 +76,7 @@ abstract class EditorObjectPropertyWriteSupport {
     /** Releases any prebound native call-site handles held by this write adapter. */
     public synchronized void close() {
         closed = true;
-        final EditorObjectWriteCallSites current = callSites;
+        final GeneratedEditorObjectWriteCallSites current = callSites;
         callSites = null;
         if (current != null) {
             current.close();
@@ -445,7 +445,7 @@ abstract class EditorObjectPropertyWriteSupport {
         }
         requireWriteAuthorized(kind);
         if (core.sourceFlag(readAlias, objectSource, action) == value) return;
-        final VerifiedMethodCallSite writeSite = handles().sourceFlagWriteSite(writeAlias);
+        final VerifiedMethodCallSite writeSite = EditorObjectCallSiteRouting.sourceFlagWriteSite(handles(), writeAlias);
         write(
                 kind,
                 modelSource,
@@ -485,8 +485,8 @@ abstract class EditorObjectPropertyWriteSupport {
         }
         if (!Float.isFinite(value)) throw new IllegalArgumentException("opacity must be finite");
         requireWriteAuthorized(kind);
-        final VerifiedMethodCallSite readSite = handles().opacitySite(readAlias);
-        final VerifiedMethodCallSite writeSite = handles().opacitySite(writeAlias);
+        final VerifiedMethodCallSite readSite = EditorObjectCallSiteRouting.opacitySite(handles(), readAlias);
+        final VerifiedMethodCallSite writeSite = EditorObjectCallSiteRouting.opacitySite(handles(), writeAlias);
         final float original = number(readSite.invoke(form), action);
         if (Float.compare(original, value) == 0) return;
         if (kind == Kind.ART_MESH) {
@@ -906,7 +906,8 @@ abstract class EditorObjectPropertyWriteSupport {
             throw new UnsupportedOperationException(
                     action + " requires a Cubism 4.2+ model target (CUB3-3264/CUB3-3265).");
         }
-        final Object hostColor = handles().colorSite(colorAlias).invoke(form);
+        final Object hostColor =
+                EditorObjectCallSiteRouting.colorSite(handles(), colorAlias).invoke(form);
         if (hostColor == null) {
             throw unavailable("Editor drawable color is unavailable.");
         }
@@ -1112,8 +1113,7 @@ abstract class EditorObjectPropertyWriteSupport {
             final BooleanSupplier restored);
 
     /**
-     * Kind.
-     *
+     * Checks write authorization for the given kind.
      * @param kind the kind
      */
     public abstract void requireWriteAuthorized(final Kind kind);

@@ -57,12 +57,12 @@ abstract class EditorObjectReadAccessSupport {
     static final String COLOR_COMPOSITION = "cubism.editor-model.art-mesh-source.color-composition";
 
     VerifiedMemberResolver resolver;
-    EditorObjectCallSites objectCallSites;
+    GeneratedEditorObjectCallSites objectCallSites;
     boolean ownsObjectCallSites;
-    EditorCoreCallSites coreCallSites;
+    GeneratedEditorCoreCallSites coreCallSites;
     boolean ownsCoreCallSites;
 
-    final EditorCoreCallSites coreHandles() {
+    final GeneratedEditorCoreCallSites coreHandles() {
         return coreCallSites;
     }
 
@@ -669,7 +669,7 @@ abstract class EditorObjectReadAccessSupport {
         public void setParent(final Part parent, final int index) {
             final ObjectRef value = current();
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
-            core.requireCurrentPartSource(modelSource, parentSource);
+            core.requireCurrentPartSource(identity, modelSource, model, parentSource);
             requireHierarchyEditAccess();
             EditorModelObjectLifecycleSupport.runReparent(
                     modelObjectLifecycleEvents,

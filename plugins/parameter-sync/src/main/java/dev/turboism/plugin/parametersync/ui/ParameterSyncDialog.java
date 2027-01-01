@@ -4,6 +4,7 @@ import dev.turboism.plugin.parametersync.domain.SyncGroupMember;
 import dev.turboism.plugin.parametersync.domain.SyncMode;
 import dev.turboism.plugin.parametersync.domain.SyncRule;
 import dev.turboism.plugin.parametersync.domain.SyncRuleSet;
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Parameter;
@@ -20,8 +21,6 @@ import java.awt.Frame;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,14 +28,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
-import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -44,7 +41,6 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
-import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
@@ -390,15 +386,7 @@ public class ParameterSyncDialog extends JDialog {
     }
 
     private void bindEscapeKey() {
-        getRootPane()
-                .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), ESCAPE_ACTION_KEY);
-        getRootPane().getActionMap().put(ESCAPE_ACTION_KEY, new AbstractAction() {
-            @Override
-            public void actionPerformed(final ActionEvent e) {
-                handleEscapeKey();
-            }
-        });
+        SwingDialogShortcuts.installEscapeToDispose(this, ESCAPE_ACTION_KEY, this::handleEscapeKey);
     }
 
     private void handleEscapeKey() {

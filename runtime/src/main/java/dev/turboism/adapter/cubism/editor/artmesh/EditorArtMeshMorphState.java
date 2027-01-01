@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.editor.artmesh;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.editor.object.EditorArtMeshAuthoringReadAccess;
 import dev.turboism.adapter.cubism.editor.object.EditorArtMeshKeyformAccess;
 import dev.turboism.adapter.cubism.editor.object.EditorAuthoringCoercions;
@@ -8,6 +7,7 @@ import dev.turboism.adapter.cubism.editor.object.EditorExtendedMorphSnapshot;
 import dev.turboism.adapter.cubism.editor.object.EditorMorphGridSupport;
 import dev.turboism.adapter.cubism.editor.object.EditorReviewedGeneration;
 import dev.turboism.adapter.cubism.editor.object.ExtendedInterpolationSync;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
@@ -33,11 +33,10 @@ import javax.swing.SwingUtilities;
 
 /** Native references never escape this package; values include the observable protection domain. */
 final class EditorArtMeshMorphState {
-    private static final EditorCallSiteScope<GeneratedArtMeshMorphStateCallSites> CALL_SITES_SCOPE =
-            new EditorCallSiteScope<>(
-                    GeneratedArtMeshMorphStateCallSites::bind,
-                    GeneratedArtMeshMorphStateCallSites::isClosed,
-                    GeneratedArtMeshMorphStateCallSites::close);
+    private static final CallSiteScope<GeneratedArtMeshMorphStateCallSites> CALL_SITES_SCOPE = new CallSiteScope<>(
+            GeneratedArtMeshMorphStateCallSites::bind,
+            GeneratedArtMeshMorphStateCallSites::isClosed,
+            GeneratedArtMeshMorphStateCallSites::close);
 
     final Object source;
     final Object parentDeformer;

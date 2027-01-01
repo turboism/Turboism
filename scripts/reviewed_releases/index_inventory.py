@@ -31,6 +31,7 @@ index_IndexError_ = ReleaseCheckError
 
 
 def index_on_disk_records(root: Path) -> list[str]:
+    """Return sorted JSON filenames currently materialized under the verification directory."""
     base = root / index_VERIFICATION_DIR
     return sorted(path.name for path in base.glob("*.json"))
 
@@ -123,6 +124,7 @@ def index_template_record_pins(root: Path) -> dict[str, str]:
 
 
 def index_check(root: Path) -> list[str]:
+    """Verify materialized verification records match generated sources and manifest pins."""
     violations = []
     try:
         active_render = facade_attr("render_records", render_records)

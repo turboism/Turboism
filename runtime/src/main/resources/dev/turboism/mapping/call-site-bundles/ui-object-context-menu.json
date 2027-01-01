@@ -1,0 +1,155 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.ui.context",
+  "className": "GeneratedObjectContextMenuCallSites",
+  "description": "Prebound call-site handles for object context menu native access.",
+  "strictAccessors": true,
+  "entries": {
+    "guidValue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.guid.value",
+      "optional": true
+    },
+    "objectContextMenuArtMeshClass": {
+      "kind": "class",
+      "alias": "object-context-menu.art-mesh.class",
+      "optional": true
+    },
+    "objectContextMenuGlueClass": {
+      "kind": "class",
+      "alias": "object-context-menu.glue.class",
+      "optional": true
+    },
+    "objectContextMenuIdValue": {
+      "kind": "method",
+      "alias": "object-context-menu.id-value",
+      "optional": true
+    },
+    "objectContextMenuMenuAppend": {
+      "kind": "method",
+      "alias": "object-context-menu.menu.append",
+      "optional": true
+    },
+    "objectContextMenuMenuComponent": {
+      "kind": "method",
+      "alias": "object-context-menu.menu.component",
+      "optional": true
+    },
+    "objectContextMenuMenuItemCreate": {
+      "kind": "constructor",
+      "alias": "object-context-menu.menu-item.create",
+      "optional": true
+    },
+    "objectContextMenuMenuItemLabel": {
+      "kind": "method",
+      "alias": "object-context-menu.menu-item.label",
+      "optional": true
+    },
+    "objectContextMenuMenuItems": {
+      "kind": "method",
+      "alias": "object-context-menu.menu.items",
+      "optional": true
+    },
+    "objectContextMenuMenuSeparatorCreate": {
+      "kind": "constructor",
+      "alias": "object-context-menu.menu-separator.create",
+      "optional": true
+    },
+    "objectContextMenuObjectId": {
+      "kind": "method",
+      "alias": "object-context-menu.object-id",
+      "optional": true
+    },
+    "objectContextMenuParameterClass": {
+      "kind": "class",
+      "alias": "object-context-menu.parameter.class",
+      "optional": true
+    },
+    "objectContextMenuParameterGroupClass": {
+      "kind": "class",
+      "alias": "object-context-menu.parameter-group.class",
+      "optional": true
+    },
+    "objectContextMenuParameterGroupId": {
+      "kind": "method",
+      "alias": "object-context-menu.parameter-group-id",
+      "optional": true
+    },
+    "objectContextMenuParameterGroupRowClass": {
+      "kind": "class",
+      "alias": "object-context-menu.parameter.group-row.class",
+      "optional": true
+    },
+    "objectContextMenuParameterGroupRowSource": {
+      "kind": "method",
+      "alias": "object-context-menu.parameter.group-row.source",
+      "optional": true
+    },
+    "objectContextMenuParameterId": {
+      "kind": "method",
+      "alias": "object-context-menu.parameter-id",
+      "optional": true
+    },
+    "objectContextMenuParameterPointGuidValue": {
+      "kind": "method",
+      "alias": "object-context-menu.parameter-point.guid-value",
+      "optional": true
+    },
+    "objectContextMenuParameterRowParameters": {
+      "kind": "method",
+      "alias": "object-context-menu.parameter.row-parameters",
+      "optional": true
+    },
+    "objectContextMenuPartClass": {
+      "kind": "class",
+      "alias": "object-context-menu.part.class",
+      "optional": true
+    },
+    "objectContextMenuRotationClass": {
+      "kind": "class",
+      "alias": "object-context-menu.rotation.class",
+      "optional": true
+    },
+    "objectContextMenuSubmenuAppend": {
+      "kind": "method",
+      "alias": "object-context-menu.submenu.append",
+      "optional": true
+    },
+    "objectContextMenuSubmenuCreate": {
+      "kind": "constructor",
+      "alias": "object-context-menu.submenu.create",
+      "optional": true
+    },
+    "objectContextMenuWarpClass": {
+      "kind": "class",
+      "alias": "object-context-menu.warp.class",
+      "optional": true
+    },
+    "objectContextMenuWorkspaceMenuAppend": {
+      "kind": "method",
+      "alias": "object-context-menu.workspace.menu.append",
+      "optional": true
+    },
+    "objectContextMenuWorkspaceSelected": {
+      "kind": "method",
+      "alias": "object-context-menu.workspace.selected",
+      "optional": true
+    },
+    "objectContextMenuWorkspaceSelectionClass": {
+      "kind": "class",
+      "alias": "object-context-menu.workspace.selection.class",
+      "optional": true
+    },
+    "objectContextMenuWorkspaceSelectionSource": {
+      "kind": "method",
+      "alias": "object-context-menu.workspace.selection-source",
+      "optional": true
+    },
+    "objectContextMenuWorkspaceSelector": {
+      "kind": "method",
+      "alias": "object-context-menu.workspace.selector",
+      "optional": true
+    }
+  }
+}

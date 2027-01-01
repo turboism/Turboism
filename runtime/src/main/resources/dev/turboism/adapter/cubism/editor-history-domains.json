@@ -733,7 +733,7 @@
     "nameAlias": "cubism.editor-model.guide-modeling.memo",
     "fallbackId": "modeling-guide",
     "defaultProperty": "guide",
-    "operation": "UPDATE_EDITOR_UI_STATE",
+    "operation": "UPDATE_MODELING_GUIDE",
     "summaryFields": [ {
       "valueToken": "DOMAIN_POSITION",
       "alias": "cubism.editor-model.guide-modeling.position"
@@ -874,12 +874,12 @@
     "targetType": "MODELING_GUIDES",
     "property": "guides",
     "valueKind": "TEXT",
-    "operation": "UPDATE_EDITOR_UI_STATE"
+    "operation": "UPDATE_MODELING_GUIDE"
   }, {
     "targetType": "MODELING_GUIDE",
     "property": "guide",
     "valueKind": "TEXT",
-    "operation": "UPDATE_EDITOR_UI_STATE"
+    "operation": "UPDATE_MODELING_GUIDE"
   }, {
     "targetType": "PARAMETER_CONTROLLER_MARKER",
     "property": "marker",

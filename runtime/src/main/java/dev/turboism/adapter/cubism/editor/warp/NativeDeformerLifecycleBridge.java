@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.editor.warp;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.DeformerLifecycleSliceLoader;
 import dev.turboism.mapping.verification.DeformerLifecycleVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -21,7 +21,6 @@ import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -61,19 +60,18 @@ final class NativeDeformerLifecycleBridge {
     private static final int DEFAULT_PARAMETER_GROUP_INDEX = -1;
     static final Set<EditorRefreshRequirement> LIFECYCLE_REFRESH = EnumSet.of(EditorRefreshRequirement.MARK_DIRTY);
 
-    private static final EditorCallSiteScope<GeneratedDeformerLifecycleCallSites> LIFECYCLE_CALL_SITES =
-            new EditorCallSiteScope<>(
-                    GeneratedDeformerLifecycleCallSites::bind,
-                    GeneratedDeformerLifecycleCallSites::isClosed,
-                    GeneratedDeformerLifecycleCallSites::close);
+    private static final CallSiteScope<GeneratedDeformerLifecycleCallSites> LIFECYCLE_CALL_SITES = new CallSiteScope<>(
+            GeneratedDeformerLifecycleCallSites::bind,
+            GeneratedDeformerLifecycleCallSites::isClosed,
+            GeneratedDeformerLifecycleCallSites::close);
 
-    private static <T> T withLifecycleSites(
+    static <T> T withLifecycleSites(
             final VerifiedMemberResolver lifecycleResolver,
             final java.util.function.Function<GeneratedDeformerLifecycleCallSites, T> action) {
         return LIFECYCLE_CALL_SITES.withHandles(lifecycleResolver, action);
     }
 
-    private static void runWithLifecycleSites(
+    static void runWithLifecycleSites(
             final VerifiedMemberResolver lifecycleResolver,
             final java.util.function.Consumer<GeneratedDeformerLifecycleCallSites> action) {
         LIFECYCLE_CALL_SITES.withHandles(lifecycleResolver, sites -> {
@@ -613,8 +611,7 @@ final class NativeDeformerLifecycleBridge {
             final Object modelSource,
             final Object model,
             final String deformerId,
-            final Object deformerSource,
-            final List<ParameterId> boundParameters) {
+            final Object deformerSource) {
         return deleteAndReflectToChildren(
                 editorResolver,
                 DeformerLifecycleSliceLoader.resolveFor(editorResolver).orElse(null),
@@ -625,8 +622,7 @@ final class NativeDeformerLifecycleBridge {
                 modelSource,
                 model,
                 deformerId,
-                deformerSource,
-                boundParameters);
+                deformerSource);
     }
 
     static DeformerDeleteAndReflectResult deleteAndReflectToChildren(
@@ -639,81 +635,18 @@ final class NativeDeformerLifecycleBridge {
             final Object modelSource,
             final Object model,
             final String deformerId,
-            final Object deformerSource,
-            final List<ParameterId> boundParameters) {
-        Objects.requireNonNull(editorResolver, "editorResolver");
-        Objects.requireNonNull(deformerSource, "deformerSource");
-        if (deformerId == null || deformerId.isBlank()) {
-            throw new IllegalArgumentException("deformerId must not be blank");
-        }
-        requireLifecycleAliases(
+            final Object deformerSource) {
+        return NativeDeformerDeleteAndReflectBridge.deleteAndReflectToChildren(
+                editorResolver,
                 lifecycleResolver,
-                DeformerLifecycleVerificationManifest.DELETE_AND_REFLECT_ALIASES,
-                "Deformer delete and reflect to children is unavailable on this Cubism Editor build.");
-        requireCoordinator(coordinator, binding, "Delete deformer and reflect to children");
-
-        final List<ParameterId> reflectedParameters =
-                boundParameters == null ? List.of() : List.copyOf(new LinkedHashSet<>(boundParameters));
-        final CoordinatorAuthoringWriter writer = new CoordinatorAuthoringWriter(coordinator, editorResolver, binding);
-        return EditorHostThread.dispatch(
-                "Delete deformer and reflect to children",
-                () -> EditorDeformerEvaluationSupport.withWarpSites(
-                        editorResolver,
-                        editorSites -> withLifecycleSites(lifecycleResolver, lifecycleSites -> {
-                            currentGuard.requireCurrent(identity, model);
-                            final String targetGuidValue = readGuidValue(editorResolver, deformerSource);
-                            if (targetGuidValue == null
-                                    || !containsDeformerGuid(editorResolver, modelSource, targetGuidValue)) {
-                                throw new NoSuchElementException("Cubism Deformer is absent: " + deformerId);
-                            }
-                            if (Boolean.TRUE.equals(editorSites
-                                    .parameterControllableSourceLockedInHierarchy()
-                                    .invoke(deformerSource))) {
-                                throw new IllegalStateException(
-                                        "Deformer is locked in hierarchy and cannot be deleted and reflected: "
-                                                + deformerId);
-                            }
-                            final Object modelHandler =
-                                    editorSites.modelSourceHandler().invoke(modelSource);
-                            if (modelHandler == null
-                                    || !lifecycleSites.modelHandlerClass().isInstance(modelHandler)) {
-                                throw new IllegalStateException(
-                                        "Editor ModelHandler is unavailable for deformer delete and reflect.");
-                            }
-                            final List<ModelObjectReference> affectedChildren =
-                                    collectDirectDeformerChildren(editorResolver, modelSource, targetGuidValue);
-                            final String subjectId = identity + ":deformer:" + deformerId;
-
-                            writer.apply(EditorAuthoringWrite.of(
-                                            "cubism.deformer.delete-and-reflect",
-                                            "Turboism: Delete Deformer and Reflect to Children")
-                                    .subject(subjectId)
-                                    .refusalLabel("Deformer.deleteAndReflectToChildren")
-                                    .admit((edit, label) -> {
-                                        final Object undoable = withLifecycleSites(
-                                                lifecycleResolver,
-                                                ls -> ls.modelHandlerDeleteAndReflect()
-                                                        .invoke(
-                                                                modelHandler,
-                                                                List.of(deformerSource),
-                                                                model,
-                                                                Boolean.TRUE));
-                                        if (undoable != null) {
-                                            EditorDeformerEvaluationSupport.runWithWarpSites(
-                                                    editorResolver,
-                                                    es -> es.undoAdd().invoke(edit, undoable));
-                                        }
-                                        refreshModel(editorResolver, modelSource);
-                                    })
-                                    .mutate(() -> refreshModel(editorResolver, modelSource))
-                                    .verifyApplied(
-                                            () -> !containsDeformerGuid(editorResolver, modelSource, targetGuidValue))
-                                    .refresh(LIFECYCLE_REFRESH)
-                                    .build());
-
-                            return new DeformerDeleteAndReflectResult(
-                                    new DeformerId(deformerId), affectedChildren, reflectedParameters);
-                        })));
+                currentGuard,
+                coordinator,
+                binding,
+                identity,
+                modelSource,
+                model,
+                deformerId,
+                deformerSource);
     }
 
     static void requireLifecycleAliases(
@@ -873,7 +806,7 @@ final class NativeDeformerLifecycleBridge {
         });
     }
 
-    private static String readGuidValue(final VerifiedMemberResolver editorResolver, final Object source) {
+    static String readGuidValue(final VerifiedMemberResolver editorResolver, final Object source) {
         return EditorDeformerEvaluationSupport.withWarpSites(editorResolver, sites -> {
             final Object guid = sites.parameterControllableSourceGuid().invoke(source);
             final Object value = guid == null ? null : sites.guidValue().invoke(guid);
@@ -881,7 +814,7 @@ final class NativeDeformerLifecycleBridge {
         });
     }
 
-    private static boolean containsDeformerGuid(
+    static boolean containsDeformerGuid(
             final VerifiedMemberResolver editorResolver, final Object modelSource, final String targetGuidValue) {
         return EditorDeformerEvaluationSupport.withWarpSites(editorResolver, sites -> {
             final Object rawDeformers = sites.modelSourceAllDeformers().invoke(modelSource);
@@ -900,7 +833,7 @@ final class NativeDeformerLifecycleBridge {
         });
     }
 
-    private static List<ModelObjectReference> collectDirectDeformerChildren(
+    static List<ModelObjectReference> collectDirectDeformerChildren(
             final VerifiedMemberResolver editorResolver, final Object modelSource, final String targetGuidValue) {
         return EditorDeformerEvaluationSupport.withWarpSites(editorResolver, sites -> {
             final Object rawObjects = sites.modelSourceAllObjects().invoke(modelSource);

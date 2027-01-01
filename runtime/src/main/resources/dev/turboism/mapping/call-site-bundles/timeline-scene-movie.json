@@ -1,0 +1,635 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.timeline",
+  "className": "GeneratedTimelineSceneMovieCallSites",
+  "description": "Prebound scene document, scene source, movie configuration, and geometry/color call sites for editor timeline operations.",
+  "strictAccessors": true,
+  "entries": {
+    "animationFileContentSceneDocs": {
+      "kind": "method",
+      "alias": "cubism.editor-model.animation-file-content.scene-docs",
+      "optional": true
+    },
+    "sceneDocumentClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.scene-document.class",
+      "optional": true
+    },
+    "sceneDocumentSceneSource": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-document.scene-source",
+      "optional": true
+    },
+    "sceneDocumentWidth": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-document.width",
+      "optional": true
+    },
+    "sceneDocumentSetWidth": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-document.set-width",
+      "optional": true
+    },
+    "sceneDocumentHeight": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-document.height",
+      "optional": true
+    },
+    "sceneDocumentSetHeight": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-document.set-height",
+      "optional": true
+    },
+    "animationFileContentCurrentSceneDoc": {
+      "kind": "method",
+      "alias": "cubism.editor-model.animation-file-content.current-scene-doc",
+      "optional": true
+    },
+    "vector2X": {
+      "kind": "method",
+      "alias": "cubism.editor-model.vector2.x",
+      "optional": true
+    },
+    "vector2Y": {
+      "kind": "method",
+      "alias": "cubism.editor-model.vector2.y",
+      "optional": true
+    },
+    "vector2Class": {
+      "kind": "class",
+      "alias": "cubism.editor-model.vector2.class",
+      "optional": true
+    },
+    "guidValue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.guid.value",
+      "optional": true
+    },
+    "sceneSourceSetSceneName": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.set-scene-name",
+      "optional": true
+    },
+    "sceneSourceSceneName": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.scene-name",
+      "optional": true
+    },
+    "sceneTimeFrame": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-time.frame",
+      "optional": true
+    },
+    "sceneTimeSetFrame": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-time.set-frame",
+      "optional": true
+    },
+    "animationFileContentSetCurrentSceneDoc": {
+      "kind": "method",
+      "alias": "cubism.editor-model.animation-file-content.set-current-scene-doc",
+      "optional": true
+    },
+    "sceneDocumentAnimation": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-document.animation",
+      "optional": true
+    },
+    "animationSetCurrentScene": {
+      "kind": "method",
+      "alias": "cubism.editor-model.animation.set-current-scene",
+      "optional": true
+    },
+    "sceneSourceDefaultCurveType": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.default-curve-type",
+      "optional": true
+    },
+    "sceneSourceSetDefaultCurveType": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.set-default-curve-type",
+      "optional": true
+    },
+    "sceneSourceDefaultPartCurveType": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.default-part-curve-type",
+      "optional": true
+    },
+    "sceneSourceSetDefaultPartCurveType": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.set-default-part-curve-type",
+      "optional": true
+    },
+    "sceneSourceLockMarker": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.lock-marker",
+      "optional": true
+    },
+    "sceneSourceSetLockMarker": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.set-lock-marker",
+      "optional": true
+    },
+    "sceneSourceFreezeMode": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.freeze-mode",
+      "optional": true
+    },
+    "sceneSourceSetFreezeMode": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.set-freeze-mode",
+      "optional": true
+    },
+    "sceneSourceFreezePos": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.freeze-pos",
+      "optional": true
+    },
+    "sceneSourceSetFreezePos": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.set-freeze-pos",
+      "optional": true
+    },
+    "sceneSourceFixAspect": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.fix-aspect",
+      "optional": true
+    },
+    "sceneSourceSetFixAspect": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.set-fix-aspect",
+      "optional": true
+    },
+    "sceneSourceExportMotionFile": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.export-motion-file",
+      "optional": true
+    },
+    "sceneSourceSetExportMotionFile": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.set-export-motion-file",
+      "optional": true
+    },
+    "sceneSourceLoopMotionEditAssist": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.loop-motion-edit-assist",
+      "optional": true
+    },
+    "sceneSourceSetLoopMotionEditAssist": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.set-loop-motion-edit-assist",
+      "optional": true
+    },
+    "movieInfoSetStartFrame": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.set-start-frame",
+      "optional": true
+    },
+    "movieInfoStartFrame": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.start-frame",
+      "optional": true
+    },
+    "movieInfoSetDuration": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.set-duration",
+      "optional": true
+    },
+    "movieInfoDuration": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.duration",
+      "optional": true
+    },
+    "movieInfoSetFps": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.set-fps",
+      "optional": true
+    },
+    "movieInfoFps": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.fps",
+      "optional": true
+    },
+    "movieInfoSetWidth": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.set-width",
+      "optional": true
+    },
+    "movieInfoWidth": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.width",
+      "optional": true
+    },
+    "movieInfoSetHeight": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.set-height",
+      "optional": true
+    },
+    "movieInfoHeight": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.height",
+      "optional": true
+    },
+    "movieInfoSetLoopMotion": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.set-loop-motion",
+      "optional": true
+    },
+    "movieInfoLoopMotion": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.loop-motion",
+      "optional": true
+    },
+    "movieInfoSetWorkspaceStart": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.set-workspace-start",
+      "optional": true
+    },
+    "movieInfoSetWorkspaceEnd": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.set-workspace-end",
+      "optional": true
+    },
+    "movieInfoWorkspaceStart": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.workspace-start",
+      "optional": true
+    },
+    "movieInfoWorkspaceEnd": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.workspace-end",
+      "optional": true
+    },
+    "movieInfoFadeInMsec": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.fade-in-msec",
+      "optional": true
+    },
+    "movieInfoSetFadeInMsec": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.set-fade-in-msec",
+      "optional": true
+    },
+    "movieInfoFadeOutMsec": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.fade-out-msec",
+      "optional": true
+    },
+    "movieInfoSetFadeOutMsec": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.set-fade-out-msec",
+      "optional": true
+    },
+    "movieInfoBezierRestricted": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.bezier-restricted",
+      "optional": true
+    },
+    "movieInfoSetBezierRestricted": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.set-bezier-restricted",
+      "optional": true
+    },
+    "movieInfoBackground": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.background",
+      "optional": true
+    },
+    "movieInfoSetBackground": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.set-background",
+      "optional": true
+    },
+    "movieInfoFrameIndexType": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.frame-index-type",
+      "optional": true
+    },
+    "movieInfoSetFrameIndexType": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.set-frame-index-type",
+      "optional": true
+    },
+    "movieInfoDurationLock": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.duration-lock",
+      "optional": true
+    },
+    "movieInfoSetDurationLock": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.set-duration-lock",
+      "optional": true
+    },
+    "sceneSourceTargetVersion": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.target-version",
+      "optional": true
+    },
+    "sceneSourceSetTargetVersion": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.set-target-version",
+      "optional": true
+    },
+    "animationTargetVersion": {
+      "kind": "method",
+      "alias": "cubism.editor-model.animation.target-version",
+      "optional": true
+    },
+    "animationSetTargetVersion": {
+      "kind": "method",
+      "alias": "cubism.editor-model.animation.set-target-version",
+      "optional": true
+    },
+    "animationSetSmoothCurveLegacyMode": {
+      "kind": "method",
+      "alias": "cubism.editor-model.animation.set-smooth-curve-legacy-mode",
+      "optional": true
+    },
+    "colorClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.color.class",
+      "optional": true
+    },
+    "colorRed": {
+      "kind": "method",
+      "alias": "cubism.editor-model.color.red",
+      "optional": true
+    },
+    "colorGreen": {
+      "kind": "method",
+      "alias": "cubism.editor-model.color.green",
+      "optional": true
+    },
+    "colorBlue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.color.blue",
+      "optional": true
+    },
+    "colorAlpha": {
+      "kind": "method",
+      "alias": "cubism.editor-model.color.alpha",
+      "optional": true
+    },
+    "animTargetVersionUnselected": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.anim-target-version.unselected",
+      "optional": true
+    },
+    "animTargetVersionForMovie": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.anim-target-version.for-movie",
+      "optional": true
+    },
+    "animTargetVersionForUnitySdk": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.anim-target-version.for-unity-sdk",
+      "optional": true
+    },
+    "animTargetVersionForSdk": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.anim-target-version.for-sdk",
+      "optional": true
+    },
+    "animTargetVersionForAePlugin": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.anim-target-version.for-ae-plugin",
+      "optional": true
+    },
+    "frameIndexTypeZeroIndex": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.frame-index-type.zero-index",
+      "optional": true
+    },
+    "frameIndexTypeOneIndex": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.frame-index-type.one-index",
+      "optional": true
+    },
+    "sceneSourceSetTag": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.set-tag",
+      "optional": true
+    },
+    "sceneSourceTag": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.tag",
+      "optional": true
+    },
+    "sceneSourceSetMarker": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.set-marker",
+      "optional": true
+    },
+    "sceneSourceMovieInfo": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.movie-info",
+      "optional": true
+    },
+    "sceneSourceRootTrack": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.root-track",
+      "optional": true
+    },
+    "sceneSourceMarker": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.marker",
+      "optional": true
+    },
+    "sceneSourceSceneInstances": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.scene-instances",
+      "optional": true
+    },
+    "sceneInstanceCurrentTime": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-instance.current-time",
+      "optional": true
+    },
+    "idValue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.id.value",
+      "optional": true
+    },
+    "sceneSourceGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.guid",
+      "optional": true
+    },
+    "textLayerCreateSample": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-model.text-layer.create-sample",
+      "optional": true
+    },
+    "textLayerSetText": {
+      "kind": "method",
+      "alias": "cubism.editor-model.text-layer.set-text",
+      "optional": true
+    },
+    "textLayerSetDirty": {
+      "kind": "method",
+      "alias": "cubism.editor-model.text-layer.set-dirty",
+      "optional": true
+    },
+    "textLayerText": {
+      "kind": "method",
+      "alias": "cubism.editor-model.text-layer.text",
+      "optional": true
+    },
+    "textLayerSetFontSize": {
+      "kind": "method",
+      "alias": "cubism.editor-model.text-layer.set-font-size",
+      "optional": true
+    },
+    "textLayerSetFont": {
+      "kind": "method",
+      "alias": "cubism.editor-model.text-layer.set-font",
+      "optional": true
+    },
+    "textLayerSetFillColor": {
+      "kind": "method",
+      "alias": "cubism.editor-model.text-layer.set-fill-color",
+      "optional": true
+    },
+    "textLayerSetDrawColor": {
+      "kind": "method",
+      "alias": "cubism.editor-model.text-layer.set-draw-color",
+      "optional": true
+    },
+    "textLayerSetStrokeWidth": {
+      "kind": "method",
+      "alias": "cubism.editor-model.text-layer.set-stroke-width",
+      "optional": true
+    },
+    "textLayerSetLineFeed": {
+      "kind": "method",
+      "alias": "cubism.editor-model.text-layer.set-line-feed",
+      "optional": true
+    },
+    "textLayerSetVerticalLine": {
+      "kind": "method",
+      "alias": "cubism.editor-model.text-layer.set-vertical-line",
+      "optional": true
+    },
+    "textLayerSetTextAlign": {
+      "kind": "method",
+      "alias": "cubism.editor-model.text-layer.set-text-align",
+      "optional": true
+    },
+    "textLayerSetCap": {
+      "kind": "method",
+      "alias": "cubism.editor-model.text-layer.set-cap",
+      "optional": true
+    },
+    "textLayerSetJoin": {
+      "kind": "method",
+      "alias": "cubism.editor-model.text-layer.set-join",
+      "optional": true
+    },
+    "textLayerSetMiterLimit": {
+      "kind": "method",
+      "alias": "cubism.editor-model.text-layer.set-miter-limit",
+      "optional": true
+    },
+    "movieInfoCenter": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.center",
+      "optional": true
+    },
+    "sceneInstanceRootTrack": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-instance.root-track",
+      "optional": true
+    },
+    "sceneInstanceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.scene-instance.class",
+      "optional": true
+    },
+    "sceneInstanceAllTracks": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-instance.all-tracks",
+      "optional": true
+    },
+    "animationFileContentClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.animation-file-content.class",
+      "optional": true
+    },
+    "movieInfoClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.movie-info.class",
+      "optional": true
+    },
+    "sceneSourceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.scene-source.class",
+      "optional": true
+    },
+    "ldColorClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.ld-color.class",
+      "optional": true
+    },
+    "resourceManagerClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.resource-manager.class",
+      "optional": true
+    },
+    "resourceGroupClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.resource-group.class",
+      "optional": true
+    },
+    "vectorX": {
+      "kind": "method",
+      "alias": "cubism.editor-model.vector.x",
+      "optional": true
+    },
+    "vectorY": {
+      "kind": "method",
+      "alias": "cubism.editor-model.vector.y",
+      "optional": true
+    },
+    "floatColorRed": {
+      "kind": "method",
+      "alias": "cubism.editor-model.float-color.red",
+      "optional": true
+    },
+    "floatColorGreen": {
+      "kind": "method",
+      "alias": "cubism.editor-model.float-color.green",
+      "optional": true
+    },
+    "floatColorBlue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.float-color.blue",
+      "optional": true
+    },
+    "floatColorAlpha": {
+      "kind": "method",
+      "alias": "cubism.editor-model.float-color.alpha",
+      "optional": true
+    },
+    "floatColorSetRed": {
+      "kind": "method",
+      "alias": "cubism.editor-model.float-color.set-red",
+      "optional": true
+    },
+    "floatColorSetGreen": {
+      "kind": "method",
+      "alias": "cubism.editor-model.float-color.set-green",
+      "optional": true
+    },
+    "floatColorSetBlue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.float-color.set-blue",
+      "optional": true
+    },
+    "floatColorSetAlpha": {
+      "kind": "method",
+      "alias": "cubism.editor-model.float-color.set-alpha",
+      "optional": true
+    }
+  }
+}

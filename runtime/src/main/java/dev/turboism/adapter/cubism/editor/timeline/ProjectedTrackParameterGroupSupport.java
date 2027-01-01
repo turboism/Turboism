@@ -23,7 +23,7 @@ final class ProjectedTrackParameterGroupSupport {
             final EditorTimelineAccessCore core = track.core;
             core.requireCurrent();
             final GeneratedTimelineTrackCurveCallSites tc = core.handles().trackCurve();
-            final TimelineParameterGroupCallSites pg = core.handles().parameterGroup();
+            final GeneratedTimelineParameterGroupCallSites pg = core.handles().parameterGroup();
             final Object effectManager = tc.trackSourceEffectManager().invoke(track.trackSource);
             if (effectManager == null) {
                 return List.of();
@@ -81,7 +81,7 @@ final class ProjectedTrackParameterGroupSupport {
             final EditorTimelineAccessCore core = track.core;
             core.requireCurrent();
             final GeneratedTimelineTrackCurveCallSites tc = core.handles().trackCurve();
-            final TimelineParameterGroupCallSites pg = core.handles().parameterGroup();
+            final GeneratedTimelineParameterGroupCallSites pg = core.handles().parameterGroup();
             final Object visualEffect = tc.trackSourceVisualEffect().invoke(track.trackSource);
             if (visualEffect == null || !pg.effectVisualDefaultClass().isInstance(visualEffect)) {
                 return Optional.empty();
@@ -104,7 +104,7 @@ final class ProjectedTrackParameterGroupSupport {
             core.requireCurrent();
             final Object replacement = attribute == null ? null : unwrapIntegerAttribute(core, attribute);
             final GeneratedTimelineTrackCurveCallSites tc = core.handles().trackCurve();
-            final TimelineParameterGroupCallSites pg = core.handles().parameterGroup();
+            final GeneratedTimelineParameterGroupCallSites pg = core.handles().parameterGroup();
             final Object visualEffect = tc.trackSourceVisualEffect().invoke(track.trackSource);
             if (visualEffect == null || !pg.effectVisualDefaultClass().isInstance(visualEffect)) {
                 throw new UnsupportedOperationException(

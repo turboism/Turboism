@@ -53,7 +53,7 @@ public final class NativeEditBeginHookContributor implements HookContributor {
         VerifiedNativeEditBeginHookInstaller installer = null;
         try {
             installer = VerifiedNativeEditBeginHookInstaller.fromVerifiedResolver(
-                    environment.instrumentation(), runtime.editorModelResolver(), host.classLoader());
+                    environment.instrumentation(), runtime.editorModelResolver(), host.classLoader(), host.artifact());
             installer.install(NativeEditBeginBridge.ingress());
             final VerifiedNativeEditBeginHookInstaller installed = installer;
             WeaveDeferral.afterWeave(() -> NativeOptimizationHookContributor.log(

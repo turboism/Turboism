@@ -12,7 +12,9 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
 import java.awt.Color;
 import java.awt.Component;
@@ -27,6 +29,7 @@ import java.awt.event.ContainerEvent;
 import java.awt.event.ContainerListener;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.HierarchyListener;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -34,6 +37,7 @@ import java.awt.event.WindowListener;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -119,24 +123,117 @@ final class NativePhysicsParameterSurfaceSupport {
     private static final float LUMINANCE_BLUE_WEIGHT = 0.114F;
     private static final float MAX_COLOR_VALUE = 255.0F;
 
+    private static final ReflectCaches.PerClassCache<SimulatorOwnerFieldCache> SIMULATOR_OWNER_CACHE =
+            ReflectCaches.perClass(NativePhysicsParameterSurfaceSupport::resolveSimulatorOwnerFieldCache);
+    private static final ReflectCaches.PerClassCache<RowDuplicateBinding> ROW_DUPLICATE_CACHE =
+            ReflectCaches.perClass(NativePhysicsParameterSurfaceSupport::resolveRowDuplicateBinding);
+
     private NativePhysicsParameterSurfaceSupport() {}
 
     static Object findSimulatorOwner(final Object parameterPanel) {
-        for (final Field field : parameterPanel.getClass().getDeclaredFields()) {
-            try {
-                HostHandleBinder.open(field);
-                final Object value = field.get(parameterPanel);
-                if (value != null
-                        && SIMULATOR_ATTRIBUTE_OWNER_CLASS.equals(
-                                value.getClass().getName())) {
-                    return value;
-                }
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Non-openable fields cannot hold the simulator attribute owner.
+        final SimulatorOwnerFieldCache cache = SIMULATOR_OWNER_CACHE.get(parameterPanel.getClass());
+        final Field matched = cache.matchedField;
+        if (matched != null) {
+            final Object value = readSimulatorOwnerField(matched, parameterPanel);
+            if (value != null) {
+                return value;
+            }
+        }
+        for (final Field field : cache.candidateFields) {
+            final Object value = readSimulatorOwnerField(field, parameterPanel);
+            if (value != null) {
+                cache.matchedField = field;
+                return value;
             }
         }
         return null;
     }
+
+    private static Object readSimulatorOwnerField(final Field field, final Object parameterPanel) {
+        try {
+            final Object value = field.get(parameterPanel);
+            if (value != null
+                    && SIMULATOR_ATTRIBUTE_OWNER_CLASS.equals(value.getClass().getName())) {
+                return value;
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // Candidate field is not readable on this instance.
+        }
+        return null;
+    }
+
+    static SimulatorOwnerFieldCache simulatorOwnerFieldCache(final Class<?> panelClass) {
+        return SIMULATOR_OWNER_CACHE.get(panelClass);
+    }
+
+    static RowDuplicateBinding rowDuplicateBinding(final Class<?> paneClass) {
+        return ROW_DUPLICATE_CACHE.get(paneClass);
+    }
+
+    private static SimulatorOwnerFieldCache resolveSimulatorOwnerFieldCache(final Class<?> panelClass) {
+        final List<Field> exact = new ArrayList<>();
+        final List<Field> fallback = new ArrayList<>();
+        for (final Field field : panelClass.getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) {
+                continue;
+            }
+            try {
+                HostHandleBinder.open(field);
+                if (SIMULATOR_ATTRIBUTE_OWNER_CLASS.equals(field.getType().getName())) {
+                    exact.add(field);
+                } else {
+                    fallback.add(field);
+                }
+            } catch (RuntimeException ignored) {
+                // Non-openable fields cannot hold the simulator attribute owner.
+            }
+        }
+        exact.addAll(fallback);
+        return new SimulatorOwnerFieldCache(exact.toArray(Field[]::new));
+    }
+
+    private static RowDuplicateBinding resolveRowDuplicateBinding(final Class<?> paneClass) {
+        Constructor<?> constructor = null;
+        for (final Constructor<?> candidate : paneClass.getDeclaredConstructors()) {
+            if (candidate.getParameterCount() == 1
+                    && candidate.getParameterTypes()[0].getName().startsWith(PARAM_ROW_PACKAGE_PREFIX)) {
+                constructor = candidate;
+                break;
+            }
+        }
+        if (constructor == null) {
+            return null;
+        }
+        final Class<?> modelType = constructor.getParameterTypes()[0];
+        Field modelField = null;
+        for (final Field field : paneClass.getDeclaredFields()) {
+            if (modelType.equals(field.getType())) {
+                modelField = field;
+                break;
+            }
+        }
+        if (modelField == null) {
+            return null;
+        }
+        HostHandleBinder.open(modelField);
+        HostHandleBinder.open(constructor);
+        return new RowDuplicateBinding(constructor, modelField);
+    }
+
+    static final class SimulatorOwnerFieldCache {
+        private final Field[] candidateFields;
+        private volatile Field matchedField;
+
+        private SimulatorOwnerFieldCache(final Field[] candidateFields) {
+            this.candidateFields = candidateFields;
+        }
+
+        Field matchedField() {
+            return matchedField;
+        }
+    }
+
+    record RowDuplicateBinding(Constructor<?> constructor, Field modelField) {}
 
     static Method findNoArgMethod(final Class<?> type, final String returnTypeName) {
         for (final Method method : type.getMethods()) {
@@ -315,33 +412,12 @@ final class NativePhysicsParameterSurfaceSupport {
 
     record RowSource(Object data, Object originalPane) {
         Object duplicate() throws Exception {
-            final Class<?> paneClass = originalPane.getClass();
-            Constructor<?> constructor = null;
-            for (final Constructor<?> candidate : paneClass.getDeclaredConstructors()) {
-                if (candidate.getParameterCount() == 1
-                        && candidate.getParameterTypes()[0].getName().startsWith(PARAM_ROW_PACKAGE_PREFIX)) {
-                    constructor = candidate;
-                    break;
-                }
-            }
-            if (constructor == null) {
+            final RowDuplicateBinding binding = ROW_DUPLICATE_CACHE.get(originalPane.getClass());
+            if (binding == null) {
                 return null;
             }
-            final Class<?> modelType = constructor.getParameterTypes()[0];
-            Field modelField = null;
-            for (final Field field : paneClass.getDeclaredFields()) {
-                if (modelType.equals(field.getType())) {
-                    modelField = field;
-                    break;
-                }
-            }
-            if (modelField == null) {
-                return null;
-            }
-            HostHandleBinder.open(modelField);
-            final Object model = modelField.get(originalPane);
-            HostHandleBinder.open(constructor);
-            final Object duplicate = HostHandleBinder.newInstance(constructor, model);
+            final Object model = binding.modelField().get(originalPane);
+            final Object duplicate = HostHandleBinder.newInstance(binding.constructor(), model);
             invoke(duplicate, C_WIDGET_SET_OPAQUE, Boolean.FALSE);
             final Object popup = HostHandleBinder.tryInvokeZeroArg(originalPane, PARAMETER_ROW_POPUP_GETTER);
             if (popup != null) {
@@ -385,8 +461,10 @@ final class NativePhysicsParameterSurfaceSupport {
         private final BooleanSupplier renderingSupplier;
         private final BooleanSupplier awtEventFilter;
         private final Runnable onRefresh;
+        private final Runnable onDragRowSync;
         private final Runnable onClose;
         private final AtomicBoolean refreshPending = new AtomicBoolean();
+        private final AtomicBoolean dragRowSyncPending = new AtomicBoolean();
         private final List<Container> observedContainers = new ArrayList<>();
 
         private final HierarchyListener hierarchyListener = this::handleHierarchyChanged;
@@ -436,10 +514,21 @@ final class NativePhysicsParameterSurfaceSupport {
                 final BooleanSupplier awtEventFilter,
                 final Runnable onRefresh,
                 final Runnable onClose) {
+            this(closedSupplier, renderingSupplier, awtEventFilter, onRefresh, null, onClose);
+        }
+
+        PanelEventBridge(
+                final BooleanSupplier closedSupplier,
+                final BooleanSupplier renderingSupplier,
+                final BooleanSupplier awtEventFilter,
+                final Runnable onRefresh,
+                final Runnable onDragRowSync,
+                final Runnable onClose) {
             this.closedSupplier = closedSupplier;
             this.renderingSupplier = renderingSupplier;
             this.awtEventFilter = awtEventFilter;
             this.onRefresh = onRefresh;
+            this.onDragRowSync = onDragRowSync;
             this.onClose = onClose;
         }
 
@@ -476,9 +565,23 @@ final class NativePhysicsParameterSurfaceSupport {
                 return;
             }
             if (refreshPending.compareAndSet(false, true)) {
-                SwingUtilities.invokeLater(() -> {
+                EdtDispatch.postDeferred("native-physics-parameter-surface-support", () -> {
                     refreshPending.set(false);
                     onRefresh.run();
+                });
+            }
+        }
+
+        void requestDragRowSync() {
+            if (closedSupplier.getAsBoolean() || onDragRowSync == null) {
+                return;
+            }
+            if (dragRowSyncPending.compareAndSet(false, true)) {
+                EdtDispatch.postDeferred("native-physics-parameter-surface-support", () -> {
+                    dragRowSyncPending.set(false);
+                    if (!closedSupplier.getAsBoolean()) {
+                        onDragRowSync.run();
+                    }
                 });
             }
         }
@@ -505,6 +608,7 @@ final class NativePhysicsParameterSurfaceSupport {
 
         void detachOnEdt() {
             refreshPending.set(false);
+            dragRowSyncPending.set(false);
             if (observedComponent != null) {
                 observedComponent.removeHierarchyListener(hierarchyListener);
                 observedComponent = null;
@@ -588,6 +692,14 @@ final class NativePhysicsParameterSurfaceSupport {
             if (closedSupplier.getAsBoolean() || !awtEventFilter.getAsBoolean()) {
                 return;
             }
+            final int id = event.getID();
+            final boolean isDrag = id == MouseEvent.MOUSE_DRAGGED;
+            if (!isDrag && !isFullRefreshInteractionEvent(id)) {
+                return;
+            }
+            if (isDrag && onDragRowSync == null) {
+                return;
+            }
             final Window window = boundWindow;
             if (window == null) {
                 return;
@@ -600,10 +712,19 @@ final class NativePhysicsParameterSurfaceSupport {
             if (eventWindow != window) {
                 return;
             }
-            if (event instanceof MouseEvent mouseEvent && mouseEvent.getID() == MouseEvent.MOUSE_MOVED) {
+            if (isDrag) {
+                requestDragRowSync();
                 return;
             }
             requestRefresh();
+        }
+
+        private static boolean isFullRefreshInteractionEvent(final int id) {
+            return id == MouseEvent.MOUSE_PRESSED
+                    || id == MouseEvent.MOUSE_RELEASED
+                    || id == MouseEvent.MOUSE_CLICKED
+                    || id == MouseEvent.MOUSE_WHEEL
+                    || id == KeyEvent.KEY_RELEASED;
         }
     }
 }

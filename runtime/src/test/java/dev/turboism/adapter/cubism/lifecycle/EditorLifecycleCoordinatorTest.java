@@ -319,7 +319,8 @@ class EditorLifecycleCoordinatorTest {
     void beginExitOnEdtCooperativelyDrainsUiAndAsyncDeliveriesBeforeBeforeVetoWithoutFreeze() throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         try {
-            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker broker =
+                    new RuntimeEventBroker(scheduler, dev.turboism.ui.host.EdtDispatch::postDeferred);
             final RuntimeEventBroker.Owner uiOwner = broker.admit("dev.example.exit.ui");
             final RuntimeEventBroker.Owner asyncOwner = broker.admit("dev.example.exit.async");
             final List<String> sequence = new CopyOnWriteArrayList<>();

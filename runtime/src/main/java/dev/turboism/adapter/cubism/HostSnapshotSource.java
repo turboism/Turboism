@@ -216,6 +216,23 @@ public interface HostSnapshotSource {
     }
 
     /**
+     * One lightweight selection read at SDK level, without observing project or document state.
+     *
+     * <p>The default delegates directly to {@link #selection()} and projects its fields into a
+     * {@link SelectionSnapshot} without triggering project or document traversal.</p>
+     *
+     * @return the observed selection snapshot; never null
+     */
+    default SelectionSnapshot observeSdkSelection() {
+        final HostSelection selected = Objects.requireNonNull(selection(), "selection");
+        return new SelectionSnapshot(
+                selected.selectedObjectIds(),
+                selected.activeParameterId(),
+                selected.activeArtMeshId(),
+                selected.activeDeformerId());
+    }
+
+    /**
      * One coherent active-document and selection read at SDK level, without building a project
      * snapshot.
      *

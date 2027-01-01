@@ -36,7 +36,7 @@
       "dev/turboism/adapter/cubism/editor/physics/NativePhysicsParameterPanelSurface": 7,
       "dev/turboism/adapter/cubism/editor/physics/NativePhysicsParameterSurfaceSupport": 13,
       "dev/turboism/adapter/cubism/editor/physics/NativePhysicsSimulationEngine": 2,
-      "dev/turboism/adapter/cubism/editor/physics/NativePhysicsSimulatorBridge": 15,
+      "dev/turboism/adapter/cubism/editor/physics/NativePhysicsSimulatorBridge": 14,
       "dev/turboism/adapter/cubism/editor/physics/NativePhysicsTransientSupport": 2,
       "dev/turboism/adapter/cubism/editor/physics/NativePhysicsWindowController": 9,
       "dev/turboism/adapter/cubism/editor/physics/NativeRandomPoseBridge": 8,

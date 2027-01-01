@@ -43,6 +43,7 @@ public final class HostSlotRegistry {
 
     private static final ConcurrentHashMap<String, Object> ACTIVE_PUBLISHED = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, AtomicReference<Object>> SLOT_CELLS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Runnable> LAZY_INITIALIZERS = new ConcurrentHashMap<>();
     private static final CopyOnWriteArrayList<SlotConflict> CONFLICTS = new CopyOnWriteArrayList<>();
     private static final Function<Object, Object> CELL_RESOLVER = HostSlotRegistry::resolveSlotCell;
 
@@ -80,6 +81,10 @@ public final class HostSlotRegistry {
             throw new IllegalArgumentException("Slot key must be a String");
         }
         validateKey(key);
+        final Runnable initializer = LAZY_INITIALIZERS.get(key);
+        if (initializer != null) {
+            initializer.run();
+        }
         final Properties properties = System.getProperties();
         synchronized (properties) {
             final AtomicReference<Object> cell = cellFor(key);
@@ -91,6 +96,24 @@ public final class HostSlotRegistry {
             }
             return cell;
         }
+    }
+
+    /**
+     * Registers a one-shot lazy bridge initializer for {@code key} so the first woven
+     * {@code ConstantDynamic} slot lookup materializes the owning bridge before reading the slot.
+     *
+     * <p>The initializer runs outside {@code System.getProperties()} and slot-cell monitors so it
+     * can safely load host classes and publish slots without lock inversion.</p>
+     *
+     * @param key the non-blank slot key
+     * @param initializer thread-safe, idempotent materializer invoked on first slot cell resolution
+     * @return an idempotent handle that unregisters this initializer if still active
+     */
+    public static AutoCloseable registerLazyInitializer(final String key, final Runnable initializer) {
+        validateKey(key);
+        Objects.requireNonNull(initializer, "initializer");
+        LAZY_INITIALIZERS.put(key, initializer);
+        return () -> LAZY_INITIALIZERS.remove(key, initializer);
     }
 
     private static AtomicReference<Object> cellFor(final String key) {

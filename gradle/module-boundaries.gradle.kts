@@ -593,6 +593,8 @@ private fun checkSourceFile(
             state.claimFile("restricted-sdk-plugin", file)
     val runHostUiTraversal =
         project.path.startsWith(":plugins:") && state.claimFile("plugin-host-ui-traversal", file)
+    val runPluginSharedUtilities =
+        isDeployablePlugin(project.path) && state.claimFile("plugin-shared-utilities", file)
     val runRuntimeBoundaries =
         project.path == ":runtime" &&
             (file.startsWith(project.file("src/main/java")) ||
@@ -603,6 +605,7 @@ private fun checkSourceFile(
             !runCommonPool &&
             !runRestricted &&
             !runHostUiTraversal &&
+            !runPluginSharedUtilities &&
             !runRuntimeBoundaries
     ) {
         return
@@ -627,7 +630,12 @@ private fun checkSourceFile(
     if (runHostUiTraversal) {
         JavaSourceScan.hostUiTraversal(source).forEach(state::reject)
     }
+    if (runPluginSharedUtilities) {
+        JavaSourceScan.rawPluginEscapeKeyStrokes(source).forEach(state::reject)
+        JavaSourceScan.rawPluginRecursiveDeletes(source).forEach(state::reject)
+    }
     if (runRuntimeBoundaries) {
+        JavaSourceScan.rawEdtDispatchCalls(source).forEach(state::reject)
         val relative = runtimeSourceRelativePath(root, file)
         if (relative.isNotEmpty()) {
             SubPackageRuleEvaluator.checkRuntimePackageBoundaries(
@@ -678,6 +686,7 @@ private fun checkPluginBoundaries(
         checkPluginDependencyScopes(plugin, state)
         checkPluginBytecodeReferences(root, plugin, state)
         checkPluginForbiddenSourceTokens(root, plugin, state)
+        checkPluginSharedUtilityBoundaries(root, plugin, state)
         SubPackageRuleEvaluator.checkPluginSubPackageBoundaries(
                 rootPath,
                 plugin.path,
@@ -829,6 +838,33 @@ private fun checkPluginForbiddenSourceTokens(root: Project, plugin: Project, sta
                             )
                         }
                     }
+                }
+        }
+}
+
+private fun checkPluginSharedUtilityBoundaries(
+    root: Project,
+    plugin: Project,
+    state: BoundaryState,
+) {
+    val ruleFamily = "plugin-shared-utilities:${plugin.path}"
+    configuredMainJavaSrcDirs(plugin)
+        .map { it.canonicalFile }
+        .distinct()
+        .forEach sourceRoots@{ sourceRoot ->
+            if (!sourceRoot.isDirectory) return@sourceRoots
+            sourceRoot
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "java" }
+                .forEach files@{ file ->
+                    if (!state.claimFile(ruleFamily, file)) return@files
+                    val source =
+                        JavaSourceScan.SourceFile(
+                            file.relativeTo(root.projectDir).toString(),
+                            file.readLines(),
+                        )
+                    JavaSourceScan.rawPluginEscapeKeyStrokes(source).forEach(state::reject)
+                    JavaSourceScan.rawPluginRecursiveDeletes(source).forEach(state::reject)
                 }
         }
 }

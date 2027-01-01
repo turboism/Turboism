@@ -129,8 +129,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                     .withPreference(NativeOptimizationPolicy::warpPositionProjectionEnabled)
                     .withPrecapture(VerifiedWarpPositionProjectionInstaller::precaptureTargets),
             DeclarativeHook.verified(OptimizationCatalog.MODEL_UPDATE_SKIP, VerifiedModelUpdateSkipInstaller::new)
-                    .withPreference(NativeOptimizationPolicy::modelUpdateSkipEnabled)
-                    .withPrecapture(VerifiedModelUpdateSkipInstaller::precaptureTargets),
+                    .withPreference(NativeOptimizationPolicy::modelUpdateSkipEnabled),
             DeclarativeHook.of(OptimizationCatalog.MODEL_INSTANCE_COALESCE, (environment, reporter) -> {
                         final InstallContext context = InstallContext.of(environment);
                         if (!VerifiedModelInstanceCoalesceInstaller.admitted(
@@ -145,8 +144,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                                 + " stats=" + installer.snapshot());
                         return Outcome.installed(installer);
                     })
-                    .withPreference(NativeOptimizationPolicy::modelInstanceCoalesceEnabled)
-                    .withPrecapture(VerifiedModelInstanceCoalesceInstaller::precaptureTargets),
+                    .withPreference(NativeOptimizationPolicy::modelInstanceCoalesceEnabled),
             DeclarativeHook.verified(OptimizationCatalog.INCREMENTAL_UPDATE, VerifiedIncrementalUpdateInstaller::new)
                     .withPreference(NativeOptimizationPolicy::incrementalUpdateEnabled)
                     .withPrecapture(VerifiedIncrementalUpdateInstaller::precaptureTargets),
@@ -194,10 +192,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                             })
                     .withPreference(NativeOptimizationPolicy.validated(
                             SkippedFrameUploadElisionTransformer.ENABLE_PROPERTY,
-                            NativeOptimizationPolicy::uploadElisionEnabled))
-                    .withValidatedPrecapture(
-                            SkippedFrameUploadElisionTransformer.ENABLE_PROPERTY,
-                            VerifiedSkippedFrameUploadElisionInstaller::precaptureTargets),
+                            NativeOptimizationPolicy::uploadElisionEnabled)),
             DeclarativeHook.of(
                             OptimizationCatalog.UPLOAD_ELISION,
                             OptimizationCatalog.UPLOAD_ELISION.protocols().get(LINE_RENDERER_PROTOCOL),
@@ -241,10 +236,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                     })
                     .withPreference(NativeOptimizationPolicy.validated(
                             NativeOptimizationPolicy.MESH_SETUP_ELISION_OVERRIDE,
-                            NativeOptimizationPolicy::meshSetupElisionEnabled))
-                    .withValidatedPrecapture(
-                            NativeOptimizationPolicy.MESH_SETUP_ELISION_OVERRIDE,
-                            VerifiedSkippedFrameMeshSetupElisionInstaller::precaptureTargets),
+                            NativeOptimizationPolicy::meshSetupElisionEnabled)),
             DeclarativeHook.of(OptimizationCatalog.INPUT_PATH_ELISION, (environment, reporter) -> {
                         final boolean validation =
                                 NativeOptimizationPolicy.validationMode(InputPathElisionTransformer.ENABLE_PROPERTY);
@@ -271,21 +263,19 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                             InputPathElisionTransformer.ENABLE_PROPERTY,
                             VerifiedInputPathElisionInstaller::precaptureTargets),
             DeclarativeHook.of(OptimizationCatalog.CANVAS_COMPOSITE_ELISION, (environment, reporter) -> {
-                        final InstallContext context = InstallContext.of(environment);
-                        final VerifiedCanvasCompositeElisionInstaller installer =
-                                new VerifiedCanvasCompositeElisionInstaller(
-                                        context.instrumentation(), context.artifact(), context.hostLoader());
-                        installer.install();
-                        reporter.infoAfterWeave(() -> "elision=ACTIVE sites=" + installer.sites()
-                                + " targets=" + CanvasCompositeElisionTarget.PAINT_OWNER + '.'
-                                + CanvasCompositeElisionTarget.PAINT_METHOD
-                                + CanvasCompositeElisionTarget.PAINT_DESCRIPTOR
-                                + '+' + CanvasCompositeElisionTarget.FILL_OWNER + '.'
-                                + CanvasCompositeElisionTarget.FILL_METHOD
-                                + CanvasCompositeElisionTarget.FILL_DESCRIPTOR);
-                        return Outcome.installed(installer);
-                    })
-                    .withPrecapture(VerifiedCanvasCompositeElisionInstaller::precaptureTargets),
+                final InstallContext context = InstallContext.of(environment);
+                final VerifiedCanvasCompositeElisionInstaller installer = new VerifiedCanvasCompositeElisionInstaller(
+                        context.instrumentation(), context.artifact(), context.hostLoader());
+                installer.install();
+                reporter.infoAfterWeave(() -> "elision=ACTIVE sites=" + installer.sites()
+                        + " targets=" + CanvasCompositeElisionTarget.PAINT_OWNER + '.'
+                        + CanvasCompositeElisionTarget.PAINT_METHOD
+                        + CanvasCompositeElisionTarget.PAINT_DESCRIPTOR
+                        + '+' + CanvasCompositeElisionTarget.FILL_OWNER + '.'
+                        + CanvasCompositeElisionTarget.FILL_METHOD
+                        + CanvasCompositeElisionTarget.FILL_DESCRIPTOR);
+                return Outcome.installed(installer);
+            }),
             DeclarativeHook.of(OptimizationCatalog.UNIFORM_LOCATION_CACHE, (environment, reporter) -> {
                         final InstallContext context = InstallContext.of(environment);
                         if (!VerifiedUniformLocationInstaller.admitted(
@@ -355,8 +345,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                     })
                     .withPreference(NativeOptimizationPolicy::mesaGlThreadEnabled)
                     .withPreferenceRefusalDetail(
-                            "deferred=INACTIVE installation=NOT_ADMITTED reason=preference-disabled")
-                    .withPrecapture(VerifiedDeferredGlErrorCheckInstaller::precaptureTargets),
+                            "deferred=INACTIVE installation=NOT_ADMITTED reason=preference-disabled"),
             DeclarativeHook.of(OptimizationCatalog.REDUNDANT_STATE_ELISION, (environment, reporter) -> {
                 final InstallContext context = InstallContext.of(environment);
                 final VerifiedRedundantStateElisionInstaller installer = new VerifiedRedundantStateElisionInstaller(
@@ -393,8 +382,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                             }
                         });
                     })
-                    .withPreference(NativeOptimizationPolicy::matrixScratchEnabled)
-                    .withPrecapture(VerifiedMatrixScratchInstaller::precaptureTargets),
+                    .withPreference(NativeOptimizationPolicy::matrixScratchEnabled),
             DeclarativeHook.verified(OptimizationCatalog.REINIT_PAIR_ELISION, VerifiedReinitPairElisionInstaller::new)
                     .withPreference(NativeOptimizationPolicy::reinitPairElisionEnabled),
             DeclarativeHook.of(OptimizationCatalog.CLIP_MASK_PROBE, (environment, reporter) -> {

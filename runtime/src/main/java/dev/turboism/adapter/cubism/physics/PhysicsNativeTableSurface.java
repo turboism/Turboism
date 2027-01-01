@@ -9,6 +9,7 @@ import dev.turboism.sdk.ui.table.HeaderCheckState;
 import dev.turboism.sdk.ui.table.HostTableRow;
 import dev.turboism.sdk.ui.table.HostTableSurface;
 import dev.turboism.sdk.ui.table.HostTableSurfaceService;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
 import java.awt.Graphics;
 import java.awt.event.HierarchyEvent;
@@ -407,7 +408,7 @@ final class PhysicsNativeTableSurface extends MouseAdapter
         publishRowsIfChanged();
         if (!rowSyncPending) {
             rowSyncPending = true;
-            SwingUtilities.invokeLater(() -> {
+            EdtDispatch.postDeferred("physics-native-table-surface", () -> {
                 rowSyncPending = false;
                 if (!closed) {
                     publishRowsIfChanged();
@@ -472,7 +473,7 @@ final class PhysicsNativeTableSurface extends MouseAdapter
     private void scheduleDisposalCheckOnEdt() {
         if (closed || closing || disposalCheckPending) return;
         disposalCheckPending = true;
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("physics-native-table-surface", () -> {
             disposalCheckPending = false;
             if (closed || closing) return;
             if (table.isDisplayable()) {
