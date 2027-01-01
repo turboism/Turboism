@@ -89,9 +89,11 @@ final class PluginPathPolicy {
     }
 
     private static boolean runtimeNamespace(String path) {
+        if (path.startsWith("dev/turboism/core/")) {
+            return !sharedCoreIoNamespace(path);
+        }
         return starts(
                 path,
-                "dev/turboism/core/",
                 "dev/turboism/hook/",
                 "dev/turboism/mapping/",
                 "dev/turboism/adapter/",
@@ -100,6 +102,13 @@ final class PluginPathPolicy {
                 "dev/turboism/bootstrap/",
                 "dev/turboism/ui/",
                 "dev/turboism/internal/");
+    }
+
+    private static boolean sharedCoreIoNamespace(String path) {
+        if (path.startsWith("dev/turboism/core/io/png/")) {
+            return false;
+        }
+        return path.startsWith("dev/turboism/core/io/") || path.startsWith("dev/turboism/core/archive/");
     }
 
     private static boolean internalVariant(String path) {

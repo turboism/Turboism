@@ -46,14 +46,27 @@ CONTAMINATED_SUFFIXES = (
     ".deb",
     ".rpm",
 )
+ALLOWED_CORE_IO_PREFIXES = (
+    "dev/turboism/core/io/",
+    "dev/turboism/core/archive/",
+)
+FORBIDDEN_CORE_IO_PREFIXES = ("dev/turboism/core/io/png/",)
 INSTALLER_NAMES = ("install", "installer", "setup")
 INSTALLER_SCRIPT_SUFFIXES = frozenset({".sh", ".bat", ".cmd", ".ps1"})
+
+
+def _is_shared_core_io_entry(lower: str) -> bool:
+    if lower.startswith(FORBIDDEN_CORE_IO_PREFIXES):
+        return False
+    return lower.startswith(ALLOWED_CORE_IO_PREFIXES)
 
 
 def is_contaminated_entry(name: str) -> bool:
     """Reject JAR entry names prohibited by runtime PluginPathPolicy."""
     lower = name.lower()
-    if lower.startswith(CONTAMINATED_PREFIXES) or lower.endswith(CONTAMINATED_SUFFIXES):
+    if lower.endswith(CONTAMINATED_SUFFIXES):
+        return True
+    if lower.startswith(CONTAMINATED_PREFIXES) and not _is_shared_core_io_entry(lower):
         return True
     if lower.startswith("dev/turboism/") and "/internal/" in lower:
         return True
