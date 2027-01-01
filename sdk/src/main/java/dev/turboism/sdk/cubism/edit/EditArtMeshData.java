@@ -14,6 +14,10 @@ import java.util.Optional;
  * block reports the mesh's {@code Vertices} as a vertex <em>count</em> — it does not
  * return UVs, triangles, or per-vertex coordinates.
  *
+ * <p>Direct construction enforces {@code drawOrder} in {@code [0, 1000]} and {@code opacity} in
+ * {@code [0.0, 100.0]} percent; runtime {@code GetObject} reads clamp any out-of-range Cubism
+ * host form values into these bounds with a warning diagnostic.</p>
+ *
  * @param name the name
  * @param parentId the parent ID
  * @param parentDeformerId the parent deformer ID

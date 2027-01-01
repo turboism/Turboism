@@ -12,6 +12,10 @@ import java.util.Optional;
  * {@code RotationDeformer} data block of {@code GetObject} (external API 1.1.0). The official
  * block reports a single {@code Position{X,Y}} pivot — it does not return a vertex list.
  *
+ * <p>Direct construction enforces {@code scale} in {@code [0.01, 10000.0]} percent and
+ * {@code opacity} in {@code [0.0, 100.0]} percent; runtime {@code GetObject} reads clamp any
+ * out-of-range Cubism host form values into these bounds with a warning diagnostic.</p>
+ *
  * @param name the name
  * @param parentId the parent ID
  * @param parentDeformerId the parent deformer ID

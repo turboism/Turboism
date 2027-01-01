@@ -13,6 +13,10 @@ import java.util.Optional;
  * list of lattice cells; {@code BezierDivH}/{@code BezierDivV} are nullable and are absent
  * when the deformer has no bezier subdivision extension.
  *
+ * <p>Direct construction enforces {@code opacity} in {@code [0.0, 100.0]} percent; runtime
+ * {@code GetObject} reads clamp any out-of-range Cubism host form values into this bound with a
+ * warning diagnostic.</p>
+ *
  * @param name the name
  * @param parentId the parent ID
  * @param parentDeformerId the parent deformer ID

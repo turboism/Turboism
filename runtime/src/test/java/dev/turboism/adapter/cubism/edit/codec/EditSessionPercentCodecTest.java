@@ -30,7 +30,26 @@ final class EditSessionPercentCodecTest {
     }
 
     @Test
+    void clampsOutOfRangeHostReadValuesInsteadOfThrowing() {
+        assertEquals(0, EditSessionPercentCodec.clampDrawOrder(-1));
+        assertEquals(0, EditSessionPercentCodec.clampDrawOrder(0));
+        assertEquals(500, EditSessionPercentCodec.clampDrawOrder(500));
+        assertEquals(1000, EditSessionPercentCodec.clampDrawOrder(1000));
+        assertEquals(1000, EditSessionPercentCodec.clampDrawOrder(1500));
+
+        assertEquals(0.0, EditSessionPercentCodec.opacityToPercent(-0.25f));
+        assertEquals(100.0, EditSessionPercentCodec.opacityToPercent(1.25f));
+
+        assertEquals(0.01, EditSessionPercentCodec.scaleToPercent(0.0f));
+        assertEquals(0.01, EditSessionPercentCodec.scaleToPercent(-1.0f));
+        assertEquals(10000.0, EditSessionPercentCodec.scaleToPercent(150.0f));
+    }
+
+    @Test
     void rejectsOutOfRangeOrNonFinitePercentInputs() {
+        assertThrows(IllegalArgumentException.class, () -> EditSessionPercentCodec.opacityToPercent(Double.NaN));
+        assertThrows(
+                IllegalArgumentException.class, () -> EditSessionPercentCodec.scaleToPercent(Double.POSITIVE_INFINITY));
         assertThrows(IllegalArgumentException.class, () -> EditSessionPercentCodec.opacityToNative(-0.01));
         assertThrows(IllegalArgumentException.class, () -> EditSessionPercentCodec.opacityToNative(100.01));
         assertThrows(IllegalArgumentException.class, () -> EditSessionPercentCodec.opacityToNative(Double.NaN));

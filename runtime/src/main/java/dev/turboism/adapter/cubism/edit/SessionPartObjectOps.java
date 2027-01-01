@@ -589,9 +589,8 @@ final class SessionPartObjectOps implements PartObjectOps {
                 ops.flag(
                         access.invoke("cubism.editor-model.part-source.invert-clipping-mask", source),
                         "Editor part reverse-mask flag"),
-                ops.integer(access.invoke("cubism.editor-model.part-form.draw-order", form), "Editor part draw order"),
-                EditSessionPercentCodec.opacityToPercent(ops.number(
-                        access.invoke("cubism.editor-model.part-form.opacity", form), "Editor part opacity")),
+                readDrawOrder(access, form, "cubism.editor-model.part-form.draw-order"),
+                readOpacity(access, form, "cubism.editor-model.part-form.opacity"),
                 hexColor(access, access.invoke("cubism.editor-model.part-form.multiply-color", form)),
                 hexColor(access, access.invoke("cubism.editor-model.part-form.screen-color", form)),
                 colorBlendOf(access, access.invoke("cubism.editor-model.part-source.color-composition", source)),
@@ -620,11 +619,8 @@ final class SessionPartObjectOps implements PartObjectOps {
                 ops.flag(
                         access.invoke("cubism.editor-model.art-mesh-source.inverted-mask", source),
                         "Editor art mesh reverse-mask flag"),
-                ops.integer(
-                        access.invoke("cubism.editor-model.drawable-form.draw-order", form),
-                        "Editor art mesh draw order"),
-                EditSessionPercentCodec.opacityToPercent(ops.number(
-                        access.invoke("cubism.editor-model.drawable-form.opacity", form), "Editor art mesh opacity")),
+                readDrawOrder(access, form, "cubism.editor-model.drawable-form.draw-order"),
+                readOpacity(access, form, "cubism.editor-model.drawable-form.opacity"),
                 hexColor(access, access.invoke("cubism.editor-model.drawable-form.multiply-color", form)),
                 hexColor(access, access.invoke("cubism.editor-model.drawable-form.screen-color", form)),
                 colorBlendOf(access, access.invoke("cubism.editor-model.art-mesh-source.color-composition", source)),
@@ -662,8 +658,7 @@ final class SessionPartObjectOps implements PartObjectOps {
                 nameOrId(access, source),
                 parentPartId(access, source),
                 parentDeformerId(access, source),
-                EditSessionPercentCodec.opacityToPercent(ops.number(
-                        access.invoke("cubism.editor-model.deformer-form.opacity", form), "Editor warp opacity")),
+                readOpacity(access, form, "cubism.editor-model.deformer-form.opacity"),
                 hexColor(access, access.invoke("cubism.editor-model.deformer-form.multiply-color", form)),
                 hexColor(access, access.invoke("cubism.editor-model.deformer-form.screen-color", form)),
                 col,
@@ -705,8 +700,7 @@ final class SessionPartObjectOps implements PartObjectOps {
                         "Editor rotation base angle"),
                 EditSessionPercentCodec.scaleToPercent(ops.number(
                         access.invoke("cubism.editor-model.rotation-form.scale", form), "Editor rotation scale")),
-                EditSessionPercentCodec.opacityToPercent(ops.number(
-                        access.invoke("cubism.editor-model.deformer-form.opacity", form), "Editor rotation opacity")),
+                readOpacity(access, form, "cubism.editor-model.deformer-form.opacity"),
                 hexColor(access, access.invoke("cubism.editor-model.deformer-form.multiply-color", form)),
                 hexColor(access, access.invoke("cubism.editor-model.deformer-form.screen-color", form)),
                 labelColor(access, source),
@@ -814,11 +808,8 @@ final class SessionPartObjectOps implements PartObjectOps {
                 nameOrId(access, source),
                 parentPartId(access, source),
                 parentDeformerId(access, source),
-                ops.integer(
-                        access.invoke("cubism.editor-model.drawable-form.draw-order", form),
-                        "Editor ArtPath draw order"),
-                EditSessionPercentCodec.opacityToPercent(ops.number(
-                        access.invoke("cubism.editor-model.drawable-form.opacity", form), "Editor ArtPath opacity")),
+                readDrawOrder(access, form, "cubism.editor-model.drawable-form.draw-order"),
+                readOpacity(access, form, "cubism.editor-model.drawable-form.opacity"),
                 brushGuid,
                 curveType,
                 points.size(),
@@ -1039,6 +1030,14 @@ final class SessionPartObjectOps implements PartObjectOps {
     private EditLabelColor labelColor(final EditSessionOpsAccess access, final Object source) {
         return ops.readLabelColor(
                 access, access.invoke("cubism.editor-model.parameter-controllable-source.label-color", source));
+    }
+
+    private int readDrawOrder(final EditSessionOpsAccess access, final Object form, final String alias) {
+        return EditSessionPercentCodec.clampDrawOrder(ops.integer(access.invoke(alias, form), "Editor draw order"));
+    }
+
+    private double readOpacity(final EditSessionOpsAccess access, final Object form, final String alias) {
+        return EditSessionPercentCodec.opacityToPercent(ops.number(access.invoke(alias, form), "Editor opacity"));
     }
 
     // ------------------------------------------------------------------

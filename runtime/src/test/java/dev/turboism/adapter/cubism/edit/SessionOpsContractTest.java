@@ -1993,6 +1993,61 @@ final class SessionOpsContractTest {
     }
 
     @Test
+    void getObjectClampsOutOfRangeHostFormValuesInsteadOfThrowing() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        fixture.access.objects.add(fixture.artPath);
+        final PartForm rootPartForm = (PartForm) fixture.rootPart.form;
+        rootPartForm.drawOrder = -10;
+        rootPartForm.opacity = 1.25f;
+        final DrawableForm meshForm = (DrawableForm) fixture.mesh.form;
+        meshForm.drawOrder = 1500;
+        meshForm.opacity = -0.2f;
+        final ArtPathForm artPathForm = (ArtPathForm) fixture.artPath.form;
+        artPathForm.drawOrder = 1001;
+        artPathForm.opacity = 1.5f;
+        final WarpForm warpForm = (WarpForm) fixture.warp.form;
+        warpForm.opacity = -0.5f;
+        final RotForm rotForm = (RotForm) fixture.rot.form;
+        rotForm.scale = 200.0f;
+        rotForm.opacity = 2.0f;
+        final EditSession session = fixture.open();
+
+        final EditPartData part = (EditPartData) session.partObjects()
+                .object(new PartObjectOps.GetObject(
+                        new ModelObjectReference(ModelObjectKind.PART, "root-part"), List.of()))
+                .data();
+        assertEquals(0, part.drawOrder());
+        assertEquals(100.0, part.opacity());
+
+        final EditArtMeshData mesh = (EditArtMeshData) session.partObjects()
+                .object(new PartObjectOps.GetObject(
+                        new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1"), List.of()))
+                .data();
+        assertEquals(1000, mesh.drawOrder());
+        assertEquals(0.0, mesh.opacity());
+
+        final EditArtPathData artPath = (EditArtPathData) session.partObjects()
+                .object(new PartObjectOps.GetObject(
+                        new ModelObjectReference(ModelObjectKind.ART_PATH, "path1"), List.of()))
+                .data();
+        assertEquals(1000, artPath.drawOrder());
+        assertEquals(100.0, artPath.opacity());
+
+        final EditWarpDeformerData warp = (EditWarpDeformerData) session.partObjects()
+                .object(new PartObjectOps.GetObject(
+                        new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "warp1"), List.of()))
+                .data();
+        assertEquals(0.0, warp.opacity());
+
+        final EditRotationDeformerData rot = (EditRotationDeformerData) session.partObjects()
+                .object(new PartObjectOps.GetObject(
+                        new ModelObjectReference(ModelObjectKind.ROTATION_DEFORMER, "rot1"), List.of()))
+                .data();
+        assertEquals(10000.0, rot.scale());
+        assertEquals(100.0, rot.opacity());
+    }
+
+    @Test
     void getObjectNormalizesTheSyntheticRootParent() throws EditSessionException {
         final Fixture fixture = new Fixture();
         final EditSession session = fixture.open();

@@ -15,7 +15,9 @@ import java.util.Optional;
  *
  * <p>Official Live2D External API 1.1.0 defines no wire payload for ArtPath objects, so external
  * API routes still reject ArtPath targets while typed {@link EditSession} callers can inspect
- * verified ArtPath metadata.</p>
+ * verified ArtPath metadata. Direct construction enforces {@code drawOrder} in {@code [0, 1000]}
+ * and {@code opacity} in {@code [0.0, 100.0]} percent; runtime read paths clamp any out-of-range
+ * Cubism host form values into these bounds with a warning diagnostic.</p>
  *
  * @param name the name
  * @param parentId the parent ID

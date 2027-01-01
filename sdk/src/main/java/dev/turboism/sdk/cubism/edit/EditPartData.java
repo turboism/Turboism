@@ -11,6 +11,10 @@ import java.util.Optional;
  * Read payload of a {@link EditObjectKind#PART} object, matching the official {@code Part} data
  * block of {@code GetObject}.
  *
+ * <p>Direct construction enforces {@code drawOrder} in {@code [0, 1000]} and {@code opacity} in
+ * {@code [0.0, 100.0]} percent; runtime {@code GetObject} reads clamp any out-of-range Cubism
+ * host form values into these bounds with a warning diagnostic.</p>
+ *
  * @param name the name
  * @param parentId the parent ID
  * @param grouped the grouped
