@@ -39,9 +39,11 @@ from ci_coverage_tests.selftest_core import (
     check_python_sdk_bindings_inputs,
     self_test,
 )
-from ci_coverage_tests.workflow_checks import (
+from ci_coverage_tests.ruleset_contract_checks import (
     check_audit_rulesets_workflow_contract,
     check_main_ruleset_merge_queue_contract,
+)
+from ci_coverage_tests.workflow_checks import (
     check_workflow,
     check_workflow_run_expressions,
 )
