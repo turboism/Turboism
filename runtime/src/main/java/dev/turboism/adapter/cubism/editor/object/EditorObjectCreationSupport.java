@@ -134,8 +134,7 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
                 "art-path",
                 "cubism.editor-model.model-source.all-art-paths",
                 "Create ArtPath " + name,
-                "ART_PATH",
-                "artPath");
+                "ART_PATH");
         return new CreatedSource(id, created);
     }
 
@@ -467,8 +466,7 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
                 "warp-deformer",
                 "cubism.editor-model.model-source.all-deformers",
                 "Create Warp Deformer " + name,
-                "EDITOR_OBJECT",
-                "deformer");
+                "WARP_DEFORMER");
         return new CreatedSource(id, created);
     }
 
@@ -549,8 +547,7 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
                 "rotation-deformer",
                 "cubism.editor-model.model-source.all-deformers",
                 "Create Rotation Deformer " + name,
-                "EDITOR_OBJECT",
-                "deformer");
+                "ROTATION_DEFORMER");
         return new CreatedSource(id, created);
     }
 
