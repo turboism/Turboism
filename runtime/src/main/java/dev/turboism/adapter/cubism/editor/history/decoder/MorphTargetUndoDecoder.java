@@ -18,6 +18,9 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
 
     private static final String ADD_CLASS = "cubism.editor-history.semantic.morph-target-add.class";
     private static final String ADD_MORPH_TARGET = "cubism.editor-history.semantic.morph-target-add.morph-target";
+    private static final String CONTROLLABLE_KEYFORMS = "cubism.editor-model.parameter-controllable.keyforms";
+    private static final String CONTROLLABLE_MORPH_TARGET_SET =
+            "cubism.editor-model.parameter-controllable.morph-target-set";
 
     private static final String PARAM_CLASS = "cubism.editor-history.semantic.morph-target-param.class";
     private static final String PARAM_MORPH_TARGET = "cubism.editor-history.semantic.morph-target-param.morph-target";
@@ -61,7 +64,10 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
             final Object entry,
             final WriterFootprint.TargetCollector collector) {
         final Object obj = handles.structure().morphTargetAddObj().invoke(entry);
-        if (obj == null || !resolver.hasAlias(ADD_MORPH_TARGET)) {
+        if (obj == null
+                || !resolver.hasAlias(ADD_MORPH_TARGET)
+                || !resolver.hasAlias(CONTROLLABLE_KEYFORMS)
+                || !resolver.hasAlias(CONTROLLABLE_MORPH_TARGET_SET)) {
             collector.abortScan();
             return;
         }
@@ -71,8 +77,21 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
             collector.abortScan();
             return;
         }
+        final Object keyforms =
+                handles.structure().parameterControllableKeyforms().invoke(obj);
+        if (keyforms == null) {
+            collector.abortScan();
+            return;
+        }
+        final Object morphTargetSet = handles.core().morphTargetSet().invoke(obj);
+        if (morphTargetSet == null) {
+            collector.abortScan();
+            return;
+        }
         collector.recordTarget(obj, WriterFootprint.TargetScope.DEFAULT);
         collector.recordTarget(morphTarget, WriterFootprint.TargetScope.DEFAULT);
+        collector.recordTarget(keyforms, WriterFootprint.TargetScope.DEFAULT);
+        collector.recordTarget(morphTargetSet, WriterFootprint.TargetScope.DEFAULT);
     }
 
     private static void collectParamWriterTargets(
