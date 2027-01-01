@@ -47,7 +47,11 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, full.outcome());
         final Map<String, HistoryChange> props = byProp(full);
         assertChange(props, "targetDeformer", "def-1", "def-2");
-        assertChange(props, "lockedInHierarchy", "false", "true");
+        assertChange(
+                props,
+                "lockedInHierarchy",
+                HistoryVocabulary.encodeBoolean(false),
+                HistoryVocabulary.encodeBoolean(true));
         assertTrue(props.containsKey("labelColor"));
         final var labelBefore = HistoryVocabulary.standard()
                 .parseValueToken(props.get("labelColor").before().orElseThrow())
@@ -104,13 +108,22 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
         final Map<String, HistoryChange> props = byProp(result);
         assertChange(props, "id", "PartOld", "PartNew");
-        assertChange(props, "enableDrawOrderGroup", "false", "true");
+        assertChange(
+                props,
+                "enableDrawOrderGroup",
+                HistoryVocabulary.encodeBoolean(false),
+                HistoryVocabulary.encodeBoolean(true));
         assertChange(props, "defaultOrder", "100", "250");
-        assertChange(props, "sketch", "false", "true");
+        assertChange(props, "sketch", HistoryVocabulary.encodeBoolean(false), HistoryVocabulary.encodeBoolean(true));
         assertTrue(props.containsKey("partsEditColor"));
-        assertChange(props, "useOffscreen", "false", "true");
+        assertChange(
+                props, "useOffscreen", HistoryVocabulary.encodeBoolean(false), HistoryVocabulary.encodeBoolean(true));
         assertChange(props, "clippingMasks", "clip-a", "clip-a,clip-b");
-        assertChange(props, "invertClippingMask", "false", "true");
+        assertChange(
+                props,
+                "invertClippingMask",
+                HistoryVocabulary.encodeBoolean(false),
+                HistoryVocabulary.encodeBoolean(true));
         assertChange(
                 props,
                 "colorComposition",
@@ -223,7 +236,7 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         assertTrue(gp.get("bindVertexUids").after().orElseThrow().startsWith("@hv:ARRAY_SUMMARY(3,"));
         assertTrue(gp.get("weights").before().orElseThrow().startsWith("@hv:ARRAY_SUMMARY(2,"));
         assertTrue(gp.get("weights").after().orElseThrow().startsWith("@hv:ARRAY_SUMMARY(3,"));
-        assertChange(gp, "editing", "false", "true");
+        assertChange(gp, "editing", HistoryVocabulary.encodeBoolean(false), HistoryVocabulary.encodeBoolean(true));
         assertChange(gp, "tabPosOnCanvas", "0.0,0.0", "12.5,-4.0");
 
         // RotationDeformer
@@ -243,7 +256,7 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rotRes.outcome());
         final Map<String, HistoryChange> rp = byProp(rotRes);
         assertChange(rp, "baseAngle", "15.0", "45.0");
-        assertChange(rp, "useBoneUi", "false", "true");
+        assertChange(rp, "useBoneUi", HistoryVocabulary.encodeBoolean(false), HistoryVocabulary.encodeBoolean(true));
         assertChange(rp, "handleLengthOnCanvas", "80.0", "120.0");
         assertChange(rp, "circleRadiusOnCanvas", "16.0", "32.0");
 
@@ -254,7 +267,11 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         final NativeHistoryDecodeResult warpRes =
                 decode(buildResolver(true, true), new SimpleEntry(warp, warpUndo, null));
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, warpRes.outcome());
-        assertChange(byProp(warpRes), "quadTransform", "false", "true");
+        assertChange(
+                byProp(warpRes),
+                "quadTransform",
+                HistoryVocabulary.encodeBoolean(false),
+                HistoryVocabulary.encodeBoolean(true));
     }
 
     @Test
@@ -303,7 +320,11 @@ class BasicDataUndoDecoderExtendedFieldsTest {
                 .parseValueToken(sp.get("movieInfo").after().orElseThrow())
                 .orElseThrow();
         assertTrue(movieAfter.arguments().contains(HistoryVocabulary.encodeValueToken("DOMAIN_FPS", "60.0")));
-        assertChange(sp, "loopMotionEditAssist", "false", "true");
+        assertChange(
+                sp,
+                "loopMotionEditAssist",
+                HistoryVocabulary.encodeBoolean(false),
+                HistoryVocabulary.encodeBoolean(true));
 
         // SoundTrack (implements ICMvSoundTrack) -> userData + startFrame
         final SoundTrackSource track = new SoundTrackSource(new HostGuid("trk-1"), "Audio");

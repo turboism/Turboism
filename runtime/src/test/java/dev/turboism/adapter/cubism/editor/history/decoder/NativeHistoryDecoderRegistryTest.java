@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -78,8 +79,12 @@ class NativeHistoryDecoderRegistryTest {
         assertEquals("ART_MESH", visibleDetail.targets().get(0).type());
         assertEquals(Optional.of("ArtMesh1"), visibleDetail.targets().get(0).id());
         assertEquals(Optional.of("visible"), visibleDetail.changes().get(0).property());
-        assertEquals(Optional.of("true"), visibleDetail.changes().get(0).before());
-        assertEquals(Optional.of("false"), visibleDetail.changes().get(0).after());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(true)),
+                visibleDetail.changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(false)),
+                visibleDetail.changes().get(0).after());
 
         final PropertyEntry missingPost = new PropertyEntry("opacity", mesh, 1.0f, null);
         final NativeHistoryDecodeResult missingPostResult =

@@ -1183,7 +1183,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
             return "history.detail.node-or-depth-limit";
         }
-        changes.add(change(property, Boolean.toString(left), Boolean.toString(right), context));
+        changes.add(change(
+                property, HistoryVocabulary.encodeBoolean(left), HistoryVocabulary.encodeBoolean(right), context));
         return "";
     }
 

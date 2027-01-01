@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -75,11 +76,11 @@ final class NativeSelectionProjection {
                     Optional.of(
                             verticesChanged
                                     ? Integer.toString(oldPoints.size())
-                                    : Boolean.toString(before.containsKey(target))),
+                                    : HistoryVocabulary.encodeBoolean(before.containsKey(target))),
                     Optional.of(
                             verticesChanged
                                     ? Integer.toString(newPoints.size())
-                                    : Boolean.toString(after.containsKey(target))),
+                                    : HistoryVocabulary.encodeBoolean(after.containsKey(target))),
                     new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of())));
         }
         return targets.isEmpty()

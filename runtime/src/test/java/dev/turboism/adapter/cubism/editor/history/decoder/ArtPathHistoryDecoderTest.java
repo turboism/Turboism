@@ -104,11 +104,19 @@ class ArtPathHistoryDecoderTest {
         assertEquals(Optional.of("Hair line"), detail.changes().get(0).before());
         assertEquals(Optional.of("Bang line"), detail.changes().get(0).after());
         assertEquals(Optional.of("visible"), detail.changes().get(1).property());
-        assertEquals(Optional.of("true"), detail.changes().get(1).before());
-        assertEquals(Optional.of("false"), detail.changes().get(1).after());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(true)),
+                detail.changes().get(1).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(false)),
+                detail.changes().get(1).after());
         assertEquals(Optional.of("locked"), detail.changes().get(2).property());
-        assertEquals(Optional.of("false"), detail.changes().get(2).before());
-        assertEquals(Optional.of("true"), detail.changes().get(2).after());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(false)),
+                detail.changes().get(2).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(true)),
+                detail.changes().get(2).after());
     }
 
     @Test

@@ -260,6 +260,38 @@ class DeformerFormListUndoDecoderTest {
         assertRotationInPlaceDiff(registry.decode(deepCopyResolver, rotEntry, "Edit rotation", true));
     }
 
+    @Test
+    void rotationFormReflectFlagsEncodeCanonicalBooleanTokens() {
+        final Source rotSource = new Source("Rot1", "Arm rotation", new Grid(List.of(), Map.of()));
+        final RotationForm before =
+                new RotationForm(rotSource, new Guid("form-default"), 1.0F, 0.0F, 10.0F, 20.0F, 1.0F, false, true);
+        final RotationForm after =
+                new RotationForm(rotSource, new Guid("form-default"), 1.0F, 0.0F, 10.0F, 20.0F, 1.0F, true, false);
+
+        final HistoryEntryDetail detail = new NativeHistoryDecoderRegistry()
+                .decode(resolver(), new ListEntry(List.of(before), List.of(after)), "Toggle reflect")
+                .detail()
+                .orElseThrow();
+
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        final Map<String, HistoryChange> byProperty = new HashMap<>();
+        for (final HistoryChange change : detail.changes()) {
+            byProperty.put(change.property().orElseThrow(), change);
+        }
+        assertEquals(
+                HistoryVocabulary.encodeBoolean(false),
+                byProperty.get("reflectX").before().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeBoolean(true),
+                byProperty.get("reflectX").after().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeBoolean(true),
+                byProperty.get("reflectY").before().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeBoolean(false),
+                byProperty.get("reflectY").after().orElseThrow());
+    }
+
     private static void assertWarpInPlaceDiff(final NativeHistoryDecodeResult result) {
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
         final HistoryEntryDetail detail = result.detail().orElseThrow();
