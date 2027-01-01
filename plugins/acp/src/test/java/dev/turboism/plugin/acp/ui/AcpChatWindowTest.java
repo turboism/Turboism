@@ -1327,7 +1327,8 @@ final class AcpChatWindowTest {
                         .getInputMap(javax.swing.JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
                         .get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0));
                 assertNotNull(escapeKey, "quickCommandsPage must bind VK_ESCAPE on WHEN_ANCESTOR_OF_FOCUSED_COMPONENT");
-                final Action escapeAction = window.quickCommandsPage.getActionMap().get(escapeKey);
+                final Action escapeAction =
+                        window.quickCommandsPage.getActionMap().get(escapeKey);
                 assertNotNull(escapeAction);
 
                 // Enter edit form and type unsaved text.
@@ -1345,8 +1346,8 @@ final class AcpChatWindowTest {
 
                 // Esc with Continue editing stays in edit form.
                 allowDiscard.set(false);
-                escapeAction.actionPerformed(new java.awt.event.ActionEvent(
-                        body, java.awt.event.ActionEvent.ACTION_PERFORMED, "escape"));
+                escapeAction.actionPerformed(
+                        new java.awt.event.ActionEvent(body, java.awt.event.ActionEvent.ACTION_PERFORMED, "escape"));
                 assertEquals(1, confirmCalls.get());
                 assertEquals("Draft via Esc", body.getText());
                 assertNotNull(findNamed(
@@ -1356,8 +1357,8 @@ final class AcpChatWindowTest {
 
                 // Esc with Discard changes returns to list view.
                 allowDiscard.set(true);
-                escapeAction.actionPerformed(new java.awt.event.ActionEvent(
-                        body, java.awt.event.ActionEvent.ACTION_PERFORMED, "escape"));
+                escapeAction.actionPerformed(
+                        new java.awt.event.ActionEvent(body, java.awt.event.ActionEvent.ACTION_PERFORMED, "escape"));
                 assertEquals(2, confirmCalls.get());
                 assertFalse(window.conversation.isVisible());
                 final javax.swing.JTextField search = findNamed(
@@ -1367,8 +1368,8 @@ final class AcpChatWindowTest {
                 assertNotNull(search);
 
                 // Second Esc in list view returns to WORKSPACE_AGENT without extra confirmation.
-                escapeAction.actionPerformed(new java.awt.event.ActionEvent(
-                        search, java.awt.event.ActionEvent.ACTION_PERFORMED, "escape"));
+                escapeAction.actionPerformed(
+                        new java.awt.event.ActionEvent(search, java.awt.event.ActionEvent.ACTION_PERFORMED, "escape"));
                 assertEquals(2, confirmCalls.get());
                 assertTrue(window.conversation.isVisible());
                 assertFalse(window.quickCommandsPage.isVisible());
