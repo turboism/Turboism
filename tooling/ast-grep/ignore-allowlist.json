@@ -46,11 +46,6 @@
     "count": 1,
     "rationale": "single-shot HTTP request deadline timer for cancelable delivery exchanges"
   }, {
-    "file": "runtime/src/main/java/dev/turboism/delivery/schedule/PeriodicCheckScheduler.java",
-    "rule": "no-self-rescheduling-timer",
-    "count": 1,
-    "rationale": "shared single-shot periodic background update check schedule"
-  }, {
     "file": "runtime/src/main/java/dev/turboism/exportsettings/RuntimeExportSettingsContributionRegistry.java",
     "rule": "no-sleep-polling-loop",
     "count": 1,

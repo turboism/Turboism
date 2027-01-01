@@ -55,7 +55,6 @@ public final class PeriodicCheckScheduler {
         }
         final RuntimeTimerSubmission submission;
         try {
-            // ast-grep-ignore: no-self-rescheduling-timer (single-shot event-driven periodic update check)
             submission = scheduler.schedule(delay, task);
         } catch (RuntimeException rejected) {
             diagnostic.accept(timerRejectedDiagnostic);
