@@ -91,11 +91,6 @@
       "maxOccurrences": 4,
       "rationale": "Frozen legacy plural reflection query baseline (getMethods/getFields/getConstructors); migrate to HostHandleBinder and remove."
     },
-    "runtime/src/main/java/dev/turboism/adapter/cubism/warpalt/NativeWarpAltReflectionOps.java": {
-      "category": "legacy-plural-reflection-ratchet",
-      "maxOccurrences": 2,
-      "rationale": "Frozen legacy plural reflection query baseline (getMethods/getFields/getConstructors); migrate to HostHandleBinder and remove."
-    },
     "runtime/src/main/java/dev/turboism/adapter/ui/OffCanvasBackgroundHostAccess.java": {
       "category": "legacy-plural-reflection-ratchet",
       "maxOccurrences": 1,

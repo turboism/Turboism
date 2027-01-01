@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.warpalt;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -247,6 +248,35 @@ final class WarpAltMirrorReviewedArtifactsTest {
                     methods(strip).stream()
                             .anyMatch(m -> m.endsWith("()Lcom/live2d/graphics3d/sceneGraph/GSceneGraph;")),
                     version.getKey() + " scene graph accessor");
+            final Set<String> temporaryHandlerMethods =
+                    methods(bytes(jar, "com/live2d/cubism/view/context/temporaryHandler/a"));
+            assertTrue(
+                    temporaryHandlerMethods.contains(hostSymbol("warpBinder.binder")
+                            + "()Lcom/live2d/cubism/view/context/temporaryHandler/ABinder;"),
+                    version.getKey() + " temporaryHandler warpBinder.binder accessor");
+            final Set<String> warpBinderMethods =
+                    methods(bytes(jar, "com/live2d/cubism/view/context/temporaryHandler/warp/WarpBinder"));
+            assertTrue(
+                    warpBinderMethods.contains("getSelectedPointIndex()Ljava/lang/Integer;"),
+                    version.getKey() + " WarpBinder.getSelectedPointIndex");
+            assertTrue(warpBinderMethods.contains("rowPointSize()I"), version.getKey() + " WarpBinder.rowPointSize");
+            assertTrue(
+                    warpBinderMethods.contains("columnPointSize()I"), version.getKey() + " WarpBinder.columnPointSize");
+            assertTrue(
+                    warpBinderMethods.contains("toGridIndex(I)Lkotlin/Pair;"),
+                    version.getKey() + " WarpBinder.toGridIndex");
+            assertTrue(
+                    warpBinderMethods.contains("getGridPoints()Ljava/util/ArrayList;"),
+                    version.getKey() + " WarpBinder.getGridPoints");
+            final Set<String> vectorMethods = methods(bytes(jar, "com/live2d/graphics3d/type/GVector2"));
+            assertTrue(
+                    vectorMethods.contains(hostSymbol("gVector2.getX") + "()F"), version.getKey() + " GVector2.getX");
+            assertTrue(
+                    vectorMethods.contains(hostSymbol("gVector2.getY") + "()F"), version.getKey() + " GVector2.getY");
+            assertTrue(
+                    vectorMethods.contains(hostSymbol("gVector2.setX") + "(F)V"), version.getKey() + " GVector2.setX");
+            assertTrue(
+                    vectorMethods.contains(hostSymbol("gVector2.setY") + "(F)V"), version.getKey() + " GVector2.setY");
         }
     }
 

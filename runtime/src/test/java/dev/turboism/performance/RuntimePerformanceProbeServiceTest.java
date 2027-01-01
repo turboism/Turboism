@@ -192,15 +192,26 @@ class RuntimePerformanceProbeServiceTest {
 
     @Test
     void permissionCheckedViewForwardsDelegateAvailability() {
-        final dev.turboism.performance.PermissionCheckedPerformanceProbeService unavailable =
-                new dev.turboism.performance.PermissionCheckedPerformanceProbeService(
+        final dev.turboism.sdk.performance.PerformanceProbeService unavailable =
+                dev.turboism.permissions.ServiceGateInstaller.install(
+                        dev.turboism.sdk.performance.PerformanceProbeService.class,
                         dev.turboism.sdk.performance.PerformanceProbeService.unavailable(),
-                        PermissionChecker.allowAll());
+                        PermissionChecker.allowAll(),
+                        null,
+                        null,
+                        dev.turboism.permissions.ServiceGateInstaller.rowsFor(
+                                dev.turboism.sdk.performance.PerformanceProbeService.class));
         assertFalse(unavailable.isAvailable(), "a checked view of the sentinel reports unavailable");
 
-        final dev.turboism.performance.PermissionCheckedPerformanceProbeService available =
-                new dev.turboism.performance.PermissionCheckedPerformanceProbeService(
-                        service(granted()), PermissionChecker.allowAll());
+        final dev.turboism.sdk.performance.PerformanceProbeService available =
+                dev.turboism.permissions.ServiceGateInstaller.install(
+                        dev.turboism.sdk.performance.PerformanceProbeService.class,
+                        service(granted()),
+                        PermissionChecker.allowAll(),
+                        null,
+                        null,
+                        dev.turboism.permissions.ServiceGateInstaller.rowsFor(
+                                dev.turboism.sdk.performance.PerformanceProbeService.class));
         assertTrue(available.isAvailable(), "a checked view of the live service reports available");
     }
 

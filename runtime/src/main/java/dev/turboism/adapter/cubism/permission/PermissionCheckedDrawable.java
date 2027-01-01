@@ -23,15 +23,8 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
 
     @Override
     public dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
-        facade.requireModelRead("artMesh.ordinaryKeyformWriteSupport");
-        var support = delegate.ordinaryKeyformWriteSupport();
-        var permission = dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport.Check.PRESENT;
-        try {
-            facade.requireModelWrite("artMesh.ordinaryKeyformWriteSupport");
-        } catch (dev.turboism.sdk.permission.CubismPermissionException denied) {
-            permission = dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport.Check.ABSENT;
-        }
-        return support.withWritePermission(permission);
+        return facade.probeOrdinaryKeyformWriteSupport(
+                "artMesh.ordinaryKeyformWriteSupport", delegate::ordinaryKeyformWriteSupport);
     }
 
     @Override

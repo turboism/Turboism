@@ -7593,6 +7593,12 @@
         "template": 85
       }
     ],
+    "cubism.editor-model.selector.clear-sub-selection": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.selector.replace-selected": [
       {
         "versions": "5.0.00-5.3.05",

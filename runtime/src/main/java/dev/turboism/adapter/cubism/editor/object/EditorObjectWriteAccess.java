@@ -748,6 +748,29 @@ public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupp
             final Runnable mutation,
             final BooleanSupplier verifyApplied,
             final boolean inspectorRefresh) {
+        writeEnvelopeWithSimpleUndos(
+                undoKind,
+                kind,
+                modelSource,
+                undoObjectSources,
+                List.of(),
+                action,
+                mutation,
+                verifyApplied,
+                inspectorRefresh);
+    }
+
+    @Override
+    void writeEnvelopeWithSimpleUndos(
+            final UndoKind undoKind,
+            final Kind kind,
+            final Object modelSource,
+            final List<Object> undoObjectSources,
+            final List<Object> simpleUndoTargets,
+            final String action,
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied,
+            final boolean inspectorRefresh) {
         EditorHostThread.requireHostThread("Cubism object write");
         core.invalidateReadSnapshot();
         final Object app = handles().appControllerInstance().invokeStatic();
@@ -792,6 +815,15 @@ public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupp
                                     document,
                                     modelSource,
                                     "accepted=true kind=" + undoKind.name());
+                        }
+                        for (Object simpleUndoTarget : simpleUndoTargets) {
+                            final Object extUndo = handles()
+                                    .constructors()
+                                    .newSimpleUndoCreate()
+                                    .construct(action, simpleUndoTarget, null);
+                            EditorAuthoringWrite.requireUndoAccepted(
+                                    handles().undoAdd().invoke(edit, extUndo, Boolean.TRUE),
+                                    "Editor extended interpolation");
                         }
                         final Object observed = objectUndo;
                         final Object listener =

@@ -459,6 +459,8 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.deformer-form.set-opacity" -> h.deformerFormSetOpacity();
                                 case "cubism.editor-model.deformer-source.guid" -> h.deformerSourceGuid();
                                 case "cubism.editor-model.deformer-source.set-id" -> h.deformerSourceSetId();
+                                case "cubism.editor-model.deformer-source.set-updated-flag" ->
+                                    h.deformerSourceSetUpdatedFlag();
                                 case "cubism.editor-model.deformer.current-keyform" -> h.deformerCurrentKeyform();
                                 case "cubism.editor-model.deformer.source" -> h.deformerSource();
                                 case "cubism.editor-model.drawable-form.draw-order" -> h.drawableFormDrawOrder();
@@ -472,6 +474,12 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.edit-mode.begin" -> h.editModeBegin();
                                 case "cubism.editor-model.edit-mode.current-undo" -> h.editModeCurrentUndo();
                                 case "cubism.editor-model.edit-mode.end" -> h.editModeEnd();
+                                case "cubism.editor-model.extended-interpolation.enabled" ->
+                                    h.extendedInterpolationEnabled();
+                                case "cubism.editor-model.extended-interpolation.forms" ->
+                                    h.extendedInterpolationForms();
+                                case "cubism.editor-model.extended-interpolation.morph-forms" ->
+                                    h.extendedInterpolationMorphForms();
                                 case "cubism.editor-model.extended-interpolation.setup-forms" ->
                                     h.extendedInterpolationSetupForms();
                                 case "cubism.editor-model.extended-interpolation.update-forms" ->
@@ -487,6 +495,7 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.float-color.set-red" -> h.floatColorSetRed();
                                 case "cubism.editor-model.form-guid.value" -> h.formGuidValue();
                                 case "cubism.editor-model.form.set-guid" -> h.formSetGuid();
+                                case "cubism.editor-model.form.set-updated" -> h.formSetUpdated();
                                 case "cubism.editor-model.glue-form.intensity" -> h.glueFormIntensity();
                                 case "cubism.editor-model.glue-form.set-intensity" -> h.glueFormSetIntensity();
                                 case "cubism.editor-model.glue-source.keyforms" -> h.glueSourceKeyforms();
@@ -552,6 +561,7 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.modeling-document.edit-mode" -> h.modelingDocumentEditMode();
                                 case "cubism.editor-model.modeling-document.mark-dirty" ->
                                     h.modelingDocumentMarkDirty();
+                                case "cubism.editor-model.modeling-document.selector" -> h.modelingDocumentSelector();
                                 case "cubism.editor-model.morph-authoring-utils.create-key" ->
                                     h.morphAuthoringUtilsCreateKey();
                                 case "cubism.editor-model.morph-target-set.can-add-key" -> h.morphTargetSetCanAddKey();
@@ -707,6 +717,8 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.rotation-source.keyforms" -> h.rotationSourceKeyforms();
                                 case "cubism.editor-model.rotation-source.set-base-angle" ->
                                     h.rotationSourceSetBaseAngle();
+                                case "cubism.editor-model.selector.clear-sub-selection" ->
+                                    h.selectorClearSubSelection();
                                 case "cubism.editor-model.undo.add" -> h.undoAdd();
                                 case "cubism.editor-model.undo.add-listener" -> h.undoAddListener();
                                 case "cubism.editor-model.undo.group-undo" -> h.undoGroupUndo();

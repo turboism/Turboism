@@ -81,7 +81,7 @@
     "tempsnapshot": [ ],
     "deformer": [ "optimization" ],
     "deformertree": [ "customtree", "optimization" ],
-    "edit": [ "editor/history", "editor/transaction" ],
+    "edit": [ "editor/history", "editor/transaction", "model" ],
     "editor": [ "core", "edit", "editor/artmesh", "editor/artpath", "editor/bridge", "editor/deformer", "editor/history", "editor/host", "editor/model", "editor/object", "editor/object/composition", "editor/object/rename", "editor/ow", "editor/parameter", "editor/part", "editor/physics", "editor/texture", "editor/timeline", "editor/transaction", "editor/warp", "lifecycle", "mesh", "model", "optimization", "textureatlas", "warp" ],
     "editor/artmesh": [ "editor/host", "editor/object", "editor/transaction" ],
     "editor/artpath": [ "editor/host", "editor/object", "editor/transaction", "model" ],

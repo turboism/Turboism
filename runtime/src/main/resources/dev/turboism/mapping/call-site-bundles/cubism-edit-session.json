@@ -256,6 +256,11 @@
       "alias": "cubism.editor-model.deformer-source.set-id",
       "optional": true
     },
+    "deformerSourceSetUpdatedFlag": {
+      "kind": "method",
+      "alias": "cubism.editor-model.deformer-source.set-updated-flag",
+      "optional": true
+    },
     "documentUndoManager": {
       "kind": "method",
       "alias": "cubism.editor-history.document.undo-manager",
@@ -319,6 +324,21 @@
     "extendedInterpolationClass": {
       "kind": "class",
       "alias": "cubism.editor-model.extended-interpolation.class",
+      "optional": true
+    },
+    "extendedInterpolationEnabled": {
+      "kind": "method",
+      "alias": "cubism.editor-model.extended-interpolation.enabled",
+      "optional": true
+    },
+    "extendedInterpolationForms": {
+      "kind": "method",
+      "alias": "cubism.editor-model.extended-interpolation.forms",
+      "optional": true
+    },
+    "extendedInterpolationMorphForms": {
+      "kind": "method",
+      "alias": "cubism.editor-model.extended-interpolation.morph-forms",
       "optional": true
     },
     "extendedInterpolationSetupForms": {
@@ -389,6 +409,11 @@
     "formSetGuid": {
       "kind": "method",
       "alias": "cubism.editor-model.form.set-guid",
+      "optional": true
+    },
+    "formSetUpdated": {
+      "kind": "method",
+      "alias": "cubism.editor-model.form.set-updated",
       "optional": true
     },
     "glueCurrentKeyform": {
@@ -694,6 +719,11 @@
     "modelingDocumentMarkDirty": {
       "kind": "method",
       "alias": "cubism.editor-model.modeling-document.mark-dirty",
+      "optional": true
+    },
+    "modelingDocumentSelector": {
+      "kind": "method",
+      "alias": "cubism.editor-model.modeling-document.selector",
       "optional": true
     },
     "morphAuthoringUtilsCreateKey": {
@@ -1349,6 +1379,11 @@
     "rotationSourceSetBaseAngle": {
       "kind": "method",
       "alias": "cubism.editor-model.rotation-source.set-base-angle",
+      "optional": true
+    },
+    "selectorClearSubSelection": {
+      "kind": "method",
+      "alias": "cubism.editor-model.selector.clear-sub-selection",
       "optional": true
     },
     "semanticFormGuid": {
