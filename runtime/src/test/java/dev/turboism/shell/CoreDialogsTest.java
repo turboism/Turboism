@@ -9,6 +9,7 @@ import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.Robot;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
@@ -33,8 +34,7 @@ final class CoreDialogsTest {
 
     private static void flushWindowEvents() throws Exception {
         Toolkit.getDefaultToolkit().sync();
-        SwingUtilities.invokeAndWait(() -> {});
-        Toolkit.getDefaultToolkit().sync();
+        new Robot().waitForIdle();
         SwingUtilities.invokeAndWait(() -> {});
     }
 
