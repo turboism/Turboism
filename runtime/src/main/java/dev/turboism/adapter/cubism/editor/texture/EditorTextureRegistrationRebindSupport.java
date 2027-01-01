@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.VerifiedEditorAuthoringTransactionHost;
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.ArtMeshTextureInputs;
 import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
@@ -75,7 +76,8 @@ final class EditorTextureRegistrationRebindSupport {
                         targetState,
                         syncSourceUvs,
                         removePreviousInputs,
-                        "model-image:" + registration.modelImageGuidValue);
+                        HistoryVocabulary.encodeValueToken(
+                                "TEXTURE_INPUT_MODEL_IMAGE_ID", registration.modelImageGuidValue));
                 active.mutate(
                         binding,
                         access.rebindContribution(

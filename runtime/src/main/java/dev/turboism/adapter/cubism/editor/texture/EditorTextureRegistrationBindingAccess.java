@@ -26,6 +26,7 @@ import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
@@ -307,7 +308,7 @@ final class EditorTextureRegistrationBindingAccess {
                     syncSourceUvs,
                     removePreviousInputs,
                     "Turboism: Rebind ArtMesh Model Image",
-                    "model-image:" + image.value());
+                    HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_MODEL_IMAGE_ID", image.value()));
         });
     }
 
@@ -359,7 +360,7 @@ final class EditorTextureRegistrationBindingAccess {
                         syncSourceUvs,
                         removePreviousInputs,
                         "Turboism: Rebind ArtMesh Texture Atlas Region",
-                        "texture-atlas:" + atlas.value());
+                        HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_ATLAS_ID", atlas.value()));
             });
         });
     }
@@ -1390,8 +1391,8 @@ final class EditorTextureRegistrationBindingAccess {
                             HistoryChange.Operation.SET,
                             Optional.of(0),
                             Optional.of("textureInput"),
-                            Optional.of("none"),
-                            Optional.of("model-image"),
+                            Optional.of(HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_NONE")),
+                            Optional.of(HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_MODEL_IMAGE")),
                             new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
                     Optional.empty(),
                     Optional.empty());
@@ -1554,21 +1555,25 @@ final class EditorTextureRegistrationBindingAccess {
         }
 
         private String describeInputSummary(final Object input) {
-            if (input == null) return "none";
+            if (input == null) {
+                return HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_NONE");
+            }
             if (callSites.textureInputModelImageClass().isInstance(input)) {
                 final Object guid =
                         callSites.textureInputModelImageModelImageGuid().invoke(input);
                 return guid == null
-                        ? "model-image:unknown"
-                        : "model-image:" + guidValue(callSites, guid, "model image");
+                        ? HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_MODEL_IMAGE")
+                        : HistoryVocabulary.encodeValueToken(
+                                "TEXTURE_INPUT_MODEL_IMAGE_ID", guidValue(callSites, guid, "model image"));
             }
             if (callSites.textureInputTextureAtlasRegionClass().isInstance(input)) {
                 final Object guid = callSites.textureAtlasGuid().invoke(input);
                 return guid == null
-                        ? "texture-atlas:unknown"
-                        : "texture-atlas:" + guidValue(callSites, guid, "texture atlas");
+                        ? HistoryVocabulary.encodeValueToken("UNKNOWN")
+                        : HistoryVocabulary.encodeValueToken(
+                                "TEXTURE_INPUT_ATLAS_ID", guidValue(callSites, guid, "texture atlas"));
             }
-            return "unknown";
+            return HistoryVocabulary.encodeValueToken("UNKNOWN");
         }
     }
 
