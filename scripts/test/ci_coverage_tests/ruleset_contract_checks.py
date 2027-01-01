@@ -1,4 +1,4 @@
-"""Repository ruleset merge-queue and read-only audit workflow contract checks."""
+"""Declarative main-ruleset and audit-workflow contract checks."""
 
 from __future__ import annotations
 
