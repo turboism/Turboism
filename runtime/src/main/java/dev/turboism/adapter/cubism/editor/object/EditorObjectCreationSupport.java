@@ -443,12 +443,7 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
         final Object attachmentParent;
         if ((nativeReparent && parentIsDeformer)
                 || (parentSource == null && !parentIsDeformer && EditorReviewedGeneration.admits(resolver))) {
-            attachmentParent = WarpDeformerPrimitives.resolveAttachmentPart(
-                    null,
-                    null,
-                    () -> handles().modelSourceRootPart().invoke(modelSource),
-                    candidate -> handles().partSourceClass().isInstance(candidate),
-                    () -> unavailable("Editor root Part is unavailable."));
+            attachmentParent = resolveRootAttachmentPart(modelSource);
         } else {
             attachmentParent = parentSource;
         }
@@ -533,12 +528,7 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
         final Object attachmentParent;
         if (nativeReparent
                 || (parentSource == null && !parentIsDeformer && EditorReviewedGeneration.admits(resolver))) {
-            attachmentParent = WarpDeformerPrimitives.resolveAttachmentPart(
-                    null,
-                    null,
-                    () -> handles().modelSourceRootPart().invoke(modelSource),
-                    candidate -> handles().partSourceClass().isInstance(candidate),
-                    () -> unavailable("Editor root Part is unavailable."));
+            attachmentParent = resolveRootAttachmentPart(modelSource);
         } else {
             attachmentParent = parentSource;
         }
@@ -987,6 +977,15 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
             }
         }
         return null;
+    }
+
+    private Object resolveRootAttachmentPart(final Object modelSource) {
+        return WarpDeformerPrimitives.resolveAttachmentPart(
+                null,
+                null,
+                () -> handles().modelSourceRootPart().invoke(modelSource),
+                candidate -> handles().partSourceClass().isInstance(candidate),
+                () -> unavailable("Editor root Part is unavailable."));
     }
 
     @Override

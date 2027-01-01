@@ -218,7 +218,7 @@ public final class WarpDeformerPrimitives {
      *   <li>First target object's owning {@code CPartSource} via {@code targetPartSupplier}</li>
      *   <li>Model root {@code CPartSource} via {@code rootPartSupplier}</li>
      * </ol>
-     * Fails closed with {@code missingPartException} when no valid {@code CPartSource} is available.</p>
+     * <p>Fails closed with {@code missingPartException} when no valid {@code CPartSource} is available.
      *
      * @param explicitPart explicitly requested Part source, or {@code null}
      * @param targetPartSupplier optional supplier returning a target object's Part source, or {@code null}
