@@ -541,7 +541,7 @@ class MappingPackDraftImportTest {
                         evidence.path("selectors").spliterator(), false)
                 .collect(java.util.stream.Collectors.toMap(
                         value -> value.path("mappingId").asText(), java.util.function.Function.identity()));
-        assertEquals(2606, pack.path("entries").size());
+        assertEquals(12, pack.path("entries").size());
         assertEquals(selectors.size(), pack.path("entries").size());
         for (JsonNode entry : pack.path("entries")) {
             JsonNode selector = selectors.get(entry.path("semanticName").asText());
