@@ -11,14 +11,15 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Session-scoped temporary directory that stores lossless captured PNG frames directly on disk.
  *
- * <p>Each captured {@link PreviewFrame} is written verbatim as raw PNG bytes without decoding or
- * color quantization on the hot recording path. Dimensions are checked against {@link
- * PreviewFrame#width()} and {@link PreviewFrame#height()}, and total staged bytes are bounded by a
- * configurable disk-space ceiling so long high-resolution captures cannot exhaust temporary storage.</p>
+ * <p>Frames are stored as numbered lossless PNG files ({@code frame_000001.png}, ...). Dimensions
+ * are validated against the first frame, and total staged bytes are strictly bounded by a
+ * configurable disk-space ceiling enforced via an atomic counter so concurrent background staging
+ * workers cannot exhaust temporary storage.</p>
  */
 public final class FrameStagingDirectory implements AutoCloseable {
 
@@ -31,9 +32,9 @@ public final class FrameStagingDirectory implements AutoCloseable {
     private final Path directory;
     private final long maxTotalBytes;
     private final List<Path> frames = new ArrayList<>();
+    private final AtomicLong totalBytes = new AtomicLong();
     private int width;
     private int height;
-    private long totalBytes;
     private volatile boolean closed;
 
     /**
@@ -92,7 +93,7 @@ public final class FrameStagingDirectory implements AutoCloseable {
     }
 
     long totalBytes() {
-        return totalBytes;
+        return totalBytes.get();
     }
 
     long maxTotalBytes() {
@@ -109,6 +110,61 @@ public final class FrameStagingDirectory implements AutoCloseable {
     }
 
     /**
+     * Validates frame dimensions and reserves the next ordered PNG frame path on the recording thread.
+     *
+     * @param frameWidth captured frame width in pixels
+     * @param frameHeight captured frame height in pixels
+     * @return reserved target PNG path in the staging directory
+     * @throws FrameSizeChangedException when frame dimensions differ from the first frame
+     */
+    Path reserveFrameSlot(final int frameWidth, final int frameHeight) {
+        if (closed) {
+            throw new IllegalStateException("Frame staging directory is already closed");
+        }
+        if (frameWidth <= 0 || frameHeight <= 0) {
+            throw new IllegalArgumentException("frame dimensions must be positive");
+        }
+        if (frames.isEmpty()) {
+            width = frameWidth;
+            height = frameHeight;
+        } else if (width != frameWidth || height != frameHeight) {
+            throw new FrameSizeChangedException(width, height, frameWidth, frameHeight);
+        }
+        final Path framePath = directory.resolve(String.format(Locale.ROOT, "frame_%06d.png", frames.size() + 1));
+        frames.add(framePath);
+        return framePath;
+    }
+
+    /**
+     * Atomically reserves {@code byteCount} bytes against {@link #maxTotalBytes()}.
+     *
+     * @param byteCount number of encoded PNG bytes to stage
+     * @throws StagingLimitExceededException when adding {@code byteCount} would exceed {@code maxTotalBytes}
+     */
+    void reserveBytes(final long byteCount) throws StagingLimitExceededException {
+        if (closed) {
+            throw new IllegalStateException("Frame staging directory is already closed");
+        }
+        if (byteCount < 0L) {
+            throw new IllegalArgumentException("byteCount must not be negative");
+        }
+        while (true) {
+            final long current = totalBytes.get();
+            final long next = current + byteCount;
+            if (next < current || next > maxTotalBytes) {
+                throw new StagingLimitExceededException(maxTotalBytes);
+            }
+            if (totalBytes.compareAndSet(current, next)) {
+                return;
+            }
+        }
+    }
+
+    boolean isClosed() {
+        return closed;
+    }
+
+    /**
      * Appends one captured frame verbatim as a numbered PNG file in the staging directory.
      *
      * @param frame captured preview frame, never {@code null}
@@ -120,21 +176,24 @@ public final class FrameStagingDirectory implements AutoCloseable {
         if (closed) {
             throw new IllegalStateException("Frame staging directory is already closed");
         }
-        if (frames.isEmpty()) {
-            width = frame.width();
-            height = frame.height();
-        } else if (width != frame.width() || height != frame.height()) {
+        final boolean firstFrame = frames.isEmpty();
+        if (!firstFrame && (width != frame.width() || height != frame.height())) {
             throw new FrameSizeChangedException(width, height, frame.width(), frame.height());
         }
         final byte[] png = frame.png();
-        final long nextTotal = totalBytes + png.length;
-        if (nextTotal > maxTotalBytes) {
-            throw new StagingLimitExceededException(maxTotalBytes);
-        }
+        reserveBytes(png.length);
         final Path framePath = directory.resolve(String.format(Locale.ROOT, "frame_%06d.png", frames.size() + 1));
-        Files.write(framePath, png);
+        try {
+            Files.write(framePath, png);
+        } catch (IOException failure) {
+            totalBytes.addAndGet(-png.length);
+            throw failure;
+        }
+        if (firstFrame) {
+            width = frame.width();
+            height = frame.height();
+        }
         frames.add(framePath);
-        totalBytes = nextTotal;
     }
 
     @Override
