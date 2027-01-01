@@ -6,6 +6,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.linked;
 import dev.turboism.plugin.mcp.support.McpHelpCatalog;
 import dev.turboism.plugin.mcp.support.McpHelpSnapshotCodec;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.sdk.json.Json;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -262,7 +263,7 @@ final class McpToolSurfaceProjector {
         final String domainFilter = optionalTrimmedString(arguments, "domain");
         final String queryFilter = optionalTrimmedString(arguments, "query");
         final String effectFilter = optionalTrimmedString(arguments, "effect");
-        final boolean requestedOutOfScope = optionalBoolean(arguments, "includeOutOfScope", false);
+        final boolean requestedOutOfScope = McpToolArgParsers.optionalBoolean(arguments, "includeOutOfScope", false);
         final boolean includeOutOfScope = requestedOutOfScope && !policy.strictScope();
         final int limit = optionalInt(arguments, "limit", DEFAULT_LIST_LIMIT, 1, MAX_LIST_LIMIT);
         final int offset = optionalInt(arguments, "offset", 0, 0, Integer.MAX_VALUE);
@@ -876,7 +877,7 @@ final class McpToolSurfaceProjector {
                 entry("annotations", linked(entry("readOnlyHint", false))));
     }
 
-    private static Map<String, Object> toolEnvelope(final Map<String, Object> output, final boolean isError) {
+    static Map<String, Object> toolEnvelope(final Map<String, Object> output, final boolean isError) {
         return linked(
                 entry("content", List.of(linked(entry("type", "text"), entry("text", Json.stringify(output))))),
                 entry("structuredContent", output),
@@ -889,7 +890,7 @@ final class McpToolSurfaceProjector {
         return toolEnvelope(output, true);
     }
 
-    private static String optionalTrimmedString(final Map<String, Object> arguments, final String key) {
+    static String optionalTrimmedString(final Map<String, Object> arguments, final String key) {
         if (!arguments.containsKey(key) || arguments.get(key) == null) {
             return null;
         }
@@ -901,22 +902,16 @@ final class McpToolSurfaceProjector {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    private static boolean optionalBoolean(
-            final Map<String, Object> arguments, final String key, final boolean fallback) {
-        if (!arguments.containsKey(key) || arguments.get(key) == null) {
-            return fallback;
-        }
-        final Object value = arguments.get(key);
-        if (!(value instanceof Boolean flag)) {
-            throw new IllegalArgumentException(key + " must be a boolean");
-        }
-        return flag;
+    static int optionalInt(
+            final Map<String, Object> arguments, final String key, final int fallback, final int min, final int max) {
+        final Integer parsed = optionalNullableInt(arguments, key, min, max);
+        return parsed == null ? fallback : parsed;
     }
 
-    private static int optionalInt(
-            final Map<String, Object> arguments, final String key, final int fallback, final int min, final int max) {
+    static Integer optionalNullableInt(
+            final Map<String, Object> arguments, final String key, final int min, final int max) {
         if (!arguments.containsKey(key) || arguments.get(key) == null) {
-            return fallback;
+            return null;
         }
         final Object value = arguments.get(key);
         if (!(value instanceof Number number)) {
@@ -929,7 +924,7 @@ final class McpToolSurfaceProjector {
         return (int) raw;
     }
 
-    private static void only(final Map<String, Object> values, final String... allowed) {
+    static void only(final Map<String, Object> values, final String... allowed) {
         final Set<String> names = Set.of(allowed);
         for (final String key : values.keySet()) {
             if (!names.contains(key)) {

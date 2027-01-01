@@ -1,7 +1,13 @@
 from __future__ import annotations
 
+import importlib
+import subprocess
+import sys
+
 from prepare_market_release_tests.common import (
+    DESCRIPTOR_ENTRY,
     REPO_ROOT,
+    SCRIPT,
     Fixture,
     Path,
     json,
@@ -87,6 +93,49 @@ class ManifestValidationTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "selected=0")
         self.assertFalse((self.tmp / "out").exists())
+
+    def test_default_repo_root_resolves_to_repository_root(self):
+        release_dir = str(REPO_ROOT / "scripts/release")
+        if release_dir not in sys.path:
+            sys.path.insert(0, release_dir)
+        manifest_module = importlib.import_module("turboism_release.market_release_manifest")
+        default_root = manifest_module.DEFAULT_REPO_ROOT
+
+        self.assertEqual(default_root.resolve(), REPO_ROOT.resolve())
+        roster_path = default_root / "packaging/market-plugins.txt"
+        self.assertTrue(roster_path.is_file(), f"missing {roster_path}")
+        self.assertTrue((default_root / "packaging/market-plugins.json").is_file())
+        self.assertTrue((default_root / "settings.gradle.kts").is_file())
+
+        rostered_projects = [
+            line.strip()
+            for line in roster_path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#") and line.strip() != ":plugins:core"
+        ]
+        self.assertTrue(rostered_projects, "expected at least one tracked market plugin")
+        for project in rostered_projects:
+            module = project[len(":plugins:") :]
+            descriptor = default_root / "plugins" / module / "src/main/resources" / DESCRIPTOR_ENTRY
+            self.assertTrue(
+                descriptor.is_file(), f"missing tracked plugin descriptor: {descriptor}"
+            )
+
+        self.assertEqual(load_script().DEFAULT_REPO_ROOT, default_root)
+
+    def test_plan_uses_default_repo_root_without_override(self):
+        manifest = REPO_ROOT / "packaging/market-plugins.json"
+        entries = json.loads(manifest.read_text(encoding="utf-8"))["plugins"]
+        expected_count = sum(entry.get("publication") == "approved" for entry in entries)
+        with tempfile.TemporaryDirectory() as neutral_cwd:
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--plan"],
+                cwd=neutral_cwd,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), f"selected={expected_count}")
+            self.assertEqual(list(Path(neutral_cwd).iterdir()), [])
 
     def test_real_repo_manifest_plan(self):
         manifest = REPO_ROOT / "packaging/market-plugins.json"

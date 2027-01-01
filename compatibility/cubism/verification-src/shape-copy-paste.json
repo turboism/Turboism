@@ -2852,6 +2852,36 @@
           "id": "cubism.mapping.shape_copy_paste.61"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.controllable-source.get-all-parent-deformers",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberName": "getAllParentDeformers",
+        "descriptor": "()Ljava/lang/Iterable;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.shape_copy_paste.62"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -2926,7 +2956,8 @@
         88,
         91,
         92,
-        93
+        93,
+        94
       ]
     },
     {
@@ -2974,7 +3005,8 @@
         88,
         91,
         92,
-        93
+        93,
+        94
       ]
     },
     {
@@ -3034,7 +3066,8 @@
         89,
         91,
         92,
-        93
+        93,
+        94
       ]
     },
     {
@@ -3094,7 +3127,8 @@
         90,
         91,
         92,
-        93
+        93,
+        94
       ]
     },
     {
@@ -3154,7 +3188,8 @@
         90,
         91,
         92,
-        93
+        93,
+        94
       ]
     }
   ],

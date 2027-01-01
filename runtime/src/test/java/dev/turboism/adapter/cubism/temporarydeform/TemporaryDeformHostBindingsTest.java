@@ -47,6 +47,10 @@ final class TemporaryDeformHostBindingsTest {
                 new URLClassLoader(new URL[] {jar.toUri().toURL()}, getClass().getClassLoader())) {
             final Class<?> jarLoaded = loader.loadClass("com.live2d.cubism.view.context.CModelingViewContext");
             assertTrue(TemporaryDeformHostBindings.isCubismHostClass(jarLoaded));
+            // Repeated lookups hit ClassValue<Boolean> cache consistently.
+            assertTrue(TemporaryDeformHostBindings.isCubismHostClass(jarLoaded));
+            assertFalse(TemporaryDeformHostBindings.isCubismHostClass(memoryLoaded));
+            assertFalse(TemporaryDeformHostBindings.isCubismHostClass(SyntheticModelingViewDouble.class));
         }
     }
 
