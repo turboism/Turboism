@@ -2709,6 +2709,7 @@ class VerifiedEditorFileCommandOperationsTest {
     void videoExportClipsNestedAudioWindowsForHeadTailRepeatAndSkipsEmptyOrDisjointWindows() throws Exception {
         final Path headTailWav = createSyntheticWav(tempDir.resolve("nested-head-tail.wav"), 3.0, 440.0);
         final Path repeatWav = createSyntheticWav(tempDir.resolve("nested-repeat.wav"), 1.0, 550.0);
+        final Path singleFrameWav = createSyntheticWav(tempDir.resolve("nested-single-frame.wav"), 1.0, 600.0);
         final Path emptyWindowWav = createSyntheticWav(tempDir.resolve("nested-empty.wav"), 1.0, 660.0);
         final Path disjointWav = createSyntheticWav(tempDir.resolve("nested-disjoint.wav"), 1.0, 770.0);
 
@@ -2719,7 +2720,10 @@ class VerifiedEditorFileCommandOperationsTest {
         // Unclipped start d()=10, duration=30, repeat=true, clipped by parent to [25, 84] (60 frames).
         final var repeatTrack = new VideoExportFakeHost.FakeSoundTrack(
                 true, false, true, true, 10, 0, 0, 30, true, -3.0f, -4.0, repeatWav.toFile());
-        // Empty clipped window (h() >= i()) must be skipped.
+        // Single-frame track (repeat=false, duration=1) has inclusive clipped window [15, 15] and must be retained.
+        final var singleFrameTrack = new VideoExportFakeHost.FakeSoundTrack(
+                true, false, true, true, 15, 0, 0, 1, false, 0.0f, -1.0, singleFrameWav.toFile());
+        // Empty clipped window (i() < h()) must be skipped.
         final var emptyTrack = new VideoExportFakeHost.FakeSoundTrack(
                 true, false, true, true, 10, 0, 0, 30, false, 0.0f, 0.0, emptyWindowWav.toFile());
         // Clipped window [95, 110] is disjoint from export range [0, 89] and must be skipped.
@@ -2732,7 +2736,8 @@ class VerifiedEditorFileCommandOperationsTest {
                 List.of(
                         new VideoExportFakeHost.FakeSoundTrackEntry(headTailTrack, parentScene, 10, 25, 54),
                         new VideoExportFakeHost.FakeSoundTrackEntry(repeatTrack, parentScene, 10, 25, 84),
-                        new VideoExportFakeHost.FakeSoundTrackEntry(emptyTrack, parentScene, 10, 30, 30),
+                        new VideoExportFakeHost.FakeSoundTrackEntry(singleFrameTrack, null, 15, 15, 15),
+                        new VideoExportFakeHost.FakeSoundTrackEntry(emptyTrack, parentScene, 10, 30, 29),
                         new VideoExportFakeHost.FakeSoundTrackEntry(disjointTrack, parentScene, 90, 95, 110)));
 
         final VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", true);
@@ -2748,7 +2753,7 @@ class VerifiedEditorFileCommandOperationsTest {
         final VerifiedEditorFileCommandOperations.VideoRenderStaging staging = ops.renderVideoFramesOnEdt(command);
         try {
             assertNull(staging.immediateResult());
-            assertEquals(2, staging.audioTracks().size());
+            assertEquals(3, staging.audioTracks().size());
 
             final var headTailSnapshot = staging.audioTracks().get(0);
             assertEquals(10, headTailSnapshot.startFrame());
@@ -2763,6 +2768,14 @@ class VerifiedEditorFileCommandOperationsTest {
             assertTrue(repeatSnapshot.repeat());
             assertEquals(-4.0, repeatSnapshot.volumeDb(), 1e-6);
 
+            final var singleFrameSnapshot = staging.audioTracks().get(2);
+            assertEquals(15, singleFrameSnapshot.startFrame());
+            assertEquals(15, singleFrameSnapshot.clippedStartFrame());
+            assertEquals(15, singleFrameSnapshot.clippedEndFrame());
+            assertEquals(1, singleFrameSnapshot.durationFrames());
+            assertFalse(singleFrameSnapshot.repeat());
+            assertEquals(-1.0, singleFrameSnapshot.volumeDb(), 1e-6);
+
             final String filterGraph = VerifiedEditorFileCommandOperations.buildAudioFilterComplex(
                     staging.audioTracks(), staging.sceneFps(), staging.startFrame(), staging.sceneTotalFrames());
             // Head+tail clipped: preRoll = 25 - 10 = 15, trimStart = (5 + 15)/30 = 0.666667s, dur = 30/30 = 1.000000s,
@@ -2776,6 +2789,11 @@ class VerifiedEditorFileCommandOperationsTest {
                     filterGraph.contains(
                             "[2:a]atrim=start=0.000000:duration=1.000000,asetpts=PTS-STARTPTS,aloop=loop=-1:size=2147483647,atrim=start=0.500000:duration=2.000000,asetpts=PTS-STARTPTS,volume=-4.000dB,adelay=833:all=1[a1];"),
                     "Unexpected repeat clipped filter: " + filterGraph);
+            // Single-frame track: trimStart = 0.000000s, dur = 1/30 = 0.033333s, delay = 15/30 = 500ms.
+            assertTrue(
+                    filterGraph.contains(
+                            "[3:a]atrim=start=0.000000:duration=0.033333,asetpts=PTS-STARTPTS,volume=-1.000dB,adelay=500:all=1[a2];"),
+                    "Unexpected single-frame filter: " + filterGraph);
         } finally {
             deleteRecursively(staging.tempDir());
         }
@@ -3553,11 +3571,6 @@ class VerifiedEditorFileCommandOperationsTest {
                         FakeSoundTrackEntry.class,
                         "i",
                         "()I"));
-                s.add(EditorTestFixtures.method(
-                        VerifiedEditorFileCommandOperations.MEDIA_SOUND_TRACK_DEFAULT_VOLUME,
-                        FakeSoundTrack.class,
-                        "getDefaultVolume",
-                        "()F"));
                 s.add(EditorTestFixtures.method(
                         VerifiedEditorFileCommandOperations.MEDIA_SOUND_TRACK_START_FRAME,
                         FakeSoundTrack.class,

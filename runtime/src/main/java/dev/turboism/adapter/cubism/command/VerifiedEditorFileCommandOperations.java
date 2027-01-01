@@ -242,8 +242,6 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
     static final String MEDIA_PROGRESS_MONITOR_DEFAULT = "cubism.editor-command.file.media.progress-monitor.default";
     static final String MEDIA_EXPORT_GIF = "cubism.editor-command.file.media.export-gif";
     static final String MEDIA_SOUND_TRACK = "cubism.editor-command.file.media.sound-track";
-    static final String MEDIA_SOUND_TRACK_DEFAULT_VOLUME =
-            "cubism.editor-command.file.media.sound-track.default-volume";
     static final String MEDIA_SOUND_TRACK_START_FRAME = "cubism.editor-command.file.media.sound-track.start-frame";
     static final String MEDIA_TRACK_IS_SOUND_TRACK = "cubism.editor-command.file.media.track.is-sound-track";
     static final String MEDIA_TRACK_MUTE = "cubism.editor-command.file.media.track.mute";

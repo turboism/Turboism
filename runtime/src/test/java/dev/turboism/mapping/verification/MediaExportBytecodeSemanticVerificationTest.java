@@ -51,8 +51,11 @@ final class MediaExportBytecodeSemanticVerificationTest {
             "cubism.editor-command.file.media.sound-track-entry.clipped-end-frame";
     private static final String SOUND_EFFECT_ATTR_VOLUME_ALIAS =
             "cubism.editor-command.file.media.sound-effect.attr-volume";
+    private static final String SOUND_TRACK_DEFAULT_VOLUME_ALIAS =
+            "cubism.editor-command.file.media.sound-track.default-volume";
     private static final String ATTR_VOLUME_KEY_FRAMES_ALIAS =
             "cubism.editor-command.file.media.attr-volume.key-frames";
+    private static final String APP_CTRL_IMPL_PREFIX = "com/live2d/cubism/appCtrlImpl/";
     private static final String PARENT_SCENE_TRACK_OWNER =
             "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Scene_Source";
     private static final String ATTR_F_OWNER = "com/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF";
@@ -94,6 +97,7 @@ final class MediaExportBytecodeSemanticVerificationTest {
             "cubism.editor-command.file.media.sound-track-entry.effective-start-frame",
             "cubism.editor-command.file.media.sound-track-entry.clipped-start-frame",
             "cubism.editor-command.file.media.sound-track-entry.clipped-end-frame",
+            "cubism.editor-command.file.media.sound-track.default-volume",
             "cubism.editor-command.file.media.sound-effect.attr-volume",
             "cubism.editor-command.file.media.attr-volume.double-value",
             "cubism.editor-command.file.media.attr-volume.key-frames");
@@ -1102,6 +1106,7 @@ final class MediaExportBytecodeSemanticVerificationTest {
         final JsonNode entryStartFrameSel = selectorsByAlias.get(SOUND_TRACK_ENTRY_EFFECTIVE_START_FRAME_ALIAS);
         final JsonNode entryClippedStartSel = selectorsByAlias.get(SOUND_TRACK_ENTRY_CLIPPED_START_FRAME_ALIAS);
         final JsonNode entryClippedEndSel = selectorsByAlias.get(SOUND_TRACK_ENTRY_CLIPPED_END_FRAME_ALIAS);
+        final JsonNode soundDefaultVolumeSel = selectorsByAlias.get(SOUND_TRACK_DEFAULT_VOLUME_ALIAS);
         final JsonNode soundEffectAttrVolumeSel = selectorsByAlias.get(SOUND_EFFECT_ATTR_VOLUME_ALIAS);
         final JsonNode attrKeyFramesSel = selectorsByAlias.get(ATTR_VOLUME_KEY_FRAMES_ALIAS);
         if (allSoundTracksSel == null
@@ -1111,6 +1116,7 @@ final class MediaExportBytecodeSemanticVerificationTest {
                 || entryStartFrameSel == null
                 || entryClippedStartSel == null
                 || entryClippedEndSel == null
+                || soundDefaultVolumeSel == null
                 || soundEffectAttrVolumeSel == null
                 || attrKeyFramesSel == null) {
             return;
@@ -1308,7 +1314,10 @@ final class MediaExportBytecodeSemanticVerificationTest {
                     final boolean callsResourceDuration = calleeInsns.stream()
                             .anyMatch(e -> soundTrackOwner.equals(e.owner())
                                     && GET_RESOURCE_DURATION_DEFAULT_METHOD.equals(e.name()));
-                    return callsStart && callsResourceDuration;
+                    final boolean subtractsOneForInclusiveEnd =
+                            calleeInsns.stream().anyMatch(e -> e.opcode() == Opcodes.ICONST_1)
+                                    && calleeInsns.stream().anyMatch(e -> e.opcode() == Opcodes.ISUB);
+                    return callsStart && callsResourceDuration && subtractsOneForInclusiveEnd;
                 });
                 final boolean hasMinBranch = clippedEndInsns.stream().anyMatch(e -> e.opcode() == Opcodes.IF_ICMPGE);
                 final boolean returnsInt = !clippedEndInsns.isEmpty()
@@ -1378,6 +1387,69 @@ final class MediaExportBytecodeSemanticVerificationTest {
                 failures.add(version + " [" + ATTR_VOLUME_KEY_FRAMES_ALIAS + "]: " + attrOwner + "." + attrMethodName
                         + attrMethodDesc + " did not delegate via getValueData() to ICValueSequence.getKeyFrames()[I");
             }
+        }
+
+        // 5f. Verify native Cubism export path under com/live2d/cubism/appCtrlImpl/ reads
+        // CMvEffect_SoundDefault.getAttrVolume$cubism() for sound-track entries and NEVER invokes
+        // CMvTrack_JavaSoundTrack_Source.getDefaultVolume().
+        final String defaultVolumeOwner =
+                soundDefaultVolumeSel.path("ownerInternalName").asText("");
+        final String defaultVolumeName =
+                soundDefaultVolumeSel.path("memberName").asText("");
+        final String defaultVolumeDesc =
+                soundDefaultVolumeSel.path("descriptor").asText("");
+        final List<String> nativeAttrVolumeExportMethods = new ArrayList<>();
+        final List<String> nativeDefaultVolumeCallers = new ArrayList<>();
+        final var jarEntries = jar.entries();
+        while (jarEntries.hasMoreElements()) {
+            final JarEntry je = jarEntries.nextElement();
+            final String jeName = je.getName();
+            if (!jeName.startsWith(APP_CTRL_IMPL_PREFIX) || !jeName.endsWith(".class")) {
+                continue;
+            }
+            final String internalName = jeName.substring(0, jeName.length() - ".class".length());
+            final ParsedClass parsed = readParsedClass(jar, classCache, internalName);
+            if (parsed == null) {
+                continue;
+            }
+            for (final Map.Entry<String, List<InsnEvent>> methodEntry :
+                    parsed.methodInsnsByKey().entrySet()) {
+                final List<InsnEvent> insns = methodEntry.getValue();
+                boolean callsAttrVolume = false;
+                boolean touchesSoundTrackEntry = false;
+                boolean callsDefaultVolume = false;
+                for (final InsnEvent e : insns) {
+                    if (soundEffectOwner.equals(e.owner())
+                            && soundEffectMethodName.equals(e.name())
+                            && soundEffectMethodDesc.equals(e.desc())) {
+                        callsAttrVolume = true;
+                    }
+                    if (entryOwner.equals(e.owner())) {
+                        touchesSoundTrackEntry = true;
+                    }
+                    if (defaultVolumeOwner.equals(e.owner())
+                            && defaultVolumeName.equals(e.name())
+                            && defaultVolumeDesc.equals(e.desc())) {
+                        callsDefaultVolume = true;
+                    }
+                }
+                if (callsAttrVolume && touchesSoundTrackEntry) {
+                    nativeAttrVolumeExportMethods.add(internalName + "." + methodEntry.getKey());
+                }
+                if (callsDefaultVolume) {
+                    nativeDefaultVolumeCallers.add(internalName + "." + methodEntry.getKey());
+                }
+            }
+        }
+        if (nativeAttrVolumeExportMethods.isEmpty()) {
+            failures.add(version + ": expected at least one native export method under " + APP_CTRL_IMPL_PREFIX
+                    + " invoking " + soundEffectOwner + "." + soundEffectMethodName + soundEffectMethodDesc
+                    + " on sound track entries (" + entryOwner + ")");
+        }
+        if (!nativeDefaultVolumeCallers.isEmpty()) {
+            failures.add(version + ": unexpected native export call(s) to " + defaultVolumeOwner + "."
+                    + defaultVolumeName + defaultVolumeDesc + " under " + APP_CTRL_IMPL_PREFIX + ": "
+                    + nativeDefaultVolumeCallers);
         }
     }
 

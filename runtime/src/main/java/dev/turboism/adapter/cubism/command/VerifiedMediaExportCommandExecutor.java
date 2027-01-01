@@ -563,7 +563,7 @@ final class VerifiedMediaExportCommandExecutor {
             final int clippedEndFrame =
                     asInt(cs.fileMediaSoundTrackEntryClippedEndFrame().invoke(entry), defaultClippedEnd);
 
-            if (clippedEndFrame <= clippedStartFrame) continue;
+            if (clippedEndFrame < clippedStartFrame) continue;
             final int activeStartFrame = Math.max(bounds.startFrame(), clippedStartFrame);
             final int activeEndFrame = Math.min(bounds.endFrame(), clippedEndFrame);
             if (activeEndFrame < activeStartFrame) continue;
