@@ -245,7 +245,7 @@ public final class McpDocumentFileSchemas {
                 required.addAll(List.of("grantId", "expectedState", "overwritePolicy"));
                 title = "Export embedded MOC3 bundle with optional settings";
                 description =
-                        "Invokes typed EXPORT_EMBEDDED_MODEL on the expected active modeling document using a same-session one-use bundle-scoped WRITE grant (bundleScoped=true, allowedExtensions=[moc3]). Writes .moc3, texture PNGs, and companion JSON files strictly inside the authorized bundle directory. Optional settings configure CubismMocExportSettings. EXTERNAL_SIDE_EFFECT, no Undo, no persistence/reopen proof. No raw paths/handles.";
+                        "Invokes typed EXPORT_EMBEDDED_MODEL on the expected active modeling document using a same-session one-use bundle-scoped WRITE grant (bundleScoped=true, allowedExtensions=[moc3]). Writes .moc3, texture PNGs, and companion JSON files in SDK mode, or export.zip, preview.zip, and original.zip in NIZIMA mode, strictly inside the authorized bundle directory. Optional settings configure CubismMocExportSettings. EXTERNAL_SIDE_EFFECT, no Undo, no persistence/reopen proof. No raw paths/handles.";
             }
             case McpDocumentFileDomain.EXPORT_MOTION -> {
                 input.put("grantId", text(128));

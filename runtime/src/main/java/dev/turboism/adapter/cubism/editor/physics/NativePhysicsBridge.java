@@ -48,23 +48,6 @@ public final class NativePhysicsBridge {
     private static final String REFUSAL_LABEL = "Model.replacePhysicsSettings";
     private static final float FLOAT_TOLERANCE = 1.0E-5F;
 
-    private static final String ALIAS_PHYSICS_SET = "cubism.editor-model.model-source.physics-settings-source-set";
-    private static final String ALIAS_PHYSICS_SET_CLASS = "cubism.editor-model.physics-settings-source-set.class";
-    private static final String ALIAS_PHYSICS_SOURCES = "cubism.editor-model.physics-settings-source-set.sources";
-    private static final String ALIAS_PHYSICS_SOURCE_ID = "cubism.editor-model.physics-settings-source.id";
-    private static final String ALIAS_PHYSICS_SOURCE_NAME = "cubism.editor-model.physics-settings-source.name";
-    private static final String ALIAS_PARAMETER_SET = "cubism.editor-model.model.parameter-set";
-    private static final String ALIAS_PARAMETERS = "cubism.editor-model.parameter-set.parameters";
-    private static final String ALIAS_PARAMETER_SOURCE = "cubism.editor-model.parameter.source";
-    private static final String ALIAS_PARAMETER_ID = "cubism.editor-model.parameter.id";
-    private static final String ALIAS_ID_VALUE = "cubism.editor-model.id.value";
-    private static final String ALIAS_PARAM_GUID = "cubism.editor-model.parameter-source.guid";
-    private static final String ALIAS_GUID_VALUE = "cubism.editor-model.guid.value";
-    private static final String ALIAS_UPDATE_INSTANCES = "cubism.editor-model.model-source.update-instances";
-    private static final String ALIAS_PHYSICS_INPUTS = "cubism.editor-model.physics-settings-source.inputs";
-    private static final String ALIAS_PHYSICS_OUTPUTS = "cubism.editor-model.physics-settings-source.outputs";
-    private static final String ALIAS_PHYSICS_VERTICES = "cubism.editor-model.physics-settings-source.vertices";
-
     private static final float DEFAULT_NORM_MIN = -10.0F;
     private static final float DEFAULT_NORM_VALUE = 0.0F;
     private static final float DEFAULT_NORM_MAX = 10.0F;

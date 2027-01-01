@@ -11,30 +11,21 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterS
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.C_WIDGET_REVALIDATE;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.C_WIDGET_SET_BACKGROUND;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.C_WIDGET_SET_OPAQUE;
-import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.C_WIDGET_SET_PADDING;
-import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.C_WIDGET_SET_SPACING;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.DIAGNOSTIC_COMPONENT;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.EMPTY_TEXT;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.GROUP_GUID_GETTER;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.INITIAL_ROW_VALUE;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.MODEL_CLASS;
-import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.OUTER_PADDING;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.OUTPUT_DESTINATION_GETTER;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.PARAMETER_LABEL_GETTER;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.PARAMETER_PANEL_CLASS;
-import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.ROW_GAP;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.ROW_VALUE_GETTER;
-import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.SECTION_GAP;
-import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.SECTION_PADDING_X;
-import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.SECTION_PADDING_Y;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.SELECTED_PHYSICS_SETTING_GETTER;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.createGraphHost;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.createLabel;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.findNoArgMethod;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.findSimulatorOwner;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.guidText;
-import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.newInsets;
-import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.readParameterIds;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.repaintChangedRows;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.sourceGenerationSignature;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.toCColor;
@@ -42,7 +33,6 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_OUTPUTS;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_SOURCE;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_SOURCES;
-import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.PARAMETER_SET_GETTER;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.PHYSICS_SETTINGS_SET_GETTER;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.asList;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.guidValue;
@@ -125,6 +115,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private final List<RowHandle> rows = new ArrayList<>();
     private final List<PhysicsResponseGraphCanvas> graphCanvases = new ArrayList<>();
     private final PanelEventBridge eventBridge;
+    private final PhysicsParameterPanelSurfaceSupport surfaceSupport = new PhysicsParameterPanelSurfaceSupport();
     private volatile RuntimeEventBroker eventBroker;
     private Registration physicsSettingsLifecycleSubscription;
 
@@ -136,16 +127,11 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private Object slotRoot;
     private final Map<AttachmentHandle, SlotAttachment> attachments = new LinkedHashMap<>();
     private volatile PhysicsSimulatorParameterState latestState = PhysicsSimulatorParameterState.EMPTY;
-    private Object cachedModel;
-    private Object settingsSet;
-    private Object parameterSet;
-    private Map<String, String> parameterIdsByGuid = Map.of();
     private String lastRowGeneration;
     private volatile Boolean lastRenderedDark;
     private String lastRenderedRowGeneration;
     private List<List<HostPanelSection>> lastRenderedSectionsByAttachment;
     private List<Consumer<String>> lastRenderedClickHandlers;
-    private boolean failureReported;
     private volatile boolean closed;
 
     private NativePhysicsParameterPanelSurface(
@@ -524,77 +510,28 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         lastRenderedClickHandlers = null;
         final Object root = slotRoot;
         slotRoot = null;
-        if (root == null) {
-            return;
-        }
-        try {
-            if (invoke(borderPane, BORDER_PANE_GET_TOP) == root) {
-                invoke(borderPane, BORDER_PANE_SET_TOP, (Object) null);
-                invoke(borderPane, C_WIDGET_REVALIDATE);
-                invoke(borderPane, C_WIDGET_REPAINT);
-            }
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            dev.turboism.runtime.log.RuntimeDiagnostics.error(DIAGNOSTIC_COMPONENT, LOG_REMOVE_FAILED, failure);
-        }
+        PhysicsParameterPanelSurfaceSupport.clearTopSlotOnEdt(borderPane, root, LOG_REMOVE_FAILED);
     }
 
     private void syncRowsOnDragSafely() {
-        if (closed || rendering || rows.isEmpty() || !SwingUtilities.isEventDispatchThread()) {
-            return;
-        }
-        try {
-            repaintChangedRows(rows);
-            failureReported = false;
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            if (!failureReported) {
-                failureReported = true;
-                dev.turboism.runtime.log.RuntimeDiagnostics.error(DIAGNOSTIC_COMPONENT, LOG_REFRESH_FAILED, failure);
-            }
-        }
+        surfaceSupport.runSafely(
+                () -> closed || rendering || rows.isEmpty() || !SwingUtilities.isEventDispatchThread(),
+                () -> repaintChangedRows(rows),
+                LOG_REFRESH_FAILED);
     }
 
     private void refreshSafely() {
-        if (closed) {
-            return;
-        }
-        try {
-            refresh();
-            failureReported = false;
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            if (!failureReported) {
-                failureReported = true;
-                dev.turboism.runtime.log.RuntimeDiagnostics.error(DIAGNOSTIC_COMPONENT, LOG_REFRESH_FAILED, failure);
-            }
-        }
+        surfaceSupport.runSafely(() -> closed, this::refresh, LOG_REFRESH_FAILED);
     }
 
     private void refresh() throws Exception {
-        if (!SwingUtilities.isEventDispatchThread()) {
+        if (!surfaceSupport.prepareAndSyncModel(
+                eventBridge,
+                () -> HostHandleBinder.tryInvokeZeroArg(borderPane, C_WIDGET_GET_COMPONENT),
+                this::hasActiveConsumer,
+                () -> HostHandleBinder.invokeMethod(modelGetter, attributeOwner),
+                () -> lastRowGeneration = null)) {
             return;
-        }
-        final Object panelComponent = eventBridge.observedComponent() != null
-                ? eventBridge.observedComponent()
-                : HostHandleBinder.tryInvokeZeroArg(borderPane, C_WIDGET_GET_COMPONENT);
-        if (!eventBridge.checkDisplayable(panelComponent)) {
-            return;
-        }
-        if (!hasActiveConsumer()) {
-            return;
-        }
-        final Object model = HostHandleBinder.invokeMethod(modelGetter, attributeOwner);
-        if (model == null) {
-            return;
-        }
-        if (model != cachedModel) {
-            cachedModel = model;
-            final Object source = invoke(model, GET_SOURCE);
-            settingsSet = source == null ? null : invoke(source, PHYSICS_SETTINGS_SET_GETTER);
-            parameterSet = invoke(model, PARAMETER_SET_GETTER);
-            parameterIdsByGuid = readParameterIds(parameterSet);
-            lastRowGeneration = null;
         }
         final PhysicsSimulatorParameterState nextState = readSimulatorState();
         if (!nextState.equals(latestState)) {
@@ -613,9 +550,11 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     }
 
     private PhysicsSimulatorParameterState readSimulatorState() {
+        final Object settingsSet = surfaceSupport.settingsSet();
         if (settingsSet == null) {
             return PhysicsSimulatorParameterState.EMPTY;
         }
+        final Map<String, String> parameterIdsByGuid = surfaceSupport.parameterIdsByGuid();
         final Object selected = invoke(settingsSet, SELECTED_PHYSICS_SETTING_GETTER);
         final String selectedGuid = guidText(selected);
         String selectedGroupName = EMPTY_TEXT;
@@ -804,14 +743,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             final boolean dark)
             throws Exception {
         final ToneColors colors = currentPalette.colorsFor(section.tone());
-        final Object container = newInstance(type(loader, C_VBOX_CLASS), new Class<?>[0]);
-        invoke(container, C_WIDGET_SET_OPAQUE, Boolean.TRUE);
-        invoke(container, C_WIDGET_SET_BACKGROUND, toCColor(loader, colors.background()));
-        invoke(
-                container,
-                C_WIDGET_SET_PADDING,
-                newInsets(loader, SECTION_PADDING_Y, SECTION_PADDING_X, SECTION_PADDING_Y, SECTION_PADDING_X));
-        invoke(container, C_WIDGET_SET_SPACING, Integer.valueOf(ROW_GAP));
+        final Object container = PhysicsParameterPanelSurfaceSupport.createSectionBox(loader, colors.background());
         final Object titleLabel = createLabel(loader, section.title(), colors.text(), section.tooltip());
         if (section.clickableHeader() && onHeaderClick != null) {
             invoke(
@@ -880,15 +812,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     }
 
     private Object createSlotRoot(final Palette currentPalette) {
-        final Object root = newInstance(type(loader, C_VBOX_CLASS), new Class<?>[0]);
-        invoke(root, C_WIDGET_SET_OPAQUE, Boolean.TRUE);
-        invoke(root, C_WIDGET_SET_BACKGROUND, toCColor(loader, currentPalette.outerBackground()));
-        invoke(
-                root,
-                C_WIDGET_SET_PADDING,
-                newInsets(loader, OUTER_PADDING, OUTER_PADDING, OUTER_PADDING, OUTER_PADDING));
-        invoke(root, C_WIDGET_SET_SPACING, Integer.valueOf(SECTION_GAP));
-        return root;
+        return PhysicsParameterPanelSurfaceSupport.createRootBox(loader, currentPalette.outerBackground());
     }
 
     static Palette resolvePalette(final boolean dark) {
