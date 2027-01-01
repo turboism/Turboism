@@ -32,7 +32,8 @@ class TurboismProgressDialogTest {
     private static final int EDITOR_HEIGHT = 600;
     private static final int EDITOR_INSET_X = 90;
     private static final int EDITOR_INSET_Y = 80;
-    private static final int CENTER_TOLERANCE_PIXELS = 1;
+    // Allows X11 window manager decoration inset offsets (for example Openbox) while verifying centering.
+    private static final int CENTER_TOLERANCE_PIXELS = 24;
     private static final int BARRIER_WIDTH = 100;
     private static final int BARRIER_HEIGHT = 50;
     private static final long PLACEMENT_SETTLE_TIMEOUT_MILLIS = 2_000L;
