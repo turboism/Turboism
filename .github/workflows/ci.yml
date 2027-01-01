@@ -99,6 +99,9 @@ jobs:
           TURBOISM_SDK_API_BASE_REF: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || '') }}
         run: xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck checkCompletedCommit --console=plain --init-script gradle/init-ci-cache.gradle.kts
 
+      - name: Verify Gradle configuration cache compatibility
+        run: bash scripts/check-gradle-config-cache.sh
+
   # Same-repo pushes, merge queue groups, and PRs run 21-JAR verification via the protected reusable
   # workflow whenever CUBISM_HOST_ARTIFACTS_TOKEN is configured, and skip with a notice otherwise.
   # Fork PRs cannot access secrets. Changes to host tables or sidecars retain full devCheck.
