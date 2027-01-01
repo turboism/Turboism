@@ -14,7 +14,7 @@ from ci_coverage_tests.manifest_and_parser import (
     parse_manifest,
     task_bodies,
 )
-from ci_coverage_tests.workflow_checks import (
+from ci_coverage_tests.ruleset_contract_checks import (
     check_main_ruleset_merge_queue_contract,
 )
 
@@ -55,6 +55,26 @@ def self_test_affected_selector_part2(select_affected_tests) -> None:
     assert (
         check_workflows.audit_workflow_text(good_release_yaml, ".github/workflows/release.yml")
         == []
+    )
+
+    # Audit rule check: only the fork-safe self-hosted tw-ci expression may embed ubuntu-latest.
+    approved_runner_yaml = (
+        "jobs:\n"
+        "  dev-check:\n"
+        "    runs-on: ${{ (github.event_name != 'pull_request' || "
+        "github.event.pull_request.head.repo.full_name == 'turboism/Turboism') && "
+        'fromJSON(\'["self-hosted", "linux", "x64", "tw-ci"]\') || \'ubuntu-latest\' }}\n'
+        "    steps: []\n"
+    )
+    assert (
+        check_workflows.audit_workflow_text(approved_runner_yaml, ".github/workflows/ci.yml") == []
+    )
+    unpinned_runner_yaml = "jobs:\n  dev-check:\n    runs-on: ubuntu-latest\n    steps: []\n"
+    assert any(
+        "unpinned runner 'ubuntu-latest'" in v
+        for v in check_workflows.audit_workflow_text(
+            unpinned_runner_yaml, ".github/workflows/ci.yml"
+        )
     )
 
     # Audit rule check: scripts/check-workflows.py must enforce single-writer setup-gradle cache governance.
