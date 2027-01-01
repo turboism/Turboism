@@ -14,15 +14,37 @@ public final class PsdNewModelOpenPhases {
 
     private PsdNewModelOpenPhases() {}
 
-    /** Prepares parsed PSD data on the calling worker thread. */
+    /**
+     * Prepares parsed PSD data on the calling worker thread.
+     *
+     * @param <P> prepared PSD payload type
+     */
     @FunctionalInterface
     public interface PrepareAction<P> {
+        /**
+         * Parses PSD data for the resolved host application instance off the Swing EDT.
+         *
+         * @param app resolved host application instance
+         * @return prepared PSD payload, or {@code null} when non-interactive import types are absent
+         * @throws Exception if PSD parsing or preparation fails
+         */
         P prepare(Object app) throws Exception;
     }
 
-    /** Commits prepared PSD data into a new modeling document on the Swing EDT. */
+    /**
+     * Commits prepared PSD data into a new modeling document on the Swing EDT.
+     *
+     * @param <P> prepared PSD payload type
+     */
     @FunctionalInterface
     public interface CommitAction<P> {
+        /**
+         * Commits prepared PSD data into a new modeling document on the Swing EDT.
+         *
+         * @param app verified host application instance
+         * @param prepared prepared PSD payload from the off-EDT phase
+         * @throws Exception if host import or document open fails
+         */
         void commit(Object app, P prepared) throws Exception;
     }
 
