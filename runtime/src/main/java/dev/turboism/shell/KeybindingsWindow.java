@@ -6,11 +6,8 @@ import dev.turboism.internal.core.KeybindingService;
 import dev.turboism.keybinding.KeyStrokeCodec;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.i18n.PluginLocalization;
-import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.window.TurboismCardPageView;
-import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -78,9 +75,7 @@ final class KeybindingsWindow implements AutoCloseable {
     private static final String TRANSFER_THREAD_NAME = "turboism-keybindings-transfer";
     private static final int PREVIEW_WIDTH = 620;
     private static final int PREVIEW_HEIGHT = 460;
-    private static final Color CONFLICT_BANNER_BG = new Color(0xFFF7E6);
-    private static final Color CONFLICT_BANNER_BORDER = new Color(0xE6B800);
-    private static final Color CONFLICT_BANNER_FG = new Color(0x664D03);
+    static final String CONFLICT_BANNER_NAME = "keybindings.import.preview.conflicts-banner";
 
     @FunctionalInterface
     interface ConfirmPrompt {
@@ -131,8 +126,8 @@ final class KeybindingsWindow implements AutoCloseable {
     private JButton resetAll;
     private JButton importProfile;
     private JButton exportProfile;
-    private Registration recordSuspension;
-    private java.awt.KeyEventDispatcher recordDispatcher;
+    private KeyRecordingSession recordSession;
+    private java.util.function.Predicate<Window> activeWindowPredicate = KeyRecordingSession::isWindowActive;
     private String recordedStroke;
     private boolean updatingFilterFromRecorder;
 
@@ -275,12 +270,23 @@ final class KeybindingsWindow implements AutoCloseable {
         });
         value.addWindowListener(new WindowAdapter() {
             @Override
+            public void windowDeactivated(final WindowEvent event) {
+                stopRecordKeys();
+            }
+
+            @Override
             public void windowClosing(final WindowEvent event) {
                 stopRecordKeys();
             }
 
             @Override
             public void windowClosed(final WindowEvent event) {
+                stopRecordKeys();
+            }
+        });
+        value.addWindowFocusListener(new WindowAdapter() {
+            @Override
+            public void windowLostFocus(final WindowEvent event) {
                 stopRecordKeys();
             }
         });
@@ -460,54 +466,76 @@ final class KeybindingsWindow implements AutoCloseable {
     }
 
     private void startRecordKeys() {
-        if (recordDispatcher != null) {
+        if (recordSession != null && !recordSession.isClosed()) {
             return;
         }
-        recordSuspension = keybindings.suspendInterception();
-        recordDispatcher = event -> {
-            if (event.getID() != KeyEvent.KEY_PRESSED) {
-                return event.getID() == KeyEvent.KEY_TYPED;
+        if (dialog == null) {
+            if (recordKeys != null && recordKeys.isSelected()) {
+                recordKeys.setSelected(false);
             }
-            if (event.getKeyCode() == KeyEvent.VK_ESCAPE && event.getModifiersEx() == 0) {
-                stopRecordKeys();
-                return true;
-            }
-            if (isModifier(event.getKeyCode())) {
-                return true;
-            }
-            final KeyStroke stroke = KeyStrokeCodec.normalize(KeyStroke.getKeyStrokeForEvent(event));
-            if (stroke == null || stroke.getKeyCode() == KeyEvent.VK_UNDEFINED) {
-                return true;
-            }
-            final String encoded = KeyStrokeCodec.encode(stroke);
-            recordedStroke = encoded;
-            if (filterField != null) {
-                updatingFilterFromRecorder = true;
-                try {
-                    filterField.setText(encoded);
-                } finally {
-                    updatingFilterFromRecorder = false;
-                }
-            }
-            applyFilter();
-            return true;
-        };
-        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(recordDispatcher);
+            return;
+        }
+        recordSession = KeyRecordingSession.start(
+                KeyboardFocusManager.getCurrentKeyboardFocusManager(),
+                () -> activeWindowPredicate.test(dialog),
+                keybindings,
+                event -> {
+                    if (event.getID() != KeyEvent.KEY_PRESSED) {
+                        return event.getID() == KeyEvent.KEY_TYPED;
+                    }
+                    if (event.getKeyCode() == KeyEvent.VK_ESCAPE && event.getModifiersEx() == 0) {
+                        stopRecordKeys();
+                        return true;
+                    }
+                    if (isModifier(event.getKeyCode())) {
+                        return true;
+                    }
+                    final KeyStroke stroke = KeyStrokeCodec.normalize(KeyStroke.getKeyStrokeForEvent(event));
+                    if (stroke == null || stroke.getKeyCode() == KeyEvent.VK_UNDEFINED) {
+                        return true;
+                    }
+                    final String encoded = KeyStrokeCodec.encode(stroke);
+                    recordedStroke = encoded;
+                    if (filterField != null) {
+                        updatingFilterFromRecorder = true;
+                        try {
+                            filterField.setText(encoded);
+                        } finally {
+                            updatingFilterFromRecorder = false;
+                        }
+                    }
+                    applyFilter();
+                    return true;
+                },
+                this::onRecordSessionClosed);
+    }
+
+    private void onRecordSessionClosed() {
+        recordSession = null;
+        if (recordKeys != null && recordKeys.isSelected()) {
+            recordKeys.setSelected(false);
+        }
     }
 
     void stopRecordKeys() {
-        if (recordDispatcher != null) {
-            KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(recordDispatcher);
-            recordDispatcher = null;
-        }
-        if (recordSuspension != null) {
-            final Registration suspension = recordSuspension;
-            recordSuspension = null;
-            suspension.close();
+        final KeyRecordingSession session = recordSession;
+        recordSession = null;
+        if (session != null) {
+            session.close();
         }
         if (recordKeys != null && recordKeys.isSelected()) {
             recordKeys.setSelected(false);
         }
+    }
+
+    /** Package-private accessor for tests inspecting active recording session state. */
+    KeyRecordingSession recordSession() {
+        return recordSession;
+    }
+
+    /** Package-private test seam for headless/raw-Xvfb environments without an X11 window manager. */
+    void setActiveWindowPredicateForTest(final java.util.function.Predicate<Window> predicate) {
+        this.activeWindowPredicate = Objects.requireNonNull(predicate, "predicate");
     }
 
     private void applyFilter() {
@@ -976,16 +1004,31 @@ final class KeybindingsWindow implements AutoCloseable {
     private boolean showImportPreviewDialog(final Window owner, final KeybindingService.ProfileImportPreview preview) {
         final boolean[] accepted = {false};
         final JDialog previewDialog = createImportPreviewDialog(owner, preview, accepted);
-        previewDialog.setVisible(true);
-        previewDialog.dispose();
+        if (previewDialog == null) {
+            return false;
+        }
+        try {
+            previewDialog.setVisible(true);
+        } finally {
+            if (previewDialog.isDisplayable()) {
+                previewDialog.dispose();
+            }
+        }
         return accepted[0];
     }
 
     /** Builds the modal import diff preview dialog (package-private for UI verification and screenshots). */
     JDialog createImportPreviewDialog(
             final Window owner, final KeybindingService.ProfileImportPreview preview, final boolean[] accepted) {
-        final JDialog previewDialog =
-                TurboismWindowFactory.dialog(owner, text("keybindings.import.preview.title"), true);
+        final JDialog previewDialog = CoreDialogs.createModal(owner, text("keybindings.import.preview.title"));
+        if (previewDialog == null) {
+            return null;
+        }
+        final Runnable cancelPreview = () -> {
+            accepted[0] = false;
+            previewDialog.dispose();
+        };
+        CoreDialogs.installEscapeCancel(previewDialog, cancelPreview);
         previewDialog.setLayout(new BorderLayout(0, 8));
         previewDialog.setSize(PREVIEW_WIDTH, PREVIEW_HEIGHT);
         previewDialog.setMinimumSize(new Dimension(500, 340));
@@ -995,19 +1038,11 @@ final class KeybindingsWindow implements AutoCloseable {
         content.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
 
         if (preview.predictedConflicts() > 0) {
-            final JPanel banner = new JPanel(new BorderLayout());
-            banner.setBackground(CONFLICT_BANNER_BG);
-            banner.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(CONFLICT_BANNER_BORDER),
-                    BorderFactory.createEmptyBorder(8, 10, 8, 10)));
-            final JLabel notice = new JLabel("<html><body style='width: 480px'>"
+            final String warningHtml = "<html><body style='width: 480px'>"
                     + TurboismCardPageView.escapeHtml(
                             i18n.format("keybindings.import.preview.conflicts-warning", preview.predictedConflicts()))
-                    + "</body></html>");
-            notice.setForeground(CONFLICT_BANNER_FG);
-            notice.setFont(notice.getFont().deriveFont(Font.BOLD));
-            banner.add(notice, BorderLayout.CENTER);
-            content.add(banner, BorderLayout.NORTH);
+                    + "</body></html>";
+            content.add(new ConflictWarningBanner(warningHtml), BorderLayout.NORTH);
         }
 
         final JTextArea summary = new JTextArea(formatImportPreviewSummary(preview));
@@ -1023,15 +1058,12 @@ final class KeybindingsWindow implements AutoCloseable {
 
         final JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
         final JButton cancelButton = new JButton(text("keybindings.import.preview.cancel"));
-        cancelButton.addActionListener(ignored -> {
-            accepted[0] = false;
-            previewDialog.setVisible(false);
-        });
+        cancelButton.addActionListener(ignored -> cancelPreview.run());
         final JButton applyButton = new JButton(text("keybindings.import.preview.apply"));
         applyButton.setEnabled(preview.hasChanges());
         applyButton.addActionListener(ignored -> {
             accepted[0] = true;
-            previewDialog.setVisible(false);
+            previewDialog.dispose();
         });
         footer.add(cancelButton);
         footer.add(applyButton);
@@ -1167,11 +1199,38 @@ final class KeybindingsWindow implements AutoCloseable {
     private void addNativeCommand() {
         if (transferInProgress.get()) return;
         stopRecordKeys();
-        final JDialog form = TurboismWindowFactory.dialog(dialog, text("keybindings.add-native.title"), true);
-        form.setLayout(new BorderLayout(8, 8));
         final JTextField label = new JTextField(22);
-        final JLabel key = new JLabel(text("keybindings.capture.empty"));
         final String[] captured = {null};
+        final boolean[] confirmed = {false};
+        final JDialog form = createAddNativeCommandDialog(dialog, label, captured, confirmed);
+        if (form == null) {
+            return;
+        }
+        try {
+            form.setVisible(true);
+        } finally {
+            if (form.isDisplayable()) {
+                form.dispose();
+            }
+        }
+        if (!confirmed[0] || captured[0] == null) return;
+        applyAddNativeCommand(label.getText().trim(), captured[0]);
+    }
+
+    /** Builds the modal Add Native Command dialog (package-private for UI verification). */
+    JDialog createAddNativeCommandDialog(
+            final Window owner, final JTextField label, final String[] captured, final boolean[] confirmed) {
+        final JDialog form = CoreDialogs.createModal(owner, text("keybindings.add-native.title"));
+        if (form == null) {
+            return null;
+        }
+        final Runnable cancelForm = () -> {
+            confirmed[0] = false;
+            form.dispose();
+        };
+        CoreDialogs.installEscapeCancel(form, cancelForm);
+        form.setLayout(new BorderLayout(8, 8));
+        final JLabel key = new JLabel(text("keybindings.capture.empty"));
         final JButton record = new JButton(text("keybindings.capture.record"));
         final JButton ok = new JButton(text("common.ok"));
         final JButton cancel = new JButton(text("common.cancel"));
@@ -1204,12 +1263,11 @@ final class KeybindingsWindow implements AutoCloseable {
                 ok.setEnabled(captured[0] != null && !label.getText().isBlank());
             }
         });
-        final boolean[] confirmed = {false};
         ok.addActionListener(ignored -> {
             confirmed[0] = true;
             form.dispose();
         });
-        cancel.addActionListener(ignored -> form.dispose());
+        cancel.addActionListener(ignored -> cancelForm.run());
 
         final JPanel fields = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 12));
         fields.add(new JLabel(text("keybindings.add-native.label")));
@@ -1222,10 +1280,8 @@ final class KeybindingsWindow implements AutoCloseable {
         form.add(fields, BorderLayout.CENTER);
         form.add(buttons, BorderLayout.SOUTH);
         form.pack();
-        form.setLocationRelativeTo(dialog);
-        form.setVisible(true);
-        if (!confirmed[0] || captured[0] == null) return;
-        applyAddNativeCommand(label.getText().trim(), captured[0]);
+        form.setLocationRelativeTo(owner);
+        return form;
     }
 
     void applyAddNativeCommand(final String label, final String stroke) {
@@ -1247,10 +1303,12 @@ final class KeybindingsWindow implements AutoCloseable {
      * dispatcher, and returns the canonical text of the first non-modifier key pressed.
      * Escape or closing the dialog cancels and yields {@code null}.
      */
-    private String capture(final Window owner, final String title) {
-        final Registration suspension = keybindings.suspendInterception();
+    String capture(final Window owner, final String title) {
+        final JDialog recorder = CoreDialogs.createModal(owner, title);
+        if (recorder == null) {
+            return null;
+        }
         final String[] captured = {null};
-        final JDialog recorder = TurboismWindowFactory.dialog(owner, title, true);
         recorder.setLayout(new BorderLayout(8, 8));
         final JLabel display = new JLabel(text("keybindings.capture.prompt"));
         display.setBorder(BorderFactory.createEmptyBorder(18, 18, 18, 18));
@@ -1281,20 +1339,63 @@ final class KeybindingsWindow implements AutoCloseable {
             recorder.dispose();
             return true;
         };
-        final KeyboardFocusManager focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
-        focus.addKeyEventDispatcher(grab);
-        recorder.addWindowListener(new WindowAdapter() {
-            @Override
-            public void windowClosed(final WindowEvent event) {
-                focus.removeKeyEventDispatcher(grab);
-                suspension.close();
-            }
-        });
         recorder.pack();
         recorder.setSize(Math.max(360, recorder.getWidth()), recorder.getHeight());
         recorder.setLocationRelativeTo(owner);
-        recorder.setVisible(true);
+        try (KeyRecordingSession session = KeyRecordingSession.start(recorder, keybindings, grab, null)) {
+            recorder.addWindowListener(new WindowAdapter() {
+                @Override
+                public void windowClosing(final WindowEvent event) {
+                    session.close();
+                }
+
+                @Override
+                public void windowClosed(final WindowEvent event) {
+                    session.close();
+                }
+            });
+            try {
+                recorder.setVisible(true);
+            } finally {
+                session.close();
+                if (recorder.isDisplayable()) {
+                    recorder.dispose();
+                }
+            }
+        }
         return captured[0];
+    }
+
+    /** Theme-aware warning banner for import preview conflicts; refreshes on Look and Feel changes. */
+    private static final class ConflictWarningBanner extends JPanel {
+        private static final long serialVersionUID = 1L;
+        private final JLabel notice;
+
+        private ConflictWarningBanner(final String htmlText) {
+            super(new BorderLayout());
+            setName(CONFLICT_BANNER_NAME);
+            setOpaque(true);
+            this.notice = new JLabel(htmlText);
+            this.notice.setFont(this.notice.getFont().deriveFont(Font.BOLD));
+            add(this.notice, BorderLayout.CENTER);
+            applyThemeColors();
+        }
+
+        @Override
+        public void updateUI() {
+            super.updateUI();
+            if (notice != null) {
+                applyThemeColors();
+            }
+        }
+
+        private void applyThemeColors() {
+            final ShellThemeTokens.BadgeColors palette = ShellThemeTokens.warningBanner();
+            setBackground(palette.background());
+            setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(palette.border()), BorderFactory.createEmptyBorder(8, 10, 8, 10)));
+            notice.setForeground(palette.foreground());
+        }
     }
 
     private static boolean isModifier(final int keyCode) {
