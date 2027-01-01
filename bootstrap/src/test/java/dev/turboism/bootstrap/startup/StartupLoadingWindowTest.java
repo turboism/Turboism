@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -92,8 +93,8 @@ class StartupLoadingWindowTest {
             final AtomicReference<Canvas> found = new AtomicReference<>();
             EventQueue.invokeAndWait(() -> found.set((Canvas) window.getComponents()[0]));
             final Canvas canvas = found.get();
-            // Let initial open paint settle before counting idle paints.
-            Thread.sleep(150L);
+            // Let initial open and X11 Expose paints settle before counting idle paints.
+            awaitInitialPaintsSettled(canvas);
             final int idlePaints = countPaints(canvas, 300L);
             assertEquals(0, idlePaints, "Idle startup window must not schedule background timer repaints");
 
@@ -269,7 +270,7 @@ class StartupLoadingWindowTest {
             final AtomicReference<Canvas> found = new AtomicReference<>();
             EventQueue.invokeAndWait(() -> found.set((Canvas) window.getComponents()[0]));
             final Canvas canvas = found.get();
-            Thread.sleep(150L);
+            awaitInitialPaintsSettled(canvas);
             final int idlePaints = countPaints(canvas, 300L);
             assertEquals(0, idlePaints, "The startup window must not repaint periodically while idle");
 
@@ -449,6 +450,33 @@ class StartupLoadingWindowTest {
             rendered.set(image);
         });
         return rendered.get();
+    }
+
+    /**
+     * Waits until the initial open/Expose paint burst for {@code canvas} has gone quiet so that
+     * delayed X11/Xvfb Expose events under CPU contention do not leak into {@link #countPaints}.
+     */
+    private static void awaitInitialPaintsSettled(final Canvas canvas) throws Exception {
+        final long quietNanos = TimeUnit.MILLISECONDS.toNanos(200L);
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3L);
+        final AtomicLong lastPaintNanos = new AtomicLong(System.nanoTime());
+        final AWTEventListener listener = event -> {
+            if (event.getSource() == canvas) lastPaintNanos.set(System.nanoTime());
+        };
+        Toolkit.getDefaultToolkit().addAWTEventListener(listener, AWTEvent.PAINT_EVENT_MASK);
+        try {
+            EventQueue.invokeAndWait(() -> Toolkit.getDefaultToolkit().sync());
+            while (System.nanoTime() < deadline) {
+                final long last = lastPaintNanos.get();
+                if (System.nanoTime() - last >= quietNanos) {
+                    EventQueue.invokeAndWait(() -> Toolkit.getDefaultToolkit().sync());
+                    if (lastPaintNanos.get() == last) return;
+                }
+                Thread.sleep(25L);
+            }
+        } finally {
+            Toolkit.getDefaultToolkit().removeAWTEventListener(listener);
+        }
     }
 
     private static int countPaints(final Canvas canvas, final long millis) throws Exception {
