@@ -110,30 +110,7 @@ final class HostConnectionBinding {
         candidate.textureAtlasLayoutProvider().ifPresent(coordinators.textureAtlasLayouts()::connect);
         final var externalAppLinkService = bindExternalAppLink(candidate);
         final var editorCommands = candidate.editorCommands();
-        if (editorCommands
-                instanceof dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter verifiedCommands) {
-            final java.util.function.Supplier<String> modelIdentitySupplier = candidate.modelAccess()
-                            instanceof dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess editorAccess
-                    ? editorAccess::currentModelIdentity
-                    : null;
-            verifiedCommands.bindPsdTextureReplaceLifecycleEvents(
-                    coordinators.psdTextureReplaceLifecycleEvents(), modelIdentitySupplier);
-            verifiedCommands.bindParameterStructureLifecycleEvents(
-                    coordinators.parameterStructureLifecycleEvents(), modelIdentitySupplier);
-            verifiedCommands.bindTextureAtlasLifecycleEvents(
-                    coordinators.textureAtlasLayouts().lifecycleEvents());
-            final var meshEvents = coordinators.meshEditLifecycleEvents();
-            verifiedCommands.bindMeshEditCommandLifecycle((operation, commandId, action) -> meshEvents.runLifecycle(
-                    operation,
-                    1,
-                    () -> new dev.turboism.sdk.cubism.command.EditorCommandResult(
-                            dev.turboism.sdk.cubism.command.EditorCommandResult.Status.REJECTED, commandId),
-                    action,
-                    result -> result != null && result.executed()));
-            if (externalAppLinkService != null) {
-                verifiedCommands.bindExternalAppStartDelegate(externalAppLinkService::start);
-            }
-        }
+        HostEditorCommandLifecycleBinding.bind(coordinators, candidate, externalAppLinkService);
         coordinators.dynamicEditorCommands().connect(editorCommands);
         coordinators.editorObjectLifecycle().clipboardEvents().connect(editorCommands.available());
         coordinators.editorUiLifecycle().connected(editorUiGeneration);

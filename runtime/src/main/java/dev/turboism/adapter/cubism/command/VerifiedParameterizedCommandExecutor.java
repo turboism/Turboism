@@ -4,10 +4,11 @@ import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
+import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
+import dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents;
+import dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
-import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommand;
@@ -82,7 +83,9 @@ interface VerifiedParameterizedCommandExecutor {
         private volatile VerifiedCommandSupport support;
         private volatile VerifiedExternalAppCommandExecutor externalAppExecutor;
         private volatile VerifiedValidationAndToolsCommandExecutor validationAndToolsExecutor;
+        private volatile VerifiedModelingCommandExecutor modelingCommandExecutor;
         private volatile VerifiedModelingMeshCommandExecutor modelingMeshExecutor;
+        private volatile VerifiedModelingKeyformCommandExecutor modelingKeyformExecutor;
         private volatile VerifiedParameterSettingsCommandExecutor parameterSettingsExecutor;
         private volatile VerifiedWave2ModelingCommandExecutor wave2ModelingExecutor;
         private volatile Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> parameterizedExecutors;
@@ -91,6 +94,9 @@ interface VerifiedParameterizedCommandExecutor {
         private volatile ParameterStructureLifecycleEvents boundParameterStructureLifecycleEvents;
         private volatile Supplier<String> boundParameterStructureModelIdentitySupplier;
         private volatile TextureAtlasLifecycleEvents boundTextureAtlasLifecycleEvents;
+        private volatile ModelObjectLifecycleEvents boundModelObjectLifecycleEvents;
+        private volatile ShapeCopyPasteLifecycleEvents boundShapeCopyPasteLifecycleEvents;
+        private volatile ModelingCommandLifecycleEvents boundModelingCommandLifecycleEvents;
 
         LazyOperationsState(
                 final VerifiedMemberResolver resolver,
@@ -163,8 +169,13 @@ interface VerifiedParameterizedCommandExecutor {
                 final VerifiedValidationAndToolsCommandExecutor validationExecutor =
                         new VerifiedValidationAndToolsCommandExecutor(
                                 currentSupport, extendedCommandResolver, activeModelSupplier, headlessChecker);
+                final VerifiedModelingCommandExecutor modelingExecutor = new VerifiedModelingCommandExecutor(
+                        currentSupport, editorModelResolver, modelingCommandResolver);
                 final VerifiedModelingMeshCommandExecutor meshExecutor =
                         new VerifiedModelingMeshCommandExecutor(currentSupport, modelingCommandResolver);
+                final VerifiedModelingKeyformCommandExecutor keyformExecutor =
+                        new VerifiedModelingKeyformCommandExecutor(
+                                currentSupport, modelingCommandResolver, autoDeformerCreator);
                 final VerifiedEditorCommandAdapter.MeshEditCommandLifecycle meshLifecycle = boundMeshEditLifecycle;
                 if (meshLifecycle != null) meshExecutor.bindMeshEditCommandLifecycle(meshLifecycle);
                 final VerifiedParameterSettingsCommandExecutor settingsExecutor =
@@ -178,6 +189,25 @@ interface VerifiedParameterizedCommandExecutor {
                 if (paramStructureEvents != null) {
                     settingsExecutor.bindParameterStructureLifecycleEvents(
                             paramStructureEvents, boundParameterStructureModelIdentitySupplier);
+                    validationExecutor.bindParameterStructureLifecycleEvents(
+                            paramStructureEvents, boundParameterStructureModelIdentitySupplier);
+                    keyformExecutor.bindParameterStructureLifecycleEvents(
+                            paramStructureEvents, boundParameterStructureModelIdentitySupplier);
+                }
+                final ModelObjectLifecycleEvents modelObjectEvents = boundModelObjectLifecycleEvents;
+                if (modelObjectEvents != null) {
+                    validationExecutor.bindModelObjectLifecycleEvents(modelObjectEvents);
+                }
+                final ShapeCopyPasteLifecycleEvents shapeCopyPasteEvents = boundShapeCopyPasteLifecycleEvents;
+                if (shapeCopyPasteEvents != null) {
+                    settingsExecutor.bindShapeCopyPasteLifecycleEvents(shapeCopyPasteEvents);
+                }
+                final ModelingCommandLifecycleEvents modelingCommandEvents = boundModelingCommandLifecycleEvents;
+                if (modelingCommandEvents != null) {
+                    modelingExecutor.bindModelingCommandLifecycleEvents(modelingCommandEvents);
+                    keyformExecutor.bindModelingCommandLifecycleEvents(modelingCommandEvents);
+                    settingsExecutor.bindModelingCommandLifecycleEvents(modelingCommandEvents);
+                    validationExecutor.bindModelingCommandLifecycleEvents(modelingCommandEvents);
                 }
                 final VerifiedExternalAppCommandExecutor externalExecutor =
                         new VerifiedExternalAppCommandExecutor(currentSupport, externalAppResolver);
@@ -198,11 +228,9 @@ interface VerifiedParameterizedCommandExecutor {
                         externalExecutor,
                         new VerifiedGridSettingsCommandExecutor(currentSupport),
                         new VerifiedParamControllerDisplaySettingsCommandExecutor(currentSupport),
-                        new VerifiedModelingCommandExecutor(
-                                currentSupport, editorModelResolver, modelingCommandResolver),
+                        modelingExecutor,
                         meshExecutor,
-                        new VerifiedModelingKeyformCommandExecutor(
-                                currentSupport, modelingCommandResolver, autoDeformerCreator),
+                        keyformExecutor,
                         new VerifiedAnimationCommandExecutor(currentSupport, animationCommandResolver),
                         new VerifiedAnimationEffectCommandExecutor(currentSupport, animationCommandResolver),
                         new VerifiedExportCommandExecutor(currentSupport, exportCommandResolver),
@@ -218,7 +246,9 @@ interface VerifiedParameterizedCommandExecutor {
                 }
                 externalAppExecutor = externalExecutor;
                 validationAndToolsExecutor = validationExecutor;
+                modelingCommandExecutor = modelingExecutor;
                 modelingMeshExecutor = meshExecutor;
+                modelingKeyformExecutor = keyformExecutor;
                 parameterSettingsExecutor = settingsExecutor;
                 wave2ModelingExecutor = wave2Executor;
                 parameterizedExecutors = Map.copyOf(map);
@@ -252,6 +282,12 @@ interface VerifiedParameterizedCommandExecutor {
                 if (parameterSettingsExecutor != null) {
                     parameterSettingsExecutor.bindParameterStructureLifecycleEvents(checked, modelIdentitySupplier);
                 }
+                if (validationAndToolsExecutor != null) {
+                    validationAndToolsExecutor.bindParameterStructureLifecycleEvents(checked, modelIdentitySupplier);
+                }
+                if (modelingKeyformExecutor != null) {
+                    modelingKeyformExecutor.bindParameterStructureLifecycleEvents(checked, modelIdentitySupplier);
+                }
             }
         }
 
@@ -265,6 +301,45 @@ interface VerifiedParameterizedCommandExecutor {
             }
         }
 
+        void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
+            final ModelObjectLifecycleEvents checked = Objects.requireNonNull(events, "events");
+            synchronized (initLock) {
+                boundModelObjectLifecycleEvents = checked;
+                if (validationAndToolsExecutor != null) {
+                    validationAndToolsExecutor.bindModelObjectLifecycleEvents(checked);
+                }
+            }
+        }
+
+        void bindShapeCopyPasteLifecycleEvents(final ShapeCopyPasteLifecycleEvents events) {
+            final ShapeCopyPasteLifecycleEvents checked = Objects.requireNonNull(events, "events");
+            synchronized (initLock) {
+                boundShapeCopyPasteLifecycleEvents = checked;
+                if (parameterSettingsExecutor != null) {
+                    parameterSettingsExecutor.bindShapeCopyPasteLifecycleEvents(checked);
+                }
+            }
+        }
+
+        void bindModelingCommandLifecycleEvents(final ModelingCommandLifecycleEvents events) {
+            final ModelingCommandLifecycleEvents checked = Objects.requireNonNull(events, "events");
+            synchronized (initLock) {
+                boundModelingCommandLifecycleEvents = checked;
+                if (modelingCommandExecutor != null) {
+                    modelingCommandExecutor.bindModelingCommandLifecycleEvents(checked);
+                }
+                if (modelingKeyformExecutor != null) {
+                    modelingKeyformExecutor.bindModelingCommandLifecycleEvents(checked);
+                }
+                if (parameterSettingsExecutor != null) {
+                    parameterSettingsExecutor.bindModelingCommandLifecycleEvents(checked);
+                }
+                if (validationAndToolsExecutor != null) {
+                    validationAndToolsExecutor.bindModelingCommandLifecycleEvents(checked);
+                }
+            }
+        }
+
         @Override
         public void close() {
             final VerifiedCommandSupport currentSupport;
@@ -274,7 +349,9 @@ interface VerifiedParameterizedCommandExecutor {
                 support = null;
                 externalAppExecutor = null;
                 validationAndToolsExecutor = null;
+                modelingCommandExecutor = null;
                 modelingMeshExecutor = null;
+                modelingKeyformExecutor = null;
                 parameterSettingsExecutor = null;
                 wave2ModelingExecutor = null;
                 parameterizedExecutors = null;
@@ -283,6 +360,9 @@ interface VerifiedParameterizedCommandExecutor {
                 boundParameterStructureLifecycleEvents = null;
                 boundParameterStructureModelIdentitySupplier = null;
                 boundTextureAtlasLifecycleEvents = null;
+                boundModelObjectLifecycleEvents = null;
+                boundShapeCopyPasteLifecycleEvents = null;
+                boundModelingCommandLifecycleEvents = null;
             }
             if (currentSupport != null) currentSupport.close();
         }
@@ -322,6 +402,9 @@ interface VerifiedParameterizedCommandExecutor {
         private volatile ParameterStructureLifecycleEvents boundParameterStructureLifecycleEvents;
         private volatile Supplier<String> boundParameterStructureModelIdentitySupplier;
         private volatile TextureAtlasLifecycleEvents boundTextureAtlasLifecycleEvents;
+        private volatile ModelObjectLifecycleEvents boundModelObjectLifecycleEvents;
+        private volatile ShapeCopyPasteLifecycleEvents boundShapeCopyPasteLifecycleEvents;
+        private volatile ModelingCommandLifecycleEvents boundModelingCommandLifecycleEvents;
 
         LazyAdapterState(
                 final String appInstanceAlias,
@@ -494,6 +577,18 @@ interface VerifiedParameterizedCommandExecutor {
             if (textureAtlasEvents != null) {
                 operations.bindTextureAtlasLifecycleEvents(textureAtlasEvents);
             }
+            final ModelObjectLifecycleEvents modelObjectEvents = boundModelObjectLifecycleEvents;
+            if (modelObjectEvents != null) {
+                operations.bindModelObjectLifecycleEvents(modelObjectEvents);
+            }
+            final ShapeCopyPasteLifecycleEvents shapeCopyPasteEvents = boundShapeCopyPasteLifecycleEvents;
+            if (shapeCopyPasteEvents != null) {
+                operations.bindShapeCopyPasteLifecycleEvents(shapeCopyPasteEvents);
+            }
+            final ModelingCommandLifecycleEvents modelingCommandEvents = boundModelingCommandLifecycleEvents;
+            if (modelingCommandEvents != null) {
+                operations.bindModelingCommandLifecycleEvents(modelingCommandEvents);
+            }
         }
 
         void bindPsdTextureReplaceLifecycleEvents(
@@ -549,6 +644,33 @@ interface VerifiedParameterizedCommandExecutor {
             }
         }
 
+        void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
+            Objects.requireNonNull(events, "events");
+            synchronized (initLock) {
+                boundModelObjectLifecycleEvents = events;
+                if (typed != null) typed.bindModelObjectLifecycleEvents(events);
+                if (typedFileCommands != null) typedFileCommands.bindModelObjectLifecycleEvents(events);
+            }
+        }
+
+        void bindShapeCopyPasteLifecycleEvents(final ShapeCopyPasteLifecycleEvents events) {
+            Objects.requireNonNull(events, "events");
+            synchronized (initLock) {
+                boundShapeCopyPasteLifecycleEvents = events;
+                if (typed != null) typed.bindShapeCopyPasteLifecycleEvents(events);
+                if (typedFileCommands != null) typedFileCommands.bindShapeCopyPasteLifecycleEvents(events);
+            }
+        }
+
+        void bindModelingCommandLifecycleEvents(final ModelingCommandLifecycleEvents events) {
+            Objects.requireNonNull(events, "events");
+            synchronized (initLock) {
+                boundModelingCommandLifecycleEvents = events;
+                if (typed != null) typed.bindModelingCommandLifecycleEvents(events);
+                if (typedFileCommands != null) typedFileCommands.bindModelingCommandLifecycleEvents(events);
+            }
+        }
+
         @Override
         public void close() {
             final GeneratedCommandCallSites currentCallSites;
@@ -569,6 +691,9 @@ interface VerifiedParameterizedCommandExecutor {
                 boundParameterStructureLifecycleEvents = null;
                 boundParameterStructureModelIdentitySupplier = null;
                 boundTextureAtlasLifecycleEvents = null;
+                boundModelObjectLifecycleEvents = null;
+                boundShapeCopyPasteLifecycleEvents = null;
+                boundModelingCommandLifecycleEvents = null;
             }
             RuntimeException first = null;
             for (AutoCloseable resource :
@@ -651,174 +776,14 @@ interface VerifiedParameterizedCommandExecutor {
     }
 
     final class PasteBlendSettingHandler {
-        private static final Set<String> PASTE_BLEND_V50_ALIASES = Set.of(
-                Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_CLASS,
-                Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_CTOR,
-                Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_LOAD,
-                Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_SAVE,
-                Aliases.EXTENDED_PASTE_BLEND_V50_GET_BLEND_SETTING,
-                Aliases.EXTENDED_PASTE_BLEND_V50_GET_WEIGHT100,
-                Aliases.EXTENDED_PASTE_BLEND_V50_SET_WEIGHT100);
-
-        private static final Set<String> PASTE_BLEND_V52_ALIASES = Set.of(
-                Aliases.EXTENDED_PASTE_BLEND_V52_MANAGER_INSTANCE,
-                Aliases.EXTENDED_PASTE_BLEND_V52_MANAGER_GET_DATA,
-                Aliases.EXTENDED_PASTE_BLEND_V52_DATA_GET_WEIGHT,
-                Aliases.EXTENDED_PASTE_BLEND_V52_DATA_SET_WEIGHT,
-                Aliases.EXTENDED_PASTE_BLEND_V52_DATA_GET_OVERWRITE,
-                Aliases.EXTENDED_PASTE_BLEND_V52_DATA_SET_OVERWRITE,
-                Aliases.EXTENDED_PASTE_BLEND_V52_STATE_FIELD,
-                Aliases.EXTENDED_PASTE_BLEND_V52_STATE_GET_WEIGHT,
-                Aliases.EXTENDED_PASTE_BLEND_V52_STATE_SET_WEIGHT,
-                Aliases.EXTENDED_PASTE_BLEND_V52_STATE_GET_FLAG,
-                Aliases.EXTENDED_PASTE_BLEND_V52_STATE_SET_FLAG);
-
-        private static final float WEIGHT_EPSILON = 1e-4f;
-        private static final float WEIGHT100_EPSILON = 0.01f;
-
         private PasteBlendSettingHandler() {}
 
         static EditorCommandResult execute(
                 final VerifiedCommandSupport support,
                 final VerifiedMemberResolver extended,
-                final EditorPasteBlendSettingRequest request) {
-            if (extended == null) {
-                return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
-            }
-            if (!request.command().supports(extended.cubismVersion())) {
-                return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
-            }
-            final boolean hasV52 = extended.authorizesFeature(
-                    EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
-                    EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
-                    PASTE_BLEND_V52_ALIASES);
-            final boolean hasV50 = !hasV52
-                    && extended.authorizesFeature(
-                            EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
-                            EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
-                            PASTE_BLEND_V50_ALIASES);
-            if (!hasV52 && !hasV50) {
-                return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
-            }
-            final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
-            final VerifiedMemberResolver resolver = support.resolver();
-            if ((Boolean) support.callSites(resolver).canvasIsEditing().invoke(context.editMode())) {
-                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-            }
-            if (hasV52) {
-                return applyV52(support, extended, request);
-            }
-            return applyV50(support, extended, request);
-        }
-
-        private static EditorCommandResult applyV52(
-                final VerifiedCommandSupport support,
-                final VerifiedMemberResolver extended,
-                final EditorPasteBlendSettingRequest request) {
-            final GeneratedCommandExtendedCallSites ext = support.extendedCallSites(extended);
-            final Object manager = ext.extendedPasteBlendV52ManagerInstance().readStatic();
-            if (manager == null) {
-                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-            }
-            final Object data = ext.extendedPasteBlendV52ManagerGetData().invoke(manager);
-            final Object state = ext.extendedPasteBlendV52StateField().readStatic();
-            if (data == null || state == null) {
-                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-            }
-            final float prevWeight =
-                    (Float) ext.extendedPasteBlendV52DataGetWeight().invoke(data);
-            final boolean prevOverwrite =
-                    (Boolean) ext.extendedPasteBlendV52DataGetOverwrite().invoke(data);
-            final float prevStateWeight =
-                    (Float) ext.extendedPasteBlendV52StateGetWeight().invoke(state);
-            final boolean prevStateFlag =
-                    (Boolean) ext.extendedPasteBlendV52StateGetFlag().invoke(state);
-            try {
-                ext.extendedPasteBlendV52DataSetWeight().invoke(data, request.blendWeight());
-                ext.extendedPasteBlendV52DataSetOverwrite().invoke(data, request.overwriteKeyform());
-                ext.extendedPasteBlendV52StateSetWeight().invoke(state, request.blendWeight());
-                ext.extendedPasteBlendV52StateSetFlag().invoke(state, request.overwriteKeyform());
-
-                final float actualWeight =
-                        (Float) ext.extendedPasteBlendV52DataGetWeight().invoke(data);
-                final boolean actualOverwrite =
-                        (Boolean) ext.extendedPasteBlendV52DataGetOverwrite().invoke(data);
-                final float actualStateWeight =
-                        (Float) ext.extendedPasteBlendV52StateGetWeight().invoke(state);
-                final boolean actualStateFlag =
-                        (Boolean) ext.extendedPasteBlendV52StateGetFlag().invoke(state);
-                if (Math.abs(actualWeight - request.blendWeight()) > WEIGHT_EPSILON
-                        || actualOverwrite != request.overwriteKeyform()
-                        || Math.abs(actualStateWeight - request.blendWeight()) > WEIGHT_EPSILON
-                        || actualStateFlag != request.overwriteKeyform()) {
-                    throw new IllegalStateException("Paste-blend setting readback mismatch: weight=" + actualWeight
-                            + ", overwrite=" + actualOverwrite + ", stateWeight=" + actualStateWeight + ", stateFlag="
-                            + actualStateFlag);
-                }
-            } catch (RuntimeException | Error failure) {
-                // @containment-exempt: restore previous paste-blend state on failure
-                try {
-                    ext.extendedPasteBlendV52DataSetWeight().invoke(data, prevWeight);
-                    ext.extendedPasteBlendV52DataSetOverwrite().invoke(data, prevOverwrite);
-                    ext.extendedPasteBlendV52StateSetWeight().invoke(state, prevStateWeight);
-                    ext.extendedPasteBlendV52StateSetFlag().invoke(state, prevStateFlag);
-                } catch (RuntimeException | Error rollbackFailure) {
-                    // @containment-exempt: fatal prioritized before rethrow
-                    throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
-                }
-                throw failure;
-            }
-            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
-        }
-
-        private static EditorCommandResult applyV50(
-                final VerifiedCommandSupport support,
-                final VerifiedMemberResolver extended,
-                final EditorPasteBlendSettingRequest request) {
-            if (request.overwriteKeyform()) {
-                return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
-            }
-            final GeneratedCommandExtendedCallSites ext = support.extendedCallSites(extended);
-            final Object setting = ext.extendedPasteBlendV50SettingCtor().construct();
-            ext.extendedPasteBlendV50SettingLoad().invoke(setting);
-            final Object blendSetting =
-                    ext.extendedPasteBlendV50GetBlendSetting().invoke(setting);
-            if (blendSetting == null) {
-                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-            }
-            final float prevWeight100 =
-                    (Float) ext.extendedPasteBlendV50GetWeight100().invoke(blendSetting);
-            final float targetWeight100 = request.blendWeight() * 100.0f;
-            try {
-                ext.extendedPasteBlendV50SetWeight100().invoke(blendSetting, targetWeight100);
-                ext.extendedPasteBlendV50SettingSave().invoke(setting);
-
-                final Object readbackSetting =
-                        ext.extendedPasteBlendV50SettingCtor().construct();
-                ext.extendedPasteBlendV50SettingLoad().invoke(readbackSetting);
-                final Object readbackBlend =
-                        ext.extendedPasteBlendV50GetBlendSetting().invoke(readbackSetting);
-                if (readbackBlend == null) {
-                    throw new IllegalStateException("Paste-blend setting readback returned null blendSetting");
-                }
-                final float actualWeight100 =
-                        (Float) ext.extendedPasteBlendV50GetWeight100().invoke(readbackBlend);
-                if (Math.abs(actualWeight100 - targetWeight100) > WEIGHT100_EPSILON) {
-                    throw new IllegalStateException(
-                            "Paste-blend setting readback mismatch: weight100=" + actualWeight100);
-                }
-            } catch (RuntimeException | Error failure) {
-                // @containment-exempt: restore previous paste-blend config on failure
-                try {
-                    ext.extendedPasteBlendV50SetWeight100().invoke(blendSetting, prevWeight100);
-                    ext.extendedPasteBlendV50SettingSave().invoke(setting);
-                } catch (RuntimeException | Error rollbackFailure) {
-                    // @containment-exempt: fatal prioritized before rethrow
-                    throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
-                }
-                throw failure;
-            }
-            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+                final EditorPasteBlendSettingRequest request,
+                final ShapeCopyPasteLifecycleEvents lifecycleEvents) {
+            return VerifiedPasteBlendSettingHandler.execute(support, extended, request, lifecycleEvents);
         }
     }
 

@@ -1065,6 +1065,20 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         state.bindTextureAtlasLifecycleEvents(events);
     }
 
+    void bindModelObjectLifecycleEvents(final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents events) {
+        state.bindModelObjectLifecycleEvents(events);
+    }
+
+    void bindShapeCopyPasteLifecycleEvents(
+            final dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents events) {
+        state.bindShapeCopyPasteLifecycleEvents(events);
+    }
+
+    void bindModelingCommandLifecycleEvents(
+            final dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents events) {
+        state.bindModelingCommandLifecycleEvents(events);
+    }
+
     EditorCommandResult execute(final EditorParameterizedRequest request) {
         return execute(request, null);
     }

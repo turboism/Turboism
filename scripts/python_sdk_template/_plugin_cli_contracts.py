@@ -331,6 +331,7 @@ _FALLBACK_PERMISSION_IDS = frozenset(
         "turboism.cubism.art-mesh-mirror.intercept",
         "turboism.cubism.temp-snapshot.intercept",
         "turboism.cubism.modeling-solo.intercept",
+        "turboism.cubism.modeling-command.intercept",
         "turboism.cubism.backup.observe",
         "turboism.cubism.backup.intercept",
         "turboism.cubism.export.observe",

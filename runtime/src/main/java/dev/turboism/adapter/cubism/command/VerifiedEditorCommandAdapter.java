@@ -796,6 +796,41 @@ public final class VerifiedEditorCommandAdapter
         state.bindTextureAtlasLifecycleEvents(events);
     }
 
+    /**
+     * Binds the session-owned {@link dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents}
+     * publisher for parameterized commands that mutate model-object identities.
+     *
+     * @param events the session model-object lifecycle publisher
+     */
+    public void bindModelObjectLifecycleEvents(
+            final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents events) {
+        state.bindModelObjectLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session-owned
+     * {@link dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents} publisher
+     * for parameterized paste-blend settings commands.
+     *
+     * @param events the session shape copy/paste lifecycle publisher
+     */
+    public void bindShapeCopyPasteLifecycleEvents(
+            final dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents events) {
+        state.bindShapeCopyPasteLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session-owned
+     * {@link dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents} publisher for
+     * parameterized modeling, batch keyform, and settings write commands.
+     *
+     * @param events the session modeling-command lifecycle publisher
+     */
+    public void bindModelingCommandLifecycleEvents(
+            final dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents events) {
+        state.bindModelingCommandLifecycleEvents(events);
+    }
+
     @Override
     public EditorCommandResult execute(final EditorCommand command) {
         Objects.requireNonNull(command, "command");
