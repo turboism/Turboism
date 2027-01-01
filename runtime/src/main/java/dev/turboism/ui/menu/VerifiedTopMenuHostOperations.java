@@ -3,7 +3,7 @@ package dev.turboism.ui.menu;
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.callsite.CallSiteScope;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
 import java.nio.charset.StandardCharsets;

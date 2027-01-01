@@ -5,7 +5,7 @@ import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.AxisView;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.CellView;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.CoordinateView;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.Color;
 import java.util.HashMap;

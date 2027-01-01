@@ -8,9 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;

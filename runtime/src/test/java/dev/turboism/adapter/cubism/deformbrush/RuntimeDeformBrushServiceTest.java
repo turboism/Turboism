@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.mapping.verification.DeformBrushAliases;
 import dev.turboism.mapping.verification.DeformBrushVerificationManifest;
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushCapabilities;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushKind;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsSnapshot;

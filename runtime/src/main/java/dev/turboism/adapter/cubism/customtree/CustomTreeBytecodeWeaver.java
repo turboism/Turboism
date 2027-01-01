@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.customtree;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
 import java.util.Objects;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;

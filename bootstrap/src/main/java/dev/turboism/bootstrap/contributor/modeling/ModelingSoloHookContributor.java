@@ -6,8 +6,8 @@ import dev.turboism.bootstrap.NativeOptimizationHookContributor;
 import dev.turboism.bootstrap.WeaveDeferral;
 import dev.turboism.bootstrap.installer.modeling.VerifiedModelingSoloHookInstaller;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.modeling.ModelingSoloSliceLoader;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.util.Optional;
 import java.util.Set;
 

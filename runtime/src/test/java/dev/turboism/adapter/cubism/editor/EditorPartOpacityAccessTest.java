@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorPartBasicSettingsSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartInspectorSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartOpacitySelectorContract;
@@ -297,20 +297,20 @@ class EditorPartOpacityAccessTest {
     }
 
     private static VerifiedMemberResolver maskCacheResolver() {
-        final var selectors = new ArrayList<dev.turboism.mapping.verification.StaticSelector>();
-        selectors.add(dev.turboism.mapping.verification.StaticSelector.staticMethod(
+        final var selectors = new ArrayList<dev.turboism.mapping.verification.contract.StaticSelector>();
+        selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.staticMethod(
                 "cubism.editor-model.app-controller.instance",
                 internal(MaskHost.class),
                 "instance",
                 desc(MaskHost.class),
-                dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC
-                        | dev.turboism.mapping.verification.StaticSelector.ACCESS_STATIC));
+                dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC
+                        | dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_STATIC));
         selectors.add(method(
                 "cubism.editor-model.app-controller.current-document",
                 MaskHost.class,
                 "currentDocument",
                 desc(MaskDocument.class)));
-        selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+        selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                 "cubism.editor-model.modeling-document.class", internal(MaskDocument.class)));
         selectors.add(method(
                 "cubism.editor-model.modeling-document.model-source",
@@ -325,7 +325,7 @@ class EditorPartOpacityAccessTest {
         selectors.add(
                 method("cubism.editor-model.model-source.guid", MaskModelSource.class, "guid", desc(MaskId.class)));
         selectors.add(method("cubism.editor-model.guid.value", MaskId.class, "value", "()Ljava/lang/String;"));
-        selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+        selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                 "cubism.editor-model.model.class", internal(MaskModel.class)));
         selectors.add(
                 method("cubism.editor-model.model-source.parts", MaskModelSource.class, "parts", "()Ljava/util/List;"));
@@ -335,11 +335,11 @@ class EditorPartOpacityAccessTest {
                 "allArtMeshes",
                 "()Ljava/util/List;"));
         selectors.add(method("cubism.editor-model.model.parts", MaskModel.class, "parts", "()Ljava/util/List;"));
-        selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+        selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                 "cubism.editor-model.part.class", internal(MaskHostPart.class)));
         selectors.add(
                 method("cubism.editor-model.part.source", MaskHostPart.class, "source", desc(MaskPartSource.class)));
-        selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+        selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                 "cubism.editor-model.part-source.class", internal(MaskPartSource.class)));
         selectors.add(method("cubism.editor-model.part-source.id", MaskPartSource.class, "id", desc(MaskId.class)));
         selectors.add(method(
@@ -349,7 +349,7 @@ class EditorPartOpacityAccessTest {
                 "()Ljava/util/List;"));
         selectors.add(method("cubism.editor-model.part-id.value", MaskId.class, "value", "()Ljava/lang/String;"));
         selectors.add(method("cubism.editor-model.id.value", MaskId.class, "value", "()Ljava/lang/String;"));
-        selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+        selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                 "cubism.editor-model.art-mesh-source.class", internal(MaskArtMeshSource.class)));
         selectors.add(method(
                 "cubism.editor-model.art-mesh-source.guid", MaskArtMeshSource.class, "guid", "()Ljava/lang/Object;"));
@@ -359,15 +359,15 @@ class EditorPartOpacityAccessTest {
                 "id",
                 desc(MaskId.class)));
         final var existingAliases = selectors.stream()
-                .map(dev.turboism.mapping.verification.StaticSelector::alias)
+                .map(dev.turboism.mapping.verification.contract.StaticSelector::alias)
                 .collect(java.util.stream.Collectors.toSet());
         final var required = new java.util.HashSet<String>();
         required.addAll(EditorPartTreeSelectorContract.REQUIRED_ALIASES);
         required.addAll(EditorPartInspectorSelectorContract.REQUIRED_ALIASES);
         for (final String alias : required) {
             if (!existingAliases.contains(alias)) {
-                selectors.add(
-                        dev.turboism.mapping.verification.StaticSelector.classSelector(alias, "java/lang/Object"));
+                selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
+                        alias, "java/lang/Object"));
             }
         }
         return TestVerifiedResolvers.create(
@@ -540,7 +540,7 @@ class EditorPartOpacityAccessTest {
             final String cubismVersion, final boolean includeExtendedContract, final boolean includeBasicSettings) {
         final var selectors = new java.util.ArrayList<>(hierarchySelectors());
         final var existingAliases = selectors.stream()
-                .map(dev.turboism.mapping.verification.StaticSelector::alias)
+                .map(dev.turboism.mapping.verification.contract.StaticSelector::alias)
                 .collect(java.util.stream.Collectors.toSet());
         if (includeExtendedContract) {
             final var required = new java.util.HashSet<String>();
@@ -551,8 +551,8 @@ class EditorPartOpacityAccessTest {
                     dev.turboism.mapping.verification.selector.EditorPartInspectorSelectorContract.REQUIRED_ALIASES);
             for (final String alias : required) {
                 if (!existingAliases.contains(alias)) {
-                    selectors.add(
-                            dev.turboism.mapping.verification.StaticSelector.classSelector(alias, "java/lang/Object"));
+                    selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
+                            alias, "java/lang/Object"));
                 }
             }
         }

@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -59,12 +61,13 @@ final class AsmVisitorContractCoverageTest {
             "org/objectweb/asm/commons/GeneratorAdapter",
             "org/objectweb/asm/commons/LocalVariablesSorter");
 
-    private static final String CONTRACT_TABLE_OWNER = "dev/turboism/mapping/verification/BytecodeContractTable";
+    private static final String CONTRACT_TABLE_OWNER =
+            "dev/turboism/mapping/verification/contract/BytecodeContractTable";
     private static final String CONTRACT_LOAD_METHOD = "load";
     private static final String CONTRACT_LOAD_DESC =
-            "(Ljava/lang/String;)Ldev/turboism/mapping/verification/BytecodeContractTable$BytecodeContract;";
+            "(Ljava/lang/String;)Ldev/turboism/mapping/verification/contract/BytecodeContractTable$BytecodeContract;";
 
-    private static final String REVIEWED_SHAPE_OWNER = "dev/turboism/adapter/cubism/optimization/ReviewedMethodShape";
+    private static final String REVIEWED_SHAPE_OWNER = "dev/turboism/adapter/cubism/weaving/ReviewedMethodShape";
     private static final Set<String> REVIEWED_SHAPE_METHODS =
             Set.of("resolveExpected", "readObserved", "matches", "methodShapeSpecs");
 

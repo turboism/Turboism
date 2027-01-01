@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.workspace;
 
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.recentfile.RecentFileSummary;
 import dev.turboism.sdk.cubism.recentpreview.RecentPreviewContent;
 import dev.turboism.sdk.cubism.recentpreview.RecentPreviewRenderer;

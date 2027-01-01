@@ -4,7 +4,7 @@ import dev.turboism.adapter.cubism.archive.DocumentArchiveHostProfile;
 import dev.turboism.bootstrap.HookContributor;
 import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.installer.archive.VerifiedDocumentArchiveHookInstaller;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.IOException;
 import java.nio.file.Path;
 
@@ -56,7 +56,7 @@ public final class DocumentArchiveHookContributor implements HookContributor {
         }
         final Path artifact = environment.host().orElseThrow().artifact();
         try {
-            return DocumentArchiveHostProfile.forArtifact(HostArtifactDigest.cached(artifact))
+            return DocumentArchiveHostProfile.forArtifact(HostArtifactDigestCache.cached(artifact))
                     .isPresent();
         } catch (final IOException unreadable) {
             return false;

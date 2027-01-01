@@ -1,14 +1,14 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
-import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
+import dev.turboism.adapter.cubism.weaving.ModuleClassFileTransformer;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.core.reflect.CodeSources;
-import dev.turboism.mapping.verification.ArtifactJarSession;
-import dev.turboism.mapping.verification.BytecodeContractTable;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.ArtifactJarSession;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
@@ -105,7 +105,7 @@ public final class TextureAtlasTriangleSetTransformer
         if (hostArtifact == null) return null;
         final String cubismVersion;
         try {
-            cubismVersion = ReviewedHostArtifacts.cubismVersionOf(HostArtifactDigest.cached(hostArtifact))
+            cubismVersion = ReviewedHostArtifacts.cubismVersionOf(HostArtifactDigestCache.cached(hostArtifact))
                     .orElse(null);
         } catch (IOException | RuntimeException unavailable) {
             return null;

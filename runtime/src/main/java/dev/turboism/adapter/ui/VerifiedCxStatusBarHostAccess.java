@@ -2,7 +2,7 @@ package dev.turboism.adapter.ui;
 
 import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.UiStatusBarAliases;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.CanvasHintNotification;
 import dev.turboism.sdk.ui.CanvasHintPosition;

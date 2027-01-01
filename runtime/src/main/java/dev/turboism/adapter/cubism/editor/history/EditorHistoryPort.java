@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.cubism.editor.transaction.AuthoringHistoryPort;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;

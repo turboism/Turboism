@@ -4,9 +4,9 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.desc;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorRawImagePsdReplaceSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorRawImagePsdSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorTextureRelationsSelectorContract;

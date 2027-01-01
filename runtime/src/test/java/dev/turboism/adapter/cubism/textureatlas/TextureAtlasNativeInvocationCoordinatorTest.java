@@ -8,8 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.diagnostics.CubismFacadeAuditEvent;
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
@@ -1101,7 +1101,7 @@ public class TextureAtlasNativeInvocationCoordinatorTest {
         return Stubs.permission(id, "test", "test");
     }
 
-    public static dev.turboism.mapping.verification.VerifiedMemberResolver nativeResolver() {
+    public static dev.turboism.mapping.verification.resolver.VerifiedMemberResolver nativeResolver() {
         return resolver();
     }
 
@@ -1109,7 +1109,7 @@ public class TextureAtlasNativeInvocationCoordinatorTest {
         return new Fixture();
     }
 
-    private static dev.turboism.mapping.verification.VerifiedMemberResolver resolver() {
+    private static dev.turboism.mapping.verification.resolver.VerifiedMemberResolver resolver() {
         final String receiver = internal(Receiver.class);
         final String settings = internal(Settings.class);
         final String data = internal(Data.class);

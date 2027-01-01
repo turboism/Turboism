@@ -11,9 +11,9 @@ import static org.objectweb.asm.Opcodes.ILOAD;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 
 import dev.turboism.adapter.cubism.OptimizationTransformers;
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.export.RuntimeExportAccelerationTransformer;
 import dev.turboism.adapter.cubism.optimization.modelopen.ModelOpenAccelerationTransformer;
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;

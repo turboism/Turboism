@@ -7,10 +7,20 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.contract.HostArtifactFingerprint;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticSelectorResult;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecord;
+import dev.turboism.mapping.verification.contract.StaticVerificationReport;
+import dev.turboism.mapping.verification.contract.StaticVerificationStatus;
 import dev.turboism.mapping.verification.fixture.PackagePrivateConstructorHost;
 import dev.turboism.mapping.verification.fixture.PackagePrivateMethodHost;
 import dev.turboism.mapping.verification.fixture.PackagePrivateMethodOnlyHost;
 import dev.turboism.mapping.verification.fixture.PackagePrivateZeroCallbackHost;
+import dev.turboism.mapping.verification.resolver.VerifiedAccessException;
+import dev.turboism.mapping.verification.resolver.VerifiedAccessPlan;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -1316,9 +1326,12 @@ class VerifiedMemberResolverTest {
 
         assertEquals("from-package-private", resolver.invokeFunctionalArgument("fixture.pkg-callback", 0, callback));
 
-        final var cacheField = VerifiedMemberResolver.class.getDeclaredField("unaryCallbackProxies");
+        final var factoryField = VerifiedMemberResolver.class.getDeclaredField("proxyFactory");
+        factoryField.setAccessible(true);
+        final var factory = factoryField.get(resolver);
+        final var cacheField = factory.getClass().getDeclaredField("unaryCallbackProxies");
         cacheField.setAccessible(true);
-        final var cache = (java.util.Map<?, ?>) cacheField.get(resolver);
+        final var cache = (java.util.Map<?, ?>) cacheField.get(factory);
         final Object metadata = cache.get(PackagePrivateZeroCallbackHost.callbackType());
         assertTrue(metadata != null, "Expected cached CallbackProxyMetadata for package-private callback");
         final var functionalMethodAccessor = metadata.getClass().getDeclaredMethod("functionalMethod");

@@ -8,10 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.awt.Color;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -1470,7 +1470,7 @@ public class ParameterRowRepaintArtifactTest {
             final List<String> manifestLines = new ArrayList<>();
             int verifiedJars = 0;
             for (final Path jarPath : jars) {
-                final var digest = dev.turboism.mapping.verification.HostArtifactDigest.cached(jarPath);
+                final var digest = dev.turboism.mapping.verification.jar.HostArtifactDigestCache.cached(jarPath);
                 final var maybeTarget = ParameterRowRepaintTarget.of(digest);
                 if (maybeTarget.isEmpty()) {
                     continue;

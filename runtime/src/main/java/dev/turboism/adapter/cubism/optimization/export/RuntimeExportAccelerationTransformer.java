@@ -2,8 +2,8 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter;
 import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter.PatchStep;
-import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
-import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
+import dev.turboism.adapter.cubism.weaving.ModuleClassFileTransformer;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashSet;
 import java.util.List;

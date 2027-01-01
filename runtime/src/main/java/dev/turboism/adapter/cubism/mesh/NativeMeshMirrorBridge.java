@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.*;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;

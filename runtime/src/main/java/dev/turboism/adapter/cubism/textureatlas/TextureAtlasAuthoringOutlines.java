@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutline;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;

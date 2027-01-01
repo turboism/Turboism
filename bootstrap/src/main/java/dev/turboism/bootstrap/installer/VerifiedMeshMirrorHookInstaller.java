@@ -10,7 +10,7 @@ import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.TurboismAgent;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.ArtifactJarSession;
+import dev.turboism.mapping.verification.jar.ArtifactJarSession;
 import java.io.IOException;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.IllegalClassFormatException;

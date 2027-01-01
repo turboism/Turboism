@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.clipmask;
 
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;

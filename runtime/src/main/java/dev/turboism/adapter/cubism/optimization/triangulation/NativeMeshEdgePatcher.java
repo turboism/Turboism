@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.util.HashMap;
 import java.util.Map;
 import org.objectweb.asm.ClassReader;

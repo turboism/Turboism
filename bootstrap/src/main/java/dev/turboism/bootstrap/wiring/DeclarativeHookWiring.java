@@ -67,7 +67,7 @@ import dev.turboism.bootstrap.installer.VerifiedWarpNormalPointElisionInstaller;
 import dev.turboism.bootstrap.installer.VerifiedWarpPositionProjectionInstaller;
 import dev.turboism.config.optimization.OptimizationCatalog;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.util.List;
 import java.util.Map;
@@ -174,7 +174,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                                 final InstallContext context = InstallContext.of(environment);
                                 if (!validation
                                         && !VerifiedSkippedFrameUploadElisionInstaller.admitted(
-                                                HostArtifactDigest.cached(context.artifact()),
+                                                HostArtifactDigestCache.cached(context.artifact()),
                                                 context.policy(),
                                                 true,
                                                 context.jvmFeature())) {
@@ -289,7 +289,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                         return Outcome.installed(() -> {
                             try {
                                 installer.close();
-                                dev.turboism.adapter.cubism.optimization.BatchRetransform.afterRestore(
+                                dev.turboism.adapter.cubism.weaving.BatchRetransform.afterRestore(
                                         () -> RuntimeDiagnostics.info(
                                                 "bootstrap",
                                                 "TURBOISM_UNIFORM_LOCATION restoration="
@@ -370,7 +370,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                             }
                             try {
                                 installer.close();
-                                dev.turboism.adapter.cubism.optimization.BatchRetransform.afterRestore(
+                                dev.turboism.adapter.cubism.weaving.BatchRetransform.afterRestore(
                                         () -> RuntimeDiagnostics.info(
                                                 "bootstrap",
                                                 "TURBOISM_MATRIX_SCRATCH restoration="

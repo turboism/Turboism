@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
-import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.adapter.cubism.weaving.WeakIdentityMap;
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
 import java.util.IdentityHashMap;

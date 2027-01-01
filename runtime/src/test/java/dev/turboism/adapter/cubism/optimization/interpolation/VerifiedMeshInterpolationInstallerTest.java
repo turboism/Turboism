@@ -2,8 +2,8 @@ package dev.turboism.adapter.cubism.optimization.interpolation;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.HostArtifactDigestCache;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Proxy;
@@ -127,7 +127,7 @@ final class VerifiedMeshInterpolationInstallerTest {
 
     @Test
     void bridgeConsolidatesToReviewedArtifactSource() {
-        final var expected = dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedSha256s();
+        final var expected = dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.reviewedSha256s();
         assertEquals(expected, NativeMeshInterpolationBridge.HOST_SHA256S);
         assertEquals(NativeMeshInterpolationBridge.HOST_SHA256S, expected);
         assertEquals(expected.size(), NativeMeshInterpolationBridge.HOST_SHA256S.size());

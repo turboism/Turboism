@@ -1,11 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.startup;
 
-import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.adapter.cubism.optimization.OwnedInstrumentation;
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
+import dev.turboism.adapter.cubism.weaving.LoadedClassIndex;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
@@ -125,7 +126,7 @@ public final class StartupSuppressionInstaller {
         final HostArtifactDigest digest;
         final long digestStartedNanos = System.nanoTime();
         try {
-            digest = HostArtifactDigest.cached(located.artifact());
+            digest = HostArtifactDigestCache.cached(located.artifact());
         } catch (IOException | RuntimeException failure) {
             FatalErrors.reportSafely(diagnostic, "STARTUP_SUPPRESSION_ARTIFACT_UNREADABLE");
             return Installation.completed(Status.ARTIFACT_REJECTED, policy);

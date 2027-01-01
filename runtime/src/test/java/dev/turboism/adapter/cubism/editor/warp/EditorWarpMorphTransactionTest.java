@@ -454,7 +454,7 @@ class EditorWarpMorphTransactionTest {
     }
 
     private static java.util.stream.Stream<String> reviewedVersions() {
-        return dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions().stream()
+        return dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.reviewedCubismVersions().stream()
                 .sorted();
     }
 

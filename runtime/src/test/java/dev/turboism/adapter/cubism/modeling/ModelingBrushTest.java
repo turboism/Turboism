@@ -3,9 +3,9 @@ package dev.turboism.adapter.cubism.modeling;
 import static dev.turboism.mapping.selector.ModelingSelectionSelectorContract.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.mesh.SelectionMode;
 import dev.turboism.sdk.cubism.model.Point2;

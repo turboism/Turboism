@@ -20,7 +20,7 @@ import dev.turboism.mapping.draft.StrictJson;
 import dev.turboism.mapping.schema.BytecodeContractValidator;
 import dev.turboism.mapping.schema.MappingPackValidator;
 import dev.turboism.mapping.schema.ProfileValidator;
-import dev.turboism.mapping.verification.StaticVerificationRecordValidator;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecordValidator;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;

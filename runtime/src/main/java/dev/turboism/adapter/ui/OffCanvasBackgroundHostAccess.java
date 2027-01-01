@@ -1,15 +1,15 @@
 package dev.turboism.adapter.ui;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.CubismVersionAdapter;
-import dev.turboism.mapping.verification.CubismVersionAdapter.VersionFacts;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.compat.CubismVersionAdapter;
+import dev.turboism.mapping.verification.compat.CubismVersionAdapter.VersionFacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.awt.Color;
 import java.io.IOException;
 import java.lang.invoke.MethodHandle;
@@ -53,7 +53,7 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
     public OffCanvasBackgroundHostAccess(final Path artifact, final ClassLoader loader)
             throws IOException, ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
-        final VersionFacts facts = HOST_FACTS.requireForArtifact(HostArtifactDigest.cached(artifact));
+        final VersionFacts facts = HOST_FACTS.requireForArtifact(HostArtifactDigestCache.cached(artifact));
         final Path source = artifact.toRealPath();
         final Class<?> colors = type(facts.binaryClassName(COLORS_HOLDER_ID), loader, source);
         background = HostHandleBinder.declaredField(colors, facts.value(LAZY_COLOR_FIELD_ID));

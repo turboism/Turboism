@@ -7,13 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.archive.DocumentArchiveHostProfile;
-import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeTestSupport;
+import dev.turboism.adapter.cubism.weaving.SyntheticReferenceShapeTestSupport;
 import dev.turboism.bootstrap.contributor.archive.DocumentArchiveHookContributor;
 import dev.turboism.bootstrap.installer.archive.VerifiedDocumentArchiveHookInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.io.File;
 import java.io.IOException;
 import java.lang.instrument.ClassFileTransformer;

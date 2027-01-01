@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import dev.turboism.bootstrap.installer.VerifiedExportSettingsHookInstaller;
 import dev.turboism.exportsettings.ProtectedExportChooserProfile;
 import dev.turboism.internal.ReviewedVersions;
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.test.Stubs;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Proxy;

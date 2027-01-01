@@ -4,6 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.mapping.verification.contract.HostArtifactFingerprint;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecord;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecordLoader;
+import dev.turboism.mapping.verification.contract.StaticVerificationReport;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;

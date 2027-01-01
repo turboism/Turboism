@@ -18,7 +18,7 @@ import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.diagnostics.CubismFacadeAuditEvent;
 import dev.turboism.kernel.context.CorePluginContext;
 import dev.turboism.kernel.context.PluginContextEnvironment;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.ArtMeshSnapshot;
 import dev.turboism.sdk.cubism.ClipMaskSnapshot;
@@ -545,8 +545,8 @@ class HostSessionPluginContextIntegrationTest {
     private HostInstanceDescriptor compatibilityDescriptor(final String sessionId) {
         ClassLoader loader = getClass().getClassLoader();
         Path artifact = Path.of("host/Live2D_Cubism.jar");
-        final dev.turboism.mapping.verification.SliceContract contract =
-                new dev.turboism.mapping.verification.SliceContract(
+        final dev.turboism.mapping.verification.contract.SliceContract contract =
+                new dev.turboism.mapping.verification.contract.SliceContract(
                         "editor-model",
                         "5.3.02",
                         "cubism-5.3.02-editor-model.json",
@@ -554,7 +554,7 @@ class HostSessionPluginContextIntegrationTest {
                         "adapter.editor-model",
                         "5.3.99",
                         503990001,
-                        new dev.turboism.mapping.verification.HostArtifactDigest(1, "a".repeat(64)),
+                        new dev.turboism.mapping.verification.contract.HostArtifactDigest(1, "a".repeat(64)),
                         true,
                         java.util.Set.of("cubism.editor-model.read", "cubism.editor-model.texture.read"),
                         java.util.Map.of("cubism.editor-model.edit.session.edit-begin", "hook:edit-api-dispatch"));
@@ -580,7 +580,7 @@ class HostSessionPluginContextIntegrationTest {
                 "adapter.editor-model",
                 java.util.Set.of("cubism.editor-model.read", "cubism.editor-model.texture.read"),
                 conditions,
-                List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                List.of(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                         "fixture.compat.class",
                         HostSessionPluginContextIntegrationTest.class.getName().replace('.', '/'))),
                 HostSessionPluginContextIntegrationTest.class.getClassLoader());
@@ -635,7 +635,7 @@ class HostSessionPluginContextIntegrationTest {
                 "5.3.02",
                 "fixture.connection",
                 java.util.Set.of("fixture.connection"),
-                List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                List.of(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                         "fixture.connection.class",
                         HostSessionPluginContextIntegrationTest.class.getName().replace('.', '/'))),
                 HostSessionPluginContextIntegrationTest.class.getClassLoader());
@@ -646,7 +646,7 @@ class HostSessionPluginContextIntegrationTest {
                 "5.3.02",
                 "fixture.atlas-session",
                 java.util.Set.of("fixture.atlas-session"),
-                List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                List.of(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                         "fixture.atlas-session.class",
                         HostSessionPluginContextIntegrationTest.class.getName().replace('.', '/'))),
                 HostSessionPluginContextIntegrationTest.class.getClassLoader());
@@ -657,7 +657,7 @@ class HostSessionPluginContextIntegrationTest {
             }
 
             @Override
-            public dev.turboism.mapping.verification.VerifiedMemberResolver editorModelResolver() {
+            public dev.turboism.mapping.verification.resolver.VerifiedMemberResolver editorModelResolver() {
                 return resolver;
             }
 

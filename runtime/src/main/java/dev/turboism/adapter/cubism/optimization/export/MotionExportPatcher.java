@@ -4,7 +4,7 @@ import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;

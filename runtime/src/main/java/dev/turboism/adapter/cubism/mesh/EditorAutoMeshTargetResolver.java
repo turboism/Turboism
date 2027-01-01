@@ -5,7 +5,7 @@ import dev.turboism.automesh.host.AutoMeshResolvedTarget;
 import dev.turboism.automesh.host.AutoMeshTargetResolver;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.selector.MeshToolSessionSelectorContract;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.ArtMeshTextureInput;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;

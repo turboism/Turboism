@@ -15,8 +15,8 @@ import dev.turboism.bootstrap.WeavePlan;
 import dev.turboism.bootstrap.WeaveSource;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.util.List;
@@ -84,7 +84,7 @@ public final class VerifiedExtendedInterpolationSetupInstaller implements AutoCl
 
     private static Optional<String> resolve(final InstallContext context) throws Exception {
         final Path artifact = context.artifact();
-        return ReviewedHostArtifacts.cubismVersionOf(HostArtifactDigest.cached(artifact));
+        return ReviewedHostArtifacts.cubismVersionOf(HostArtifactDigestCache.cached(artifact));
     }
 
     private static List<WeaveTarget> targets(final String cubismVersion, final WeaveSource source) throws Exception {

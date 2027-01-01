@@ -13,7 +13,7 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.mapping.verification.DeformBrushVerificationManifest;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushKind;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsSnapshot;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsUpdate;

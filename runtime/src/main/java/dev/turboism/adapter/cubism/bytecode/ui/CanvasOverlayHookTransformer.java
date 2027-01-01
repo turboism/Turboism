@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
-import dev.turboism.mapping.verification.BytecodeContractTable;
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.ui.overlay.NativeCanvasOverlayBridge;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;

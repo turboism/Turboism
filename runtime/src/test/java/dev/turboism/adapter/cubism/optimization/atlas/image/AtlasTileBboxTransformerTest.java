@@ -86,8 +86,9 @@ final class AtlasTileBboxTransformerTest {
     @Test
     void reviewedTableNamesTheReviewedClassOfEveryRelease() {
         final java.util.Map<String, String> reviewed = new java.util.LinkedHashMap<>();
-        for (final var artifact : dev.turboism.mapping.verification.ReviewedHostArtifacts.all()) {
-            final String version = dev.turboism.mapping.verification.ReviewedHostArtifacts.cubismVersionOf(artifact)
+        for (final var artifact : dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.all()) {
+            final String version = dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.cubismVersionOf(
+                            artifact)
                     .orElseThrow();
             reviewed.put(
                     version,
@@ -96,7 +97,7 @@ final class AtlasTileBboxTransformerTest {
                             : version.compareTo("5.0.03") < 0 ? "com/live2d/util/d/g" : "com/live2d/util/e/g");
         }
         assertEquals(
-                dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions()
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.reviewedCubismVersions()
                         .size(),
                 reviewed.size());
         assertEquals(

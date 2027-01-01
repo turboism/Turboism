@@ -3,7 +3,7 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.io.InputStream;
 import java.util.List;
 import org.junit.jupiter.api.Test;

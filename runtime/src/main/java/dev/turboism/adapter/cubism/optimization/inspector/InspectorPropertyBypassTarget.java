@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.inspector;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
 import dev.turboism.internal.Requirements;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;

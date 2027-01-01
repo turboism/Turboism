@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
-import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
-import dev.turboism.adapter.cubism.optimization.TransformOutcome;
+import dev.turboism.adapter.cubism.weaving.ModuleClassFileTransformer;
+import dev.turboism.adapter.cubism.weaving.TransformOutcome;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.security.ProtectionDomain;
 import java.util.Objects;

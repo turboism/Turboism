@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
-import dev.turboism.mapping.verification.VerifiedAccessException;
-import dev.turboism.mapping.verification.VerifiedClassCheck;
-import dev.turboism.mapping.verification.VerifiedFieldHandle;
+import dev.turboism.mapping.verification.resolver.VerifiedAccessException;
+import dev.turboism.mapping.verification.resolver.VerifiedClassCheck;
+import dev.turboism.mapping.verification.resolver.VerifiedFieldHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationFrameIndexType;
 import dev.turboism.sdk.cubism.model.AnimationTargetVersion;

@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.interpolation;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 
 /** Serializer-thread projection; never clears or replaces any live cache. */
 public final class DerivedCacheSerializationBridge {

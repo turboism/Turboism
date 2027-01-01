@@ -3,6 +3,11 @@ package dev.turboism.mapping.verification;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecord;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecordLoader;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
 import java.nio.file.Files;
 import java.nio.file.Path;

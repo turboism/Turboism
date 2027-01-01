@@ -1,4 +1,4 @@
-package dev.turboism.mapping.verification;
+package dev.turboism.mapping.verification.contract;
 
 import dev.turboism.compatibility.policy.ReviewedReleaseTable;
 import java.util.List;

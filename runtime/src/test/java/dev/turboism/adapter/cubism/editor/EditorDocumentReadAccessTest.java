@@ -13,9 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
 import dev.turboism.adapter.cubism.editor.transaction.RuntimeAuthoringTransactionProvider;
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationSceneOperationSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
@@ -477,7 +477,7 @@ public class EditorDocumentReadAccessTest {
         // failing insert must roll keys and stored bezier handles back through
         // the cancelled edit.
         assertThrows(
-                dev.turboism.mapping.verification.VerifiedAccessException.class,
+                dev.turboism.mapping.verification.resolver.VerifiedAccessException.class,
                 () -> parameter.scaleKeyframeTimes(2.0, 0));
 
         final SceneDocument sceneDocument = sceneDocument(fixture, 0);
@@ -586,7 +586,8 @@ public class EditorDocumentReadAccessTest {
         // The offset removes every source key before re-inserting; the failing
         // insert must roll the removal back through the cancelled edit.
         assertThrows(
-                dev.turboism.mapping.verification.VerifiedAccessException.class, () -> parameter.offsetKeyframes(10));
+                dev.turboism.mapping.verification.resolver.VerifiedAccessException.class,
+                () -> parameter.offsetKeyframes(10));
 
         final SceneDocument sceneDocument = sceneDocument(fixture, 0);
         assertTrue(sceneDocument.editMode.lastCancelled);

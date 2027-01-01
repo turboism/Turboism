@@ -102,7 +102,7 @@ public final class HostRuntimeIngress implements AutoCloseable {
     }
 
     private static Optional<dev.turboism.ui.contribution.EditorUiContributionProvider> productionMeshToolbarProvider(
-            final dev.turboism.mapping.verification.VerifiedMemberResolver toolbarResolver,
+            final dev.turboism.mapping.verification.resolver.VerifiedMemberResolver toolbarResolver,
             final long hostGeneration,
             final dev.turboism.ui.contribution.EditorUiProviderAdmission.VerificationEvidence evidence,
             final dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry resources,
@@ -209,7 +209,7 @@ public final class HostRuntimeIngress implements AutoCloseable {
      *
      * @return the Editor-model resolver, or null when that slice is not admitted
      */
-    public dev.turboism.mapping.verification.VerifiedMemberResolver editorModelResolver() {
+    public dev.turboism.mapping.verification.resolver.VerifiedMemberResolver editorModelResolver() {
         return session.editorModelResolver();
     }
 

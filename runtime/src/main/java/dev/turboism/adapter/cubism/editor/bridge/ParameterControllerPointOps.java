@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.bridge;
 
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import java.util.NoSuchElementException;
 import java.util.Objects;

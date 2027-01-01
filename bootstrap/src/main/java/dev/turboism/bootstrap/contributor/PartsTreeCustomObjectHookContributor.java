@@ -4,7 +4,7 @@ import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectHookInstaller;
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectHostProfile;
 import dev.turboism.bootstrap.HookContributor;
 import dev.turboism.bootstrap.HookEnvironment;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.util.Set;
 
 /**
@@ -42,7 +42,7 @@ public final class PartsTreeCustomObjectHookContributor implements HookContribut
         final var runtime = environment.runtime().orElseThrow();
         final var host = environment.host().orElseThrow();
         final PartsTreeCustomObjectHostProfile profile = PartsTreeCustomObjectHostProfile.forArtifact(
-                        HostArtifactDigest.cached(host.artifact()))
+                        HostArtifactDigestCache.cached(host.artifact()))
                 .orElseGet(PartsTreeCustomObjectHostProfile::defaultProfile);
         final PartsTreeCustomObjectHookInstaller installer = new PartsTreeCustomObjectHookInstaller(
                 environment.instrumentation(),

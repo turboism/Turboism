@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism;
 
-import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.adapter.cubism.weaving.WeakIdentityMap;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;

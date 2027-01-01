@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.renderpass;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
-import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;

@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.HostVerificationEvidence;
 import dev.turboism.adapter.RuntimeHostAdapters;
 import dev.turboism.mapping.verification.EditorModelVerificationManifest;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.ui.host.EditorUiFamily;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -23,7 +23,7 @@ class VerifiedHostAdapterConnectorEditorModelTest {
                 EditorModelVerificationManifest.RECORD_5_3_02.cubismVersion(),
                 EditorModelVerificationManifest.ADAPTER_SLICE_ID,
                 EditorModelVerificationManifest.CAPABILITY_IDS,
-                java.util.List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                java.util.List.of(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                         "fixture.class", getClass().getName().replace('.', '/'))),
                 getClass().getClassLoader());
         AtomicReference<HostVerificationEvidence.Slice> observed = new AtomicReference<>();
@@ -74,7 +74,7 @@ class VerifiedHostAdapterConnectorEditorModelTest {
                 "5.2.03",
                 EditorModelVerificationManifest.ADAPTER_SLICE_ID,
                 java.util.Set.of("cubism.editor-model.read"),
-                java.util.List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                java.util.List.of(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                         "fixture.class", getClass().getName().replace('.', '/'))),
                 getClass().getClassLoader());
         final VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()
@@ -108,7 +108,7 @@ class VerifiedHostAdapterConnectorEditorModelTest {
                 EditorModelVerificationManifest.RECORD_5_3_02.cubismVersion(),
                 EditorModelVerificationManifest.ADAPTER_SLICE_ID,
                 EditorModelVerificationManifest.CAPABILITY_IDS,
-                java.util.List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                java.util.List.of(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                         "fixture.class", getClass().getName().replace('.', '/'))),
                 getClass().getClassLoader());
         VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()

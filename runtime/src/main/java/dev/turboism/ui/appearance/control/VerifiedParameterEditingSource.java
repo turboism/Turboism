@@ -1,8 +1,8 @@
 package dev.turboism.ui.appearance.control;
 
-import dev.turboism.mapping.verification.VerifiedFieldHandle;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedFieldHandle;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import java.util.Objects;
 import java.util.function.BiFunction;
 import javax.swing.JComponent;

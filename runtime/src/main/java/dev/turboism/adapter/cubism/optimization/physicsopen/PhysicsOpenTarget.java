@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.physicsopen;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
 import dev.turboism.internal.Requirements;
-import dev.turboism.mapping.verification.CubismVersionAdapter;
-import dev.turboism.mapping.verification.CubismVersionAdapter.VersionFacts;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.compat.CubismVersionAdapter;
+import dev.turboism.mapping.verification.compat.CubismVersionAdapter.VersionFacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;

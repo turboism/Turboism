@@ -17,7 +17,7 @@ import dev.turboism.bootstrap.contributor.MeshMirrorHookContributor;
 import dev.turboism.bootstrap.contributor.WarpAltMirrorHookContributor;
 import dev.turboism.bootstrap.installer.VerifiedMeshMirrorHookInstaller;
 import dev.turboism.bootstrap.installer.VerifiedWarpAltMirrorHookInstaller;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface.MirrorAxisAngleControl;
 import dev.turboism.test.Stubs;
 import java.lang.instrument.Instrumentation;

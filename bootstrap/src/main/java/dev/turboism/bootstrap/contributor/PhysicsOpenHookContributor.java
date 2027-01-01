@@ -5,7 +5,7 @@ import dev.turboism.bootstrap.HookContributor;
 import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.NativeOptimizationPolicy;
 import dev.turboism.bootstrap.installer.VerifiedPhysicsOpenInstaller;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.util.function.Predicate;
 
 /**
@@ -49,7 +49,7 @@ public final class PhysicsOpenHookContributor implements HookContributor {
         final var host = environment.host().orElseThrow();
         final PhysicsOpenTarget target = environment
                 .hostProfile(
-                        HostArtifactDigest.cached(host.artifact()),
+                        HostArtifactDigestCache.cached(host.artifact()),
                         PhysicsOpenTarget::of,
                         PhysicsOpenTarget::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException(REFUSED_MESSAGE));

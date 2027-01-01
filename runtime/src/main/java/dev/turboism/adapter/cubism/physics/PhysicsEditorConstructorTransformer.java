@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.physics;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;

@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;

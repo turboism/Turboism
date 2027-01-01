@@ -1,13 +1,13 @@
 package dev.turboism.bootstrap.installer;
 
 import dev.turboism.adapter.cubism.optimization.DeferredGlErrorAccessors;
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckBridge;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTarget;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTransformer;
 import dev.turboism.adapter.cubism.optimization.glerror.GlGetErrorElisionTransformer;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
 import dev.turboism.bootstrap.Admission;
 import dev.turboism.bootstrap.BridgeFactory;
 import dev.turboism.bootstrap.BridgeLayer;
@@ -25,7 +25,7 @@ import dev.turboism.bootstrap.WeaveSource;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;

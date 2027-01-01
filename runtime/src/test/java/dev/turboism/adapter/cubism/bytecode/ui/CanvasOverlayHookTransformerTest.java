@@ -6,13 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.CanvasOverlayVerificationManifest;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactRoots;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.ui.overlay.NativeCanvasOverlayBridge;
 import java.io.InputStream;
 import java.lang.reflect.Method;

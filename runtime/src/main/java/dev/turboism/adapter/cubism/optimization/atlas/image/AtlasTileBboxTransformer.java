@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.atlas.image;
 
-import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
-import dev.turboism.adapter.cubism.optimization.TransformOutcome;
+import dev.turboism.adapter.cubism.weaving.ModuleClassFileTransformer;
+import dev.turboism.adapter.cubism.weaving.TransformOutcome;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.security.ProtectionDomain;

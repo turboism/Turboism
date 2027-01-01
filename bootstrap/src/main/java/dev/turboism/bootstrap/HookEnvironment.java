@@ -4,9 +4,9 @@ import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstal
 import dev.turboism.adapter.cubism.performance.PerformanceProbeStartupTimeline;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.kernel.KernelRuntime;
-import dev.turboism.mapping.verification.CompatibilityResolution;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.compat.CompatibilityResolution;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.util.Objects;
@@ -293,7 +293,7 @@ public final class HookEnvironment {
                         && hostResolution.runtimeAdmitted()
                         && hostResolution
                                 .contractFor("editor-model")
-                                .map(dev.turboism.mapping.verification.SliceContract::declaredGenerationBound)
+                                .map(dev.turboism.mapping.verification.contract.SliceContract::declaredGenerationBound)
                                 .orElse(false));
     }
 
@@ -312,7 +312,7 @@ public final class HookEnvironment {
         if (hookRuntimeAdmitted()) {
             return hostResolution
                     .contractFor("editor-model")
-                    .map(dev.turboism.mapping.verification.SliceContract::sourceVersion);
+                    .map(dev.turboism.mapping.verification.contract.SliceContract::sourceVersion);
         }
         return Optional.empty();
     }
@@ -375,7 +375,7 @@ public final class HookEnvironment {
      * Creates one slice's member resolver honouring the admission mode: the
      * exact reviewed path keeps its byte-pinned manifest, while a
      * compatibility-bound slice re-binds the catalog-pinned record through its
-     * {@link dev.turboism.mapping.verification.SliceContract}.
+     * {@link dev.turboism.mapping.verification.contract.SliceContract}.
      *
      * @param factory the slice's resolver factory
      * @param recordFileName record to use when no compatibility contract exists
@@ -383,15 +383,15 @@ public final class HookEnvironment {
      * @return the verified member resolver for this slice
      * @throws java.io.IOException when the record cannot be extracted or verified
      */
-    public dev.turboism.mapping.verification.VerifiedMemberResolver sliceResolver(
-            final dev.turboism.mapping.verification.SliceResolverFactory factory,
+    public dev.turboism.mapping.verification.resolver.VerifiedMemberResolver sliceResolver(
+            final dev.turboism.mapping.verification.resolver.SliceResolverFactory factory,
             final String recordFileName,
             final String sliceId)
             throws java.io.IOException {
         final var located = host().orElseThrow();
         final var contract = hostResolution != null
                 ? hostResolution.contractFor(sliceId)
-                : java.util.Optional.<dev.turboism.mapping.verification.SliceContract>empty();
+                : java.util.Optional.<dev.turboism.mapping.verification.contract.SliceContract>empty();
         if (contract.isPresent() && contract.orElseThrow().compatible()) {
             return factory.createCompatible(
                     verificationRecord(contract.orElseThrow().recordFileName()),

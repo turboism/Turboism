@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.filechooser;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.internal.Requirements;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;

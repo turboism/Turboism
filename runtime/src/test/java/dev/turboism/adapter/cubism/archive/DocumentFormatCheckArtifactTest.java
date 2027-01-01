@@ -5,9 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -56,7 +57,7 @@ final class DocumentFormatCheckArtifactTest {
             final Path jarPath = refRoot.resolve(version).resolve("Live2D_Cubism.jar");
             assertTrue(Files.isRegularFile(jarPath), "missing reviewed JAR for " + version + ": " + jarPath);
 
-            final HostArtifactDigest actualDigest = HostArtifactDigest.cached(jarPath);
+            final HostArtifactDigest actualDigest = HostArtifactDigestCache.cached(jarPath);
             final DocumentArchiveHostProfile profile =
                     DocumentArchiveHostProfile.forArtifact(actualDigest).orElseThrow();
             assertEquals(version, profile.editorVersion());

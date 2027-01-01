@@ -133,7 +133,7 @@ final class ShaderUniformTransformerTest {
     void everyAdmittedVersionDeclaresTheShaderOwner() {
         var targets = ShaderUniformTransformer.targetClasses();
         assertEquals(
-                dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions().stream()
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.reviewedCubismVersions().stream()
                         .sorted()
                         .toList(),
                 targets.keySet().stream().sorted().toList(),
@@ -150,18 +150,18 @@ final class ShaderUniformTransformerTest {
 
     @Test
     void reviewedArtifactsResolveTheirDeclaredOwnerAndRejectForeignArtifacts() {
-        assertTrue(
-                ShaderUniformTransformer.admits(dev.turboism.mapping.verification.ReviewedHostArtifacts.CUBISM_5_3_02));
-        assertTrue(
-                ShaderUniformTransformer.admits(dev.turboism.mapping.verification.ReviewedHostArtifacts.CUBISM_5_3_04));
-        assertTrue(
-                ShaderUniformTransformer.admits(dev.turboism.mapping.verification.ReviewedHostArtifacts.CUBISM_5_2_03));
-        assertTrue(
-                ShaderUniformTransformer.admits(dev.turboism.mapping.verification.ReviewedHostArtifacts.CUBISM_5_2_00));
-        assertTrue(
-                ShaderUniformTransformer.admits(dev.turboism.mapping.verification.ReviewedHostArtifacts.CUBISM_5_2_02));
+        assertTrue(ShaderUniformTransformer.admits(
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.CUBISM_5_3_02));
+        assertTrue(ShaderUniformTransformer.admits(
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.CUBISM_5_3_04));
+        assertTrue(ShaderUniformTransformer.admits(
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.CUBISM_5_2_03));
+        assertTrue(ShaderUniformTransformer.admits(
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.CUBISM_5_2_00));
+        assertTrue(ShaderUniformTransformer.admits(
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.CUBISM_5_2_02));
         assertFalse(ShaderUniformTransformer.admits(
-                new dev.turboism.mapping.verification.HostArtifactDigest(1L, "0".repeat(64))));
+                new dev.turboism.mapping.verification.contract.HostArtifactDigest(1L, "0".repeat(64))));
     }
 
     @Test
@@ -182,11 +182,11 @@ final class ShaderUniformTransformerTest {
         var composed = ShaderUniformTransformer.composedShape(official);
         assertNotNull(composed);
         assertEquals(
-                dev.turboism.adapter.cubism.optimization.ReviewedMethodShape.read(
+                dev.turboism.adapter.cubism.weaving.ReviewedMethodShape.read(
                         ShaderUniformTransformer.patch(official), OWNER, DRAW, DRAW_DESC),
                 composed);
         assertNotEquals(
-                dev.turboism.adapter.cubism.optimization.ReviewedMethodShape.read(official, OWNER, DRAW, DRAW_DESC),
+                dev.turboism.adapter.cubism.weaving.ReviewedMethodShape.read(official, OWNER, DRAW, DRAW_DESC),
                 composed,
                 "the composed shape must differ from the official one");
         assertNull(ShaderUniformTransformer.composedShape(fixture(OWNER, 2, true, true)));

@@ -9,7 +9,7 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.exportsettings.ExportSettingsHostProfile;
 import dev.turboism.exportsettings.ProtectedExportChooserProfile;
 import dev.turboism.kernel.KernelRuntime;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 
 /**
  * Declarative contributor for the verified export-settings hook and its
@@ -63,7 +63,7 @@ public final class ExportSettingsHookContributor implements HookContributor {
         final var host = environment.host().orElseThrow();
         final var profile = environment
                 .hostProfile(
-                        HostArtifactDigest.cached(host.artifact()),
+                        HostArtifactDigestCache.cached(host.artifact()),
                         ExportSettingsHostProfile::forArtifact,
                         ExportSettingsHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported export-settings host artifact"));
@@ -123,7 +123,7 @@ public final class ExportSettingsHookContributor implements HookContributor {
         try {
             final var profile = environment
                     .hostProfile(
-                            HostArtifactDigest.cached(host.artifact()),
+                            HostArtifactDigestCache.cached(host.artifact()),
                             ProtectedExportChooserProfile::forArtifact,
                             ProtectedExportChooserProfile::forReviewedVersion)
                     .orElseThrow(() -> new IllegalStateException("Unsupported protected-export chooser host artifact"));

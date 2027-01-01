@@ -1,6 +1,6 @@
 package dev.turboism.ui.workspace;
 
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 
 /**
  * Chooses the workspace provider matching the admitted host version. Not

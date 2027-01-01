@@ -1,15 +1,15 @@
 package dev.turboism.adapter.cubism.command;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbolValues;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbolValues;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.optionalHostSymbol;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.RollbackFailed;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorPsdImportOptions;
 import dev.turboism.sdk.cubism.command.EditorPsdReimportOptions;

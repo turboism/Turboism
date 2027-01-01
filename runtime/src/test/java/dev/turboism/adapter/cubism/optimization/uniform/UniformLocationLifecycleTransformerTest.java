@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.InvocationTargetException;
@@ -294,7 +294,7 @@ class UniformLocationLifecycleTransformerTest {
         elided.visitEnd();
         elidedWriter.visitEnd();
         // Admit the exact elided shape, then prove the missing receiver is rejected.
-        var shape = dev.turboism.adapter.cubism.optimization.ReviewedMethodShape.read(
+        var shape = dev.turboism.adapter.cubism.weaving.ReviewedMethodShape.read(
                 elidedWriter.toByteArray(), owner, "a", "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I");
         assertNotNull(shape);
         var gated = new UniformLocationLifecycleTransformer(
@@ -482,7 +482,7 @@ class UniformLocationLifecycleTransformerTest {
                     new UniformLocationLifecycleTransformer(loader, ARTIFACT, reference, role, EDITOR_VERSION);
             if (elided) {
                 var target = dev.turboism.adapter.cubism.optimization.glerror.GlGetErrorElisionTarget.of(
-                                dev.turboism.mapping.verification.ReviewedHostArtifacts.CUBISM_5_3_03)
+                                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.CUBISM_5_3_03)
                         .orElseThrow();
                 var elision = new dev.turboism.adapter.cubism.optimization.glerror.GlGetErrorElisionTransformer(
                         loader, ARTIFACT, reference, target);
@@ -490,7 +490,7 @@ class UniformLocationLifecycleTransformerTest {
                 assertNotNull(input, elision.failure());
                 transformer.acceptComposedShape(
                         "a",
-                        dev.turboism.adapter.cubism.optimization.ReviewedMethodShape.read(
+                        dev.turboism.adapter.cubism.weaving.ReviewedMethodShape.read(
                                 input, owner, "a", "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I"));
             }
             byte[] rewritten = transformer.transform(null, loader, owner, null, domain, input);

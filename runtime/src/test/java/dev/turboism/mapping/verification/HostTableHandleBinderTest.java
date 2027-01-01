@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.mapping.verification.contract.HostBindingTable;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import org.junit.jupiter.api.Test;

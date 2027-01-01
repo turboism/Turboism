@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.ModelTargetProjection;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
@@ -266,10 +266,10 @@ final class CanvasMoveGesture {
 
         private static Gesture pointGesture(
                 final Object action,
-                final dev.turboism.mapping.verification.VerifiedFieldHandle hitField,
-                final dev.turboism.mapping.verification.VerifiedFieldHandle undoField,
-                final dev.turboism.mapping.verification.VerifiedClassCheck referenceClass,
-                final dev.turboism.mapping.verification.VerifiedMethodCallSite sourceMethod,
+                final dev.turboism.mapping.verification.resolver.VerifiedFieldHandle hitField,
+                final dev.turboism.mapping.verification.resolver.VerifiedFieldHandle undoField,
+                final dev.turboism.mapping.verification.resolver.VerifiedClassCheck referenceClass,
+                final dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite sourceMethod,
                 final boolean vertex,
                 final VerifiedMemberResolver resolver,
                 final GeneratedEditorHistoryRuntimeCallSites handles) {

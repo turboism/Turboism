@@ -3,6 +3,13 @@ package dev.turboism.mapping.verification;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.turboism.mapping.verification.contract.HostArtifactFingerprint;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticSelectorResult;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecord;
+import dev.turboism.mapping.verification.contract.StaticVerificationReport;
+import dev.turboism.mapping.verification.contract.StaticVerificationStatus;
+import dev.turboism.mapping.verification.resolver.VerifiedAccessPlan;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;

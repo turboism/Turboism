@@ -6,9 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
-import dev.turboism.mapping.verification.CubismHostIdentity;
 import dev.turboism.mapping.verification.HostAppLibArtifactTest;
+import dev.turboism.mapping.verification.compat.CubismEditorReleaseDetector;
+import dev.turboism.mapping.verification.contract.CubismHostIdentity;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;

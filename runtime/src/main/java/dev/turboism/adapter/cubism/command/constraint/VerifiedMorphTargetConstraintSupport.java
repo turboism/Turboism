@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.command.constraint;
 
-import dev.turboism.mapping.verification.VerifiedClassCheck;
-import dev.turboism.mapping.verification.VerifiedFieldHandle;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedClassCheck;
+import dev.turboism.mapping.verification.resolver.VerifiedFieldHandle;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorMorphTargetConstraintEditRequest;
 import java.util.ArrayList;
 import java.util.Collections;

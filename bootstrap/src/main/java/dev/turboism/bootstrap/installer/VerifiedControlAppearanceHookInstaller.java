@@ -7,8 +7,8 @@ import dev.turboism.adapter.cubism.bytecode.ui.PartTreeRendererMethodTransformer
 import dev.turboism.bootstrap.HookInstallSession;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
-import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.ui.appearance.control.DeformerControlRowAppearanceProvider;
 import dev.turboism.ui.appearance.control.DeformerTreeControlAppearanceProvider;
 import dev.turboism.ui.appearance.control.NativeDeformerControlRowAppearanceBridge;

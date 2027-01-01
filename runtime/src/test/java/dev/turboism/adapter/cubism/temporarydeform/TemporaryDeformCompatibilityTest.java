@@ -6,8 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
-import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformPointerEvent;

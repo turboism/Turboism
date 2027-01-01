@@ -85,18 +85,18 @@ final class VerifiedEditorAuthoringTransactionHostTest {
         // Host learning (jobs ad4d4e75 + 08e1e2e2): the diagnostic must name the
         // failing selector and stay within the SDK's 128-char receipt budget —
         // the fixed sanitized message is dropped in favour of alias/kind.
-        final var access = new dev.turboism.mapping.verification.VerifiedAccessException(
+        final var access = new dev.turboism.mapping.verification.resolver.VerifiedAccessException(
                 "cubism.editor-model.model-image.create",
-                dev.turboism.mapping.verification.VerifiedAccessException.FailureKind.INVOCATION,
+                dev.turboism.mapping.verification.resolver.VerifiedAccessException.FailureKind.INVOCATION,
                 "Verified host method execution failed safely.",
                 null);
         assertEquals(
                 "authoring.callback-failed: VerifiedAccess[cubism.editor-model.model-image.create/INVOCATION]",
                 VerifiedEditorAuthoringTransactionHost.describeFailure("authoring.callback-failed", access));
         // Longest realistic alias plus the RESOLUTION kind must still fit.
-        final var longest = new dev.turboism.mapping.verification.VerifiedAccessException(
+        final var longest = new dev.turboism.mapping.verification.resolver.VerifiedAccessException(
                 "cubism.editor-model.parameter-controllable-source.all-parent-deformers",
-                dev.turboism.mapping.verification.VerifiedAccessException.FailureKind.RESOLUTION,
+                dev.turboism.mapping.verification.resolver.VerifiedAccessException.FailureKind.RESOLUTION,
                 "Verified host selector resolution failed safely.",
                 null);
         final String longForm =

@@ -10,8 +10,8 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
-import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;

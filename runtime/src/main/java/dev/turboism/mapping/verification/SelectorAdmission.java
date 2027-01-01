@@ -2,6 +2,7 @@ package dev.turboism.mapping.verification;
 
 import dev.turboism.mapping.selector.MeshToolSessionSelectorContract;
 import dev.turboism.mapping.selector.ModelingSelectionSelectorContract;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 
 /**
  * Admission checks that need a resolved host and therefore cannot live with the selector contracts.

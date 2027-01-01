@@ -1,5 +1,10 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.mapping.verification.compat.CubismEditorReleaseDetector;
+import dev.turboism.mapping.verification.compat.HostIdentityProbe;
+import dev.turboism.mapping.verification.contract.CubismHostIdentity;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Optional;

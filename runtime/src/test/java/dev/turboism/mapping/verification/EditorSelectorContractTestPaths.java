@@ -2,6 +2,7 @@ package dev.turboism.mapping.verification;
 
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.test.Stubs;
 import java.io.IOException;
 import java.net.URLClassLoader;

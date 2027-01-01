@@ -5,6 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.contract.StructureVerificationReport;
+import dev.turboism.mapping.verification.jar.ArtifactJarSession;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
+import dev.turboism.mapping.verification.jar.HostClassSourceAttestor;
+import dev.turboism.mapping.verification.jar.StaticSelectorVerifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -366,7 +373,7 @@ class ArtifactJarSessionTest {
                         new java.net.URL[] {jar.toUri().toURL()}, null) {};
                 ArtifactJarSession session = ArtifactJarSession.open()) {
             final StaticSelectorVerifier verifier = new StaticSelectorVerifier();
-            final StaticSelectorVerifier.StructureVerificationReport report = verifier.verifyStructure(jar, selectors);
+            final StructureVerificationReport report = verifier.verifyStructure(jar, selectors);
             assertTrue(report.allVerified(), "all synthetic selectors must verify statically");
             org.junit.jupiter.api.Assertions.assertEquals(
                     ownerCount,

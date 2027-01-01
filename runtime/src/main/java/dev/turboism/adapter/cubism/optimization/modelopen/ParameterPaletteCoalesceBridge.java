@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import dev.turboism.ui.host.EdtDispatch;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;

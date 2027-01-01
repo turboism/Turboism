@@ -1,12 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.readback;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
-import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.adapter.cubism.weaving.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.awt.EventQueue;
 import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;

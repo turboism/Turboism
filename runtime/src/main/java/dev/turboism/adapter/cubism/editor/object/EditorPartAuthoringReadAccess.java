@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.object;
 
 import dev.turboism.adapter.cubism.editor.object.EditorAuthoringGridReader.EmptyGridRowsPolicy;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorPartKeyformSelectorContract;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.PartAuthoringSnapshot;

@@ -8,9 +8,9 @@ import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.
 import dev.turboism.mapping.verification.EditorCommandAnimationVerificationManifest;
 import dev.turboism.mapping.verification.EditorCommandExportVerificationManifest;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCanvasSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPngRequest;

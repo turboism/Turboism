@@ -4,7 +4,7 @@ import dev.turboism.adapter.cubism.filechooser.FileChooserHistoryHostProfile;
 import dev.turboism.bootstrap.HookContributor;
 import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.installer.VerifiedFileChooserHistoryHookInstaller;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 
 /** Declarative contributor for the verified file-chooser history hook. */
 public final class FileChooserHistoryHookContributor implements HookContributor {
@@ -40,7 +40,7 @@ public final class FileChooserHistoryHookContributor implements HookContributor 
         final var host = environment.host().orElseThrow();
         final var profile = environment
                 .hostProfile(
-                        HostArtifactDigest.cached(host.artifact()),
+                        HostArtifactDigestCache.cached(host.artifact()),
                         FileChooserHistoryHostProfile::forArtifact,
                         FileChooserHistoryHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported file-chooser history host artifact"));

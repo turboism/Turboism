@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.HashMix64;
+import dev.turboism.adapter.cubism.weaving.HashMix64;
 
 /**
  * Provides fast array fingerprinting, point-digest mixing, and spatial grid sizing helpers for

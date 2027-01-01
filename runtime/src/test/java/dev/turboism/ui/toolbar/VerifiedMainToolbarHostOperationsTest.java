@@ -8,8 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator;
 import dev.turboism.mapping.selector.ModelingSelectionSelectorContract;
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
 import java.util.HashMap;
 import java.util.List;

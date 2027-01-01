@@ -4,7 +4,7 @@ import dev.turboism.adapter.cubism.physics.PhysicsEditorHostProfile;
 import dev.turboism.bootstrap.HookContributor;
 import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.installer.VerifiedPhysicsEditorHookInstaller;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 
 /** Declarative contributor for the verified Physics Settings editor hook. */
 public final class PhysicsEditorHookContributor implements HookContributor {
@@ -40,7 +40,7 @@ public final class PhysicsEditorHookContributor implements HookContributor {
         final var host = environment.host().orElseThrow();
         final PhysicsEditorHostProfile profile = environment
                 .hostProfile(
-                        HostArtifactDigest.cached(host.artifact()),
+                        HostArtifactDigestCache.cached(host.artifact()),
                         PhysicsEditorHostProfile::forArtifact,
                         PhysicsEditorHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported Physics Settings host artifact"));

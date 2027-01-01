@@ -2,9 +2,9 @@ package dev.turboism.adapter.cubism.deformbrush;
 
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.LifecycleOperationVetoedException;
-import dev.turboism.mapping.verification.VerifiedFieldHandle;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedFieldHandle;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushCapabilities;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushKind;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushService;

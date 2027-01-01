@@ -8,12 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.bootstrap.contributor.ui.CanvasOverlayHookContributor;
 import dev.turboism.bootstrap.installer.ui.CanvasOverlayHookInstaller;
-import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.CanvasOverlayVerificationManifest;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.overlay.NativeCanvasOverlayBridge;
 import java.io.InputStream;

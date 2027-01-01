@@ -8,8 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.diagnostics.CubismFacadeAuditEvent;
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithm;
@@ -561,7 +561,7 @@ final class TextureAtlasAutoLayoutDispatcherTest {
         }
     }
 
-    private static dev.turboism.mapping.verification.VerifiedMemberResolver resolver() {
+    private static dev.turboism.mapping.verification.resolver.VerifiedMemberResolver resolver() {
         final String receiver = internal(Receiver.class);
         final String settings = internal(Settings.class);
         final String data = internal(Data.class);

@@ -136,7 +136,7 @@
       "maxOccurrences": 1,
       "rationale": "Frozen legacy plural reflection query baseline (getMethods/getFields/getConstructors); migrate to HostHandleBinder and remove."
     },
-    "runtime/src/main/java/dev/turboism/mapping/verification/VerifiedMemberResolver.java": {
+    "runtime/src/main/java/dev/turboism/mapping/verification/resolver/VerifiedFunctionalProxyFactory.java": {
       "category": "legacy-plural-reflection-ratchet",
       "maxOccurrences": 1,
       "rationale": "Frozen legacy plural reflection query baseline (getMethods/getFields/getConstructors); migrate to HostHandleBinder and remove."

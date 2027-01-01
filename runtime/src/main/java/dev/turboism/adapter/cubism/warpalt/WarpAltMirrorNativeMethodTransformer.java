@@ -1,12 +1,12 @@
 package dev.turboism.adapter.cubism.warpalt;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
-import dev.turboism.adapter.cubism.optimization.TransformOutcome;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.weaving.TransformOutcome;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.net.URISyntaxException;
 import java.nio.file.Path;

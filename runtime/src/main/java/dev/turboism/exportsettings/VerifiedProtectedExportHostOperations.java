@@ -3,10 +3,10 @@ package dev.turboism.exportsettings;
 import static dev.turboism.exportsettings.ProtectedExportHostVocabulary.*;
 
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
 import dev.turboism.mapping.verification.ProtectedExportVerificationManifest;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.EdtDispatchException;

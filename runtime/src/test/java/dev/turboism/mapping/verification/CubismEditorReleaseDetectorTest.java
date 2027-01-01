@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.compat.CubismEditorReleaseDetector;
+import dev.turboism.mapping.verification.compat.HostIdentityProbe;
+import dev.turboism.mapping.verification.contract.CubismEditorReleaseDeclaration;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

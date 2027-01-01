@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.atlas.cache;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.objectweb.asm.ClassReader;

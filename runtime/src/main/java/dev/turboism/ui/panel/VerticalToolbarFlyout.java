@@ -1,6 +1,6 @@
 package dev.turboism.ui.panel;
 
-import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.toolbar.RightDockPanel;
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations;

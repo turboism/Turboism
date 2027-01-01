@@ -14,11 +14,8 @@ import static dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEdit
 import static dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditMethodCatalog.fixedMethodsFor;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.ActionLegacyAnchors;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.ActionOffsetAnchors;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.ActionTransformAnchors;
@@ -26,7 +23,10 @@ import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecod
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.SoftSelectionAnchor;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditMethodCatalog.MethodKey;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditMethodCatalog.MethodSpec;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;

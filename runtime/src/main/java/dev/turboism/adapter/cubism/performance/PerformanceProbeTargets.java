@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.performance;
 
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

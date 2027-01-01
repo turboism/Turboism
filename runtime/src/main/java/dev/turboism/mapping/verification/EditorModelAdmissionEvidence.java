@@ -1,5 +1,8 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+
 /**
  * Reviewed Editor-model trust-root material reusable by admitted UI providers.
  *

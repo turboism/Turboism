@@ -5,7 +5,8 @@ import dev.turboism.adapter.cubism.externalapp.ExternalAppCallbackHookTarget;
 import dev.turboism.bootstrap.HookInstallSession;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
@@ -84,7 +85,7 @@ public final class VerifiedExternalAppCallbackHookInstaller implements AutoClose
 
     private static ExternalAppCallbackHookTarget resolveTargetForExactArtifact(final Path hostArtifact)
             throws IOException {
-        final HostArtifactDigest digest = HostArtifactDigest.cached(hostArtifact);
+        final HostArtifactDigest digest = HostArtifactDigestCache.cached(hostArtifact);
         return ExternalAppCallbackHookTarget.of(digest)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Unsupported Cubism artifact for external-application callback guard hook"

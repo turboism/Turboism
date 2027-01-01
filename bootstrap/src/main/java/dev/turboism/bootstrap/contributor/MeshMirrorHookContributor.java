@@ -1,15 +1,15 @@
 package dev.turboism.bootstrap.contributor;
 
 import dev.turboism.adapter.cubism.mesh.MeshMirrorHostProfile;
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.HookContributor;
 import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.NativeOptimizationHookContributor;
 import dev.turboism.bootstrap.installer.VerifiedMeshMirrorHookInstaller;
 import dev.turboism.core.lifecycle.CapabilityAdmission;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;

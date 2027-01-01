@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.mirror;
 
-import dev.turboism.adapter.cubism.optimization.BatchRetransform;
+import dev.turboism.adapter.cubism.weaving.BatchRetransform;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.Instrumentation;

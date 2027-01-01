@@ -3,9 +3,9 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.invoke.MethodHandle;
@@ -517,7 +517,7 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             final Path artifact = CodeSources.pathOf(meshOps.getProtectionDomain());
             if (loader == null
                     || artifact == null
-                    || !ReviewedHostArtifacts.isReviewed(HostArtifactDigest.cached(artifact))) {
+                    || !ReviewedHostArtifacts.isReviewed(HostArtifactDigestCache.cached(artifact))) {
                 return Optional.empty();
             }
             final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);

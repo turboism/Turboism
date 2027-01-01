@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorAddParameterForRotationDeformerRequest;
 import dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest;
 import dev.turboism.sdk.cubism.command.EditorAutoCreateDeformersRequest;

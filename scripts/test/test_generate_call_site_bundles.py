@@ -172,7 +172,7 @@ class GenerateCallSiteBundlesTest(unittest.TestCase):
             spec = gen.parse_bundle_manifest(manifest, "strict.json")
             rendered = gen.render_bundle_java(spec)
             self.assertIn(
-                "import dev.turboism.mapping.verification.VerifiedAccessException;",
+                "import dev.turboism.mapping.verification.resolver.VerifiedAccessException;",
                 rendered,
             )
             self.assertIn('return require(strictMethod, "cubism.sample.strict-method");', rendered)

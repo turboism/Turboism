@@ -1,13 +1,13 @@
 package dev.turboism.adapter.cubism.optimization.renderpass;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.HashSet;

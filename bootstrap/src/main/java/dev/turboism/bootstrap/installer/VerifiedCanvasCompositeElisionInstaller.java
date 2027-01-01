@@ -1,9 +1,9 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElisionBridge;
 import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElisionTarget;
 import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElisionTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
 import dev.turboism.bootstrap.Admission;
 import dev.turboism.bootstrap.BridgeLayer;
 import dev.turboism.bootstrap.InstallContext;

@@ -6,7 +6,7 @@ import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateBridgeSup
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;

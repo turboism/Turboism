@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.interpolation;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.io.*;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;

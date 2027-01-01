@@ -2,8 +2,8 @@ package dev.turboism.mapping.verification.modeling;
 
 import dev.turboism.mapping.verification.DeformerLifecycleVerificationManifest;
 import dev.turboism.mapping.verification.ModelingSoloVerificationManifest;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.VerifiedSliceLoaderSupport;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedSliceLoaderSupport;
 import java.util.Optional;
 
 /**

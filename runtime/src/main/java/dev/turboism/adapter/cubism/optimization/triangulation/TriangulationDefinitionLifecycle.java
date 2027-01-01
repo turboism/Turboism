@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import com.sun.management.HotSpotDiagnosticMXBean;
 import dev.turboism.adapter.cubism.optimization.OwnedInstrumentation;
-import dev.turboism.mapping.verification.ArtifactJarSession;
+import dev.turboism.mapping.verification.jar.ArtifactJarSession;
 import java.lang.instrument.ClassDefinition;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;

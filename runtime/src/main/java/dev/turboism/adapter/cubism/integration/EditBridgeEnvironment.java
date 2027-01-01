@@ -114,7 +114,7 @@ public final class EditBridgeEnvironment {
      * @param mainWindow the main window
      */
     public static EditBridgeEnvironment production(
-            final dev.turboism.mapping.verification.VerifiedMemberResolver resolver,
+            final dev.turboism.mapping.verification.resolver.VerifiedMemberResolver resolver,
             final EditSessionService editSessions,
             final PluginContext pluginContext,
             final Supplier<Optional<DocumentId>> activeDocument,
@@ -138,7 +138,7 @@ public final class EditBridgeEnvironment {
      * @param approvalGate the approval gate
      */
     public static EditBridgeEnvironment production(
-            final dev.turboism.mapping.verification.VerifiedMemberResolver resolver,
+            final dev.turboism.mapping.verification.resolver.VerifiedMemberResolver resolver,
             final EditSessionService editSessions,
             final PluginContext pluginContext,
             final Supplier<Optional<DocumentId>> activeDocument,
@@ -164,7 +164,7 @@ public final class EditBridgeEnvironment {
      * @param mainWindow the main window
      */
     public static EditBridgeEnvironment production(
-            final dev.turboism.mapping.verification.VerifiedMemberResolver resolver,
+            final dev.turboism.mapping.verification.resolver.VerifiedMemberResolver resolver,
             final EditSessionService editSessions,
             final Supplier<Optional<DocumentId>> activeDocument,
             final Supplier<Optional<Object>> mainWindow) {
@@ -184,7 +184,7 @@ public final class EditBridgeEnvironment {
      * @param approvalGate the approval gate
      */
     public static EditBridgeEnvironment production(
-            final dev.turboism.mapping.verification.VerifiedMemberResolver resolver,
+            final dev.turboism.mapping.verification.resolver.VerifiedMemberResolver resolver,
             final EditSessionService editSessions,
             final Supplier<Optional<DocumentId>> activeDocument,
             final EditApprovalGate approvalGate) {

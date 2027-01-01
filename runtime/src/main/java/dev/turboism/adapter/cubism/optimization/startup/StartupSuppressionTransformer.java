@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.optimization.startup;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.util.Objects;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;

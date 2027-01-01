@@ -2,13 +2,13 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.ArtifactJarSession;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.ArtifactJarSession;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.InputStream;
 import java.lang.reflect.Modifier;
 import java.net.URI;
@@ -87,7 +87,7 @@ final class LazyTriangulationEdgePreparation {
         Path hostPath = Path.of(hostOrigin), kotlinPath = hostPath.getParent().resolve(KOTLIN_JAR);
         // Whole-JAR identity stays the outer trust boundary: an unreviewed build never reaches
         // the structural contract below. Everything inside the JAR is admitted by live shape.
-        String cubismVersion = ReviewedHostArtifacts.cubismVersionOf(HostArtifactDigest.cached(hostPath))
+        String cubismVersion = ReviewedHostArtifacts.cubismVersionOf(HostArtifactDigestCache.cached(hostPath))
                 .orElseThrow(() -> new IllegalArgumentException("unreviewed complete host JAR"));
         require(Files.isRegularFile(kotlinPath), "unreviewed complete Kotlin JAR");
         String mathName = mathSingleton(cubismVersion);

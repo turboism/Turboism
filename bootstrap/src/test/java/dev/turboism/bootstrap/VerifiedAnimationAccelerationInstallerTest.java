@@ -8,7 +8,7 @@ import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationB
 import dev.turboism.bootstrap.installer.VerifiedAnimationAccelerationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;

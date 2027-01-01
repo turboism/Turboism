@@ -1,7 +1,7 @@
 package dev.turboism.bootstrap;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
-import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.ClassDefinition;
@@ -790,7 +790,7 @@ public final class HookInstrumentation {
 
     /** Direct delegating {@link Instrumentation} wrapper avoiding reflective proxy dispatch. */
     private static final class ReportingInstrumentation
-            implements Instrumentation, dev.turboism.adapter.cubism.optimization.LoadedClassIndex.SnapshotAware {
+            implements Instrumentation, dev.turboism.adapter.cubism.weaving.LoadedClassIndex.SnapshotAware {
         private final Instrumentation delegate;
         private final Multiplexer multiplexer;
         private final String hookId;
@@ -814,7 +814,7 @@ public final class HookInstrumentation {
         }
 
         @Override
-        public dev.turboism.adapter.cubism.optimization.LoadedClassIndex sharedLoadedClassIndex() {
+        public dev.turboism.adapter.cubism.weaving.LoadedClassIndex sharedLoadedClassIndex() {
             return loadedClasses == null ? null : loadedClasses.sharedIfActive();
         }
 

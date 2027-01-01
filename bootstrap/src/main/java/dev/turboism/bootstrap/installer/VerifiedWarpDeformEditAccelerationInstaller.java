@@ -1,10 +1,10 @@
 package dev.turboism.bootstrap.installer;
 
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBridge;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditTarget;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.Admission;
 import dev.turboism.bootstrap.BridgeLayer;
 import dev.turboism.bootstrap.HookEnvironment;

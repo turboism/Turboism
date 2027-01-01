@@ -2,8 +2,8 @@ package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.internal.Requirements;
-import dev.turboism.mapping.verification.BytecodeContractTable;
-import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.Label;

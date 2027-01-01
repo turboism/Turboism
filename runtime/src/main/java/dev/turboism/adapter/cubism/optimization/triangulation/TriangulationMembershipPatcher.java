@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.InstructionReplayBuffer;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;

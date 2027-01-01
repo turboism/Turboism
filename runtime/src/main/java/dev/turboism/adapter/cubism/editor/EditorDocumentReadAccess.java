@@ -12,7 +12,7 @@ import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecy
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.EditorAnimationTimelineAccess;
 import dev.turboism.adapter.cubism.editor.timeline.GeneratedEditorTimelineCallSites;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoFaceWriteSelectorContract;

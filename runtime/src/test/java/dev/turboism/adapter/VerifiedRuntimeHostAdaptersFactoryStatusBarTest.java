@@ -5,9 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.SliceContract;
 import dev.turboism.mapping.verification.StatusBarVerificationManifest;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.SliceContract;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;

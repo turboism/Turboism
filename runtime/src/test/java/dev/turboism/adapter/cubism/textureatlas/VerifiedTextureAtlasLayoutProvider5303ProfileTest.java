@@ -2,9 +2,9 @@ package dev.turboism.adapter.cubism.textureatlas;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;

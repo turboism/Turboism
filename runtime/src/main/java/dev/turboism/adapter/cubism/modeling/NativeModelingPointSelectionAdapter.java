@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.modeling;
 import static dev.turboism.adapter.cubism.modeling.NativeModelingPointProjector.*;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.mesh.SelectionMode;
 import java.util.ArrayList;
 import java.util.HashSet;

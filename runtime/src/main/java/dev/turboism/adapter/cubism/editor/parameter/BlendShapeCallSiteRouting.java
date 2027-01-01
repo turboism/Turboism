@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.parameter;
 
-import dev.turboism.mapping.verification.VerifiedFieldHandle;
+import dev.turboism.mapping.verification.resolver.VerifiedFieldHandle;
 import dev.turboism.sdk.cubism.model.ParameterInterpolation;
 
 /** Prebound call-site routing helper for {@link BlendShapeHostSupport}. */

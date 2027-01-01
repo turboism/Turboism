@@ -1,7 +1,7 @@
 package dev.turboism.adapter.host;
 
 import dev.turboism.adapter.cubism.mesh.MeshToolCoordinator;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.ui.contribution.EditorUiContributionProvider;
 import dev.turboism.ui.contribution.EditorUiProviderAdmission;
 import dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry;

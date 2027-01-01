@@ -5,8 +5,8 @@ import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOpera
 import dev.turboism.adapter.cubism.command.batch.BatchSceneExportPlanner;
 import dev.turboism.adapter.cubism.command.batch.GeneratedBatchSceneExportCallSites;
 import dev.turboism.adapter.cubism.command.motion.MotionExportNativeContract;
-import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;

@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.physics;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterOverview;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterPanelSurface;

@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.command.multikey;
 
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyFormSupport.ArtPathTargetKeyform;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;

@@ -9,7 +9,7 @@ import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.POP;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import org.objectweb.asm.ClassReader;

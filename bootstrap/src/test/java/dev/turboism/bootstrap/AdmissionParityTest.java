@@ -34,7 +34,7 @@ import dev.turboism.bootstrap.installer.VerifiedWarpGridInterpolationInstaller;
 import dev.turboism.bootstrap.installer.VerifiedWarpNormalPointElisionInstaller;
 import dev.turboism.bootstrap.installer.VerifiedWarpPositionProjectionInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;

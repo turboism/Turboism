@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.workspace;
 
 import dev.turboism.mapping.verification.RecentPreviewAliases;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.awt.Component;
 import java.io.File;
 import java.nio.file.Files;

@@ -51,7 +51,7 @@ final class LoadedClassSnapshot {
      *
      * @return the active shared index, or {@code null}
      */
-    synchronized dev.turboism.adapter.cubism.optimization.LoadedClassIndex sharedIfActive() {
+    synchronized dev.turboism.adapter.cubism.weaving.LoadedClassIndex sharedIfActive() {
         if (!active || instrumentation == null) {
             return null;
         }

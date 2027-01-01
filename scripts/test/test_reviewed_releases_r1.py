@@ -65,7 +65,7 @@ def write_tree(root: Path, versions: tuple[str, ...] = VERSIONS) -> None:
             "core/compatibility-policy/src/main/java/dev/turboism/compatibility/policy/ReviewedCubismReleases.java"
         ),
         Path(
-            "runtime/src/main/java/dev/turboism/mapping/verification/CorePublicApiTrustRoots.java"
+            "runtime/src/main/java/dev/turboism/mapping/verification/contract/CorePublicApiTrustRoots.java"
         ),
         Path("runtime/src/main/java/dev/turboism/adapter/cubism/core/CoreVersionExpectation.java"),
     ]:

@@ -3,6 +3,10 @@ package dev.turboism.mapping.verification;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecord;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecordLoader;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorEditDeformerSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorEditParameterKeySelectorContract;
 import dev.turboism.mapping.verification.selector.EditorEditParameterStructureSelectorContract;

@@ -5,7 +5,7 @@ import static org.objectweb.asm.Opcodes.*;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.SingleTargetPatchTracker;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import org.objectweb.asm.ClassReader;

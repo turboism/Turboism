@@ -1409,7 +1409,7 @@ class VerifiedInstallTest {
                     final byte[] bytes) {
                 final byte[] out = delegate.transform(loader, name, redefined, domain, bytes);
                 if (out != null) {
-                    dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter.recordSlotKey(slotKey);
+                    dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter.recordSlotKey(slotKey);
                 }
                 return out;
             }

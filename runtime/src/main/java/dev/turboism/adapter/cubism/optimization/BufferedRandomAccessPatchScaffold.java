@@ -19,6 +19,7 @@ import static org.objectweb.asm.Opcodes.PUTFIELD;
 import static org.objectweb.asm.Opcodes.RETURN;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
 import dev.turboism.internal.Requirements;
 import java.util.HashMap;
 import java.util.HashSet;

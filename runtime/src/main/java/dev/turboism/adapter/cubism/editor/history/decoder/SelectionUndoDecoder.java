@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry.WriterFootprint;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
@@ -94,7 +94,7 @@ final class SelectionUndoDecoder implements NativeHistoryDecoder {
     private static Optional<String> selectionCount(
             final VerifiedMemberResolver resolver,
             final java.util.function.Function<
-                            HistoryDecoderRuntime, dev.turboism.mapping.verification.VerifiedMethodCallSite>
+                            HistoryDecoderRuntime, dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite>
                     methodSelector,
             final Object entry) {
         if (!NativeHistoryDecoderRegistry.authorized(

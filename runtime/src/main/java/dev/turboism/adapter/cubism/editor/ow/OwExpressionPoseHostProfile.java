@@ -1,14 +1,14 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
-import dev.turboism.mapping.verification.CubismVersionAdapter;
-import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.mapping.verification.compat.CubismVersionAdapter;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 /**
  * Immutable per-version host symbol profile loaded from {@code target-classes/ow-expression-pose.json}
- * via {@link CubismVersionAdapter} and {@link dev.turboism.mapping.verification.ReviewedResourceTable}.
+ * via {@link CubismVersionAdapter} and {@link dev.turboism.mapping.verification.contract.ReviewedResourceTable}.
  *
  * <p>No obfuscated Cubism class, field, or method names are hardcoded in Java; every cross-version
  * difference across all 21 reviewed Cubism releases is externalized in the v2 host table.</p>

@@ -4,7 +4,7 @@ import dev.turboism.core.io.AtomicMoves;
 import dev.turboism.core.io.png.FastPngEncoder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService;
 import java.awt.AlphaComposite;
 import java.awt.Graphics2D;

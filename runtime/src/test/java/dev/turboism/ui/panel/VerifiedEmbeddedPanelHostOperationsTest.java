@@ -10,9 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.plugin.Registration;
@@ -1378,7 +1378,7 @@ public class VerifiedEmbeddedPanelHostOperationsTest {
         // The resolver fails closed by wrapping host invocation failures; the cleanup
         // must still drop the paletteMenuMap entry and the menu item.
         assertThrows(
-                dev.turboism.mapping.verification.VerifiedAccessException.class,
+                dev.turboism.mapping.verification.resolver.VerifiedAccessException.class,
                 () -> runOnEdt(() -> host.operations.addPanel(
                         new EmbeddedPanelContributionDescriptor(
                                 "turboism.core",

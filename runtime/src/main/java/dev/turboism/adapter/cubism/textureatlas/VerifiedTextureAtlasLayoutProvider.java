@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlan;
 import java.util.Objects;
 import java.util.Optional;

@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter;
-import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashSet;
 import java.util.Objects;

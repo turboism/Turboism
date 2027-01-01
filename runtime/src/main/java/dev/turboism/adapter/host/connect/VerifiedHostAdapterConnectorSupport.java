@@ -213,10 +213,11 @@ public final class VerifiedHostAdapterConnectorSupport {
         final String version = slice.contract().isPresent()
                 ? slice.contract().orElseThrow().sourceVersion()
                 : dev.turboism.mapping.verification.ProjectWorkspaceVerificationManifest.versionForArtifact(
-                        dev.turboism.mapping.verification.HostArtifactDigest.cached(slice.verifiedArtifact()));
+                        dev.turboism.mapping.verification.jar.HostArtifactDigestCache.cached(slice.verifiedArtifact()));
         final java.util.function.Consumer<java.awt.Color> refreshBackground =
-                dev.turboism.mapping.verification.ReviewedHostArtifacts.isReviewed(
-                                dev.turboism.mapping.verification.HostArtifactDigest.cached(slice.verifiedArtifact()))
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.isReviewed(
+                                dev.turboism.mapping.verification.jar.HostArtifactDigestCache.cached(
+                                        slice.verifiedArtifact()))
                         ? new dev.turboism.adapter.ui.OffCanvasBackgroundHostAccess(
                                 slice.verifiedArtifact(), slice.hostClassLoader())
                         : background -> {};
@@ -235,7 +236,7 @@ public final class VerifiedHostAdapterConnectorSupport {
     public static dev.turboism.ui.appearance.AppearanceHostProvider productionAppearanceProviderForVersion(
             final String version,
             final dev.turboism.ui.appearance.FlatLafAppearanceHostProvider.HostOperations hostOperations) {
-        if (!dev.turboism.mapping.verification.ReviewedHostArtifacts.admitsFullRuntime(version)) {
+        if (!dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.admitsFullRuntime(version)) {
             return new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider();
         }
         return new dev.turboism.ui.appearance.FlatLafAppearanceHostProvider(version, hostOperations);

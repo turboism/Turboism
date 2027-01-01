@@ -5,6 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.mapping.verification.compat.CompatibilityResolution;
+import dev.turboism.mapping.verification.compat.CubismHostCompatibilityResolver;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.resolver.SliceResolverFactory;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;

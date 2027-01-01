@@ -55,8 +55,8 @@ final class TextureThumbnail {
     }
 
     static int[] readArgbRaster(
-            final dev.turboism.mapping.verification.VerifiedMethodCallSite intBufferSite,
-            final dev.turboism.mapping.verification.VerifiedMethodCallSite jbufferedSite,
+            final dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite intBufferSite,
+            final dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite jbufferedSite,
             final Object image,
             final int width,
             final int height) {

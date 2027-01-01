@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.editor.object;
 
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -57,7 +57,7 @@ abstract class EditorObjectReadSnapshotSupport {
 
     volatile GeneratedEditorObjectReadCallSites callSites;
 
-    volatile dev.turboism.mapping.verification.VerifiedCallSiteBundle compositionBundle;
+    volatile dev.turboism.mapping.verification.resolver.VerifiedCallSiteBundle compositionBundle;
 
     volatile dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionReadSupport compositionSupport;
 
@@ -83,7 +83,7 @@ abstract class EditorObjectReadSnapshotSupport {
             if (closed) throw new IllegalStateException("EditorObjectReadCore is closed.");
             if (compositionSupport == null) {
                 compositionSupport =
-                        dev.turboism.mapping.verification.VerifiedCallSiteBundle.build(resolver, bundle -> {
+                        dev.turboism.mapping.verification.resolver.VerifiedCallSiteBundle.build(resolver, bundle -> {
                             compositionBundle = bundle;
                             return dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionReadSupport
                                     .bind(bundle);
@@ -397,7 +397,7 @@ abstract class EditorObjectReadSnapshotSupport {
     }
 
     boolean sourceFlag(
-            final dev.turboism.mapping.verification.VerifiedMethodCallSite site,
+            final dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite site,
             final Object source,
             final String label) {
         return flag(site.invoke(source), label);

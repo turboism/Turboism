@@ -5,11 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.bootstrap.contributor.ExportSettingsHookContributor;
 import dev.turboism.exportsettings.ProtectedExportChooserProfile;
-import dev.turboism.mapping.verification.CompatibilityResolution;
-import dev.turboism.mapping.verification.CubismHostIdentity;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.HostIdentityProbe;
-import dev.turboism.mapping.verification.SliceContract;
+import dev.turboism.mapping.verification.compat.CompatibilityResolution;
+import dev.turboism.mapping.verification.compat.HostIdentityProbe;
+import dev.turboism.mapping.verification.contract.CubismHostIdentity;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.SliceContract;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;

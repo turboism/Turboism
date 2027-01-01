@@ -438,10 +438,7 @@ final class EditOverlayFrameStateReuseTest {
             final EditModelTopologyCache cache = (EditModelTopologyCache)
                     unsafeCls.getMethod("allocateInstance", Class.class).invoke(unsafe, EditModelTopologyCache.class);
             setField(cache, "viewContextRef", new java.lang.ref.WeakReference<>(modelingView));
-            setField(
-                    cache,
-                    "deformerEpochs",
-                    new dev.turboism.adapter.cubism.optimization.WeakIdentityMap<Object, Long>());
+            setField(cache, "deformerEpochs", new dev.turboism.adapter.cubism.weaving.WeakIdentityMap<Object, Long>());
             return cache;
         }
 

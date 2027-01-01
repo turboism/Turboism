@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.mesh.MeshMirrorHostProfile;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;

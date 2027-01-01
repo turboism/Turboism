@@ -2,13 +2,13 @@ package dev.turboism.adapter.cubism.optimization.geometry;
 
 import static dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchAccessorEmitter.*;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
 import dev.turboism.core.reflect.HostAccessorFactory;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Modifier;

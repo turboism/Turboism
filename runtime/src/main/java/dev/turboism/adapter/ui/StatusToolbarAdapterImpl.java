@@ -57,7 +57,7 @@ public final class StatusToolbarAdapterImpl implements StatusToolbarAdapter {
      * @return an adapter bound to that resolver's declared host and mapping generation
      */
     public static StatusToolbarAdapter connectedVerifiedCx(
-            final dev.turboism.mapping.verification.VerifiedMemberResolver resolver) {
+            final dev.turboism.mapping.verification.resolver.VerifiedMemberResolver resolver) {
         Objects.requireNonNull(resolver, "resolver");
         if (!resolver.authorizes(
                 dev.turboism.mapping.verification.StatusBarVerificationManifest.ADAPTER_SLICE_ID,

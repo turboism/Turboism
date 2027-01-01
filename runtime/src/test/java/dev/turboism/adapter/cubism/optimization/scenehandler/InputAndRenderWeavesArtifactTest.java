@@ -12,9 +12,9 @@ import dev.turboism.adapter.cubism.optimization.warpdraw.WarpNormalPointElisionT
 import dev.turboism.adapter.cubism.optimization.warpdraw.WarpNormalPointElisionTransformer;
 import dev.turboism.adapter.cubism.warpalt.WarpAltMirrorHostProfile;
 import dev.turboism.adapter.cubism.warpalt.WarpAltMirrorNativeMethodTransformer;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;

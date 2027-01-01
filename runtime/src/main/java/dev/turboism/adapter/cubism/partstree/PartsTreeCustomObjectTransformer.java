@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.partstree;
 
 import dev.turboism.adapter.cubism.customtree.CustomTreeBytecodeWeaver;
-import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashSet;
 import java.util.Objects;

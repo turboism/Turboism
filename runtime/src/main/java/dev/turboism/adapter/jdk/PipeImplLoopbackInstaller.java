@@ -1,6 +1,6 @@
 package dev.turboism.adapter.jdk;
 
-import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
+import dev.turboism.adapter.cubism.weaving.LoadedClassIndex;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.Instrumentation;
 import java.util.Objects;

@@ -12,7 +12,7 @@ import java.util.Optional;
  * Internal host bridge contract for headless shape copy/paste operations.
  *
  * <p>All production implementations resolve host classes, fields, and methods strictly through
- * externalized verification manifests via {@link dev.turboism.mapping.verification.VerifiedMemberResolver}
+ * externalized verification manifests via {@link dev.turboism.mapping.verification.resolver.VerifiedMemberResolver}
  * with zero hardcoded obfuscated symbol names and zero polling loops.</p>
  */
 public interface ShapeCopyPasteHostBridge {

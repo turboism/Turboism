@@ -1,7 +1,7 @@
 package dev.turboism.exportsettings;
 
 import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
-import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.adapter.cubism.weaving.WeakIdentityMap;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;

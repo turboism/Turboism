@@ -1,8 +1,8 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.warpdraw.WarpNormalPointElisionTarget;
 import dev.turboism.adapter.cubism.optimization.warpdraw.WarpNormalPointElisionTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.Admission;
 import dev.turboism.bootstrap.BridgeFactory;
 import dev.turboism.bootstrap.InstallContext;

@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.mirror;
 
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
 
 /**
  * Reviewed per-version mirror-host selectors loaded from the dedicated target-class table.

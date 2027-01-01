@@ -4,7 +4,7 @@ import dev.turboism.bootstrap.BootstrapThreadFactory.PhaseExecutor;
 import dev.turboism.bootstrap.BootstrapThreadFactory.WaitStatus;
 import dev.turboism.bootstrap.HookInstallCostProbe.PhaseTotals;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.ArtifactJarSession;
+import dev.turboism.mapping.verification.jar.ArtifactJarSession;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.util.ArrayList;
 import java.util.Collection;

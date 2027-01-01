@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.command.multikey;
 
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

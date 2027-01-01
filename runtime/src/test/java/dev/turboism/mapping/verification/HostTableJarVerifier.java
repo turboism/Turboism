@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipTarget;
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateTarget;
 import dev.turboism.mapping.schema.HostTableValidator;
+import dev.turboism.mapping.verification.contract.HostBindingTable;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodType;

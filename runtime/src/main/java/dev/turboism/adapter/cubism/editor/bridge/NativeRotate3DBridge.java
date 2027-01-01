@@ -4,7 +4,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Rotate3D;
 import dev.turboism.sdk.cubism.model.Rotate3DBinding;
@@ -321,7 +321,7 @@ public final class NativeRotate3DBridge {
             final Object modelSource,
             final java.util.function.Function<
                             GeneratedEditorBridgeExtensionsCallSites,
-                            dev.turboism.mapping.verification.VerifiedMethodCallSite>
+                            dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite>
                     collectionMethod,
             final Map<String, ParameterId> paramByGuid,
             final List<Rotate3DBinding> out) {
@@ -402,11 +402,11 @@ public final class NativeRotate3DBridge {
             final VerifiedMemberResolver resolver, final Object modelSource, final String targetId) {
         for (final java.util.function.Function<
                         GeneratedEditorBridgeExtensionsCallSites,
-                        dev.turboism.mapping.verification.VerifiedMethodCallSite>
+                        dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite>
                 collectionMethod : List
                         .<java.util.function.Function<
                                         GeneratedEditorBridgeExtensionsCallSites,
-                                        dev.turboism.mapping.verification.VerifiedMethodCallSite>>
+                                        dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite>>
                                 of(
                                         GeneratedEditorBridgeExtensionsCallSites::modelSourceAllDeformers,
                                         GeneratedEditorBridgeExtensionsCallSites::modelSourceAllArtMeshes,
@@ -505,7 +505,7 @@ public final class NativeRotate3DBridge {
             final VerifiedMemberResolver resolver,
             final java.util.function.Function<
                             GeneratedEditorBridgeExtensionsCallSites,
-                            dev.turboism.mapping.verification.VerifiedMethodCallSite>
+                            dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite>
                     method,
             final Object target) {
         final Object raw = NativeExtensionBridgeSupport.withHandles(
@@ -517,7 +517,7 @@ public final class NativeRotate3DBridge {
             final VerifiedMemberResolver resolver,
             final java.util.function.Function<
                             GeneratedEditorBridgeExtensionsCallSites,
-                            dev.turboism.mapping.verification.VerifiedMethodCallSite>
+                            dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite>
                     method,
             final Object target) {
         final Object raw = NativeExtensionBridgeSupport.withHandles(

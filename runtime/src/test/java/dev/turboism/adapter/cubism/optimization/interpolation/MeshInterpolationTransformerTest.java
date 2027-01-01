@@ -164,8 +164,9 @@ final class MeshInterpolationTransformerTest {
     @Test
     @ReviewedCubismArtifactTest
     void realJarBytesDeclareTheTargetClassAndTransformOnEveryReviewedVersion() throws Exception {
-        final var targets = dev.turboism.adapter.cubism.optimization.TargetClassTable.load("mesh-interpolation");
-        for (String version : dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions()) {
+        final var targets = dev.turboism.adapter.cubism.weaving.TargetClassTable.load("mesh-interpolation");
+        for (String version :
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.reviewedCubismVersions()) {
             java.nio.file.Path jar;
             try {
                 jar = dev.turboism.mapping.verification.EditorSelectorContractTestPaths.artifact(version);

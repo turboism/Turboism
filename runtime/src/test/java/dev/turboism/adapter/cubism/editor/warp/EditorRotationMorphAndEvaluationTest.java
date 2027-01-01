@@ -3,8 +3,8 @@ package dev.turboism.adapter.cubism.editor.warp;
 import static dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import java.util.List;

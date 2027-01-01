@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization;
 
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;

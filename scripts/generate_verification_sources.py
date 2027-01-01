@@ -565,6 +565,8 @@ def render_model_update_targets(root: Path) -> dict[str, str]:
                 raise GenerationError(f"{relative}: targets must consume generated rows")
     content = """package dev.turboism.mapping.verification;
 
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.util.List;
 
 /** Reviewed model-update declaration data; generated from verification-sources/model-update-targets.json. */

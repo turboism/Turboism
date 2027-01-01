@@ -7,7 +7,7 @@ import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.installer.VerifiedObjectContextMenuHookInstaller;
 import dev.turboism.bootstrap.installer.VerifiedParameterPointContextMenuHookInstaller;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import dev.turboism.ui.context.NativeObjectContextMenuBridge;
 import dev.turboism.ui.context.NativeParameterPointContextMenuBridge;
 import java.util.ArrayList;
@@ -51,7 +51,7 @@ public final class ObjectContextMenuHookContributor implements HookContributor {
         final var host = environment.host().orElseThrow();
         final ObjectContextMenuHostProfile profile = environment
                 .hostProfile(
-                        HostArtifactDigest.cached(host.artifact()),
+                        HostArtifactDigestCache.cached(host.artifact()),
                         ObjectContextMenuHostProfile::forArtifact,
                         ObjectContextMenuHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported object context-menu host artifact"));
@@ -80,7 +80,7 @@ public final class ObjectContextMenuHookContributor implements HookContributor {
 
             final ParameterPointContextMenuHostProfile parameterPointProfile = environment
                     .hostProfile(
-                            HostArtifactDigest.cached(host.artifact()),
+                            HostArtifactDigestCache.cached(host.artifact()),
                             ParameterPointContextMenuHostProfile::forArtifact,
                             ParameterPointContextMenuHostProfile::forReviewedVersion)
                     .orElseThrow(

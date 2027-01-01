@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.customtree;
 
-import dev.turboism.adapter.cubism.optimization.BatchRetransform;
-import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
+import dev.turboism.adapter.cubism.weaving.BatchRetransform;
+import dev.turboism.adapter.cubism.weaving.LoadedClassIndex;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;

@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.modeling;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.BytecodeContractTable;
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;

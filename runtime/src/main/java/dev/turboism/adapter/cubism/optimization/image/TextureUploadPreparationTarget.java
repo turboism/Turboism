@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.image;
 
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.IOException;
 import java.nio.file.Path;
 
@@ -49,7 +49,7 @@ public final class TextureUploadPreparationTarget {
      */
     public static Path requireReviewedJogl(final Path artifact) throws IOException {
         final Path jogl = joglArtifact(artifact);
-        if (!ReviewedHostArtifacts.isReviewedJogl(HostArtifactDigest.cached(jogl))) {
+        if (!ReviewedHostArtifacts.isReviewedJogl(HostArtifactDigestCache.cached(jogl))) {
             throw new IllegalArgumentException("texture preparation requires reviewed JOGL artifact");
         }
         return jogl;

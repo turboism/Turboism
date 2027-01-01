@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.deformer;
 
-import dev.turboism.adapter.cubism.optimization.BatchRetransform;
+import dev.turboism.adapter.cubism.weaving.BatchRetransform;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.sdk.appearance.DeformerPart;
 import dev.turboism.ui.appearance.DeformerPalette;

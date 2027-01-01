@@ -454,15 +454,16 @@ def api_strings(path: Path) -> tuple[int, set[str]]:
 ASM_API_EXEMPT_CLASSES = frozenset(
     {
         "dev/turboism/adapter/bytecode/AdapterBytecode",
-        "dev/turboism/adapter/cubism/optimization/HostClassWriters",
         "dev/turboism/adapter/cubism/optimization/InstructionReplayBuffer",
         "dev/turboism/adapter/cubism/optimization/InstructionReplayBuffer$Entry",
-        "dev/turboism/adapter/cubism/optimization/SlotBridgeEmitter",
+        "dev/turboism/adapter/cubism/weaving/HostClassWriters",
+        "dev/turboism/adapter/cubism/weaving/SlotBridgeEmitter",
     }
 )
 ASM_API_EXEMPT_PACKAGES = (
     "dev/turboism/adapter/bytecode/",
     "dev/turboism/adapter/cubism/optimization/",
+    "dev/turboism/adapter/cubism/weaving/",
 )
 
 

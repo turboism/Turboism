@@ -1,12 +1,12 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode;
 import dev.turboism.adapter.cubism.temporarydeform.NativeTemporaryDeformBridge;
 import dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformComboBoxCallbackBridge;
 import dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator;
 import dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformHostProfile;
 import dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformNativeTransformer;
+import dev.turboism.adapter.cubism.weaving.BatchRetransform;
 import dev.turboism.bootstrap.HookInstrumentation;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;

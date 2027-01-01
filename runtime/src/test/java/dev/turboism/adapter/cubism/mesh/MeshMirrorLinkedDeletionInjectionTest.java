@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.mesh;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface.MirrorAxisAngleControl;
 import java.util.ArrayList;
 import java.util.List;
@@ -160,8 +160,9 @@ final class MeshMirrorLinkedDeletionInjectionTest {
         assertEquals(MeshMirrorNativeMethodTransformer.Outcome.LINKED_DELETION_NOT_INJECTED, transformer.outcome());
     }
 
-    private static dev.turboism.mapping.verification.HostArtifactDigest digest(final long size, final String hash) {
-        return new dev.turboism.mapping.verification.HostArtifactDigest(size, hash);
+    private static dev.turboism.mapping.verification.contract.HostArtifactDigest digest(
+            final long size, final String hash) {
+        return new dev.turboism.mapping.verification.contract.HostArtifactDigest(size, hash);
     }
 
     /** A well-formed class with the given name and no method the profile selects. */

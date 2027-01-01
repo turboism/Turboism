@@ -2,7 +2,8 @@ package dev.turboism.mapping.verification;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

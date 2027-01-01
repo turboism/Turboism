@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.core;
 
 import dev.turboism.internal.Requirements;
-import dev.turboism.mapping.verification.VerifiedAccessException;
+import dev.turboism.mapping.verification.resolver.VerifiedAccessException;
 import java.util.Objects;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 

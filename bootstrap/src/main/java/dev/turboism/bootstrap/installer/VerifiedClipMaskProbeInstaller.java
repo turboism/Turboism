@@ -1,14 +1,15 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.performance.ClipMaskProbeBridge;
 import dev.turboism.adapter.cubism.performance.ClipMaskProbeMethodTransformer;
 import dev.turboism.adapter.cubism.performance.ClipMaskProbeTargets;
+import dev.turboism.adapter.cubism.weaving.BatchRetransform;
 import dev.turboism.bootstrap.HookInstrumentation;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -84,7 +85,7 @@ public final class VerifiedClipMaskProbeInstaller implements AutoCloseable {
         this.instrumentation = instrumentation;
         this.hostClassLoader = loader;
         this.loadedClasses = loadedClasses;
-        final HostArtifactDigest digest = HostArtifactDigest.cached(artifact);
+        final HostArtifactDigest digest = HostArtifactDigestCache.cached(artifact);
         cubismVersion = ReviewedHostArtifacts.cubismVersionOf(digest)
                 .orElseThrow(() -> new IllegalArgumentException("clip mask probe unsupported host artifact"));
         artifactSha256 = digest.sha256();
@@ -94,7 +95,7 @@ public final class VerifiedClipMaskProbeInstaller implements AutoCloseable {
             throw new IllegalStateException("clip mask probe requires class retransformation");
         }
         final Map<String, byte[]> references = new LinkedHashMap<>();
-        try (var jarHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(artifact)) {
+        try (var jarHandle = dev.turboism.mapping.verification.jar.ArtifactJarSession.openJar(artifact)) {
             final JarFile jar = jarHandle.jar();
             for (final String owner : owners) {
                 final var entry = jar.getJarEntry(owner + ".class");

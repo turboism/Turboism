@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.optimization.psd;
 
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;

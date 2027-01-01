@@ -5,8 +5,9 @@ import dev.turboism.adapter.ui.OffCanvasBackgroundHostAccess;
 import dev.turboism.bootstrap.HookInstallSession;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
@@ -85,7 +86,7 @@ public final class VerifiedHostDefaultsReadyHookInstaller implements AutoCloseab
 
     private static List<OffCanvasBackgroundHostAccess.DefaultsReadyHookTarget> resolveTargetsForExactArtifact(
             final Path hostArtifact) throws IOException {
-        final HostArtifactDigest digest = HostArtifactDigest.cached(hostArtifact);
+        final HostArtifactDigest digest = HostArtifactDigestCache.cached(hostArtifact);
         final String version = ReviewedHostArtifacts.cubismVersionOf(digest)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Unsupported Cubism artifact for host defaults-ready hook (expected an exact reviewed artifact; got size="

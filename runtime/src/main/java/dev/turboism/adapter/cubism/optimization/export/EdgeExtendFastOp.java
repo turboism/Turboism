@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import dev.turboism.core.io.png.FastPngEncoder;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;

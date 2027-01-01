@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.command.csv;
 
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;

@@ -168,7 +168,7 @@ class EditorWarpMirrorAccessTest {
                 java.util.Set.of(
                         dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract
                                 .EDIT_BEGIN_CAPABILITY_ID),
-                List.of(dev.turboism.mapping.verification.StaticSelector.method(
+                List.of(dev.turboism.mapping.verification.contract.StaticSelector.method(
                         "cubism.editor-model.undo.group-undo",
                         "java/lang/Object",
                         "toString",
@@ -179,7 +179,7 @@ class EditorWarpMirrorAccessTest {
                 "5.3.05",
                 dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract.ADAPTER_SLICE_ID,
                 java.util.Set.of("cubism.editor-model.read"),
-                List.of(dev.turboism.mapping.verification.StaticSelector.method(
+                List.of(dev.turboism.mapping.verification.contract.StaticSelector.method(
                         "cubism.editor-model.read.dummy", "java/lang/Object", "hashCode", "()I", 0)),
                 EditorWarpMirrorAccessTest.class.getClassLoader());
 

@@ -1,6 +1,6 @@
 package dev.turboism.adapter.host;
 
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 
 /**
  * Immutable bundle of resolved domain-scoped editor command slice resolvers for

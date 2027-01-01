@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.customtree;
 
 import dev.turboism.internal.Requirements;
-import dev.turboism.mapping.verification.CubismVersionAdapter.VersionFacts;
+import dev.turboism.mapping.verification.compat.CubismVersionAdapter.VersionFacts;
 
 /**
  * Reviewed obfuscated member names on the shared Cubism tree-node base class.

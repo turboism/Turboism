@@ -1,9 +1,9 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.image.ImageArchiveReuseBridge;
 import dev.turboism.adapter.cubism.optimization.image.ImageArchiveReuseTarget;
 import dev.turboism.adapter.cubism.optimization.image.ImageArchiveReuseTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.Admission;
 import dev.turboism.bootstrap.BridgeLayer;
 import dev.turboism.bootstrap.InstallContext;

@@ -137,7 +137,7 @@ public final class HotspotExperimentAgent {
     private static void verifyMethodShapes(String owner, byte[] original, byte[] restored) throws Exception {
         // The JVM may reconstitute constant pools/method order at retransformation.
         // Reuse the product's tested CP-independent instruction/branch/handler identity.
-        var read = Class.forName("dev.turboism.adapter.cubism.optimization.ReviewedMethodShape")
+        var read = Class.forName("dev.turboism.adapter.cubism.weaving.ReviewedMethodShape")
                 .getMethod("read", byte[].class, String.class, String.class, String.class);
         var signatures = new java.util.ArrayList<String[]>();
         new ClassReader(original)

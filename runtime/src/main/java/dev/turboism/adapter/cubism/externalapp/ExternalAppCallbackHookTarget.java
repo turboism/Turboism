@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.externalapp;
 
 import dev.turboism.internal.Requirements;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
-import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;

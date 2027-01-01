@@ -6,7 +6,7 @@ import dev.turboism.automesh.host.AutoMeshHostProfile;
 import dev.turboism.automesh.host.NativeAutoMeshBridge;
 import dev.turboism.bootstrap.HookInstallSession;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.sdk.plugin.Registration;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;

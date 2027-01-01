@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.warpalt.NativeWarpAltMirrorBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedAccessException;
+import dev.turboism.mapping.verification.resolver.VerifiedAccessException;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -244,7 +244,7 @@ class KernelLogTest {
         }
 
         final String content = Files.readString(path);
-        assertTrue(content.contains("dev.turboism.mapping.verification.VerifiedAccessException: "
+        assertTrue(content.contains("dev.turboism.mapping.verification.resolver.VerifiedAccessException: "
                 + "Verified host selector invocation failed safely. "
                 + "[alias=cubism.editor-model.parameter-group.add, failureKind=INVOCATION]"));
         assertTrue(content.contains("caused by java.lang.IllegalAccessException: fixture"));

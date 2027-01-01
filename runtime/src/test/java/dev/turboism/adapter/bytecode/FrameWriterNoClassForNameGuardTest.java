@@ -25,8 +25,7 @@ import org.junit.jupiter.api.Test;
 final class FrameWriterNoClassForNameGuardTest {
 
     private static final String CANONICAL_FACTORY = "runtime/dev/turboism/adapter/bytecode/AdapterBytecode.java";
-    private static final String LEGACY_FACADE =
-            "runtime/dev/turboism/adapter/cubism/optimization/HostClassWriters.java";
+    private static final String LEGACY_FACADE = "runtime/dev/turboism/adapter/cubism/weaving/HostClassWriters.java";
 
     private static final Pattern NEW_CLASS_WRITER = Pattern.compile("\\bnew\\s+ClassWriter\\s*\\(");
     private static final Pattern EXTENDS_CLASS_WRITER = Pattern.compile("\\bextends\\s+ClassWriter\\b");
@@ -48,7 +47,7 @@ final class FrameWriterNoClassForNameGuardTest {
     private static final Set<String> LEGACY_HOST_CLASS_WRITERS_BASELINE = Set.of(
             "runtime/dev/turboism/adapter/cubism/archive/DocumentArchiveSaveTransformer.java",
             "runtime/dev/turboism/adapter/cubism/optimization/BufferedRandomAccessPatchScaffold.java",
-            "runtime/dev/turboism/adapter/cubism/optimization/ReviewedMethodShape.java",
+            "runtime/dev/turboism/adapter/cubism/weaving/ReviewedMethodShape.java",
             "runtime/dev/turboism/adapter/cubism/optimization/atlas/cache/AtlasCacheReusePatcher.java",
             "runtime/dev/turboism/adapter/cubism/optimization/atlas/image/AtlasTileBboxPatcher.java",
             "runtime/dev/turboism/adapter/cubism/optimization/atlas/interactive/AtlasInteractiveRenderTransformer.java",
@@ -188,7 +187,7 @@ final class FrameWriterNoClassForNameGuardTest {
         final List<String> newHostClassWritersCaller = findViolations(
                 "runtime/dev/turboism/adapter/cubism/NewCallerTransformer.java",
                 "import dev.turboism.adapter.bytecode.AdapterBytecode;\n"
-                        + "import dev.turboism.adapter.cubism.optimization.HostClassWriters;\n"
+                        + "import dev.turboism.adapter.cubism.weaving.HostClassWriters;\n"
                         + "final class NewCallerTransformer implements ClassFileTransformer { "
                         + "void f(byte[] b) { AdapterBytecode.newClassReader(b); HostClassWriters.newClassReader(b); } }");
         assertFalse(

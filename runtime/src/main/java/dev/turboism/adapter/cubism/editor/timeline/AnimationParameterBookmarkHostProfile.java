@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
-import dev.turboism.mapping.verification.CubismVersionAdapter;
+import dev.turboism.mapping.verification.compat.CubismVersionAdapter;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;

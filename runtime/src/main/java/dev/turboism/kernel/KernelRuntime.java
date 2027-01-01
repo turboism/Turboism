@@ -7,7 +7,7 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.ingress.HostRuntimeIngress;
 import dev.turboism.kernel.report.KernelReportType;
 import dev.turboism.kernel.report.KernelReportWriter;
-import dev.turboism.mapping.verification.CompatibilityResolution;
+import dev.turboism.mapping.verification.compat.CompatibilityResolution;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -947,7 +947,7 @@ public final class KernelRuntime implements AutoCloseable {
      * @return the resolver for verified editor-model members, through which mapped host fields and
      *     methods are reached; access it only for members the verification record admits
      */
-    public dev.turboism.mapping.verification.VerifiedMemberResolver editorModelResolver() {
+    public dev.turboism.mapping.verification.resolver.VerifiedMemberResolver editorModelResolver() {
         return hostIngress.editorModelResolver();
     }
 
@@ -959,7 +959,7 @@ public final class KernelRuntime implements AutoCloseable {
      * @return affected capability ids, empty after the host connection has closed
      */
     public java.util.Set<String> disableEditorCapabilitiesRequiringHook(final String hookId) {
-        final dev.turboism.mapping.verification.VerifiedMemberResolver resolver;
+        final dev.turboism.mapping.verification.resolver.VerifiedMemberResolver resolver;
         try {
             resolver = editorModelResolver();
         } catch (IllegalStateException unavailable) {

@@ -62,6 +62,8 @@ def render_core_public_api_manifest(
     lines: list[str] = [
         "package dev.turboism.mapping.verification;",
         "",
+        "import dev.turboism.mapping.verification.contract.CorePublicApiTrustRoots;",
+        "import dev.turboism.mapping.verification.contract.HostArtifactDigest;",
         "import dev.turboism.mapping.verification.selector.CorePublicApiSelectorContract;",
         "import java.util.Map;",
         "import java.util.Objects;",
@@ -207,6 +209,8 @@ def render_dual_resolver_manifest(spec: dict[str, Any]) -> str:
     lines = [
         "package dev.turboism.mapping.verification;",
         "",
+        "import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;",
+        "import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;",
         "import java.util.Objects;",
         "import java.util.Set;",
         "",
@@ -310,6 +314,8 @@ def render_runtime_scope_manifest(family: dict[str, Any], spec: dict[str, Any]) 
     lines = [
         "package dev.turboism.mapping.verification;",
         "",
+        "import dev.turboism.mapping.verification.contract.HostArtifactDigest;",
+        "import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;",
         "import java.util.Objects;",
         "import java.util.Set;",
         "",

@@ -1,11 +1,11 @@
 package dev.turboism.adapter;
 
 import dev.turboism.mapping.verification.RecentPreviewVerificationManifest;
-import dev.turboism.mapping.verification.SliceContract;
 import dev.turboism.mapping.verification.SliceRegistry;
-import dev.turboism.mapping.verification.SliceResolverFactory;
 import dev.turboism.mapping.verification.StatusBarVerificationManifest;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.SliceContract;
+import dev.turboism.mapping.verification.resolver.SliceResolverFactory;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;

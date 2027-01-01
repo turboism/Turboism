@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.shapecopypaste;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.ShapeCopyPasteVerificationManifest;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.PasteBlendSettingsSnapshot;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeMirrorPasteConfig;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeObjectKind;

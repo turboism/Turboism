@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.mesh;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -70,7 +70,7 @@ final class PopupMeshUndoContract {
             final var source = type.getProtectionDomain().getCodeSource();
             if (source == null) return null;
             final var digest =
-                    HostArtifactDigest.cached(Path.of(source.getLocation().toURI()));
+                    HostArtifactDigestCache.cached(Path.of(source.getLocation().toURI()));
             if (ReviewedHostArtifacts.cubismVersionOf(digest).isEmpty()) return null;
             return new Access(type);
         } catch (Exception failure) {

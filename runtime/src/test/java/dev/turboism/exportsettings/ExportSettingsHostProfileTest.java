@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -208,7 +208,7 @@ class ExportSettingsHostProfileTest {
                         .orElseThrow()
                         .hostVersion());
         assertTrue(ExportSettingsHostProfile.forArtifact(
-                        new dev.turboism.mapping.verification.HostArtifactDigest(1L, "0".repeat(64)))
+                        new dev.turboism.mapping.verification.contract.HostArtifactDigest(1L, "0".repeat(64)))
                 .isEmpty());
         assertEquals(
                 List.of(
@@ -276,7 +276,7 @@ class ExportSettingsHostProfileTest {
             assertTrue(profile.gatedContinuation().descriptor().contains(expectedCallback), version);
         }
         assertTrue(ProtectedExportChooserProfile.forArtifact(
-                        new dev.turboism.mapping.verification.HostArtifactDigest(1L, "0".repeat(64)))
+                        new dev.turboism.mapping.verification.contract.HostArtifactDigest(1L, "0".repeat(64)))
                 .isEmpty());
     }
 }

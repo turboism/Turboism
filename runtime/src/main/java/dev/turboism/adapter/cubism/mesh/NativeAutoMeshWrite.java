@@ -4,8 +4,8 @@ import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.NO_
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.call;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.declaredMethod;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.invoke;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbolValues;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbolValues;
 
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;

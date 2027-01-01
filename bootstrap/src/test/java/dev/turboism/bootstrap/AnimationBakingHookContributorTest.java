@@ -17,7 +17,7 @@ import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTrans
 import dev.turboism.bootstrap.installer.VerifiedAnimationBakingInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;

@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.core.io.RecursiveDeletes;
 import dev.turboism.core.io.TempFiles;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCollectedAnimationExportOptions;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;

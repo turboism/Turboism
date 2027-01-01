@@ -1,7 +1,8 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.util.Objects;
@@ -166,7 +167,7 @@ public record InstallContext(
                 return byGeneration;
             }
         }
-        return exact.apply(HostArtifactDigest.cached(artifact));
+        return exact.apply(HostArtifactDigestCache.cached(artifact));
     }
 
     /**

@@ -1,7 +1,7 @@
 package dev.turboism.adapter.jdk;
 
-import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
-import dev.turboism.adapter.cubism.optimization.TransformOutcome;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
+import dev.turboism.adapter.cubism.weaving.TransformOutcome;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.IllegalClassFormatException;
 import java.security.ProtectionDomain;

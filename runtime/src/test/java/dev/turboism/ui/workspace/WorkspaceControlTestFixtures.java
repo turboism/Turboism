@@ -1,6 +1,6 @@
 package dev.turboism.ui.workspace;
 
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import java.util.List;
 
 public final class WorkspaceControlTestFixtures {

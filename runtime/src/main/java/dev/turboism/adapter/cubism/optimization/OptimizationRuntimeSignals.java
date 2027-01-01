@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization;
 
+import dev.turboism.adapter.cubism.weaving.WeakIdentityMap;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.time.Duration;
 import java.util.Objects;

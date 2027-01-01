@@ -1,13 +1,13 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderEntityMaterialTransformer;
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderPassSceneInvalidationTransformer;
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalBridge;
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalTarget;
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalTransformer;
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderTextureColorPoolTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
 import dev.turboism.bootstrap.Admission;
 import dev.turboism.bootstrap.BridgeLayer;
 import dev.turboism.bootstrap.InstallContext;

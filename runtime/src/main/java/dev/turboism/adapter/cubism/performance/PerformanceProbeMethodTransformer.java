@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.performance;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.core.runtime.work.ResilientListenerSet;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.net.URI;
 import java.nio.file.Path;

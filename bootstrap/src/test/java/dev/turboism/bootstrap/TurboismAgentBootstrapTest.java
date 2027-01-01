@@ -12,7 +12,7 @@ import dev.turboism.bootstrap.contributor.FpsHookContributor;
 import dev.turboism.bootstrap.contributor.MeshMirrorHookContributor;
 import dev.turboism.bootstrap.contributor.NativeEditBeginHookContributor;
 import dev.turboism.bootstrap.contributor.WarpAltMirrorHookContributor;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.test.Stubs;
 import java.io.ByteArrayOutputStream;

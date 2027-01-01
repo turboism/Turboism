@@ -9,8 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.bytecode.automesh.AutoMeshFunnelTransformer;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
 import dev.turboism.sdk.plugin.Registration;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;

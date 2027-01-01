@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.deformertree;
 
 import dev.turboism.adapter.cubism.customtree.CustomTreeAdapterCore;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import dev.turboism.sdk.ui.deformertree.DeformerTreeParentTarget;
 import dev.turboism.ui.deformertree.DeformerTreeSyntheticEntry;
 import dev.turboism.ui.deformertree.NativeDeformerTreeCustomObjectBridge;

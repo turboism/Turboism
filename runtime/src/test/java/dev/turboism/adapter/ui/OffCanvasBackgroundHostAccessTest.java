@@ -31,7 +31,8 @@ class OffCanvasBackgroundHostAccessTest {
 
     @Test
     void resolvesMaterialSignatureAcrossEveryReviewedVersion() throws Exception {
-        for (String version : dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions()) {
+        for (String version :
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.reviewedCubismVersions()) {
             // Bytecode inspection of every reviewed artifact puts the signature change here.
             final boolean indexed =
                     dev.turboism.internal.ReviewedVersions.since("5.3.00").contains(version);
@@ -54,11 +55,12 @@ class OffCanvasBackgroundHostAccessTest {
      */
     @Test
     void everyReviewedReleaseResolvesItsAppearanceSettingsClass() {
-        for (final String version : dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions()) {
+        for (final String version :
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.reviewedCubismVersions()) {
             final String expected = "com.live2d.cubism.view.context." + expectedAppearanceOwner(version) + "$a";
             assertEquals(expected, OffCanvasBackgroundHostAccess.appearanceClass(version), version);
             assertTrue(
-                    dev.turboism.adapter.cubism.optimization.TargetClassTable.classes("off-canvas-background", version)
+                    dev.turboism.adapter.cubism.weaving.TargetClassTable.classes("off-canvas-background", version)
                             .contains(expected.replace('.', '/')),
                     version);
         }
@@ -66,7 +68,8 @@ class OffCanvasBackgroundHostAccessTest {
 
     @Test
     void everyReviewedReleaseResolvesDefaultsReadyHookTargets() {
-        for (final String version : dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions()) {
+        for (final String version :
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.reviewedCubismVersions()) {
             final List<OffCanvasBackgroundHostAccess.DefaultsReadyHookTarget> targets =
                     OffCanvasBackgroundHostAccess.defaultsReadyTargets(version);
             assertEquals(2, targets.size(), version);
@@ -189,7 +192,8 @@ class OffCanvasBackgroundHostAccessTest {
         assumeTrue(evidence != null && jogl != null, "requires separately installed Cubism and JOGL evidence");
         final Object previous = UIManager.get(BACKGROUND);
         try {
-            for (String version : dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions()) {
+            for (String version :
+                    dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.reviewedCubismVersions()) {
                 final Path directory = Path.of(evidence, version);
                 final List<URL> urls = new ArrayList<>();
                 for (Path root : List.of(directory, Path.of(jogl))) {

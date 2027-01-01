@@ -229,7 +229,7 @@ def main() -> None:
                 (
                     "adapter/bytecode/Leak.java",
                     "package dev.turboism.adapter.bytecode;\n\n"
-                    "import dev.turboism.adapter.cubism.optimization.HostClassWriters;\n\n"
+                    "import dev.turboism.adapter.cubism.weaving.HostClassWriters;\n\n"
                     "final class Leak {}\n",
                 ),
             ),
@@ -321,7 +321,7 @@ def main() -> None:
                 (
                     "mapping/selector/Fixture.java",
                     "package dev.turboism.mapping.selector;\n\n"
-                    "import dev.turboism.mapping.verification.VerifiedMemberResolver;\n\n"
+                    "import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;\n\n"
                     "final class Fixture {}\n",
                 ),
             ),

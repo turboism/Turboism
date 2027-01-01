@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization;
 
+import dev.turboism.adapter.cubism.weaving.SyntheticReferenceShapeTestSupport;
 import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
@@ -19,7 +20,8 @@ public final class SyntheticReferenceShapeExtension
 
     @Override
     public void beforeAll(final ExtensionContext context) {
-        context.getStore(NAMESPACE).put(CLASS_SCOPE_KEY, ReviewedMethodShape.allowSyntheticReferenceForTests());
+        context.getStore(NAMESPACE)
+                .put(CLASS_SCOPE_KEY, SyntheticReferenceShapeTestSupport.allowSyntheticReferenceForTests());
     }
 
     @Override
@@ -29,7 +31,8 @@ public final class SyntheticReferenceShapeExtension
 
     @Override
     public void beforeEach(final ExtensionContext context) {
-        context.getStore(NAMESPACE).put(METHOD_SCOPE_KEY, ReviewedMethodShape.allowSyntheticReferenceForTests());
+        context.getStore(NAMESPACE)
+                .put(METHOD_SCOPE_KEY, SyntheticReferenceShapeTestSupport.allowSyntheticReferenceForTests());
     }
 
     @Override

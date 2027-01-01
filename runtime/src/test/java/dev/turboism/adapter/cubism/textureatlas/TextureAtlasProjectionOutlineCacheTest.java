@@ -5,10 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.mapping.verification.ReviewedResourceTable;
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutApplyStatus;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutFailureCode;
@@ -282,7 +282,7 @@ class TextureAtlasProjectionOutlineCacheTest {
         final Set<String> allVersions =
                 ReviewedResourceTable.supportedVersions("host-symbols", "textureAtlasNativeInvocation.supportedSince");
         assertEquals(
-                dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions(),
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.reviewedCubismVersions(),
                 allVersions,
                 "expected all reviewed Cubism versions");
         for (final String version : allVersions) {

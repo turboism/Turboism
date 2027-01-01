@@ -4,7 +4,7 @@ import dev.turboism.adapter.cubism.externalapp.ExternalAppCallbackHookTarget;
 import dev.turboism.bootstrap.HookContributor;
 import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.installer.VerifiedExternalAppCallbackHookInstaller;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.IOException;
 import java.nio.file.Path;
 
@@ -50,7 +50,7 @@ public final class ExternalAppCallbackHookContributor implements HookContributor
         }
         final Path artifact = environment.host().orElseThrow().artifact();
         try {
-            return ExternalAppCallbackHookTarget.of(HostArtifactDigest.cached(artifact))
+            return ExternalAppCallbackHookTarget.of(HostArtifactDigestCache.cached(artifact))
                     .isPresent();
         } catch (final IOException unreadable) {
             return false;

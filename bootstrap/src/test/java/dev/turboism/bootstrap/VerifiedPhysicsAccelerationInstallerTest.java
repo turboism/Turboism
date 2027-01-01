@@ -8,7 +8,7 @@ import dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationBridg
 import dev.turboism.bootstrap.installer.VerifiedPhysicsAccelerationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;

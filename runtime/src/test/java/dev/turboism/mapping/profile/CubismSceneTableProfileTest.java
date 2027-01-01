@@ -3,8 +3,8 @@ package dev.turboism.mapping.profile;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.mapping.verification.ReviewedResourceTable;
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;

@@ -63,7 +63,8 @@ class TextureAtlasFirstLayoutTest {
         var before = provider.current().orElseThrow();
         fixture.data.failTextureGeneration = true;
         var failure = assertThrows(
-                dev.turboism.mapping.verification.VerifiedAccessException.class, () -> provider.apply(before, plan()));
+                dev.turboism.mapping.verification.resolver.VerifiedAccessException.class,
+                () -> provider.apply(before, plan()));
         assertEquals("cubism.texture-atlas.atlas.update-texture", failure.alias());
         assertEquals(before, provider.current().orElseThrow());
         assertTrue(fixture.document.editMode.edits.isEmpty());

@@ -1,14 +1,14 @@
 package dev.turboism.adapter.cubism.editor.model;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbolValues;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbolValues;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.optionalHostSymbol;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import dev.turboism.sdk.ui.appearance.NativeLabelColor;
 import dev.turboism.sdk.ui.appearance.UiColor;

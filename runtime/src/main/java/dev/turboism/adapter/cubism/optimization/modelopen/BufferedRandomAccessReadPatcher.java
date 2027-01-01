@@ -6,7 +6,7 @@ import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffol
 import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.PatchSpec;
 import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.ReturnKind;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.util.List;
 import java.util.Set;
 

@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.editor.object;
 import static dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
 
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterBindingReadSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;

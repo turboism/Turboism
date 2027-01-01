@@ -6,8 +6,8 @@ import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncJsonAccess;
 import dev.turboism.adapter.cubism.optimization.export.MocBinaryWriterSupport;
 import dev.turboism.core.io.png.FastPngEncoder;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedFieldHandle;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedFieldHandle;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContract;
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
@@ -308,7 +308,7 @@ public final class EditorMocExportAccess implements AutoCloseable {
         // The exporter copy supplies the IDs and names that match the exported MOC.
         final var exportedModelSelector = resolver.verifiedSelector(EXPORTED_MODEL);
         final Object exportedModel;
-        if (exportedModelSelector.kind() == dev.turboism.mapping.verification.StaticSelector.Kind.FIELD) {
+        if (exportedModelSelector.kind() == dev.turboism.mapping.verification.contract.StaticSelector.Kind.FIELD) {
             try (var handle = resolver.bindField(EXPORTED_MODEL)) {
                 exportedModel = handle.read(result);
             }

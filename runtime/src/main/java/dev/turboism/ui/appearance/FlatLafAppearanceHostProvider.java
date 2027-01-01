@@ -1,6 +1,6 @@
 package dev.turboism.ui.appearance;
 
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import dev.turboism.sdk.appearance.AppearanceBase;
 import dev.turboism.sdk.appearance.AppearancePalette;
 import dev.turboism.sdk.appearance.AppearanceRequest;

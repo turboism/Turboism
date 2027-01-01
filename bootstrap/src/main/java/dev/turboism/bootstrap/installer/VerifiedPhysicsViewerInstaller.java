@@ -1,9 +1,9 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerBridge;
 import dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerTarget;
 import dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.Admission;
 import dev.turboism.bootstrap.BridgeLayer;
 import dev.turboism.bootstrap.InstallContext;

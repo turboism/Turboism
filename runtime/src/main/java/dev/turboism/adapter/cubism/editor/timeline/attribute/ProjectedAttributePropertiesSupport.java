@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.editor.timeline.attribute;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
-import dev.turboism.mapping.verification.VerifiedFieldHandle;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedFieldHandle;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import java.util.Objects;

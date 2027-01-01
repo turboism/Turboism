@@ -2,8 +2,8 @@ package dev.turboism.adapter.cubism.integration;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.mapping.verification.selector.EditorIntegrationWebSocketSelectorContract;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;

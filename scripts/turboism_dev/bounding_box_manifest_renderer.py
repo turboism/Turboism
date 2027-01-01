@@ -43,6 +43,8 @@ def render_bounding_box_manifest(
     lines: list[str] = [
         "package dev.turboism.mapping.verification;",
         "",
+        "import dev.turboism.mapping.verification.contract.HostArtifactDigest;",
+        "import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;",
         "import java.nio.file.Path;",
         "import java.util.Set;",
         "",

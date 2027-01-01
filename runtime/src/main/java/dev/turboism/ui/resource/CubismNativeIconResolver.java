@@ -1,9 +1,9 @@
 package dev.turboism.ui.resource;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.mapping.verification.ArtifactJarSession;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.jar.ArtifactJarSession;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.ui.resource.UiIconAvailability;
 import java.awt.Component;
 import java.awt.Graphics;
@@ -110,7 +110,7 @@ public final class CubismNativeIconResolver implements AutoCloseable {
             if (expectedSize > MAX_ARTIFACT_BYTES
                     || !Files.isRegularFile(artifact, LinkOption.NOFOLLOW_LINKS)
                     || Files.size(artifact) != expectedSize
-                    || !expected.get().equals(HostArtifactDigest.cached(artifact))) {
+                    || !expected.get().equals(HostArtifactDigestCache.cached(artifact))) {
                 return unverified();
             }
             final CubismNativeIconResolver decoded;
@@ -119,7 +119,7 @@ public final class CubismNativeIconResolver implements AutoCloseable {
             }
             // Reject an artifact swapped on disk between cached attestation and archive read.
             if (!Files.isRegularFile(artifact, LinkOption.NOFOLLOW_LINKS)
-                    || !expected.get().equals(HostArtifactDigest.cached(artifact))) {
+                    || !expected.get().equals(HostArtifactDigestCache.cached(artifact))) {
                 decoded.close();
                 return unverified();
             }

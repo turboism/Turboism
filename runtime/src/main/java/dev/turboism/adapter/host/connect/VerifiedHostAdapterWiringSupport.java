@@ -14,21 +14,22 @@ import dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasLayoutProvid
 import dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract;
 import dev.turboism.adapter.ui.OffCanvasBackgroundHostAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.mapping.verification.BoundingBoxOverlayButtonVerificationManifest;
 import dev.turboism.mapping.verification.CanvasOverlayVerificationManifest;
 import dev.turboism.mapping.verification.EditorModelAdmissionEvidence;
 import dev.turboism.mapping.verification.EmbeddedPanelVerificationManifest;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.MainToolbarVerificationManifest;
 import dev.turboism.mapping.verification.ProjectWorkspaceVerificationManifest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
-import dev.turboism.mapping.verification.SliceContract;
 import dev.turboism.mapping.verification.SliceRegistry;
-import dev.turboism.mapping.verification.SliceResolverFactory;
 import dev.turboism.mapping.verification.TopMenuVerificationManifest;
 import dev.turboism.mapping.verification.UiEmbeddedPanelAliases;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.SliceContract;
+import dev.turboism.mapping.verification.jar.ArtifactJarSession;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
+import dev.turboism.mapping.verification.resolver.SliceResolverFactory;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.ui.action.EditorUiActionRouter;
@@ -486,7 +487,7 @@ public final class VerifiedHostAdapterWiringSupport {
             final Function<HostArtifactDigest, T> exactEvidence,
             final CompatEvidenceFactory<T> compatEvidence)
             throws IOException {
-        final HostArtifactDigest artifact = HostArtifactDigest.cached(slice.verifiedArtifact());
+        final HostArtifactDigest artifact = HostArtifactDigestCache.cached(slice.verifiedArtifact());
         final SliceContract contract =
                 slice.contract().filter(SliceContract::compatible).orElse(null);
         return contract == null ? exactEvidence.apply(artifact) : compatEvidence.create(contract, artifact);
@@ -505,11 +506,11 @@ public final class VerifiedHostAdapterWiringSupport {
             final SliceContract contract =
                     slice.contract().filter(SliceContract::compatible).orElse(null);
             if (contract != null) {
-                final HostArtifactDigest actual = HostArtifactDigest.cached(slice.verifiedArtifact());
+                final HostArtifactDigest actual = HostArtifactDigestCache.cached(slice.verifiedArtifact());
                 return new EditorModelAdmissionEvidence(
                         contract.declaredVersion(), actual.size(), actual.sha256(), contract.adapterSliceId());
             }
-            return EditorModelAdmissionEvidence.forArtifact(HostArtifactDigest.cached(slice.verifiedArtifact()));
+            return EditorModelAdmissionEvidence.forArtifact(HostArtifactDigestCache.cached(slice.verifiedArtifact()));
         } catch (IOException missingTestArtifact) {
             return EditorModelAdmissionEvidence.forResolver(resolver);
         }
@@ -663,11 +664,11 @@ public final class VerifiedHostAdapterWiringSupport {
         final String version = slice.contract().isPresent()
                 ? slice.contract().orElseThrow().sourceVersion()
                 : ProjectWorkspaceVerificationManifest.versionForArtifact(
-                        HostArtifactDigest.cached(slice.verifiedArtifact()));
+                        HostArtifactDigestCache.cached(slice.verifiedArtifact()));
         // Preserve ordinary theme application for compatibility-bound, unreviewed artifacts;
         // their native background keeps the early-bootstrap restart fallback.
         final Consumer<Color> refreshBackground =
-                ReviewedHostArtifacts.isReviewed(HostArtifactDigest.cached(slice.verifiedArtifact()))
+                ReviewedHostArtifacts.isReviewed(HostArtifactDigestCache.cached(slice.verifiedArtifact()))
                         ? new OffCanvasBackgroundHostAccess(slice.verifiedArtifact(), slice.hostClassLoader())
                         : background -> {};
         return productionAppearanceProviderForVersion(

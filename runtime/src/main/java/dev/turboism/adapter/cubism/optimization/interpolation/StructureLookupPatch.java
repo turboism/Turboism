@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.optimization.interpolation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import org.objectweb.asm.*;
 
 /** Adds one exception-safe lookup scope around the exact pinned native normal rebuild. */

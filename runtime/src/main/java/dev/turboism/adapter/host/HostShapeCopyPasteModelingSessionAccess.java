@@ -5,8 +5,8 @@ import dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteHostBrid
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
-import dev.turboism.mapping.verification.VerifiedClassCheck;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedClassCheck;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.PasteBlendSettingsSnapshot;
 import java.util.Objects;
 import java.util.Optional;
