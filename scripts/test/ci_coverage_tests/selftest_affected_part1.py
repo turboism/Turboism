@@ -226,6 +226,8 @@ def self_test_affected_selector_part1():
         ":plugins:mirror-relation:test",
         ":plugins:model-import-3d:javadoc",
         ":plugins:model-import-3d:test",
+        ":plugins:model-template-workbench:javadoc",
+        ":plugins:model-template-workbench:test",
         ":plugins:parameter-batch-transfer:javadoc",
         ":plugins:parameter-batch-transfer:test",
         ":plugins:parameter-sync:javadoc",

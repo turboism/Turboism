@@ -368,6 +368,21 @@
         ":testing:test-support"
       ]
     },
+    ":plugins:model-template-workbench": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:swing-utils"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
     ":plugins:modeling-guide": {
       "annotationProcessor": [
         ":event-processor"
@@ -1056,6 +1071,14 @@
         "dev.turboism.plugin.modelimport3d.scene",
         "dev.turboism.plugin.modelimport3d.ui",
         "dev.turboism.plugin.modelimport3d.viewer"
+      ]
+    },
+    ":plugins:model-template-workbench": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.modeltemplateworkbench",
+        "dev.turboism.plugin.modeltemplateworkbench.domain",
+        "dev.turboism.plugin.modeltemplateworkbench.ui"
       ]
     },
     ":plugins:parameter": {

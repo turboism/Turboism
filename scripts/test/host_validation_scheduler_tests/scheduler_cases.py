@@ -121,6 +121,7 @@ class HostValidationSchedulerTest(unittest.TestCase):
             "frame-animation-import",
             "geometric-mesh-layout",
             "main-view-ime-lock",
+            "model-template-workbench",
             "skinning-weight-tools",
             "viewport-solo-bar",
             "virtual-bone-deformer",
