@@ -371,15 +371,21 @@ class FrameworkUpdatesWindowTest {
             final JScrollPane tableScroll = edt(
                     () -> (JScrollPane) SwingUtilities.getAncestorOfClass(JScrollPane.class, f.window.pluginTable()));
             assertNotNull(tableScroll, "available updates are listed in a scroll pane");
-            edt(() -> {
-                SwingUtilities.getRoot(message).validate();
-                return null;
+            final javax.swing.JFrame frame = edt(() -> (javax.swing.JFrame) SwingUtilities.getRoot(message));
+            SwingSync.awaitWindowActivated(frame, Duration.ofSeconds(5));
+            SwingSync.awaitShowing(message, Duration.ofSeconds(5));
+            SwingSync.flushEdt();
+            final java.awt.Rectangle[] measured = edt(() -> {
+                frame.validate();
+                frame.getRootPane().validate();
+                final java.awt.Component region = tableScroll.getParent();
+                final java.awt.Rectangle area = new java.awt.Rectangle(0, 0, region.getWidth(), region.getHeight());
+                final java.awt.Rectangle placed =
+                        SwingUtilities.convertRectangle(message.getParent(), message.getBounds(), region);
+                return new java.awt.Rectangle[] {area, placed};
             });
-            final java.awt.Component region = edt(tableScroll::getParent);
-            final java.awt.Rectangle area =
-                    edt(() -> new java.awt.Rectangle(0, 0, region.getWidth(), region.getHeight()));
-            final java.awt.Rectangle placed =
-                    edt(() -> SwingUtilities.convertRectangle(message.getParent(), message.getBounds(), region));
+            final java.awt.Rectangle area = measured[0];
+            final java.awt.Rectangle placed = measured[1];
             assertTrue(area.width > 0 && area.height > 0, "the list region must be laid out before measuring");
             assertEquals(area.getCenterX(), placed.getCenterX(), CENTER_TOLERANCE_PX, "horizontal list center");
             assertEquals(area.getCenterY(), placed.getCenterY(), CENTER_TOLERANCE_PX, "vertical list center");
