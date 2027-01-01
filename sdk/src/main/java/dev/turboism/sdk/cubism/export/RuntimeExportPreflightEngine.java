@@ -67,7 +67,6 @@ public final class RuntimeExportPreflightEngine {
     private static final Set<String> VALID_EXP3_BLENDS = Set.of("Add", "Multiply", "Overwrite");
     private static final int MIN_V5_3_MAJOR = 5;
     private static final int MIN_V5_3_MINOR = 3;
-    private static final int MIN_CDI_ARTMESH_PATCH = 5;
 
     private RuntimeExportPreflightEngine() {}
 

@@ -40,7 +40,6 @@ public final class RuntimeAnimationExporter {
     private static final int MOTION3_STEP = 2;
     private static final int MOTION3_INVERSE_STEP = 3;
     private static final String EXP3_DEFAULT_BLEND = "Overwrite";
-    private static final Set<String> EXP3_BLENDS = Set.of("Add", "Multiply", EXP3_DEFAULT_BLEND);
     private static final int MAX_JSON_NESTING_DEPTH = 64;
 
     private RuntimeAnimationExporter() {}

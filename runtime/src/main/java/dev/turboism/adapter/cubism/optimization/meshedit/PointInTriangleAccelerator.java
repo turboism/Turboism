@@ -27,15 +27,10 @@ public final class PointInTriangleAccelerator {
     private static final int SENTINEL_INDEX = -1;
     private static final int MIN_TRIS_FOR_GRID = 24;
     private static final int GRID_PROMOTION_THRESHOLD = 3;
-    private static final int MAX_CELLS_PER_TRIANGLE = 32;
     private static final int THREAD_CACHE_SLOTS = 4;
     private static final int FALLBACK_STATUS = -1;
     private static final int TRUE_STATUS = 1;
     private static final int FALSE_STATUS = 0;
-    private static final double MIN_CELL_SPAN = 1.0e-5;
-    private static final double AABB_MARGIN_RATIO = 1.0e-4;
-    private static final double AABB_MIN_MARGIN = 1.0e-5;
-    private static final double THIRD = 1.0 / 3.0;
     private static final double TWO = 2.0;
     private static final double DOUBLE_PRUNE_SAFETY = 0.999999;
     private static final double DOUBLE_PRUNE_EPS = 1.0e-9;

@@ -33,9 +33,6 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
     /** Internal name of {@code GMeshRenderer}. */
     public static final String MESH_RENDERER_OWNER = "com/live2d/graphics3d/component/GMeshRenderer";
 
-    /** Binary name of {@code GMeshRenderer}. */
-    static final String MESH_RENDERER_DOT = "com.live2d.graphics3d.component.GMeshRenderer";
-
     /** Internal name of {@code GLineRenderer}. */
     public static final String LINE_RENDERER_OWNER = "com/live2d/graphics3d/component/GLineRenderer";
 
