@@ -3,6 +3,7 @@ package dev.turboism.plugin.parameter;
 import dev.turboism.plugin.parameter.service.ParameterCsvService;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismPlugin;
+import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -15,12 +16,14 @@ import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
+import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.context.ContextMenuSelection;
 import java.util.function.Consumer;
 
 /**
- * Official SDK-only plugin shell for parameter CSV import/export behavior.
+ * Official SDK-only plugin for native parameter CSV template export/import and typed batch
+ * parameter-binding workflows.
  */
 public final class ParameterPlugin implements CubismPlugin {
 
@@ -33,24 +36,25 @@ public final class ParameterPlugin implements CubismPlugin {
     private static final String TRANSFER_DEFORMER_CONTEXT_MENU_ID = "parameter.bindings.transfer.deformer";
     private static final String TRANSFER_PART_CONTEXT_MENU_ID = "parameter.bindings.transfer.part";
 
-    private final ParameterCsvService.CsvContentProvider csvContentProvider;
+    private final ParameterCsvService.CsvContentProvider legacyCsvContentProvider;
     private PluginContext context;
     private PluginLogger logger;
     private ParameterCsvService csvService;
     private PluginLocalization localization;
 
-    /** Creates a new {@code ParameterPlugin} instance. */
+    /** Creates a new {@code ParameterPlugin} instance wired for native 11-column CSV workflows. */
     public ParameterPlugin() {
-        this(ParameterCsvService.CsvContentProvider.unavailable());
+        this.legacyCsvContentProvider = null;
     }
 
     /**
-     * Creates a new {@code ParameterPlugin} instance.
+     * Creates a new {@code ParameterPlugin} instance backed by a legacy 2-column
+     * {@link ParameterCsvService.CsvContentProvider}.
      *
-     * @param csvContentProvider the csv content provider
+     * @param csvContentProvider the legacy 2-column csv content provider
      */
     public ParameterPlugin(final ParameterCsvService.CsvContentProvider csvContentProvider) {
-        this.csvContentProvider = java.util.Objects.requireNonNull(csvContentProvider, "csvContentProvider");
+        this.legacyCsvContentProvider = java.util.Objects.requireNonNull(csvContentProvider, "csvContentProvider");
     }
 
     @Override
@@ -58,11 +62,17 @@ public final class ParameterPlugin implements CubismPlugin {
         this.context = context;
         this.logger = context.logger();
         this.localization = localization(context);
-        this.csvService = new ParameterCsvService(
-                context.cubism(),
-                context,
-                context.services().require(UiHostCapabilityService.class),
-                csvContentProvider);
+        final UiHostCapabilityService uiHost = context.services().require(UiHostCapabilityService.class);
+        if (legacyCsvContentProvider != null) {
+            this.csvService = new ParameterCsvService(context.cubism(), context, uiHost, legacyCsvContentProvider);
+        } else {
+            final UserFileAccessService userFiles =
+                    context.services().find(UserFileAccessService.class).orElseGet(context::userFiles);
+            final EditorCommandService editorCommands =
+                    context.services().find(EditorCommandService.class).orElse(EditorCommandService.unavailable());
+            this.csvService = new ParameterCsvService(
+                    context.cubism(), context, uiHost, userFiles, editorCommands, this.localization);
+        }
         logger.info("ParameterPlugin initialized");
     }
 
@@ -90,6 +100,14 @@ public final class ParameterPlugin implements CubismPlugin {
                     text("parameter.menu") + "/" + text("parameter.bindings.transfer"),
                     TRANSFER_BINDINGS_ACTION_ID,
                     110);
+            registerMenu(
+                    text("parameter.menu") + "/" + text("parameter.csv.export"),
+                    ParameterCsvService.EXPORT_ACTION_ID,
+                    120);
+            registerMenu(
+                    text("parameter.menu") + "/" + text("parameter.csv.import"),
+                    ParameterCsvService.IMPORT_ACTION_ID,
+                    130);
             registerContextMenu(
                     TRANSFER_PARAMETER_CONTEXT_MENU_ID,
                     text("parameter.bindings.transfer"),
@@ -338,6 +356,37 @@ public final class ParameterPlugin implements CubismPlugin {
                 return switch (key) {
                     case "parameter.csv.export" -> "Export Parameters CSV";
                     case "parameter.csv.import" -> "Import Parameters CSV";
+                    case "parameter.csv.dialog.cancel" -> "Cancel";
+                    case "parameter.csv.encoding.label" -> "CSV Encoding";
+                    case "parameter.csv.export.accept" -> "Choose File & Export";
+                    case "parameter.csv.export.cancelled" -> "Parameter CSV export was cancelled.";
+                    case "parameter.csv.export.chooser.title" -> "Export Parameters CSV";
+                    case "parameter.csv.export.completed" -> "Exported {0} parameter(s) and {1} group(s) to CSV.";
+                    case "parameter.csv.export.completed.template" ->
+                        "Exported template CSV (empty GUIDs) with {0} parameter(s) and {1} group(s).";
+                    case "parameter.csv.export.failed" -> "Parameter CSV export failed: {0}";
+                    case "parameter.csv.export.mode.label" -> "Export Mode";
+                    case "parameter.csv.export.mode.standard" -> "Standard (keep GUIDs)";
+                    case "parameter.csv.export.mode.template" -> "Reusable Template (clear GUIDs)";
+                    case "parameter.csv.export.no-model" -> "Open a Cubism model before exporting parameters CSV.";
+                    case "parameter.csv.export.options.title" -> "Export Parameters CSV";
+                    case "parameter.csv.export.unavailable" -> "Parameter CSV export is unavailable in this session.";
+                    case "parameter.csv.import.accept" -> "Review Impact & Continue";
+                    case "parameter.csv.import.cancelled" -> "Parameter CSV import was cancelled.";
+                    case "parameter.csv.import.chooser.title" -> "Import Parameters CSV";
+                    case "parameter.csv.import.completed" -> "Imported {0} parameter(s) and {1} group(s) from CSV.";
+                    case "parameter.csv.import.confirm.body.incremental" ->
+                        "Import {0} parameter(s) and {1} group(s) into the active model ({2} existing parameter(s): {3} added, {4} updated, {5} conflict(s))? {6} binding(s) across {7} parameter(s) may be affected.";
+                    case "parameter.csv.import.confirm.body.replace" ->
+                        "Replace existing parameters in one Undo step? This removes {0} parameter(s) and {1} non-root group(s), imports {2} parameter(s) and {3} group(s), and affects {4} binding(s) across {5} parameter(s) ({6} conflict(s)).";
+                    case "parameter.csv.import.confirm.title" -> "Confirm Parameter CSV Import";
+                    case "parameter.csv.import.failed" -> "Parameter CSV import failed: {0}";
+                    case "parameter.csv.import.mode.incremental" -> "Merge / Update Existing";
+                    case "parameter.csv.import.mode.label" -> "Import Mode";
+                    case "parameter.csv.import.mode.replace" -> "Replace Existing Parameters (Single Undo)";
+                    case "parameter.csv.import.no-model" -> "Open a Cubism model before importing parameters CSV.";
+                    case "parameter.csv.import.options.title" -> "Import Parameters CSV";
+                    case "parameter.csv.import.unavailable" -> "Parameter CSV import is unavailable in this session.";
                     case "parameter.bindings.invert" -> "Invert Bindings";
                     case "parameter.bindings.transfer" -> "Transfer Bindings";
                     case "parameter.menu" -> "Parameter Tools";
