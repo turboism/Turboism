@@ -293,10 +293,8 @@ final class NativeDeformerOriginalShapeBridge {
                                     "Turboism: Restore Deformer Original Shape")
                             .subject(subjectId)
                             .refusalLabel("Deformer.restoreOriginalShape")
-                            .admit((edit, label) -> {
-                                sites.restore().invoke(helper, ctx.editMode(), List.of(deformerSource), edit);
-                                NativeDeformerLifecycleBridge.refreshModel(editorResolver, modelSource);
-                            })
+                            .admit((edit, label) ->
+                                    sites.restore().invoke(helper, ctx.editMode(), List.of(deformerSource), edit))
                             .mutate(() -> NativeDeformerLifecycleBridge.refreshModel(editorResolver, modelSource))
                             .verifyApplied(() -> deformerId.equals(
                                             NativeDeformerLifecycleBridge.readSourceId(editorResolver, deformerSource))
@@ -349,10 +347,8 @@ final class NativeDeformerOriginalShapeBridge {
                                     "cubism.deformer.update-original-shape", "Turboism: Update Deformer Original Shape")
                             .subject(subjectId)
                             .refusalLabel("Deformer.updateOriginalShape")
-                            .admit((edit, label) -> {
-                                sites.update().invoke(helper, deformerInstance, edit, Boolean.TRUE, Boolean.FALSE);
-                                NativeDeformerLifecycleBridge.refreshModel(editorResolver, modelSource);
-                            })
+                            .admit((edit, label) -> sites.update()
+                                    .invoke(helper, deformerInstance, edit, Boolean.TRUE, Boolean.FALSE))
                             .mutate(() -> NativeDeformerLifecycleBridge.refreshModel(editorResolver, modelSource))
                             .verifyApplied(() -> verifyPresent(editorResolver, sites, helper, deformerInstance))
                             .refresh(NativeDeformerLifecycleBridge.LIFECYCLE_REFRESH)
@@ -403,10 +399,7 @@ final class NativeDeformerOriginalShapeBridge {
                                     "cubism.deformer.delete-original-shape", "Turboism: Delete Deformer Original Shape")
                             .subject(subjectId)
                             .refusalLabel("Deformer.deleteOriginalShape")
-                            .admit((edit, label) -> {
-                                sites.delete().invoke(helper, deformerSource, edit);
-                                NativeDeformerLifecycleBridge.refreshModel(editorResolver, modelSource);
-                            })
+                            .admit((edit, label) -> sites.delete().invoke(helper, deformerSource, edit))
                             .mutate(() -> NativeDeformerLifecycleBridge.refreshModel(editorResolver, modelSource))
                             .verifyApplied(() -> sites.find().invoke(helper, deformerSource) == null)
                             .refresh(NativeDeformerLifecycleBridge.LIFECYCLE_REFRESH)
