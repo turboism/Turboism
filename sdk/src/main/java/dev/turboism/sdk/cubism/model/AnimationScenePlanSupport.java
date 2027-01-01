@@ -5,6 +5,7 @@ import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlanRequest;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -308,5 +309,111 @@ final class AnimationScenePlanSupport {
             }
             collectTracks(track.children(), tracksByGuid, attrOwnerByGuid, attrsByGuid);
         }
+    }
+
+    static void unsupportedSetBackground(final Color background) {
+        Objects.requireNonNull(background, "background");
+        if (background.red() < 0.0f
+                || background.red() > 1.0f
+                || background.green() < 0.0f
+                || background.green() > 1.0f
+                || background.blue() < 0.0f
+                || background.blue() > 1.0f
+                || background.alpha() < 0.0f
+                || background.alpha() > 1.0f) {
+            throw new IllegalArgumentException("background color channels must be in [0.0, 1.0]");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene background color writes are unavailable without exact verified host evidence.");
+    }
+
+    static AnimationTrack unsupportedAddTrack(
+            final AnimationScene scene, final AnimationTrackKind kind, final String name) {
+        if (kind == null || kind == AnimationTrackKind.OTHER) {
+            throw new IllegalArgumentException("track kind must be a supported AnimationTrackKind");
+        }
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("track name must be non-blank");
+        }
+        if (kind == AnimationTrackKind.GROUP) {
+            return scene.addGroupTrack(name);
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene track management is unavailable without exact verified host evidence.");
+    }
+
+    static AnimationTrack unsupportedAddBoundTrack(
+            final AnimationTrackKind kind, final String name, final AnimationTrackAssetBinding assetBinding) {
+        if (kind == null || kind == AnimationTrackKind.OTHER) {
+            throw new IllegalArgumentException("track kind must be a supported AnimationTrackKind");
+        }
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("track name must be non-blank");
+        }
+        Objects.requireNonNull(assetBinding, "assetBinding");
+        throw new UnsupportedOperationException(
+                "Animation track asset binding is unavailable without exact verified host evidence.");
+    }
+
+    static void unsupportedReorderTrack(final String trackGuid, final int targetIndex) {
+        if (trackGuid == null || trackGuid.isBlank()) {
+            throw new IllegalArgumentException("trackGuid must be non-blank");
+        }
+        if (targetIndex < 0) {
+            throw new IllegalArgumentException("targetIndex must be >= 0");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene track management is unavailable without exact verified host evidence.");
+    }
+
+    static AnimationTemplate unsupportedCaptureTemplate(
+            final String trackGuid, final int startFrame, final int endFrame) {
+        if (trackGuid != null && trackGuid.isBlank()) {
+            throw new IllegalArgumentException("trackGuid must be non-blank when provided");
+        }
+        if (startFrame > endFrame) {
+            throw new IllegalArgumentException("startFrame must be <= endFrame");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene template capture is unavailable without exact verified host evidence.");
+    }
+
+    static AnimationTemplateApplyResult unsupportedApplyTemplate(
+            final AnimationTemplate template, final String targetTrackGuid) {
+        Objects.requireNonNull(template, "template");
+        if (targetTrackGuid != null && targetTrackGuid.isBlank()) {
+            throw new IllegalArgumentException("targetTrackGuid must be non-blank when provided");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene template application is unavailable without exact verified host evidence.");
+    }
+
+    static AnimationKeyframeBatchResult unsupportedApplyKeyframeBatch(
+            final List<AnimationKeyframeBatchOperation> operations) {
+        Objects.requireNonNull(operations, "operations");
+        if (operations.size() > AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS) {
+            throw new IllegalArgumentException("batch operation count (" + operations.size() + ") exceeds maximum of "
+                    + AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS);
+        }
+        for (final AnimationKeyframeBatchOperation operation : operations) {
+            Objects.requireNonNull(operation, "operation");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene keyframe batch writing is unavailable without exact verified host evidence.");
+    }
+
+    static ParameterControllers.PreviewBakeResult unsupportedBake(final Collection<String> headControllerGuids) {
+        Objects.requireNonNull(headControllerGuids, "headControllerGuids");
+        throw new UnsupportedOperationException(
+                "Animation scene Parameter Controller bake requires Cubism Editor 5.2.00 or later.");
+    }
+
+    static int unsupportedCountPreviewCachedFrames(final int startFrame, final int endFrame) {
+        if (endFrame < startFrame) {
+            throw new IllegalArgumentException(
+                    "endFrame (" + endFrame + ") must be >= startFrame (" + startFrame + ")");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene Parameter Controller preview cache inspection requires Cubism Editor 5.2.00 or later.");
     }
 }

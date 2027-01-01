@@ -3451,11 +3451,19 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "bakeParameterControllers",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "bezierRestricted",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "captureTemplate",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "countParameterControllerPreviewCachedFrames",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
@@ -3515,6 +3523,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "hasParameterControllerPreviewCacheForFrame",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "height",
     "readOnly": true
   }, {
@@ -3568,6 +3580,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "previewBakeParameterControllers",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "refreshParameterControllerPreviewCache",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
@@ -5395,6 +5411,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ParameterControllers",
+    "method": "bake",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ParameterControllers",
     "method": "calculationOrder",
     "readOnly": true
   }, {
@@ -5407,7 +5427,15 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ParameterControllers",
+    "method": "countPreviewCachedFrames",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ParameterControllers",
     "method": "exportJson",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ParameterControllers",
+    "method": "hasPreviewCacheForFrame",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ParameterControllers",
@@ -5416,6 +5444,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ParameterControllers",
     "method": "previewBake",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ParameterControllers",
+    "method": "refreshPreviewCache",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ParameterControllers",

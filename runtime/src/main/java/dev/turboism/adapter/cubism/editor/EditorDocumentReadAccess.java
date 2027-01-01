@@ -49,6 +49,7 @@ import dev.turboism.sdk.cubism.model.Rotate3DBinding;
 import dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent;
 import dev.turboism.sdk.ui.UserFileHandle;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -244,6 +245,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
             @Override
             public void applyBinding(final BindingSpec binding) {
                 final BindingSpec checked = Objects.requireNonNull(binding, "binding");
+                requireAutoYureWriteAuthorization();
                 final String targetId = checked.deformerId().value() + ":"
                         + checked.parameterId().value();
                 modelExtensionLifecycleEvents.runVetoedVoidLifecycle(
@@ -252,13 +254,15 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                         ModelExtensionLifecycleEvent.ExtensionKind.AUTO_YURE,
                         Optional.of(targetId),
                         Optional.of("auto-yure:apply-binding"),
-                        () -> applyAutoYureBinding(identity, source, model, checked));
+                        () -> NativeAutoYureBridge.applyBinding(
+                                resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, checked));
             }
 
             @Override
             public void removeBinding(final DeformerId deformerId, final ParameterId parameterId) {
                 final DeformerId checkedDeformer = Objects.requireNonNull(deformerId, "deformerId");
                 final ParameterId checkedParameter = Objects.requireNonNull(parameterId, "parameterId");
+                requireAutoYureWriteAuthorization();
                 final String targetId = checkedDeformer.value() + ":" + checkedParameter.value();
                 modelExtensionLifecycleEvents.runVetoedVoidLifecycle(
                         ModelExtensionLifecycleEvent.Operation.REMOVE_AUTO_YURE_BINDING,
@@ -266,7 +270,15 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                         ModelExtensionLifecycleEvent.ExtensionKind.AUTO_YURE,
                         Optional.of(targetId),
                         Optional.of("auto-yure:remove-binding"),
-                        () -> removeAutoYureBinding(identity, source, model, checkedDeformer, checkedParameter));
+                        () -> NativeAutoYureBridge.removeBinding(
+                                resolver,
+                                modelGuard,
+                                physicsAuthoringRuntime,
+                                identity,
+                                source,
+                                model,
+                                checkedDeformer,
+                                checkedParameter));
             }
         };
     }
@@ -315,30 +327,28 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
         return projectedBindings;
     }
 
-    void applyAutoYureBinding(
-            final String identity, final Object source, final Object model, final AutoYure.BindingSpec binding) {
+    private void requireAutoYureWriteAuthorization() {
         requireAuthorization(
                 EditorAutoYureWriteSelectorContract.ADAPTER_SLICE_ID,
                 EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
                 EditorAutoYureWriteSelectorContract.REQUIRED_ALIASES,
                 "Auto-Yure authoring");
-        NativeAutoYureBridge.applyBinding(
-                resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, binding);
     }
 
-    void removeAutoYureBinding(
-            final String identity,
-            final Object source,
-            final Object model,
-            final DeformerId deformerId,
-            final ParameterId parameterId) {
+    private void requireRotate3DWriteAuthorization() {
         requireAuthorization(
-                EditorAutoYureWriteSelectorContract.ADAPTER_SLICE_ID,
-                EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
-                EditorAutoYureWriteSelectorContract.REQUIRED_ALIASES,
-                "Auto-Yure authoring");
-        NativeAutoYureBridge.removeBinding(
-                resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, deformerId, parameterId);
+                EditorRotate3DWriteSelectorContract.ADAPTER_SLICE_ID,
+                EditorRotate3DWriteSelectorContract.CAPABILITY_ID,
+                EditorRotate3DWriteSelectorContract.REQUIRED_ALIASES,
+                "3D Rotation authoring");
+    }
+
+    private void requireAutoFaceWriteAuthorization(final String label) {
+        requireAuthorization(
+                EditorAutoFaceWriteSelectorContract.ADAPTER_SLICE_ID,
+                EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,
+                EditorAutoFaceWriteSelectorContract.REQUIRED_ALIASES,
+                label);
     }
 
     Rotate3D rotate3d(final String identity, final Object source, final Object model) {
@@ -352,47 +362,29 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
             @Override
             public void applyBinding(final BindingSpec binding) {
                 final BindingSpec checked = Objects.requireNonNull(binding, "binding");
+                requireRotate3DWriteAuthorization();
                 modelExtensionLifecycleEvents.runVetoedVoidLifecycle(
                         ModelExtensionLifecycleEvent.Operation.APPLY_ROTATE3D_BINDING,
                         identity,
                         ModelExtensionLifecycleEvent.ExtensionKind.ROTATE_3D,
                         Optional.of(checked.targetId()),
                         Optional.of("rotate-3d:apply-binding"),
-                        () -> {
-                            requireAuthorization(
-                                    EditorRotate3DWriteSelectorContract.ADAPTER_SLICE_ID,
-                                    EditorRotate3DWriteSelectorContract.CAPABILITY_ID,
-                                    EditorRotate3DWriteSelectorContract.REQUIRED_ALIASES,
-                                    "3D Rotation authoring");
-                            NativeRotate3DBridge.applyBinding(
-                                    resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, checked);
-                        });
+                        () -> NativeRotate3DBridge.applyBinding(
+                                resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, checked));
             }
 
             @Override
             public void removeBinding(final String targetId) {
                 final String checkedTarget = Objects.requireNonNull(targetId, "targetId");
+                requireRotate3DWriteAuthorization();
                 modelExtensionLifecycleEvents.runVetoedVoidLifecycle(
                         ModelExtensionLifecycleEvent.Operation.REMOVE_ROTATE3D_BINDING,
                         identity,
                         ModelExtensionLifecycleEvent.ExtensionKind.ROTATE_3D,
                         Optional.of(checkedTarget),
                         Optional.of("rotate-3d:remove-binding"),
-                        () -> {
-                            requireAuthorization(
-                                    EditorRotate3DWriteSelectorContract.ADAPTER_SLICE_ID,
-                                    EditorRotate3DWriteSelectorContract.CAPABILITY_ID,
-                                    EditorRotate3DWriteSelectorContract.REQUIRED_ALIASES,
-                                    "3D Rotation authoring");
-                            NativeRotate3DBridge.removeBinding(
-                                    resolver,
-                                    modelGuard,
-                                    physicsAuthoringRuntime,
-                                    identity,
-                                    source,
-                                    model,
-                                    checkedTarget);
-                        });
+                        () -> NativeRotate3DBridge.removeBinding(
+                                resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, checkedTarget));
             }
         };
     }
@@ -574,14 +566,84 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
             }
 
             @Override
-            public PreviewBakeResult previewBake() {
+            public PreviewBakeResult bake() {
                 requireAuthorization(
                         EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
                         EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
                         EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
-                        "Parameter Controller preview bake");
-                return parameterControllerBridge.previewBake(
+                        "Parameter Controller bake");
+                return parameterControllerBridge.bake(
                         modelGuard, authoringCoordinator, physicsAuthoringRuntime, identity, source, model);
+            }
+
+            @Override
+            public PreviewBakeResult bake(final Collection<String> headControllerGuids) {
+                Objects.requireNonNull(headControllerGuids, "headControllerGuids");
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller bake");
+                return parameterControllerBridge.bake(
+                        modelGuard,
+                        authoringCoordinator,
+                        physicsAuthoringRuntime,
+                        identity,
+                        source,
+                        model,
+                        headControllerGuids);
+            }
+
+            @Override
+            @Deprecated
+            public PreviewBakeResult previewBake() {
+                return bake();
+            }
+
+            @Override
+            public boolean hasPreviewCacheForFrame(final int frame) {
+                requireAuthorization(
+                        EditorParameterControllerReadSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller preview cache read");
+                modelGuard.requireCurrent(identity, model);
+                final boolean cached = parameterControllerBridge.hasPreviewCacheForFrame(source, frame);
+                modelGuard.requireCurrent(identity, model);
+                return cached;
+            }
+
+            @Override
+            public int countPreviewCachedFrames(final int startFrame, final int endFrame) {
+                requireAuthorization(
+                        EditorParameterControllerReadSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller preview cache read");
+                modelGuard.requireCurrent(identity, model);
+                final int count = parameterControllerBridge.countPreviewCachedFrames(source, startFrame, endFrame);
+                modelGuard.requireCurrent(identity, model);
+                return count;
+            }
+
+            @Override
+            public boolean refreshPreviewCache() {
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller preview cache refresh");
+                return parameterControllerBridge.refreshPreviewCache(modelGuard, identity, source, model);
+            }
+
+            @Override
+            public void clearPreviewCache() {
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller preview cache invalidation");
+                parameterControllerBridge.clearPreviewCache(modelGuard, identity, source, model);
             }
         };
     }
@@ -611,50 +673,34 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
             @Override
             public void generateDeformers(final AutoFaceDeformerRequest request) {
                 final AutoFaceDeformerRequest checked = Objects.requireNonNull(request, "request");
+                requireAutoFaceWriteAuthorization("Auto Facial Motion authoring");
                 modelExtensionLifecycleEvents.runVetoedVoidLifecycle(
                         ModelExtensionLifecycleEvent.Operation.GENERATE_AUTO_FACE_DEFORMERS,
                         identity,
                         ModelExtensionLifecycleEvent.ExtensionKind.AUTO_FACE,
                         Optional.empty(),
                         Optional.of("auto-face:generate-deformers"),
-                        () -> {
-                            requireAuthorization(
-                                    EditorAutoFaceWriteSelectorContract.ADAPTER_SLICE_ID,
-                                    EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,
-                                    EditorAutoFaceWriteSelectorContract.REQUIRED_ALIASES,
-                                    "Auto Facial Motion authoring");
-                            NativeAutoFaceBridge.generateDeformers(
-                                    resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, checked);
-                        });
+                        () -> NativeAutoFaceBridge.generateDeformers(
+                                resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, checked));
             }
 
             @Override
             public void generateMotion(final AutoFaceMotionRequest request) {
                 final AutoFaceMotionRequest checked = Objects.requireNonNull(request, "request");
+                requireAutoFaceWriteAuthorization("Auto Facial Motion authoring");
                 modelExtensionLifecycleEvents.runVetoedVoidLifecycle(
                         ModelExtensionLifecycleEvent.Operation.GENERATE_AUTO_FACE_MOTION,
                         identity,
                         ModelExtensionLifecycleEvent.ExtensionKind.AUTO_FACE,
                         Optional.empty(),
                         Optional.of("auto-face:generate-motion"),
-                        () -> {
-                            requireAuthorization(
-                                    EditorAutoFaceWriteSelectorContract.ADAPTER_SLICE_ID,
-                                    EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,
-                                    EditorAutoFaceWriteSelectorContract.REQUIRED_ALIASES,
-                                    "Auto Facial Motion authoring");
-                            NativeAutoFaceBridge.generateMotion(
-                                    resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, checked);
-                        });
+                        () -> NativeAutoFaceBridge.generateMotion(
+                                resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, checked));
             }
 
             @Override
             public AutoFace.MotionSliderState motionSliders() {
-                requireAuthorization(
-                        EditorAutoFaceWriteSelectorContract.ADAPTER_SLICE_ID,
-                        EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,
-                        EditorAutoFaceWriteSelectorContract.REQUIRED_ALIASES,
-                        "Auto Facial Motion sliders");
+                requireAutoFaceWriteAuthorization("Auto Facial Motion sliders");
                 return NativeAutoFaceBridge.motionSliders(resolver, modelGuard, identity, model);
             }
 
@@ -662,21 +708,15 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
             public AutoFace.MotionSliderState adjustMotionSliders(
                     final AutoFace.MotionSliderAdjustmentRequest request) {
                 final AutoFace.MotionSliderAdjustmentRequest checked = Objects.requireNonNull(request, "request");
+                requireAutoFaceWriteAuthorization("Auto Facial Motion slider adjustment");
                 return modelExtensionLifecycleEvents.runVetoedLifecycle(
                         ModelExtensionLifecycleEvent.Operation.ADJUST_AUTO_FACE_MOTION_SLIDERS,
                         identity,
                         ModelExtensionLifecycleEvent.ExtensionKind.AUTO_FACE,
                         Optional.empty(),
                         Optional.of("auto-face:adjust-motion-sliders"),
-                        () -> {
-                            requireAuthorization(
-                                    EditorAutoFaceWriteSelectorContract.ADAPTER_SLICE_ID,
-                                    EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,
-                                    EditorAutoFaceWriteSelectorContract.REQUIRED_ALIASES,
-                                    "Auto Facial Motion slider adjustment");
-                            return NativeAutoFaceBridge.adjustMotionSliders(
-                                    resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, checked);
-                        },
+                        () -> NativeAutoFaceBridge.adjustMotionSliders(
+                                resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, checked),
                         Objects::nonNull);
             }
         };

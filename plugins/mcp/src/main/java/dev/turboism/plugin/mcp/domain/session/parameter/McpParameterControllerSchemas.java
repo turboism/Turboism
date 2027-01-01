@@ -119,6 +119,12 @@ public final class McpParameterControllerSchemas {
                 List.of());
     }
 
+    private static Map<String, Object> previewCacheRangeSchema() {
+        return object(
+                linked(entry("startFrame", nonNegativeInteger()), entry("endFrame", nonNegativeInteger())),
+                List.of("startFrame", "endFrame"));
+    }
+
     private static Map<String, Object> readOutputSchema() {
         return object(
                 linked(
@@ -130,6 +136,8 @@ public final class McpParameterControllerSchemas {
                         entry("points", Map.of("type", "array", "items", pointOutputSchema())),
                         entry("json", Map.of("type", "string")),
                         entry("calculationOrder", Map.of("type", "array", "items", calculationOrderEntrySchema())),
+                        entry("hasPreviewCacheForFrame", Map.of("type", "boolean")),
+                        entry("previewCachedFrameCount", nonNegativeInteger()),
                         entry("error", Map.of("type", "string")),
                         entry("message", Map.of("type", "string"))),
                 List.of("ok"));
@@ -144,7 +152,10 @@ public final class McpParameterControllerSchemas {
                         entry("createdControllerGuid", text(MAX_ID_LENGTH)),
                         entry("createdControllerGuids", Map.of("type", "array", "items", text(MAX_ID_LENGTH))),
                         entry("pointGuid", text(MAX_ID_LENGTH)),
+                        entry("bake", previewBakeSchema()),
                         entry("previewBake", previewBakeSchema()),
+                        entry("previewCacheRefreshed", Map.of("type", "boolean")),
+                        entry("previewCacheCleared", Map.of("type", "boolean")),
                         entry("undoEnvelope", Map.of("type", "string")),
                         entry("state", strictWave1Schema()),
                         entry("controllerCount", nonNegativeInteger()),
@@ -163,13 +174,15 @@ public final class McpParameterControllerSchemas {
                 READ,
                 "Read Parameter Controllers",
                 "Reads Cubism 5.2+ Animation Parameter Controllers (Single-point and Direction) on Cubism "
-                        + "5.2.00–5.3.05, optionally exports .paramctrl3.json and calculation order "
-                        + "headlessly, and returns a fresh state token for "
-                        + "turboism.parameter_controller.apply.",
+                        + "5.2.00–5.3.05, optionally exports .paramctrl3.json, reads calculation order, or "
+                        + "queries non-destructive PreviewSceneCache frame/range status headlessly, and returns "
+                        + "a fresh state token for turboism.parameter_controller.apply.",
                 object(
                         linked(
                                 entry("includeJson", Map.of("type", "boolean")),
-                                entry("includeCalculationOrder", Map.of("type", "boolean"))),
+                                entry("includeCalculationOrder", Map.of("type", "boolean")),
+                                entry("previewCacheFrame", nonNegativeInteger()),
+                                entry("previewCacheRange", previewCacheRangeSchema())),
                         List.of()),
                 readOutputSchema());
     }
@@ -196,18 +209,20 @@ public final class McpParameterControllerSchemas {
                         entry("startControllerGuid", text(MAX_ID_LENGTH)),
                         entry("endControllerGuid", text(MAX_ID_LENGTH)),
                         entry("lineControllerGuid", text(MAX_ID_LENGTH)),
-                        entry("calculationOrder", Map.of("type", "array", "items", calculationOrderUpdateSchema()))),
+                        entry("calculationOrder", Map.of("type", "array", "items", calculationOrderUpdateSchema())),
+                        entry("headControllerGuids", Map.of("type", "array", "items", text(MAX_ID_LENGTH)))),
                 List.of("expectedState", "operation"));
 
         return writeToolDefinition(
                 APPLY,
-                "Mutate, Reorder, Import, or Preview-Bake Parameter Controllers",
+                "Mutate, Reorder, Import, Bake, or Manage Preview Cache for Parameter Controllers",
                 "Creates, updates, removes, converts/splits/reverses line controllers, reorders calculation "
                         + "groups, or headlessly imports (.paramctrl3.json) Cubism 5.2+ Animation Parameter "
                         + "Controllers on Cubism 5.2.00–5.3.05 with native Undo admission (joining active "
-                        + "turboism.transaction.execute envelopes), or runs standalone timeline preview_bake "
-                        + "(not modeling-transaction eligible). Requires a fresh expectedState token from "
-                        + "turboism.parameter_controller.read.",
+                        + "turboism.transaction.execute envelopes), runs standalone synchronous headless permanent "
+                        + "bake (with optional headControllerGuids filtering; not modeling-transaction eligible), "
+                        + "or refreshes/clears the non-destructive PreviewSceneCache. Requires a fresh "
+                        + "expectedState token from turboism.parameter_controller.read.",
                 inputSchema,
                 applyOutputSchema());
     }
