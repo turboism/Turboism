@@ -1455,13 +1455,106 @@ class VerifiedEditorFileCommandOperationsTest {
         Map<String, ?> scaledRefs = assertModelJsonReferencesExist(scaledDir, scaledDir.resolve("scaled.model3.json"));
         assertEquals(List.of("scaled.1024/texture_00.png"), scaledRefs.get("Textures"));
 
-        // 3. NIZIMA mode with arbitrary texture size and all 6 companion JSONs
-        Path nizimaSourceCmo3 = tempDir.resolve("live.cmo3");
-        Files.writeString(nizimaSourceCmo3, "fake-cmo3-payload");
-        host.modelingDoc.sourceFile = nizimaSourceCmo3.toFile();
+        // 3. SDK mode with all 6 companion JSONs, REJECT_EXISTING guard, and symlinked texture directory rejection
         host.modelSource.exportImages = List.of(new FakeHost.FakeImage(1024, 1), new FakeHost.FakeImage(512, 1));
-        Path nizimaDir = Files.createDirectory(tempDir.resolve("nizima-bundle"));
-        Path nizimaMoc = nizimaDir.resolve("live.moc3");
+        Path sdkAllDir = Files.createDirectory(tempDir.resolve("sdk-all-companions"));
+        Path sdkAllMoc = sdkAllDir.resolve("live.moc3");
+        var sdkAllSettings = new dev.turboism.sdk.cubism.model.CubismMocExportSettings(
+                0f,
+                0f,
+                100f,
+                false,
+                false,
+                false,
+                false,
+                true,
+                true,
+                Optional.empty(),
+                true,
+                true,
+                true,
+                true,
+                false,
+                1,
+                false,
+                true,
+                true,
+                Optional.of(dev.turboism.sdk.cubism.model.CubismMocExportType.SDK));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(resolvedBundle(
+                                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                                sdkAllMoc,
+                                EditorOverwritePolicy.REPLACE_EXISTING,
+                                Optional.of(new dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions(
+                                        sdkAllSettings))))
+                        .status());
+        Map<String, ?> sdkAllRefs = assertModelJsonReferencesExist(sdkAllDir, sdkAllDir.resolve("live.model3.json"));
+        assertEquals("live.moc3", sdkAllRefs.get("Moc"));
+        assertEquals(List.of("live.1024/texture_00.png", "live.1024/texture_01.png"), sdkAllRefs.get("Textures"));
+        assertEquals("live.physics3.json", sdkAllRefs.get("Physics"));
+        assertEquals("live.cdi3.json", sdkAllRefs.get("DisplayInfo"));
+        assertEquals("live.userdata3.json", sdkAllRefs.get("UserData"));
+        assertEquals("live.motionsync3.json", sdkAllRefs.get("MotionSync"));
+        assertEquals("live.ctc3.json", sdkAllRefs.get("TrackCursorInfo"));
+        assertTrue(Files.readString(sdkAllDir.resolve("live.userdata3.json")).contains("UserDataCount"));
+        assertTrue(Files.readString(sdkAllDir.resolve("live.motionsync3.json")).contains("Default"));
+        assertTrue(Files.readString(sdkAllDir.resolve("live.ctc3.json")).contains("ParamAngleX"));
+
+        // 4. EditorFileUsePointGuard rejects pre-existing new companion JSONs under REJECT_EXISTING
+        for (String existingName : List.of("guard.userdata3.json", "guard.motionsync3.json", "guard.ctc3.json")) {
+            Path guardDir = Files.createDirectory(tempDir.resolve("guard-" + existingName));
+            Path existing = guardDir.resolve(existingName);
+            Files.writeString(existing, "keep-existing");
+            Path guardMoc = guardDir.resolve("guard.moc3");
+            assertEquals(
+                    EditorCommandResult.Status.REJECTED,
+                    ops.execute(resolvedBundle(
+                                    EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                                    guardMoc,
+                                    EditorOverwritePolicy.REJECT_EXISTING,
+                                    Optional.of(new dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions(
+                                            sdkAllSettings))))
+                            .status(),
+                    "must reject pre-existing " + existingName);
+            assertFalse(Files.exists(guardMoc), "must not write .moc3 when " + existingName + " conflicts");
+            assertEquals("keep-existing", Files.readString(existing));
+        }
+
+        // 5. EditorFileUsePointGuard rejects symlinked SDK textures directory
+        Path sdkSymlinkDir = Files.createDirectory(tempDir.resolve("sdk-symlink"));
+        Path outsideSdk = Files.createDirectory(tempDir.resolve("outside-sdk"));
+        try {
+            Files.createSymbolicLink(sdkSymlinkDir.resolve("live.1024"), outsideSdk);
+        } catch (UnsupportedOperationException | java.io.IOException e) {
+            Assumptions.assumeTrue(false, "Filesystem does not support symlinks: " + e.getMessage());
+        }
+        Path sdkSymlinkMoc = sdkSymlinkDir.resolve("live.moc3");
+        assertEquals(
+                EditorCommandResult.Status.REJECTED,
+                ops.execute(resolvedBundle(
+                                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                                sdkSymlinkMoc,
+                                EditorOverwritePolicy.REPLACE_EXISTING,
+                                Optional.of(new dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions(
+                                        sdkAllSettings))))
+                        .status());
+        assertFalse(Files.exists(sdkSymlinkMoc));
+        assertFalse(Files.exists(outsideSdk.resolve("texture_00.png")));
+    }
+
+    @Test
+    void exportsEmbeddedModelInNizimaModeAsThreeDeterministicZipBundles() throws Exception {
+        FakeHost host = new FakeHost();
+        Path nizimaSourceCmo3 = tempDir.resolve("character_source.cmo3");
+        byte[] sourceCmo3Bytes = "fake-cmo3-payload-binary-0123456789".getBytes(StandardCharsets.UTF_8);
+        Files.write(nizimaSourceCmo3, sourceCmo3Bytes);
+        host.modelingDoc.sourceFile = nizimaSourceCmo3.toFile();
+        host.modelSource.exportImages = List.of(new FakeHost.FakeImage(16, 8), new FakeHost.FakeImage(8, 4));
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+
+        Path nizimaDir = Files.createDirectory(tempDir.resolve("nizima-three-bundle"));
+        Path requestedMoc = nizimaDir.resolve("ignored-leaf.moc3");
         var nizimaSettings = new dev.turboism.sdk.cubism.model.CubismMocExportSettings(
                 0f,
                 0f,
@@ -1482,68 +1575,245 @@ class VerifiedEditorFileCommandOperationsTest {
                 false,
                 true,
                 true,
-                Optional.of(dev.turboism.sdk.cubism.model.CubismMocExportType.NIZIMA));
+                Optional.of(dev.turboism.sdk.cubism.model.CubismMocExportType.NIZIMA),
+                "My Hero! Model",
+                2);
+
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 ops.execute(resolvedBundle(
                                 EditorFileCommand.EXPORT_EMBEDDED_MODEL,
-                                nizimaMoc,
+                                requestedMoc,
                                 EditorOverwritePolicy.REPLACE_EXISTING,
-                                Optional.of(new dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions(
-                                        nizimaSettings))))
+                                Optional.of(new EditorEmbeddedModelExportOptions(nizimaSettings))))
                         .status());
-        Map<String, ?> nizimaRefs = assertModelJsonReferencesExist(nizimaDir, nizimaDir.resolve("live.model3.json"));
-        assertEquals("live.moc3", nizimaRefs.get("Moc"));
-        assertEquals(List.of("textures/texture_00.png", "textures/texture_01.png"), nizimaRefs.get("Textures"));
-        assertEquals("live.physics3.json", nizimaRefs.get("Physics"));
-        assertEquals("live.cdi3.json", nizimaRefs.get("DisplayInfo"));
-        assertEquals("live.userdata3.json", nizimaRefs.get("UserData"));
-        assertEquals("live.motionsync3.json", nizimaRefs.get("MotionSync"));
-        assertEquals("live.ctc3.json", nizimaRefs.get("TrackCursorInfo"));
-        assertTrue(Files.readString(nizimaDir.resolve("live.userdata3.json")).contains("UserDataCount"));
-        assertTrue(Files.readString(nizimaDir.resolve("live.motionsync3.json")).contains("Default"));
-        assertTrue(Files.readString(nizimaDir.resolve("live.ctc3.json")).contains("ParamAngleX"));
 
-        // 4. EditorFileUsePointGuard rejects pre-existing new companion JSONs under REJECT_EXISTING
-        for (String existingName : List.of("guard.userdata3.json", "guard.motionsync3.json", "guard.ctc3.json")) {
-            Path guardDir = Files.createDirectory(tempDir.resolve("guard-" + existingName));
-            Path existing = guardDir.resolve(existingName);
-            Files.writeString(existing, "keep-existing");
-            Path guardMoc = guardDir.resolve("guard.moc3");
+        // Only the three canonical NIZIMA ZIP archives may exist in bundleRoot (no loose .moc3, textures/, or temps)
+        Set<String> writtenNames;
+        try (var stream = Files.list(nizimaDir)) {
+            writtenNames = stream.map(p -> p.getFileName().toString()).collect(java.util.stream.Collectors.toSet());
+        }
+        assertEquals(Set.of("export.zip", "preview.zip", "original.zip"), writtenNames);
+
+        // Verify export.zip (main resolution: 16x8 and 8x4, sanitized modelName = My_Hero__Model)
+        Map<String, byte[]> exportEntries = readZipEntriesAndAssertDeterministic(nizimaDir.resolve("export.zip"));
+        assertEquals(
+                Set.of(
+                        "My_Hero__Model.moc3",
+                        "My_Hero__Model.model3.json",
+                        "My_Hero__Model.physics3.json",
+                        "My_Hero__Model.cdi3.json",
+                        "My_Hero__Model.userdata3.json",
+                        "My_Hero__Model.motionsync3.json",
+                        "My_Hero__Model.ctc3.json",
+                        "textures/texture_00.png",
+                        "textures/texture_01.png"),
+                exportEntries.keySet());
+        BufferedImage mainTex0 = javax.imageio.ImageIO.read(
+                new java.io.ByteArrayInputStream(exportEntries.get("textures/texture_00.png")));
+        BufferedImage mainTex1 = javax.imageio.ImageIO.read(
+                new java.io.ByteArrayInputStream(exportEntries.get("textures/texture_01.png")));
+        assertEquals(16, mainTex0.getWidth());
+        assertEquals(8, mainTex0.getHeight());
+        assertEquals(8, mainTex1.getWidth());
+        assertEquals(4, mainTex1.getHeight());
+        Map<String, ?> mainModelRefs = assertZipModelJsonReferences(exportEntries, "My_Hero__Model.model3.json");
+        assertEquals("My_Hero__Model.moc3", mainModelRefs.get("Moc"));
+        assertEquals(List.of("textures/texture_00.png", "textures/texture_01.png"), mainModelRefs.get("Textures"));
+        assertEquals("My_Hero__Model.physics3.json", mainModelRefs.get("Physics"));
+        assertEquals("My_Hero__Model.cdi3.json", mainModelRefs.get("DisplayInfo"));
+        assertEquals("My_Hero__Model.userdata3.json", mainModelRefs.get("UserData"));
+        assertEquals("My_Hero__Model.motionsync3.json", mainModelRefs.get("MotionSync"));
+        assertEquals("My_Hero__Model.ctc3.json", mainModelRefs.get("TrackCursorInfo"));
+        assertTrue(new String(exportEntries.get("My_Hero__Model.userdata3.json"), StandardCharsets.UTF_8)
+                .contains("UserDataCount"));
+        assertTrue(new String(exportEntries.get("My_Hero__Model.motionsync3.json"), StandardCharsets.UTF_8)
+                .contains("Default"));
+        assertTrue(new String(exportEntries.get("My_Hero__Model.ctc3.json"), StandardCharsets.UTF_8)
+                .contains("ParamAngleX"));
+
+        // Verify preview.zip (preview resolution scale=2: 8x4 and 4x2, same sanitized modelName)
+        Map<String, byte[]> previewEntries = readZipEntriesAndAssertDeterministic(nizimaDir.resolve("preview.zip"));
+        assertEquals(exportEntries.keySet(), previewEntries.keySet());
+        BufferedImage previewTex0 = javax.imageio.ImageIO.read(
+                new java.io.ByteArrayInputStream(previewEntries.get("textures/texture_00.png")));
+        BufferedImage previewTex1 = javax.imageio.ImageIO.read(
+                new java.io.ByteArrayInputStream(previewEntries.get("textures/texture_01.png")));
+        assertEquals(8, previewTex0.getWidth());
+        assertEquals(4, previewTex0.getHeight());
+        assertEquals(4, previewTex1.getWidth());
+        assertEquals(2, previewTex1.getHeight());
+        Map<String, ?> previewModelRefs = assertZipModelJsonReferences(previewEntries, "My_Hero__Model.model3.json");
+        assertEquals("My_Hero__Model.moc3", previewModelRefs.get("Moc"));
+        assertEquals(List.of("textures/texture_00.png", "textures/texture_01.png"), previewModelRefs.get("Textures"));
+        assertEquals("My_Hero__Model.physics3.json", previewModelRefs.get("Physics"));
+        assertEquals("My_Hero__Model.cdi3.json", previewModelRefs.get("DisplayInfo"));
+        assertEquals("My_Hero__Model.userdata3.json", previewModelRefs.get("UserData"));
+        assertEquals("My_Hero__Model.motionsync3.json", previewModelRefs.get("MotionSync"));
+        assertEquals("My_Hero__Model.ctc3.json", previewModelRefs.get("TrackCursorInfo"));
+
+        // Verify original.zip contains exact source .cmo3 bytes
+        Map<String, byte[]> originalEntries = readZipEntriesAndAssertDeterministic(nizimaDir.resolve("original.zip"));
+        assertEquals(Set.of("character_source.cmo3"), originalEntries.keySet());
+        assertArrayEquals(sourceCmo3Bytes, originalEntries.get("character_source.cmo3"));
+    }
+
+    @Test
+    void rejectsAndFailsClosedForNizimaThreeBundleEdgeCases() throws Exception {
+        FakeHost host = new FakeHost();
+        host.modelSource.exportImages = List.of(new FakeHost.FakeImage(16, 8));
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+        var nizimaSettings = new dev.turboism.sdk.cubism.model.CubismMocExportSettings(
+                0f,
+                0f,
+                100f,
+                false,
+                false,
+                false,
+                false,
+                true,
+                true,
+                Optional.empty(),
+                true,
+                true,
+                true,
+                true,
+                false,
+                1,
+                false,
+                true,
+                true,
+                Optional.of(dev.turboism.sdk.cubism.model.CubismMocExportType.NIZIMA),
+                "avatar",
+                2);
+
+        // 1. Unsaved .cmo3 document -> non-EXECUTED (INVALID_STATE) with empty bundleRoot
+        host.modelingDoc.sourceFile = null;
+        Path unsavedDir = Files.createDirectory(tempDir.resolve("nizima-unsaved"));
+        EditorCommandResult unsavedResult = ops.execute(resolvedBundle(
+                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                unsavedDir.resolve("avatar.moc3"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                Optional.of(new EditorEmbeddedModelExportOptions(nizimaSettings))));
+        assertEquals(EditorCommandResult.Status.INVALID_STATE, unsavedResult.status());
+        try (var stream = Files.list(unsavedDir)) {
+            assertEquals(0L, stream.count(), "unsaved .cmo3 must not leave any files or temps in bundleRoot");
+        }
+
+        // Prepare a valid saved .cmo3 for subsequent guard tests
+        Path sourceCmo3 = tempDir.resolve("guard_source.cmo3");
+        Files.writeString(sourceCmo3, "saved-cmo3");
+        host.modelingDoc.sourceFile = sourceCmo3.toFile();
+
+        // 2. REJECT_EXISTING when ANY single target ZIP pre-exists -> whole batch REJECTED
+        for (String existingZip : List.of("export.zip", "preview.zip", "original.zip")) {
+            Path guardDir = Files.createDirectory(tempDir.resolve("nizima-reject-" + existingZip));
+            Path existing = guardDir.resolve(existingZip);
+            Files.writeString(existing, "keep-existing-zip");
+            EditorCommandResult result = ops.execute(resolvedBundle(
+                    EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                    guardDir.resolve("avatar.moc3"),
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    Optional.of(new EditorEmbeddedModelExportOptions(nizimaSettings))));
             assertEquals(
                     EditorCommandResult.Status.REJECTED,
-                    ops.execute(resolvedBundle(
-                                    EditorFileCommand.EXPORT_EMBEDDED_MODEL,
-                                    guardMoc,
-                                    EditorOverwritePolicy.REJECT_EXISTING,
-                                    Optional.of(new dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions(
-                                            nizimaSettings))))
-                            .status(),
-                    "must reject pre-existing " + existingName);
-            assertFalse(Files.exists(guardMoc), "must not write .moc3 when " + existingName + " conflicts");
-            assertEquals("keep-existing", Files.readString(existing));
+                    result.status(),
+                    "must reject whole NIZIMA batch when " + existingZip + " pre-exists");
+            assertEquals("keep-existing-zip", Files.readString(existing));
+            try (var stream = Files.list(guardDir)) {
+                Set<String> remaining =
+                        stream.map(p -> p.getFileName().toString()).collect(java.util.stream.Collectors.toSet());
+                assertEquals(Set.of(existingZip), remaining, "must not write sibling ZIPs or leave temps");
+            }
         }
 
-        // 5. EditorFileUsePointGuard rejects symlinked NIZIMA textures directory
-        Path nizimaSymlinkDir = Files.createDirectory(tempDir.resolve("nizima-symlink"));
-        Path outsideNizima = Files.createDirectory(tempDir.resolve("outside-nizima"));
+        // 3. Write/move failure cleans up all temporary ZIP files in bundleRoot
+        Path failDir = Files.createDirectory(tempDir.resolve("nizima-move-failure"));
+        var failCmd = resolvedBundle(
+                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                failDir.resolve("avatar.moc3"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                Optional.of(new EditorEmbeddedModelExportOptions(nizimaSettings)));
+        var failedOutcome =
+                dev.turboism.adapter.cubism.command.export.NizimaThreeBundleZipExporter.writeThreeBundleZips(
+                        failDir,
+                        failDir.resolve("export.zip"),
+                        failDir.resolve("preview.zip"),
+                        failDir.resolve("original.zip"),
+                        Map.of("avatar.moc3", new byte[] {1, 2, 3}),
+                        Map.of("avatar.moc3", new byte[] {1, 2, 3}),
+                        Map.of("guard_source.cmo3", new byte[] {4, 5, 6}),
+                        path -> EditorFileUsePointGuard.admitBundleWrite(failDir, path, failCmd.overwritePolicy())
+                                .allowed(),
+                        (source, target) -> {
+                            throw new IOException("simulated move failure");
+                        });
+        assertEquals(
+                dev.turboism.adapter.cubism.command.export.NizimaThreeBundleZipExporter.Outcome.FAILED, failedOutcome);
+        try (var stream = Files.list(failDir)) {
+            assertEquals(0L, stream.count(), "all temporary ZIPs must be cleaned up on move failure");
+        }
+
+        // 4. Symlinked target ZIP rejected by EditorFileUsePointGuard
+        Path symlinkDir = Files.createDirectory(tempDir.resolve("nizima-symlink-zip"));
+        Path outsideTarget = tempDir.resolve("outside-preview.zip");
+        Files.writeString(outsideTarget, "outside-untouched");
         try {
-            Files.createSymbolicLink(nizimaSymlinkDir.resolve("textures"), outsideNizima);
-        } catch (UnsupportedOperationException | java.io.IOException e) {
+            Files.createSymbolicLink(symlinkDir.resolve("preview.zip"), outsideTarget);
+        } catch (UnsupportedOperationException | IOException e) {
             Assumptions.assumeTrue(false, "Filesystem does not support symlinks: " + e.getMessage());
         }
-        Path nizimaSymlinkMoc = nizimaSymlinkDir.resolve("live.moc3");
         assertEquals(
                 EditorCommandResult.Status.REJECTED,
                 ops.execute(resolvedBundle(
                                 EditorFileCommand.EXPORT_EMBEDDED_MODEL,
-                                nizimaSymlinkMoc,
+                                symlinkDir.resolve("avatar.moc3"),
                                 EditorOverwritePolicy.REPLACE_EXISTING,
-                                Optional.of(new dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions(
-                                        nizimaSettings))))
+                                Optional.of(new EditorEmbeddedModelExportOptions(nizimaSettings))))
                         .status());
-        assertFalse(Files.exists(nizimaSymlinkMoc));
-        assertFalse(Files.exists(outsideNizima.resolve("texture_00.png")));
+        assertEquals("outside-untouched", Files.readString(outsideTarget));
+        assertFalse(Files.exists(symlinkDir.resolve("export.zip")));
+        assertFalse(Files.exists(symlinkDir.resolve("original.zip")));
+    }
+
+    private static Map<String, byte[]> readZipEntriesAndAssertDeterministic(final Path zipPath) throws IOException {
+        Map<String, byte[]> entries = new java.util.LinkedHashMap<>();
+        try (var zipIn = new java.util.zip.ZipInputStream(Files.newInputStream(zipPath), StandardCharsets.UTF_8)) {
+            java.util.zip.ZipEntry entry;
+            while ((entry = zipIn.getNextEntry()) != null) {
+                assertFalse(entry.getName().contains("\\"), "ZIP entry must use '/' separators: " + entry.getName());
+                assertEquals(
+                        0L,
+                        entry.getLastModifiedTime().toMillis(),
+                        "ZIP entry must use deterministic epoch timestamp: " + entry.getName());
+                entries.put(entry.getName(), zipIn.readAllBytes());
+                zipIn.closeEntry();
+            }
+        }
+        return entries;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, ?> assertZipModelJsonReferences(
+            final Map<String, byte[]> zipEntries, final String modelJsonEntryName) {
+        byte[] raw = zipEntries.get(modelJsonEntryName);
+        assertNotNull(raw, "Missing " + modelJsonEntryName + " in ZIP");
+        Map<String, ?> parsed = dev.turboism.sdk.json.Json.parseObject(new String(raw, StandardCharsets.UTF_8));
+        Map<String, Object> fileRefs = (Map<String, Object>) parsed.get("FileReferences");
+        assertNotNull(fileRefs, "Missing FileReferences in " + modelJsonEntryName);
+        String moc = (String) fileRefs.get("Moc");
+        assertTrue(zipEntries.containsKey(moc), "Missing referenced Moc entry in ZIP: " + moc);
+        List<String> textures = (List<String>) fileRefs.get("Textures");
+        for (String tex : textures) {
+            assertTrue(zipEntries.containsKey(tex), "Missing referenced texture entry in ZIP: " + tex);
+        }
+        for (String key : List.of("Physics", "DisplayInfo", "UserData", "MotionSync", "TrackCursorInfo")) {
+            Object ref = fileRefs.get(key);
+            if (ref instanceof String relPath) {
+                assertTrue(zipEntries.containsKey(relPath), "Missing referenced " + key + " entry in ZIP: " + relPath);
+            }
+        }
+        return fileRefs;
     }
 
     @Test

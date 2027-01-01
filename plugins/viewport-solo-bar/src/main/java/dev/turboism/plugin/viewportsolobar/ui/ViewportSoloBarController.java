@@ -24,6 +24,7 @@ import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.HorizontalToolbarContribution;
+import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.toolbar.HorizontalPanelContribution;
 import dev.turboism.sdk.ui.toolbar.HorizontalStripView;
@@ -47,6 +48,9 @@ public final class ViewportSoloBarController implements AutoCloseable {
     /** Rebindable default keyboard shortcut for toggling viewport solo mode. */
     public static final String DEFAULT_TOGGLE_SHORTCUT = "Alt+/";
 
+    /** Status notification identifier used for viewport solo feedback messages. */
+    public static final String STATUS_NOTIFICATION_ID = "viewport-solo-bar.status";
+
     private final PluginContext context;
     private final PluginLogger logger;
     private final UiHostCapabilityService uiHost;
@@ -56,6 +60,7 @@ public final class ViewportSoloBarController implements AutoCloseable {
     private final DisposableScope scope = new DisposableScope();
 
     private Registration activeContribution;
+    private Registration activeStatusNotification;
     private HorizontalStripView lastPublishedView;
     private boolean lastPublishedVisible;
     private ModelingSoloState lastObservedState;
@@ -202,24 +207,28 @@ public final class ViewportSoloBarController implements AutoCloseable {
             final List<String> selectedIds = selectedModelObjectIds();
             if (selectedIds.isEmpty()) {
                 applyObservedState(current);
+                notifyStatus(
+                        "INFO",
+                        "solo.status.emptySelection",
+                        "Select one or more model objects to isolate in solo mode.");
                 return;
             }
-            final SoloPresetSpec spec = presetConfig.preset(selectedMode);
-            final ModelingSoloUpdateRequest enterRequest = spec.toUpdateRequest(
-                    Optional.of(true), Optional.of(selectedIds), current.supportsDisplayControls());
+            final ModelingSoloUpdateRequest enterRequest = new ModelingSoloUpdateRequest(
+                    Optional.of(true), Optional.of(selectedIds), Optional.empty(), Optional.empty(), Optional.empty());
             applyObservedState(soloService.update(enterRequest));
         } catch (IllegalStateException | UnsupportedOperationException ignored) {
             hideStrip();
         } catch (IllegalArgumentException failure) {
             logger.warn("viewport-solo-bar: failed to toggle solo mode: " + failure.getMessage());
+            notifyStatus("WARNING", "solo.status.toggleFailed", "Failed to toggle solo mode.");
         }
     }
 
     /**
      * Replaces the solo target set with the currently selected model objects.
      *
-     * <p>If solo mode is inactive, enters solo mode with the selected objects and active preset.
-     * If nothing is selected, performs no update.</p>
+     * <p>If solo mode is inactive, enters solo mode with the selected objects while preserving
+     * existing solo display settings. If nothing is selected, performs no update.</p>
      */
     public synchronized void updateTargetsFromSelection() {
         if (!started || closed) {
@@ -235,6 +244,10 @@ public final class ViewportSoloBarController implements AutoCloseable {
             final List<String> selectedIds = selectedModelObjectIds();
             if (selectedIds.isEmpty()) {
                 applyObservedState(current);
+                notifyStatus(
+                        "INFO",
+                        "solo.status.emptySelection",
+                        "Select one or more model objects to isolate in solo mode.");
                 return;
             }
             final ModelingSoloUpdateRequest request;
@@ -246,15 +259,19 @@ public final class ViewportSoloBarController implements AutoCloseable {
                         Optional.empty(),
                         Optional.empty());
             } else {
-                final SoloPresetSpec spec = presetConfig.preset(selectedMode);
-                request = spec.toUpdateRequest(
-                        Optional.of(true), Optional.of(selectedIds), current.supportsDisplayControls());
+                request = new ModelingSoloUpdateRequest(
+                        Optional.of(true),
+                        Optional.of(selectedIds),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty());
             }
             applyObservedState(soloService.update(request));
         } catch (IllegalStateException | UnsupportedOperationException ignored) {
             hideStrip();
         } catch (IllegalArgumentException failure) {
             logger.warn("viewport-solo-bar: failed to update solo targets: " + failure.getMessage());
+            notifyStatus("WARNING", "solo.status.updateTargetsFailed", "Failed to update solo targets.");
         }
     }
 
@@ -284,6 +301,7 @@ public final class ViewportSoloBarController implements AutoCloseable {
             hideStrip();
         } catch (IllegalArgumentException failure) {
             logger.warn("viewport-solo-bar: failed to apply solo preset: " + failure.getMessage());
+            notifyStatus("WARNING", "solo.status.presetFailed", "Failed to apply solo preset.");
         }
     }
 
@@ -320,6 +338,7 @@ public final class ViewportSoloBarController implements AutoCloseable {
             hideStrip();
         } catch (IllegalArgumentException failure) {
             logger.warn("viewport-solo-bar: failed to toggle solo display control: " + failure.getMessage());
+            notifyStatus("WARNING", "solo.status.displayControlFailed", "Failed to toggle solo display control.");
         }
     }
 
@@ -436,6 +455,47 @@ public final class ViewportSoloBarController implements AutoCloseable {
         return summary != null && !summary.selectedModelObjectIds().isEmpty();
     }
 
+    private void notifyStatus(final String severity, final String key, final String fallback) {
+        if (!uiHost.isAvailable()) {
+            return;
+        }
+        final String message = localizedText(key, fallback);
+        if (message == null || message.isBlank()) {
+            return;
+        }
+        try {
+            final Registration next =
+                    uiHost.notifyStatus(new StatusNotification(STATUS_NOTIFICATION_ID, severity, message));
+            final Registration previous = activeStatusNotification;
+            activeStatusNotification = next;
+            closeQuietly(previous);
+        } catch (RuntimeException ignored) {
+            // Best-effort status feedback must never break solo operations.
+        }
+    }
+
+    private String localizedText(final String key, final String fallback) {
+        final PluginLocalization loc = context.localization();
+        if (loc != null && loc.isAvailable() && loc.contains(key)) {
+            final String resolved = loc.text(key, fallback);
+            if (resolved != null && !resolved.isBlank()) {
+                return resolved;
+            }
+        }
+        return fallback;
+    }
+
+    private static void closeQuietly(final Registration registration) {
+        if (registration == null) {
+            return;
+        }
+        try {
+            registration.close();
+        } catch (RuntimeException ignored) {
+            // Best-effort teardown.
+        }
+    }
+
     private void publish(final HorizontalStripView view, final boolean visible) {
         if (activeContribution != null && visible == lastPublishedVisible && Objects.equals(view, lastPublishedView)) {
             return;
@@ -468,6 +528,9 @@ public final class ViewportSoloBarController implements AutoCloseable {
         if (previous != null) {
             previous.close();
         }
+        final Registration previousStatus = activeStatusNotification;
+        activeStatusNotification = null;
+        closeQuietly(previousStatus);
         try {
             scope.close();
         } catch (Exception e) {
