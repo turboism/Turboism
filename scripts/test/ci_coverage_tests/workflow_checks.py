@@ -184,23 +184,18 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     }, "an extra workflow executes an aggregate gate"
 
     steps = workflow["jobs"]["dev-check"]["steps"]
-    docs_checks = {
-        DOCS_CONDITION: (
-            WORKTREE_SCAN,
-            "scripts.test.test_check_markdown_links",
-            "scripts/test/check_markdown_links.py",
-        ),
-        PLUGIN_DOCS_CONDITION: (
-            "scripts.test.test_check_official_plugin_readmes",
-            "scripts.test.test_sync_plugin_api",
-            "scripts/test/check_official_plugin_readmes.py",
-            "scripts/sync_plugin_api.py",
-        ),
+    docs_scripts = {
+        DOCS_CONDITION: ("test/check_markdown_links",),
+        PLUGIN_DOCS_CONDITION: ("test/check_official_plugin_readmes", "sync_plugin_api"),
     }
-    for condition, commands in docs_checks.items():
+    for condition, scripts in docs_scripts.items():
         (step,) = [item for item in steps if item.get("if") == condition]
         assert not step.get("continue-on-error")
-        assert all(command in step["run"] for command in commands), condition
+        for script in scripts:
+            assert f"scripts/{script}.py" in step["run"], condition
+            assert f"scripts.test.test_{Path(script).name}" in step["run"], condition
+        if condition == DOCS_CONDITION:
+            assert WORKTREE_SCAN in step["run"]
     assert job_runs(workflow["jobs"]["dev-check"]).count(WORKTREE_SCAN) == 1
     for marker, label in DEDUP_MARKERS:
         expected_owners = ["unified-channel-checks.yml"]
