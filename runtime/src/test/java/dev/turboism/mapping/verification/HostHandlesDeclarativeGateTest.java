@@ -143,6 +143,9 @@ final class HostHandlesDeclarativeGateTest {
             "dev/turboism/adapter/cubism/edit/",
             "dev/turboism/adapter/cubism/mesh/",
             "dev/turboism/adapter/cubism/optimization/");
+    /** Converged packages with zero exemptions across Track 2, Track 2b, and Track 3b. */
+    private static final Set<String> CONVERGED_DECLARATIVE_PREFIXES =
+            Set.of("dev/turboism/adapter/cubism/optimization/");
     /** Host-classloader Kotlin Function* callback bridges cannot statically implement host-only interfaces. */
     private static final Set<String> ALLOWED_HOT_PATH_HOST_CALLBACK_PROXY_CLASSES = Set.of(
             "dev/turboism/adapter/cubism/mesh/NativeArtMeshTopologyWrite",
@@ -324,6 +327,159 @@ final class HostHandlesDeclarativeGateTest {
                         + FIELD_REFLECTION_RATCHET_RESOURCE
                         + "):\n  - "
                         + String.join("\n  - ", violations));
+    }
+
+    @Test
+    void noConvergedOptimizationClassUsesImperativeOrFieldReflection() throws Exception {
+        final Path runtimeRoot = runtimeClassesRoot();
+
+        final Map<String, Integer> track2Counts = new TreeMap<>();
+        final Map<String, Integer> track2bCounts = new TreeMap<>();
+        final Map<String, Integer> track3bCounts = new TreeMap<>();
+
+        final int scanned = scanLocation(runtimeRoot, in -> {
+            final byte[] bytes = in.readAllBytes();
+            scanTrack2Class(new ByteArrayInputStream(bytes), track2Counts);
+            scanHostHandleBinderClass(new ByteArrayInputStream(bytes), track2bCounts);
+            scanFieldReflectionClass(new ByteArrayInputStream(bytes), track3bCounts);
+        });
+        assertTrue(scanned > 100, "Expected to scan >100 :runtime classes from " + runtimeRoot);
+
+        final List<String> violations = new ArrayList<>();
+        violations.addAll(findConvergedPrefixViolations("Track2", track2Counts));
+        violations.addAll(findConvergedPrefixViolations("Track2b", track2bCounts));
+        violations.addAll(findConvergedPrefixViolations("Track3b", track3bCounts));
+
+        for (final String resource :
+                List.of(RATCHET_RESOURCE, HOST_HANDLE_BINDER_RATCHET_RESOURCE, FIELD_REFLECTION_RATCHET_RESOURCE)) {
+            final Map<String, Map<String, Integer>> manifest = loadRatchetManifest(resource);
+            for (final Map.Entry<String, Map<String, Integer>> mod : manifest.entrySet()) {
+                for (final String cls : mod.getValue().keySet()) {
+                    if (isConvergedDeclarativePrefix(cls)) {
+                        violations.add("RatchetManifest(" + resource + "):" + mod.getKey() + ":" + cls);
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+                violations.isEmpty(),
+                "Converged declarative packages "
+                        + CONVERGED_DECLARATIVE_PREFIXES
+                        + " must have zero Track 2 / Track 2b / Track 3b reflection sites and zero ratchet entries:\n  - "
+                        + String.join("\n  - ", violations));
+    }
+
+    @Test
+    void convergedOptimizationZeroExemptionGateRejectsSyntheticViolations() throws Exception {
+        // 1. Track 2: MethodHandles.lookup()
+        final ClassWriter track2Writer = new ClassWriter(0);
+        track2Writer.visit(
+                Opcodes.V17,
+                Opcodes.ACC_FINAL,
+                "dev/turboism/adapter/cubism/optimization/SyntheticTrack2Violation",
+                null,
+                "java/lang/Object",
+                null);
+        final MethodVisitor mv2 = track2Writer.visitMethod(
+                Opcodes.ACC_STATIC, "bad", "()Ljava/lang/invoke/MethodHandles$Lookup;", null, null);
+        mv2.visitCode();
+        mv2.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                METHOD_HANDLES_OWNER,
+                "lookup",
+                "()Ljava/lang/invoke/MethodHandles$Lookup;",
+                false);
+        mv2.visitInsn(Opcodes.ARETURN);
+        mv2.visitMaxs(1, 0);
+        mv2.visitEnd();
+        track2Writer.visitEnd();
+        final Map<String, Integer> track2Counts = new TreeMap<>();
+        scanTrack2Class(new ByteArrayInputStream(track2Writer.toByteArray()), track2Counts);
+        assertEquals(1, findConvergedPrefixViolations("Track2", track2Counts).size());
+
+        // 2. Track 2b: HostHandleBinder.publicMethod(...)
+        final ClassWriter track2bWriter = new ClassWriter(0);
+        track2bWriter.visit(
+                Opcodes.V17,
+                Opcodes.ACC_FINAL,
+                "dev/turboism/adapter/cubism/optimization/SyntheticTrack2bViolation",
+                null,
+                "java/lang/Object",
+                null);
+        final MethodVisitor mv2b = track2bWriter.visitMethod(
+                Opcodes.ACC_STATIC,
+                "bad",
+                "(Ljava/lang/Class;Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+                null,
+                null);
+        mv2b.visitCode();
+        mv2b.visitVarInsn(Opcodes.ALOAD, 0);
+        mv2b.visitVarInsn(Opcodes.ALOAD, 1);
+        mv2b.visitVarInsn(Opcodes.ALOAD, 2);
+        mv2b.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                HOST_HANDLE_BINDER_OWNER,
+                "publicMethod",
+                "(Ljava/lang/Class;Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+                false);
+        mv2b.visitInsn(Opcodes.ARETURN);
+        mv2b.visitMaxs(3, 3);
+        mv2b.visitEnd();
+        track2bWriter.visitEnd();
+        final Map<String, Integer> track2bCounts = new TreeMap<>();
+        scanHostHandleBinderClass(new ByteArrayInputStream(track2bWriter.toByteArray()), track2bCounts);
+        assertEquals(1, findConvergedPrefixViolations("Track2b", track2bCounts).size());
+
+        // 3. Track 3b: Field.get(Object)
+        final ClassWriter track3bWriter = new ClassWriter(0);
+        track3bWriter.visit(
+                Opcodes.V17,
+                Opcodes.ACC_FINAL,
+                "dev/turboism/adapter/cubism/optimization/SyntheticTrack3bViolation",
+                null,
+                "java/lang/Object",
+                null);
+        final MethodVisitor mv3b = track3bWriter.visitMethod(
+                Opcodes.ACC_STATIC,
+                "bad",
+                "(Ljava/lang/reflect/Field;Ljava/lang/Object;)Ljava/lang/Object;",
+                null,
+                null);
+        mv3b.visitCode();
+        mv3b.visitVarInsn(Opcodes.ALOAD, 0);
+        mv3b.visitVarInsn(Opcodes.ALOAD, 1);
+        mv3b.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL, REFLECT_FIELD_OWNER, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", false);
+        mv3b.visitInsn(Opcodes.ARETURN);
+        mv3b.visitMaxs(2, 2);
+        mv3b.visitEnd();
+        track3bWriter.visitEnd();
+        final Map<String, Integer> track3bCounts = new TreeMap<>();
+        scanFieldReflectionClass(new ByteArrayInputStream(track3bWriter.toByteArray()), track3bCounts);
+        assertEquals(1, findConvergedPrefixViolations("Track3b", track3bCounts).size());
+    }
+
+    private static List<String> findConvergedPrefixViolations(final String track, final Map<String, Integer> counts) {
+        final List<String> violations = new ArrayList<>();
+        for (final Map.Entry<String, Integer> entry : counts.entrySet()) {
+            if (entry.getValue() > 0 && isConvergedDeclarativePrefix(entry.getKey())) {
+                violations.add(track + ":" + entry.getKey() + " (" + entry.getValue() + " site(s))");
+            }
+        }
+        return violations;
+    }
+
+    private static boolean isConvergedDeclarativePrefix(final String topLevel) {
+        if (topLevel == null) {
+            return false;
+        }
+        for (final String prefix : CONVERGED_DECLARATIVE_PREFIXES) {
+            if (topLevel.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Test

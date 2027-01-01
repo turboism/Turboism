@@ -1,19 +1,13 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
@@ -45,21 +39,8 @@ final class ArchivePrefetchSession {
     private static final long HEAP_BUDGET_DIVISOR = 16L;
     private static final long DEFAULT_MAX_PREFETCH_BYTES =
             computeMaxPrefetchBytes(Runtime.getRuntime().maxMemory());
+    private static final String TABLE = "archive-prefetch";
     private static final String PREFETCH_THREAD_NAME = "turboism-archive-prefetch";
-
-    private static final String FIELD_INPUT = hostSymbol("archiveReader.inputField");
-    private static final String FIELD_HEADER = hostSymbol("archiveReader.headerField");
-    private static final String FIELD_PATH_TO_FILE_INFO_MAP = hostSymbol("archiveReader.pathToFileInfoMapField");
-    private static final String FIELD_RANDOM_ACCESS_FILE = OptimizationModelHostNames.FIELD_RANDOM_ACCESS_FILE;
-    private static final String RANDOM_ACCESS_FILE_IMPL = OptimizationModelHostNames.RANDOM_ACCESS_FILE_IMPL;
-    private static final String ARCHIVE_FORMAT_ENTRY = OptimizationModelHostNames.ARCHIVE_FORMAT_ENTRY;
-    private static final String ARCHIVE_FORMAT_HEADER = OptimizationModelHostNames.ARCHIVE_FORMAT_HEADER;
-    private static final String COMPRESS_OPTION_CLASS = "com.live2d.serialize.CompressOption";
-    private static final String COMPRESS_OPTION_RAW = hostSymbol("compressOption.RAWField");
-    private static final String METHOD_ENTRY_OFFSET = OptimizationModelHostNames.METHOD_ENTRY_OFFSET;
-    private static final String METHOD_ENTRY_SIZE = OptimizationModelHostNames.METHOD_ENTRY_SIZE;
-    private static final String METHOD_ENTRY_COMPRESS_OPTION = OptimizationModelHostNames.METHOD_ENTRY_COMPRESS_OPTION;
-    private static final String METHOD_HEADER_XOR_KEY = OptimizationModelHostNames.METHOD_HEADER_XOR_KEY;
 
     private static final int STATE_QUEUED = 0;
     private static final int STATE_IN_PROGRESS = 1;
@@ -128,15 +109,15 @@ final class ArchivePrefetchSession {
             return DISABLED;
         }
         try {
-            final Object rawMap = handles.pathToFileInfoMapField.get(archiveReader);
+            final Object rawMap = handles.pathToFileInfoMapGetter.invokeExact(archiveReader);
             if (!(rawMap instanceof Map<?, ?> map) || map.size() < MIN_PREFETCH_ENTRIES) {
                 return DISABLED;
             }
-            final Object input = handles.inputField.get(archiveReader);
+            final Object input = handles.inputGetter.invokeExact(archiveReader);
             if (input == null || !handles.randomAccessFileClass.isInstance(input)) {
                 return DISABLED;
             }
-            final Object rawFile = handles.randomAccessFileField.get(input);
+            final Object rawFile = handles.randomAccessFileGetter.invokeExact(input);
             if (!(rawFile instanceof File file)) {
                 return DISABLED;
             }
@@ -144,8 +125,8 @@ final class ArchivePrefetchSession {
             if (!Files.isRegularFile(path) || !Files.isReadable(path)) {
                 return DISABLED;
             }
-            final Object header = handles.headerField.get(archiveReader);
-            final int xorKey = header != null ? (int) handles.headerXorKey.invoke(header) : 0;
+            final Object header = handles.headerGetter.invokeExact(archiveReader);
+            final int xorKey = header != null ? (int) handles.headerXorKey.invokeExact(header) : 0;
 
             final List<PrefetchEntry> entries = new ArrayList<>(map.size());
             for (final Map.Entry<?, ?> entry : map.entrySet()) {
@@ -156,12 +137,12 @@ final class ArchivePrefetchSession {
                 if (fileInfo == null) {
                     continue;
                 }
-                final long offset = (long) handles.entryOffset.invoke(fileInfo);
-                final int compressedSize = (int) handles.entrySize.invoke(fileInfo);
+                final long offset = (long) handles.entryOffset.invokeExact(fileInfo);
+                final int compressedSize = (int) handles.entrySize.invokeExact(fileInfo);
                 if (offset < 0L || compressedSize < 0) {
                     continue;
                 }
-                final Object compressOption = handles.entryCompressOption.invoke(fileInfo);
+                final Object compressOption = handles.entryCompressOption.invokeExact(fileInfo);
                 final boolean compressed = compressOption != handles.rawCompressOption;
                 entries.add(new PrefetchEntry(entryPath, offset, compressedSize, compressed));
             }
@@ -590,37 +571,34 @@ final class ArchivePrefetchSession {
             return current;
         }
         try {
-            final Field inputField = HostHandleBinder.declaredField(readerClass, FIELD_INPUT);
-            final Field headerField = HostHandleBinder.declaredField(readerClass, FIELD_HEADER);
-            final Field pathMapField = HostHandleBinder.declaredField(readerClass, FIELD_PATH_TO_FILE_INFO_MAP);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
+            final MethodType objGetter = MethodType.methodType(Object.class, Object.class);
+            final MethodHandle inputGetter = binder.getter(readerClass, "archiveReader.input", objGetter);
+            final MethodHandle headerGetter = binder.getter(readerClass, "archiveReader.header", objGetter);
+            final MethodHandle pathMapGetter = binder.getter(readerClass, "archiveReader.pathToFileInfoMap", objGetter);
 
-            final Class<?> randomAccessFileClass = HostClassCache.load(loader, RANDOM_ACCESS_FILE_IMPL, false);
-            final Field fileField = HostHandleBinder.declaredField(randomAccessFileClass, FIELD_RANDOM_ACCESS_FILE);
+            final Class<?> randomAccessFileClass = binder.loadClass("randomAccessFile");
+            final MethodHandle fileGetter = binder.getter(randomAccessFileClass, "randomAccessFile.file", objGetter);
 
-            final Class<?> entryClass = HostClassCache.load(loader, ARCHIVE_FORMAT_ENTRY, false);
-            final Class<?> headerClass = HostClassCache.load(loader, ARCHIVE_FORMAT_HEADER, false);
-            final Class<?> compressOptionClass = HostClassCache.load(loader, COMPRESS_OPTION_CLASS, false);
-            final Object rawOption = HostHandleBinder.publicField(compressOptionClass, COMPRESS_OPTION_RAW)
-                    .get(null);
+            final Object rawOption = binder.getter("compressOption.raw", MethodType.methodType(Object.class))
+                    .invokeExact();
 
-            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             final MethodHandle entryOffset =
-                    lookup.findVirtual(entryClass, METHOD_ENTRY_OFFSET, MethodType.methodType(long.class));
+                    binder.virtual("archiveEntry.offset", MethodType.methodType(long.class, Object.class));
             final MethodHandle entrySize =
-                    lookup.findVirtual(entryClass, METHOD_ENTRY_SIZE, MethodType.methodType(int.class));
-            final MethodHandle entryCompressOption = lookup.findVirtual(
-                    entryClass, METHOD_ENTRY_COMPRESS_OPTION, MethodType.methodType(compressOptionClass));
+                    binder.virtual("archiveEntry.size", MethodType.methodType(int.class, Object.class));
+            final MethodHandle entryCompressOption = binder.virtual("archiveEntry.compressOption", objGetter);
             final MethodHandle headerXorKey =
-                    lookup.findVirtual(headerClass, METHOD_HEADER_XOR_KEY, MethodType.methodType(int.class));
+                    binder.virtual("archiveHeader.xorKey", MethodType.methodType(int.class, Object.class));
 
             final ArchiveReaderHandles resolved = new ArchiveReaderHandles(
                     loader,
                     readerClass,
-                    inputField,
-                    headerField,
-                    pathMapField,
+                    inputGetter,
+                    headerGetter,
+                    pathMapGetter,
                     randomAccessFileClass,
-                    fileField,
+                    fileGetter,
                     entryOffset,
                     entrySize,
                     entryCompressOption,
@@ -656,11 +634,11 @@ final class ArchivePrefetchSession {
     private record ArchiveReaderHandles(
             ClassLoader loader,
             Class<?> readerClass,
-            Field inputField,
-            Field headerField,
-            Field pathToFileInfoMapField,
+            MethodHandle inputGetter,
+            MethodHandle headerGetter,
+            MethodHandle pathToFileInfoMapGetter,
             Class<?> randomAccessFileClass,
-            Field randomAccessFileField,
+            MethodHandle randomAccessFileGetter,
             MethodHandle entryOffset,
             MethodHandle entrySize,
             MethodHandle entryCompressOption,

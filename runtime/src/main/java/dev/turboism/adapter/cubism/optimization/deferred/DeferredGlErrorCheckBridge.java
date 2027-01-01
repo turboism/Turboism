@@ -9,7 +9,6 @@ import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -86,26 +85,21 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
         this.deferredAccessors = Objects.requireNonNull(deferredAccessors, "deferredAccessors");
         this.supportedGlType = supportedGlType;
         try {
-            final MethodHandles.Lookup lookup = MethodHandles.lookup();
             callbacks.put(
                     OptimizationProperties.GL_FRAME_BEGIN_PROPERTY,
-                    lookup.findVirtual(getClass(), "begin", MethodType.methodType(long.class, Object.class))
-                            .bindTo(this));
+                    HostSlotRegistry.bindBridgeMethod(this, "begin", MethodType.methodType(long.class, Object.class)));
             callbacks.put(
                     OptimizationProperties.GL_FRAME_END_PROPERTY,
-                    lookup.findVirtual(getClass(), "end", MethodType.methodType(void.class, long.class))
-                            .bindTo(this));
+                    HostSlotRegistry.bindBridgeMethod(this, "end", MethodType.methodType(void.class, long.class)));
             callbacks.put(
                     OptimizationProperties.DEFERRED_GL_ERROR_QUERY_PROPERTY,
-                    lookup.findVirtual(
-                                    getClass(),
-                                    "deferQuery",
-                                    MethodType.methodType(int.class, Object.class, String.class, boolean.class))
-                            .bindTo(this));
+                    HostSlotRegistry.bindBridgeMethod(
+                            this,
+                            "deferQuery",
+                            MethodType.methodType(int.class, Object.class, String.class, boolean.class)));
             callbacks.put(
                     OptimizationProperties.DEFERRED_GL_ERROR_REPORT_PROPERTY,
-                    lookup.findVirtual(getClass(), "consumeReport", MethodType.methodType(Object.class))
-                            .bindTo(this));
+                    HostSlotRegistry.bindBridgeMethod(this, "consumeReport", MethodType.methodType(Object.class)));
             callbacks.put(OptimizationProperties.DEFERRED_GL_ERROR_ACTIVE_PROPERTY, frameState.activeSlot());
             callbacks.put(OptimizationProperties.UNIFORM_LOCATION_STATS_PROPERTY, (Supplier<Map<String, Long>>)
                     this::statistics);

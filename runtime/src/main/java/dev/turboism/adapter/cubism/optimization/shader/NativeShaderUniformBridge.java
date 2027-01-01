@@ -1,9 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.shader;
 
 import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleHooks;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -57,13 +58,7 @@ public final class NativeShaderUniformBridge {
     private static final ThreadLocal<EntryPool> ENTRY_POOL = new ThreadLocal<>();
     private static final ThreadLocal<RenderThreadState> THREAD_STATE = new ThreadLocal<>();
 
-    private static final String METHOD_GL_GET_UNIFORM_LOCATION = "glGetUniformLocation";
-    private static final String METHOD_GET_CONTEXT = "getContext";
-    private static final String METHOD_GET_HANDLE = "getHandle";
-    private static final String METHOD_IS_CREATED = "isCreated";
-    private static final String METHOD_GET_CURRENT = "getCurrent";
-    private static final String METHOD_GET_GL_PROGRAM_ID = "getGlProgramID";
-    private static final String METHOD_GET_UNIFORM_MAP = "getUniformMap";
+    private static final String BINDING_TABLE = "shader-uniform";
 
     private static final MethodType GL_QUERY_TYPE =
             MethodType.methodType(int.class, Object.class, int.class, String.class);
@@ -1265,41 +1260,43 @@ public final class NativeShaderUniformBridge {
 
     private record ShaderAccess(MethodHandle getProgramId, MethodHandle getUniformMap) {}
 
-    private static MethodHandle unreflectHandle(
-            final Class<?> type, final String name, final MethodType exactType, final Class<?>... args) {
+    @FunctionalInterface
+    private interface BinderFn<T> {
+        T bind(HostTableHandleBinder binder) throws HostHandles.HostMemberRefused;
+    }
+
+    private static <T> T bind(final Class<?> type, final BinderFn<T> fn) {
         try {
-            return HostHandleBinder.method(type, name, args).asType(exactType);
-        } catch (ReflectiveOperationException failure) {
+            return fn.bind(HostTableHandleBinder.forLoader(BINDING_TABLE, type.getClassLoader()));
+        } catch (final HostHandles.HostMemberRefused failure) {
             throw new IllegalStateException(failure);
         }
     }
 
-    private static final ReflectCaches.PerClassCache<GlAccess> GL = ReflectCaches.perClass(type -> {
-        return new GlAccess(
-                unreflectHandle(type, METHOD_GL_GET_UNIFORM_LOCATION, GL_QUERY_TYPE, int.class, String.class),
-                unreflectHandle(type, METHOD_GET_CONTEXT, OBJ_UNARY_TYPE));
-    });
+    private static final ReflectCaches.PerClassCache<GlAccess> GL = ReflectCaches.perClass(type -> bind(
+            type,
+            b -> new GlAccess(
+                    b.virtual(type, "glGetUniformLocation", GL_QUERY_TYPE),
+                    b.virtualZeroArgReference(type, "glGetContext", OBJ_UNARY_TYPE, false)
+                            .handle())));
 
-    private static final ReflectCaches.PerClassCache<ContextAccess> CONTEXT = ReflectCaches.perClass(type -> {
-        return new ContextAccess(
-                unreflectHandle(type, METHOD_GET_HANDLE, LONG_UNARY_TYPE),
-                unreflectHandle(type, METHOD_IS_CREATED, BOOL_UNARY_TYPE),
-                unreflectHandle(type, METHOD_GET_CURRENT, OBJ_ZERO_TYPE));
-    });
+    private static final ReflectCaches.PerClassCache<ContextAccess> CONTEXT = ReflectCaches.perClass(type -> bind(
+            type,
+            b -> new ContextAccess(
+                    b.virtual(type, "contextGetHandle", LONG_UNARY_TYPE),
+                    b.virtual(type, "contextIsCreated", BOOL_UNARY_TYPE),
+                    b.staticZeroArgReference(type, "contextGetCurrent", OBJ_ZERO_TYPE)
+                            .handle())));
 
-    private static final ReflectCaches.PerClassCache<ShaderAccess> SHADER = ReflectCaches.perClass(type -> {
-        return new ShaderAccess(
-                unreflectHandle(type, METHOD_GET_GL_PROGRAM_ID, INT_UNARY_TYPE),
-                unreflectHandle(type, METHOD_GET_UNIFORM_MAP, OBJ_UNARY_TYPE));
-    });
+    private static final ReflectCaches.PerClassCache<ShaderAccess> SHADER = ReflectCaches.perClass(type -> bind(
+            type,
+            b -> new ShaderAccess(
+                    b.virtual(type, "shaderGetGlProgramId", INT_UNARY_TYPE),
+                    b.virtual(type, "shaderGetUniformMap", OBJ_UNARY_TYPE))));
 
     private static RuntimeException wrapOrRethrow(final Throwable failure) {
-        if (failure instanceof RuntimeException runtime) {
-            return runtime;
-        }
-        if (failure instanceof Error error) {
-            throw error;
-        }
+        if (failure instanceof RuntimeException runtime) return runtime;
+        if (failure instanceof Error error) throw error;
         return new IllegalStateException(failure);
     }
 

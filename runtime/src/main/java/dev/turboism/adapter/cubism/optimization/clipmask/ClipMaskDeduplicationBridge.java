@@ -8,7 +8,6 @@ import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -278,17 +277,10 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         getCurMaterial = binder.virtual(rendererClass, "rendererGetCurMaterial", objectUnary);
 
         final Class<?> entityClass = binder.loadClass("entity");
-        final MethodHandle boundComponents = binder.optionalVirtual(entityClass, "entityGetComponents", objectUnary);
-        final MethodHandle getComponents;
-        final Class<?> componentsType;
-        if (boundComponents != null) {
-            getComponents = boundComponents;
-            componentsType = binder.optionalClass("components");
-        } else {
-            final Method componentsMethod = ClipMaskHostHandles.findComponentsGetter(entityClass);
-            getComponents = HostHandles.virtual(componentsMethod, objectUnary);
-            componentsType = componentsMethod.getReturnType();
-        }
+        final HostHandles.ResolvedMethod resolvedComponents =
+                binder.virtualZeroArgReference(entityClass, "entityGetComponents", objectUnary, true);
+        final MethodHandle getComponents = resolvedComponents.handle();
+        final Class<?> componentsType = resolvedComponents.returnType();
         final MethodHandle getComponentList =
                 ClipMaskRendererResolver.resolveComponentListHandle(binder, componentsType);
         rendererResolver = new ClipMaskRendererResolver(

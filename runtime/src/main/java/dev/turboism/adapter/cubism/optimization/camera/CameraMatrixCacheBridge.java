@@ -3,17 +3,14 @@ package dev.turboism.adapter.cubism.optimization.camera;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostAccessorFactory;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.invoke.VarHandle;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Map;
@@ -141,7 +138,8 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
         vecXHandle = binder.virtual(vectorType, "vector3GetX", floatUnary);
         vecYHandle = binder.virtual(vectorType, "vector3GetY", floatUnary);
         vecZHandle = binder.virtual(vectorType, "vector3GetZ", floatUnary);
-        compiledHierarchyReader = compileHierarchyReader(loader, cameraType, transformType, entityType, vectorType);
+        compiledHierarchyReader =
+                compileHierarchyReader(loader, binder, cameraType, transformType, entityType, vectorType);
     }
 
     boolean usesCompiledReader() {
@@ -358,23 +356,26 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
 
     private static BiPredicate<Object, int[]> compileHierarchyReader(
             final ClassLoader loader,
+            final HostTableHandleBinder binder,
             final Class<?> cameraType,
             final Class<?> transformType,
             final Class<?> entityType,
             final Class<?> vectorType) {
         if (loader == null
                 || !isPublicHierarchy(cameraType, transformType, entityType, vectorType)
-                || !hasPublicAccessors(cameraType, transformType, entityType, vectorType)) {
+                || !hasPublicAccessors(binder, cameraType, transformType, entityType, vectorType)) {
             return null;
         }
         try {
-            final Field staticField = findDeclaredField(transformType, CameraMatrixCacheTarget.STATIC_MATRIX_FIELD);
+            final HostHandles.HostField staticField = binder.optionalField(transformType, "transformStaticMatrixField");
             if (staticField == null) {
                 return null;
             }
-            final Class<?> fieldOwner = staticField.getDeclaringClass();
-            final VarHandle staticMatrixVarHandle = MethodHandles.privateLookupIn(fieldOwner, MethodHandles.lookup())
-                    .findVarHandle(fieldOwner, staticField.getName(), staticField.getType());
+            final Class<?> fieldOwner = staticField.declaringClass();
+            final VarHandle staticMatrixVarHandle = staticField.varHandle();
+            if (staticMatrixVarHandle == null) {
+                return null;
+            }
             final String internalName = HostAccessorFactory.hiddenClassName(
                     cameraType, "CameraTransformStateReader$" + COMPILED_CLASS_SEQUENCE.incrementAndGet());
             final ClassWriter writer = HostClassWriters.newFrameWriter(loader);
@@ -432,70 +433,21 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
     }
 
     private static boolean hasPublicAccessors(
+            final HostTableHandleBinder binder,
             final Class<?> cameraType,
             final Class<?> transformType,
             final Class<?> entityType,
             final Class<?> vectorType) {
-        return hasPublicMethod(
-                        cameraType,
-                        CameraMatrixCacheTarget.GET_TRANSFORM_METHOD,
-                        CameraMatrixCacheTarget.GET_TRANSFORM_DESCRIPTOR)
-                && hasPublicMethod(
-                        transformType,
-                        CameraMatrixCacheTarget.GET_ENTITY_METHOD,
-                        CameraMatrixCacheTarget.GET_ENTITY_DESCRIPTOR)
-                && hasPublicMethod(
-                        entityType,
-                        CameraMatrixCacheTarget.GET_PARENT_ENTITY_METHOD,
-                        CameraMatrixCacheTarget.GET_PARENT_ENTITY_DESCRIPTOR)
-                && hasPublicMethod(
-                        entityType,
-                        CameraMatrixCacheTarget.GET_TRANSFORM_METHOD,
-                        CameraMatrixCacheTarget.GET_TRANSFORM_DESCRIPTOR)
-                && hasPublicMethod(
-                        transformType,
-                        CameraMatrixCacheTarget.GET_POSITION_METHOD,
-                        CameraMatrixCacheTarget.VECTOR3_GETTER_DESCRIPTOR)
-                && hasPublicMethod(
-                        transformType,
-                        CameraMatrixCacheTarget.GET_EULER_ANGLES_METHOD,
-                        CameraMatrixCacheTarget.VECTOR3_GETTER_DESCRIPTOR)
-                && hasPublicMethod(
-                        transformType,
-                        CameraMatrixCacheTarget.GET_SCALE_METHOD,
-                        CameraMatrixCacheTarget.VECTOR3_GETTER_DESCRIPTOR)
-                && hasPublicMethod(
-                        vectorType,
-                        CameraMatrixCacheTarget.GET_X_METHOD,
-                        CameraMatrixCacheTarget.FLOAT_GETTER_DESCRIPTOR)
-                && hasPublicMethod(
-                        vectorType,
-                        CameraMatrixCacheTarget.GET_Y_METHOD,
-                        CameraMatrixCacheTarget.FLOAT_GETTER_DESCRIPTOR)
-                && hasPublicMethod(
-                        vectorType,
-                        CameraMatrixCacheTarget.GET_Z_METHOD,
-                        CameraMatrixCacheTarget.FLOAT_GETTER_DESCRIPTOR);
-    }
-
-    private static boolean hasPublicMethod(final Class<?> owner, final String name, final String descriptor) {
-        for (final Method candidate : owner.getMethods()) {
-            if (candidate.getName().equals(name)
-                    && Modifier.isPublic(candidate.getModifiers())
-                    && isAccessiblePublic(candidate.getDeclaringClass())
-                    && Type.getMethodDescriptor(candidate).equals(descriptor)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static Field findDeclaredField(final Class<?> owner, final String name) {
-        try {
-            return MethodHandleCache.declaredFieldUp(owner, name);
-        } catch (final NoSuchFieldException ignored) {
-            return null;
-        }
+        return binder.isPublicVirtual(cameraType, "cameraGetTransform")
+                && binder.isPublicVirtual(transformType, "transformGetEntity")
+                && binder.isPublicVirtual(entityType, "entityGetParentEntity")
+                && binder.isPublicVirtual(entityType, "entityGetTransform")
+                && binder.isPublicVirtual(transformType, "transformGetPosition")
+                && binder.isPublicVirtual(transformType, "transformGetEulerAngles")
+                && binder.isPublicVirtual(transformType, "transformGetScale")
+                && binder.isPublicVirtual(vectorType, "vector3GetX")
+                && binder.isPublicVirtual(vectorType, "vector3GetY")
+                && binder.isPublicVirtual(vectorType, "vector3GetZ");
     }
 
     private static void emitAccessorConstructor(final ClassWriter writer, final String owner) {

@@ -1,8 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
-import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
@@ -776,8 +774,7 @@ final class EditSubtreeHandles {
 
         actionPackGetEditMode = binder.virtual("actionPackGetEditMode", objUnary);
         actionPackGetSelected = binder.virtual("actionPackGetSelected", objUnary);
-        actionPackQIsAbstract =
-                isAbstractVirtualMethod(actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_Q_IS_ABSTRACT);
+        actionPackQIsAbstract = binder.isAbstractVirtual(actionPackBaseClass, "actionPackGetQ");
         actionPackGetQ = actionPackQIsAbstract ? null : binder.optionalVirtual("actionPackGetQ", objUnary);
         actionPackGetS = binder.optionalVirtual("actionPackGetS", objUnary);
         actionPackGetU = binder.optionalVirtual("actionPackGetU", objUnary);
@@ -788,8 +785,7 @@ final class EditSubtreeHandles {
         actionPackGetK = binder.optionalVirtual("actionPackGetK", objUnary);
         actionPackGetD = binder.optionalVirtual("actionPackGetD", objUnary);
         actionPackGetLList = binder.optionalVirtual("actionPackGetLList", objUnary);
-        actionPackGetAm = tryOptionalMethodReturnType(
-                actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_GET_AM, objUnary);
+        actionPackGetAm = binder.optionalVirtual(actionPackBaseClass, "actionPackGetAm", objUnary);
         actionPackGetL = binder.virtual("actionPackGetL", boolUnary);
         actionPackGetM = binder.virtual("actionPackGetM", boolUnary);
         actionPackGetP = binder.optionalVirtual("actionPackGetP", boolUnary);
@@ -906,33 +902,6 @@ final class EditSubtreeHandles {
         }
         try {
             return field.get(null);
-        } catch (Throwable ignored) {
-            FatalErrors.rethrowIfFatal(ignored);
-            return null;
-        }
-    }
-
-    private static boolean isAbstractVirtualMethod(final Class<?> owner, final String methodName) {
-        if (owner == null) {
-            return false;
-        }
-        try {
-            return java.lang.reflect.Modifier.isAbstract(
-                    HostHandleBinder.publicMethod(owner, methodName).getModifiers());
-        } catch (Throwable ignored) {
-            FatalErrors.rethrowIfFatal(ignored);
-            return false;
-        }
-    }
-
-    private static MethodHandle tryOptionalMethodReturnType(
-            final Class<?> owner, final String name, final MethodType shape) {
-        if (owner == null) {
-            return null;
-        }
-        try {
-            final java.lang.reflect.Method method = HostHandleBinder.publicMethod(owner, name);
-            return HostHandles.virtual(method, shape);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return null;

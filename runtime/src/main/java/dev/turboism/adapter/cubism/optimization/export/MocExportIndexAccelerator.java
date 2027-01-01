@@ -1,12 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.io.ByteArrayOutputStream;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.SoftReference;
 import java.util.Collection;
@@ -33,19 +33,20 @@ public final class MocExportIndexAccelerator {
     private static final int NOT_FOUND = -1;
     private static final long FINGERPRINT_SEED = 0x9E3779B97F4A7C15L;
     private static final long FINGERPRINT_MULTIPLIER = 0xBF58476D1CE4E5B9L;
-    private static final String METHOD_GET_ALL_ART_MESHES = "getAllArtMeshes";
-    private static final String METHOD_GET_DRAWABLE_SOURCE_SET = "getDrawableSourceSet";
-    private static final String METHOD_GET_SOURCES = "getSources";
-    private static final String METHOD_GET_GUID = "getGuid";
+    private static final String TABLE = "export-support";
+    private static final String BINDING_GET_ALL_ART_MESHES = "modelSource.getAllArtMeshes";
+    private static final String BINDING_GET_DRAWABLE_SOURCE_SET = "modelSource.getDrawableSourceSet";
+    private static final String BINDING_GET_SOURCES = "drawableSourceSet.getSources";
+    private static final String BINDING_GET_GUID = "controllableSource.getGuid";
 
     private static final ReflectCaches.PerClassCache<MethodHandle> GET_ALL_ART_MESHES_HANDLE =
-            zeroArgHandleCache(METHOD_GET_ALL_ART_MESHES, List.class);
+            zeroArgHandleCache(BINDING_GET_ALL_ART_MESHES, List.class);
     private static final ReflectCaches.PerClassCache<MethodHandle> GET_DRAWABLE_SOURCE_SET_HANDLE =
-            zeroArgObjectHandleCache(METHOD_GET_DRAWABLE_SOURCE_SET);
+            zeroArgObjectHandleCache(BINDING_GET_DRAWABLE_SOURCE_SET);
     private static final ReflectCaches.PerClassCache<MethodHandle> GET_SOURCES_HANDLE =
-            zeroArgHandleCache(METHOD_GET_SOURCES, List.class);
+            zeroArgHandleCache(BINDING_GET_SOURCES, List.class);
     private static final ReflectCaches.PerClassCache<MethodHandle> GET_GUID_HANDLE =
-            zeroArgObjectHandleCache(METHOD_GET_GUID);
+            zeroArgObjectHandleCache(BINDING_GET_GUID);
 
     private static final ThreadLocal<ExportCacheScopeState> CACHE_SCOPE = new ThreadLocal<>();
 
@@ -723,31 +724,30 @@ public final class MocExportIndexAccelerator {
     }
 
     private static ReflectCaches.PerClassCache<MethodHandle> zeroArgHandleCache(
-            final String methodName, final Class<?> returnType) {
+            final String bindingId, final Class<?> returnType) {
         return ReflectCaches.perClass(type -> {
             try {
-                final var method = HostHandleBinder.publicMethod(type, methodName);
-                if (!returnType.isAssignableFrom(method.getReturnType())) {
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, type.getClassLoader());
+                final HostHandles.ResolvedMethod resolved = binder.virtualZeroArgReference(
+                        type, bindingId, MethodType.methodType(returnType, Object.class), false);
+                if (!returnType.isAssignableFrom(resolved.returnType())) {
                     return null;
                 }
-                return MethodHandles.lookup().unreflect(method).asType(MethodType.methodType(returnType, Object.class));
-            } catch (ReflectiveOperationException ignored) {
+                return resolved.handle();
+            } catch (HostHandles.HostMemberRefused | RuntimeException ignored) {
                 return null;
             }
         });
     }
 
-    private static ReflectCaches.PerClassCache<MethodHandle> zeroArgObjectHandleCache(final String methodName) {
+    private static ReflectCaches.PerClassCache<MethodHandle> zeroArgObjectHandleCache(final String bindingId) {
         return ReflectCaches.perClass(type -> {
             try {
-                final var method = HostHandleBinder.publicMethod(type, methodName);
-                if (method.getReturnType() == void.class) {
-                    return null;
-                }
-                return MethodHandles.lookup()
-                        .unreflect(method)
-                        .asType(MethodType.methodType(Object.class, Object.class));
-            } catch (ReflectiveOperationException ignored) {
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, type.getClassLoader());
+                return binder.virtualZeroArgReference(
+                                type, bindingId, MethodType.methodType(Object.class, Object.class), false)
+                        .handle();
+            } catch (HostHandles.HostMemberRefused | RuntimeException ignored) {
                 return null;
             }
         });

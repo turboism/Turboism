@@ -358,9 +358,13 @@ class VerifiedEditorFileCommandOperationsTest {
 
         var result = ops.executeCreateSceneFromSounds(List.of(existingWav.toFile(), newWav.toFile()), Optional.empty());
         assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
-        assertEquals(2, FakeHost.FakeTimelineHelper.INSTANCE.lastSounds.size());
-        assertSame(preRegistered, FakeHost.FakeTimelineHelper.INSTANCE.lastSounds.get(0));
-        assertEquals(newWav.toFile(), FakeHost.FakeTimelineHelper.INSTANCE.lastSounds.get(1).srcFile);
+        assertEquals(2, host.sceneDoc.content.addedScenes.size());
+        FakeHost.FakeSoundTrack firstSoundTrack = (FakeHost.FakeSoundTrack)
+                host.sceneDoc.content.addedScenes.get(0).tracks.get(0);
+        FakeHost.FakeSoundTrack secondSoundTrack = (FakeHost.FakeSoundTrack)
+                host.sceneDoc.content.addedScenes.get(1).tracks.get(0);
+        assertSame(preRegistered, firstSoundTrack.soundResource);
+        assertEquals(newWav.toFile(), secondSoundTrack.soundResource.srcFile);
         assertEquals(2, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
         assertEquals(-1, host.sceneDoc.animation.resourceManager.rootGroup.lastInsertIndex);
     }
@@ -1055,6 +1059,150 @@ class VerifiedEditorFileCommandOperationsTest {
         } finally {
             FakeHost.FakeV53MotionExporter.nextExportJson = null;
             FakeHost.FakeV5304MotionImporter.INSTANCE.nextBezierRestricted = true;
+        }
+    }
+
+    @Test
+    void importMotionOverlayPreservesAndMergesSceneFadeTimesForMotion3JsonAndMtn() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        RecordingMotionImportIo motionIo = new RecordingMotionImportIo();
+        VerifiedEditorFileCommandOperations ops = host.fileOps("5.3.05", motionIo);
+        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+
+        Path singleSidedFadeInJson = tempDir.resolve("single-sided-fadein.motion3.json");
+        Files.writeString(singleSidedFadeInJson, """
+                {
+                  "Version": 3,
+                  "Meta": { "Duration": 1.2, "Fps": 30.0, "FadeInTime": 0.35 },
+                  "Curves": [
+                    {
+                      "Target": "Parameter",
+                      "Id": "ParamMouthOpenY",
+                      "Segments": [0.0, 0.0, 0, 1.2, 0.8]
+                    }
+                  ]
+                }
+                """);
+
+        Path mtnWithFade = tempDir.resolve("overlay-fade.mtn");
+        Files.writeString(mtnWithFade, """
+                # Live2D Animator Motion Data
+                $fps=30
+                $fadein=400
+                $fadeout=750
+                PARAM_ANGLE_Y=0,10,20
+                """);
+
+        EditorMotionImportOptions overlayOptions = new EditorMotionImportOptions(
+                EditorModelTrackTarget.first(), false, 0.001d, EditorMotionImportOptions.VersionMismatchPolicy.REJECT);
+
+        try {
+            // 1. Non-empty track overlaying single-sided .motion3.json -> preserves existing FadeOutTime & applies
+            // incoming FadeInTime
+            FakeHost.FakeV53MotionExporter.nextExportJson = """
+                    {
+                      "Version": 3,
+                      "Meta": { "Duration": 1.0, "Fps": 30.0, "FadeInTime": 0.1, "FadeOutTime": 0.85 },
+                      "Curves": [
+                        {
+                          "Target": "Parameter",
+                          "Id": "ParamAngleX",
+                          "Segments": [0.0, 0.0, 0, 1.0, 15.0]
+                        }
+                      ]
+                    }
+                    """;
+            FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent = null;
+            motionIo.reset();
+
+            EditorCommandResult nonEmptyJsonResult = ops.importMotion(
+                    resolved(EditorFileCommand.IMPORT_MOTION, singleSidedFadeInJson, Optional.of(overlayOptions)));
+            assertEquals(EditorCommandResult.Status.EXECUTED, nonEmptyJsonResult.status());
+            assertFalse(motionIo.anyCallOnEdt);
+            assertEquals(1, motionIo.temporaryWrites);
+            assertEquals(1, motionIo.discards);
+            assertFalse(motionIo.lastTemporary.toFile().exists());
+            com.fasterxml.jackson.databind.JsonNode nonEmptyJsonMeta = mapper.readTree(
+                            FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent)
+                    .get("Meta");
+            assertEquals(0.35d, nonEmptyJsonMeta.get("FadeInTime").asDouble(), 1e-9);
+            assertEquals(0.85d, nonEmptyJsonMeta.get("FadeOutTime").asDouble(), 1e-9);
+
+            // 2. Empty track WITH existing scene FadeOutTime overlaying single-sided .motion3.json -> must NOT
+            // short-circuit, must emit both FadeInTime and FadeOutTime so native importer never writes -1
+            FakeHost.FakeV53MotionExporter.nextExportJson = """
+                    {
+                      "Version": 3,
+                      "Meta": { "Duration": 0.0, "Fps": 30.0, "FadeOutTime": 0.9 },
+                      "Curves": []
+                    }
+                    """;
+            FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent = null;
+            motionIo.reset();
+
+            EditorCommandResult emptyFadeTrackResult = ops.importMotion(
+                    resolved(EditorFileCommand.IMPORT_MOTION, singleSidedFadeInJson, Optional.of(overlayOptions)));
+            assertEquals(EditorCommandResult.Status.EXECUTED, emptyFadeTrackResult.status());
+            assertFalse(motionIo.anyCallOnEdt);
+            assertEquals(
+                    1,
+                    motionIo.temporaryWrites,
+                    "empty track with configured scene FadeOutTime must merge via temporary file");
+            assertEquals(1, motionIo.discards);
+            assertFalse(motionIo.lastTemporary.toFile().exists());
+            com.fasterxml.jackson.databind.JsonNode emptyFadeMeta = mapper.readTree(
+                            FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent)
+                    .get("Meta");
+            assertEquals(0.35d, emptyFadeMeta.get("FadeInTime").asDouble(), 1e-9);
+            assertEquals(0.9d, emptyFadeMeta.get("FadeOutTime").asDouble(), 1e-9);
+
+            // 3. Non-empty track overlaying .mtn -> normalized MtnMotionNormalizer Meta.FadeInTime/FadeOutTime
+            // preserved
+            FakeHost.FakeV53MotionExporter.nextExportJson = """
+                    {
+                      "Version": 3,
+                      "Meta": { "Duration": 1.0, "Fps": 30.0, "FadeInTime": 0.1, "FadeOutTime": 0.2 },
+                      "Curves": [
+                        {
+                          "Target": "Parameter",
+                          "Id": "ParamAngleX",
+                          "Segments": [0.0, 0.0, 0, 1.0, 15.0]
+                        }
+                      ]
+                    }
+                    """;
+            FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent = null;
+            motionIo.reset();
+
+            EditorCommandResult mtnOverlayResult = ops.importMotion(
+                    resolved(EditorFileCommand.IMPORT_MOTION, mtnWithFade, Optional.of(overlayOptions)));
+            assertEquals(EditorCommandResult.Status.EXECUTED, mtnOverlayResult.status());
+            assertFalse(motionIo.anyCallOnEdt);
+            assertEquals(1, motionIo.temporaryWrites);
+            assertEquals(1, motionIo.discards);
+            assertFalse(motionIo.lastTemporary.toFile().exists());
+            com.fasterxml.jackson.databind.JsonNode mtnMergedRoot =
+                    mapper.readTree(FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent);
+            com.fasterxml.jackson.databind.JsonNode mtnMeta = mtnMergedRoot.get("Meta");
+            assertEquals(0.4d, mtnMeta.get("FadeInTime").asDouble(), 1e-9);
+            assertEquals(0.75d, mtnMeta.get("FadeOutTime").asDouble(), 1e-9);
+            assertEquals(2, mtnMeta.get("CurveCount").asInt());
+
+            // 4. Default empty track (no curves, no user data, no scene fade times) -> zero temp file direct
+            // pass-through
+            FakeHost.FakeV53MotionExporter.nextExportJson =
+                    "{\"Version\":3,\"Meta\":{\"Duration\":0.0,\"Fps\":30.0},\"Curves\":[]}";
+            FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent = null;
+            motionIo.reset();
+
+            EditorCommandResult defaultEmptyResult = ops.importMotion(
+                    resolved(EditorFileCommand.IMPORT_MOTION, singleSidedFadeInJson, Optional.of(overlayOptions)));
+            assertEquals(EditorCommandResult.Status.EXECUTED, defaultEmptyResult.status());
+            assertEquals(0, motionIo.temporaryWrites, "default empty track must stay on zero-temp-file fast path");
+            assertEquals(singleSidedFadeInJson.toFile(), FakeHost.FakeV5304MotionImporter.INSTANCE.lastFile);
+        } finally {
+            FakeHost.FakeV53MotionExporter.nextExportJson = null;
         }
     }
 
@@ -4923,6 +5071,17 @@ class VerifiedEditorFileCommandOperationsTest {
                     FakeResourceManager.class,
                     "rootGroup",
                     "()" + EditorTestFixtures.type(FakeResourceGroup.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .RESOURCE_MANAGER_REF_LIST,
+                    FakeResourceManager.class,
+                    "getResourceRefList",
+                    "()Ljava/util/List;"));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor.RESOURCE_DATA_REF,
+                    FakeResourceData.class,
+                    "getResourceRef",
+                    "()Ljava/lang/Object;"));
             s.add(StaticSelector.classSelector(
                     VerifiedEditorFileCommandOperations.RESOURCE_LINKED_SOUND,
                     EditorTestFixtures.internal(FakeLinkedSound.class)));
@@ -4936,6 +5095,12 @@ class VerifiedEditorFileCommandOperationsTest {
                     FakeResourceGroup.class,
                     "add",
                     "(Ljava/lang/Object;I)V"));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .RESOURCE_GROUP_REMOVE,
+                    FakeResourceGroup.class,
+                    "removeEntry",
+                    "(" + EditorTestFixtures.type(FakeResourceData.class) + ")V"));
             s.add(StaticSelector.field(
                     VerifiedEditorFileCommandOperations.SERIALIZE_INSTANCE,
                     EditorTestFixtures.internal(FakeSerializer.class),
@@ -4947,19 +5112,6 @@ class VerifiedEditorFileCommandOperationsTest {
                     FakeSerializer.class,
                     "readXml",
                     "(" + EditorTestFixtures.type(FakeXmlDoc.class) + "Ljava/util/HashMap;)Ljava/lang/Object;"));
-            s.add(StaticSelector.field(
-                    VerifiedEditorFileCommandOperations.CREATE_SCENE_FROM_SOUNDS_INSTANCE,
-                    EditorTestFixtures.internal(FakeTimelineHelper.class),
-                    "INSTANCE",
-                    EditorTestFixtures.type(FakeTimelineHelper.class),
-                    9));
-            s.add(StaticSelector.staticMethod(
-                    VerifiedEditorFileCommandOperations.CREATE_SCENE_FROM_SOUNDS_EXECUTE,
-                    EditorTestFixtures.internal(FakeTimelineHelper.class),
-                    "createSceneFromSounds",
-                    "(" + EditorTestFixtures.type(FakeTimelineHelper.class)
-                            + "Ljava/lang/Object;Ljava/lang/Object;Ljava/util/List;)V",
-                    9));
             s.add(StaticSelector.classSelector(
                     VerifiedEditorFileCommandOperations.RESOURCE_LINKED_MODEL,
                     EditorTestFixtures.internal(FakeLinkedModel.class)));
@@ -4971,6 +5123,12 @@ class VerifiedEditorFileCommandOperationsTest {
             s.add(StaticSelector.classSelector(
                     VerifiedEditorFileCommandOperations.RESOURCE_FILE_BASE,
                     EditorTestFixtures.internal(FakeFileResource.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .RESOURCE_GET_SRC_FILE,
+                    FakeFileResource.class,
+                    "getSrcFile",
+                    "()Ljava/io/File;"));
             s.add(EditorTestFixtures.method(
                     VerifiedEditorFileCommandOperations.RESOURCE_SET_SRC_FILE,
                     FakeFileResource.class,
@@ -5080,6 +5238,313 @@ class VerifiedEditorFileCommandOperationsTest {
                             + EditorTestFixtures.type(FakeAction.class)
                             + ")"
                             + EditorTestFixtures.type(FakeSimpleAnimationUndo.class)));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.ANIMATION_CONTENT_ADD_SCENE,
+                    FakeAnimationContent.class,
+                    "addScene",
+                    "(" + EditorTestFixtures.type(FakeSceneSource.class) + "Z)V"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.ANIMATION_CONTENT_SCENE_DOCS,
+                    FakeAnimationContent.class,
+                    "getSceneDocs",
+                    "()Ljava/util/List;"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.ANIMATION_CONTENT_DELETE_SCENE,
+                    FakeAnimationContent.class,
+                    "deleteScene",
+                    "(" + EditorTestFixtures.type(FakeSceneDoc.class) + ")V"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.ANIMATION_CONTENT_COMPLETE_PACK,
+                    FakeAnimationContent.class,
+                    "completePack",
+                    "()" + EditorTestFixtures.type(FakeCompletePack.class)));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.COMPLETE_PACK_UPDATE_MANAGER,
+                    FakeCompletePack.class,
+                    "updateManager",
+                    "()" + EditorTestFixtures.type(FakeUpdateManager.class)));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.UPDATE_MANAGER_UPDATE_SCENE,
+                    FakeUpdateManager.class,
+                    "updateScene",
+                    "(" + EditorTestFixtures.type(FakeAnimationContent.class) + ")V"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.ANIMATION_CONTENT_UPDATE_LAST_MODIFIED,
+                    FakeAnimationContent.class,
+                    "updateLastModifiedTimeOfAllDocs",
+                    "()V"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.MEDIA_SCENE_WIDTH, FakeSceneDoc.class, "width", "()I"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.MEDIA_SCENE_HEIGHT, FakeSceneDoc.class, "height", "()I"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.MEDIA_SOUND_TRACK_START_FRAME,
+                    FakeSoundTrack.class,
+                    "getStartFrame",
+                    "()I"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.MEDIA_TRACK_START, FakeSoundTrack.class, "getStart", "()I"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.MEDIA_TRACK_DURATION,
+                    FakeSoundTrack.class,
+                    "getDuration",
+                    "()I"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.MOVIE_INFO_FPS, FakeMovieInfo.class, "fps", "()D"));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .MOVIE_INFO_SET_DURATION,
+                    FakeMovieInfo.class,
+                    "setDuration",
+                    "(I)V"));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .MOVIE_INFO_SET_WORKSPACE_END,
+                    FakeMovieInfo.class,
+                    "setWorkspaceEnd",
+                    "(I)V"));
+            s.add(StaticSelector.constructor(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .SCENE_SOURCE_CREATE,
+                    EditorTestFixtures.internal(FakeSceneSource.class),
+                    "(" + EditorTestFixtures.type(FakeAnimation.class) + "Ljava/lang/String;)V",
+                    1));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .SCENE_SOURCE_ROOT_TRACK,
+                    FakeSceneSource.class,
+                    "getRootTrack",
+                    "()" + EditorTestFixtures.type(FakeRootTrack.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .SCENE_SOURCE_CANVAS,
+                    FakeSceneSource.class,
+                    "getCanvas",
+                    "()" + EditorTestFixtures.type(FakeImageCanvas.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .IMAGE_CANVAS_SET_PIXEL_WIDTH,
+                    FakeImageCanvas.class,
+                    "setPixelWidth",
+                    "(I)V"));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .IMAGE_CANVAS_SET_PIXEL_HEIGHT,
+                    FakeImageCanvas.class,
+                    "setPixelHeight",
+                    "(I)V"));
+            s.add(StaticSelector.field(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .TRACK_LIVE2D_MODEL_COMPANION,
+                    EditorTestFixtures.internal(FakeModelTrackCompanion.class),
+                    "INSTANCE",
+                    EditorTestFixtures.type(FakeModelTrackCompanion.class),
+                    25));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .TRACK_LIVE2D_MODEL_CREATE,
+                    FakeModelTrackCompanion.class,
+                    "create",
+                    "(" + EditorTestFixtures.type(FakeSceneSource.class) + "Ljava/io/File;)"
+                            + EditorTestFixtures.type(FakeModelTrack.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .TRACK_GROUP_ADD_CHILD,
+                    FakeRootTrack.class,
+                    "addChild",
+                    "(Ljava/lang/Object;IZ)V"));
+            s.add(StaticSelector.constructor(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .TRACK_SOUND_CREATE,
+                    EditorTestFixtures.internal(FakeSoundTrack.class),
+                    "("
+                            + EditorTestFixtures.type(FakeSceneSource.class)
+                            + "Ljava/lang/String;"
+                            + EditorTestFixtures.type(FakeLinkedSound.class)
+                            + EditorTestFixtures.type(FakeMovieInfo.class)
+                            + EditorTestFixtures.type(FakeVector2.class)
+                            + ")V",
+                    1));
+            s.add(StaticSelector.constructor(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor.VECTOR2_CREATE,
+                    EditorTestFixtures.internal(FakeVector2.class),
+                    "(FF)V",
+                    1));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .TRACK_SET_DURATION,
+                    FakeModelTrack.class,
+                    "setDuration",
+                    "(I)V"));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor.TRACK_END,
+                    FakeSoundTrack.class,
+                    "getEnd",
+                    "()I"));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .TRACK_VISUAL_EFFECT,
+                    FakeModelTrack.class,
+                    "visualEffect",
+                    "()" + EditorTestFixtures.type(FakeVisualEffect.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .VISUAL_EFFECT_ATTR_XY,
+                    FakeVisualEffect.class,
+                    "attrXY",
+                    "()" + EditorTestFixtures.type(FakeAttrPt.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .VISUAL_EFFECT_ATTR_ANCHOR_XY,
+                    FakeVisualEffect.class,
+                    "attrAnchorXY",
+                    "()" + EditorTestFixtures.type(FakeAttrPt.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .VISUAL_EFFECT_ATTR_SCALE_X,
+                    FakeVisualEffect.class,
+                    "attrScaleX",
+                    "()" + EditorTestFixtures.type(FakeAttrF.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .VISUAL_EFFECT_ATTR_SCALE_Y,
+                    FakeVisualEffect.class,
+                    "attrScaleY",
+                    "()" + EditorTestFixtures.type(FakeAttrF.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor.ATTR_PT_GET_POINT,
+                    FakeAttrPt.class,
+                    "getPoint",
+                    "(I)" + EditorTestFixtures.type(FakeVector2.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .ATTR_PT_SET_VALUE_AUTO,
+                    FakeAttrPt.class,
+                    "setValueAuto",
+                    "(I" + EditorTestFixtures.type(FakeVector2.class) + ")V"));
+            s.add(StaticSelector.classSelector(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor.ATTR_F_CLASS,
+                    EditorTestFixtures.internal(FakeAttrF.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .ATTR_F_GET_VALUE_DATA,
+                    FakeAttrF.class,
+                    "getValueData",
+                    "()" + EditorTestFixtures.type(FakeMutableSequence.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .ATTR_F_GET_DOUBLE_VALUE,
+                    FakeAttrF.class,
+                    "getDoubleValue",
+                    "(I)D"));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .VALUE_SEQUENCE_SET_BASE_VALUE,
+                    FakeMutableSequence.class,
+                    "setBaseValue",
+                    "(D)V"));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .TRACK_LIVE2D_MODEL_MODEL,
+                    FakeModelTrack.class,
+                    "getModel",
+                    "()" + EditorTestFixtures.type(FakeModel.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor.MODEL_MODEL_INFO,
+                    FakeModel.class,
+                    "getModelInfo",
+                    "()" + EditorTestFixtures.type(FakeModelInfo.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .MODEL_INFO_EFFECT_PARAMETER_GROUPS,
+                    FakeModelInfo.class,
+                    "getEffectParameterGroups",
+                    "()" + EditorTestFixtures.type(FakeEffectParameterGroups.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .EFFECT_PARAMETER_GROUPS_GET,
+                    FakeEffectParameterGroups.class,
+                    "get",
+                    "(" + EditorTestFixtures.type(FakeEffectParameterType.class) + ")Ljava/util/List;"));
+            s.add(StaticSelector.field(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .EFFECT_PARAMETER_TYPE_LIPSYNC,
+                    EditorTestFixtures.internal(FakeEffectParameterType.class),
+                    "LIPSYNC",
+                    EditorTestFixtures.type(FakeEffectParameterType.class),
+                    25));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .TRACK_LIVE2D_MODEL_LIPSYNC_EFFECT,
+                    FakeModelTrack.class,
+                    "getLipSyncEffect",
+                    "()" + EditorTestFixtures.type(FakeLipSyncEffect.class)));
+            s.add(StaticSelector.field(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .LIPSYNC_EFFECT_COMPANION,
+                    EditorTestFixtures.internal(FakeLipSyncEffectCompanion.class),
+                    "INSTANCE",
+                    EditorTestFixtures.type(FakeLipSyncEffectCompanion.class),
+                    25));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .LIPSYNC_EFFECT_ATTR_SOUND_LEVEL,
+                    FakeLipSyncEffectCompanion.class,
+                    "attrSoundLevelId",
+                    "()Ljava/lang/String;"));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor.EFFECT_GET_ATTR,
+                    FakeLipSyncEffect.class,
+                    "getAttr",
+                    "(Ljava/lang/String;)" + EditorTestFixtures.type(FakeAttrF.class)));
+            s.add(StaticSelector.classSelector(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .MUTABLE_SEQUENCE_CLASS,
+                    EditorTestFixtures.internal(FakeMutableSequence.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .MUTABLE_SEQUENCE_REMOVE_DOUBLE_VALUE_AUTO,
+                    FakeMutableSequence.class,
+                    "removeDoubleValueAuto",
+                    "(I)V"));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .MUTABLE_SEQUENCE_SET_DOUBLE_VALUE_AUTO,
+                    FakeMutableSequence.class,
+                    "setDoubleValueAuto",
+                    "(ID)V"));
+            s.add(StaticSelector.field(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .MUTABLE_SEQUENCE_COMPANION,
+                    EditorTestFixtures.internal(FakeMutableSequenceCompanion.class),
+                    "INSTANCE",
+                    EditorTestFixtures.type(FakeMutableSequenceCompanion.class),
+                    25));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .MUTABLE_SEQUENCE_OPTIMIZE_CURVE,
+                    FakeMutableSequenceCompanion.class,
+                    "optimizeCurve",
+                    "(" + EditorTestFixtures.type(FakeMutableSequence.class) + "Ljava/lang/Object;)V"));
+            s.add(StaticSelector.constructor(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .NULL_PROGRESS_MONITOR_CREATE,
+                    EditorTestFixtures.internal(FakeNullProgressMonitor.class),
+                    "()V",
+                    1));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .SOUND_TRACK_GET_SOUND_LEVEL,
+                    FakeSoundTrack.class,
+                    "getSoundLevel",
+                    "(" + EditorTestFixtures.type(FakeNullProgressMonitor.class) + ")"
+                            + EditorTestFixtures.type(FakeMovieSoundLevel.class)));
+            s.add(EditorTestFixtures.method(
+                    dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
+                            .MOVIE_SOUND_LEVEL_GET_LEVEL01,
+                    FakeMovieSoundLevel.class,
+                    "getLevel01",
+                    "(D)D"));
             if (version.compareTo("5.0.03") >= 0) {
                 s.add(EditorTestFixtures.method(
                         VerifiedEditorFileCommandOperations.SERIALIZE_GET_XML_FROM_FILE,
@@ -5129,41 +5594,6 @@ class VerifiedEditorFileCommandOperationsTest {
                         "deepCopy",
                         "(" + EditorTestFixtures.type(FakeCopyParam.class) + ")"
                                 + EditorTestFixtures.type(FakeSceneSource.class)));
-                s.add(EditorTestFixtures.method(
-                        VerifiedEditorFileCommandOperations.ANIMATION_CONTENT_ADD_SCENE,
-                        FakeAnimationContent.class,
-                        "addScene",
-                        "(" + EditorTestFixtures.type(FakeSceneSource.class) + "Z)V"));
-                s.add(EditorTestFixtures.method(
-                        VerifiedEditorFileCommandOperations.ANIMATION_CONTENT_SCENE_DOCS,
-                        FakeAnimationContent.class,
-                        "getSceneDocs",
-                        "()Ljava/util/List;"));
-                s.add(EditorTestFixtures.method(
-                        VerifiedEditorFileCommandOperations.ANIMATION_CONTENT_DELETE_SCENE,
-                        FakeAnimationContent.class,
-                        "deleteScene",
-                        "(" + EditorTestFixtures.type(FakeSceneDoc.class) + ")V"));
-                s.add(EditorTestFixtures.method(
-                        VerifiedEditorFileCommandOperations.ANIMATION_CONTENT_COMPLETE_PACK,
-                        FakeAnimationContent.class,
-                        "completePack",
-                        "()" + EditorTestFixtures.type(FakeCompletePack.class)));
-                s.add(EditorTestFixtures.method(
-                        VerifiedEditorFileCommandOperations.COMPLETE_PACK_UPDATE_MANAGER,
-                        FakeCompletePack.class,
-                        "updateManager",
-                        "()" + EditorTestFixtures.type(FakeUpdateManager.class)));
-                s.add(EditorTestFixtures.method(
-                        VerifiedEditorFileCommandOperations.UPDATE_MANAGER_UPDATE_SCENE,
-                        FakeUpdateManager.class,
-                        "updateScene",
-                        "(" + EditorTestFixtures.type(FakeAnimationContent.class) + ")V"));
-                s.add(EditorTestFixtures.method(
-                        VerifiedEditorFileCommandOperations.ANIMATION_CONTENT_UPDATE_LAST_MODIFIED,
-                        FakeAnimationContent.class,
-                        "updateLastModifiedTimeOfAllDocs",
-                        "()V"));
             }
             if (version.compareTo("5.3.00") >= 0) {
                 s.add(StaticSelector.constructor(
@@ -5983,6 +6413,8 @@ class VerifiedEditorFileCommandOperationsTest {
             final FakeEditMode editMode = new FakeEditMode();
             final FakeSceneCompletePack sceneCompletePack = new FakeSceneCompletePack();
             FakeSceneSource attachedSceneSource;
+            int width = 1920;
+            int height = 1080;
             int resetAllViewContextCount;
             int updateModifiedCount;
 
@@ -6004,6 +6436,14 @@ class VerifiedEditorFileCommandOperationsTest {
 
             public FakeSceneCompletePack sceneCompletePack() {
                 return sceneCompletePack;
+            }
+
+            public int width() {
+                return width;
+            }
+
+            public int height() {
+                return height;
             }
 
             public void resetAllViewContext() {
@@ -6266,6 +6706,10 @@ class VerifiedEditorFileCommandOperationsTest {
                 return rootGroup;
             }
 
+            public List<FakeResourceData> getResourceRefList() {
+                return rootGroup.children;
+            }
+
             public void updateMap() {
                 updateMapCount++;
             }
@@ -6305,9 +6749,7 @@ class VerifiedEditorFileCommandOperationsTest {
             }
         }
 
-        public static final class FakeLinkedSound {
-            final File srcFile;
-
+        public static final class FakeLinkedSound extends FakeFileResource {
             public FakeLinkedSound(File srcFile) {
                 this.srcFile = Objects.requireNonNull(srcFile, "srcFile");
             }
@@ -6451,6 +6893,8 @@ class VerifiedEditorFileCommandOperationsTest {
         public static final class FakeSceneSource {
             final List<Object> tracks;
             final FakeMovieInfo movieInfo = new FakeMovieInfo();
+            final FakeRootTrack rootTrack;
+            final FakeImageCanvas canvas = new FakeImageCanvas();
             final String sceneName;
             final FakeGuid guid;
             String tag;
@@ -6461,8 +6905,14 @@ class VerifiedEditorFileCommandOperationsTest {
                 this(tracks, "Scene1", "scene-guid-default", "");
             }
 
+            public FakeSceneSource(FakeAnimation animation, String sceneName) {
+                this(new ArrayList<>(), sceneName, "scene-guid-" + sceneName, "");
+                Objects.requireNonNull(animation, "animation");
+            }
+
             FakeSceneSource(List<?> tracks, String sceneName, String guid, String tag) {
-                this.tracks = List.copyOf(tracks);
+                this.tracks = new ArrayList<>(tracks);
+                this.rootTrack = new FakeRootTrack(this.tracks);
                 this.sceneName = sceneName;
                 this.guid = new FakeGuid(guid);
                 this.tag = tag;
@@ -6470,6 +6920,14 @@ class VerifiedEditorFileCommandOperationsTest {
 
             public List<Object> allTracks() {
                 return tracks;
+            }
+
+            public FakeRootTrack getRootTrack() {
+                return rootTrack;
+            }
+
+            public FakeImageCanvas getCanvas() {
+                return canvas;
             }
 
             public FakeMovieInfo movieInfo() {
@@ -6503,16 +6961,57 @@ class VerifiedEditorFileCommandOperationsTest {
             }
         }
 
+        public static final class FakeRootTrack {
+            final List<Object> children;
+
+            FakeRootTrack(List<Object> backingTracks) {
+                this.children = backingTracks;
+            }
+
+            public void addChild(Object track, int index, boolean notify) {
+                Objects.requireNonNull(track, "track");
+                if (index < 0 || index >= children.size()) {
+                    children.add(track);
+                } else {
+                    children.add(index, track);
+                }
+            }
+        }
+
+        public static final class FakeImageCanvas {
+            int pixelWidth;
+            int pixelHeight;
+
+            public void setPixelWidth(int width) {
+                this.pixelWidth = width;
+            }
+
+            public void setPixelHeight(int height) {
+                this.pixelHeight = height;
+            }
+        }
+
         public static final class FakeMovieInfo {
             boolean bezierRestricted = true;
             int setBezierRestrictedCalls;
+            double fps = 30.0;
+            int duration = 90;
+            int workspaceEnd = 90;
 
             public double fps() {
-                return 30.0;
+                return fps;
             }
 
             public int duration() {
-                return 90;
+                return duration;
+            }
+
+            public void setDuration(int duration) {
+                this.duration = duration;
+            }
+
+            public void setWorkspaceEnd(int workspaceEnd) {
+                this.workspaceEnd = workspaceEnd;
             }
 
             public void setBezierRestricted(boolean restricted) {
@@ -6565,6 +7064,10 @@ class VerifiedEditorFileCommandOperationsTest {
             final String name;
             Object lastResetRef;
             boolean failNextResetModel;
+            int duration = 90;
+            final FakeVisualEffect visualEffect = new FakeVisualEffect();
+            final FakeModel model = new FakeModel();
+            final FakeLipSyncEffect lipSyncEffect = new FakeLipSyncEffect();
 
             FakeModelTrack(FakeFileResource ref, String guid, String name) {
                 this.ref = ref;
@@ -6584,6 +7087,22 @@ class VerifiedEditorFileCommandOperationsTest {
                 return name;
             }
 
+            public void setDuration(int duration) {
+                this.duration = duration;
+            }
+
+            public FakeVisualEffect visualEffect() {
+                return visualEffect;
+            }
+
+            public FakeModel getModel() {
+                return model;
+            }
+
+            public FakeLipSyncEffect getLipSyncEffect() {
+                return lipSyncEffect;
+            }
+
             public void resetModel(Object ref) {
                 if (failNextResetModel) {
                     failNextResetModel = false;
@@ -6591,6 +7110,211 @@ class VerifiedEditorFileCommandOperationsTest {
                 }
                 this.ref = ref;
                 this.lastResetRef = ref;
+            }
+        }
+
+        public static final class FakeVector2 {
+            final float x;
+            final float y;
+
+            public FakeVector2(float x, float y) {
+                this.x = x;
+                this.y = y;
+            }
+        }
+
+        public static final class FakeAttrPt {
+            FakeVector2 value = new FakeVector2(0.0f, 0.0f);
+
+            public FakeVector2 getPoint(int frame) {
+                return value;
+            }
+
+            public void setValueAuto(int frame, FakeVector2 point) {
+                this.value = Objects.requireNonNull(point, "point");
+            }
+        }
+
+        public static final class FakeAttrF {
+            final FakeMutableSequence sequence = new FakeMutableSequence();
+
+            public FakeMutableSequence getValueData() {
+                return sequence;
+            }
+
+            public double getDoubleValue(int frame) {
+                return sequence.keyframes.getOrDefault(frame, sequence.baseValue);
+            }
+        }
+
+        public static final class FakeMutableSequence {
+            double baseValue = 1.0;
+            final Map<Integer, Double> keyframes = new LinkedHashMap<>();
+            int removedCount;
+            int optimizeCount;
+
+            public void setBaseValue(double value) {
+                this.baseValue = value;
+            }
+
+            public void removeDoubleValueAuto(int frame) {
+                removedCount++;
+                keyframes.remove(frame);
+            }
+
+            public void setDoubleValueAuto(int frame, double value) {
+                keyframes.put(frame, value);
+            }
+        }
+
+        public static final class FakeMutableSequenceCompanion {
+            public static final FakeMutableSequenceCompanion INSTANCE = new FakeMutableSequenceCompanion();
+
+            public void optimizeCurve(FakeMutableSequence seq, Object progress) {
+                Objects.requireNonNull(seq, "seq");
+                seq.optimizeCount++;
+            }
+        }
+
+        public static final class FakeVisualEffect {
+            final FakeAttrPt xy = new FakeAttrPt();
+            final FakeAttrPt anchorXY = new FakeAttrPt();
+            final FakeAttrF scaleX = new FakeAttrF();
+            final FakeAttrF scaleY = new FakeAttrF();
+
+            public FakeAttrPt attrXY() {
+                return xy;
+            }
+
+            public FakeAttrPt attrAnchorXY() {
+                return anchorXY;
+            }
+
+            public FakeAttrF attrScaleX() {
+                return scaleX;
+            }
+
+            public FakeAttrF attrScaleY() {
+                return scaleY;
+            }
+        }
+
+        public enum FakeEffectParameterType {
+            LIPSYNC
+        }
+
+        public static final class FakeEffectParameterGroups {
+            List<String> lipSyncParams = List.of("ParamMouthOpenY");
+
+            public List<String> get(FakeEffectParameterType type) {
+                return type == FakeEffectParameterType.LIPSYNC ? lipSyncParams : List.of();
+            }
+        }
+
+        public static final class FakeModelInfo {
+            final FakeEffectParameterGroups effectParameterGroups = new FakeEffectParameterGroups();
+
+            public FakeEffectParameterGroups getEffectParameterGroups() {
+                return effectParameterGroups;
+            }
+        }
+
+        public static final class FakeModel {
+            final FakeModelInfo modelInfo = new FakeModelInfo();
+
+            public FakeModelInfo getModelInfo() {
+                return modelInfo;
+            }
+        }
+
+        public static final class FakeLipSyncEffect {
+            final FakeAttrF soundLevelAttr = new FakeAttrF();
+
+            public FakeAttrF getAttr(String attrId) {
+                return "ATTR_SOUND_LEVEL".equals(attrId) ? soundLevelAttr : null;
+            }
+        }
+
+        public static final class FakeLipSyncEffectCompanion {
+            public static final FakeLipSyncEffectCompanion INSTANCE = new FakeLipSyncEffectCompanion();
+
+            public String attrSoundLevelId() {
+                return "ATTR_SOUND_LEVEL";
+            }
+        }
+
+        public static final class FakeModelTrackCompanion {
+            public static final FakeModelTrackCompanion INSTANCE = new FakeModelTrackCompanion();
+            static List<String> nextLipSyncParams = List.of("ParamMouthOpenY");
+
+            public FakeModelTrack create(FakeSceneSource scene, File modelFile) {
+                Objects.requireNonNull(scene, "scene");
+                Objects.requireNonNull(modelFile, "modelFile");
+                FakeLinkedModel linked = new FakeLinkedModel(modelFile);
+                FakeModelTrack created =
+                        new FakeModelTrack(linked, "model-guid-" + scene.sceneName, modelFile.getName());
+                created.model.modelInfo.effectParameterGroups.lipSyncParams = nextLipSyncParams;
+                return created;
+            }
+        }
+
+        public static final class FakeNullProgressMonitor {}
+
+        public static final class FakeMovieSoundLevel {
+            public double getLevel01(double sec) {
+                return Math.min(1.0, Math.max(0.0, 0.25 + 0.5 * Math.sin(sec * Math.PI)));
+            }
+        }
+
+        public static final class FakeSoundTrack {
+            static int defaultDuration = 10;
+            static File failSoundLevelForFile;
+            final FakeSceneSource scene;
+            final String name;
+            final FakeLinkedSound soundResource;
+            final FakeMovieInfo movieInfo;
+            final FakeVector2 offset;
+            int start = 0;
+            int startFrame = 0;
+            int duration = defaultDuration;
+            int soundLevelCalls;
+
+            public FakeSoundTrack(
+                    FakeSceneSource scene,
+                    String name,
+                    FakeLinkedSound soundResource,
+                    FakeMovieInfo movieInfo,
+                    FakeVector2 offset) {
+                this.scene = Objects.requireNonNull(scene, "scene");
+                this.name = Objects.requireNonNull(name, "name");
+                this.soundResource = Objects.requireNonNull(soundResource, "soundResource");
+                this.movieInfo = Objects.requireNonNull(movieInfo, "movieInfo");
+                this.offset = Objects.requireNonNull(offset, "offset");
+            }
+
+            public int getStart() {
+                return start;
+            }
+
+            public int getEnd() {
+                return start + duration;
+            }
+
+            public int getStartFrame() {
+                return startFrame;
+            }
+
+            public int getDuration() {
+                return duration;
+            }
+
+            public FakeMovieSoundLevel getSoundLevel(FakeNullProgressMonitor monitor) {
+                Objects.requireNonNull(monitor, "monitor");
+                soundLevelCalls++;
+                if (failSoundLevelForFile != null && failSoundLevelForFile.equals(soundResource.srcFile)) {
+                    throw new IllegalStateException("simulated getSoundLevel failure for " + soundResource.srcFile);
+                }
+                return new FakeMovieSoundLevel();
             }
         }
 
@@ -6609,7 +7333,7 @@ class VerifiedEditorFileCommandOperationsTest {
         }
 
         public static class FakeFileResource {
-            File srcFile;
+            File srcFile = new File("model.cmo3");
             int reloadCount;
             int reloadWithContextCount;
             int fireReloadCount;
@@ -7049,7 +7773,6 @@ class VerifiedEditorFileCommandOperationsTest {
 
         public static final class FakeTimelineHelper {
             public static final FakeTimelineHelper INSTANCE = new FakeTimelineHelper();
-            List<FakeLinkedSound> lastSounds = List.of();
             int rebindCount;
 
             private void rebindResources(FakeSceneSource scene, FakeAnimationContent content) {
@@ -7057,23 +7780,6 @@ class VerifiedEditorFileCommandOperationsTest {
                 Objects.requireNonNull(content, "content");
                 scene.rebound = true;
                 rebindCount++;
-            }
-
-            public static void createSceneFromSounds(
-                    FakeTimelineHelper helper, Object app, Object linkedModel, List<?> soundResources) {
-                Objects.requireNonNull(helper, "helper");
-                Objects.requireNonNull(app, "app");
-                Objects.requireNonNull(linkedModel, "linkedModel");
-                Objects.requireNonNull(soundResources, "soundResources");
-                List<FakeLinkedSound> typed = new ArrayList<>(soundResources.size());
-                for (Object item : soundResources) {
-                    if (!(item instanceof FakeLinkedSound sound)) {
-                        throw new ClassCastException(
-                                "Expected FakeLinkedSound element, got " + (item == null ? "null" : item.getClass()));
-                    }
-                    typed.add(sound);
-                }
-                helper.lastSounds = List.copyOf(typed);
             }
         }
     }

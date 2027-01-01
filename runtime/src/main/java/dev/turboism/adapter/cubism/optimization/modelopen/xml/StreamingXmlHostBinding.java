@@ -2,14 +2,12 @@ package dev.turboism.adapter.cubism.optimization.modelopen.xml;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.geom.AffineTransform;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.HashMap;
@@ -377,17 +375,13 @@ public class StreamingXmlHostBinding {
 
     private static boolean hasDeclaredDeserialize(
             final Class<?> clazz, final Class<?> elemType, final Class<?> readerType) {
-        try {
-            return HostHandleBinder.declaredMethodMember(clazz, METHOD_DESERIALIZE, elemType, readerType) != null;
-        } catch (final NoSuchMethodException ignored) {
-            return false;
-        }
+        return HostHandles.hasDeclaredMethod(clazz, METHOD_DESERIALIZE, elemType, readerType);
     }
 
     private static MethodHandle resolveOptionalUuidCtor(final Class<?> clazz) {
         try {
-            final Constructor<?> ctor = HostHandleBinder.publicConstructor(clazz, UUID.class);
-            return HostHandles.construct(ctor, MethodType.methodType(Object.class, UUID.class));
+            return HostHandles.publicDeclaredConstructor(
+                    clazz, MethodType.methodType(Object.class, UUID.class), UUID.class);
         } catch (final Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return null;

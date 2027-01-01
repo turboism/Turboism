@@ -42,6 +42,9 @@
     "partSource": {
       "default": "@cubism.doc.model.parts.CPartSource"
     },
+    "part": {
+      "default": "@cubism.doc.model.parts.CPart"
+    },
     "artMeshSource": {
       "default": "@cubism.doc.model.drawable.artMesh.CArtMeshSource"
     },
@@ -50,11 +53,20 @@
       "optional": true,
       "supportedSince": "5.3.00"
     },
+    "alias": {
+      "default": "@cubism.doc.model.alias.CAlias",
+      "optional": true,
+      "supportedSince": "5.3.00"
+    },
     "drawable": {
       "default": "@cubism.doc.model.drawable.ACDrawable"
     },
     "id": {
       "default": "@cubism.doc.model.id.CParameterControllableId"
+    },
+    "partsInteraction": {
+      "default": "@cubism.view.palette.parts.contextMenuOwner",
+      "optional": true
     }
   },
   "bindings": {
@@ -63,6 +75,160 @@
       "kind": "field",
       "member": "b",
       "descriptor": "Lcom/live2d/ui/treeTable/CTreeTable;"
+    },
+    "partsGetDoc": {
+      "owner": "@class:partsPanel",
+      "kind": "virtual",
+      "member": "p",
+      "descriptor": "()Lcom/live2d/cubism/doc/modeling/CModelingDocument;",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "member": "n"
+        },
+        "5.2.00..5.2.02": {
+          "member": "o"
+        }
+      }
+    },
+    "partsGetViewContext": {
+      "owner": "@class:partsPanel",
+      "kind": "virtual",
+      "member": "r",
+      "descriptor": "()Lcom/live2d/cubism/view/context/CEViewContext;",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "member": "p"
+        },
+        "5.2.00..5.2.02": {
+          "member": "q"
+        }
+      }
+    },
+    "partsGetModel": {
+      "owner": "@class:partsPanel",
+      "kind": "virtual",
+      "member": "s",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/CModel;",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "member": "q"
+        },
+        "5.2.00..5.2.02": {
+          "member": "r"
+        }
+      }
+    },
+    "partsGetTopParts": {
+      "owner": "@class:partsPanel",
+      "kind": "virtual",
+      "member": "t",
+      "descriptor": "()Ljava/util/List;",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "member": "r"
+        },
+        "5.2.00..5.2.02": {
+          "member": "s"
+        }
+      }
+    },
+    "controllableGetId": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "getId",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/id/CParameterControllableId;"
+    },
+    "controllableGetGuid": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CParameterControllableGuid;",
+      "optional": true
+    },
+    "partGetGuid": {
+      "owner": "@class:partSource",
+      "kind": "virtual",
+      "member": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CPartGuid;",
+      "optional": true
+    },
+    "modelGetPart": {
+      "owner": "@class:model",
+      "kind": "virtual",
+      "member": "getPart",
+      "descriptor": "(Lcom/live2d/type/CPartGuid;)Lcom/live2d/cubism/doc/model/parts/CPart;",
+      "optional": true
+    },
+    "partGetDrawOrder": {
+      "owner": "@class:part",
+      "kind": "virtual",
+      "member": "getDrawOrder",
+      "descriptor": "()I",
+      "optional": true
+    },
+    "aliasGetGuid": {
+      "owner": "@class:aliasSource",
+      "kind": "virtual",
+      "member": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CAliasGuid;",
+      "optional": true,
+      "supportedSince": "5.3.00"
+    },
+    "modelGetAlias": {
+      "owner": "@class:model",
+      "kind": "virtual",
+      "member": "getAlias",
+      "descriptor": "(Lcom/live2d/type/CAliasGuid;)Lcom/live2d/cubism/doc/model/alias/CAlias;",
+      "optional": true,
+      "supportedSince": "5.3.00"
+    },
+    "aliasGetDrawOrder": {
+      "owner": "@class:alias",
+      "kind": "virtual",
+      "member": "getDrawOrder",
+      "descriptor": "()I",
+      "optional": true,
+      "supportedSince": "5.3.00"
+    },
+    "artMeshGetAlphaComp": {
+      "owner": "@class:artMeshSource",
+      "kind": "virtual",
+      "member": "getAlphaComposition",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/AlphaComposition;",
+      "optional": true,
+      "supportedSince": "5.3.00"
+    },
+    "artMeshGetColorComp": {
+      "owner": "@class:artMeshSource",
+      "kind": "virtual",
+      "member": "getColorComposition",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/ColorComposition;",
+      "optional": true
+    },
+    "artMeshGetClipGuids": {
+      "owner": "@class:artMeshSource",
+      "kind": "virtual",
+      "member": "getClipGuidList",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    "artMeshGetGuid": {
+      "owner": "@class:artMeshSource",
+      "kind": "virtual",
+      "member": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CDrawableGuid;"
+    },
+    "drawableGetDrawOrder": {
+      "owner": "@class:drawable",
+      "kind": "virtual",
+      "member": "getDrawOrder",
+      "descriptor": "()I",
+      "optional": true
+    },
+    "twoStateGetState": {
+      "owner": "@class:twoStateBtn",
+      "kind": "virtual",
+      "member": "getState",
+      "descriptor": "()Lcom/live2d/ui/control/CTwoStateIconButton$a;"
     },
     "packGetUpdateManager": {
       "owner": "@class:completePack",
@@ -159,6 +325,20 @@
       "kind": "virtual",
       "member": "isSelected",
       "descriptor": "()Z"
+    },
+    "interactionFullSync": {
+      "owner": "@class:partsInteraction",
+      "kind": "virtual",
+      "member": "f",
+      "descriptor": "()V",
+      "optional": true
+    },
+    "interactionLegacySync": {
+      "owner": "@class:partsInteraction",
+      "kind": "virtual",
+      "member": "e",
+      "descriptor": "()V",
+      "optional": true
     }
   }
 }

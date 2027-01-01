@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.SoftReference;
 import java.util.List;
@@ -152,10 +152,12 @@ public final class ImageCacheListFastBridge {
 
     private static HostOps resolveHostOps(final Class<?> hostClass) {
         try {
-            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-            final MethodHandle getSlot = lookup.findStatic(hostClass, GET_CACHE_SLOT_METHOD, GET_SLOT_TYPE);
-            final MethodHandle setSlot = lookup.findStatic(hostClass, SET_CACHE_SLOT_METHOD, SET_SLOT_TYPE);
-            final MethodHandle entryRef = lookup.findStatic(hostClass, ENTRY_REF_METHOD, ENTRY_REF_TYPE);
+            final MethodHandle getSlot =
+                    HostHandles.turboismInjectedStatic(hostClass, GET_CACHE_SLOT_METHOD, GET_SLOT_TYPE);
+            final MethodHandle setSlot =
+                    HostHandles.turboismInjectedStatic(hostClass, SET_CACHE_SLOT_METHOD, SET_SLOT_TYPE);
+            final MethodHandle entryRef =
+                    HostHandles.turboismInjectedStatic(hostClass, ENTRY_REF_METHOD, ENTRY_REF_TYPE);
             return new MethodHandleHostOps(getSlot, setSlot, entryRef);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);

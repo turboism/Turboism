@@ -1,18 +1,15 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReusePatcher;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasPageScheduler;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -32,12 +29,13 @@ import java.util.concurrent.atomic.AtomicReferenceArray;
 public final class AtlasPageRebuildCoordinator {
 
     private static final int PROGRESS_UNIT = 1;
-    private static final String CLASS_TEXTURE_ATLAS = "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas";
-    private static final String CLASS_TAE_DATA_MODEL =
-            "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.TAE_DataModel";
-    private static final String CLASS_PROGRESS = OptimizationAtlasHostNames.CLASS_PROGRESS;
-    private static final String CLASS_FUNCTION1 = "kotlin.jvm.functions.Function1";
-    private static final String CLASS_UNIT = "kotlin.Unit";
+    private static final String TABLE = "atlas-optimization";
+    private static final MethodType UNARY_OBJECT = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType UNARY_BOOLEAN = MethodType.methodType(boolean.class, Object.class);
+    private static final MethodType UPDATE_TEXTURE_TYPE =
+            MethodType.methodType(void.class, Object.class, boolean.class, boolean.class, Object.class);
+    private static final MethodType SUB_TASK_TYPE =
+            MethodType.methodType(void.class, Object.class, int.class, Object.class);
 
     private static final ThreadLocal<List<ConfirmEntry>> CONFIRM_QUEUE = new ThreadLocal<>();
 
@@ -342,60 +340,64 @@ public final class AtlasPageRebuildCoordinator {
     private record PageWork(Object atlas, boolean edgeFill, Object progress, int steps, Object confirmLambda) {}
 
     private static final class ConfirmTaskHandles {
-        private final Field atlasField;
-        private final Field taeModelField;
+        private final MethodHandle atlasGetter;
+        private final MethodHandle taeModelGetter;
         private final MethodHandle getEdgeFill;
 
-        private ConfirmTaskHandles(final Field atlasField, final Field taeModelField, final MethodHandle getEdgeFill) {
-            this.atlasField = atlasField;
-            this.taeModelField = taeModelField;
+        private ConfirmTaskHandles(
+                final MethodHandle atlasGetter, final MethodHandle taeModelGetter, final MethodHandle getEdgeFill) {
+            this.atlasGetter = atlasGetter;
+            this.taeModelGetter = taeModelGetter;
             this.getEdgeFill = getEdgeFill;
         }
 
         static ConfirmTaskHandles resolve(final Class<?> taskClass) {
             try {
                 final ClassLoader loader = taskClass.getClassLoader();
-                final Class<?> atlasClass = HostClassCache.load(loader, CLASS_TEXTURE_ATLAS, false);
-                final Class<?> taeClass = HostClassCache.load(loader, CLASS_TAE_DATA_MODEL, false);
-                Field foundAtlas = null;
-                Field foundModel = null;
-                for (final Field field : HostHandleBinder.declaredFields(taskClass)) {
-                    if (atlasClass.equals(field.getType())) {
-                        foundAtlas = HostHandleBinder.open(field);
-                    } else if (taeClass.equals(field.getType())) {
-                        foundModel = HostHandleBinder.open(field);
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
+                final Class<?> atlasClass = binder.loadClass("textureAtlas");
+                final Class<?> taeClass = binder.loadClass("dataModel");
+                HostHandles.HostField foundAtlas = null;
+                HostHandles.HostField foundModel = null;
+                for (final HostHandles.HostField field : HostHandles.declaredInstanceFields(taskClass)) {
+                    if (atlasClass.equals(field.type())) {
+                        foundAtlas = field;
+                    } else if (taeClass.equals(field.type())) {
+                        foundModel = field;
                     }
                 }
                 if (foundAtlas == null || foundModel == null) {
                     return null;
                 }
-                final Method gMethod = HostHandleBinder.publicMethod(taeClass, OptimizationAtlasHostNames.G_METHOD);
+                final MethodHandle edgeFill = binder.virtual(taeClass, "dataModel.edgeFill", UNARY_BOOLEAN);
                 return new ConfirmTaskHandles(
-                        foundAtlas, foundModel, MethodHandles.lookup().unreflect(gMethod));
-            } catch (final ReflectiveOperationException | LinkageError failure) {
+                        foundAtlas.unreflectGetter(UNARY_OBJECT), foundModel.unreflectGetter(UNARY_OBJECT), edgeFill);
+            } catch (final HostHandles.HostMemberRefused | LinkageError | RuntimeException failure) {
                 return null;
             }
         }
 
         Object getAtlas(final Object task) {
             try {
-                return atlasField.get(task);
-            } catch (final IllegalAccessException failure) {
+                return atlasGetter.invokeExact(task);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
                 return null;
             }
         }
 
         Object getTaeModel(final Object task) {
             try {
-                return taeModelField.get(task);
-            } catch (final IllegalAccessException failure) {
+                return taeModelGetter.invokeExact(task);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
                 return null;
             }
         }
 
         boolean getEdgeFill(final Object taeModel) {
             try {
-                return (boolean) getEdgeFill.invoke(taeModel);
+                return (boolean) getEdgeFill.invokeExact(taeModel);
             } catch (final Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 return true;
@@ -429,29 +431,19 @@ public final class AtlasPageRebuildCoordinator {
         static HostCommitHandles resolve(final Class<?> callerClass) {
             try {
                 final ClassLoader loader = callerClass.getClassLoader();
-                final MethodHandles.Lookup lookup = MethodHandles.lookup();
-                final Class<?> atlasClass = HostClassCache.load(loader, CLASS_TEXTURE_ATLAS, false);
-                final Class<?> progressClass = HostClassCache.load(loader, CLASS_PROGRESS, false);
-                final Class<?> function1Class = HostClassCache.load(loader, CLASS_FUNCTION1, false);
-                final Class<?> unitClass = HostClassCache.load(loader, CLASS_UNIT, false);
-                final Object unitInstance =
-                        HostHandleBinder.publicField(unitClass, "INSTANCE").get(null);
-
-                final Method updateTexM = HostHandleBinder.publicMethod(
-                        atlasClass, "updateTexture", boolean.class, boolean.class, progressClass);
-                final Method cancelM =
-                        HostHandleBinder.publicMethod(progressClass, OptimizationAtlasHostNames.CANCEL_M);
-                final Method subTaskM = HostHandleBinder.publicMethod(
-                        progressClass, OptimizationAtlasHostNames.SUB_TASK_M, int.class, function1Class);
-
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
+                final Class<?> function1Class = binder.loadClass("function1");
+                final Object unitInstance = binder.getter("unit.instance", MethodType.methodType(Object.class))
+                        .invokeExact();
                 return new HostCommitHandles(
                         loader,
-                        lookup.unreflect(updateTexM),
-                        lookup.unreflect(cancelM),
-                        lookup.unreflect(subTaskM),
+                        binder.virtual("textureAtlas.updateTexture", UPDATE_TEXTURE_TYPE),
+                        binder.virtual("progress.isCanceled", UNARY_BOOLEAN),
+                        binder.virtual("progress.subTask", SUB_TASK_TYPE),
                         function1Class,
                         unitInstance);
-            } catch (final ReflectiveOperationException | LinkageError failure) {
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
                 return null;
             }
         }
@@ -461,7 +453,7 @@ public final class AtlasPageRebuildCoordinator {
                 return false;
             }
             try {
-                return (boolean) isCanceled.invoke(progress);
+                return (boolean) isCanceled.invokeExact(progress);
             } catch (final Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
                 return false;
@@ -470,7 +462,7 @@ public final class AtlasPageRebuildCoordinator {
 
         void invokeProgressSubTask(final Object progress, final int steps, final Object function1) {
             try {
-                subTaskProgress.invoke(progress, steps, function1);
+                subTaskProgress.invokeExact(progress, steps, function1);
             } catch (final RuntimeException | Error e) {
                 throw e;
             } catch (final Throwable t) {
@@ -488,7 +480,7 @@ public final class AtlasPageRebuildCoordinator {
 
         void updateTexture(final Object atlas, final boolean rebuild, final boolean edgeFill, final Object progress) {
             try {
-                updateTexture.invoke(atlas, rebuild, edgeFill, progress);
+                updateTexture.invokeExact(atlas, rebuild, edgeFill, progress);
             } catch (final RuntimeException | Error e) {
                 throw e;
             } catch (final Throwable t) {

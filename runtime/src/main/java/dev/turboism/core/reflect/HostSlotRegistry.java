@@ -1,6 +1,9 @@
 package dev.turboism.core.reflect;
 
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -35,6 +38,7 @@ public final class HostSlotRegistry {
     public static final String SLOT_CELL_RESOLVER_PROPERTY = "turboism.host-slot.cell-resolver";
 
     private static final String DIAGNOSTIC_COMPONENT = "host-slot";
+    private static final String BRIDGE_PACKAGE_PREFIX = "dev.turboism.";
     private static final int MAX_RECORDED_CONFLICTS = 64;
 
     private static final ConcurrentHashMap<String, Object> ACTIVE_PUBLISHED = new ConcurrentHashMap<>();
@@ -618,6 +622,60 @@ public final class HostSlotRegistry {
         }
         RuntimeDiagnostics.warn(
                 DIAGNOSTIC_COMPONENT, "Duplicate host slot key published while previous lease active: " + key);
+    }
+
+    /**
+     * Binds an instance callback method declared on a {@code dev.turboism.*} bridge object for
+     * publication into a host slot.
+     *
+     * <p>Restricting target classes to {@code dev.turboism.*} ensures this helper can only expose
+     * Turboism-owned bridge callbacks to woven host bytecode and cannot be used for imperative host
+     * reflection.</p>
+     *
+     * @param target the non-null {@code dev.turboism.*} receiver instance
+     * @param name exact method name
+     * @param type exact {@link MethodType} (without receiver)
+     * @return receiver-bound {@link MethodHandle}
+     * @throws IllegalArgumentException if {@code target}'s class is outside {@code dev.turboism.*}
+     * @throws ReflectiveOperationException if the method cannot be found or accessed
+     */
+    public static MethodHandle bindBridgeMethod(final Object target, final String name, final MethodType type)
+            throws ReflectiveOperationException {
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(type, "type");
+        final Class<?> owner = target.getClass();
+        requireBridgeClass(owner);
+        final MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(owner, MethodHandles.lookup());
+        return lookup.bind(target, name, type);
+    }
+
+    /**
+     * Binds a static callback method declared on a {@code dev.turboism.*} bridge class for
+     * publication into a host slot.
+     *
+     * @param owner the non-null {@code dev.turboism.*} declaring class
+     * @param name exact static method name
+     * @param type exact {@link MethodType}
+     * @return static {@link MethodHandle}
+     * @throws IllegalArgumentException if {@code owner} is outside {@code dev.turboism.*}
+     * @throws ReflectiveOperationException if the static method cannot be found or accessed
+     */
+    public static MethodHandle bindBridgeStatic(final Class<?> owner, final String name, final MethodType type)
+            throws ReflectiveOperationException {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(type, "type");
+        requireBridgeClass(owner);
+        final MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(owner, MethodHandles.lookup());
+        return lookup.findStatic(owner, name, type);
+    }
+
+    private static void requireBridgeClass(final Class<?> owner) {
+        if (!owner.getName().startsWith(BRIDGE_PACKAGE_PREFIX)) {
+            throw new IllegalArgumentException(
+                    "HostSlotRegistry bridge handle binding only permits dev.turboism.* classes: " + owner.getName());
+        }
     }
 
     private static void validateKey(final String key) {

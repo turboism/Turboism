@@ -689,6 +689,7 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
             if (updated <= 0) {
                 return AtlasWindowActions.ScaleActionResult.unavailable(requestedScale);
             }
+            refreshFromWindow();
             return AtlasWindowActions.ScaleActionResult.applied(requestedScale, clampedScale, clamped);
         } catch (RuntimeException failure) {
             if (context != null) {

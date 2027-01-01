@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -162,18 +161,6 @@ final class DualWeakIdentityMapTest {
         assertNull(map.get(k1));
         assertNull(map.get(k2));
         assertEquals(2, evicted.size());
-    }
-
-    @Test
-    void findComponentsGetterSelectsNonListZeroArgOverloadAndPreservesErrorMessage() throws Exception {
-        final Method getter = ClipMaskHostHandles.findComponentsGetter(EntityWithCustomComponents.class);
-        assertEquals("getComponents", getter.getName());
-        assertEquals(String.class, getter.getReturnType());
-
-        final NoSuchMethodException missing = assertThrows(
-                NoSuchMethodException.class,
-                () -> ClipMaskHostHandles.findComponentsGetter(EntityWithNonListComponents.class));
-        assertEquals("getComponents returning non-List Components on GEntity", missing.getMessage());
     }
 
     private static WeakReference<Object> insertEphemeralEntry(

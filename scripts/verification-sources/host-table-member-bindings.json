@@ -12295,6 +12295,83 @@
         "name": "a",
         "descriptor": "(Ljava/io/File;)Lorg/jdom/Document;"
       } ]
+    },
+    "cubism.doc.model.drawable.artPath.CArtPathSource": {
+      "expectedSuperName": "com/live2d/cubism/doc/model/drawable/ACDrawableSource",
+      "requiredInterfaces": [ "com/live2d/serialize/IXmlSerializable" ],
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "createInstance",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;)Lcom/live2d/cubism/doc/model/ACParameterControllable;"
+      } ]
+    },
+    "cubism.doc.model.drawable.artPath.Line.CArtPathBrush": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredInterfaces": [ "com/live2d/core/ICopyable", "com/live2d/cubism/doc/model/extension/textureInput/ITextureInputData", "com/live2d/inspector/inspectorTree/ICTreeAccessible", "com/live2d/serialize/IXmlSerializable" ],
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "addTextureInput",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/extension/textureInput/ACTextureInput;)V"
+      } ]
+    },
+    "cubism.doc.model.drawable.artPath.Line.CArtPathBrush_TextureInput": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredInterfaces": [ "com/live2d/core/ICopyable", "com/live2d/serialize/IXmlSerializable" ],
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "addTextureInput",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush;Lcom/live2d/cubism/doc/model/extension/textureInput/ACTextureInput;)V"
+      } ]
+    },
+    "cubism.doc.model.extension.textureInput.CTextureInputExtension": {
+      "expectedSuperName": "com/live2d/cubism/doc/model/extension/ACExtension",
+      "requiredInterfaces": [ "com/live2d/core/ICopyable", "com/live2d/cubism/doc/model/extension/textureInput/ITextureInputData" ],
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "addTextureInput",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/extension/textureInput/ACTextureInput;)V"
+      } ]
+    },
+    "cubism.doc.model.extension.textureInput.CTextureInput_ModelImage": {
+      "expectedSuperName": "com/live2d/cubism/doc/model/extension/textureInput/ACTextureInput",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "deepCopy",
+        "descriptor": "(Lcom/live2d/core/a;)Lcom/live2d/core/ICopyable;"
+      } ]
+    },
+    "cubism.doc.modeling.ui.atlasEditor.impl.atlasPage": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredInterfaces": [ "jp/noids/a/i" ],
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "getClipboard",
+        "descriptor": "()Ljava/awt/datatransfer/Clipboard;"
+      } ]
+    },
+    "cubism.view.palette.inspector.editPalette.Alias_wrapperForInspector": {
+      "expectedSuperName": "com/live2d/cubism/view/palette/inspector/editPalette/ParameterControllable_wrapperForInspector",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "getDrawOrder",
+        "descriptor": "()Lcom/live2d/cubism/view/palette/inspector/editPalette/properties/DrawOrderSelectable;"
+      } ]
+    },
+    "graphics3d.editableMesh.MPoint2": {
+      "expectedSuperName": "com/live2d/graphics3d/type/GVector2",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "deepCopy",
+        "descriptor": "(Lcom/live2d/core/a;)Lcom/live2d/core/ICopyable;"
+      } ]
+    },
+    "ui.control.CList": {
+      "expectedSuperName": "com/live2d/ui/CWidget",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "getFont",
+        "descriptor": "()Lcom/live2d/type/CFont;"
+      } ]
     }
   },
   "tables": {

@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.optimization.stateelision;
 
 import dev.turboism.core.reflect.HostSlotRegistry;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.Map;
 import java.util.Objects;
@@ -46,14 +45,15 @@ public final class RedundantStateElisionBridge {
 
     RedundantStateElisionBridge(final RedundantStateTracker tracker) throws ReflectiveOperationException {
         this.tracker = Objects.requireNonNull(tracker, "tracker");
-        final MethodHandles.Lookup lookup = MethodHandles.lookup();
-        consult = lookup.bind(
+        consult = HostSlotRegistry.bindBridgeMethod(
                 tracker,
                 "consult",
                 MethodType.methodType(
                         boolean.class, Object.class, int.class, int.class, int.class, int.class, int.class));
-        invalidate = lookup.bind(tracker, "invalidate", MethodType.methodType(void.class, Object.class, int.class));
-        exception = lookup.bind(tracker, "exception", MethodType.methodType(void.class, Object.class));
+        invalidate = HostSlotRegistry.bindBridgeMethod(
+                tracker, "invalidate", MethodType.methodType(void.class, Object.class, int.class));
+        exception = HostSlotRegistry.bindBridgeMethod(
+                tracker, "exception", MethodType.methodType(void.class, Object.class));
     }
 
     /** Publishes all slots; the transformer consults them via exact invoke. */

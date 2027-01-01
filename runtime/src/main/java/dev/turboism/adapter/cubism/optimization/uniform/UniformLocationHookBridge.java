@@ -10,7 +10,6 @@ import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -178,63 +177,49 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         contextHandle = handle;
         deferredAccessors = deferred;
         try {
-            MethodHandles.Lookup lookup = MethodHandles.lookup();
             callbacks.put(
                     UniformLocationCallSiteTransformer.LOOKUP_PROPERTY,
-                    lookup.findVirtual(
-                                    getClass(),
-                                    "lookup",
-                                    MethodType.methodType(int.class, Object.class, int.class, String.class))
-                            .bindTo(this));
+                    HostSlotRegistry.bindBridgeMethod(
+                            this, "lookup", MethodType.methodType(int.class, Object.class, int.class, String.class)));
             callbacks.put(
                     UniformLocationCallSiteTransformer.RECORD_PROPERTY,
-                    lookup.findVirtual(
-                                    getClass(),
-                                    "record",
-                                    MethodType.methodType(void.class, Object.class, int.class, String.class, int.class))
-                            .bindTo(this));
+                    HostSlotRegistry.bindBridgeMethod(
+                            this,
+                            "record",
+                            MethodType.methodType(void.class, Object.class, int.class, String.class, int.class)));
             callbacks.put(
                     BEGIN_PROPERTY,
-                    lookup.findVirtual(getClass(), "begin", MethodType.methodType(long.class, Object.class))
-                            .bindTo(this));
+                    HostSlotRegistry.bindBridgeMethod(this, "begin", MethodType.methodType(long.class, Object.class)));
             callbacks.put(
                     END_PROPERTY,
-                    lookup.findVirtual(getClass(), "end", MethodType.methodType(void.class, long.class))
-                            .bindTo(this));
+                    HostSlotRegistry.bindBridgeMethod(this, "end", MethodType.methodType(void.class, long.class)));
             callbacks.put(
                     ERROR_PROPERTY,
-                    lookup.findVirtual(getClass(), "error", MethodType.methodType(void.class, Object.class, int.class))
-                            .bindTo(this));
+                    HostSlotRegistry.bindBridgeMethod(
+                            this, "error", MethodType.methodType(void.class, Object.class, int.class)));
             callbacks.put(
                     SYNTHETIC_ERROR_PROPERTY,
-                    lookup.findVirtual(
-                                    getClass(),
-                                    "syntheticError",
-                                    MethodType.methodType(void.class, Object.class, int.class))
-                            .bindTo(this));
+                    HostSlotRegistry.bindBridgeMethod(
+                            this, "syntheticError", MethodType.methodType(void.class, Object.class, int.class)));
             callbacks.put(
                     INVALIDATE_PROPERTY,
-                    lookup.findVirtual(getClass(), "invalidate", MethodType.methodType(void.class))
-                            .bindTo(this));
+                    HostSlotRegistry.bindBridgeMethod(this, "invalidate", MethodType.methodType(void.class)));
             callbacks.put(
                     MUTATION_BEGIN_PROPERTY,
-                    lookup.findVirtual(getClass(), "beginMutation", MethodType.methodType(long.class))
-                            .bindTo(this));
+                    HostSlotRegistry.bindBridgeMethod(this, "beginMutation", MethodType.methodType(long.class)));
             callbacks.put(
                     MUTATION_END_PROPERTY,
-                    lookup.findVirtual(getClass(), "endMutation", MethodType.methodType(void.class, long.class))
-                            .bindTo(this));
+                    HostSlotRegistry.bindBridgeMethod(
+                            this, "endMutation", MethodType.methodType(void.class, long.class)));
             callbacks.put(
                     DEFER_QUERY_PROPERTY,
-                    lookup.findVirtual(
-                                    getClass(),
-                                    "deferQuery",
-                                    MethodType.methodType(int.class, Object.class, String.class, boolean.class))
-                            .bindTo(this));
+                    HostSlotRegistry.bindBridgeMethod(
+                            this,
+                            "deferQuery",
+                            MethodType.methodType(int.class, Object.class, String.class, boolean.class)));
             callbacks.put(
                     DEFER_REPORT_PROPERTY,
-                    lookup.findVirtual(getClass(), "consumeReport", MethodType.methodType(Object.class))
-                            .bindTo(this));
+                    HostSlotRegistry.bindBridgeMethod(this, "consumeReport", MethodType.methodType(Object.class)));
             callbacks.put(DEFER_ACTIVE_PROPERTY, frameState.activeSlot());
             callbacks.put(STATS_PROPERTY, (Supplier<Map<String, Long>>) this::statistics);
         } catch (ReflectiveOperationException impossible) {
