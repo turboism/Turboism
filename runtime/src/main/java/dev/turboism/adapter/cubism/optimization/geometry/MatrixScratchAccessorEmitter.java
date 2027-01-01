@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.optimization.geometry;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.core.reflect.HostAccessorFactory;
 import dev.turboism.core.reflect.HostHandleBinder;
@@ -198,7 +198,7 @@ final class MatrixScratchAccessorEmitter {
     }
 
     private static byte[] buildAccessorClass(final ClassLoader loader, final String internalName) {
-        final ClassWriter writer = HostClassWriters.newFrameWriter(loader);
+        final ClassWriter writer = AdapterBytecode.newFrameWriter(loader);
         writer.visit(
                 Opcodes.V17,
                 Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,
