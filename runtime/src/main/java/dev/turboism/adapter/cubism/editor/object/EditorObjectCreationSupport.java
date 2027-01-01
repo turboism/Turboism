@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectHierarchyEditAccess.CreatedSource;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectHierarchyEditAccess.RenameTarget;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.adapter.cubism.model.WarpDeformerPrimitives;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.selector.EditorObjectHierarchyEditSelectorContract;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
@@ -440,16 +441,9 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
         final boolean nativeReparent = targetDeformerGuid != null
                 && NativeDeformerReparentBridge.isAvailable(model, created, targetDeformerGuid);
         final Object attachmentParent;
-        if (nativeReparent && parentIsDeformer) {
-            attachmentParent = handles().modelSourceRootPart().invoke(modelSource);
-            if (!handles().partSourceClass().isInstance(attachmentParent)) {
-                throw unavailable("Editor root Part is unavailable.");
-            }
-        } else if (parentSource == null && !parentIsDeformer && EditorReviewedGeneration.admits(resolver)) {
-            attachmentParent = handles().modelSourceRootPart().invoke(modelSource);
-            if (!handles().partSourceClass().isInstance(attachmentParent)) {
-                throw unavailable("Editor root Part is unavailable.");
-            }
+        if ((nativeReparent && parentIsDeformer)
+                || (parentSource == null && !parentIsDeformer && EditorReviewedGeneration.admits(resolver))) {
+            attachmentParent = resolveRootAttachmentPart(modelSource);
         } else {
             attachmentParent = parentSource;
         }
@@ -532,10 +526,9 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
         final boolean nativeReparent = targetDeformerGuid != null
                 && NativeDeformerReparentBridge.isAvailable(model, created, targetDeformerGuid);
         final Object attachmentParent;
-        if (nativeReparent) {
-            attachmentParent = handles().modelSourceRootPart().invoke(modelSource);
-        } else if (parentSource == null && !parentIsDeformer && EditorReviewedGeneration.admits(resolver)) {
-            attachmentParent = handles().modelSourceRootPart().invoke(modelSource);
+        if (nativeReparent
+                || (parentSource == null && !parentIsDeformer && EditorReviewedGeneration.admits(resolver))) {
+            attachmentParent = resolveRootAttachmentPart(modelSource);
         } else {
             attachmentParent = parentSource;
         }
@@ -984,6 +977,15 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
             }
         }
         return null;
+    }
+
+    private Object resolveRootAttachmentPart(final Object modelSource) {
+        return WarpDeformerPrimitives.resolveAttachmentPart(
+                null,
+                null,
+                () -> handles().modelSourceRootPart().invoke(modelSource),
+                candidate -> handles().partSourceClass().isInstance(candidate),
+                () -> unavailable("Editor root Part is unavailable."));
     }
 
     @Override
