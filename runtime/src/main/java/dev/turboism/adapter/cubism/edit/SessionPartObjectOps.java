@@ -1110,8 +1110,8 @@ final class SessionPartObjectOps implements PartObjectOps {
         if (request.insertIndex().isPresent()) {
             return request.insertIndex().get();
         }
-        final List<Object> siblings = ops.list(
-                access.invoke("cubism.editor-model.part-source.children", targetPart), "Editor part children");
+        final List<Object> siblings =
+                ops.list(access.invoke("cubism.editor-model.part-source.children", targetPart), "Editor part children");
         if (request.insertBefore().isPresent()) {
             final String before = request.insertBefore().get().value();
             for (int i = 0; i < siblings.size(); i++) {
