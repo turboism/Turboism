@@ -263,6 +263,7 @@ class PluginCliAndWheelPart2Test(_PluginCliAndWheelBase):
                 "turboism.cubism.modeling-solo.intercept",
                 "turboism.cubism.backup.intercept",
                 "turboism.cubism.export.intercept",
+                "turboism.cubism.import.intercept",
                 "turboism.cubism.external-app-link.intercept",
                 "turboism.action.invocation.intercept",
                 "turboism.ui.workspace.intercept",

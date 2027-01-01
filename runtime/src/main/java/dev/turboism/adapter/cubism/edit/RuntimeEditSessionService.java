@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.edit;
 
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.sdk.cubism.edit.CancelSource;
 import dev.turboism.sdk.cubism.edit.EditSession;
 import dev.turboism.sdk.cubism.edit.EditSessionException;
@@ -27,6 +28,7 @@ public final class RuntimeEditSessionService implements EditSessionService {
     private final RuntimeEditSessionManager manager;
     private final EditorEditSessionHost host;
     private final String pluginId;
+    private final PluginEventOwnerKey owner;
     private final Supplier<Optional<DocumentId>> activeDocumentId;
 
     /**
@@ -42,9 +44,29 @@ public final class RuntimeEditSessionService implements EditSessionService {
             final EditorEditSessionHost host,
             final String pluginId,
             final Supplier<Optional<DocumentId>> activeDocumentId) {
+        this(manager, host, pluginId, null, activeDocumentId);
+    }
+
+    /**
+     * Creates a new {@code RuntimeEditSessionService} instance bound to one plugin generation.
+     *
+     * @param manager the manager
+     * @param host the host
+     * @param pluginId the plugin id
+     * @param owner the owning plugin event generation key, or {@code null} to resolve by
+     *     {@code pluginId}
+     * @param activeDocumentId the active document id
+     */
+    public RuntimeEditSessionService(
+            final RuntimeEditSessionManager manager,
+            final EditorEditSessionHost host,
+            final String pluginId,
+            final PluginEventOwnerKey owner,
+            final Supplier<Optional<DocumentId>> activeDocumentId) {
         this.manager = Objects.requireNonNull(manager, "manager");
         this.host = Objects.requireNonNull(host, "host");
         this.pluginId = requireText(pluginId, "pluginId");
+        this.owner = owner;
         this.activeDocumentId = Objects.requireNonNull(activeDocumentId, "activeDocumentId");
     }
 
@@ -72,7 +94,7 @@ public final class RuntimeEditSessionService implements EditSessionService {
             throw new EditUnavailableException(
                     CODE_BINDING, "The requested document is not the active modeling document");
         }
-        return manager.open(binding, document, options);
+        return manager.open(binding, document, options, owner);
     }
 
     /**

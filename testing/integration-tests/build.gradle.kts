@@ -37,7 +37,8 @@ dependencies {
 }
 
 tasks.named<ProcessResources>("processTestResources") {
-    from(rootProject.tasks.named("materializeVerificationRecords")) {
+    dependsOn(":materializeVerificationRecords")
+    from(rootProject.layout.projectDirectory.dir("build/generated/verification")) {
         include("cubism-*-editor-model.json")
         into("META-INF/turboism/verification")
     }
@@ -210,6 +211,6 @@ tasks.register<org.gradle.api.tasks.Exec>("hostValidationScriptContractTest") {
 
 // Live-tree mapping/profile fixtures require the complete generated DRAFT view.
 tasks.withType<Test>().configureEach {
-    dependsOn(rootProject.tasks.named("materializeDraftContracts"))
-    inputs.files(rootProject.tasks.named("materializeDraftContracts"))
+    dependsOn(":materializeDraftContracts")
+    inputs.dir(rootProject.layout.projectDirectory.dir("build/generated/draft"))
 }

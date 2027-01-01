@@ -78,6 +78,7 @@ import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpGrid;
+import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.PluginCustomEvent;
@@ -469,6 +470,25 @@ final class PythonSdkSyncContractDispatchTest {
                 assertEquals(callerThread, callbackThread.get());
                 assertTrue(cb.event().isCancelled());
                 assertEquals(Optional.of("export-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 7b. ImportLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(ImportLifecycleEvent.BeforeVeto.class);
+            final var importDescriptor = new ImportLifecycleEvent.Descriptor(
+                    ImportLifecycleEvent.Kind.MODEL_PART_PACKAGE,
+                    ImportLifecycleEvent.Origin.SDK_FILE_COMMAND,
+                    Optional.of("doc-1"),
+                    Optional.of("model-1"),
+                    Optional.of("eyes.cmp3"),
+                    Optional.empty(),
+                    false);
+            cancelReasonToApply.set("import-vetoed");
+            try (var cb = ImportLifecycleEvent.BeforeVeto.openCallback(importDescriptor)) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("import-vetoed"), cb.event().cancellationReason());
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
@@ -1212,6 +1232,14 @@ final class PythonSdkSyncContractDispatchTest {
                 Optional.of("model-1"),
                 Optional.of("hero.moc3"),
                 Optional.empty());
+        final ImportLifecycleEvent.Descriptor importDescriptor = new ImportLifecycleEvent.Descriptor(
+                ImportLifecycleEvent.Kind.MODEL_PART_PACKAGE,
+                ImportLifecycleEvent.Origin.SDK_FILE_COMMAND,
+                Optional.of("doc-1"),
+                Optional.of("model-1"),
+                Optional.of("eyes.cmp3"),
+                Optional.empty(),
+                false);
         final ExternalAppLinkLifecycleEvent.Descriptor externalAppDescriptor =
                 ExternalAppLinkLifecycleEvent.Descriptor.simple(ExternalAppLinkLifecycleEvent.Operation.STOP);
         final EditorLifecycleSnapshot editorSnapshot = new EditorLifecycleSnapshot("5.3.05", java.time.Instant.EPOCH);
@@ -1242,6 +1270,7 @@ final class PythonSdkSyncContractDispatchTest {
                 new ActionInvocationEvent.Before(
                         new ActionInvocationEvent("action.id", "ctx", Optional.empty(), true, false)),
                 new ExportLifecycleEvent.Before(exportDescriptor),
+                new ImportLifecycleEvent.Before(importDescriptor),
                 new ExternalAppLinkLifecycleEvent.Before(externalAppDescriptor, ExternalAppLinkStatus.unavailable()),
                 new EditorClipboardLifecycleEvent.Before(EditorClipboardLifecycleEvent.Operation.COPY),
                 new TextureAtlasLifecycleEvent.Before(
