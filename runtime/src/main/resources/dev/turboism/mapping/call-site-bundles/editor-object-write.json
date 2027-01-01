@@ -214,6 +214,26 @@
       "alias": "cubism.editor-model.drawable-source.set-id",
       "optional": true
     },
+    "extendedInterpolationClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.extended-interpolation.class",
+      "optional": true
+    },
+    "extendedInterpolationEnabled": {
+      "kind": "method",
+      "alias": "cubism.editor-model.extended-interpolation.enabled",
+      "optional": true
+    },
+    "extendedInterpolationForms": {
+      "kind": "method",
+      "alias": "cubism.editor-model.extended-interpolation.forms",
+      "optional": true
+    },
+    "extendedInterpolationMorphForms": {
+      "kind": "method",
+      "alias": "cubism.editor-model.extended-interpolation.morph-forms",
+      "optional": true
+    },
     "floatColorAlpha": {
       "alias": "cubism.editor-model.float-color.alpha",
       "kind": "method",
@@ -304,6 +324,11 @@
       "alias": "cubism.editor-model.model-source.verify",
       "optional": true
     },
+    "modelingDocumentSelector": {
+      "kind": "method",
+      "alias": "cubism.editor-model.modeling-document.selector",
+      "optional": true
+    },
     "parameterControllableHandlerChangeTargetDeformer": {
       "kind": "method",
       "alias": "cubism.editor-model.parameter-controllable-handler.change-target-deformer",
@@ -332,6 +357,11 @@
     "parameterControllableHandlerCreateUndoForKeyformEdit": {
       "kind": "method",
       "alias": "cubism.editor-model.parameter-controllable-handler.create-undo-for-keyform-edit",
+      "optional": true
+    },
+    "parameterControllableSourceExtensions": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable-source.extensions",
       "optional": true
     },
     "parameterControllableSourceGuid": {
@@ -387,6 +417,11 @@
     "rotationFormSetScale": {
       "kind": "method",
       "alias": "cubism.editor-model.rotation-form.set-scale",
+      "optional": true
+    },
+    "selectorClearSubSelection": {
+      "kind": "method",
+      "alias": "cubism.editor-model.selector.clear-sub-selection",
       "optional": true
     },
     "targetVersionNumber": {

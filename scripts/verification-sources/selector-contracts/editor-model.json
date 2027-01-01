@@ -946,7 +946,7 @@
     }, {
       "name": "EDIT_WARP_DEFORMER_REQUIRED_ALIASES",
       "type": "Set<String>",
-      "javadoc": "{@code EditWarpDeformer}: warp lattice and form edits; BezierDiv fields stay open.",
+      "javadoc": "{@code EditWarpDeformer}: warp lattice and form edits including keyform/extended-interpolation resampling and sub-selection cleanup; BezierDiv fields stay open.",
       "union": [ {
         "ref": "EditorEditSessionSelectorContract.EDIT_SESSION_WRITE_ENVELOPE_ALIASES"
       }, {
@@ -956,7 +956,7 @@
       }, {
         "ref": "DEFORMER_ATTACH_ALIASES"
       }, {
-        "values": [ "cubism.editor-model.warp-source.class", "cubism.editor-model.warp.class", "cubism.editor-model.warp-source.col", "cubism.editor-model.warp-source.row", "cubism.editor-model.warp-source.quad-transform", "cubism.editor-model.warp-form.positions", "cubism.editor-model.parameter-controllable-source.extensions", "cubism.editor-model.warp-bezier-extension.class", "cubism.editor-model.warp-bezier-extension.edit-level", "cubism.editor-model.warp-bezier-extension.set-bezier-col", "cubism.editor-model.warp-bezier-extension.set-bezier-row", "cubism.editor-model.parameter-controllable-source.id", "cubism.editor-model.parameter-controllable-source.local-name" ]
+        "values": [ "cubism.editor-model.warp-source.class", "cubism.editor-model.warp.class", "cubism.editor-model.warp-source.col", "cubism.editor-model.warp-source.row", "cubism.editor-model.warp-source.quad-transform", "cubism.editor-model.warp-source.keyforms", "cubism.editor-model.warp-form.positions", "cubism.editor-model.form.set-updated", "cubism.editor-model.deformer-source.set-updated-flag", "cubism.editor-model.parameter-controllable-source.extensions", "cubism.editor-model.extended-interpolation.class", "cubism.editor-model.extended-interpolation.enabled", "cubism.editor-model.extended-interpolation.forms", "cubism.editor-model.extended-interpolation.morph-forms", "cubism.editor-model.simple-undo.create", "cubism.editor-model.modeling-document.selector", "cubism.editor-model.selector.clear-sub-selection", "cubism.editor-model.warp-bezier-extension.class", "cubism.editor-model.warp-bezier-extension.edit-level", "cubism.editor-model.warp-bezier-extension.set-bezier-col", "cubism.editor-model.warp-bezier-extension.set-bezier-row", "cubism.editor-model.parameter-controllable-source.id", "cubism.editor-model.parameter-controllable-source.local-name" ]
       } ]
     } ]
   }, {

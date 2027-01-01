@@ -8,7 +8,9 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator.Binding;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.adapter.cubism.mesh.NativeArtMeshTopologyWrite;
+import dev.turboism.adapter.cubism.model.WarpDivisionResampler;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
@@ -17,7 +19,6 @@ import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpGrid;
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
@@ -165,8 +166,21 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                 .clone();
         final float[] positions = flattenArray(grid.controlPoints());
         final boolean resizing = grid.rows() != originalRows || grid.columns() != originalColumns;
-        final List<WarpFormResize> formResizes = buildWarpFormResizes(
-                value.source(), form, originalRows, originalColumns, originalPositions, grid, positions, resizing);
+        final WarpDivisionResampler.Plan plan = resizing
+                ? WarpDivisionResampler.planDivisionResample(
+                        warpHostBridge(),
+                        value.source(),
+                        form,
+                        originalRows,
+                        originalColumns,
+                        grid.rows(),
+                        grid.columns(),
+                        originalPositions,
+                        positions)
+                : new WarpDivisionResampler.Plan(
+                        List.of(new WarpDivisionResampler.FormResize(form, originalPositions, positions, false)),
+                        List.of());
+        final List<WarpDivisionResampler.FormResize> formResizes = plan.formResizes();
         if (authoringCoordinator != null
                 && resolver.authorizesFeature(
                         "adapter.editor-model.readwrite",
@@ -176,18 +190,19 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                 handles().warpSourceSetRow().invoke(value.source(), Integer.valueOf(grid.rows()));
                 handles().warpSourceSetCol().invoke(value.source(), Integer.valueOf(grid.columns()));
                 handles().warpSourceSetQuadTransform().invoke(value.source(), Boolean.valueOf(grid.quadTransform()));
-                applyWarpFormResizes(value.source(), formResizes, true);
+                WarpDivisionResampler.applyResizes(warpHostBridge(), value.source(), formResizes, true, resizing);
             };
             final Runnable restore = () -> {
                 handles().warpSourceSetRow().invoke(value.source(), Integer.valueOf(originalRows));
                 handles().warpSourceSetCol().invoke(value.source(), Integer.valueOf(originalColumns));
                 handles().warpSourceSetQuadTransform().invoke(value.source(), Boolean.valueOf(originalQuad));
-                applyWarpFormResizes(value.source(), formResizes, false);
+                WarpDivisionResampler.applyResizes(warpHostBridge(), value.source(), formResizes, false, resizing);
             };
             writeWarpGrid(
                     modelSource,
                     value.source(),
                     Optional.empty(),
+                    plan.extendedExtensions(),
                     apply,
                     () -> matchesWarpGrid(
                             value.source(), grid.rows(), grid.columns(), grid.quadTransform(), formResizes, true),
@@ -196,10 +211,12 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                             value.source(), originalRows, originalColumns, originalQuad, formResizes, false));
             return;
         }
-        write(
+        writeEnvelopeWithSimpleUndos(
+                UndoKind.ALL_EDIT,
                 Kind.WARP,
                 modelSource,
-                value.source(),
+                List.of(value.source()),
+                plan.extendedExtensions(),
                 "Replace Warp grid",
                 () -> {
                     try {
@@ -208,7 +225,8 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                         handles()
                                 .warpSourceSetQuadTransform()
                                 .invoke(value.source(), Boolean.valueOf(grid.quadTransform()));
-                        applyWarpFormResizes(value.source(), formResizes, true);
+                        WarpDivisionResampler.applyResizes(
+                                warpHostBridge(), value.source(), formResizes, true, resizing);
                     } catch (RuntimeException failure) {
                         compensate(
                                 "Warp grid",
@@ -221,7 +239,8 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                                     handles()
                                             .warpSourceSetQuadTransform()
                                             .invoke(value.source(), Boolean.valueOf(originalQuad));
-                                    applyWarpFormResizes(value.source(), formResizes, false);
+                                    WarpDivisionResampler.applyResizes(
+                                            warpHostBridge(), value.source(), formResizes, false, resizing);
                                 },
                                 () -> matchesWarpGrid(
                                         value.source(),
@@ -233,91 +252,12 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                     }
                 },
                 () -> matchesWarpGrid(
-                        value.source(), grid.rows(), grid.columns(), grid.quadTransform(), formResizes, true));
+                        value.source(), grid.rows(), grid.columns(), grid.quadTransform(), formResizes, true),
+                false);
     }
 
-    /**
-     * Collects every stored Warp keyform (ordinary and BlendShape morphs) plus the live form so
-     * changing grid divisions resamples all stored forms atomically without array-length corruption.
-     */
-    List<WarpFormResize> buildWarpFormResizes(
-            final Object source,
-            final Object activeForm,
-            final int oldRows,
-            final int oldCols,
-            final float[] activeOriginal,
-            final WarpGrid nextGrid,
-            final float[] activeNext,
-            final boolean resizing) {
-        if (!resizing) {
-            return List.of(new WarpFormResize(activeForm, activeOriginal, activeNext));
-        }
-        final List<Object> storedForms = readStoredWarpForms(source);
-        final int expectedOldLength = (oldRows + 1) * (oldCols + 1) * 2;
-        final List<WarpFormResize> resizes = new ArrayList<>(storedForms.size() + 1);
-        boolean activeIncluded = false;
-        for (Object stored : storedForms) {
-            final float[] oldPos = floats(handles().warpFormPositions().invoke(stored), "Warp stored positions")
-                    .clone();
-            if (oldPos.length != expectedOldLength) {
-                throw new IllegalStateException("Stored Warp keyform length does not match source grid dimensions");
-            }
-            final boolean useCallerNext = stored == activeForm || storedForms.size() == 1;
-            final float[] nextPos = useCallerNext
-                    ? activeNext
-                    : resampleWarpPositions(oldPos, oldRows, oldCols, nextGrid.rows(), nextGrid.columns());
-            resizes.add(new WarpFormResize(stored, oldPos, nextPos));
-            if (stored == activeForm) {
-                activeIncluded = true;
-            }
-        }
-        if (!activeIncluded) {
-            resizes.add(new WarpFormResize(activeForm, activeOriginal, activeNext));
-        }
-        return List.copyOf(resizes);
-    }
-
-    List<Object> readStoredWarpForms(final Object source) {
-        try {
-            final Object raw = handles().warpSourceKeyforms().invoke(source);
-            if (!(raw instanceof List<?> list) || list.isEmpty()) {
-                return List.of();
-            }
-            final List<Object> unique = new ArrayList<>(list.size());
-            for (Object candidate : list) {
-                if (candidate == null) continue;
-                boolean seen = false;
-                for (Object existing : unique) {
-                    if (existing == candidate) {
-                        seen = true;
-                        break;
-                    }
-                }
-                if (!seen) {
-                    unique.add(candidate);
-                }
-            }
-            return unique;
-        } catch (RuntimeException unavailableInMinimalFixture) {
-            return List.of();
-        }
-    }
-
-    void applyWarpFormResizes(final Object source, final List<WarpFormResize> resizes, final boolean useNext) {
-        for (WarpFormResize entry : resizes) {
-            final float[] target = useNext ? entry.nextPositions() : entry.originalPositions();
-            handles().warpFormSetPositions().invoke(entry.form(), target.clone());
-            try {
-                handles().formSetUpdated().invoke(entry.form());
-            } catch (RuntimeException ignored) {
-                // Optional refresh selector in minimal fixtures.
-            }
-        }
-        try {
-            handles().deformerSourceSetUpdatedFlag().invoke(source);
-        } catch (RuntimeException ignored) {
-            // Optional refresh selector in minimal fixtures.
-        }
+    WarpDivisionResampler.HostBridge warpHostBridge() {
+        return EditorObjectCallSiteRouting.warpHostBridge(handles());
     }
 
     /**
@@ -332,31 +272,7 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
      */
     public static float[] resampleWarpPositions(
             final float[] oldPositions, final int oldRows, final int oldCols, final int newRows, final int newCols) {
-        final int oldStride = oldCols + 1;
-        final int newStride = newCols + 1;
-        final float[] out = new float[(newRows + 1) * newStride * 2];
-        for (int r = 0; r <= newRows; r++) {
-            final double v = (double) r * oldRows / newRows;
-            final int r0 = Math.min(oldRows - 1, Math.max(0, (int) Math.floor(v)));
-            final double tv = v - r0;
-            for (int c = 0; c <= newCols; c++) {
-                final double u = (double) c * oldCols / newCols;
-                final int c0 = Math.min(oldCols - 1, Math.max(0, (int) Math.floor(u)));
-                final double tu = u - c0;
-                final int i00 = (r0 * oldStride + c0) * 2;
-                final int i10 = (r0 * oldStride + c0 + 1) * 2;
-                final int i01 = ((r0 + 1) * oldStride + c0) * 2;
-                final int i11 = ((r0 + 1) * oldStride + c0 + 1) * 2;
-                final double x0 = oldPositions[i00] * (1.0 - tu) + oldPositions[i10] * tu;
-                final double y0 = oldPositions[i00 + 1] * (1.0 - tu) + oldPositions[i10 + 1] * tu;
-                final double x1 = oldPositions[i01] * (1.0 - tu) + oldPositions[i11] * tu;
-                final double y1 = oldPositions[i01 + 1] * (1.0 - tu) + oldPositions[i11 + 1] * tu;
-                final int dst = (r * newStride + c) * 2;
-                out[dst] = (float) (x0 * (1.0 - tv) + x1 * tv);
-                out[dst + 1] = (float) (y0 * (1.0 - tv) + y1 * tv);
-            }
-        }
-        return out;
+        return WarpDivisionResampler.resampleWarpPositions(oldPositions, oldRows, oldCols, newRows, newCols);
     }
 
     boolean matchesWarpGrid(
@@ -364,7 +280,7 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
             final int rows,
             final int columns,
             final boolean quad,
-            final List<WarpFormResize> resizes,
+            final List<WarpDivisionResampler.FormResize> resizes,
             final boolean useNext) {
         if (rows != integer(handles().warpSourceRow().invoke(source), "Editor Warp row count")
                 || columns != integer(handles().warpSourceCol().invoke(source), "Editor Warp column count")
@@ -374,7 +290,7 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                                 "Editor Warp quad-transform flag")) {
             return false;
         }
-        for (WarpFormResize entry : resizes) {
+        for (WarpDivisionResampler.FormResize entry : resizes) {
             final float[] expected = useNext ? entry.nextPositions() : entry.originalPositions();
             if (!java.util.Arrays.equals(
                     expected,
@@ -410,6 +326,7 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                 source,
                 Optional.of(NativeWarpBezierBridge.extension(resolver, source, grid.level())
                         .orElseThrow()),
+                List.of(),
                 () -> NativeWarpBezierBridge.update(resolver, source, grid),
                 () -> bezierGrid(source, grid.level()).equals(Optional.of(grid)),
                 () -> NativeWarpBezierBridge.update(resolver, source, before),
@@ -425,6 +342,19 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
             final BooleanSupplier applied,
             final Runnable compensation,
             final BooleanSupplier restored) {
+        writeWarpGrid(modelSource, source, extension, List.of(), mutation, applied, compensation, restored);
+    }
+
+    /** Cubism stores Bezier divisions and extended interpolation outside the Warp handler's Undo snapshot. */
+    void writeWarpGrid(
+            final Object modelSource,
+            final Object source,
+            final Optional<Object> extension,
+            final List<Object> extendedUndoTargets,
+            final Runnable mutation,
+            final BooleanSupplier applied,
+            final Runnable compensation,
+            final BooleanSupplier restored) {
         final var binding = Objects.requireNonNull(authoringBinding.get(), "authoring binding");
         final HistoryEntryDetail detail = partialHistoryDetail(
                 binding,
@@ -433,22 +363,75 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                 new HistoryTarget("WARP_DEFORMER", Optional.of(core.objectId(source)), Optional.empty()),
                 "grid",
                 "history.capture.warp-grid-summary");
-        mutateStandardUndo(
-                new UndoTarget(
-                        binding, modelSource, source, "warp", Kind.WARP, false, "Warp grid Undo admission failed"),
-                false,
-                transactionLabel -> extension.isPresent()
-                        ? handles()
-                                .constructors()
-                                .newSimpleUndoCreate()
-                                .construct(transactionLabel, extension.get(), null)
-                        : createHandlerUndo(source, UndoKind.ALL_EDIT, transactionLabel),
-                mutation,
-                applied,
-                compensation,
-                restored,
-                detail,
-                null);
+        if (extendedUndoTargets.isEmpty()) {
+            mutateStandardUndo(
+                    new UndoTarget(
+                            binding, modelSource, source, "warp", Kind.WARP, false, "Warp grid Undo admission failed"),
+                    false,
+                    transactionLabel -> extension.isPresent()
+                            ? handles()
+                                    .constructors()
+                                    .newSimpleUndoCreate()
+                                    .construct(transactionLabel, extension.get(), null)
+                            : createHandlerUndo(source, UndoKind.ALL_EDIT, transactionLabel),
+                    mutation,
+                    applied,
+                    compensation,
+                    restored,
+                    detail,
+                    null);
+            return;
+        }
+        final Object app = handles().appControllerInstance().invokeStatic();
+        final Runnable update = () -> {
+            handles().modelSourceUpdateInstances().invoke(modelSource);
+            refresh(app, Kind.WARP);
+        };
+        authoringCoordinator.mutate(
+                binding,
+                new EditorUndoContribution(
+                        detail.origin().operationId().orElseThrow(),
+                        binding.modelIdentity() + ":warp:" + core.objectId(source),
+                        detail.summary(),
+                        (edit, transactionLabel) -> {
+                            final Object undo = extension.isPresent()
+                                    ? handles()
+                                            .constructors()
+                                            .newSimpleUndoCreate()
+                                            .construct(transactionLabel, extension.get(), null)
+                                    : createHandlerUndo(source, UndoKind.ALL_EDIT, transactionLabel);
+                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
+                                throw new IllegalStateException("Warp grid Undo admission failed");
+                            }
+                            for (final Object extTarget : extendedUndoTargets) {
+                                final Object extUndo = handles()
+                                        .constructors()
+                                        .newSimpleUndoCreate()
+                                        .construct(transactionLabel, extTarget, null);
+                                if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, extUndo, Boolean.TRUE))) {
+                                    throw new IllegalStateException(
+                                            "Warp extended interpolation Undo admission failed");
+                                }
+                            }
+                            final Object listener = resolver.createFunctionalProxy(
+                                    "cubism.editor-model.undo-listener.class", ignored -> {
+                                        update.run();
+                                        return null;
+                                    });
+                            handles().undoAddListener().invoke(undo, listener);
+                        },
+                        () -> {
+                            mutation.run();
+                            update.run();
+                        },
+                        applied,
+                        () -> {
+                            compensation.run();
+                            update.run();
+                        },
+                        () -> authoringCoordinator.isCreatedTargetRestored(binding, source) || restored.getAsBoolean(),
+                        EnumSet.of(EditorRefreshRequirement.MARK_DIRTY),
+                        detail));
     }
 
     /**
@@ -832,6 +815,17 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
             final Kind kind,
             final Object modelSource,
             final List<Object> undoObjectSources,
+            final String action,
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied,
+            final boolean inspectorRefresh);
+
+    abstract void writeEnvelopeWithSimpleUndos(
+            final UndoKind undoKind,
+            final Kind kind,
+            final Object modelSource,
+            final List<Object> undoObjectSources,
+            final List<Object> simpleUndoTargets,
             final String action,
             final Runnable mutation,
             final BooleanSupplier verifyApplied,
