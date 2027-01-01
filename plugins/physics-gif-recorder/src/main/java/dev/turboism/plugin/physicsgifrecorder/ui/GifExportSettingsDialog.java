@@ -4,6 +4,7 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginLogger;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Dimension;
 import java.awt.Frame;
 import java.awt.Graphics;
 import java.awt.GridLayout;
@@ -15,17 +16,22 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
+import javax.swing.BorderFactory;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JColorChooser;
+import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
+import javax.swing.SwingConstants;
+import javax.swing.UIManager;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
@@ -42,6 +48,13 @@ public final class GifExportSettingsDialog {
 
     /** The Cubism Editor window title the owner lookup matches, as the SDK progress window does. */
     private static final String EDITOR_TITLE_FRAGMENT = "Live2D Cubism Editor";
+
+    /** Fixed text width for wrapped retry failure banners so long messages never widen the dialog. */
+    private static final int FAILURE_BANNER_WIDTH = 380;
+
+    private static final Color ERROR_BACKGROUND_COLOR = new Color(0xFD, 0xED, 0xED);
+    private static final Color ERROR_BORDER_COLOR = new Color(0xC6, 0x28, 0x28);
+    private static final Color ERROR_TEXT_COLOR = new Color(0x8E, 0x1B, 0x1B);
 
     private final PluginLocalization i18n;
     private final PluginLogger logger;
@@ -60,7 +73,7 @@ public final class GifExportSettingsDialog {
     private Color backgroundColor = Color.WHITE;
     private boolean preferredTransparentBackground = true;
     private boolean updating;
-    private javax.swing.JDialog activeDialog;
+    private volatile javax.swing.JDialog activeDialog;
     private volatile javax.swing.JDialog activePrompt;
     /** The chooser shell this plugin owns while the save chooser is showing. */
     private volatile javax.swing.JDialog activeChooser;
@@ -226,39 +239,56 @@ public final class GifExportSettingsDialog {
      */
     public Settings show(final String previousFailure) {
         final Component parent = owner();
-        final JPanel settings = createSettingsPanel();
-        final JPanel content = new JPanel(new java.awt.BorderLayout(0, 8));
-        content.add(settings, java.awt.BorderLayout.CENTER);
-        content.add(new JLabel(tr("gif.optimization-hint")), java.awt.BorderLayout.SOUTH);
-        if (previousFailure != null) content.add(new JLabel(previousFailure), java.awt.BorderLayout.NORTH);
+        final JPanel content = createDialogContent(previousFailure);
 
         while (true) {
             if (closed) return null;
             final JOptionPane pane = new JOptionPane(content, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION);
-            activeDialog = pane.createDialog(parent, tr("gif.export"));
+            final javax.swing.JDialog dialog = pane.createDialog(parent, tr("gif.export"));
+            activeDialog = dialog;
             try {
-                activeDialog.setVisible(true);
+                if (closed) return null;
+                dialog.setVisible(true);
             } finally {
-                activeDialog.dispose();
                 activeDialog = null;
+                dialog.dispose();
             }
-            if (closed || !(pane.getValue() instanceof Integer value) || value != JOptionPane.OK_OPTION) return null;
+            if (closed) return null;
+            if (!(pane.getValue() instanceof Integer value) || value != JOptionPane.OK_OPTION) {
+                if (confirmDiscard(parent)) {
+                    return null;
+                }
+                continue;
+            }
             try {
                 validateForExport();
-                break;
-            } catch (java.text.ParseException | IllegalArgumentException invalid) {
+            } catch (IllegalArgumentException invalid) {
+                final String detail = invalid.getMessage();
+                final String message = (detail != null && !detail.isBlank()) ? detail : tr("gif.invalid");
+                showPrompt(parent, message, JOptionPane.ERROR_MESSAGE, JOptionPane.DEFAULT_OPTION);
+                continue;
+            } catch (java.text.ParseException invalid) {
                 showPrompt(parent, tr("gif.invalid"), JOptionPane.ERROR_MESSAGE, JOptionPane.DEFAULT_OPTION);
+                continue;
             }
-        }
-        final JFileChooser chooser = createChooser();
-        final Path previous = lastDirectory();
-        if (previous != null && Files.isDirectory(previous)) chooser.setCurrentDirectory(previous.toFile());
-        final Format chosen = selectedFormat();
-        configureChooser(chooser, chosen);
-        try {
+
+            final JFileChooser chooser = createChooser();
+            final Path previous = lastDirectory();
+            if (previous != null && Files.isDirectory(previous)) chooser.setCurrentDirectory(previous.toFile());
+            final Format chosen = selectedFormat();
+            configureChooser(chooser, chosen);
             while (true) {
-                if (closed || showChooser(chooser, parent) != JFileChooser.APPROVE_OPTION || closed) return null;
-                Path destination = chooser.getSelectedFile().toPath().toAbsolutePath();
+                if (closed) return null;
+                final int chooserResult = showChooser(chooser, parent);
+                if (closed) return null;
+                if (chooserResult != JFileChooser.APPROVE_OPTION) {
+                    break;
+                }
+                final java.io.File selected = chooser.getSelectedFile();
+                if (selected == null) {
+                    break;
+                }
+                Path destination = selected.toPath().toAbsolutePath();
                 if (chosen.isDirectory()) {
                     if (isNonEmptyDirectory(destination)
                             && showPrompt(
@@ -267,6 +297,7 @@ public final class GifExportSettingsDialog {
                                             JOptionPane.PLAIN_MESSAGE,
                                             JOptionPane.YES_NO_OPTION)
                                     != JOptionPane.YES_OPTION) {
+                        if (closed) return null;
                         continue;
                     }
                     return exportSettings(destination);
@@ -282,13 +313,60 @@ public final class GifExportSettingsDialog {
                 if (Files.exists(destination)
                         && showPrompt(parent, tr("gif.overwrite"), JOptionPane.PLAIN_MESSAGE, JOptionPane.YES_NO_OPTION)
                                 != JOptionPane.YES_OPTION) {
+                    if (closed) return null;
                     continue;
                 }
                 return exportSettings(destination);
             }
-        } finally {
-            // showChooser owns and disposes its shell; nothing to release here.
         }
+    }
+
+    JPanel createDialogContent(final String previousFailure) {
+        final JPanel settings = createSettingsPanel();
+        final JPanel content = new JPanel(new java.awt.BorderLayout(0, 8));
+        content.add(settings, java.awt.BorderLayout.CENTER);
+        content.add(new JLabel(tr("gif.optimization-hint")), java.awt.BorderLayout.SOUTH);
+        if (previousFailure != null && !previousFailure.isBlank()) {
+            content.add(createFailureBanner(previousFailure), java.awt.BorderLayout.NORTH);
+        }
+        return content;
+    }
+
+    private JComponent createFailureBanner(final String message) {
+        final JTextArea area = new JTextArea(message);
+        area.setName("gif-export-failure-message");
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        area.setEditable(false);
+        area.setOpaque(false);
+        area.setFont(UIManager.getFont("Label.font"));
+        area.setForeground(ERROR_TEXT_COLOR);
+        area.setBorder(BorderFactory.createEmptyBorder());
+        area.setSize(new Dimension(FAILURE_BANNER_WIDTH, Short.MAX_VALUE));
+        final Dimension preferred = area.getPreferredSize();
+        area.setPreferredSize(new Dimension(FAILURE_BANNER_WIDTH, preferred.height));
+
+        final JPanel banner = new JPanel(new java.awt.BorderLayout(8, 0));
+        banner.setName("gif-export-failure-banner");
+        banner.setOpaque(true);
+        banner.setBackground(ERROR_BACKGROUND_COLOR);
+        banner.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(ERROR_BORDER_COLOR), BorderFactory.createEmptyBorder(8, 10, 8, 10)));
+        final Icon errorIcon = UIManager.getIcon("OptionPane.errorIcon");
+        if (errorIcon != null) {
+            final JLabel iconLabel = new JLabel(errorIcon);
+            iconLabel.setVerticalAlignment(SwingConstants.TOP);
+            banner.add(iconLabel, java.awt.BorderLayout.WEST);
+        }
+        banner.add(area, java.awt.BorderLayout.CENTER);
+        return banner;
+    }
+
+    private boolean confirmDiscard(final Component parent) {
+        if (closed) return true;
+        final int answer =
+                showPrompt(parent, tr("gif.discard-confirm"), JOptionPane.WARNING_MESSAGE, JOptionPane.YES_NO_OPTION);
+        return closed || answer == JOptionPane.YES_OPTION;
     }
 
     void configureChooser(final JFileChooser chooser, final Format chosen) {
@@ -342,6 +420,7 @@ public final class GifExportSettingsDialog {
         shell.setLocationRelativeTo(parent);
         activeChooser = shell;
         try {
+            if (closed) return JFileChooser.CANCEL_OPTION;
             shell.setVisible(true);
         } finally {
             activeChooser = null;
@@ -383,12 +462,23 @@ public final class GifExportSettingsDialog {
         final javax.swing.JDialog dialog = pane.createDialog(parent, tr("gif.export"));
         activePrompt = dialog;
         try {
+            if (closed) return JOptionPane.CLOSED_OPTION;
             dialog.setVisible(true);
         } finally {
             activePrompt = null;
             dialog.dispose();
         }
         return pane.getValue() instanceof Integer value ? value : JOptionPane.CLOSED_OPTION;
+    }
+
+    /** Test hook: the settings dialog that is waiting for confirmation, if any. */
+    javax.swing.JDialog activeSettingsDialog() {
+        return activeDialog;
+    }
+
+    /** Test hook: the save chooser window that is waiting for selection, if any. */
+    javax.swing.JDialog activeChooserWindow() {
+        return activeChooser;
     }
 
     /** Test hook: the prompt window that is waiting for an answer, if any. */
@@ -482,15 +572,21 @@ public final class GifExportSettingsDialog {
         settings.add(input);
     }
 
-    /** Disposes the open dialog, if any; safe from any thread. */
     /** Disposes every open export window and rejects later prompts; safe from any thread. */
     public void close() {
         closed = true;
-        final javax.swing.JDialog dialog = activeDialog;
-        if (dialog != null) dialog.dispose();
-        final javax.swing.JDialog prompt = activePrompt;
-        if (prompt != null) prompt.dispose();
+        disposeWindow(activeDialog);
+        disposeWindow(activePrompt);
         dismissChooser();
+    }
+
+    private static void disposeWindow(final javax.swing.JDialog window) {
+        if (window == null) return;
+        if (javax.swing.SwingUtilities.isEventDispatchThread()) {
+            window.dispose();
+        } else {
+            javax.swing.SwingUtilities.invokeLater(window::dispose);
+        }
     }
 
     /**

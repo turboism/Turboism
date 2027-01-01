@@ -232,15 +232,261 @@ class GifExportSettingsDialogTest {
         assertEquals(javax.swing.JOptionPane.CLOSED_OPTION, answer.get(), "a dismissed prompt reports no choice");
     }
 
+    @Test
+    void cancellingSaveChooserReturnsToSettingsDialogAndPreservesModifiedControls() throws Exception {
+        final var dialog = new GifExportSettingsDialog(TestLocalization.ENGLISH, null, 800, 600);
+        final var result = new java.util.concurrent.atomic.AtomicReference<GifExportSettingsDialog.Settings>();
+        final var finished = new java.util.concurrent.atomic.AtomicBoolean();
+        SwingUtilities.invokeLater(() -> {
+            try {
+                result.set(dialog.show(null));
+            } finally {
+                finished.set(true);
+            }
+        });
+
+        final javax.swing.JDialog firstSettings = awaitWindow(dialog::activeSettingsDialog, "settings dialog");
+        SwingUtilities.invokeAndWait(() -> {
+            @SuppressWarnings("unchecked")
+            final javax.swing.JComboBox<GifExportSettingsDialog.Format> format =
+                    (javax.swing.JComboBox<GifExportSettingsDialog.Format>)
+                            findFirst(firstSettings, javax.swing.JComboBox.class);
+            format.setSelectedItem(GifExportSettingsDialog.Format.APNG);
+            final JSpinner percent = findSpinner(firstSettings, "Scale (%)");
+            percent.setValue(50.0);
+            clickOptionPaneValue(firstSettings, javax.swing.JOptionPane.OK_OPTION);
+        });
+
+        final javax.swing.JDialog chooserShell = awaitWindow(dialog::activeChooserWindow, "save chooser");
+        SwingUtilities.invokeAndWait(() -> {
+            final JFileChooser chooser = (JFileChooser) chooserShell.getContentPane();
+            chooser.cancelSelection();
+        });
+
+        final javax.swing.JDialog returnedSettings = awaitWindow(
+                () -> {
+                    final javax.swing.JDialog current = dialog.activeSettingsDialog();
+                    return current != null && current != firstSettings ? current : null;
+                },
+                "returned settings dialog");
+        assertFalse(finished.get(), "cancelling the chooser must not exit show()");
+        SwingUtilities.invokeAndWait(() -> {
+            assertSame(
+                    GifExportSettingsDialog.Format.APNG,
+                    dialog.selectedFormat(),
+                    "selected format must be preserved after cancelling chooser");
+            assertEquals(
+                    400,
+                    findSpinner(returnedSettings, "Width (px)").getValue(),
+                    "modified dimensions must be preserved after cancelling chooser");
+        });
+
+        dialog.close();
+        awaitCondition(finished::get, "external close exits show()");
+        assertNull(result.get());
+    }
+
+    @Test
+    void cancellingSettingsDialogRequiresConfirmationAndDecliningStaysInDialog() throws Exception {
+        final var dialog = new GifExportSettingsDialog(TestLocalization.ENGLISH, null, 800, 600);
+        final var result = new java.util.concurrent.atomic.AtomicReference<GifExportSettingsDialog.Settings>();
+        final var finished = new java.util.concurrent.atomic.AtomicBoolean();
+        SwingUtilities.invokeLater(() -> {
+            try {
+                result.set(dialog.show(null));
+            } finally {
+                finished.set(true);
+            }
+        });
+
+        final javax.swing.JDialog firstSettings = awaitWindow(dialog::activeSettingsDialog, "initial settings dialog");
+        SwingUtilities.invokeAndWait(() -> clickOptionPaneValue(firstSettings, javax.swing.JOptionPane.CANCEL_OPTION));
+
+        final javax.swing.JDialog firstConfirm = awaitWindow(dialog::activePromptWindow, "discard confirmation prompt");
+        SwingUtilities.invokeAndWait(() -> {
+            final javax.swing.JOptionPane pane =
+                    (javax.swing.JOptionPane) findFirst(firstConfirm, javax.swing.JOptionPane.class);
+            assertEquals(TestLocalization.ENGLISH.raw("gif.discard-confirm"), pane.getMessage());
+            pane.setValue(javax.swing.JOptionPane.NO_OPTION);
+        });
+
+        final javax.swing.JDialog stayedSettings = awaitWindow(
+                () -> {
+                    final javax.swing.JDialog current = dialog.activeSettingsDialog();
+                    return current != null && current != firstSettings ? current : null;
+                },
+                "settings dialog after declining discard");
+        assertFalse(finished.get(), "declining discard must keep the settings dialog open");
+
+        SwingUtilities.invokeAndWait(() -> clickOptionPaneValue(stayedSettings, javax.swing.JOptionPane.CANCEL_OPTION));
+        final javax.swing.JDialog secondConfirm = awaitWindow(
+                () -> {
+                    final javax.swing.JDialog current = dialog.activePromptWindow();
+                    return current != null && current != firstConfirm ? current : null;
+                },
+                "second discard confirmation prompt");
+        SwingUtilities.invokeAndWait(() -> clickOptionPaneValue(secondConfirm, javax.swing.JOptionPane.YES_OPTION));
+
+        awaitCondition(finished::get, "confirming discard must finish show()");
+        assertNull(result.get(), "confirmed discard must return null");
+    }
+
+    @Test
+    void externalCloseExitsSettingsDialogWithoutDiscardConfirmation() throws Exception {
+        final var dialog = new GifExportSettingsDialog(TestLocalization.ENGLISH, null, 800, 600);
+        final var finished = new java.util.concurrent.atomic.AtomicBoolean();
+        SwingUtilities.invokeLater(() -> {
+            try {
+                dialog.show(null);
+            } finally {
+                finished.set(true);
+            }
+        });
+
+        awaitWindow(dialog::activeSettingsDialog, "settings dialog");
+        dialog.close();
+
+        awaitCondition(finished::get, "external close must exit immediately without confirmation");
+        assertNull(dialog.activePromptWindow(), "external close must never open a discard confirmation prompt");
+    }
+
+    @Test
+    void blankExecutableValidationPromptShowsSpecificExecutableHint() throws Exception {
+        final var dialog = new GifExportSettingsDialog(TestLocalization.ENGLISH, null, 800, 600);
+        final var finished = new java.util.concurrent.atomic.AtomicBoolean();
+        SwingUtilities.invokeLater(() -> {
+            try {
+                dialog.show(null);
+            } finally {
+                finished.set(true);
+            }
+        });
+
+        final javax.swing.JDialog settingsDialog = awaitWindow(dialog::activeSettingsDialog, "settings dialog");
+        SwingUtilities.invokeAndWait(() -> {
+            final JTextField executable = findField(settingsDialog, TestLocalization.ENGLISH.raw("gif.executable"));
+            executable.setText("   ");
+            clickOptionPaneValue(settingsDialog, javax.swing.JOptionPane.OK_OPTION);
+        });
+
+        final javax.swing.JDialog errorPrompt = awaitWindow(dialog::activePromptWindow, "validation error prompt");
+        final var promptMessage = new java.util.concurrent.atomic.AtomicReference<Object>();
+        SwingUtilities.invokeAndWait(() -> {
+            final javax.swing.JOptionPane pane =
+                    (javax.swing.JOptionPane) findFirst(errorPrompt, javax.swing.JOptionPane.class);
+            promptMessage.set(pane.getMessage());
+            pane.setValue(javax.swing.JOptionPane.OK_OPTION);
+        });
+        assertEquals(
+                TestLocalization.ENGLISH.raw("gif.executable-hint"),
+                promptMessage.get(),
+                "validation error must display the specific executable hint rather than generic invalid text");
+
+        dialog.close();
+        awaitCondition(finished::get, "external close exits show()");
+    }
+
+    @Test
+    void longPreviousFailureWrapsInFixedWidthReadOnlyAreaWithoutWideningDialog() throws Exception {
+        final String longFailure = TestLocalization.ENGLISH.format(
+                "gif.gifsicle.missing", "/usr/local/custom/very/deep/directory/path/to/gifsicle");
+        assertTrue(longFailure.length() > 100, "test fixture must exceed 100 characters");
+
+        SwingUtilities.invokeAndWait(() -> {
+            final var plainDialog = new GifExportSettingsDialog(TestLocalization.ENGLISH, null, 800, 600);
+            final var plainPane = new javax.swing.JOptionPane(
+                    plainDialog.createDialogContent(null),
+                    javax.swing.JOptionPane.PLAIN_MESSAGE,
+                    javax.swing.JOptionPane.OK_CANCEL_OPTION);
+            final javax.swing.JDialog plainWindow = plainPane.createDialog(null, "Plain");
+
+            final var failureDialog = new GifExportSettingsDialog(TestLocalization.ENGLISH, null, 800, 600);
+            final JPanel failureContent = failureDialog.createDialogContent(longFailure);
+            final var failurePane = new javax.swing.JOptionPane(
+                    failureContent, javax.swing.JOptionPane.PLAIN_MESSAGE, javax.swing.JOptionPane.OK_CANCEL_OPTION);
+            final javax.swing.JDialog failureWindow = failurePane.createDialog(null, "Failure");
+            try {
+                final javax.swing.JTextArea area =
+                        (javax.swing.JTextArea) findFirst(failureContent, javax.swing.JTextArea.class);
+                assertNotNull(area, "previousFailure must render inside a JTextArea");
+                assertTrue(area.getLineWrap(), "failure area must wrap lines");
+                assertTrue(area.getWrapStyleWord(), "failure area must wrap at word boundaries");
+                assertFalse(area.isEditable(), "failure area must be read-only");
+                assertEquals(longFailure, area.getText());
+                assertTrue(
+                        failureWindow.getWidth() <= plainWindow.getWidth() + 80,
+                        "long failure message must not horizontally stretch the dialog: failureWidth="
+                                + failureWindow.getWidth()
+                                + ", plainWidth="
+                                + plainWindow.getWidth());
+                assertTrue(
+                        failureWindow.getHeight() > plainWindow.getHeight(),
+                        "wrapped multi-line failure banner must expand vertically rather than clipping");
+            } finally {
+                plainWindow.dispose();
+                failureWindow.dispose();
+            }
+        });
+    }
+
     private static javax.swing.JDialog awaitPromptWindow(final GifExportSettingsDialog dialog)
+            throws InterruptedException {
+        return awaitWindow(dialog::activePromptWindow, "the prompt never showed");
+    }
+
+    private static javax.swing.JDialog awaitWindow(
+            final java.util.function.Supplier<javax.swing.JDialog> supplier, final String description)
             throws InterruptedException {
         final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
         while (System.nanoTime() < deadline) {
-            final javax.swing.JDialog window = dialog.activePromptWindow();
+            final javax.swing.JDialog window = supplier.get();
             if (window != null && window.isShowing()) return window;
             Thread.sleep(10);
         }
-        throw new AssertionError("the prompt never showed");
+        throw new AssertionError(description + " never showed");
+    }
+
+    private static void clickOptionPaneValue(final javax.swing.JDialog dialog, final int optionValue) {
+        final javax.swing.JOptionPane pane = (javax.swing.JOptionPane) findFirst(dialog, javax.swing.JOptionPane.class);
+        assertNotNull(pane, "expected JOptionPane inside dialog");
+        pane.setValue(optionValue);
+    }
+
+    private static <T extends java.awt.Component> T findFirst(final java.awt.Container root, final Class<T> type) {
+        for (java.awt.Component child : root.getComponents()) {
+            if (type.isInstance(child)) return type.cast(child);
+            if (child instanceof java.awt.Container nested) {
+                final T found = findFirst(nested, type);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static JSpinner findSpinner(final java.awt.Container root, final String label) {
+        for (java.awt.Component child : root.getComponents()) {
+            if (child instanceof JLabel caption && caption.getText().equals(label)) {
+                return (JSpinner) caption.getLabelFor();
+            }
+            if (child instanceof java.awt.Container nested) {
+                final JSpinner found = findSpinner(nested, label);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static JTextField findField(final java.awt.Container root, final String label) {
+        for (java.awt.Component child : root.getComponents()) {
+            if (child instanceof JLabel caption && caption.getText().equals(label)) {
+                return (JTextField) caption.getLabelFor();
+            }
+            if (child instanceof java.awt.Container nested) {
+                final JTextField found = findField(nested, label);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static void awaitCondition(final java.util.function.BooleanSupplier condition, final String message)
