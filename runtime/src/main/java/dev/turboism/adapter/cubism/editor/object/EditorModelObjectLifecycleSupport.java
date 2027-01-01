@@ -869,28 +869,28 @@ public final class EditorModelObjectLifecycleSupport {
     }
 
     /**
-     * Resolves the parent {@link ModelObjectReference} for a target deformer ID against a list of
-     * deformer references, returning {@link Optional#empty()} when the target is cleared.
+     * Resolves the parent {@link ModelObjectReference} for a target deformer ID from model sources.
      *
-     * @param targetDeformerId optional target deformer ID string
-     * @param deformerRefs current model deformer references
+     * @param core object read core
+     * @param identity document identity
+     * @param modelSource model source
+     * @param model live host model
+     * @param targetDeformer optional target deformer ID
      * @return resolved parent reference, or empty when cleared
      */
     public static Optional<ModelObjectReference> resolveDeformerParentRef(
-            final Optional<String> targetDeformerId, final List<EditorObjectReadCore.DeformerRef> deformerRefs) {
-        if (targetDeformerId.isEmpty()) {
-            return Optional.empty();
-        }
-        final String targetId = targetDeformerId.get();
-        for (final EditorObjectReadCore.DeformerRef candidate : deformerRefs) {
-            if (candidate.id().equals(targetId)) {
-                final ModelObjectKind parentKind = candidate.kind() == EditorObjectReadCore.Kind.WARP
-                        ? ModelObjectKind.WARP_DEFORMER
-                        : ModelObjectKind.ROTATION_DEFORMER;
-                return Optional.of(new ModelObjectReference(parentKind, targetId));
-            }
-        }
-        return Optional.of(new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, targetId));
+            final EditorObjectReadCore core,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final Optional<dev.turboism.sdk.cubism.id.DeformerId> targetDeformer) {
+        if (targetDeformer.isEmpty()) return Optional.empty();
+        final var targetId = targetDeformer.get();
+        final Object source = core.deformerSourceById(identity, modelSource, model, targetId);
+        final ModelObjectKind parentKind = core.isRotationDeformerSource(source)
+                ? ModelObjectKind.ROTATION_DEFORMER
+                : ModelObjectKind.WARP_DEFORMER;
+        return Optional.of(new ModelObjectReference(parentKind, targetId.value()));
     }
 
     /**
@@ -917,25 +917,18 @@ public final class EditorModelObjectLifecycleSupport {
      *
      * @param events lifecycle event publisher, or {@code null}
      * @param ref target deformer reference
-     * @param targetDeformerId optional target deformer ID string
-     * @param deformerRefs current model deformer references
+     * @param parentRef resolved parent reference, or empty when cleared
      * @param action host write action
      */
     public static void runDeformerReparent(
             final ModelObjectLifecycleEvents events,
             final EditorObjectReadCore.DeformerRef ref,
-            final Optional<String> targetDeformerId,
-            final List<EditorObjectReadCore.DeformerRef> deformerRefs,
+            final Optional<ModelObjectReference> parentRef,
             final Runnable action) {
         final ModelObjectKind kind = ref.kind() == EditorObjectReadCore.Kind.WARP
                 ? ModelObjectKind.WARP_DEFORMER
                 : ModelObjectKind.ROTATION_DEFORMER;
-        runReparent(
-                events,
-                kind,
-                new ModelObjectReference(kind, ref.id()),
-                resolveDeformerParentRef(targetDeformerId, deformerRefs),
-                action);
+        runReparent(events, kind, new ModelObjectReference(kind, ref.id()), parentRef, action);
     }
 
     /**

@@ -257,8 +257,8 @@ public final class EditorDeformerAndGlueReadViews {
             EditorModelObjectLifecycleSupport.runDeformerReparent(
                     modelObjectLifecycleEvents,
                     value,
-                    requested.map(DeformerId::value),
-                    core.deformerRefs(identity, modelSource, model),
+                    EditorModelObjectLifecycleSupport.resolveDeformerParentRef(
+                            core, identity, modelSource, model, requested),
                     () -> inspector.setDeformerTarget(identity, modelSource, model, value, requested));
         }
 

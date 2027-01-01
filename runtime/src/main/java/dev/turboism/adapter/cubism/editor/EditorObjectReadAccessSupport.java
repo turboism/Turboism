@@ -304,29 +304,14 @@ abstract class EditorObjectReadAccessSupport {
         public void setTargetDeformer(final Optional<DeformerId> targetDeformer) {
             final Optional<DeformerId> requested = Objects.requireNonNull(targetDeformer, "targetDeformer");
             final ObjectRef value = current();
-            final Optional<ModelObjectReference> parentRef = resolveDeformerParentRef(requested);
+            final Optional<ModelObjectReference> parentRef = EditorModelObjectLifecycleSupport.resolveDeformerParentRef(
+                    core, identity, modelSource, model, requested);
             EditorModelObjectLifecycleSupport.runReparent(
                     modelObjectLifecycleEvents,
                     ModelObjectKind.ART_MESH,
                     new ModelObjectReference(ModelObjectKind.ART_MESH, value.id()),
                     parentRef,
                     () -> writes.setTargetDeformer(identity, modelSource, model, value, requested));
-        }
-
-        private Optional<ModelObjectReference> resolveDeformerParentRef(final Optional<DeformerId> targetDeformer) {
-            if (targetDeformer.isEmpty()) {
-                return Optional.empty();
-            }
-            final String targetId = targetDeformer.get().value();
-            for (final DeformerRef deformerRef : core.deformerRefs(identity, modelSource, model)) {
-                if (deformerRef.id().equals(targetId)) {
-                    final ModelObjectKind parentKind = deformerRef.kind() == Kind.WARP
-                            ? ModelObjectKind.WARP_DEFORMER
-                            : ModelObjectKind.ROTATION_DEFORMER;
-                    return Optional.of(new ModelObjectReference(parentKind, targetId));
-                }
-            }
-            return Optional.of(new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, targetId));
         }
 
         @Override
