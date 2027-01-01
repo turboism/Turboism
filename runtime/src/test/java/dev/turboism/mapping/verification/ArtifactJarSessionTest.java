@@ -477,15 +477,17 @@ class ArtifactJarSessionTest {
             final ArtifactJarSession.Scope scope = ArtifactJarSession.capture();
             final int workerCount = 6;
             final java.util.concurrent.CountDownLatch startGate = new java.util.concurrent.CountDownLatch(1);
-            final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(workerCount);
+            final java.util.concurrent.ExecutorService pool =
+                    java.util.concurrent.Executors.newFixedThreadPool(workerCount);
             final java.util.List<java.util.concurrent.Future<Void>> futures = new java.util.ArrayList<>(workerCount);
             try {
                 for (int i = 0; i < workerCount; i++) {
                     futures.add(pool.submit(() -> {
                         startGate.await();
                         try (ArtifactJarSession ignored = ArtifactJarSession.join(scope)) {
-                            final var inspector = dev.turboism.adapter.cubism.optimization.HostMemberVerifier
-                                    .bytecodeInspector(jarFile, null);
+                            final var inspector =
+                                    dev.turboism.adapter.cubism.optimization.HostMemberVerifier.bytecodeInspector(
+                                            jarFile, null);
                             inspector.requireMethod(owner, "tick", "(I)V");
                             inspector.requireField(owner, "count", "I");
                             inspector.requireFinal(owner, "not final: ");

@@ -794,7 +794,8 @@ public final class ReviewedHostContract {
         }
         final Map<String, List<MethodSignatureSpec>> byOwner = new LinkedHashMap<>();
         for (final MethodSignatureSpec required : requiredMethods) {
-            byOwner.computeIfAbsent(required.owner(), ignored -> new ArrayList<>()).add(required);
+            byOwner.computeIfAbsent(required.owner(), ignored -> new ArrayList<>())
+                    .add(required);
         }
         final Map<String, StaticSelectorVerifier.ClassMetadata> metadataCache = ArtifactJarSession.metadataCache(jar);
         for (final Map.Entry<String, List<MethodSignatureSpec>> entry : byOwner.entrySet()) {

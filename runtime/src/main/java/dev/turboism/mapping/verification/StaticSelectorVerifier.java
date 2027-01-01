@@ -49,6 +49,7 @@ public final class StaticSelectorVerifier {
 
     /** Diagnostic counter tracking {@link #parseClass(byte[])} invocations for unit tests. */
     private static final LongAdder PARSE_COUNT = new LongAdder();
+
     private static final int ASCII_SIGN_MASK = 0x80;
     private static final int UTF8_TWO_BYTE_LEAD_MASK = 0xE0;
     private static final int UTF8_TWO_BYTE_LEAD = 0xC0;

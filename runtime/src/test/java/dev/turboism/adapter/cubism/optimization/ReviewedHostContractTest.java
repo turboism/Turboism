@@ -759,8 +759,8 @@ class ReviewedHostContractTest {
         }
         writer.visitEnd();
 
-        final Path jar = hostJar(
-                REVIEWED_VERSION, REVIEWED_BUILD, Map.of(owner + ".class", writer.toByteArray()), Map.of());
+        final Path jar =
+                hostJar(REVIEWED_VERSION, REVIEWED_BUILD, Map.of(owner + ".class", writer.toByteArray()), Map.of());
         final List<MethodSignatureSpec> requiredMethods = List.of(
                 new MethodSignatureSpec(owner, "alpha", "()V"),
                 new MethodSignatureSpec(owner, "beta", "()V"),
@@ -825,8 +825,8 @@ class ReviewedHostContractTest {
             }
             gate.countDown();
             for (final var future : futures) {
-                final Bound<String> bound = assertInstanceOf(
-                        Bound.class, future.get(10, java.util.concurrent.TimeUnit.SECONDS));
+                final Bound<String> bound =
+                        assertInstanceOf(Bound.class, future.get(10, java.util.concurrent.TimeUnit.SECONDS));
                 assertEquals(REVIEWED_VERSION, bound.sourceVersion());
             }
         } finally {
