@@ -141,7 +141,7 @@ final class McpOrdinaryKeyformColorsAndGlueTest {
     }
 
     @Test
-    void keyformWritePlanAndPreviewHandleColorsAndGlueIntensity() {
+    void keyformWritePlanHandlesColorsAndGlueIntensity() {
         final var mesh = new ArtMeshAuthoringSnapshot(
                 new ArtMeshId("Mesh1"),
                 "m-src",
@@ -169,31 +169,20 @@ final class McpOrdinaryKeyformColorsAndGlueTest {
                 "screenColor",
                 Map.of("r", 0.1, "g", 0.2, "b", 0.3, "a", 0.5));
         final var meshPlan = (McpKeyformWritePlan.Mesh) McpKeyformWritePlan.prepare(mesh, List.of(meshEdit));
+        assertEquals(Optional.of(WHITE), meshPlan.before().forms().get(1).multiplyColor());
+        assertEquals(Optional.of(BLACK), meshPlan.before().forms().get(1).screenColor());
         assertEquals(Optional.of(TINT), meshPlan.after().forms().get(1).multiplyColor());
         assertEquals(Optional.of(GLOW), meshPlan.after().forms().get(1).screenColor());
         assertEquals(Optional.of(TINT), meshPlan.values().get(0).multiplyColor());
         assertEquals(Optional.of(GLOW), meshPlan.values().get(0).screenColor());
-        final var meshPreview = McpKeyformPreview.summary(meshPlan);
-        assertEquals(1, meshPreview.get("requestedForms"));
-        assertEquals(1L, meshPreview.get("changedForms"));
-        final var meshFormDiffs = (List<?>) meshPreview.get("forms");
-        assertEquals(1, meshFormDiffs.size());
-        final var changedFields = (List<?>) ((Map<?, ?>) meshFormDiffs.get(0)).get("changedFields");
-        assertTrue(changedFields.contains("multiplyColor"));
-        assertTrue(changedFields.contains("screenColor"));
 
-        // Glue plan & preview.
+        // Glue plan.
         final var glue = glueSnapshot();
         final var glueEdit = Map.<String, Object>of("formGuid", "g1", "coordinates", COORD_1, "intensity", 0.9);
         final var gluePlan = (McpKeyformWritePlan.Glue) McpKeyformWritePlan.prepare(glue, List.of(glueEdit));
+        assertEquals(0.75f, gluePlan.before().forms().get(1).intensity());
         assertEquals(0.9f, gluePlan.after().forms().get(1).intensity());
         assertEquals(Optional.of(0.9f), gluePlan.values().get(0).intensity());
-        final var gluePreview = McpKeyformPreview.summary(gluePlan);
-        assertEquals(1, gluePreview.get("requestedForms"));
-        assertEquals(1L, gluePreview.get("changedForms"));
-        final var glueFormDiffs = (List<?>) gluePreview.get("forms");
-        assertEquals(1, glueFormDiffs.size());
-        assertTrue(((List<?>) ((Map<?, ?>) glueFormDiffs.get(0)).get("changedFields")).contains("intensity"));
 
         // Default Glue keyform is rejected.
         final var defaultEdit = Map.<String, Object>of(

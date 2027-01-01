@@ -34,6 +34,7 @@ import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.PluginServiceDirectory;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.toolbar.HorizontalPanelContribution;
 import dev.turboism.sdk.ui.toolbar.HorizontalStripView;
@@ -65,12 +66,24 @@ final class ViewportSoloBarControllerTest {
                         Optional.of(true)));
         final AtomicReference<SelectionSummary> selection = new AtomicReference<>(SelectionSummary.empty());
         final List<HorizontalPanelContribution> published = new ArrayList<>();
+        final List<StatusNotification> notifications = new ArrayList<>();
         final Map<String, ActionRegistry.Action> actions = new LinkedHashMap<>();
         final FakeEventBus eventBus = new FakeEventBus();
         final AtomicReference<Runnable> uiReadyCallback = new AtomicReference<>();
 
         final PluginContext context = fakeContext(
-                soloService, selection, published, actions, eventBus, uiReadyCallback, true, new AtomicInteger());
+                soloService,
+                selection,
+                published,
+                notifications,
+                actions,
+                eventBus,
+                uiReadyCallback,
+                true,
+                new AtomicInteger(),
+                new AtomicInteger(),
+                new ArrayList<>(),
+                false);
 
         try (ViewportSoloBarController controller = new ViewportSoloBarController(context, config)) {
             controller.start();
@@ -96,35 +109,45 @@ final class ViewportSoloBarControllerTest {
                     ActionScope.INTERNAL_WIDGET,
                     actions.get(ViewportSoloBarViewBuilder.ACTION_PRESET_MENU).scope());
 
-            // Initial state is visible, inactive, and exposes 4 menu items on 5.3.00+
+            // Initial state is visible, inactive, disabled chip on empty selection, and 4 menu items on 5.3.00+
             assertEquals(1, published.size());
             assertTrue(published.get(0).visible());
+            final HorizontalStripView.ChipButton initialChip =
+                    chipButton(published.get(0).content());
+            assertFalse(initialChip.enabled());
             final HorizontalStripView.MenuButton initialMenu =
                     menuButton(published.get(0).content());
             assertEquals(4, initialMenu.items().size());
 
-            // Empty selection when inactive -> strict no-op without clearing existing targets
+            // Empty selection when inactive -> strict no-op without clearing existing targets, plus INFO status
             actions.get(ViewportSoloBarViewBuilder.ACTION_TOGGLE).handler().accept(emptyActionContext());
             assertTrue(soloService.requests.isEmpty());
             assertEquals(List.of("M_Existing"), soloService.state.targetObjectIds());
+            assertEquals(1, notifications.size());
+            assertEquals(
+                    ViewportSoloBarController.STATUS_NOTIFICATION_ID,
+                    notifications.get(0).id());
+            assertEquals("INFO", notifications.get(0).severity());
 
-            // Select two objects and toggle solo ON atomically
+            // Select two objects -> chip becomes enabled, then toggle solo ON with partial update
             final SelectionSummary twoSelected = selectionOf("M_EyeL", "D_Head");
             selection.set(twoSelected);
             eventBus.publish(new SelectionChangedEvent(SelectionSummary.empty(), twoSelected));
+            assertTrue(chipButton(lastPublished(published).content()).enabled());
 
             actions.get(ViewportSoloBarViewBuilder.ACTION_TOGGLE).handler().accept(emptyActionContext());
             assertEquals(1, soloService.requests.size());
             final ModelingSoloUpdateRequest enterRequest = soloService.requests.get(0);
             assertEquals(Optional.of(true), enterRequest.active());
             assertEquals(Optional.of(List.of("M_EyeL", "D_Head")), enterRequest.targetObjectIds());
-            assertEquals(Optional.of(config.preset(SoloPresetMode.DIM).maskColorRgba()), enterRequest.maskColorRgba());
-            assertEquals(Optional.of(true), enterRequest.applyOpacity());
-            assertEquals(Optional.of(true), enterRequest.applyColor());
+            assertTrue(enterRequest.maskColorRgba().isEmpty());
+            assertTrue(enterRequest.applyOpacity().isEmpty());
+            assertTrue(enterRequest.applyColor().isEmpty());
 
             final HorizontalStripView.ChipButton activeChip =
                     chipButton(lastPublished(published).content());
             assertTrue(activeChip.emphasized());
+            assertTrue(activeChip.enabled());
             assertEquals("Solo (2)", activeChip.label());
 
             // Secondary action updates solo targets in place while active
@@ -338,6 +361,199 @@ final class ViewportSoloBarControllerTest {
         assertEquals(0, openPanelRegistrations.get());
     }
 
+    @Test
+    void preservesCustomDisplayControlsAndNativeMaskColorAcrossSoloReentry() {
+        final SoloPresetConfig config = SoloPresetConfig.loadDefault();
+        final Color customMaskColor = new Color(0.8f, 0.25f, 0.45f, 0.35f);
+        final FakeSoloService soloService = new FakeSoloService(
+                true,
+                new ModelingSoloState(false, List.of(), customMaskColor, true, Optional.of(false), Optional.of(true)));
+        final AtomicReference<SelectionSummary> selection = new AtomicReference<>(selectionOf("M_EyeL"));
+        final List<HorizontalPanelContribution> published = new ArrayList<>();
+        final Map<String, ActionRegistry.Action> actions = new LinkedHashMap<>();
+        final FakeEventBus eventBus = new FakeEventBus();
+
+        final PluginContext context = fakeContext(
+                soloService,
+                selection,
+                published,
+                actions,
+                eventBus,
+                new AtomicReference<>(),
+                true,
+                new AtomicInteger());
+
+        try (ViewportSoloBarController controller = new ViewportSoloBarController(context, config)) {
+            controller.start();
+
+            // Enter solo via toggleSolo -> preserves native custom mask color and 5.3+ flags
+            actions.get(ViewportSoloBarViewBuilder.ACTION_TOGGLE).handler().accept(emptyActionContext());
+            assertEquals(customMaskColor, soloService.state.maskColorRgba());
+            assertEquals(Optional.of(false), soloService.state.applyOpacity());
+            assertEquals(Optional.of(true), soloService.state.applyColor());
+
+            // User adjusts 5.3+ display controls via dropdown menu
+            actions.get(ViewportSoloBarViewBuilder.ACTION_PRESET_MENU)
+                    .handler()
+                    .accept(uiActionContext(UiActionEvent.selection(
+                            ViewportSoloBarViewBuilder.CONTROL_PRESET_ID,
+                            ViewportSoloBarViewBuilder.MENU_VALUE_TOGGLE_OPACITY)));
+            actions.get(ViewportSoloBarViewBuilder.ACTION_PRESET_MENU)
+                    .handler()
+                    .accept(uiActionContext(UiActionEvent.selection(
+                            ViewportSoloBarViewBuilder.CONTROL_PRESET_ID,
+                            ViewportSoloBarViewBuilder.MENU_VALUE_TOGGLE_COLOR)));
+            assertEquals(Optional.of(true), soloService.state.applyOpacity());
+            assertEquals(Optional.of(false), soloService.state.applyColor());
+
+            // Exit and re-enter solo via toggleSolo -> custom mask color and toggled flags survive
+            actions.get(ViewportSoloBarViewBuilder.ACTION_TOGGLE).handler().accept(emptyActionContext());
+            assertFalse(soloService.state.active());
+            actions.get(ViewportSoloBarViewBuilder.ACTION_TOGGLE).handler().accept(emptyActionContext());
+            assertTrue(soloService.state.active());
+            assertEquals(customMaskColor, soloService.state.maskColorRgba());
+            assertEquals(Optional.of(true), soloService.state.applyOpacity());
+            assertEquals(Optional.of(false), soloService.state.applyColor());
+
+            // Exit and re-enter solo via updateTargetsFromSelection -> custom settings still survive
+            actions.get(ViewportSoloBarViewBuilder.ACTION_TOGGLE).handler().accept(emptyActionContext());
+            assertFalse(soloService.state.active());
+            selection.set(selectionOf("D_Head"));
+            actions.get(ViewportSoloBarViewBuilder.ACTION_UPDATE_TARGETS)
+                    .handler()
+                    .accept(emptyActionContext());
+            assertTrue(soloService.state.active());
+            assertEquals(List.of("D_Head"), soloService.state.targetObjectIds());
+            assertEquals(customMaskColor, soloService.state.maskColorRgba());
+            assertEquals(Optional.of(true), soloService.state.applyOpacity());
+            assertEquals(Optional.of(false), soloService.state.applyColor());
+
+            // Explicit preset selection still applies preset mask color and display controls
+            actions.get(ViewportSoloBarViewBuilder.ACTION_MODE_HIDE).handler().accept(emptyActionContext());
+            assertEquals(config.preset(SoloPresetMode.HIDE).maskColorRgba(), soloService.state.maskColorRgba());
+            assertEquals(
+                    Optional.of(config.preset(SoloPresetMode.HIDE).applyOpacity()), soloService.state.applyOpacity());
+            assertEquals(Optional.of(config.preset(SoloPresetMode.HIDE).applyColor()), soloService.state.applyColor());
+        }
+    }
+
+    @Test
+    void emitsStatusNotificationsForEmptySelectionAndFailuresAndDisposesOnClose() {
+        final SoloPresetConfig config = SoloPresetConfig.loadDefault();
+        final FakeSoloService soloService = new FakeSoloService(
+                true,
+                new ModelingSoloState(
+                        false,
+                        List.of(),
+                        config.preset(SoloPresetMode.DIM).maskColorRgba(),
+                        true,
+                        Optional.of(true),
+                        Optional.of(true)));
+        final AtomicReference<SelectionSummary> selection = new AtomicReference<>(SelectionSummary.empty());
+        final List<HorizontalPanelContribution> published = new ArrayList<>();
+        final List<StatusNotification> notifications = new ArrayList<>();
+        final List<String> warnings = new ArrayList<>();
+        final Map<String, ActionRegistry.Action> actions = new LinkedHashMap<>();
+        final FakeEventBus eventBus = new FakeEventBus();
+        final AtomicInteger openStatusRegistrations = new AtomicInteger();
+
+        final PluginContext context = fakeContext(
+                soloService,
+                selection,
+                published,
+                notifications,
+                actions,
+                eventBus,
+                new AtomicReference<>(),
+                true,
+                new AtomicInteger(),
+                openStatusRegistrations,
+                warnings,
+                false);
+
+        try (ViewportSoloBarController controller = new ViewportSoloBarController(context, config)) {
+            controller.start();
+
+            // Empty selection on updateTargetsFromSelection emits INFO status notification
+            actions.get(ViewportSoloBarViewBuilder.ACTION_UPDATE_TARGETS)
+                    .handler()
+                    .accept(emptyActionContext());
+            assertEquals(1, notifications.size());
+            assertEquals("INFO", notifications.get(0).severity());
+            assertEquals(1, openStatusRegistrations.get());
+
+            // IllegalArgumentException in all 4 operations logs warning and emits WARNING status notification
+            selection.set(selectionOf("M_Invalid"));
+            soloService.failUpdateWithIllegalArgument.set(true);
+
+            actions.get(ViewportSoloBarViewBuilder.ACTION_TOGGLE).handler().accept(emptyActionContext());
+            actions.get(ViewportSoloBarViewBuilder.ACTION_UPDATE_TARGETS)
+                    .handler()
+                    .accept(emptyActionContext());
+            actions.get(ViewportSoloBarViewBuilder.ACTION_MODE_DIM).handler().accept(emptyActionContext());
+            actions.get(ViewportSoloBarViewBuilder.ACTION_PRESET_MENU)
+                    .handler()
+                    .accept(uiActionContext(UiActionEvent.selection(
+                            ViewportSoloBarViewBuilder.CONTROL_PRESET_ID,
+                            ViewportSoloBarViewBuilder.MENU_VALUE_TOGGLE_OPACITY)));
+
+            assertEquals(4, warnings.size());
+            assertEquals(5, notifications.size());
+            for (int i = 1; i <= 4; i++) {
+                assertEquals("WARNING", notifications.get(i).severity());
+                assertEquals(
+                        ViewportSoloBarController.STATUS_NOTIFICATION_ID,
+                        notifications.get(i).id());
+            }
+            assertEquals(1, openStatusRegistrations.get());
+        }
+        assertEquals(0, openStatusRegistrations.get());
+    }
+
+    @Test
+    void toleratesHostRejectingStatusNotifications() {
+        final SoloPresetConfig config = SoloPresetConfig.loadDefault();
+        final FakeSoloService soloService = new FakeSoloService(
+                true,
+                new ModelingSoloState(
+                        false,
+                        List.of(),
+                        config.preset(SoloPresetMode.DIM).maskColorRgba(),
+                        true,
+                        Optional.of(true),
+                        Optional.of(true)));
+        final AtomicReference<SelectionSummary> selection = new AtomicReference<>(SelectionSummary.empty());
+        final List<HorizontalPanelContribution> published = new ArrayList<>();
+        final Map<String, ActionRegistry.Action> actions = new LinkedHashMap<>();
+        final FakeEventBus eventBus = new FakeEventBus();
+
+        final PluginContext context = fakeContext(
+                soloService,
+                selection,
+                published,
+                new ArrayList<>(),
+                actions,
+                eventBus,
+                new AtomicReference<>(),
+                true,
+                new AtomicInteger(),
+                new AtomicInteger(),
+                new ArrayList<>(),
+                true);
+
+        try (ViewportSoloBarController controller = new ViewportSoloBarController(context, config)) {
+            controller.start();
+            // Empty selection triggers notifyStatus which throws UnsupportedOperationException; must not propagate
+            actions.get(ViewportSoloBarViewBuilder.ACTION_TOGGLE).handler().accept(emptyActionContext());
+            assertFalse(soloService.state.active());
+
+            // Subsequent valid toggle still succeeds
+            selection.set(selectionOf("M_Body"));
+            actions.get(ViewportSoloBarViewBuilder.ACTION_TOGGLE).handler().accept(emptyActionContext());
+            assertTrue(soloService.state.active());
+        }
+    }
+
     private static HorizontalPanelContribution lastPublished(final List<HorizontalPanelContribution> published) {
         return published.get(published.size() - 1);
     }
@@ -383,6 +599,7 @@ final class ViewportSoloBarControllerTest {
     private static final class FakeSoloService implements ModelingSoloService {
         private final boolean supportsDisplayControls;
         private final AtomicBoolean available = new AtomicBoolean(true);
+        private final AtomicBoolean failUpdateWithIllegalArgument = new AtomicBoolean(false);
         private final List<ModelingSoloUpdateRequest> requests = new ArrayList<>();
         private ModelingSoloState state;
 
@@ -408,6 +625,9 @@ final class ViewportSoloBarControllerTest {
         public ModelingSoloState update(final ModelingSoloUpdateRequest request) {
             if (!available.get()) {
                 throw new UnsupportedOperationException("not a modeling view");
+            }
+            if (failUpdateWithIllegalArgument.get()) {
+                throw new IllegalArgumentException("simulated invalid solo update");
             }
             if (request.modifiesDisplayControls() && !supportsDisplayControls) {
                 throw new UnsupportedOperationException("display controls unsupported on <5.3.00");
@@ -472,7 +692,35 @@ final class ViewportSoloBarControllerTest {
             final AtomicReference<Runnable> uiReadyCallback,
             final boolean uiHostAvailable,
             final AtomicInteger openPanelRegistrations) {
-        final PluginLogger noopLogger = new PluginLogger() {
+        return fakeContext(
+                soloService,
+                currentSelection,
+                published,
+                new ArrayList<>(),
+                actions,
+                eventBus,
+                uiReadyCallback,
+                uiHostAvailable,
+                openPanelRegistrations,
+                new AtomicInteger(),
+                new ArrayList<>(),
+                false);
+    }
+
+    private static PluginContext fakeContext(
+            final ModelingSoloService soloService,
+            final AtomicReference<SelectionSummary> currentSelection,
+            final List<HorizontalPanelContribution> published,
+            final List<StatusNotification> notifications,
+            final Map<String, ActionRegistry.Action> actions,
+            final FakeEventBus eventBus,
+            final AtomicReference<Runnable> uiReadyCallback,
+            final boolean uiHostAvailable,
+            final AtomicInteger openPanelRegistrations,
+            final AtomicInteger openStatusRegistrations,
+            final List<String> warnings,
+            final boolean failNotifyStatus) {
+        final PluginLogger recordingLogger = new PluginLogger() {
             @Override
             public void debug(final String message) {}
 
@@ -480,7 +728,9 @@ final class ViewportSoloBarControllerTest {
             public void info(final String message) {}
 
             @Override
-            public void warn(final String message) {}
+            public void warn(final String message) {
+                warnings.add(message);
+            }
 
             @Override
             public void error(final String message) {}
@@ -502,6 +752,19 @@ final class ViewportSoloBarControllerTest {
                                 yield (Registration) () -> {
                                     if (closed.compareAndSet(false, true)) {
                                         openPanelRegistrations.decrementAndGet();
+                                    }
+                                };
+                            }
+                            case "notifyStatus" -> {
+                                if (failNotifyStatus) {
+                                    throw new UnsupportedOperationException("status bar unavailable");
+                                }
+                                notifications.add((StatusNotification) args[0]);
+                                openStatusRegistrations.incrementAndGet();
+                                final AtomicBoolean closed = new AtomicBoolean(false);
+                                yield (Registration) () -> {
+                                    if (closed.compareAndSet(false, true)) {
+                                        openStatusRegistrations.decrementAndGet();
                                     }
                                 };
                             }
@@ -566,7 +829,7 @@ final class ViewportSoloBarControllerTest {
         return (PluginContext) Proxy.newProxyInstance(
                 PluginContext.class.getClassLoader(), new Class<?>[] {PluginContext.class}, (proxy, method, args) -> {
                     return switch (method.getName()) {
-                        case "logger" -> noopLogger;
+                        case "logger" -> recordingLogger;
                         case "services" -> serviceDirectory;
                         case "selectionQuery" -> queryService;
                         case "cubism" -> cubism;

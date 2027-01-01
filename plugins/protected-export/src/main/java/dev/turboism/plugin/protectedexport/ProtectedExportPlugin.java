@@ -74,7 +74,6 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
     static final String EXPORT_PREFLIGHT_ACTION_ID = "protected-export.preflight";
 
     private static final int MAX_INSPECT_BYTES = 128 * 1024 * 1024;
-    private static final double PERCENT_SCALE = 100.0;
     private static final int PREFLIGHT_MENU_ORDER = 155;
     private static final int INSPECT_MENU_ORDER = 160;
     private static final String TURBOISM_MENU_PREFIX = "Turboism/";
@@ -84,7 +83,6 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
     private static final String PREFLIGHT_TASK_ID_PREFIX = "protected-export.preflight.";
     private static final Duration UI_TEARDOWN_TIMEOUT = Duration.ofSeconds(3);
     private static final List<String> INSPECT_EXTENSIONS = List.of("moc3", "png", "zip");
-    private static final String CHANNEL_MOC3 = "moc3";
     private static final StoragePath LEDGER_STORAGE_PATH =
             new StoragePath(StorageRoot.DATA, ProtectedExportWatermarkInspector.LEDGER_FILE_NAME);
 

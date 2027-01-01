@@ -117,11 +117,8 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when track user-data writes lack exact verified host evidence
      */
     default void setUserDataEvent(final int frame, final String value) {
-        if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("user data event value must be non-blank");
-        }
-        throw new UnsupportedOperationException(
-                "Animation track user-data writes are unavailable without exact verified host evidence.");
+        requireNonBlank(value, "user data event value");
+        throw unsupported("Animation track user-data writes are");
     }
 
     /**
@@ -131,8 +128,7 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when track user-data writes lack exact verified host evidence
      */
     default void removeUserDataEvent(final int frame) {
-        throw new UnsupportedOperationException(
-                "Animation track user-data writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track user-data writes are");
     }
 
     /**
@@ -140,20 +136,74 @@ public interface AnimationTrack {
      * @param name non-blank track name
      */
     default void setName(final String name) {
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("track name must be non-blank");
-        }
-        throw new UnsupportedOperationException(
-                "Animation track writes are unavailable without exact verified host evidence.");
+        requireNonBlank(name, "track name");
+        throw unsupported("Animation track writes are");
     }
 
     /**
-     * Sets the track's start frame in one host undo step.
-     * @param startFrame first timeline frame
+     * Moves the track to {@code startFrame} using native whole-track shift semantics in one host
+     * undo step, synchronizing all coupled track subsystems and editable child tracks.
+     * Equivalent to {@link #shiftStartFrame(int, boolean) shiftStartFrame(startFrame, true)};
+     * no-op if already at {@code startFrame}.
+     *
+     * @param startFrame target first timeline frame occupied by this track
+     * @throws IllegalStateException when the track (or any ancestor group) is not editable
+     * @throws UnsupportedOperationException when track writes lack exact verified host evidence
      */
     default void setStartFrame(final int startFrame) {
-        throw new UnsupportedOperationException(
-                "Animation track writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track writes are");
+    }
+
+    /**
+     * Shifts this track (and editable child tracks for groups) by {@code deltaFrames} in one host
+     * undo step. Equivalent to {@link #shiftBy(int, boolean) shiftBy(deltaFrames, true)}.
+     *
+     * @param deltaFrames relative frame offset (no-op when {@code 0})
+     * @throws IllegalStateException when the track (or any ancestor group) is not editable
+     * @throws UnsupportedOperationException when track writes lack exact verified host evidence
+     */
+    default void shiftBy(final int deltaFrames) {
+        shiftBy(deltaFrames, true);
+    }
+
+    /**
+     * Shifts this track by {@code deltaFrames} in one host undo step using the host's native
+     * whole-track shift operation, synchronizing all coupled track subsystems. No-op when
+     * {@code deltaFrames == 0}.
+     *
+     * @param deltaFrames relative frame offset (positive shifts later, negative earlier)
+     * @param includeChildren when {@code true} on a group track, recursively shifts editable children
+     * @throws IllegalStateException when the track (or any ancestor group) is not editable
+     * @throws UnsupportedOperationException when track writes lack exact verified host evidence
+     */
+    default void shiftBy(final int deltaFrames, final boolean includeChildren) {
+        throw unsupported("Animation track writes are");
+    }
+
+    /**
+     * Shifts this track (and editable child tracks for groups) so its start frame becomes
+     * {@code newStartFrame} in one host undo step. Equivalent to
+     * {@link #shiftStartFrame(int, boolean) shiftStartFrame(newStartFrame, true)}.
+     *
+     * @param newStartFrame target first timeline frame occupied by this track
+     * @throws IllegalStateException when the track (or any ancestor group) is not editable
+     * @throws UnsupportedOperationException when track writes lack exact verified host evidence
+     */
+    default void shiftStartFrame(final int newStartFrame) {
+        shiftStartFrame(newStartFrame, true);
+    }
+
+    /**
+     * Shifts this track by {@code newStartFrame - currentStartFrame} in one host undo step using
+     * native whole-track shift semantics. No-op if already at {@code newStartFrame}.
+     *
+     * @param newStartFrame target first timeline frame occupied by this track
+     * @param includeChildren when {@code true} on a group track, recursively shifts editable children
+     * @throws IllegalStateException when the track (or any ancestor group) is not editable
+     * @throws UnsupportedOperationException when track writes lack exact verified host evidence
+     */
+    default void shiftStartFrame(final int newStartFrame, final boolean includeChildren) {
+        throw unsupported("Animation track writes are");
     }
 
     /**
@@ -164,8 +214,7 @@ public interface AnimationTrack {
         if (durationFrames <= 0) {
             throw new IllegalArgumentException("durationFrames must be > 0");
         }
-        throw new UnsupportedOperationException(
-                "Animation track writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track writes are");
     }
 
     /**
@@ -173,8 +222,7 @@ public interface AnimationTrack {
      * @param visible {@code true} for visible
      */
     default void setVisible(final boolean visible) {
-        throw new UnsupportedOperationException(
-                "Animation track writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track writes are");
     }
 
     /**
@@ -184,8 +232,7 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when track writes lack exact verified host evidence
      */
     default void setEditable(final boolean editable) {
-        throw new UnsupportedOperationException(
-                "Animation track writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track writes are");
     }
 
     /**
@@ -195,8 +242,7 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when track writes lack exact verified host evidence
      */
     default void setMuted(final boolean muted) {
-        throw new UnsupportedOperationException(
-                "Animation track writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track writes are");
     }
 
     /**
@@ -206,8 +252,7 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when track writes lack exact verified host evidence
      */
     default void setRepeat(final boolean repeat) {
-        throw new UnsupportedOperationException(
-                "Animation track writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track writes are");
     }
 
     /**
@@ -217,8 +262,7 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when track guide controls lack exact verified host evidence
      */
     default boolean guide() {
-        throw new UnsupportedOperationException(
-                "Animation track guide controls are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track guide controls are");
     }
 
     /**
@@ -228,8 +272,7 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when track guide controls lack exact verified host evidence
      */
     default void setGuide(final boolean guide) {
-        throw new UnsupportedOperationException(
-                "Animation track guide controls are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track guide controls are");
     }
 
     /**
@@ -239,8 +282,7 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when track solo controls lack exact verified host evidence
      */
     default boolean soloSwitch() {
-        throw new UnsupportedOperationException(
-                "Animation track solo controls are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track solo controls are");
     }
 
     /**
@@ -250,8 +292,7 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when track solo controls lack exact verified host evidence
      */
     default void setSoloSwitch(final boolean soloSwitch) {
-        throw new UnsupportedOperationException(
-                "Animation track solo controls are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track solo controls are");
     }
 
     /**
@@ -261,8 +302,7 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when track solo controls lack exact verified host evidence
      */
     default boolean soloOrVisible() {
-        throw new UnsupportedOperationException(
-                "Animation track solo controls are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track solo controls are");
     }
 
     /**
@@ -272,8 +312,7 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when track internal offset controls lack exact verified host evidence
      */
     default int internalOffset() {
-        throw new UnsupportedOperationException(
-                "Animation track internal offset controls are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track internal offset controls are");
     }
 
     /**
@@ -283,8 +322,7 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when track internal offset controls lack exact verified host evidence
      */
     default void setInternalOffset(final int internalOffset) {
-        throw new UnsupportedOperationException(
-                "Animation track internal offset controls are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track internal offset controls are");
     }
 
     /**
@@ -294,8 +332,7 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when track origin controls lack exact verified host evidence
      */
     default Point2 originPoint() {
-        throw new UnsupportedOperationException(
-                "Animation track origin controls are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track origin controls are");
     }
 
     /**
@@ -310,8 +347,7 @@ public interface AnimationTrack {
         Objects.requireNonNull(originPoint, "originPoint");
         ModelContracts.requireFinite(originPoint.x(), "originPoint.x");
         ModelContracts.requireFinite(originPoint.y(), "originPoint.y");
-        throw new UnsupportedOperationException(
-                "Animation track origin controls are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track origin controls are");
     }
 
     /**
@@ -324,11 +360,8 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when track hierarchy writes lack exact verified host evidence
      */
     default AnimationTrack addChildGroup(final String name) {
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("track name must be non-blank");
-        }
-        throw new UnsupportedOperationException(
-                "Animation track hierarchy writes are unavailable without exact verified host evidence.");
+        requireNonBlank(name, "track name");
+        throw unsupported("Animation track hierarchy writes are");
     }
 
     /**
@@ -338,17 +371,12 @@ public interface AnimationTrack {
      * @return the newly created child track projection
      */
     default AnimationTrack addChildTrack(final AnimationTrackKind kind, final String name) {
-        if (kind == null || kind == AnimationTrackKind.OTHER) {
-            throw new IllegalArgumentException("track kind must be a supported AnimationTrackKind");
-        }
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("track name must be non-blank");
-        }
+        requireSupportedTrackKind(kind);
+        requireNonBlank(name, "track name");
         if (kind == AnimationTrackKind.GROUP) {
             return addChildGroup(name);
         }
-        throw new UnsupportedOperationException(
-                "Animation track hierarchy writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track hierarchy writes are");
     }
 
     /**
@@ -362,14 +390,11 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when track hierarchy writes lack exact verified host evidence
      */
     default void moveChild(final String childTrackGuid, final int targetIndex) {
-        if (childTrackGuid == null || childTrackGuid.isBlank()) {
-            throw new IllegalArgumentException("childTrackGuid must be non-blank");
-        }
+        requireNonBlank(childTrackGuid, "childTrackGuid");
         if (targetIndex < 0) {
             throw new IllegalArgumentException("targetIndex must be >= 0");
         }
-        throw new UnsupportedOperationException(
-                "Animation track hierarchy writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track hierarchy writes are");
     }
 
     /**
@@ -382,11 +407,8 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when track hierarchy writes lack exact verified host evidence
      */
     default void removeChild(final String childTrackGuid) {
-        if (childTrackGuid == null || childTrackGuid.isBlank()) {
-            throw new IllegalArgumentException("childTrackGuid must be non-blank");
-        }
-        throw new UnsupportedOperationException(
-                "Animation track hierarchy writes are unavailable without exact verified host evidence.");
+        requireNonBlank(childTrackGuid, "childTrackGuid");
+        throw unsupported("Animation track hierarchy writes are");
     }
 
     /**
@@ -431,8 +453,7 @@ public interface AnimationTrack {
      */
     default void setTextStyle(final AnimationTextStyle style) {
         Objects.requireNonNull(style, "style");
-        throw new UnsupportedOperationException(
-                "Animation text style writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation text style writes are");
     }
 
     /**
@@ -449,15 +470,10 @@ public interface AnimationTrack {
      */
     default AnimationTrack addChildTrack(
             final AnimationTrackKind kind, final String name, final AnimationTrackAssetBinding assetBinding) {
-        if (kind == null || kind == AnimationTrackKind.OTHER) {
-            throw new IllegalArgumentException("track kind must be a supported AnimationTrackKind");
-        }
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("track name must be non-blank");
-        }
+        requireSupportedTrackKind(kind);
+        requireNonBlank(name, "track name");
         Objects.requireNonNull(assetBinding, "assetBinding");
-        throw new UnsupportedOperationException(
-                "Animation track asset binding is unavailable without exact verified host evidence.");
+        throw unsupported("Animation track asset binding is");
     }
 
     /**
@@ -470,8 +486,7 @@ public interface AnimationTrack {
      */
     default void bindAsset(final AnimationTrackAssetBinding assetBinding) {
         Objects.requireNonNull(assetBinding, "assetBinding");
-        throw new UnsupportedOperationException(
-                "Animation track asset binding is unavailable without exact verified host evidence.");
+        throw unsupported("Animation track asset binding is");
     }
 
     /**
@@ -498,8 +513,7 @@ public interface AnimationTrack {
                 }
             }
         }
-        throw new UnsupportedOperationException(
-                "Animation track batch keyframe writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track batch keyframe writes are");
     }
 
     /**
@@ -526,8 +540,7 @@ public interface AnimationTrack {
      */
     default void setEyeBlinkEffect(final AnimationEyeBlinkEffect effect) {
         Objects.requireNonNull(effect, "effect");
-        throw new UnsupportedOperationException(
-                "Animation track EyeBlink effect writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track EyeBlink effect writes are");
     }
 
     /**
@@ -554,8 +567,7 @@ public interface AnimationTrack {
      */
     default void setLipSyncEffect(final AnimationLipSyncEffect effect) {
         Objects.requireNonNull(effect, "effect");
-        throw new UnsupportedOperationException(
-                "Animation track LipSync effect writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track LipSync effect writes are");
     }
 
     /**
@@ -575,9 +587,7 @@ public interface AnimationTrack {
             final OptionalInt endFrame,
             final int frameStep,
             final boolean fitCurve) {
-        if (soundTrackGuid == null || soundTrackGuid.isBlank()) {
-            throw new IllegalArgumentException("soundTrackGuid must be non-blank");
-        }
+        requireNonBlank(soundTrackGuid, "soundTrackGuid");
         Objects.requireNonNull(volumeType, "volumeType");
         Objects.requireNonNull(startFrame, "startFrame");
         Objects.requireNonNull(endFrame, "endFrame");
@@ -587,8 +597,7 @@ public interface AnimationTrack {
         if (startFrame.isPresent() && endFrame.isPresent() && startFrame.getAsInt() > endFrame.getAsInt()) {
             throw new IllegalArgumentException("startFrame must be <= endFrame");
         }
-        throw new UnsupportedOperationException(
-                "Animation track LipSync audio keyframe baking is unavailable without exact verified host evidence.");
+        throw unsupported("Animation track LipSync audio keyframe baking is");
     }
 
     /**
@@ -652,8 +661,7 @@ public interface AnimationTrack {
      */
     default void setFormEditEffect(final AnimationFormEditEffect effect) {
         Objects.requireNonNull(effect, "effect");
-        throw new UnsupportedOperationException(
-                "Animation track FormEdit effect writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track FormEdit effect writes are");
     }
 
     /**
@@ -676,8 +684,7 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when scene track writes lack exact verified host evidence
      */
     default void setWorkAreaReferenced(final boolean referenced) {
-        throw new UnsupportedOperationException(
-                "Animation scene track work-area writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation scene track work-area writes are");
     }
 
     /**
@@ -693,8 +700,7 @@ public interface AnimationTrack {
      * @throws UnsupportedOperationException when scene track writes lack exact verified host evidence
      */
     default void setTimeRemapped(final boolean enabled) {
-        throw new UnsupportedOperationException(
-                "Animation scene track time remapping writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation scene track time remapping writes are");
     }
 
     /**
@@ -713,8 +719,7 @@ public interface AnimationTrack {
         if (trackKind != AnimationTrackKind.LIVE2D_MODEL && trackKind != AnimationTrackKind.MOC3) {
             return Optional.empty();
         }
-        throw new UnsupportedOperationException(
-                "Animation track temporary MotionSync reads are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track temporary MotionSync reads are");
     }
 
     /**
@@ -738,14 +743,8 @@ public interface AnimationTrack {
             throw new IllegalArgumentException("settings must be non-empty");
         }
         new MotionSyncSettings.DocumentSpec(settings);
-        final AnimationTrackKind trackKind = kind();
-        if (trackKind != AnimationTrackKind.LIVE2D_MODEL && trackKind != AnimationTrackKind.MOC3) {
-            throw new IllegalArgumentException(
-                    "Temporary MotionSync settings are only supported on LIVE2D_MODEL and MOC3 tracks, not "
-                            + trackKind);
-        }
-        throw new UnsupportedOperationException(
-                "Animation track temporary MotionSync writes are unavailable without exact verified host evidence.");
+        throw unsupportedModelTrackOperation(
+                "Temporary MotionSync settings are", "Animation track temporary MotionSync writes are");
     }
 
     /**
@@ -756,17 +755,9 @@ public interface AnimationTrack {
      */
     @CubismEditor(from = "5.0.00")
     default Optional<String> resetTemporaryMotionSyncTarget(final String settingId) {
-        if (settingId == null || settingId.isBlank()) {
-            throw new IllegalArgumentException("settingId must be non-blank");
-        }
-        final AnimationTrackKind trackKind = kind();
-        if (trackKind != AnimationTrackKind.LIVE2D_MODEL && trackKind != AnimationTrackKind.MOC3) {
-            throw new IllegalArgumentException(
-                    "Temporary MotionSync settings are only supported on LIVE2D_MODEL and MOC3 tracks, not "
-                            + trackKind);
-        }
-        throw new UnsupportedOperationException(
-                "Animation track temporary MotionSync writes are unavailable without exact verified host evidence.");
+        requireNonBlank(settingId, "settingId");
+        throw unsupportedModelTrackOperation(
+                "Temporary MotionSync settings are", "Animation track temporary MotionSync writes are");
     }
 
     /**
@@ -781,14 +772,8 @@ public interface AnimationTrack {
      */
     @CubismEditor(from = "5.0.00")
     default void clearTemporaryMotionSyncSettings() {
-        final AnimationTrackKind trackKind = kind();
-        if (trackKind != AnimationTrackKind.LIVE2D_MODEL && trackKind != AnimationTrackKind.MOC3) {
-            throw new IllegalArgumentException(
-                    "Temporary MotionSync settings are only supported on LIVE2D_MODEL and MOC3 tracks, not "
-                            + trackKind);
-        }
-        throw new UnsupportedOperationException(
-                "Animation track temporary MotionSync writes are unavailable without exact verified host evidence.");
+        throw unsupportedModelTrackOperation(
+                "Temporary MotionSync settings are", "Animation track temporary MotionSync writes are");
     }
 
     /**
@@ -800,14 +785,8 @@ public interface AnimationTrack {
     default CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
             final MotionSyncSettings.TrackBakeRequest request) {
         Objects.requireNonNull(request, "request");
-        final AnimationTrackKind trackKind = kind();
-        if (trackKind != AnimationTrackKind.LIVE2D_MODEL && trackKind != AnimationTrackKind.MOC3) {
-            throw new IllegalArgumentException(
-                    "Track-level MotionSync baking is only supported on LIVE2D_MODEL and MOC3 tracks, not "
-                            + trackKind);
-        }
-        throw new UnsupportedOperationException(
-                "Animation track MotionSync baking is unavailable without exact verified host evidence.");
+        throw unsupportedModelTrackOperation(
+                "Track-level MotionSync baking is", "Animation track MotionSync baking is");
     }
 
     /**
@@ -819,14 +798,33 @@ public interface AnimationTrack {
     default CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
             final MotionSyncSettings.UserFileTrackBakeRequest request) {
         Objects.requireNonNull(request, "request");
+        throw unsupportedModelTrackOperation(
+                "Track-level MotionSync baking is", "Animation track MotionSync baking is");
+    }
+
+    private static UnsupportedOperationException unsupported(final String subject) {
+        return new UnsupportedOperationException(subject + " unavailable without exact verified host evidence.");
+    }
+
+    private static void requireNonBlank(final String value, final String label) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(label + " must be non-blank");
+        }
+    }
+
+    private static void requireSupportedTrackKind(final AnimationTrackKind kind) {
+        if (kind == null || kind == AnimationTrackKind.OTHER) {
+            throw new IllegalArgumentException("track kind must be a supported AnimationTrackKind");
+        }
+    }
+
+    private RuntimeException unsupportedModelTrackOperation(final String featureSubject, final String writeSubject) {
         final AnimationTrackKind trackKind = kind();
         if (trackKind != AnimationTrackKind.LIVE2D_MODEL && trackKind != AnimationTrackKind.MOC3) {
-            throw new IllegalArgumentException(
-                    "Track-level MotionSync baking is only supported on LIVE2D_MODEL and MOC3 tracks, not "
-                            + trackKind);
+            return new IllegalArgumentException(
+                    featureSubject + " only supported on LIVE2D_MODEL and MOC3 tracks, not " + trackKind);
         }
-        throw new UnsupportedOperationException(
-                "Animation track MotionSync baking is unavailable without exact verified host evidence.");
+        return unsupported(writeSubject);
     }
 
     /**
@@ -964,7 +962,6 @@ public interface AnimationTrack {
      */
     @CubismEditor(from = "5.0.00")
     default void setVisualFrameStepAttribute(final AnimationAttribute attribute) {
-        throw new UnsupportedOperationException(
-                "Animation track visual frame-step writes are unavailable without exact verified host evidence.");
+        throw unsupported("Animation track visual frame-step writes are");
     }
 }

@@ -585,6 +585,20 @@ class GeneratePythonSdkPart4Test(_GeneratePythonSdkBase):
             default_manifest.lookup("dev/turboism/sdk/ui/CanvasOverlaySurface", "clearScene")[0],
             gen.THREAD_AFFINITY_UI_THREAD_EXEMPT,
         )
+        for owner, method in (
+            ("dev/turboism/sdk/cubism/textureatlas/TextureAtlasEditorSession", "openEditor"),
+            ("dev/turboism/sdk/cubism/textureatlas/TextureAtlasEditorSession", "confirmEditor"),
+            ("dev/turboism/sdk/cubism/textureatlas/TextureAtlasEditorSession", "cancelEditor"),
+            ("dev/turboism/sdk/cubism/physics/PhysicsSimulatorService", "openWindow"),
+            ("dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService", "openWindow"),
+            ("dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService", "closeWindow"),
+            ("dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService", "openProject"),
+        ):
+            self.assertEqual(
+                default_manifest.lookup(owner, method)[0],
+                gen.THREAD_AFFINITY_UI_THREAD_EXEMPT,
+                f"Expected UI_THREAD_EXEMPT for {owner}#{method}",
+            )
 
         with tempfile.TemporaryDirectory() as tmp:
             bad_ver = Path(tmp) / "bad_ver.json"
@@ -759,3 +773,94 @@ class GeneratePythonSdkPart4Test(_GeneratePythonSdkBase):
                 self.assertIn(ui_bound_method, by_name_map)
                 self.assertTrue(by_name_map[ui_bound_method].requires_ui_thread)
                 self.assertFalse(by_name_map[ui_bound_method].forbids_ui_thread)
+
+    def test_window_lifecycle_thread_affinity_classification(self) -> None:
+        atlas_owner = "dev/turboism/sdk/cubism/textureatlas/TextureAtlasEditorSession"
+        physics_owner = "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService"
+        ow_owner = "dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService"
+
+        exempt_cases: list[tuple[str, str, str | None]] = [
+            (atlas_owner, "openEditor", "()Z"),
+            (atlas_owner, "confirmEditor", "()Z"),
+            (atlas_owner, "cancelEditor", "()Z"),
+            (
+                physics_owner,
+                "openWindow",
+                "()Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$SimulatorWindowState;",
+            ),
+            (
+                ow_owner,
+                "openWindow",
+                "()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+            ),
+            (
+                ow_owner,
+                "closeWindow",
+                "()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+            ),
+            (
+                ow_owner,
+                "openProject",
+                "(Ljava/nio/file/Path;)"
+                "Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+            ),
+            (
+                ow_owner,
+                "openProject",
+                "(Ldev/turboism/sdk/ui/UserFileHandle;)"
+                "Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+            ),
+        ]
+        for owner, method, descriptor in exempt_cases:
+            self.assertFalse(
+                gen.method_requires_ui_thread(owner, method, False, False, descriptor=descriptor),
+                f"Expected requires_ui_thread=False for {owner}#{method}{descriptor}",
+            )
+            self.assertFalse(
+                gen.method_forbids_ui_thread(owner, method, False, False, descriptor=descriptor),
+                f"Expected forbids_ui_thread=False for {owner}#{method}{descriptor}",
+            )
+
+        # PhysicsSimulatorService.closeWindow has no async event-wait branch and stays UI-thread-bound.
+        self.assertTrue(
+            gen.method_requires_ui_thread(
+                physics_owner, "closeWindow", False, False, descriptor="()Z"
+            )
+        )
+        self.assertFalse(
+            gen.method_forbids_ui_thread(
+                physics_owner, "closeWindow", False, False, descriptor="()Z"
+            )
+        )
+
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is not None:
+            _admitted, sdk_members, _consts, _by_name = gen.collect_sdk_model(
+                sdk_dir, validate_manifest=True
+            )
+            by_exact = {
+                (m.owner_internal, m.name, m.descriptor): m
+                for m in sdk_members
+                if not m.is_static and not m.is_constructor
+            }
+            for owner, method, descriptor in exempt_cases:
+                assert descriptor is not None
+                if descriptor.startswith("(Ljava/nio/file/Path;)"):
+                    # Raw Path overloads are intentionally filtered out of Python SDK admission.
+                    self.assertNotIn((owner, method, descriptor), by_exact)
+                    continue
+                member = by_exact.get((owner, method, descriptor))
+                self.assertIsNotNone(
+                    member, f"Missing admitted member {owner}#{method}{descriptor}"
+                )
+                assert member is not None
+                self.assertFalse(member.requires_ui_thread)
+                self.assertFalse(member.forbids_ui_thread)
+                self.assertFalse(member.is_read_only)
+
+            close_phys = by_exact.get((physics_owner, "closeWindow", "()Z"))
+            self.assertIsNotNone(close_phys)
+            assert close_phys is not None
+            self.assertTrue(close_phys.requires_ui_thread)
+            self.assertFalse(close_phys.forbids_ui_thread)
+            self.assertFalse(close_phys.is_read_only)

@@ -149,6 +149,26 @@ public final class SessionAnimationTrack
     }
 
     @Override
+    public void shiftBy(final int deltaFrames) {
+        lease.guardedVoid(() -> delegate.shiftBy(deltaFrames));
+    }
+
+    @Override
+    public void shiftBy(final int deltaFrames, final boolean includeChildren) {
+        lease.guardedVoid(() -> delegate.shiftBy(deltaFrames, includeChildren));
+    }
+
+    @Override
+    public void shiftStartFrame(final int newStartFrame) {
+        lease.guardedVoid(() -> delegate.shiftStartFrame(newStartFrame));
+    }
+
+    @Override
+    public void shiftStartFrame(final int newStartFrame, final boolean includeChildren) {
+        lease.guardedVoid(() -> delegate.shiftStartFrame(newStartFrame, includeChildren));
+    }
+
+    @Override
     public void setDurationFrames(final int durationFrames) {
         lease.guardedVoid(() -> delegate.setDurationFrames(durationFrames));
     }
