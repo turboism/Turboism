@@ -29,6 +29,7 @@ from check_code_quality_tests.docstrings_and_host_mapping_cases import (
 from check_code_quality_tests.edt_and_timers_cases import (
     case_buildsrc_javadoc_and_package_info_zero_ceiling,
     case_buildsrc_kdoc_rule,
+    case_edt_affinity_guard_enforces_manifest_and_exemptions,
     case_installer_and_test_support_javadoc_coverage,
     case_no_timers_allowlist_and_stale_entry_rejection,
     case_no_timers_ignores_comments_strings_and_tests,
@@ -179,6 +180,7 @@ CASES = (
     case_adapter_reflection_guardrail_rejects_legacy_facades_class_for_name_and_reflective_invoke,
     case_core_reflect_public_signatures_synced_with_guardrail,
     case_validation_catalog_passes_and_fails_closed_on_parity_drift,
+    case_edt_affinity_guard_enforces_manifest_and_exemptions,
     case_shared_utils_rejects_unexempted_duplication,
     case_shared_utils_allowlist_and_stale_entry_rejection,
     case_python_docstrings_covers_turboism_dev_and_sdk_api,

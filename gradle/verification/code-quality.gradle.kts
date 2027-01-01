@@ -23,7 +23,7 @@ val DEFAULT_CODE_QUALITY_RULES =
     "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages,kdoc," +
         "naming,assets,edt-dispatch,controlchars,startup-dialogs,no-timers,shared-utils," +
         "host-mapping-externalization,adapter-reflection-guardrail," +
-        "python-runtime-docstrings,validation-catalog"
+        "python-runtime-docstrings,validation-catalog,edt-affinity-guard"
 
 /*
  * Every catch (Throwable) site must classify through FatalErrors.rethrowIfFatal, a preceding
@@ -141,6 +141,8 @@ tasks.register<Exec>("checkCodeQuality") {
         "scripts/test/host-mapping-guardrail-allowlist.json",
         "scripts/test/adapter-reflection-guardrail-allowlist.json",
         "scripts/test/validation-guardrail-allowlist.json",
+        "scripts/test/edt-affinity-guard-config.json",
+        "scripts/python-sdk-thread-affinity-manifest.json",
         fileTree("scripts/python_sdk_template") { include("_runtime*.py") },
         "scripts/python_sdk_template/plugin_cli.py",
         fileTree("scripts/python_sdk_template") { include("_plugin_cli_*.py") },
