@@ -834,9 +834,9 @@ public final class VerifiedEditorCommandAdapter
             if (operations == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
             }
-            if (command.command() == EditorFileCommand.REIMPORT_PSD) {
-                // REIMPORT_PSD stages and parses potentially large PSDs on the calling worker thread
-                // and brackets only host pre-checks, native mutation, and palette refreshes on the EDT.
+            if (command.command() == EditorFileCommand.OPEN || command.command() == EditorFileCommand.REIMPORT_PSD) {
+                // OPEN (.psd) and REIMPORT_PSD parse on the calling worker thread and bracket only
+                // host pre-checks, native mutation/open, and palette refreshes on the EDT.
                 return operations.execute(command);
             }
             if (command.command() == EditorFileCommand.IMPORT_MOTION) {

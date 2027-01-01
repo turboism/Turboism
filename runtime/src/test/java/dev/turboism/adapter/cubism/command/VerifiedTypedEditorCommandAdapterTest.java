@@ -514,10 +514,34 @@ class VerifiedTypedEditorCommandAdapterTest {
         assertEquals(List.of(model.toFile()), host.fileOps.opened);
         assertTrue(host.onEdt.get());
         Path psd = Files.writeString(temporary.resolve("layers.psd"), "fixture");
+        host.onEdt.set(false);
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter.execute(new ResolvedEditorFileCommand(
                                 EditorFileCommand.OPEN, psd, EditorOverwritePolicy.REJECT_EXISTING))
+                        .status());
+        assertTrue(host.onEdt.get(), "fallback PSD open must execute fileOpenModel on the Swing EDT");
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                adapter.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.OPEN,
+                                psd,
+                                EditorOverwritePolicy.REJECT_EXISTING,
+                                false,
+                                java.util.Optional.of(
+                                        dev.turboism.sdk.cubism.command.EditorPsdImportOptions
+                                                .withPreviewReductionRatio(2))))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                adapter.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.OPEN,
+                                psd,
+                                EditorOverwritePolicy.REJECT_EXISTING,
+                                false,
+                                java.util.Optional.of(
+                                        dev.turboism.sdk.cubism.command.EditorPsdImportOptions.withBlendModePolicy(
+                                                dev.turboism.sdk.cubism.command.PsdBlendModePolicy.FORCE_5_2_EARLIER))))
                         .status());
         Path png = Files.writeString(temporary.resolve("image.png"), "fixture");
         assertEquals(
