@@ -1537,7 +1537,8 @@ final class EditorTextureRegistrationBindingAccess {
         }
 
         private HistoryEntryDetail detail(final String pluginId, final String operationId) {
-            final String previousSummary = describeInputSummary(oldCurrent);
+            final String previousSummary =
+                    EditorTextureRegistrationRebindSupport.describeInputSummary(callSites, oldCurrent);
             return new HistoryEntryDetail(
                     "Rebind texture input on " + meshId + " to " + targetSummary,
                     HistoryAction.DetailLevel.FULL,
@@ -1552,28 +1553,6 @@ final class EditorTextureRegistrationBindingAccess {
                             new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
                     Optional.empty(),
                     Optional.empty());
-        }
-
-        private String describeInputSummary(final Object input) {
-            if (input == null) {
-                return HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_NONE");
-            }
-            if (callSites.textureInputModelImageClass().isInstance(input)) {
-                final Object guid =
-                        callSites.textureInputModelImageModelImageGuid().invoke(input);
-                return guid == null
-                        ? HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_MODEL_IMAGE")
-                        : HistoryVocabulary.encodeValueToken(
-                                "TEXTURE_INPUT_MODEL_IMAGE_ID", guidValue(callSites, guid, "model image"));
-            }
-            if (callSites.textureInputTextureAtlasRegionClass().isInstance(input)) {
-                final Object guid = callSites.textureAtlasGuid().invoke(input);
-                return guid == null
-                        ? HistoryVocabulary.encodeValueToken("UNKNOWN")
-                        : HistoryVocabulary.encodeValueToken(
-                                "TEXTURE_INPUT_ATLAS_ID", guidValue(callSites, guid, "texture atlas"));
-            }
-            return HistoryVocabulary.encodeValueToken("UNKNOWN");
         }
     }
 

@@ -16,7 +16,6 @@ import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
-import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -326,7 +325,7 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 "Turboism: Set Glue Name",
                 "cubism.glue.name.set",
                 "name",
-                original == null ? HistoryVocabulary.encodeValueToken("UNSET") : (String) original,
+                original == null ? UNSET_HISTORY_VALUE : (String) original,
                 requested,
                 () -> {
                     handles().glueSourceSetLocalName().invoke(value.source(), requested);
