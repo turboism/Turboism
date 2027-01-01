@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.editor.warp;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.CoordinatorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.object.EditorCurrentGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.DeformerLifecycleSliceLoader;
 import dev.turboism.mapping.verification.DeformerLifecycleVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -25,18 +25,17 @@ import java.util.function.Supplier;
  * (Cubism Editor 5.2.00+).
  *
  * <p>All original-shape host calls dispatch through {@link GeneratedDeformerOriginalShapeCallSites}
- * bound via {@link EditorCallSiteScope} and fail closed with {@link UnsupportedOperationException}
+ * bound via {@link CallSiteScope} and fail closed with {@link UnsupportedOperationException}
  * on Cubism Editor versions before 5.2.00.</p>
  */
 final class NativeDeformerOriginalShapeBridge {
 
     private static final String UNSUPPORTED_MESSAGE = "Deformer original shape requires Cubism Editor 5.2.00 or later.";
 
-    private static final EditorCallSiteScope<GeneratedDeformerOriginalShapeCallSites> CALL_SITES =
-            new EditorCallSiteScope<>(
-                    GeneratedDeformerOriginalShapeCallSites::bind,
-                    GeneratedDeformerOriginalShapeCallSites::isClosed,
-                    GeneratedDeformerOriginalShapeCallSites::close);
+    private static final CallSiteScope<GeneratedDeformerOriginalShapeCallSites> CALL_SITES = new CallSiteScope<>(
+            GeneratedDeformerOriginalShapeCallSites::bind,
+            GeneratedDeformerOriginalShapeCallSites::isClosed,
+            GeneratedDeformerOriginalShapeCallSites::close);
 
     private NativeDeformerOriginalShapeBridge() {}
 

@@ -2,6 +2,8 @@ package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -15,100 +17,85 @@ public interface AnimationTrack {
 
     /**
      * Host-assigned track guid string.
-     *
      * @return the guid
      */
     String guid();
 
     /**
      * Track name shown on the timeline.
-     *
      * @return the name
      */
     String name();
 
     /**
-     * The track's timeline role (for example Live2D model, scene reference, or group).
-     *
+     * Track timeline role (e.g. Live2D model, scene reference, or group).
      * @return the kind
      */
     AnimationTrackKind kind();
 
     /**
      * First frame occupied by this track, in scene frames.
-     *
      * @return the start frame
      */
     int startFrame();
 
     /**
      * Track length in frames.
-     *
      * @return the duration frames
      */
     int durationFrames();
 
     /**
      * Frame positions where this track's placement has explicit keys.
-     *
      * @return the keyframe frames
      */
     List<Integer> keyframeFrames();
 
     /**
      * Whether the track contributes to the rendered output.
-     *
-     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     * @return {@code true} if visible
      */
     boolean visible();
 
     /**
      * Whether the host allows editing this track.
-     *
-     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     * @return {@code true} if editable
      */
     boolean editable();
 
     /**
-     * Whether the track is muted; a muted track does not contribute to scene playback.
-     *
-     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     * Whether the track is muted.
+     * @return {@code true} if muted
      */
     boolean muted();
 
     /**
      * Whether the track's content repeats after its duration.
-     *
-     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     * @return {@code true} if repeating
      */
     boolean repeat();
 
     /**
-     * Child tracks in display order. Non-{@link AnimationTrackKind#GROUP}
-     * tracks return an empty list.
-     *
+     * Child tracks in display order (empty for non-group tracks).
      * @return the children
      */
     List<AnimationTrack> children();
 
     /**
      * Animated attributes contributed by this track's effects.
-     *
      * @return the attributes
      */
     List<AnimationAttribute> attributes();
 
     /**
-     * Guid of the linked model source, for {@link AnimationTrackKind#LIVE2D_MODEL}.
-     *
-     * @return an optional linked model guid
+     * Guid of the linked model source for {@link AnimationTrackKind#LIVE2D_MODEL}.
+     * @return optional model guid
      */
     Optional<String> linkedModelGuid();
 
     /**
-     * Guid of the referenced scene, for {@link AnimationTrackKind#SCENE}.
-     *
-     * @return an optional linked scene guid
+     * Guid of the referenced scene for {@link AnimationTrackKind#SCENE}.
+     * @return optional scene guid
      */
     Optional<String> linkedSceneGuid();
 
@@ -150,10 +137,7 @@ public interface AnimationTrack {
 
     /**
      * Sets the track's display name in one host undo step.
-     *
      * @param name non-blank track name
-     * @throws IllegalArgumentException when {@code name} is null or blank
-     * @throws UnsupportedOperationException when track writes lack exact verified host evidence
      */
     default void setName(final String name) {
         if (name == null || name.isBlank()) {
@@ -165,9 +149,7 @@ public interface AnimationTrack {
 
     /**
      * Sets the track's start frame in one host undo step.
-     *
-     * @param startFrame first timeline frame occupied by this track
-     * @throws UnsupportedOperationException when track writes lack exact verified host evidence
+     * @param startFrame first timeline frame
      */
     default void setStartFrame(final int startFrame) {
         throw new UnsupportedOperationException(
@@ -176,10 +158,7 @@ public interface AnimationTrack {
 
     /**
      * Sets the track's duration in frames in one host undo step.
-     *
-     * @param durationFrames positive track length in frames
-     * @throws IllegalArgumentException when {@code durationFrames} is not positive
-     * @throws UnsupportedOperationException when track writes lack exact verified host evidence
+     * @param durationFrames positive length
      */
     default void setDurationFrames(final int durationFrames) {
         if (durationFrames <= 0) {
@@ -191,9 +170,7 @@ public interface AnimationTrack {
 
     /**
      * Sets whether the track is visible in one host undo step.
-     *
-     * @param visible {@code true} to make the track visible
-     * @throws UnsupportedOperationException when track writes lack exact verified host evidence
+     * @param visible {@code true} for visible
      */
     default void setVisible(final boolean visible) {
         throw new UnsupportedOperationException(
@@ -356,18 +333,9 @@ public interface AnimationTrack {
 
     /**
      * Adds a new child track of {@code kind} named {@code name} under this group track in one host undo step.
-     *
-     * <p>Supported kinds are {@link AnimationTrackKind#GROUP}, {@link AnimationTrackKind#LIVE2D_MODEL},
-     * {@link AnimationTrackKind#SOUND}, {@link AnimationTrackKind#SCENE}, {@link AnimationTrackKind#IMAGE},
-     * {@link AnimationTrackKind#GUIDE_IMAGE}, {@link AnimationTrackKind#TEXT}, and
-     * {@link AnimationTrackKind#MOC3}.</p>
-     *
      * @param kind child track kind to create (must not be {@code null} or {@link AnimationTrackKind#OTHER})
      * @param name non-blank child track name
      * @return the newly created child track projection
-     * @throws IllegalArgumentException when {@code kind} is {@code null} or {@link AnimationTrackKind#OTHER}, or {@code name} is null or blank
-     * @throws IllegalStateException when this track is not a {@link AnimationTrackKind#GROUP}
-     * @throws UnsupportedOperationException when track hierarchy writes lack exact verified host evidence
      */
     default AnimationTrack addChildTrack(final AnimationTrackKind kind, final String name) {
         if (kind == null || kind == AnimationTrackKind.OTHER) {
@@ -507,20 +475,10 @@ public interface AnimationTrack {
     }
 
     /**
-     * Writes scalar keyframes across multiple parameter attributes on this track — and optionally
-     * updates the track duration — inside one host undo step.
-     *
-     * <p>Parameters not present among this track's attributes (or mapped to empty frame maps) are
-     * skipped. When {@code durationFrames} is present, it must be positive and is applied in the
-     * same undo step as the keyframe mutations so a single host Undo reverts both duration and
-     * keyframes together.</p>
-     *
+     * Writes scalar keyframes across multiple parameter attributes on this track (and optional duration) in one undo step.
      * @param parameterKeyframes ordered map from {@link ParameterId} to frame-to-value keyframe maps
      * @param durationFrames optional positive track duration in frames to apply in the same undo step
      * @return total number of keyframes written across matched parameter attributes
-     * @throws NullPointerException when {@code parameterKeyframes}, {@code durationFrames}, or any entry is {@code null}
-     * @throws IllegalArgumentException when {@code durationFrames} is present and {@code <= 0}, or any keyframe value is not finite
-     * @throws UnsupportedOperationException when track batch keyframe writes lack exact verified host evidence
      */
     default int setParameterKeyframes(
             final Map<ParameterId, Map<Integer, Double>> parameterKeyframes, final OptionalInt durationFrames) {
@@ -601,11 +559,7 @@ public interface AnimationTrack {
     }
 
     /**
-     * Bakes LipSync {@code ATTR_SOUND_LEVEL} keyframes on this motion-exportable track
-     * ({@link AnimationTrackKind#LIVE2D_MODEL} or {@link AnimationTrackKind#MOC3}) from the
-     * synchronized sound or nested scene track identified by {@code soundTrackGuid} inside a
-     * single host undo step.
-     *
+     * Bakes LipSync {@code ATTR_SOUND_LEVEL} keyframes from {@code soundTrackGuid} in one host undo step.
      * @param soundTrackGuid non-blank guid of the sound or nested scene track supplying {@code MovieSoundLevel}
      * @param volumeType non-null audio volume sampling mode
      * @param startFrame optional inclusive start frame (empty uses the sound track's start frame)
@@ -613,12 +567,6 @@ public interface AnimationTrack {
      * @param frameStep positive frame interval between baked keyframes (native Cubism default is {@code 2})
      * @param fitCurve whether to apply native Cubism Bezier curve fitting after sampling audio keyframes
      * @return number of persisted keyframes in the baked range on {@code ATTR_SOUND_LEVEL}
-     * @throws NullPointerException when {@code volumeType}, {@code startFrame}, or {@code endFrame} is {@code null}
-     * @throws IllegalArgumentException when {@code soundTrackGuid} is null/blank, {@code frameStep < 1},
-     *     or {@code startFrame > endFrame}
-     * @throws IllegalStateException when this track is neither {@link AnimationTrackKind#LIVE2D_MODEL}
-     *     nor {@link AnimationTrackKind#MOC3}, has no LipSync effect, or the sound track cannot supply audio levels
-     * @throws UnsupportedOperationException when LipSync audio keyframe baking lacks exact verified host evidence
      */
     default int bakeLipSyncKeyframes(
             final String soundTrackGuid,
@@ -802,23 +750,9 @@ public interface AnimationTrack {
 
     /**
      * Reconciles the track's MotionSync source entry identified by {@code settingId} against the
-     * model's {@code .cmo3} source set ({@code CTemporaryMotionSyncSettingMap.resetSourceListAndUpdateTargetId})
-     * inside a single host undo step.
-     *
-     * <p>When {@code settingId} refers to a model-seeded entry that has diverged from the model's
-     * {@code .cmo3} setting, the host restores the {@code .cmo3} entry in place, promotes the
-     * modified copy as a new temporary entry, and returns the updated target setting ID. When
-     * {@code settingId} refers to an already-temporary entry or an unchanged model-seeded entry,
-     * the host returns {@code settingId} without reordering {@code _sources} or changing
-     * {@link AnimationTrackMotionSyncState#accessibleSetting()}.
-     *
+     * model's {@code .cmo3} source set in a single host undo step.
      * @param settingId non-blank ID of the track MotionSync setting to reconcile
      * @return optional host-returned target setting ID
-     * @throws IllegalArgumentException when {@code settingId} is null or blank, when {@code settingId}
-     *     is not present on this track, or when this track is neither
-     *     {@link AnimationTrackKind#LIVE2D_MODEL} nor {@link AnimationTrackKind#MOC3}
-     * @throws UnsupportedOperationException when track temporary MotionSync writes lack exact
-     *     verified host evidence
      */
     @CubismEditor(from = "5.0.00")
     default Optional<String> resetTemporaryMotionSyncTarget(final String settingId) {
@@ -858,17 +792,9 @@ public interface AnimationTrack {
     }
 
     /**
-     * Runs non-dialog, event-driven asynchronous MotionSync baking for this
-     * {@link AnimationTrackKind#LIVE2D_MODEL} or {@link AnimationTrackKind#MOC3} track using the
-     * track's accessible MotionSync setting ({@code getAccessibleSource(CTrackGuid)}).
-     *
+     * Runs non-dialog, event-driven asynchronous MotionSync baking for this track.
      * @param request non-null track baking request
      * @return completion stage yielding the baked result once analysis and optional EDT commit finish
-     * @throws NullPointerException when {@code request} is {@code null}
-     * @throws IllegalArgumentException when this track is neither
-     *     {@link AnimationTrackKind#LIVE2D_MODEL} nor {@link AnimationTrackKind#MOC3}
-     * @throws UnsupportedOperationException when track MotionSync baking lacks exact verified host
-     *     evidence
      */
     @CubismEditor(from = "5.0.00")
     default CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
@@ -885,18 +811,9 @@ public interface AnimationTrack {
     }
 
     /**
-     * Runs capability-safe, non-dialog, event-driven asynchronous MotionSync baking for this
-     * {@link AnimationTrackKind#LIVE2D_MODEL} or {@link AnimationTrackKind#MOC3} track using a
-     * {@link dev.turboism.sdk.ui.UserFileHandle} read grant and the track's accessible MotionSync
-     * setting ({@code getAccessibleSource(CTrackGuid)}).
-     *
+     * Runs capability-safe, non-dialog asynchronous MotionSync baking using a {@link dev.turboism.sdk.ui.UserFileHandle}.
      * @param request non-null capability-safe track baking request
      * @return completion stage yielding the baked result once analysis and optional EDT commit finish
-     * @throws NullPointerException when {@code request} is {@code null}
-     * @throws IllegalArgumentException when this track is neither
-     *     {@link AnimationTrackKind#LIVE2D_MODEL} nor {@link AnimationTrackKind#MOC3}
-     * @throws UnsupportedOperationException when track MotionSync baking lacks exact verified host
-     *     evidence
      */
     @CubismEditor(from = "5.0.00")
     default CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
@@ -913,14 +830,7 @@ public interface AnimationTrack {
     }
 
     /**
-     * Returns a track-scoped {@link ParameterControllers} handle bound directly to this track and
-     * its owning scene when this track is a {@link AnimationTrackKind#LIVE2D_MODEL} or
-     * {@link AnimationTrackKind#MOC3} track implementing {@code IParamCtrlSupportedTrackSource}
-     * (Cubism Editor 5.2.00+).
-     *
-     * <p>Returns {@link Optional#empty()} on Cubism Editor 5.0.00–5.1.03 or for tracks that do
-     * not support Parameter Controllers.</p>
-     *
+     * Track-scoped {@link ParameterControllers} handle for {@link AnimationTrackKind#LIVE2D_MODEL} or {@link AnimationTrackKind#MOC3} tracks (5.2.00+).
      * @return optional track-scoped Parameter Controllers handle
      */
     @CubismEditor(from = "5.2.00")
@@ -929,15 +839,7 @@ public interface AnimationTrack {
     }
 
     /**
-     * Timeline Parameter Controller groups effect ({@code CMvEffect_ParamCtrlGroups}) for
-     * {@link AnimationTrackKind#LIVE2D_MODEL} and {@link AnimationTrackKind#MOC3} tracks
-     * (Cubism Editor 5.2.00+).
-     *
-     * <p>On Cubism Editor 5.3.00+, each group entry additionally exposes its blend-weight curve
-     * attribute projected via {@code CMvEffect_ParamCtrlGroups.findParamCtrlGroupBlendAttr}. On
-     * Cubism Editor 5.0.00–5.1.03 or when this track has no {@code CMvEffect_ParamCtrlGroups}
-     * effect, returns {@link Optional#empty()}.</p>
-     *
+     * Timeline Parameter Controller groups effect ({@code CMvEffect_ParamCtrlGroups}) for model tracks (5.2.00+).
      * @return optional Parameter Controller groups timeline effect projection
      */
     @CubismEditor(from = "5.2.00")
@@ -946,13 +848,7 @@ public interface AnimationTrack {
     }
 
     /**
-     * Live2D parameter groups ({@code CMvEffect_Live2DParameter.getParameterGroupList()}) on this
-     * track, in host order.
-     *
-     * <p>Populated for {@link AnimationTrackKind#LIVE2D_MODEL} and
-     * {@link AnimationTrackKind#MOC3} tracks that carry a {@code CMvEffect_Live2DParameter} effect;
-     * empty for other track kinds or when no groups exist.</p>
-     *
+     * Live2D parameter groups ({@code CMvEffect_Live2DParameter.getParameterGroupList()}) on this track, in host order.
      * @return immutable list of projected animation parameter groups
      */
     @CubismEditor(from = "5.0.00")
@@ -961,15 +857,7 @@ public interface AnimationTrack {
     }
 
     /**
-     * Native non-destructive visual-default frame-step attribute
-     * ({@code CMvEffect_VisualDefault.getAttrFrameStep()}), if present on this track.
-     *
-     * <p>When present, the returned {@link AnimationAttribute} has
-     * {@link AnimationAttributeKind#INTEGER} and stores per-keyframe integer step counts directly
-     * on the host {@code CMvAttrI} without destructively resampling any float Bezier curves.
-     * Compare with {@link AnimationKeyframeBatchOperation.ApplyFrameStep}, which destructively
-     * resamples existing keyframes on a curve.</p>
-     *
+     * Native non-destructive visual-default frame-step attribute ({@code CMvEffect_VisualDefault.getAttrFrameStep()}), if present.
      * @return optional native visual-default frame-step attribute
      */
     @CubismEditor(from = "5.0.00")
@@ -978,19 +866,101 @@ public interface AnimationTrack {
     }
 
     /**
-     * Replaces or clears the native non-destructive visual-default frame-step attribute
-     * ({@code CMvEffect_VisualDefault.setAttrFrameStep(CMvAttrI)}) on this track inside a host
-     * undo transaction.
+     * Result of baking a timeline LipSync or EyeBlink effect onto its target Live2D parameter curves.
+     * @param bakedParameterIds ordered target parameter IDs resolved on the track
+     * @param keyframeCountsByParameter persisted keyframe counts per baked parameter after commit
+     * @param clearedSourceEffect whether the source effect's attributes were cleared after baking
+     */
+    @CubismEditor(from = "5.0.00")
+    record EffectParameterBakeResult(
+            List<ParameterId> bakedParameterIds,
+            Map<ParameterId, Integer> keyframeCountsByParameter,
+            boolean clearedSourceEffect) {
+
+        /**
+         * Validates and defensively copies baked parameter IDs and keyframe counts.
+         * @param bakedParameterIds ordered target parameter IDs resolved on the track
+         * @param keyframeCountsByParameter persisted keyframe counts per baked parameter after commit
+         * @param clearedSourceEffect whether the source effect's attributes were cleared after baking
+         */
+        public EffectParameterBakeResult {
+            Objects.requireNonNull(bakedParameterIds, "bakedParameterIds");
+            Objects.requireNonNull(keyframeCountsByParameter, "keyframeCountsByParameter");
+            bakedParameterIds = List.copyOf(bakedParameterIds);
+            final Map<ParameterId, Integer> copy = new LinkedHashMap<>();
+            for (final Map.Entry<ParameterId, Integer> entry : keyframeCountsByParameter.entrySet()) {
+                final ParameterId parameterId = Objects.requireNonNull(entry.getKey(), "parameterId");
+                final Integer count = Objects.requireNonNull(entry.getValue(), "keyframeCount");
+                if (count < 0) {
+                    throw new IllegalArgumentException("keyframeCount must be >= 0 for " + parameterId);
+                }
+                copy.put(parameterId, count);
+            }
+            keyframeCountsByParameter = Collections.unmodifiableMap(copy);
+        }
+
+        /**
+         * Sum of persisted keyframe counts across all baked parameters.
+         *
+         * @return total persisted keyframes
+         */
+        public int totalKeyframesWritten() {
+            int total = 0;
+            for (final int count : keyframeCountsByParameter.values()) {
+                total += count;
+            }
+            return total;
+        }
+    }
+
+    /**
+     * Bakes {@code CMvEffect_LipSync} onto target Live2D parameter curves in one host undo step.
      *
-     * <p>Passing {@code null} clears the visual-default frame-step attribute. Passing a non-null
-     * attribute requires an {@link AnimationAttributeKind#INTEGER} attribute backed by a host
-     * {@code CMvAttrI} instance. Float Bezier curves on this track are left untouched.</p>
+     * @param clearSourceEffect {@code true} to clear source LipSync effect attributes after baking
+     * @return structured bake result
+     */
+    @CubismEditor(from = "5.0.00")
+    default EffectParameterBakeResult bakeLipSyncToParameters(final boolean clearSourceEffect) {
+        throw new UnsupportedOperationException(
+                "Animation track LipSync parameter baking is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Bakes {@code CMvEffect_LipSync} onto target parameters and clears source effect attributes.
+     *
+     * @return structured bake result
+     */
+    @CubismEditor(from = "5.0.00")
+    default EffectParameterBakeResult bakeLipSyncToParameters() {
+        return bakeLipSyncToParameters(true);
+    }
+
+    /**
+     * Bakes {@code CMvEffect_EyeBlink} onto target Live2D parameter curves in one host undo step.
+     *
+     * @param clearSourceEffect {@code true} to clear source EyeBlink effect attributes after baking
+     * @return structured bake result
+     */
+    @CubismEditor(from = "5.0.00")
+    default EffectParameterBakeResult bakeEyeBlinkToParameters(final boolean clearSourceEffect) {
+        throw new UnsupportedOperationException(
+                "Animation track EyeBlink parameter baking is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Bakes {@code CMvEffect_EyeBlink} onto target parameters and clears source effect attributes.
+     *
+     * @return structured bake result
+     */
+    @CubismEditor(from = "5.0.00")
+    default EffectParameterBakeResult bakeEyeBlinkToParameters() {
+        return bakeEyeBlinkToParameters(true);
+    }
+
+    /**
+     * Replaces or clears the native visual-default frame-step attribute ({@code CMvAttrI}) in one undo step.
      *
      * @param attribute replacement integer frame-step attribute, or {@code null} to clear
-     * @throws IllegalArgumentException when {@code attribute} is non-null and not a host-backed
-     *     {@link AnimationAttributeKind#INTEGER} attribute
-     * @throws UnsupportedOperationException when this track has no
-     *     {@code CMvEffect_VisualDefault} effect or writes are unavailable
      */
     @CubismEditor(from = "5.0.00")
     default void setVisualFrameStepAttribute(final AnimationAttribute attribute) {

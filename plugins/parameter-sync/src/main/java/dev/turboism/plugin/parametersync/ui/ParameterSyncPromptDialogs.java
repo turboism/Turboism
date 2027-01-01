@@ -1,5 +1,6 @@
 package dev.turboism.plugin.parametersync.ui;
 
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
@@ -8,23 +9,18 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Window;
-import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
-import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
-import javax.swing.KeyStroke;
 import javax.swing.WindowConstants;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -301,15 +297,7 @@ final class ParameterSyncPromptDialogs {
     }
 
     private static void bindEscapeToDispose(final JDialog dialog) {
-        dialog.getRootPane()
-                .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), ESCAPE_ACTION_KEY);
-        dialog.getRootPane().getActionMap().put(ESCAPE_ACTION_KEY, new AbstractAction() {
-            @Override
-            public void actionPerformed(final ActionEvent e) {
-                dialog.dispose();
-            }
-        });
+        SwingDialogShortcuts.installEscapeToDispose(dialog, ESCAPE_ACTION_KEY, dialog::dispose);
     }
 
     private static void enforceMinimumSize(final JDialog dialog, final Dimension minimum) {

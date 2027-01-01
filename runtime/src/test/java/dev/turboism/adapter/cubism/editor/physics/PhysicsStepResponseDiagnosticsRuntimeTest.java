@@ -8,11 +8,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import dev.turboism.sdk.ui.surface.HostPanelItem;
 import java.awt.Graphics2D;
+import java.awt.Toolkit;
+import java.awt.event.AWTEventListener;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.imageio.ImageIO;
+import javax.swing.JFrame;
+import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 final class PhysicsStepResponseDiagnosticsRuntimeTest {
@@ -149,6 +156,113 @@ final class PhysicsStepResponseDiagnosticsRuntimeTest {
         assertNotEquals(fp1, fp3, "toggling enable flag must change fingerprint");
         assertNotEquals(fp1, fp4, "changing group name must change fingerprint");
         assertEquals(16, fp1.length(), "fingerprint must be a 16-char 64-bit hex digest");
+    }
+
+    @Test
+    void responseGraphCanvasUpdatesInPlaceAndRebuildsPathsOnlyWhenRevisionChanges() {
+        final HostPanelItem.ResponseGraph rev1 = buildSampleGraph("PhysicsSetting1:rev-1");
+        final HostPanelItem.ResponseGraph rev2 = buildSampleGraph("PhysicsSetting1:rev-2");
+        final PhysicsResponseGraphCanvas canvas = new PhysicsResponseGraphCanvas(rev1, false);
+        final int height = canvas.getPreferredSize().height;
+        canvas.setSize(320, height);
+
+        renderToImage(canvas, 320, height);
+        assertEquals(1, canvas.pathRebuildCount());
+
+        // Identical graph and theme short-circuit cleanly.
+        assertFalse(canvas.updateGraph(rev1, false));
+        renderToImage(canvas, 320, height);
+        assertEquals(1, canvas.pathRebuildCount(), "identical graph must not invalidate cached geometry");
+
+        // Updated revision updates graph in-place without recreating canvas.
+        assertFalse(canvas.updateGraph(rev2, false), "same series count and height keeps layout size stable");
+        assertEquals("PhysicsSetting1:rev-2", canvas.graph().revisionKey());
+        renderToImage(canvas, 320, height);
+        assertEquals(2, canvas.pathRebuildCount(), "new revision must rebuild geometry paths on next paint");
+    }
+
+    @Test
+    void continuousMouseDraggedSkipsFullRefreshAndFlushesOnceOnMouseReleased() throws Exception {
+        final AtomicInteger fullRefreshCount = new AtomicInteger();
+        final AtomicInteger dragRowSyncCount = new AtomicInteger();
+        final JPanel panel = new JPanel();
+        final Object fakeWidget = new Object() {
+            @SuppressWarnings("unused")
+            public JPanel getJComponent() {
+                return panel;
+            }
+        };
+        final NativePhysicsParameterSurfaceSupport.PanelEventBridge bridge =
+                new NativePhysicsParameterSurfaceSupport.PanelEventBridge(
+                        () -> false,
+                        () -> false,
+                        () -> true,
+                        fullRefreshCount::incrementAndGet,
+                        dragRowSyncCount::incrementAndGet,
+                        () -> {});
+        final JFrame frame = new JFrame("drag-convergence-test");
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                frame.getContentPane().add(panel);
+                frame.pack();
+                bridge.installOnEdt(fakeWidget, null, fakeWidget);
+            });
+            SwingUtilities.invokeAndWait(() -> {});
+            fullRefreshCount.set(0);
+            dragRowSyncCount.set(0);
+
+            // Dispatch a burst of 20 MOUSE_DRAGGED events.
+            SwingUtilities.invokeAndWait(() -> {
+                for (int i = 0; i < 20; i++) {
+                    final MouseEvent drag = new MouseEvent(
+                            panel,
+                            MouseEvent.MOUSE_DRAGGED,
+                            System.currentTimeMillis(),
+                            0,
+                            10 + i,
+                            10,
+                            0,
+                            false,
+                            MouseEvent.BUTTON1);
+                    for (final AWTEventListener listener :
+                            Toolkit.getDefaultToolkit().getAWTEventListeners()) {
+                        listener.eventDispatched(drag);
+                    }
+                }
+            });
+            SwingUtilities.invokeAndWait(() -> {});
+            assertEquals(0, fullRefreshCount.get(), "continuous MOUSE_DRAGGED must not trigger full refresh");
+            assertEquals(
+                    1,
+                    dragRowSyncCount.get(),
+                    "burst of MOUSE_DRAGGED events must coalesce to one lightweight row sync");
+
+            // Dispatch MOUSE_RELEASED -> triggers one coalesced full refresh.
+            SwingUtilities.invokeAndWait(() -> {
+                final MouseEvent release = new MouseEvent(
+                        panel,
+                        MouseEvent.MOUSE_RELEASED,
+                        System.currentTimeMillis(),
+                        0,
+                        30,
+                        10,
+                        1,
+                        false,
+                        MouseEvent.BUTTON1);
+                for (final AWTEventListener listener :
+                        Toolkit.getDefaultToolkit().getAWTEventListeners()) {
+                    listener.eventDispatched(release);
+                }
+            });
+            SwingUtilities.invokeAndWait(() -> {});
+            assertEquals(
+                    1, fullRefreshCount.get(), "MOUSE_RELEASED must trigger one full refresh for diagnostics sync");
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                bridge.detachOnEdt();
+                frame.dispose();
+            });
+        }
     }
 
     private static final class FakeGroup {

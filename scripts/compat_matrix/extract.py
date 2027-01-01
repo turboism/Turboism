@@ -45,6 +45,7 @@ from .constants import (
 
 
 def load_reviewed_versions(root: Path) -> list[str]:
+    """Return the ordered list of reviewed Cubism Editor versions from the host artifact catalog."""
     return [r["version"] for r in load_releases(root / REVIEWED_HOST_ARTIFACTS)]
 
 
@@ -631,6 +632,7 @@ def load_campaign(root: Path, reviewed: list[str]) -> dict[str, dict[str, dict]]
     by_digits = {re.sub(r"\D", "", v): v for v in reviewed}
 
     def normalize_version(raw) -> str | None:
+        """Map a raw job version string to its canonical reviewed version token."""
         if not raw:
             return None
         return by_digits.get(re.sub(r"\D", "", str(raw)))
@@ -720,6 +722,7 @@ def _load_boundary_entries(root: Path) -> list[dict]:
 
 
 def load_official_timeline(root: Path) -> list[dict]:
+    """Load official Cubism Editor feature timeline entries if present."""
     path = root / OFFICIAL_TIMELINE
     if not path.is_file():
         return []
@@ -755,10 +758,12 @@ def index_official_timeline(features: list[dict]) -> dict[str, dict]:
 
 
 def task_base(task: str) -> str:
+    """Strip a trailing 4-digit version suffix from a host-validation task name."""
     return re.sub(r"_\d{4}$", "", task)
 
 
 def load_plugins(root: Path) -> list[dict]:
+    """Discover all first-party plugins and extract their metadata, SDK references, and coverage."""
     plugins: list[dict] = []
     for descriptor in sorted((root / "plugins").glob(f"*/{PLUGIN_DESCRIPTOR}")):
         doc = json.loads(descriptor.read_text(encoding="utf-8"))

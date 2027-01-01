@@ -11,7 +11,7 @@ import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.EditorAnimationTimelineAccess;
-import dev.turboism.adapter.cubism.editor.timeline.EditorTimelineCallSites;
+import dev.turboism.adapter.cubism.editor.timeline.GeneratedEditorTimelineCallSites;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineReadSelectorContract;
@@ -62,7 +62,7 @@ import java.util.Optional;
 final class EditorDocumentReadAccess extends EditorDocumentReadSupport implements AutoCloseable {
 
     private final NativeParameterControllerBridge parameterControllerBridge;
-    private volatile EditorTimelineCallSites timelineCallSites;
+    private volatile GeneratedEditorTimelineCallSites timelineCallSites;
     private volatile boolean closed;
 
     EditorDocumentReadAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
@@ -92,22 +92,22 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
                     authoringCoordinator,
             final PhysicsAuthoringRuntime physicsAuthoringRuntime,
-            final EditorCoreCallSites sharedCoreCallSites) {
+            final GeneratedEditorCoreCallSites sharedCoreCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCoreCallSites = sharedCoreCallSites == null;
         this.coreCallSites =
-                sharedCoreCallSites != null ? sharedCoreCallSites : EditorCoreCallSites.open(this.resolver);
+                sharedCoreCallSites != null ? sharedCoreCallSites : GeneratedEditorCoreCallSites.bind(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringCoordinator = authoringCoordinator;
         this.physicsAuthoringRuntime = physicsAuthoringRuntime;
         this.parameterControllerBridge = new NativeParameterControllerBridge(this.resolver);
     }
 
-    private EditorTimelineCallSites timelineHandles() {
+    private GeneratedEditorTimelineCallSites timelineHandles() {
         if (closed) {
             throw new IllegalStateException("EditorDocumentReadAccess is closed.");
         }
-        EditorTimelineCallSites current = timelineCallSites;
+        GeneratedEditorTimelineCallSites current = timelineCallSites;
         if (current != null) {
             return current;
         }
@@ -117,7 +117,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
             }
             current = timelineCallSites;
             if (current == null) {
-                current = EditorTimelineCallSites.bind(resolver);
+                current = GeneratedEditorTimelineCallSites.bind(resolver);
                 timelineCallSites = current;
             }
             return current;
@@ -128,7 +128,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
     public synchronized void close() {
         closed = true;
         parameterControllerBridge.close();
-        final EditorTimelineCallSites currentTimelineCallSites = timelineCallSites;
+        final GeneratedEditorTimelineCallSites currentTimelineCallSites = timelineCallSites;
         timelineCallSites = null;
         if (currentTimelineCallSites != null) {
             currentTimelineCallSites.close();

@@ -63,6 +63,7 @@ def run_shipped_uninstaller(uninstaller_jar, delete_config, timeout=120):
     chunks = []
 
     def reader():
+        """Drain shipped uninstaller output lines into ``chunks``."""
         for line in proc.stdout:
             chunks.append(line)
 
@@ -100,6 +101,7 @@ def assert_malformed_utf8_fail_closed(jar):
     field."""
 
     def setup(t):
+        """Write a config.json containing an invalid UTF-8 byte sequence."""
         cfg = os.path.join(t, "config.json")
         with open(cfg, "wb") as f:
             f.write(b'{"format":"turboism.runtime.config","schemaVersion":1,"note":"a\xffb"}')
@@ -108,6 +110,7 @@ def assert_malformed_utf8_fail_closed(jar):
 
 
 def assert_uninstall(jar, payload_plugins, delete_config):
+    """Verify shipped uninstaller removes managed files while honoring ``delete_config``."""
     base = tempfile.mkdtemp(prefix="turboism-uninst-%s " % ("del" if delete_config else "keep"))
     target = os.path.join(base, "home")
     clear_task_lock()
@@ -174,6 +177,7 @@ def run_relocated_uninstaller(copied_jar, cwd, timeout=120):
     chunks = []
 
     def reader():
+        """Drain relocated uninstaller output lines into ``chunks``."""
         for line in proc.stdout:
             chunks.append(line)
 
@@ -217,6 +221,7 @@ def snapshot_paths(paths):
 
 
 def assert_snapshot_unchanged(label, snap):
+    """Verify every file captured in ``snap`` remains absent or byte-identical."""
     for name, (path, content) in snap.items():
         if content is None:
             check(f"{label}: {name} still absent", not os.path.exists(path))
@@ -285,6 +290,7 @@ def assert_malformed_identity_safety(jar, payload_plugins):
     must not be custom-cleaned by the mismatched copy."""
 
     def fresh_install():
+        """Perform a clean Full install and return ``(base, home, uninstaller_jar)``."""
         base = tempfile.mkdtemp(prefix="turboism-reloc ")
         home = os.path.join(base, "home")
         clear_task_lock()
@@ -342,6 +348,7 @@ def assert_malformed_identity_safety(jar, payload_plugins):
 
 
 def assert_jar_layout(jar, payload, installer_xml_path):
+    """Verify installer JAR langpacks, EULA panels, and generated ``installer.xml`` layout."""
     with zipfile.ZipFile(jar) as z:
         names = set(z.namelist())
         for lang in ("eng", "chn", "jpn", "kor"):

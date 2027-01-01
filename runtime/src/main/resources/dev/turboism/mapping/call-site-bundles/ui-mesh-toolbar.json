@@ -1,0 +1,195 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.ui.mesh",
+  "className": "GeneratedMeshToolbarCallSites",
+  "description": "Prebound verified call-site handle table for VerifiedMeshToolbarHostOperations.",
+  "strictAccessors": true,
+  "entries": {
+    "abstractButtonClass": {
+      "alias": "cubism.ui-main-toolbar.abstract-button.class",
+      "kind": "class",
+      "optional": true
+    },
+    "abstractButtonGetJabstractButton": {
+      "alias": "cubism.ui-main-toolbar.abstract-button.get-jabstract-button",
+      "kind": "method",
+      "optional": true
+    },
+    "abstractButtonSetDisabledIcon": {
+      "alias": "cubism.ui-main-toolbar.abstract-button.set-disabled-icon",
+      "kind": "method",
+      "optional": true
+    },
+    "abstractButtonSetDisabledSelectedIcon": {
+      "alias": "cubism.ui-main-toolbar.abstract-button.set-disabled-selected-icon",
+      "kind": "method",
+      "optional": true
+    },
+    "abstractButtonSetIcon": {
+      "alias": "cubism.ui-main-toolbar.abstract-button.set-icon",
+      "kind": "method",
+      "optional": true
+    },
+    "abstractButtonSetPressedIcon": {
+      "alias": "cubism.ui-main-toolbar.abstract-button.set-pressed-icon",
+      "kind": "method",
+      "optional": true
+    },
+    "abstractButtonSetSelected": {
+      "alias": "cubism.ui-main-toolbar.abstract-button.set-selected",
+      "kind": "method",
+      "optional": true
+    },
+    "abstractButtonSetSelectedIcon": {
+      "alias": "cubism.ui-main-toolbar.abstract-button.set-selected-icon",
+      "kind": "method",
+      "optional": true
+    },
+    "containerAdd": {
+      "alias": "cubism.ui-main-toolbar.container.add",
+      "kind": "method",
+      "optional": true
+    },
+    "containerChildren": {
+      "alias": "cubism.ui-main-toolbar.container.children",
+      "kind": "method",
+      "optional": true
+    },
+    "containerRemove": {
+      "alias": "cubism.ui-main-toolbar.container.remove",
+      "kind": "method",
+      "optional": true
+    },
+    "iconButtonCreate": {
+      "alias": "cubism.ui-main-toolbar.icon-button.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "iconButtonSetRolloverIcon": {
+      "alias": "cubism.ui-main-toolbar.icon-button.set-rollover-icon",
+      "kind": "method",
+      "optional": true
+    },
+    "iconClass": {
+      "alias": "cubism.ui-main-toolbar.icon.class",
+      "kind": "class",
+      "optional": true
+    },
+    "iconCreate": {
+      "alias": "cubism.ui-main-toolbar.icon.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "labelCreate": {
+      "alias": "cubism.ui-main-toolbar.label.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "meshToolModeInstance": {
+      "alias": "cubism.ui-main-toolbar.mesh-tool-mode.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "meshToolModeToolPanel": {
+      "alias": "cubism.ui-main-toolbar.mesh-tool-mode.tool-panel",
+      "kind": "method",
+      "optional": true
+    },
+    "meshToolPanelArrowButton": {
+      "alias": "cubism.ui-main-toolbar.mesh-tool-panel.arrow-button",
+      "kind": "method",
+      "optional": true
+    },
+    "meshToolPanelPanel": {
+      "alias": "cubism.ui-main-toolbar.mesh-tool-panel.panel",
+      "kind": "method",
+      "optional": true
+    },
+    "sliderClass": {
+      "alias": "cubism.ui-main-toolbar.slider.class",
+      "kind": "class",
+      "optional": true
+    },
+    "sliderCreate": {
+      "alias": "cubism.ui-main-toolbar.slider.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "sliderSetMax": {
+      "alias": "cubism.ui-main-toolbar.slider.set-max",
+      "kind": "method",
+      "optional": true
+    },
+    "sliderSetMin": {
+      "alias": "cubism.ui-main-toolbar.slider.set-min",
+      "kind": "method",
+      "optional": true
+    },
+    "sliderSetOnChanged": {
+      "alias": "cubism.ui-main-toolbar.slider.set-on-changed",
+      "kind": "method",
+      "optional": true
+    },
+    "sliderSetValue": {
+      "alias": "cubism.ui-main-toolbar.slider.set-value",
+      "kind": "method",
+      "optional": true
+    },
+    "sliderValue": {
+      "alias": "cubism.ui-main-toolbar.slider.value",
+      "kind": "method",
+      "optional": true
+    },
+    "vboxCreate": {
+      "alias": "cubism.ui-main-toolbar.vbox.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "widgetJcomponent": {
+      "alias": "cubism.ui-main-toolbar.widget.jcomponent",
+      "kind": "method",
+      "optional": true
+    },
+    "widgetName": {
+      "alias": "cubism.ui-main-toolbar.widget.name",
+      "kind": "method",
+      "optional": true
+    },
+    "widgetParent": {
+      "alias": "cubism.ui-main-toolbar.widget.parent",
+      "kind": "method",
+      "optional": true
+    },
+    "widgetRepaint": {
+      "alias": "cubism.ui-main-toolbar.widget.repaint",
+      "kind": "method",
+      "optional": true
+    },
+    "widgetRevalidate": {
+      "alias": "cubism.ui-main-toolbar.widget.revalidate",
+      "kind": "method",
+      "optional": true
+    },
+    "widgetSetName": {
+      "alias": "cubism.ui-main-toolbar.widget.set-name",
+      "kind": "method",
+      "optional": true
+    },
+    "widgetSetPrefHeight": {
+      "alias": "cubism.ui-main-toolbar.widget.set-pref-height",
+      "kind": "method",
+      "optional": true
+    },
+    "widgetSetPrefWidth": {
+      "alias": "cubism.ui-main-toolbar.widget.set-pref-width",
+      "kind": "method",
+      "optional": true
+    },
+    "widgetSetTooltip": {
+      "alias": "cubism.ui-main-toolbar.widget.set-tooltip",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

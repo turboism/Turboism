@@ -47,6 +47,7 @@ member devCheck checkPluginSourceDiscoveryCoverage
 member devCheck checkValidationToolsSync
 member devCheck checkPythonLint
 member devCheck checkPythonTypecheck
+member devCheck checkPythonTestTypecheck
 member devCheck checkScriptRatchets
 member devCheck checkFormattingCoverage
 member devCheck checkCompatibilityMatrix

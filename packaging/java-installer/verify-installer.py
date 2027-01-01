@@ -229,6 +229,7 @@ EULA_ACKNOWLEDGEMENT_TEXT = {
 
 
 def assert_eula_acknowledgement_rejection(jar, payload_plugins):
+    """Verify declining a required EULA acknowledgement aborts console installation."""
     base = tempfile.mkdtemp(prefix="turboism-eula-reject ")
     target = os.path.join(base, "home")
     answers = install_answers("lite", target, payload_plugins=payload_plugins)
@@ -244,6 +245,7 @@ def assert_eula_acknowledgement_rejection(jar, payload_plugins):
 
 
 def assert_automated_eula_gate(jar):
+    """Verify an incomplete automated EULA record is rejected before payload extraction."""
     base = tempfile.mkdtemp(prefix="turboism-eula-auto ")
     rejected = os.path.join(base, "rejected.xml")
     common = '<AutomatedInstallation langpack="eng">\n<panel id="eulaAcknowledgements">\n%s</panel>\n</AutomatedInstallation>\n'
@@ -474,6 +476,7 @@ def assert_locale_probe(jar, payload_plugins, lang_index, iso3):
 
 
 def assert_default_install_does_not_download_graal(jar, payload_plugins):
+    """Verify default Lite installation does not provision a managed Graal runtime."""
     base = tempfile.mkdtemp(prefix="turboism-no-graal ")
     target = os.path.join(base, "home")
     clear_task_lock()
@@ -487,6 +490,7 @@ def assert_default_install_does_not_download_graal(jar, payload_plugins):
 
 
 def assert_thin_install(jar, payload_plugins):
+    """Verify Thin installation installs all bundled plugins enabled by default."""
     base = tempfile.mkdtemp(prefix="turboism-thin ")
     target = os.path.join(base, "home with spaces")
     clear_task_lock()
@@ -501,6 +505,7 @@ def assert_thin_install(jar, payload_plugins):
 
 
 def assert_lite_install(jar, payload_plugins):
+    """Verify Lite installation skips plugin JARs, disables bundled IDs, and writes canonical config."""
     base = tempfile.mkdtemp(prefix="turboism-lite ")
     target = os.path.join(base, "home with spaces")
     clear_task_lock()
@@ -565,6 +570,7 @@ def assert_full_payload_install(jar, payload_plugins):
 
 
 def assert_full_install(jar, payload, payload_plugins):
+    """Verify Full installation extracts all bundled JARs and records deselected IDs."""
     deselect = {payload_plugins[0]["id"], payload_plugins[-1]["id"]}
     base = tempfile.mkdtemp(prefix="turboism-full ")
     target = os.path.join(base, "full home")
@@ -591,6 +597,7 @@ def assert_full_install(jar, payload, payload_plugins):
 
 
 def assert_full_defaults_all(jar, payload_plugins):
+    """Verify Full installation with default selections enables all bundled plugins."""
     base = tempfile.mkdtemp(prefix="turboism-fullall ")
     target = os.path.join(base, "home")
     clear_task_lock()
@@ -613,6 +620,7 @@ ALL_BUNDLED_IDS: list[str] = []
 
 
 def main():
+    """Run the end-to-end Java installer verification suite from CLI arguments."""
     global TASK_TMP, PROC_ENV
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -711,6 +719,7 @@ def main():
         assert_size_boundary(jar, payload_plugins)
 
         def malformed_setup(t):
+            """Write syntactically invalid JSON to ``config.json``."""
             open(os.path.join(t, "config.json"), "w").write("{broken json!!!")
 
         assert_fail_closed(jar, "malformed", malformed_setup)
@@ -736,6 +745,7 @@ def main():
         assert_malformed_utf8_fail_closed(jar)
 
         def symlink_setup(t):
+            """Create a symlinked ``config.json`` when supported by the host OS."""
             try:
                 os.symlink(os.path.join(t, "elsewhere.json"), os.path.join(t, "config.json"))
                 return True
@@ -746,6 +756,7 @@ def main():
         assert_fail_closed(jar, "symlink", symlink_setup)
 
         def fifo_setup(t):
+            """Create a FIFO at ``config.json`` when supported by the host OS."""
             try:
                 os.mkfifo(os.path.join(t, "config.json"))
                 return True

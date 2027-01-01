@@ -508,41 +508,60 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
     }
 
     private void setNativeControlPoints(final Object targetForm, final List<ArtPathPoint> controlPoints) {
-        final Object raw = resolver.invoke("cubism.editor-model.art-path-form.positions", targetForm);
+        final Object raw = EditorArtPathReadViews.CALL_SITES.call(
+                resolver, GeneratedEditorArtPathCallSites::artPathFormPositions, targetForm);
         if (!(raw instanceof List<?> nativePoints) || nativePoints.size() != controlPoints.size()) {
             throw stale();
         }
         for (int i = 0; i < controlPoints.size(); i++) {
             final Object nativePoint = nativePoints.get(i);
             final ArtPathPoint point = controlPoints.get(i);
-            final Object curvePos = resolver.invoke("cubism.editor-model.art-path-point.curve-position", nativePoint);
-            final Object vec = resolver.construct(
-                    "cubism.editor-model.vector.create",
+            final Object curvePos = EditorArtPathReadViews.CALL_SITES.call(
+                    resolver, GeneratedEditorArtPathCallSites::artPathPointCurvePosition, nativePoint);
+            final Object vec = EditorArtPathReadViews.CALL_SITES.instantiate(
+                    resolver,
+                    GeneratedEditorArtPathCallSites::vectorCreate,
                     Float.valueOf(point.position().x()),
                     Float.valueOf(point.position().y()));
-            resolver.invoke("cubism.editor-model.spline-curve-point.set-point", curvePos, vec);
-            resolver.invoke("cubism.editor-model.art-path-point.set-width", nativePoint, Float.valueOf(point.width()));
-            resolver.invoke(
-                    "cubism.editor-model.art-path-point.set-opacity", nativePoint, Float.valueOf(point.opacity()));
-            final Object color = resolver.invoke("cubism.editor-model.art-path-point.color", nativePoint);
-            resolver.invoke(
-                    "cubism.editor-model.float-color.set-red",
+            EditorArtPathReadViews.CALL_SITES.call(
+                    resolver, GeneratedEditorArtPathCallSites::splineCurvePointSetPoint, curvePos, vec);
+            EditorArtPathReadViews.CALL_SITES.call(
+                    resolver,
+                    GeneratedEditorArtPathCallSites::artPathPointSetWidth,
+                    nativePoint,
+                    Float.valueOf(point.width()));
+            EditorArtPathReadViews.CALL_SITES.call(
+                    resolver,
+                    GeneratedEditorArtPathCallSites::artPathPointSetOpacity,
+                    nativePoint,
+                    Float.valueOf(point.opacity()));
+            final Object color = EditorArtPathReadViews.CALL_SITES.call(
+                    resolver, GeneratedEditorArtPathCallSites::artPathPointColor, nativePoint);
+            EditorArtPathReadViews.CALL_SITES.call(
+                    resolver,
+                    GeneratedEditorArtPathCallSites::floatColorSetRed,
                     color,
                     Float.valueOf(point.color().red()));
-            resolver.invoke(
-                    "cubism.editor-model.float-color.set-green",
+            EditorArtPathReadViews.CALL_SITES.call(
+                    resolver,
+                    GeneratedEditorArtPathCallSites::floatColorSetGreen,
                     color,
                     Float.valueOf(point.color().green()));
-            resolver.invoke(
-                    "cubism.editor-model.float-color.set-blue",
+            EditorArtPathReadViews.CALL_SITES.call(
+                    resolver,
+                    GeneratedEditorArtPathCallSites::floatColorSetBlue,
                     color,
                     Float.valueOf(point.color().blue()));
-            resolver.invoke(
-                    "cubism.editor-model.float-color.set-alpha",
+            EditorArtPathReadViews.CALL_SITES.call(
+                    resolver,
+                    GeneratedEditorArtPathCallSites::floatColorSetAlpha,
                     color,
                     Float.valueOf(point.color().alpha()));
-            resolver.invoke(
-                    "cubism.editor-model.art-path-point.set-corner", nativePoint, Boolean.valueOf(point.corner()));
+            EditorArtPathReadViews.CALL_SITES.call(
+                    resolver,
+                    GeneratedEditorArtPathCallSites::artPathPointSetCorner,
+                    nativePoint,
+                    Boolean.valueOf(point.corner()));
         }
     }
 

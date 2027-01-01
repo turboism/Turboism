@@ -3,6 +3,7 @@ package dev.turboism.plugin.acp.protocol;
 import dev.turboism.plugin.acp.support.AcpQuestion;
 import dev.turboism.plugin.acp.support.AgentLaunchSpec;
 import dev.turboism.plugin.acp.support.AgentProtocol;
+import dev.turboism.plugin.ioutils.PluginRecursiveDeletes;
 import dev.turboism.sdk.json.Json;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -509,12 +510,7 @@ public final class NativeAgentTransport implements AcpTransport {
         provider = null;
         if (previous != null) previous.close();
         if (temporaryDirectory != null) {
-            try (var paths = Files.walk(temporaryDirectory)) {
-                for (Path path :
-                        paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
-            } catch (IOException ignored) {
-                /* Best-effort cleanup of task-local connection files. */
-            }
+            PluginRecursiveDeletes.deleteQuietly(temporaryDirectory);
             temporaryDirectory = null;
         }
     }

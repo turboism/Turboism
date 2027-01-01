@@ -53,11 +53,13 @@ public final class VerifiedClipMaskDeduplicationInstaller implements AutoCloseab
     public static final int EXPECTED_OWNERS = 1;
 
     private final InstallContext context;
-    private ClipMaskDeduplicationBridge bridge;
-    private ClipMaskScissorBridge scissorBridge;
-    private String scissorFailure;
+    private volatile ClipMaskDeduplicationBridge bridge;
+    private volatile ClipMaskScissorBridge scissorBridge;
+    private volatile String scissorFailure;
     /** True while the scissor sub-mode is reported as installed, so closing reports itself. */
-    private boolean scissorReported;
+    private volatile boolean scissorReported;
+
+    private volatile boolean weaveConfirmed;
 
     private final VerifiedHookHandle<String> handle = new VerifiedHookHandle<>(
             () -> new IllegalStateException(VerifiedInstall.refusedMessage("clip mask dedupe")));
@@ -100,11 +102,15 @@ public final class VerifiedClipMaskDeduplicationInstaller implements AutoCloseab
                 new WeaveEffects<String>() {
                     @Override
                     public void confirmed(final VerifiedInstall<String> installed) {
-                        reportScissor();
+                        weaveConfirmed = true;
+                        if (bridge != null) {
+                            reportScissor();
+                        }
                     }
 
                     @Override
                     public void withdrawn(final VerifiedInstall<String> closing) {
+                        weaveConfirmed = false;
                         reportScissorClosed();
                     }
                 });
@@ -131,18 +137,22 @@ public final class VerifiedClipMaskDeduplicationInstaller implements AutoCloseab
     /** Publishes the dedupe slots and then the scissor sub-mode's, in that order. */
     private void publish() throws Exception {
         bridge.install();
-        if (scissorBridge == null) return;
-        try {
-            scissorBridge.install();
-        } catch (Exception | LinkageError refused) {
-            scissorFailure = refused.toString();
-            bridge.attachScissorBridge(null);
+        if (scissorBridge != null) {
             try {
-                scissorBridge.close();
-            } catch (Exception | LinkageError ignored) {
-                // The bridge refused installation before owning any slot.
+                scissorBridge.install();
+            } catch (Exception | LinkageError refused) {
+                scissorFailure = refused.toString();
+                bridge.attachScissorBridge(null);
+                try {
+                    scissorBridge.close();
+                } catch (Exception | LinkageError ignored) {
+                    // The bridge refused installation before owning any slot.
+                }
+                scissorBridge = null;
             }
-            scissorBridge = null;
+        }
+        if (weaveConfirmed && !scissorReported) {
+            reportScissor();
         }
     }
 
@@ -226,9 +236,14 @@ public final class VerifiedClipMaskDeduplicationInstaller implements AutoCloseab
      * @return the result
      */
     public Map<String, Long> snapshot() {
-        final Map<String, Long> merged = new LinkedHashMap<>(bridge.snapshot());
-        if (scissorBridge != null) {
-            scissorBridge.snapshot().forEach((key, value) -> merged.put("scissor." + key, value));
+        final ClipMaskDeduplicationBridge activeBridge = bridge;
+        if (activeBridge == null) {
+            return Map.of("scissor.active", 0L);
+        }
+        final Map<String, Long> merged = new LinkedHashMap<>(activeBridge.snapshot());
+        final ClipMaskScissorBridge activeScissor = scissorBridge;
+        if (activeScissor != null) {
+            activeScissor.snapshot().forEach((key, value) -> merged.put("scissor." + key, value));
         } else {
             merged.put("scissor.active", 0L);
         }

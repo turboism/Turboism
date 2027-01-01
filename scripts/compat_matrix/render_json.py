@@ -31,6 +31,7 @@ def _existing_publication(root: Path) -> dict[str, str]:
 
 
 def render_market_plugins(root: Path, roster_plugins_path: Path, matrix_plugins: list[dict]) -> str:
+    """Render ``packaging/market-plugins.json`` from the plugin roster and compatibility matrix."""
     by_dir = {plugin["directory"]: plugin for plugin in matrix_plugins}
     decisions = _existing_publication(root)
     projects = [

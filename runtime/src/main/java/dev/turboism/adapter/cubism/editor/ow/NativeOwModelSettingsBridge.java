@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
 import dev.turboism.core.io.AtomicMoves;
+import dev.turboism.core.io.png.FastPngEncoder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
@@ -8,8 +9,10 @@ import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService;
 import java.awt.AlphaComposite;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.ReferenceQueue;
@@ -387,7 +390,7 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
             final BufferedImage argbImage = readPngAsArgb(targetFile);
             invokeNativeEdgeColorExtension(argbImage, extendPixels);
             writePngAtomically(targetFile, argbImage);
-            reloadGpuTexture(tex, targetFile);
+            reloadGpuTexture(tex, targetFile, argbImage);
             OwViewerSessionKernel.invokeZeroArgOrNull(model, profile.modelUpdateMethod());
             OwViewerSessionKernel.markProjectDirty(session.project(), profile.projectDirtySetter());
             OwViewerSessionKernel.notifyLifecycleWaiters();
@@ -476,6 +479,26 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
     }
 
     private void reloadGpuTexture(final Object textureEntry, final Path textureFile) {
+        reloadGpuTexture(textureEntry, textureFile, null);
+    }
+
+    private void reloadGpuTexture(
+            final Object textureEntry, final Path textureFile, final BufferedImage inMemoryImage) {
+        Object writableImage = inMemoryImage != null ? tryCreateWritableImageInMemory(inMemoryImage) : null;
+        if (writableImage == null) {
+            writableImage = loadWritableImageFromDisk(textureFile);
+        }
+        final Object imageResource = createImageResource(writableImage);
+        final Object gpuTexture = OwViewerSessionKernel.invokeZeroArgOrNull(textureEntry, profile.textureGpuGetter());
+        if (gpuTexture == null) {
+            throw new IllegalStateException("OW texture GPU handle (GTexture2D) is unavailable.");
+        }
+        OwViewerSessionKernel.invokeSingleArgByName(gpuTexture, profile.gpuTextureLoadMethod(), imageResource);
+        OwViewerSessionKernel.invokeRequired(
+                gpuTexture, profile.gpuTextureReinitMethod(), new Class<?>[0], new Object[0]);
+    }
+
+    private Object loadWritableImageFromDisk(final Path textureFile) {
         final Class<?> writableImageClass =
                 OwViewerSessionKernel.loadHostClass(hostLoader, profile.writableImageClass());
         final Object companion =
@@ -496,22 +519,54 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
         if (writableImage == null) {
             throw new IllegalStateException("Failed to load CWritableImage from texture file: " + textureFile);
         }
-        final Object imageResource = createImageResource(writableImage);
-        final Object gpuTexture = OwViewerSessionKernel.invokeZeroArgOrNull(textureEntry, profile.textureGpuGetter());
-        if (gpuTexture == null) {
-            throw new IllegalStateException("OW texture GPU handle (GTexture2D) is unavailable.");
+        return writableImage;
+    }
+
+    private HostTableHandleBinder textureHostBinder() {
+        final ClassLoader loader = hostLoader != null ? hostLoader : NativeOwModelSettingsBridge.class.getClassLoader();
+        return profile.version() != null && !profile.version().isBlank()
+                ? HostTableHandleBinder.forVersion(TEXTURE_HOST_BINDINGS, profile.version(), loader)
+                : HostTableHandleBinder.forLoader(TEXTURE_HOST_BINDINGS, loader);
+    }
+
+    private Object tryCreateWritableImageInMemory(final BufferedImage image) {
+        final HostTableHandleBinder binder = textureHostBinder();
+        final MethodHandle ctor;
+        try {
+            ctor = binder.construct(
+                    "writableImageFromBufferedImage", MethodType.methodType(Object.class, BufferedImage.class));
+        } catch (HostHandles.HostMemberRefused refused) {
+            return null;
         }
-        OwViewerSessionKernel.invokeSingleArgByName(gpuTexture, profile.gpuTextureLoadMethod(), imageResource);
-        OwViewerSessionKernel.invokeRequired(
-                gpuTexture, profile.gpuTextureReinitMethod(), new Class<?>[0], new Object[0]);
+        final BufferedImage intArgb = ensureIntArgb(image);
+        try {
+            return ctor.invoke(intArgb);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            if (failure instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IllegalStateException("Unable to instantiate " + profile.writableImageClass(), failure);
+        }
+    }
+
+    private static BufferedImage ensureIntArgb(final BufferedImage image) {
+        if (image.getType() == BufferedImage.TYPE_INT_ARGB) {
+            return image;
+        }
+        final BufferedImage argb = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D g = argb.createGraphics();
+        try {
+            g.setComposite(AlphaComposite.Src);
+            g.drawImage(image, 0, 0, null);
+        } finally {
+            g.dispose();
+        }
+        return argb;
     }
 
     private Object createImageResource(final Object writableImage) {
-        final ClassLoader loader = hostLoader != null ? hostLoader : NativeOwModelSettingsBridge.class.getClassLoader();
-        final HostTableHandleBinder binder =
-                profile.version() != null && !profile.version().isBlank()
-                        ? HostTableHandleBinder.forVersion(TEXTURE_HOST_BINDINGS, profile.version(), loader)
-                        : HostTableHandleBinder.forLoader(TEXTURE_HOST_BINDINGS, loader);
+        final HostTableHandleBinder binder = textureHostBinder();
         try {
             final MethodHandle ctor = binder.construct(
                     "imageResourceInit",
@@ -573,7 +628,7 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
         return argb;
     }
 
-    private static void writePngAtomically(final Path targetFile, final BufferedImage image) {
+    static void writePngAtomically(final Path targetFile, final BufferedImage image) {
         final Path parent = targetFile.getParent();
         if (parent == null) {
             throw new IllegalStateException("Texture target file has no parent directory: " + targetFile);
@@ -581,8 +636,10 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
         Path tempFile = null;
         try {
             tempFile = Files.createTempFile(parent, ".turboism-edge-color-", ".png");
-            if (!ImageIO.write(image, "png", tempFile.toFile())) {
-                throw new IllegalStateException("No PNG ImageIO writer available for texture write-back.");
+            try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(tempFile))) {
+                if (!FastPngEncoder.writeLosslessIfSupported(image, out) && !ImageIO.write(image, "png", out)) {
+                    throw new IllegalStateException("No PNG ImageIO writer available for texture write-back.");
+                }
             }
             AtomicMoves.move(
                     tempFile,

@@ -1,0 +1,125 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.shapecopypaste",
+  "className": "GeneratedShapeCopyPasteOptionsCallSites",
+  "description": "Prebound verified call-site handle table for headless shape paste option descriptors in VerifiedShapeCopyPasteHostBridge.",
+  "strictAccessors": true,
+  "entries": {
+    "controllableGetCurrentKeyform": {
+      "alias": "shape.copypaste.controllable.get-current-keyform",
+      "kind": "method",
+      "optional": true
+    },
+    "controllableGetSource": {
+      "alias": "shape.copypaste.controllable.get-source",
+      "kind": "method",
+      "optional": true
+    },
+    "copyableCopyDefault": {
+      "alias": "shape.copypaste.copyable.copy-default",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "pasteOptionCtor": {
+      "alias": "shape.copypaste.v52.paste-option.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "pasteOptionHasMirror": {
+      "alias": "shape.copypaste.v52.paste-option.has-mirror",
+      "kind": "method",
+      "optional": true
+    },
+    "pasteOptionDisableNonMorph": {
+      "alias": "shape.copypaste.v52.paste-option.disable-non-morph",
+      "kind": "method",
+      "optional": true
+    },
+    "v52PasteOptionItemPlainCtor": {
+      "alias": "shape.copypaste.v52.paste-option.item-plain.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "v52PasteOptionItemAngleCtor": {
+      "alias": "shape.copypaste.v52.paste-option.item-angle.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "v52PasteOptionItemPositionCtor": {
+      "alias": "shape.copypaste.v52.paste-option.item-position.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "v53PasteOptionItemPlainCtor": {
+      "alias": "shape.copypaste.v53.paste-option.item-plain.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "v53PasteOptionItemAngleCtor": {
+      "alias": "shape.copypaste.v53.paste-option.item-angle.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "v53PasteOptionItemPositionCtor": {
+      "alias": "shape.copypaste.v53.paste-option.item-position.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "mirrorAxisNone": {
+      "alias": "shape.copypaste.v52.mirror-axis.none",
+      "kind": "staticField",
+      "optional": true
+    },
+    "mirrorAxisVertical": {
+      "alias": "shape.copypaste.v52.mirror-axis.vertical",
+      "kind": "staticField",
+      "optional": true
+    },
+    "mirrorAxisHorizontal": {
+      "alias": "shape.copypaste.v52.mirror-axis.horizontal",
+      "kind": "staticField",
+      "optional": true
+    },
+    "copyDataGetForm": {
+      "alias": "shape.copypaste.v52.copy-data.get-form",
+      "kind": "method",
+      "optional": true
+    },
+    "copyDataIsMorphTarget": {
+      "alias": "shape.copypaste.v52.copy-data.is-morph-target",
+      "kind": "method",
+      "optional": true
+    },
+    "copyDataGetMirroredForm": {
+      "alias": "shape.copypaste.v52.copy-data.get-mirrored-form",
+      "kind": "method",
+      "optional": true
+    },
+    "copyDataGetWeightsForOption": {
+      "alias": "shape.copypaste.v52.copy-data.get-weights-for-option",
+      "kind": "method",
+      "optional": true
+    },
+    "formApplyBlending": {
+      "alias": "shape.copypaste.v52.form.apply-blending",
+      "kind": "method",
+      "optional": true
+    },
+    "formInterpolate": {
+      "alias": "shape.copypaste.v52.form.interpolate",
+      "kind": "method",
+      "optional": true
+    },
+    "controllableSourceGetModelSource": {
+      "alias": "shape.copypaste.v52.controllable-source.get-model-source",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceUpdateInstances": {
+      "alias": "shape.copypaste.v52.model-source.update-instances",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

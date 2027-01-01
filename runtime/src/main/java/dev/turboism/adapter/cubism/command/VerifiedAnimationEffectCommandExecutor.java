@@ -471,8 +471,16 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
         if (targetValue.isEmpty()) {
             return true;
         }
-        final Object attrId = support.callSites(animationCommandResolver)
-                .methodByAlias(attrIdGetterAlias)
+        final GeneratedCommandCallSites sites = support.callSites(animationCommandResolver);
+        final Object attrId = (switch (attrIdGetterAlias) {
+                    case Aliases.ANIMATION_LIPSYNC_ATTR_EFFECT_LEVEL -> sites.animationLipsyncAttrEffectLevelDynM();
+                    case Aliases.ANIMATION_LIPSYNC_ATTR_BASE -> sites.animationLipsyncAttrBaseDynM();
+                    case Aliases.ANIMATION_LIPSYNC_ATTR_SCALE -> sites.animationLipsyncAttrScaleDynM();
+                    case Aliases.ANIMATION_LIPSYNC_ATTR_SOUND_LEVEL -> sites.animationLipsyncAttrSoundLevelDynM();
+                    default ->
+                        throw new IllegalArgumentException(
+                                "Unsupported lip-sync attribute alias: " + attrIdGetterAlias);
+                })
                 .invoke(companion);
         if (attrId == null) {
             return false;
@@ -488,12 +496,13 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
     }
 
     private Object findUniqueTrackByName(final List<?> tracks, final String trackClassAlias, final String targetName) {
+        final GeneratedCommandCallSites sites = support.callSites(animationCommandResolver);
+        final var trackClassCheck = Aliases.ANIMATION_MODEL_TRACK_CLASS.equals(trackClassAlias)
+                ? sites.animationModelTrackClass()
+                : sites.animationSoundTrackClass();
         Object matched = null;
         for (Object track : tracks) {
-            if (track == null
-                    || !support.callSites(animationCommandResolver)
-                            .classByAlias(trackClassAlias)
-                            .isInstance(track)) {
+            if (track == null || !trackClassCheck.isInstance(track)) {
                 continue;
             }
             final Object rawName = support.callSites(animationCommandResolver)

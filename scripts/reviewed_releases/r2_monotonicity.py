@@ -91,6 +91,7 @@ class r2_Finding:
     detail: str = ""
 
     def message(self) -> str:
+        """Format this monotonicity finding as a human-readable diagnostic line."""
         if self.kind == "stale-exception":
             return f"{self.path}: exception '{self.site}' matches no live violation"
         if self.kind == "error":
@@ -100,6 +101,7 @@ class r2_Finding:
 
 
 def r2_range_versions(text: str, admitted: set[str]) -> set[str]:
+    """Expand ``ReviewedVersions`` range expressions against ``admitted`` versions."""
     try:
         return reviewed_range_versions(text, admitted)
     except ValueError as exc:
@@ -213,12 +215,14 @@ def r2_annotation_versions(span: str, admitted: set[str]) -> set[str]:
 
 
 def r2_line_of(text: str, offset: int) -> int:
+    """Return the 1-based line number corresponding to a character offset in ``text``."""
     return text.count("\n", 0, offset) + 1
 
 
 def r2_java_findings(
     relative: str, text: str, admitted: set[str]
 ) -> tuple[list[r2_Finding], list[str]]:
+    """Scan a Java source file for non-monotonic version annotations, sets, literals, and ranges."""
     findings: list[r2_Finding] = []
     problems: list[str] = []
     stripped = strip_reviewed_ranges(strip_comments(text))
@@ -300,12 +304,14 @@ def r2_java_findings(
 
 
 def r2_java_roots(root: Path) -> list[Path]:
+    """Return all Java source roots (core, runtime, bootstrap, and first-party plugins) to scan."""
     resolved = [root / base for base in r2_JAVA_ROOTS]
     resolved.extend(plugin_main_roots(root))
     return resolved
 
 
 def r2_collect_java(root: Path, admitted: set[str]) -> tuple[list[r2_Finding], list[str]]:
+    """Collect R2 monotonicity findings across all scanned Java sources."""
     findings: list[r2_Finding] = []
     problems: list[str] = []
     for base in r2_java_roots(root):
@@ -329,6 +335,7 @@ def r2_collect_java(root: Path, admitted: set[str]) -> tuple[list[r2_Finding], l
 def r2_collect_verification_records(
     root: Path, admitted: set[str]
 ) -> tuple[list[r2_Finding], list[str]]:
+    """Check verification record families for upward-closure gaps and dropped capabilities/aliases."""
     findings: list[r2_Finding] = []
     problems: list[str] = []
     records: dict[str, dict[str, tuple[set[str], set[str]]]] = {}
@@ -387,6 +394,7 @@ def r2_collect_verification_records(
 
 
 def r2_collect_target_classes(root: Path, admitted: set[str]) -> tuple[list[r2_Finding], list[str]]:
+    """Check target-class pin tables for non-monotonic version coverage."""
     findings: list[r2_Finding] = []
     problems: list[str] = []
     base = root / r2_TARGET_CLASSES_DIR
@@ -428,6 +436,7 @@ def r2_collect_target_classes(root: Path, admitted: set[str]) -> tuple[list[r2_F
 def r2_collect_host_validation_tasks(
     root: Path, admitted: set[str]
 ) -> tuple[list[r2_Finding], list[str]]:
+    """Check host-validation task version rosters for upward-closure monotonicity gaps."""
     findings: list[r2_Finding] = []
     problems: list[str] = []
     try:
@@ -458,6 +467,7 @@ def r2_collect_host_validation_tasks(
 
 
 def r2_collect_mcp_coverage(root: Path, admitted: set[str]) -> tuple[list[r2_Finding], list[str]]:
+    """Check MCP SDK coverage entries for upward-closure monotonicity gaps."""
     findings: list[r2_Finding] = []
     problems: list[str] = []
     path = root / r2_MCP_SDK_COVERAGE
@@ -509,6 +519,7 @@ def r2_cites_checkable_source(root: Path, evidence: str) -> bool:
 
 
 def r2_load_exceptions(root: Path) -> tuple[list[dict], list[str]]:
+    """Load and validate R2 monotonicity exception entries from disk."""
     path = root / r2_EXCEPTIONS_FILE
     if not path.is_file():
         return [], []
@@ -593,6 +604,7 @@ def r2_apply_exceptions(
 
 
 def r2_collect(root: Path) -> tuple[list[r2_Finding], list[str]]:
+    """Run all R2 monotonicity collectors across Java sources and JSON metadata surfaces."""
     admitted = admitted_versions(root)
     findings: list[r2_Finding] = []
     problems: list[str] = []
@@ -610,6 +622,7 @@ def r2_collect(root: Path) -> tuple[list[r2_Finding], list[str]]:
 
 
 def r2_check(root: Path) -> tuple[list[r2_Finding], list[r2_Finding]]:
+    """Evaluate R2 monotonicity checks and partition findings into suppressed and live lists."""
     findings, problems = r2_collect(root)
     live = [r2_Finding("error", "", p) for p in problems]
     exceptions, exception_problems = r2_load_exceptions(root)

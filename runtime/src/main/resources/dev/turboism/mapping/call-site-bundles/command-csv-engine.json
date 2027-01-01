@@ -1,0 +1,335 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.command",
+  "className": "GeneratedCsvEngineCallSites",
+  "description": "Prebound host call sites, field handles, and constructors for non-modal native CSV engine.",
+  "strictAccessors": true,
+  "entries": {
+    "completePackUpdateParameter": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.complete-pack.update-parameter",
+      "optional": true
+    },
+    "csvApplyParam": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.apply-param",
+      "optional": true
+    },
+    "csvApplyParamGroup": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.apply-param-group",
+      "optional": true
+    },
+    "csvCollectObjectRows": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-command.file.csv.collect-object-rows",
+      "optional": true
+    },
+    "csvFilterCreateV50": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.csv.filter-create-v50",
+      "optional": true
+    },
+    "csvFilterCreateV53": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.csv.filter-create-v53",
+      "optional": true
+    },
+    "csvInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.csv.instance",
+      "optional": true
+    },
+    "csvObjectHeader": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.csv.object-header",
+      "optional": true
+    },
+    "csvParamHeader": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.csv.param-header",
+      "optional": true
+    },
+    "csvParseObjectRow": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.parse-object-row",
+      "optional": true
+    },
+    "csvParseParamRow": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.parse-param-row",
+      "optional": true
+    },
+    "csvRefreshDocument": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.refresh-document",
+      "optional": true
+    },
+    "csvTypeHandlers": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.csv.type-handlers",
+      "optional": true
+    },
+    "editModeBeginEdit": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-edit-mode.begin-edit",
+      "optional": true
+    },
+    "editModeEndEdit": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-edit-mode.end-edit",
+      "optional": true
+    },
+    "editModeIsEditing": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-edit-mode.is-editing",
+      "optional": true
+    },
+    "groupUndoUndo": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.group-undo.undo",
+      "optional": true
+    },
+    "guidValue": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.guid.value",
+      "optional": true
+    },
+    "handlerApply": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.handler.apply",
+      "optional": true
+    },
+    "idTableAllIds": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.id-table.all-ids",
+      "optional": true
+    },
+    "idValidatorInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.id-validator.instance",
+      "optional": true
+    },
+    "idValidatorIsValid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.id-validator.is-valid",
+      "optional": true
+    },
+    "labelColorType": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.label-color.type",
+      "optional": true
+    },
+    "modelAllObjects": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.model.all-objects",
+      "optional": true
+    },
+    "modelHandler": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.model.handler",
+      "optional": true
+    },
+    "modelHandlerIdTable": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.model-handler.id-table",
+      "optional": true
+    },
+    "modelRootPart": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.model.root-part",
+      "optional": true
+    },
+    "modelingDocCompletePack": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.modeling-doc.complete-pack",
+      "optional": true
+    },
+    "modelingDocEditMode": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.modeling-doc.edit-mode",
+      "optional": true
+    },
+    "objectGetGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.object.get-guid",
+      "optional": true
+    },
+    "objectGetId": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.object.get-id",
+      "optional": true
+    },
+    "objectGetName": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.object.get-name",
+      "optional": true
+    },
+    "objectRowGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.object-row.guid",
+      "optional": true
+    },
+    "objectRowId": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.object-row.id",
+      "optional": true
+    },
+    "objectRowName": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.object-row.name",
+      "optional": true
+    },
+    "objectRowType": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.object-row.type",
+      "optional": true
+    },
+    "paramGetDefault": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param.get-default",
+      "optional": true
+    },
+    "paramGetDescription": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param.get-description",
+      "optional": true
+    },
+    "paramGetId": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param.get-id",
+      "optional": true
+    },
+    "paramGetMax": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param.get-max",
+      "optional": true
+    },
+    "paramGetMin": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param.get-min",
+      "optional": true
+    },
+    "paramGetName": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param.get-name",
+      "optional": true
+    },
+    "paramGroupGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param-group.guid",
+      "optional": true
+    },
+    "paramGroupGuidCompanion": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.param-group-guid.companion",
+      "optional": true
+    },
+    "paramGroupGuidRoot": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param-group-guid.root",
+      "optional": true
+    },
+    "paramGroupId": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param-group.id",
+      "optional": true
+    },
+    "paramGroupIdString": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param-group-id.id-string",
+      "optional": true
+    },
+    "paramGroupLabelColor": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param-group.label-color",
+      "optional": true
+    },
+    "paramGroupName": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param-group.name",
+      "optional": true
+    },
+    "paramGroupVisibilityColor": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param-group.visibility-color",
+      "optional": true
+    },
+    "paramGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param.guid",
+      "optional": true
+    },
+    "paramIdString": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param-id.id-string",
+      "optional": true
+    },
+    "paramIsRepeat": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param.is-repeat",
+      "optional": true
+    },
+    "paramParentGroup": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param.parent-group",
+      "optional": true
+    },
+    "paramRowDefault": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.param-row.default",
+      "optional": true
+    },
+    "paramRowGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.param-row.guid",
+      "optional": true
+    },
+    "paramRowId": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.param-row.id",
+      "optional": true
+    },
+    "paramRowMax": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.param-row.max",
+      "optional": true
+    },
+    "paramRowMin": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.param-row.min",
+      "optional": true
+    },
+    "paramRowName": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.param-row.name",
+      "optional": true
+    },
+    "paramRowType": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.csv.param-row.type",
+      "optional": true
+    },
+    "paramSetCompanion": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.param-set.companion",
+      "optional": true
+    },
+    "paramSetGroups": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param-set.groups",
+      "optional": true
+    },
+    "paramSetParams": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param-set.params",
+      "optional": true
+    },
+    "partChildren": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part.children",
+      "optional": true
+    }
+  }
+}

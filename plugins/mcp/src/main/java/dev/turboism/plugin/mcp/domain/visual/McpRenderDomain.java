@@ -16,9 +16,8 @@ import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.model.CubismRenderedPixels;
+import dev.turboism.sdk.io.LosslessPngEncoder;
 import dev.turboism.sdk.json.Json;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -29,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import javax.imageio.ImageIO;
 
 /** Native current-pose renders, bound to the discovered document, history and live parameter values. */
 public final class McpRenderDomain implements McpRenderGeometry.RenderContextSource {
@@ -204,16 +202,8 @@ public final class McpRenderDomain implements McpRenderGeometry.RenderContextSou
             final McpRenderGeometry.Crop crop = request.crop();
             final int width = request.width();
             final int height = request.height();
-            var raster = new BufferedImage(crop.width(), crop.height(), BufferedImage.TYPE_INT_ARGB);
-            raster.setRGB(
-                    0, 0, crop.width(), crop.height(), snapshot.pixels().argb(), crop.y() * width + crop.x(), width);
-            var encoded = new ByteArrayOutputStream();
-            try {
-                if (!ImageIO.write(raster, "png", encoded)) throw new IOException("PNG encoder unavailable");
-            } finally {
-                raster.flush();
-            }
-            byte[] png = encoded.toByteArray();
+            final byte[] png = LosslessPngEncoder.encodeArgb(
+                    snapshot.pixels().argb(), crop.y() * width + crop.x(), width, crop.width(), crop.height());
             if (png.length > MAX_PNG_BYTES)
                 throw new McpDomainSupport.Budget("PNG byte budget exceeded; request smaller dimensions");
             var output = new LinkedHashMap<String, Object>();

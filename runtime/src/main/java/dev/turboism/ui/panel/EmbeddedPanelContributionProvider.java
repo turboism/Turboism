@@ -10,6 +10,7 @@ import dev.turboism.ui.contribution.EditorUiContributionIdentity;
 import dev.turboism.ui.contribution.EditorUiContributionProvider;
 import dev.turboism.ui.contribution.EditorUiProviderAdmission;
 import dev.turboism.ui.host.EditorUiFamily;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
 import java.awt.HeadlessException;
 import java.awt.Toolkit;
@@ -23,7 +24,6 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import javax.swing.SwingUtilities;
 
 /** Reversible owner-scoped embedded-panel provider. */
 public final class EmbeddedPanelContributionProvider implements EditorUiContributionProvider {
@@ -272,7 +272,7 @@ public final class EmbeddedPanelContributionProvider implements EditorUiContribu
                 if (finished.get() || closed || !queued.compareAndSet(false, true)) {
                     return;
                 }
-                SwingUtilities.invokeLater(runAttempt);
+                EdtDispatch.postDeferred("embedded-panel-contribution-provider", runAttempt);
             };
 
             final AWTEventListener listener = event -> scheduleAttempt.run();

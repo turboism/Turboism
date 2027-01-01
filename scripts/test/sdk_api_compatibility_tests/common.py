@@ -18,9 +18,9 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts" / "sdk-api"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import sdk_api_compat_python  # noqa: E402
-from sdk_api_baseline import canonical_dump  # noqa: E402
-from sdk_api_compat_bridge import (  # noqa: E402
+import sdk_api_compat_python
+from sdk_api_baseline import canonical_dump
+from sdk_api_compat_bridge import (
     PYTHON_BRIDGE_CONTRACT_REL,
     PYTHON_GATEWAY_SESSION_REL,
     PYTHON_HOST_MANAGER_REL,
@@ -33,8 +33,8 @@ from sdk_api_compat_bridge import (  # noqa: E402
     parse_bridge_contract,
     validate_bridge_wire_contract,
 )
-from sdk_api_compat_cli import main as compat_cli_main  # noqa: E402
-from sdk_api_compat_java import (  # noqa: E402
+from sdk_api_compat_cli import main as compat_cli_main
+from sdk_api_compat_java import (
     COMPAT_POLICY_EXCEPTION_CEILINGS,
     ClosedSealedTypeEntry,
     CompatPolicy,
@@ -65,7 +65,7 @@ from sdk_api_compat_java import (  # noqa: E402
     validate_compat_policy_ratchet,
     validate_retirement_manifest,
 )
-from sdk_api_compat_python import (  # noqa: E402
+from sdk_api_compat_python import (
     check_python_compatibility,
     extract_python_module_from_source,
     extract_python_package_surface,

@@ -199,7 +199,7 @@ final class ViewportPanelInstaller {
             if (closed.get() || !syncQueued.compareAndSet(false, true)) {
                 return;
             }
-            SwingUtilities.invokeLater(() -> {
+            EdtDispatch.postDeferred("viewport-panel-installer", () -> {
                 syncQueued.set(false);
                 syncVisibilityAndBounds.run();
             });
@@ -233,7 +233,7 @@ final class ViewportPanelInstaller {
 
             @Override
             public void activate() {
-                SwingUtilities.invokeLater(() -> {
+                EdtDispatch.postDeferred("viewport-panel-installer", () -> {
                     if (handleClosed) {
                         return;
                     }

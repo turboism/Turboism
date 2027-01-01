@@ -4,6 +4,7 @@ import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.UiInlineLabel;
 import dev.turboism.sdk.ui.resource.UiIconRef;
+import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.panel.widget.SearchInputPanel;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -44,7 +45,6 @@ import javax.swing.SwingUtilities;
 
 /** Renders immutable SDK panel values into runtime-owned Swing components. */
 public final class SwingPanelViewRenderer {
-
     private static final String VIEW_STATE = "turboism.panel.view";
     private static final String SELECT_SYNCING = "turboism.panel.select.syncing";
     private static final String ACCENT_COLOR_KEY = "Component.accentColor";
@@ -1210,7 +1210,7 @@ public final class SwingPanelViewRenderer {
         private void schedule() {
             if (pending) return;
             pending = true;
-            SwingUtilities.invokeLater(this::apply);
+            EdtDispatch.postDeferred("swing-panel-view-renderer", this::apply);
         }
 
         private void apply() {

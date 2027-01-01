@@ -11,7 +11,6 @@ import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycle
 import dev.turboism.bootstrap.Admission;
 import dev.turboism.bootstrap.BridgeFactory;
 import dev.turboism.bootstrap.BridgeLayer;
-import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.JvmCheck;
 import dev.turboism.bootstrap.NativeOptimizationPolicy;
@@ -29,7 +28,6 @@ import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -196,34 +194,6 @@ public final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseabl
                 context, CANDIDATES, DeferredGlErrorCheckTarget::forReviewedVersion);
     }
 
-    /**
-     * Declares the reviewed error and frame owners verified during installation so the phase pass
-     * can pre-capture their loaded bytes in a single batch.
-     * @param environment the environment
-     * @return the result
-     */
-    public static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
-        final InstallContext context = InstallContext.of(environment);
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature(), () -> true)) {
-            return List.of();
-        }
-        final Optional<DeferredGlErrorCheckTarget> resolved = resolve(context);
-        if (resolved.isEmpty()) {
-            return List.of();
-        }
-        final DeferredGlErrorCheckTarget target = resolved.get();
-        final List<Class<?>> targets = new ArrayList<>(2);
-        VerifiedHookInstallerSupport.addPrecaptureClass(
-                targets,
-                context.instrumentation(),
-                VerifiedHookInstallerSupport.loadClassForPrecapture(context.hostLoader(), target.errorOwner()));
-        VerifiedHookInstallerSupport.addPrecaptureClass(
-                targets,
-                context.instrumentation(),
-                VerifiedHookInstallerSupport.loadClassForPrecapture(context.hostLoader(), target.frameOwner()));
-        return targets;
-    }
-
     /** Refusal thrown during sequential prepare when composed mode observes a missing or unready uniform seam. */
     public static final class SeamRefusalException extends NativeOptimizationPolicy.SeamRefusalException {
 
@@ -235,8 +205,6 @@ public final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseabl
     private static List<WeaveTarget> targets(
             final DeferredGlErrorCheckTarget target, final WeaveSource source, final boolean standaloneMode)
             throws Exception {
-        final Class<?> errorType = source.load(target.errorOwner());
-        final Class<?> frameType = source.load(target.frameOwner());
         if (GlGetErrorElisionTransformer.isInstalled(source.loader(), target.errorOwner())) {
             // The test-only elision already consumed the error-check site;
             // deferred checking is the production replacement, not a stacking
@@ -248,8 +216,8 @@ public final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseabl
         if (DeferredGlErrorAccessors.resolve(source.loader()) == null) {
             throw new IllegalStateException("deferred error check report path absent");
         }
-        final byte[] errorReference = source.referenceBytes(errorType);
-        final byte[] frameReference = source.referenceBytes(frameType);
+        final byte[] errorReference = source.referenceBytes(target.errorOwner());
+        final byte[] frameReference = source.referenceBytes(target.frameOwner());
         final DeferredGlErrorCheckTransformer transformer = new DeferredGlErrorCheckTransformer(
                 source.loader(), source.artifact(), errorReference, frameReference, target, standaloneMode);
         final List<String> errorComposed = standaloneMode
@@ -259,7 +227,6 @@ public final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseabl
                         errorReference,
                         UniformLocationLifecycleTransformer.Role.ERROR,
                         target.version(),
-                        errorType,
                         target.errorOwner(),
                         DeferredGlErrorCheckTarget.ERROR_METHOD,
                         DeferredGlErrorCheckTarget.ERROR_DESCRIPTOR);
@@ -273,38 +240,54 @@ public final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseabl
                         frameReference,
                         UniformLocationLifecycleTransformer.Role.FRAME,
                         target.version(),
-                        frameType,
                         target.frameOwner(),
                         DeferredGlErrorCheckTarget.FRAME_METHOD,
                         DeferredGlErrorCheckTarget.FRAME_DESCRIPTOR);
         if (frameComposed != null) {
             transformer.acceptComposedShape(target.frameOwner(), frameComposed);
         }
-        final Map<Class<?>, byte[]> observed = VerifiedHookInstallerSupport.captureLoadedBytes(
-                source.instrumentation(),
-                List.of(errorType, frameType),
-                "deferred-check class unmodifiable",
-                "deferred-check capture absent",
-                null);
+        final Class<?> errorLoaded = source.loadedOrNull(target.errorOwner());
+        final Class<?> frameLoaded = source.loadedOrNull(target.frameOwner());
+        final List<Class<?>> loadedCaptureTargets = new ArrayList<>(2);
+        if (errorLoaded != null) {
+            loadedCaptureTargets.add(errorLoaded);
+        }
+        if (frameLoaded != null) {
+            loadedCaptureTargets.add(frameLoaded);
+        }
+        final Map<Class<?>, byte[]> observed = loadedCaptureTargets.isEmpty()
+                ? Map.of()
+                : VerifiedHookInstallerSupport.captureLoadedBytes(
+                        source.instrumentation(),
+                        loadedCaptureTargets,
+                        "deferred-check class unmodifiable",
+                        "deferred-check capture absent",
+                        null);
         verify(
-                errorType,
-                observed.get(errorType),
+                errorLoaded,
+                errorLoaded == null ? null : observed.get(errorLoaded),
                 errorReference,
                 target.errorOwner(),
                 DeferredGlErrorCheckTarget.ERROR_METHOD,
                 DeferredGlErrorCheckTarget.ERROR_DESCRIPTOR,
                 errorComposed);
         verify(
-                frameType,
-                observed.get(frameType),
+                frameLoaded,
+                frameLoaded == null ? null : observed.get(frameLoaded),
                 frameReference,
                 target.frameOwner(),
                 DeferredGlErrorCheckTarget.FRAME_METHOD,
                 DeferredGlErrorCheckTarget.FRAME_DESCRIPTOR,
                 frameComposed);
         return List.of(
-                new WeaveTarget(errorType, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
-                new WeaveTarget(frameType, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+                source.target(
+                        target.errorOwner(), transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
+                source.target(
+                        target.frameOwner(),
+                        transformer,
+                        EXPECTED_MATCHES,
+                        transformer::matches,
+                        transformer::failure));
     }
 
     /**
@@ -319,20 +302,17 @@ public final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseabl
             final byte[] reference,
             final UniformLocationLifecycleTransformer.Role role,
             final String editorVersion,
-            final Class<?> type,
             final String owner,
             final String method,
             final String descriptor) {
         try {
             final var probe = new UniformLocationLifecycleTransformer(
                     source.loader(), source.artifact(), reference, role, editorVersion);
-            final byte[] output = probe.transform(
-                    type.getModule(),
-                    source.loader(),
-                    type.getName().replace('.', '/'),
-                    null,
-                    type.getProtectionDomain(),
-                    reference);
+            final var syntheticDomain = new java.security.ProtectionDomain(
+                    new java.security.CodeSource(
+                            source.artifact().toUri().toURL(), (java.security.cert.Certificate[]) null),
+                    null);
+            final byte[] output = probe.transform(null, source.loader(), owner, null, syntheticDomain, reference);
             return output == null
                     ? null
                     : ReviewedMethodShape.inspectClass(output, owner).read(method, descriptor);
@@ -342,21 +322,27 @@ public final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseabl
     }
 
     private static void verify(
-            final Class<?> type,
+            final Class<?> loadedType,
             final byte[] actual,
             final byte[] reference,
             final String owner,
             final String method,
             final String descriptor,
             final List<String> composed) {
-        if (actual == null) {
-            throw new IllegalStateException("deferred-check capture absent: " + type.getName());
-        }
         final ReviewedMethodShape.ClassShapes officialShapes = ReviewedMethodShape.inspectClass(reference, owner);
-        final ReviewedMethodShape.ClassShapes observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
         final List<String> official = officialShapes.read(method, descriptor);
+        if (official == null) {
+            throw new IllegalStateException("deferred-check body mismatch: " + owner);
+        }
+        if (loadedType == null) {
+            return;
+        }
+        if (actual == null) {
+            throw new IllegalStateException("deferred-check capture absent: " + loadedType.getName());
+        }
+        final ReviewedMethodShape.ClassShapes observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
         final List<String> observed = observedShapes.read(method, descriptor);
-        if (official == null || observed == null || (!official.equals(observed) && !observed.equals(composed))) {
+        if (observed == null || (!official.equals(observed) && !observed.equals(composed))) {
             throw new IllegalStateException("deferred-check body mismatch: " + owner);
         }
     }

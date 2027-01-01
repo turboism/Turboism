@@ -51,32 +51,45 @@ abstract class EditorObjectReadSnapshotSupport {
 
     EditorAuthoringTransactionCoordinator coordinator;
 
-    EditorObjectCallSites sharedObjectCallSites;
+    GeneratedEditorObjectCallSites sharedObjectCallSites;
 
     final ThreadLocal<ExplicitScope> explicitScope = new ThreadLocal<>();
 
-    volatile EditorObjectReadCallSites callSites;
+    volatile GeneratedEditorObjectReadCallSites callSites;
+
+    volatile dev.turboism.mapping.verification.VerifiedCallSiteBundle compositionBundle;
+
+    volatile dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionReadSupport compositionSupport;
 
     volatile boolean closed;
 
     /** Maximum pixels for a single native texture or atlas raster (16384 x 16384). */
     public static final long MAX_TEXTURE_PIXELS = 16384L * 16384L;
 
-    EditorObjectReadCallSites handles() {
-        EditorObjectReadCallSites current = callSites;
-        if (current != null) {
-            return current;
-        }
+    GeneratedEditorObjectReadCallSites handles() {
+        GeneratedEditorObjectReadCallSites current = callSites;
+        if (current != null) return current;
         synchronized (this) {
-            if (closed) {
-                throw new IllegalStateException("EditorObjectReadCore is closed.");
+            if (closed) throw new IllegalStateException("EditorObjectReadCore is closed.");
+            if (callSites == null) callSites = GeneratedEditorObjectReadCallSites.bind(resolver);
+            return callSites;
+        }
+    }
+
+    dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionReadSupport composition() {
+        var current = compositionSupport;
+        if (current != null) return current;
+        synchronized (this) {
+            if (closed) throw new IllegalStateException("EditorObjectReadCore is closed.");
+            if (compositionSupport == null) {
+                compositionSupport =
+                        dev.turboism.mapping.verification.VerifiedCallSiteBundle.build(resolver, bundle -> {
+                            compositionBundle = bundle;
+                            return dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionReadSupport
+                                    .bind(bundle);
+                        });
             }
-            current = callSites;
-            if (current == null) {
-                current = EditorObjectReadCallSites.bind(resolver, sharedObjectCallSites);
-                callSites = current;
-            }
-            return current;
+            return compositionSupport;
         }
     }
 
@@ -320,7 +333,8 @@ abstract class EditorObjectReadSnapshotSupport {
             final Object model,
             final GlueRef glue,
             final String alias) {
-        final Object target = handles().glueTargetSite(alias).invoke(glue.source());
+        final Object target =
+                EditorObjectCallSiteRouting.glueTargetSite(handles(), alias).invoke(glue.source());
         if (target == null) throw unavailable("Editor Glue target ArtMesh is unavailable.");
         final ReadSnapshotState scope = activeReadSnapshot(identity, modelSource, model);
         if (scope != null) {
@@ -379,7 +393,7 @@ abstract class EditorObjectReadSnapshotSupport {
      * @return the source flag
      */
     public boolean sourceFlag(final String alias, final Object source, final String label) {
-        return flag(handles().sourceFlagSite(alias).invoke(source), label);
+        return flag(EditorObjectCallSiteRouting.sourceFlagSite(handles(), alias).invoke(source), label);
     }
 
     boolean sourceFlag(
@@ -523,11 +537,44 @@ abstract class EditorObjectReadSnapshotSupport {
      */
     public void requireCurrentPartSource(final Object modelSource, final Object partSource) {
         if (partSource == null) return;
-        final List<?> parts = list(handles().modelSourceParts().invoke(modelSource), "Editor Part source collection");
-        for (Object candidate : parts) {
-            if (candidate == partSource) return;
+        if (!containsPartSourceUnscoped(modelSource, partSource)) {
+            throw stale("Part", partSourceIdForError(partSource));
         }
-        throw stale("Part", objectId(partSource));
+    }
+
+    /**
+     * Part source validated against the active read snapshot when a read scope is open.
+     *
+     * @param identity the identity
+     * @param modelSource the model source
+     * @param model the model
+     * @param partSource the part source
+     */
+    public void requireCurrentPartSource(
+            final String identity, final Object modelSource, final Object model, final Object partSource) {
+        if (partSource == null) return;
+        if (!containsPartSource(identity, modelSource, model, partSource)) {
+            throw stale("Part", partSourceIdForError(partSource));
+        }
+    }
+
+    boolean containsPartSourceUnscoped(final Object modelSource, final Object partSource) {
+        final Object raw = handles().modelSourceParts().invoke(modelSource);
+        if (!(raw instanceof List<?> parts)) {
+            throw unavailable("Editor Part source collection is unavailable.");
+        }
+        for (Object candidate : parts) {
+            if (candidate == partSource) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String partSourceIdForError(final Object partSource) {
+        return handles().partSourceClass().isInstance(partSource)
+                ? partId(partSource).value()
+                : objectId(partSource);
     }
 
     /**
@@ -541,7 +588,7 @@ abstract class EditorObjectReadSnapshotSupport {
     public void requireCurrentDeformerSource(
             final String identity, final Object modelSource, final Object model, final Object deformerSource) {
         if (deformerSource == null) return;
-        if (deformerRefs(identity, modelSource, model).stream().noneMatch(value -> value.source() == deformerSource)) {
+        if (!containsDeformerSource(identity, modelSource, model, deformerSource)) {
             throw stale("Deformer", objectId(deformerSource));
         }
     }
@@ -556,7 +603,7 @@ abstract class EditorObjectReadSnapshotSupport {
      */
     public void requireCurrentArtMeshSource(
             final String identity, final Object modelSource, final Object model, final Object artMeshSource) {
-        if (artMeshes(identity, modelSource, model).stream().noneMatch(value -> value.source() == artMeshSource)) {
+        if (!containsArtMeshSource(identity, modelSource, model, artMeshSource)) {
             throw stale("ArtMesh", objectId(artMeshSource));
         }
     }
@@ -844,7 +891,7 @@ abstract class EditorObjectReadSnapshotSupport {
      * @return the art path blend mode
      */
     public dev.turboism.sdk.cubism.model.BlendMode artPathBlendMode(final Object artPathSource) {
-        return handles().composition.artPathBlendMode(artPathSource);
+        return composition().artPathBlendMode(artPathSource);
     }
 
     /**
@@ -854,7 +901,7 @@ abstract class EditorObjectReadSnapshotSupport {
      * @return the art path color composition
      */
     public dev.turboism.sdk.cubism.model.ColorComposition artPathColorComposition(final Object artPathSource) {
-        return handles().composition.artPathColorComposition(artPathSource);
+        return composition().artPathColorComposition(artPathSource);
     }
 
     /**
@@ -895,6 +942,15 @@ abstract class EditorObjectReadSnapshotSupport {
      * @return the deformer refs
      */
     public abstract List<DeformerRef> deformerRefs(final String identity, final Object source, final Object model);
+
+    abstract boolean containsArtMeshSource(
+            final String identity, final Object modelSource, final Object model, final Object artMeshSource);
+
+    abstract boolean containsDeformerSource(
+            final String identity, final Object modelSource, final Object model, final Object deformerSource);
+
+    abstract boolean containsPartSource(
+            final String identity, final Object modelSource, final Object model, final Object partSource);
 
     record ArtMeshSnapshot(List<?> sources, IdentityHashMap<Object, Object> instancesBySource) {
         boolean contains(final Object source) {

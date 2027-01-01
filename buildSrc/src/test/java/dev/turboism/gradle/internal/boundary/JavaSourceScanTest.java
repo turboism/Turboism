@@ -722,6 +722,179 @@ class JavaSourceScanTest {
                         List.of("class DurableFiles { Object x = StandardCopyOption.ATOMIC_MOVE; }"))));
     }
 
+    @Test
+    void rejectsDirectForkJoinCommonPoolCallsAndStaticImportsAndIgnoresComments() {
+        String note = "pass an explicit bounded executor instead of relying on ForkJoinPool.commonPool()";
+        List<String> violations = JavaSourceScan.commonPoolAsyncCalls(source(
+                "import java.util.concurrent.ForkJoinPool;",
+                "import static java.util.concurrent.ForkJoinPool.commonPool;",
+                "class Fixture {",
+                "    Object a() { return ForkJoinPool.commonPool().submit(() -> {}); }",
+                "    Object b() { return java.util.concurrent.ForkJoinPool . commonPool(); }",
+                "    // ForkJoinPool.commonPool()",
+                "    /* import static java.util.concurrent.ForkJoinPool.commonPool; */",
+                "    String doc = \"ForkJoinPool.commonPool()\";",
+                "}"));
+        assertEquals(
+                List.of(
+                        "Forbidden commonPool static import 'ForkJoinPool.commonPool' in " + FIXTURE + ":2: " + note,
+                        "Forbidden commonPool call 'ForkJoinPool.commonPool()' in " + FIXTURE + ":4: " + note,
+                        "Forbidden commonPool call 'ForkJoinPool.commonPool()' in " + FIXTURE + ":5: " + note),
+                violations);
+    }
+
+    @Test
+    void rejectsRawEdtDispatchInRuntimeOutsideEdtDispatchAndAllowsEdtDispatchAndNonRuntime() {
+        String runtimeFile = "runtime/src/main/java/dev/turboism/ui/Fixture.java";
+        String note =
+                "route EDT dispatch through EdtDispatch.post / EdtDispatch.postDeferred / EdtDispatch.call instead of raw SwingUtilities/EventQueue";
+        List<String> violations = JavaSourceScan.rawEdtDispatchCalls(new JavaSourceScan.SourceFile(
+                runtimeFile,
+                List.of(
+                        "import static javax.swing.SwingUtilities.invokeLater;",
+                        "import static java.awt.EventQueue.invokeAndWait;",
+                        "class Fixture {",
+                        "    void a() { SwingUtilities.invokeLater(() -> {}); }",
+                        "    void b() { EventQueue . invokeLater(() -> {}); }",
+                        "    void c() throws Exception { javax.swing.SwingUtilities.invokeAndWait(() -> {}); }",
+                        "    void d() throws Exception { java.awt.EventQueue.invokeAndWait(() -> {}); }",
+                        "    // SwingUtilities.invokeLater(() -> {})",
+                        "    /* EventQueue.invokeAndWait(() -> {}) */",
+                        "    String doc = \"SwingUtilities.invokeLater(() -> {})\";",
+                        "}")));
+        assertEquals(
+                List.of(
+                        "Forbidden raw EDT dispatch static import in " + runtimeFile + ":1: " + note,
+                        "Forbidden raw EDT dispatch static import in " + runtimeFile + ":2: " + note,
+                        "Forbidden raw EDT dispatch 'SwingUtilities.invokeLater(...)' in " + runtimeFile + ":4: "
+                                + note,
+                        "Forbidden raw EDT dispatch 'EventQueue.invokeLater(...)' in " + runtimeFile + ":5: " + note,
+                        "Forbidden raw EDT dispatch 'SwingUtilities.invokeAndWait(...)' in " + runtimeFile + ":6: "
+                                + note,
+                        "Forbidden raw EDT dispatch 'EventQueue.invokeAndWait(...)' in " + runtimeFile + ":7: " + note),
+                violations);
+
+        assertTrue(JavaSourceScan.rawEdtDispatchCalls(new JavaSourceScan.SourceFile(
+                        "runtime/src/main/java/dev/turboism/ui/host/EdtDispatch.java",
+                        List.of("class EdtDispatch { void run(Runnable r) { SwingUtilities.invokeLater(r); } }")))
+                .isEmpty());
+        assertTrue(JavaSourceScan.rawEdtDispatchCalls(new JavaSourceScan.SourceFile(
+                        FIXTURE, List.of("class Fixture { void run(Runnable r) { SwingUtilities.invokeLater(r); } }")))
+                .isEmpty());
+    }
+
+    @Test
+    void rejectsRawPluginEscapeKeyStrokesAndAllowsCommentsStringsImeKeyListenerAndSharedLibs() {
+        List<String> violations = JavaSourceScan.rawPluginEscapeKeyStrokes(source(
+                "import java.awt.event.KeyEvent;",
+                "import javax.swing.KeyStroke;",
+                "class Fixture {",
+                "    // KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0) in a comment",
+                "    /* KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0) in a block comment */",
+                "    String doc = \"KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0)\";",
+                "    void a() { Object k = KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0); }",
+                "    void b() { Object k = javax.swing.KeyStroke . getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0); }",
+                "}"));
+        assertEquals(
+                List.of(
+                        "Forbidden raw Escape KeyStroke binding in " + FIXTURE
+                                + ":7: use dev.turboism.plugin.swingutils.SwingDialogShortcuts",
+                        "Forbidden raw Escape KeyStroke binding in " + FIXTURE
+                                + ":8: use dev.turboism.plugin.swingutils.SwingDialogShortcuts"),
+                violations);
+
+        // IME-aware KeyAdapter (such as AcpSlashCommands.java:L281) must not trigger false positives.
+        assertEquals(
+                List.of(),
+                JavaSourceScan.rawPluginEscapeKeyStrokes(new JavaSourceScan.SourceFile(
+                        "plugins/acp/src/main/java/dev/turboism/plugin/acp/ui/AcpSlashCommands.java",
+                        List.of(
+                                "class AcpSlashCommands {",
+                                "    void keyPressed(java.awt.event.KeyEvent event) {",
+                                "        if (event.getKeyCode() == KeyEvent.VK_ESCAPE) hide();",
+                                "    }",
+                                "}"))));
+
+        // Shared library implementation itself is exempt.
+        assertEquals(
+                List.of(),
+                JavaSourceScan.rawPluginEscapeKeyStrokes(new JavaSourceScan.SourceFile(
+                        "plugins/shared/swing-utils/src/main/java/dev/turboism/plugin/swingutils/SwingDialogShortcuts.java",
+                        List.of(
+                                "class SwingDialogShortcuts {",
+                                "    private static final Object K = KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0);",
+                                "}"))));
+    }
+
+    @Test
+    void rejectsRawPluginRecursiveDeletesAndAllowsCommentsStringsSeparateMethodsAndSharedLibs() {
+        List<String> violations = JavaSourceScan.rawPluginRecursiveDeletes(source(
+                "import java.nio.file.Files;",
+                "import java.nio.file.Path;",
+                "import java.util.Comparator;",
+                "class Fixture {",
+                "    // Files.walk(dir) + Files.deleteIfExists(p) in a comment",
+                "    String doc = \"Files.walk(dir) Files.deleteIfExists(p)\";",
+                "    void clean(Path dir) throws Exception {",
+                "        try (var walk = Files.walk(dir)) {",
+                "            for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {",
+                "                Files.deleteIfExists(p);",
+                "            }",
+                "        }",
+                "    }",
+                "    void cleanDirect(Path dir) throws Exception {",
+                "        Files.walk(dir).sorted(Comparator.reverseOrder()).forEach(Files::delete);",
+                "    }",
+                "}"));
+        assertEquals(
+                List.of(
+                        "Forbidden raw Files.walk recursive delete in " + FIXTURE
+                                + ":8: use dev.turboism.plugin.ioutils.PluginRecursiveDeletes",
+                        "Forbidden raw Files.walk recursive delete in " + FIXTURE
+                                + ":15: use dev.turboism.plugin.ioutils.PluginRecursiveDeletes"),
+                violations);
+
+        // Separate search and single-file delete methods (e.g. NativeSessionReplay) must not be flagged.
+        assertEquals(
+                List.of(),
+                JavaSourceScan.rawPluginRecursiveDeletes(new JavaSourceScan.SourceFile(
+                        "plugins/acp/src/main/java/dev/turboism/plugin/acp/protocol/NativeSessionReplay.java",
+                        List.of(
+                                "class NativeSessionReplay {",
+                                "    static void deleteSingle(Path file) throws Exception {",
+                                "        Files.deleteIfExists(file);",
+                                "    }",
+                                "    static Path find(Path root) throws Exception {",
+                                "        try (var entries = Files.walk(root, 2)) {",
+                                "            return entries.findFirst().orElse(null);",
+                                "        }",
+                                "    }",
+                                "}"))));
+
+        // Comments and string literals mentioning both tokens must not be flagged.
+        assertEquals(
+                List.of(),
+                JavaSourceScan.rawPluginRecursiveDeletes(source(
+                        "class Fixture {",
+                        "    void doc() {",
+                        "        // Files.walk(dir) followed by Files.deleteIfExists(p)",
+                        "        String note = \"Files.walk(dir) Files.delete(p)\";",
+                        "    }",
+                        "}")));
+
+        // Shared library directory is exempt.
+        assertEquals(
+                List.of(),
+                JavaSourceScan.rawPluginRecursiveDeletes(new JavaSourceScan.SourceFile(
+                        "plugins/shared/io-utils/src/main/java/dev/turboism/plugin/ioutils/PluginRecursiveDeletes.java",
+                        List.of(
+                                "class PluginRecursiveDeletes {",
+                                "    void delete(Path dir) throws Exception {",
+                                "        try (var walk = Files.walk(dir)) { Files.deleteIfExists(dir); }",
+                                "    }",
+                                "}"))));
+    }
+
     private static JavaSourceScan.SourceFile source(String... lines) {
         return new JavaSourceScan.SourceFile(FIXTURE, List.of(lines));
     }

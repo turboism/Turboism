@@ -887,9 +887,7 @@ final class ProjectedTrackEffectsSupport {
     private Object encodeEffectParameterIds(final List<ParameterId> parameterIds) {
         final List<Object> list = newNativeList(core, "Editor animation effect parameter attribute ids");
         for (final ParameterId parameterId : parameterIds) {
-            final Object attrId =
-                    core.handles().animation().newAttrIdCreate().construct("live2dParam_" + parameterId.value());
-            list.add(attrId);
+            list.add(core.handles().animation().newAttrIdCreate().construct("live2dParam_" + parameterId.value()));
         }
         return list;
     }

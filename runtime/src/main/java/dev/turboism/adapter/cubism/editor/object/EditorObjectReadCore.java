@@ -88,7 +88,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin,
             final java.util.function.Function<String, Boolean> lazyPublish,
             final EditorAuthoringTransactionCoordinator coordinator,
-            final EditorObjectCallSites sharedObjectCallSites) {
+            final GeneratedEditorObjectCallSites sharedObjectCallSites) {
         this.coordinator = coordinator;
         this.resolver = resolver;
         this.currentGuard = currentGuard;
@@ -101,10 +101,16 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
     @Override
     public synchronized void close() {
         closed = true;
-        final EditorObjectReadCallSites current = callSites;
+        final GeneratedEditorObjectReadCallSites current = callSites;
         callSites = null;
         if (current != null) {
             current.close();
+        }
+        final var currentCompositionBundle = compositionBundle;
+        compositionBundle = null;
+        compositionSupport = null;
+        if (currentCompositionBundle != null) {
+            currentCompositionBundle.close();
         }
     }
 
@@ -295,11 +301,11 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         }
         final int width = integer(handles().writableImageWidth().invoke(image), "texture pixel width");
         final int height = integer(handles().writableImageHeight().invoke(image), "texture pixel height");
-        if (!withinPixelBudget(width, height)) {
+        if (!TextureThumbnail.withinPixelBudget(width, height)) {
             diagnose("the texture raster exceeds the pixel budget: " + width + "x" + height);
             return Optional.empty();
         }
-        final double[] uvToPixel = uvToPixelAffine(cached, rawWidth, rawHeight);
+        final double[] uvToPixel = TextureThumbnail.uvToPixelAffine(handles(), cached, rawWidth, rawHeight);
         if (uvToPixel == null) {
             diagnose("the cached image has no invertible raw-to-cached transform");
             return Optional.empty();
@@ -321,17 +327,8 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         return Optional.of(new TexturePixels(width, height, argb, uvToPixel));
     }
 
-    /**
-     * Checks the raster against the native texture pixel limit so a pathological texture cannot
-     * exhaust the heap before the copy starts while still admitting up to 16384x16384 atlases.
-     */
-    static boolean withinPixelBudget(final int width, final int height) {
-        return width >= 1 && height >= 1 && (long) width * (long) height <= MAX_TEXTURE_PIXELS;
-    }
-
-    private static final dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope<
-                    GeneratedEditorObjectImageReadCallSites>
-            IMAGE_READ_CALL_SITES = new dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope<>(
+    private static final dev.turboism.mapping.callsite.CallSiteScope<GeneratedEditorObjectImageReadCallSites>
+            IMAGE_READ_CALL_SITES = new dev.turboism.mapping.callsite.CallSiteScope<>(
                     GeneratedEditorObjectImageReadCallSites::bind,
                     GeneratedEditorObjectImageReadCallSites::isClosed,
                     GeneratedEditorObjectImageReadCallSites::close);
@@ -355,11 +352,11 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             }
             final int width = integer(sites.writableImageWidth().invoke(image), "texture pixel width");
             final int height = integer(sites.writableImageHeight().invoke(image), "texture pixel height");
-            if (!withinPixelBudget(width, height)) {
+            if (!TextureThumbnail.withinPixelBudget(width, height)) {
                 return Optional.empty();
             }
-            final int[] argb =
-                    readArgbRaster(sites.writableImageIntBuffer(), sites.writableImageBuffered(), image, width, height);
+            final int[] argb = TextureThumbnail.readArgbRaster(
+                    sites.writableImageIntBuffer(), sites.writableImageBuffered(), image, width, height);
             if (argb == null) {
                 return Optional.empty();
             }
@@ -400,64 +397,9 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
      * image is the fallback for cached images that only expose a buffered surface.
      */
     int[] argbRaster(final Object image, final int width, final int height) {
-        final EditorObjectReadCallSites h = handles();
-        return readArgbRaster(h.writableImageIntBuffer(), h.writableImageJbuffered(), image, width, height);
-    }
-
-    static int[] readArgbRaster(
-            final dev.turboism.mapping.verification.VerifiedMethodCallSite intBufferSite,
-            final dev.turboism.mapping.verification.VerifiedMethodCallSite jbufferedSite,
-            final Object image,
-            final int width,
-            final int height) {
-        final Object buffer = intBufferSite.invoke(image);
-        if (buffer instanceof int[] raster && (long) raster.length >= (long) width * height) {
-            return java.util.Arrays.copyOf(raster, width * height);
-        }
-        final Object buffered = jbufferedSite.invoke(image);
-        if (buffered instanceof java.awt.image.BufferedImage awt
-                && awt.getWidth() >= width
-                && awt.getHeight() >= height) {
-            return awt.getRGB(0, 0, width, height, null, 0, width);
-        }
-        return null;
-    }
-
-    /**
-     * Derives the mesh uv to raster pixel affine. The host expresses mesh uvs in the cached-image
-     * 0..1 space, which the raw-01 to cached-01 transform maps onto the raw image. Inverting that
-     * transform returns raw 0..1 coordinates, and scaling by the raw extent yields raw pixels. Raw
-     * pixels equal raster pixels for a 1:1 cached image, so callers clamp the padding remainder.
-     */
-    double[] uvToPixelAffine(final Object cached, final int rawWidth, final int rawHeight) {
-        try {
-            final Object affine = handles().cachedImageRaw01ToCached01().invoke(cached);
-            if (affine == null) return null;
-            final Object matrix = handles().caffineMatrix().invoke(affine);
-            if (!(matrix instanceof float[] values) || values.length < AFFINE_COMPONENT_COUNT) return null;
-            final double m00 = values[0];
-            final double m01 = values[1];
-            final double m02 = values[2];
-            final double m10 = values[3];
-            final double m11 = values[4];
-            final double m12 = values[5];
-            final double determinant = m00 * m11 - m01 * m10;
-            if (!Double.isFinite(determinant) || Math.abs(determinant) < MINIMUM_INVERTIBLE_DETERMINANT) return null;
-            final double[] result = {
-                rawWidth * m11 / determinant,
-                -rawWidth * m01 / determinant,
-                rawWidth * (m01 * m12 - m11 * m02) / determinant,
-                -rawHeight * m10 / determinant,
-                rawHeight * m00 / determinant,
-                rawHeight * (m10 * m02 - m00 * m12) / determinant
-            };
-            for (double component : result) {
-                if (!Double.isFinite(component)) return null;
-            }
-            return result;
-        } catch (RuntimeException unavailable) {
-            return null;
-        }
+        final GeneratedEditorObjectReadCallSites h = handles();
+        return TextureThumbnail.readArgbRaster(
+                h.writableImageIntBuffer(), h.writableImageJbuffered(), image, width, height);
     }
 
     /**
@@ -543,6 +485,100 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Finds an ArtMesh reference by its identifier, using the active read-snapshot hash index when
+     * a read scope is open.
+     *
+     * @param identity document identity
+     * @param source model source
+     * @param model live host model
+     * @param artMeshId ArtMesh identifier string
+     * @return matching ArtMesh reference, or empty if absent
+     */
+    public Optional<ObjectRef> findArtMeshRefById(
+            final String identity, final Object source, final Object model, final String artMeshId) {
+        Objects.requireNonNull(artMeshId, "artMeshId");
+        final ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+        if (scope != null && !sourceBatchActive()) {
+            final List<ObjectRef> refs = artMeshes(identity, source, model);
+            return Optional.ofNullable(scope.artMeshRefById(refs).get(artMeshId));
+        }
+        for (ObjectRef ref : artMeshes(identity, source, model)) {
+            if (ref.id().equals(artMeshId)) {
+                return Optional.of(ref);
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    boolean containsArtMeshSource(
+            final String identity, final Object modelSource, final Object model, final Object artMeshSource) {
+        if (artMeshSource == null) {
+            return false;
+        }
+        final ReadSnapshotState scope = activeReadSnapshot(identity, modelSource, model);
+        if (scope != null && !sourceBatchActive()) {
+            final List<ObjectRef> refs = artMeshes(identity, modelSource, model);
+            return scope.artMeshRefBySource(refs).containsKey(artMeshSource);
+        }
+        for (ObjectRef ref : artMeshes(identity, modelSource, model)) {
+            if (ref.source() == artMeshSource) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    boolean containsDeformerSource(
+            final String identity, final Object modelSource, final Object model, final Object deformerSource) {
+        if (deformerSource == null) {
+            return false;
+        }
+        final ReadSnapshotState scope = activeReadSnapshot(identity, modelSource, model);
+        if (scope != null) {
+            final List<DeformerRef> refs = deformerRefs(identity, modelSource, model);
+            return scope.deformerRefBySource(refs).containsKey(deformerSource);
+        }
+        for (DeformerRef ref : deformerRefs(identity, modelSource, model)) {
+            if (ref.source() == deformerSource) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    boolean containsPartSource(
+            final String identity, final Object modelSource, final Object model, final Object partSource) {
+        if (partSource == null) {
+            return false;
+        }
+        final ReadSnapshotState scope = activeReadSnapshot(identity, modelSource, model);
+        if (scope != null) {
+            currentGuard.requireCurrent(identity, model);
+            return scope.partRefBySource(() -> enumeratePartSources(modelSource))
+                    .containsKey(partSource);
+        }
+        return containsPartSourceUnscoped(modelSource, partSource);
+    }
+
+    private List<NamedSource> enumeratePartSources(final Object modelSource) {
+        final Object raw = handles().modelSourceParts().invoke(modelSource);
+        if (!(raw instanceof List<?> parts)) {
+            throw unavailable("Editor Part source collection is unavailable.");
+        }
+        final ArrayList<NamedSource> values = new ArrayList<>(parts.size());
+        for (Object partSource : parts) {
+            if (!handles().partSourceClass().isInstance(partSource)) {
+                continue;
+            }
+            values.add(new NamedSource(partId(partSource).value(), partSource));
+        }
+        return List.copyOf(values);
     }
 
     /**
@@ -681,6 +717,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         List<ObjectRef> artMeshes;
         IdentityHashMap<Object, Integer> artMeshIndexBySource;
         IdentityHashMap<Object, ObjectRef> artMeshRefBySource;
+        Map<String, ObjectRef> artMeshRefById;
         Map<String, ArtMeshId> artMeshIdsByGuid;
         IdentityHashMap<Object, ArtMeshId> artMeshIdsByGuidObject;
         Map<String, Object> artMeshSourceById;
@@ -703,6 +740,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
 
         List<NamedSource> partSources;
         Map<String, Object> partSourceById;
+        IdentityHashMap<Object, NamedSource> partRefBySource;
         final Map<Object, Object> customCache = new HashMap<>();
 
         List<NamedSource> aliasSources;
@@ -728,79 +766,57 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
 
         IdentityHashMap<Object, Integer> artMeshIndexBySource(final List<ObjectRef> meshes) {
             if (artMeshIndexBySource == null) {
-                final IdentityHashMap<Object, Integer> map = new IdentityHashMap<>(meshes.size());
-                for (int index = 0; index < meshes.size(); index++) {
-                    map.put(meshes.get(index).source(), index);
-                }
-                artMeshIndexBySource = map;
+                artMeshIndexBySource = EditorHostCollections.identityPositions(meshes, ObjectRef::source);
             }
             return artMeshIndexBySource;
         }
 
         IdentityHashMap<Object, ObjectRef> artMeshRefBySource(final List<ObjectRef> meshes) {
             if (artMeshRefBySource == null) {
-                final IdentityHashMap<Object, ObjectRef> map = new IdentityHashMap<>(meshes.size());
-                for (ObjectRef mesh : meshes) {
-                    map.put(mesh.source(), mesh);
-                }
-                artMeshRefBySource = map;
+                artMeshRefBySource = EditorHostCollections.identityIndex(meshes, ObjectRef::source, false);
             }
             return artMeshRefBySource;
         }
 
+        Map<String, ObjectRef> artMeshRefById(final List<ObjectRef> meshes) {
+            if (artMeshRefById == null) {
+                artMeshRefById = EditorHostCollections.indexFirst(meshes, ObjectRef::id, mesh -> mesh);
+            }
+            return artMeshRefById;
+        }
+
         IdentityHashMap<Object, DeformerRef> deformerRefBySource(final List<DeformerRef> refs) {
             if (deformerRefBySource == null) {
-                final IdentityHashMap<Object, DeformerRef> map = new IdentityHashMap<>(refs.size());
-                for (DeformerRef ref : refs) {
-                    map.put(ref.source(), ref);
-                }
-                deformerRefBySource = map;
+                deformerRefBySource = EditorHostCollections.identityIndex(refs, DeformerRef::source, false);
             }
             return deformerRefBySource;
         }
 
         Map<String, DeformerRef> deformerRefById(final List<DeformerRef> refs) {
             if (deformerRefById == null) {
-                final HashMap<String, DeformerRef> map = new HashMap<>(Math.max(16, (int) (refs.size() / 0.75F) + 1));
-                for (DeformerRef ref : refs) {
-                    map.putIfAbsent(ref.id(), ref);
-                }
-                deformerRefById = map;
+                deformerRefById = EditorHostCollections.indexFirst(refs, DeformerRef::id, ref -> ref);
             }
             return deformerRefById;
         }
 
         IdentityHashMap<Object, Integer> deformerIndexBySource(final List<DeformerRef> refs) {
             if (deformerIndexBySource == null) {
-                final IdentityHashMap<Object, Integer> map = new IdentityHashMap<>(refs.size());
-                for (int index = 0; index < refs.size(); index++) {
-                    map.put(refs.get(index).source(), index);
-                }
-                deformerIndexBySource = map;
+                deformerIndexBySource = EditorHostCollections.identityPositions(refs, DeformerRef::source);
             }
             return deformerIndexBySource;
         }
 
         Map<String, Object> artMeshSourceById(final java.util.function.Supplier<List<ObjectRef>> supplier) {
             if (artMeshSourceById == null) {
-                final List<ObjectRef> meshes = supplier.get();
-                final HashMap<String, Object> map = new HashMap<>(Math.max(16, (int) (meshes.size() / 0.75F) + 1));
-                for (ObjectRef mesh : meshes) {
-                    map.putIfAbsent(mesh.id(), mesh.source());
-                }
-                artMeshSourceById = map;
+                artMeshSourceById = EditorHostCollections.indexFirst(supplier.get(), ObjectRef::id, ObjectRef::source);
             }
             return artMeshSourceById;
         }
 
         Map<String, Object> artPathSourceById(final java.util.function.Supplier<List<ArtPathRef>> supplier) {
             if (artPathSourceById == null) {
-                final List<ArtPathRef> paths = supplier.get();
-                final HashMap<String, Object> map = new HashMap<>(Math.max(16, (int) (paths.size() / 0.75F) + 1));
-                for (ArtPathRef path : paths) {
-                    map.putIfAbsent(path.id(), path.source());
-                }
-                artPathSourceById = map;
+                artPathSourceById =
+                        EditorHostCollections.indexFirst(supplier.get(), ArtPathRef::id, ArtPathRef::source);
             }
             return artPathSourceById;
         }
@@ -826,12 +842,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
 
         Map<String, Object> glueSourceById(final java.util.function.Supplier<List<GlueRef>> supplier) {
             if (glueSourceById == null) {
-                final List<GlueRef> glues = supplier.get();
-                final HashMap<String, Object> map = new HashMap<>(Math.max(16, (int) (glues.size() / 0.75F) + 1));
-                for (GlueRef glue : glues) {
-                    map.putIfAbsent(glue.id(), glue.source());
-                }
-                glueSourceById = map;
+                glueSourceById = EditorHostCollections.indexFirst(supplier.get(), GlueRef::id, GlueRef::source);
             }
             return glueSourceById;
         }
@@ -845,14 +856,18 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
 
         Map<String, Object> partSourceById(final java.util.function.Supplier<List<NamedSource>> supplier) {
             if (partSourceById == null) {
-                final List<NamedSource> parts = partSources(supplier);
-                final HashMap<String, Object> map = new HashMap<>(Math.max(16, (int) (parts.size() / 0.75F) + 1));
-                for (NamedSource part : parts) {
-                    map.putIfAbsent(part.id(), part.source());
-                }
-                partSourceById = map;
+                partSourceById =
+                        EditorHostCollections.indexFirst(partSources(supplier), NamedSource::id, NamedSource::source);
             }
             return partSourceById;
+        }
+
+        IdentityHashMap<Object, NamedSource> partRefBySource(
+                final java.util.function.Supplier<List<NamedSource>> supplier) {
+            if (partRefBySource == null) {
+                partRefBySource = EditorHostCollections.identityIndex(partSources(supplier), NamedSource::source, true);
+            }
+            return partRefBySource;
         }
 
         List<NamedSource> aliasSources(final java.util.function.Supplier<List<NamedSource>> supplier) {
@@ -864,12 +879,8 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
 
         Map<String, Object> aliasSourceById(final java.util.function.Supplier<List<NamedSource>> supplier) {
             if (aliasSourceById == null) {
-                final List<NamedSource> aliases = aliasSources(supplier);
-                final HashMap<String, Object> map = new HashMap<>(Math.max(16, (int) (aliases.size() / 0.75F) + 1));
-                for (NamedSource alias : aliases) {
-                    map.putIfAbsent(alias.id(), alias.source());
-                }
-                aliasSourceById = map;
+                aliasSourceById =
+                        EditorHostCollections.indexFirst(aliasSources(supplier), NamedSource::id, NamedSource::source);
             }
             return aliasSourceById;
         }
@@ -912,13 +923,8 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         IdentityHashMap<Object, EditorAliasAccess.AliasBinding> aliasBindingBySource(
                 final java.util.function.Supplier<List<EditorAliasAccess.AliasBinding>> supplier) {
             if (aliasBindingBySource == null) {
-                final List<EditorAliasAccess.AliasBinding> bindings = aliasBindings(supplier);
-                final IdentityHashMap<Object, EditorAliasAccess.AliasBinding> map =
-                        new IdentityHashMap<>(Math.max(16, bindings.size()));
-                for (EditorAliasAccess.AliasBinding binding : bindings) {
-                    map.putIfAbsent(binding.source(), binding);
-                }
-                aliasBindingBySource = map;
+                aliasBindingBySource = EditorHostCollections.identityIndex(
+                        aliasBindings(supplier), EditorAliasAccess.AliasBinding::source, true);
             }
             return aliasBindingBySource;
         }
@@ -926,13 +932,8 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         Map<AliasId, EditorAliasAccess.AliasBinding> aliasBindingById(
                 final java.util.function.Supplier<List<EditorAliasAccess.AliasBinding>> supplier) {
             if (aliasBindingById == null) {
-                final List<EditorAliasAccess.AliasBinding> bindings = aliasBindings(supplier);
-                final HashMap<AliasId, EditorAliasAccess.AliasBinding> map =
-                        new HashMap<>(Math.max(16, (int) (bindings.size() / 0.75F) + 1));
-                for (EditorAliasAccess.AliasBinding binding : bindings) {
-                    map.putIfAbsent(binding.id(), binding);
-                }
-                aliasBindingById = map;
+                aliasBindingById = EditorHostCollections.indexFirst(
+                        aliasBindings(supplier), EditorAliasAccess.AliasBinding::id, binding -> binding);
             }
             return aliasBindingById;
         }
@@ -953,6 +954,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             artMeshes = null;
             artMeshIndexBySource = null;
             artMeshRefBySource = null;
+            artMeshRefById = null;
             artMeshIdsByGuid = null;
             artMeshIdsByGuidObject = null;
             artMeshSourceById = null;
@@ -971,6 +973,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             artPathSourceById = null;
             partSources = null;
             partSourceById = null;
+            partRefBySource = null;
             customCache.clear();
             aliasSources = null;
             aliasSourceById = null;

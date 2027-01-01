@@ -1,0 +1,1130 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.texture",
+  "className": "GeneratedEditorTextureCallSites",
+  "description": "Prebound host call sites, field handles, constructors, and class checks for Cubism Editor texture operations.",
+  "strictAccessors": true,
+  "entries": {
+    "appControllerClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.app-controller.class",
+      "optional": true
+    },
+    "appControllerCompletePack": {
+      "kind": "method",
+      "alias": "cubism.editor-model.app-controller.complete-pack",
+      "optional": true
+    },
+    "appControllerCurrentDocument": {
+      "kind": "method",
+      "alias": "cubism.editor-model.app-controller.current-document",
+      "optional": true
+    },
+    "appControllerInstanceStatic": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-model.app-controller.instance",
+      "optional": true
+    },
+    "artMeshClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.art-mesh.class",
+      "optional": true
+    },
+    "artMeshSource": {
+      "kind": "method",
+      "alias": "cubism.editor-model.art-mesh.source",
+      "optional": true
+    },
+    "artMeshSourceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.art-mesh-source.class",
+      "optional": true
+    },
+    "artMeshSourceSetTexture": {
+      "kind": "method",
+      "alias": "cubism.editor-model.art-mesh-source.set-texture",
+      "optional": true
+    },
+    "artMeshSourceSetTextureState": {
+      "kind": "method",
+      "alias": "cubism.editor-model.art-mesh-source.set-texture-state",
+      "optional": true
+    },
+    "artMeshSourceSetUvs": {
+      "kind": "method",
+      "alias": "cubism.editor-model.art-mesh-source.set-uvs",
+      "optional": true
+    },
+    "artMeshSourceTexture": {
+      "kind": "method",
+      "alias": "cubism.editor-model.art-mesh-source.texture",
+      "optional": true
+    },
+    "artMeshSourceTextureInputExtension": {
+      "kind": "method",
+      "alias": "cubism.editor-model.art-mesh-source.texture-input-extension",
+      "optional": true
+    },
+    "artMeshSourceTextureState": {
+      "kind": "method",
+      "alias": "cubism.editor-model.art-mesh-source.texture-state",
+      "optional": true
+    },
+    "artMeshSourceUvs": {
+      "kind": "method",
+      "alias": "cubism.editor-model.art-mesh-source.uvs",
+      "optional": true
+    },
+    "blendClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.blend.class",
+      "optional": true
+    },
+    "blendPsdValue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.blend.psd-value",
+      "optional": true
+    },
+    "cachedImageParamCompanion": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.cached-image-param.companion",
+      "optional": true
+    },
+    "cachedImageParamDefault": {
+      "kind": "method",
+      "alias": "cubism.editor-model.cached-image-param.default",
+      "optional": true
+    },
+    "cachedImageTexture": {
+      "kind": "method",
+      "alias": "cubism.editor-model.cached-image.texture",
+      "optional": true
+    },
+    "completePackRepaintCanvas": {
+      "kind": "method",
+      "alias": "cubism.editor-model.complete-pack.repaint-canvas",
+      "optional": true
+    },
+    "completePackUpdatePartPalette": {
+      "kind": "method",
+      "alias": "cubism.editor-model.complete-pack.update-part-palette",
+      "optional": true
+    },
+    "completePackUpdateProject": {
+      "kind": "method",
+      "alias": "cubism.editor-model.complete-pack.update-project",
+      "optional": true
+    },
+    "editableMeshExtensionClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.editable-mesh-extension.class",
+      "optional": true
+    },
+    "editableMeshExtensionLocked": {
+      "kind": "method",
+      "alias": "cubism.editor-model.editable-mesh-extension.locked",
+      "optional": true
+    },
+    "editableMeshExtensionOwner": {
+      "kind": "method",
+      "alias": "cubism.editor-model.editable-mesh-extension.owner",
+      "optional": true
+    },
+    "editorCommandCanvasEditMode": {
+      "kind": "method",
+      "alias": "cubism.editor-command.canvas.edit-mode",
+      "optional": true
+    },
+    "editorCommandCanvasIsEditing": {
+      "kind": "method",
+      "alias": "cubism.editor-command.canvas.is-editing",
+      "optional": true
+    },
+    "filterInstanceSetInput": {
+      "kind": "method",
+      "alias": "cubism.editor-model.filter-instance.set-input",
+      "optional": true
+    },
+    "filterSetAddFilter": {
+      "kind": "method",
+      "alias": "cubism.editor-model.filter-set.add-filter",
+      "optional": true
+    },
+    "filterSetConnectEnvOutput": {
+      "kind": "method",
+      "alias": "cubism.editor-model.filter-set.connect-env-output",
+      "optional": true
+    },
+    "filterSetVerify": {
+      "kind": "method",
+      "alias": "cubism.editor-model.filter-set.verify",
+      "optional": true
+    },
+    "filterValueId": {
+      "kind": "method",
+      "alias": "cubism.editor-model.filter-value.id",
+      "optional": true
+    },
+    "guidValue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.guid.value",
+      "optional": true
+    },
+    "idValue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.id.value",
+      "optional": true
+    },
+    "imageColorTypeIntArgb": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.image-color-type.int-argb",
+      "optional": true
+    },
+    "imageResourceByteDataBytes": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.image-resource.byte-data-bytes",
+      "optional": true
+    },
+    "imageResourceHeight": {
+      "kind": "method",
+      "alias": "cubism.editor-model.image-resource.height",
+      "optional": true
+    },
+    "imageResourceImage": {
+      "kind": "method",
+      "alias": "cubism.editor-model.image-resource.image",
+      "optional": true
+    },
+    "imageResourceLoadedBytes": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.image-resource.loaded-bytes",
+      "optional": true
+    },
+    "imageResourceLoadedCount": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.image-resource.loaded-count",
+      "optional": true
+    },
+    "imageResourceWidth": {
+      "kind": "method",
+      "alias": "cubism.editor-model.image-resource.width",
+      "optional": true
+    },
+    "layerBounds": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer.bounds",
+      "optional": true
+    },
+    "layerClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.layer.class",
+      "optional": true
+    },
+    "layerEntryBlend": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer-entry.blend",
+      "optional": true
+    },
+    "layerEntryClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.layer-entry.class",
+      "optional": true
+    },
+    "layerEntryClipping": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer-entry.clipping",
+      "optional": true
+    },
+    "layerEntryGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer-entry.guid",
+      "optional": true
+    },
+    "layerEntryName": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer-entry.name",
+      "optional": true
+    },
+    "layerEntryOpacity": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer-entry.opacity",
+      "optional": true
+    },
+    "layerEntryTransparencyShapes": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer-entry.transparency-shapes",
+      "optional": true
+    },
+    "layerEntryVisible": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer-entry.visible",
+      "optional": true
+    },
+    "layerGroupChildren": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer-group.children",
+      "optional": true
+    },
+    "layerGroupClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.layer-group.class",
+      "optional": true
+    },
+    "layerGroupLayerIdentifier": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer-group.layer-identifier",
+      "optional": true
+    },
+    "layerIdentifierClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.layer-identifier.class",
+      "optional": true
+    },
+    "layerIdentifierId": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer-identifier.id",
+      "optional": true
+    },
+    "layerInputDataAffine": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer-input-data.affine",
+      "optional": true
+    },
+    "layerInputDataClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.layer-input-data.class",
+      "optional": true
+    },
+    "layerInputDataClippingOnTexturePx": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer-input-data.clipping-on-texture-px",
+      "optional": true
+    },
+    "layerInputDataLayer": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer-input-data.layer",
+      "optional": true
+    },
+    "layerLayerIdentifier": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer.layer-identifier",
+      "optional": true
+    },
+    "layerSelectorMapClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.layer-selector-map.class",
+      "optional": true
+    },
+    "layerSelectorMapGet": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer-selector-map.get",
+      "optional": true
+    },
+    "layerSelectorMapImageToLayerInput": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layer-selector-map.image-to-layer-input",
+      "optional": true
+    },
+    "layeredImageChildren": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layered-image.children",
+      "optional": true
+    },
+    "layeredImageClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.layered-image.class",
+      "optional": true
+    },
+    "layeredImageGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layered-image.guid",
+      "optional": true
+    },
+    "layeredImageHeight": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layered-image.height",
+      "optional": true
+    },
+    "layeredImageName": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layered-image.name",
+      "optional": true
+    },
+    "layeredImagePsdDoc": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layered-image.psd-doc",
+      "optional": true
+    },
+    "layeredImagePsdFile": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layered-image.psd-file",
+      "optional": true
+    },
+    "layeredImageSavePsd": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layered-image.save-psd",
+      "optional": true
+    },
+    "layeredImageWidth": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layered-image.width",
+      "optional": true
+    },
+    "layeredImageWrapperImage": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layered-image-wrapper.image",
+      "optional": true
+    },
+    "layeredImageWrapperImportTime": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layered-image-wrapper.import-time",
+      "optional": true
+    },
+    "layeredImageWrapperModifiedTime": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layered-image-wrapper.modified-time",
+      "optional": true
+    },
+    "layeredImageWrapperReplaced": {
+      "kind": "method",
+      "alias": "cubism.editor-model.layered-image-wrapper.replaced",
+      "optional": true
+    },
+    "modelAllArtMeshes": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model.all-art-meshes",
+      "optional": true
+    },
+    "modelImageClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.model-image.class",
+      "optional": true
+    },
+    "modelImageCurrentLayerInputData": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image.current-layer-input-data",
+      "optional": true
+    },
+    "modelImageFilterEnvClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.model-image-filter-env.class",
+      "optional": true
+    },
+    "modelImageFilterEnvCompanion": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.model-image-filter-env.companion",
+      "optional": true
+    },
+    "modelImageFilterEnvCurrentImageGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image-filter-env.current-image-guid",
+      "optional": true
+    },
+    "modelImageFilterEnvHasCurrentImageGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image-filter-env.has-current-image-guid",
+      "optional": true
+    },
+    "modelImageFilterEnvHasLayerInputData": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image-filter-env.has-layer-input-data",
+      "optional": true
+    },
+    "modelImageFilterEnvLayerInputData": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image-filter-env.layer-input-data",
+      "optional": true
+    },
+    "modelImageFilterEnvOutputImage": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image-filter-env.output-image",
+      "optional": true
+    },
+    "modelImageFilterEnvOutputTransform": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image-filter-env.output-transform",
+      "optional": true
+    },
+    "modelImageFilterEnvSetCurrentImageGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image-filter-env.set-current-image-guid",
+      "optional": true
+    },
+    "modelImageGroupAddLinkedLayeredImage": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image-group.add-linked-layered-image",
+      "optional": true
+    },
+    "modelImageGroupClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.model-image-group.class",
+      "optional": true
+    },
+    "modelImageGroupGroupName": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image-group.group-name",
+      "optional": true
+    },
+    "modelImageGroupLinkedRawImageGuids": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image-group.linked-raw-image-guids",
+      "optional": true
+    },
+    "modelImageGroupMemo": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image-group.memo",
+      "optional": true
+    },
+    "modelImageGroupModelImages": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image-group.model-images",
+      "optional": true
+    },
+    "modelImageGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image.guid",
+      "optional": true
+    },
+    "modelImageHeight": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image.height",
+      "optional": true
+    },
+    "modelImageInputFilter": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image.input-filter",
+      "optional": true
+    },
+    "modelImageInputFilterEnv": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image.input-filter-env",
+      "optional": true
+    },
+    "modelImageLinkedRawImageGuids": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image.linked-raw-image-guids",
+      "optional": true
+    },
+    "modelImageMemo": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image.memo",
+      "optional": true
+    },
+    "modelImageName": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image.name",
+      "optional": true
+    },
+    "modelImageReset": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image.reset",
+      "optional": true
+    },
+    "modelImageSetMemo": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image.set-memo",
+      "optional": true
+    },
+    "modelImageWidth": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-image.width",
+      "optional": true
+    },
+    "modelSourceAllArtMeshes": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-source.all-art-meshes",
+      "optional": true
+    },
+    "modelSourceCurrentInstance": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-source.current-instance",
+      "optional": true
+    },
+    "modelSourceGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-source.guid",
+      "optional": true
+    },
+    "modelSourceTextureManager": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-source.texture-manager",
+      "optional": true
+    },
+    "modelSourceUpdateInstances": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model-source.update-instances",
+      "optional": true
+    },
+    "modelSourceVerifyStatic": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-model.model-source.verify",
+      "optional": true
+    },
+    "modelingDocumentClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.modeling-document.class",
+      "optional": true
+    },
+    "modelingDocumentModelSource": {
+      "kind": "method",
+      "alias": "cubism.editor-model.modeling-document.model-source",
+      "optional": true
+    },
+    "newCaffineCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.caffine.create",
+      "optional": true
+    },
+    "newConstValueConnectorCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.const-value-connector.create",
+      "optional": true
+    },
+    "newEmptyFilterCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.empty-filter.create",
+      "optional": true
+    },
+    "newFilterValueCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.filter-value.create",
+      "optional": true
+    },
+    "newImageResourceCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.image-resource.create",
+      "optional": true
+    },
+    "newLayerInputDataCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.layer-input-data.create",
+      "optional": true
+    },
+    "newLayeredImageCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.layered-image.create",
+      "optional": true
+    },
+    "newLayeredImageFromPsd": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.layered-image.from-psd",
+      "optional": true
+    },
+    "newLayeredImageWrapperCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.layered-image-wrapper.create",
+      "optional": true
+    },
+    "newModelImageCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.model-image.create",
+      "optional": true
+    },
+    "newModelImageGroupCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.model-image-group.create",
+      "optional": true
+    },
+    "newModelImageGuidCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.model-image-guid.create",
+      "optional": true
+    },
+    "newTextureAtlasAffineCreate": {
+      "kind": "constructor",
+      "alias": "cubism.texture-atlas.affine.create",
+      "optional": true
+    },
+    "newTextureAtlasCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.texture-atlas.create",
+      "optional": true
+    },
+    "newTextureAtlasEntryCreate": {
+      "kind": "constructor",
+      "alias": "cubism.texture-atlas.entry.create",
+      "optional": true
+    },
+    "newTextureAtlasUndoCreate": {
+      "kind": "constructor",
+      "alias": "cubism.texture-atlas.undo.create",
+      "optional": true
+    },
+    "newTextureInputExtensionCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.texture-input-extension.create",
+      "optional": true
+    },
+    "newTextureInputModelImageCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.texture-input-model-image.create",
+      "optional": true
+    },
+    "newTextureInputTextureAtlasRegionCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.texture-input-texture-atlas-region.create",
+      "optional": true
+    },
+    "newTextureUndoLayerInputCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.texture-undo.layer-input.create",
+      "optional": true
+    },
+    "newTextureUndoRawImageCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.texture-undo.raw-image.create",
+      "optional": true
+    },
+    "newUndoAddRemoveExtensionCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.undo-add-remove-extension.create",
+      "optional": true
+    },
+    "newUndoAddRemoveModelImageCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.undo-add-remove-model-image.create",
+      "optional": true
+    },
+    "newUndoAddRemoveModelImageGroupCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.undo-add-remove-model-image-group.create",
+      "optional": true
+    },
+    "newUndoAddRemoveRawImageWrapperCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.undo-add-remove-raw-image-wrapper.create",
+      "optional": true
+    },
+    "newVerifyCollectorCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.verify-collector.create",
+      "optional": true
+    },
+    "parameterControllableSourceAllParentDeformers": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable-source.all-parent-deformers",
+      "optional": true
+    },
+    "parameterControllableSourceExtensions": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable-source.extensions",
+      "optional": true
+    },
+    "parameterControllableSourceId": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable-source.id",
+      "optional": true
+    },
+    "parameterControllableSourceLockedInHierarchy": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy",
+      "optional": true
+    },
+    "psdBlendClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.psd-blend.class",
+      "optional": true
+    },
+    "psdBlendKey": {
+      "kind": "method",
+      "alias": "cubism.editor-model.psd-blend.key",
+      "optional": true
+    },
+    "psdDocumentClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.psd-document.class",
+      "optional": true
+    },
+    "psdDocumentCompanion": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.psd-document.companion",
+      "optional": true
+    },
+    "psdDocumentParseFile": {
+      "kind": "method",
+      "alias": "cubism.editor-model.psd-document.parse-file",
+      "optional": true
+    },
+    "psdImportProcessClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.psd-import-process.class",
+      "optional": true
+    },
+    "psdImportProcessInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.psd-import-process.instance",
+      "optional": true
+    },
+    "psdImportProcessReplace": {
+      "kind": "method",
+      "alias": "cubism.editor-model.psd-import-process.replace",
+      "optional": true
+    },
+    "psdProgressDefaultStatic": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-model.psd-progress.default",
+      "optional": true
+    },
+    "rectClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.rect.class",
+      "optional": true
+    },
+    "rectHeight": {
+      "kind": "method",
+      "alias": "cubism.editor-model.rect.height",
+      "optional": true
+    },
+    "rectWidth": {
+      "kind": "method",
+      "alias": "cubism.editor-model.rect.width",
+      "optional": true
+    },
+    "rectX": {
+      "kind": "method",
+      "alias": "cubism.editor-model.rect.x",
+      "optional": true
+    },
+    "rectY": {
+      "kind": "method",
+      "alias": "cubism.editor-model.rect.y",
+      "optional": true
+    },
+    "textureAtlasAffineTranslate": {
+      "kind": "method",
+      "alias": "cubism.texture-atlas.affine.translate",
+      "optional": true
+    },
+    "textureAtlasAtlasEntries": {
+      "kind": "method",
+      "alias": "cubism.texture-atlas.atlas.entries",
+      "optional": true
+    },
+    "textureAtlasAtlasVersion": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-atlas.atlas-version",
+      "optional": true
+    },
+    "textureAtlasCachedAtlasImage": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-atlas.cached-atlas-image",
+      "optional": true
+    },
+    "textureAtlasClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.texture-atlas.class",
+      "optional": true
+    },
+    "textureAtlasEntryClass": {
+      "kind": "class",
+      "alias": "cubism.texture-atlas.entry.class",
+      "optional": true
+    },
+    "textureAtlasEntryImage": {
+      "kind": "method",
+      "alias": "cubism.texture-atlas.entry.image",
+      "optional": true
+    },
+    "textureAtlasEntryTransform": {
+      "kind": "method",
+      "alias": "cubism.texture-atlas.entry.transform",
+      "optional": true
+    },
+    "textureAtlasGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-atlas-guid",
+      "optional": true
+    },
+    "textureAtlasGuid_method": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-atlas.guid",
+      "optional": true
+    },
+    "textureAtlasHeight": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-atlas.height",
+      "optional": true
+    },
+    "textureAtlasImageGuid": {
+      "kind": "method",
+      "alias": "cubism.texture-atlas.image.guid",
+      "optional": true
+    },
+    "textureAtlasLockCachedAtlasImage": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-atlas.lock-cached-atlas-image",
+      "optional": true
+    },
+    "textureAtlasModelImages": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-atlas.model-images",
+      "optional": true
+    },
+    "textureAtlasName": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-atlas.name",
+      "optional": true
+    },
+    "textureAtlasTextureInputRelinkHelperInstance": {
+      "kind": "staticField",
+      "alias": "cubism.texture-atlas.texture-input-relink.helper-instance",
+      "optional": true
+    },
+    "textureAtlasTextureInputRelinkRebuild": {
+      "kind": "method",
+      "alias": "cubism.texture-atlas.texture-input-relink.rebuild",
+      "optional": true
+    },
+    "textureAtlasTextureManagerChangeInputToAtlas": {
+      "kind": "method",
+      "alias": "cubism.texture-atlas.texture-manager.change-input-to-atlas",
+      "optional": true
+    },
+    "textureAtlasTextureManagerReinitInput": {
+      "kind": "method",
+      "alias": "cubism.texture-atlas.texture-manager.reinit-input",
+      "optional": true
+    },
+    "textureAtlasUndoForceRedo": {
+      "kind": "method",
+      "alias": "cubism.texture-atlas.undo.force-redo",
+      "optional": true
+    },
+    "textureAtlasWidth": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-atlas.width",
+      "optional": true
+    },
+    "textureHandlerAddModelImageGroup": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-handler.add-model-image-group",
+      "optional": true
+    },
+    "textureHandlerAddTextureAtlas": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-handler.add-texture-atlas",
+      "optional": true
+    },
+    "textureHandlerGenerateRawImagesFromAtlas": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-handler.generate-raw-images-from-atlas",
+      "optional": true
+    },
+    "textureHandlerRemoveModelImage": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-handler.remove-model-image",
+      "optional": true
+    },
+    "textureHandlerRemoveRawImage": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-handler.remove-raw-image",
+      "optional": true
+    },
+    "textureHandlerRemoveTextureAtlas": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-handler.remove-texture-atlas",
+      "optional": true
+    },
+    "textureInputCachedImage": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-input.cached-image",
+      "optional": true
+    },
+    "textureInputExtensionAddInput": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-input-extension.add-input",
+      "optional": true
+    },
+    "textureInputExtensionClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.texture-input-extension.class",
+      "optional": true
+    },
+    "textureInputExtensionCurrentInput": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-input-extension.current-input",
+      "optional": true
+    },
+    "textureInputExtensionCurrentTextureInputData": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-input-extension.current-texture-input-data",
+      "optional": true
+    },
+    "textureInputExtensionInputs": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-input-extension.inputs",
+      "optional": true
+    },
+    "textureInputExtensionModelImageInput": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-input-extension.model-image-input",
+      "optional": true
+    },
+    "textureInputExtensionRemoveInput": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-input-extension.remove-input",
+      "optional": true
+    },
+    "textureInputExtensionSetCurrentInput": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-input-extension.set-current-input",
+      "optional": true
+    },
+    "textureInputExtensionTextureAtlasInput": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-input-extension.texture-atlas-input",
+      "optional": true
+    },
+    "textureInputExtensionTextureInputs": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-input-extension.texture-inputs",
+      "optional": true
+    },
+    "textureInputExtensionUpdateArtMeshSourceUvs": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-input-extension.update-art-mesh-source-uvs",
+      "optional": true
+    },
+    "textureInputModelImageCachedImage": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-input-model-image.cached-image",
+      "optional": true
+    },
+    "textureInputModelImageClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.texture-input-model-image.class",
+      "optional": true
+    },
+    "textureInputModelImageModelImage": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-input-model-image.model-image",
+      "optional": true
+    },
+    "textureInputModelImageModelImageGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-input-model-image.model-image-guid",
+      "optional": true
+    },
+    "textureInputTextureAtlasRegionClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.texture-input-texture-atlas-region.class",
+      "optional": true
+    },
+    "textureInputTextureAtlasRegionTextureAtlasGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-input-texture-atlas-region.texture-atlas-guid",
+      "optional": true
+    },
+    "textureManagerAllModelImages": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-manager.all-model-images",
+      "optional": true
+    },
+    "textureManagerArtMeshUsableModelImageGroups": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-manager.art-mesh-usable-model-image-groups",
+      "optional": true
+    },
+    "textureManagerChangeInputToAtlas": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-manager.change-input-to-atlas",
+      "optional": true
+    },
+    "textureManagerChangeInputToModelImage": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-manager.change-input-to-model-image",
+      "optional": true
+    },
+    "textureManagerHandler": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-manager.handler",
+      "optional": true
+    },
+    "textureManagerIsModelImageMode": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-manager.is-model-image-mode",
+      "optional": true
+    },
+    "textureManagerModelImageGroups": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-manager.model-image-groups",
+      "optional": true
+    },
+    "textureManagerPreviewReductionRatio": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-manager.preview-reduction-ratio",
+      "optional": true
+    },
+    "textureManagerRawImages": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-manager.raw-images",
+      "optional": true
+    },
+    "textureManagerSetPreviewReductionRatio": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-manager.set-preview-reduction-ratio",
+      "optional": true
+    },
+    "textureManagerTextureAtlases": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-manager.texture-atlases",
+      "optional": true
+    },
+    "textureStateModelImage": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.texture-state.model-image",
+      "optional": true
+    },
+    "textureStateTextureAtlas": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.texture-state.texture-atlas",
+      "optional": true
+    },
+    "textureUndoForceRedo": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-undo.force-redo",
+      "optional": true
+    },
+    "textureUndoUndo": {
+      "kind": "method",
+      "alias": "cubism.editor-model.texture-undo.undo",
+      "optional": true
+    },
+    "undoAdd": {
+      "kind": "method",
+      "alias": "cubism.editor-model.undo.add",
+      "optional": true
+    },
+    "undoAddListener": {
+      "kind": "method",
+      "alias": "cubism.editor-model.undo.add-listener",
+      "optional": true
+    },
+    "undoExecuteUndo": {
+      "kind": "method",
+      "alias": "cubism.editor-model.undo.execute-undo",
+      "optional": true
+    },
+    "undoGroupUndo": {
+      "kind": "method",
+      "alias": "cubism.editor-model.undo.group-undo",
+      "optional": true
+    },
+    "undoListenerClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.undo-listener.class",
+      "optional": true
+    },
+    "uuUndoInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.uu-undo.instance",
+      "optional": true
+    },
+    "uuUndoLocalSimpleCreate": {
+      "kind": "method",
+      "alias": "cubism.editor-model.uu-undo.local-simple-create",
+      "optional": true
+    }
+  }
+}

@@ -44,13 +44,12 @@ final class NativeMeshMirrorReflectionOps {
     private static final String HOST_NATIVE_SEGMENT_COMPLETE_PACK = hostSymbol("nativeSegment.completePack");
     private static final String HOST_NATIVE_SEGMENT_DRAWER = hostSymbol("nativeSegment.drawer");
     private static final String HOST_NATIVE_SEGMENT_VIEW_CONTEXT = hostSymbol("nativeSegment.viewContext");
-    private static final String HOST_POINT_ID_VALUE = hostSymbol("pointId.value");
     private static final String HOST_POINT_MESH_MESH = hostSymbol("pointMesh.mesh");
     private static final String HOST_SORTING_LAYER = hostSymbol("sortingLayer");
     private static final String HOST_SORTING_LAYER2 = hostSymbol("sortingLayer2");
     static final Class<?>[] NO_PARAMS = new Class<?>[0];
 
-    private static final MethodType OBJ_TO_OBJ = MethodType.methodType(Object.class, Object.class);
+    static final MethodType OBJ_TO_OBJ = MethodType.methodType(Object.class, Object.class);
     private static final MethodType OBJ_TO_FLOAT = MethodType.methodType(float.class, Object.class);
     private static final MethodType OBJ_TO_INT = MethodType.methodType(int.class, Object.class);
     private static final MethodType OBJ_TO_BOOL = MethodType.methodType(boolean.class, Object.class);
@@ -205,7 +204,7 @@ final class NativeMeshMirrorReflectionOps {
         return Boolean.TRUE.equals(value);
     }
 
-    private static ReflectiveOperationException handleFailure(final Throwable failure) {
+    static ReflectiveOperationException handleFailure(final Throwable failure) {
         FatalErrors.rethrowIfFatal(failure);
         if (failure instanceof ReflectiveOperationException reflective) {
             return reflective;
@@ -237,7 +236,7 @@ final class NativeMeshMirrorReflectionOps {
         return MethodHandles.filterReturnValue(handle.asType(OBJ_TO_OBJ), NUMBER_TO_FLOAT);
     }
 
-    private static MethodHandle adaptToInt(final MethodHandle handle) {
+    static MethodHandle adaptToInt(final MethodHandle handle) {
         final Class<?> ret = handle.type().returnType();
         if (ret == int.class) {
             return handle.asType(OBJ_TO_INT);
@@ -501,6 +500,11 @@ final class NativeMeshMirrorReflectionOps {
     // ------------------------------------------------------------------
     // Hot-path MethodHandle.invokeExact entry points.
     // ------------------------------------------------------------------
+
+    static boolean hasVectorCoordinates(final Class<?> vectorType) {
+        final VectorOps ops = vectorType == null ? null : VECTOR_OPS.get(vectorType);
+        return ops != null && ops.getX() != null && ops.getY() != null;
+    }
 
     static float vectorX(final Object point) throws ReflectiveOperationException {
         if (point == null) throw new NoSuchMethodException("getX");
@@ -1095,16 +1099,8 @@ final class NativeMeshMirrorReflectionOps {
         return value instanceof Iterable<?> iterable ? iterable : List.of();
     }
 
-    static Object pointById(final Object mesh, final int id) throws ReflectiveOperationException {
-        for (Object candidate : points(mesh)) {
-            if (pointId(candidate) == id) return candidate;
-        }
-        return null;
-    }
-
     static int pointId(final Object point) throws ReflectiveOperationException {
-        final Object value = call(point, HOST_POINT_ID_VALUE, NO_PARAMS);
-        return value instanceof Number number ? number.intValue() : Integer.MIN_VALUE;
+        return NativeMeshMirrorCounterpartOps.pointId(point);
     }
 
     static Object pointMesh(final Object point) throws ReflectiveOperationException {

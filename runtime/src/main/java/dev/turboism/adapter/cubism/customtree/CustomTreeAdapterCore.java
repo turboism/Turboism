@@ -710,7 +710,7 @@ public final class CustomTreeAdapterCore<E, T> {
         if (!refreshQueued.compareAndSet(false, true)) {
             return;
         }
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("custom-tree-adapter-core", () -> {
             refreshQueued.set(false);
             final Object pack = resolveCompletePack();
             if (pack != null) {
@@ -985,7 +985,7 @@ public final class CustomTreeAdapterCore<E, T> {
             swingScroll.revalidate();
             swingScroll.repaint();
             if (preservedScroll > 0) {
-                SwingUtilities.invokeLater(() -> {
+                EdtDispatch.postDeferred("custom-tree-adapter-core", () -> {
                     final JScrollBar bar = swingScroll.getVerticalScrollBar();
                     if (bar != null && nextKey.equals(activeInspectedKey.get())) {
                         bar.setValue(Math.min(preservedScroll, bar.getMaximum()));
@@ -1446,7 +1446,7 @@ public final class CustomTreeAdapterCore<E, T> {
                     || code == KeyEvent.VK_PAGE_DOWN
                     || code == KeyEvent.VK_HOME
                     || code == KeyEvent.VK_END) {
-                SwingUtilities.invokeLater(() -> {
+                EdtDispatch.postDeferred("custom-tree-adapter-core", () -> {
                     final JTable table = tableRef.get();
                     final JTree tree = treeRef.get();
                     if (table == null || tree == null) {

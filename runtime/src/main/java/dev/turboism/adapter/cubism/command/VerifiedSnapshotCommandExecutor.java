@@ -2,6 +2,9 @@ package dev.turboism.adapter.cubism.command;
 
 import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
 
+import dev.turboism.adapter.cubism.command.csv.CsvParameterReplaceSupport;
+import dev.turboism.adapter.cubism.command.csv.CsvParameterReplaceSupport.PlannedObjectRow;
+import dev.turboism.adapter.cubism.command.csv.CsvParameterReplaceSupport.PlannedParamCsvRow;
 import dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks;
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.editor.EditorMocExportBundleLayout;
@@ -42,7 +45,6 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -60,37 +62,37 @@ final class VerifiedSnapshotCommandExecutor {
     private static final String CSV_PARAM_IDS_OP = "cubism.file.csv-import-model-ids-parameter";
 
     private final VerifiedEditorFileCommandOperations ops;
-    private volatile VerifiedSceneImportCallSites sceneImportHandles;
-    private volatile VerifiedCsvEngineCallSites csvEngineHandles;
+    private final CsvParameterReplaceSupport csvSupport;
+    private volatile GeneratedSceneImportCallSites sceneImportHandles;
+    private volatile GeneratedCsvEngineCallSites csvEngineHandles;
 
     VerifiedSnapshotCommandExecutor(final VerifiedEditorFileCommandOperations ops) {
         this.ops = ops;
+        this.csvSupport = new CsvParameterReplaceSupport(() -> ops.resolver);
     }
 
-    private VerifiedCsvEngineCallSites csvEngineHandles() {
-        VerifiedCsvEngineCallSites existing = csvEngineHandles;
-        if (existing != null) {
-            return existing;
-        }
+    private GeneratedCsvEngineCallSites csvEngineHandles() {
+        GeneratedCsvEngineCallSites existing = csvEngineHandles;
+        if (existing != null) return existing;
         synchronized (this) {
             existing = csvEngineHandles;
             if (existing == null) {
-                existing = VerifiedCsvEngineCallSites.bind(ops.resolver);
+                existing = GeneratedCsvEngineCallSites.bind(ops.resolver);
                 csvEngineHandles = existing;
             }
             return existing;
         }
     }
 
-    private VerifiedSceneImportCallSites sceneImportHandles() {
-        VerifiedSceneImportCallSites existing = sceneImportHandles;
+    private GeneratedSceneImportCallSites sceneImportHandles() {
+        GeneratedSceneImportCallSites existing = sceneImportHandles;
         if (existing != null) {
             return existing;
         }
         synchronized (this) {
             existing = sceneImportHandles;
             if (existing == null) {
-                existing = VerifiedSceneImportCallSites.bind(ops.resolver);
+                existing = GeneratedSceneImportCallSites.bind(ops.resolver);
                 sceneImportHandles = existing;
             }
             return existing;
@@ -98,75 +100,7 @@ final class VerifiedSnapshotCommandExecutor {
     }
 
     private boolean hasNativeCsvCoreAliases() {
-        return ops.hasAll(
-                        ops.appInstanceAlias,
-                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_VIEW,
-                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_DOC,
-                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODEL_SOURCE,
-                        CSV_INSTANCE,
-                        CSV_OBJECT_HEADER,
-                        CSV_PARAM_HEADER,
-                        CSV_TYPE_HANDLERS,
-                        CSV_COLLECT_OBJECT_ROWS,
-                        CSV_PARSE_OBJECT_ROW,
-                        CSV_PARSE_PARAM_ROW,
-                        CSV_APPLY_PARAM_GROUP,
-                        CSV_APPLY_PARAM,
-                        CSV_REFRESH_DOCUMENT,
-                        CSV_OBJECT_ROW_GUID,
-                        CSV_OBJECT_ROW_TYPE,
-                        CSV_OBJECT_ROW_ID,
-                        CSV_OBJECT_ROW_NAME,
-                        CSV_PARAM_ROW_GUID,
-                        CSV_PARAM_ROW_TYPE,
-                        CSV_PARAM_ROW_ID,
-                        CSV_PARAM_ROW_NAME,
-                        CSV_PARAM_ROW_MIN,
-                        CSV_PARAM_ROW_DEFAULT,
-                        CSV_PARAM_ROW_MAX,
-                        CSV_HANDLER_APPLY,
-                        MODEL_ROOT_PART,
-                        PART_CHILDREN,
-                        MODEL_ALL_OBJECTS,
-                        OBJECT_GET_ID,
-                        OBJECT_GET_GUID,
-                        FILE_GUID_VALUE,
-                        MODEL_HANDLER,
-                        MODEL_HANDLER_ID_TABLE,
-                        ID_TABLE_ALL_IDS,
-                        ID_VALIDATOR_INSTANCE,
-                        ID_VALIDATOR_IS_VALID,
-                        PARAM_SET_COMPANION,
-                        PARAM_SET_GROUPS,
-                        PARAM_SET_PARAMS,
-                        PARAM_GROUP_GUID_COMPANION,
-                        PARAM_GROUP_GUID_ROOT,
-                        PARAM_GROUP_GUID,
-                        PARAM_GROUP_ID,
-                        PARAM_GROUP_ID_STRING,
-                        PARAM_GROUP_NAME,
-                        PARAM_GROUP_LABEL_COLOR,
-                        PARAM_GROUP_VISIBILITY_COLOR,
-                        LABEL_COLOR_TYPE,
-                        PARAM_GUID,
-                        PARAM_GET_ID,
-                        PARAM_ID_STRING,
-                        PARAM_GET_NAME,
-                        PARAM_PARENT_GROUP,
-                        PARAM_GET_MIN,
-                        PARAM_GET_DEFAULT,
-                        PARAM_GET_MAX,
-                        PARAM_IS_REPEAT,
-                        PARAM_GET_DESCRIPTION,
-                        MODELING_DOC_EDIT_MODE,
-                        MODELING_DOC_COMPLETE_PACK,
-                        COMPLETE_PACK_UPDATE_PARAMETER,
-                        FILE_SCENE_EDIT_MODE_IS_EDITING,
-                        FILE_SCENE_EDIT_MODE_BEGIN_EDIT,
-                        FILE_SCENE_EDIT_MODE_END_EDIT,
-                        GROUP_UNDO_UNDO)
-                && (ops.resolver.hasAlias(CSV_FILTER_CREATE_V53) || ops.resolver.hasAlias(CSV_FILTER_CREATE_V50));
+        return csvSupport.hasNativeCsvCoreAliases(ops.appInstanceAlias);
     }
 
     EditorCommandResult csvExportModelIds(final ResolvedEditorFileCommand command) {
@@ -197,7 +131,7 @@ final class VerifiedSnapshotCommandExecutor {
         final ActiveModelingContext ctx = ops.activeModelingContext();
         if (ctx == null) return invalidState(command);
         try {
-            final VerifiedCsvEngineCallSites handles = csvEngineHandles();
+            final GeneratedCsvEngineCallSites handles = csvEngineHandles();
             final boolean includeParts = explicitOpts == null || explicitOpts.includeParts();
             final boolean includeArtMeshes = explicitOpts == null || explicitOpts.includeArtMeshes();
             final boolean includeArtPaths = explicitOpts == null || explicitOpts.includeArtPaths();
@@ -205,8 +139,9 @@ final class VerifiedSnapshotCommandExecutor {
             final boolean includeRotationDeformers = explicitOpts == null || explicitOpts.includeRotationDeformers();
             final boolean includeGlues = explicitOpts == null || explicitOpts.includeGlues();
             final boolean includeAliases =
-                    explicitOpts == null ? handles.supportsAliasFilter() : explicitOpts.includeAliases();
-            final Object filter = handles.createFilter(
+                    explicitOpts == null ? handles.hasCsvFilterCreateV53() : explicitOpts.includeAliases();
+            final Object filter = SnapshotCsvSupport.createCsvFilter(
+                    handles,
                     includeParts,
                     includeArtMeshes,
                     includeArtPaths,
@@ -214,16 +149,16 @@ final class VerifiedSnapshotCommandExecutor {
                     includeRotationDeformers,
                     includeGlues,
                     includeAliases);
-            final Object rootPart = handles.modelRootPart.invoke(ctx.modelSource());
+            final Object rootPart = handles.modelRootPart().invoke(ctx.modelSource());
             if (rootPart == null) return failed(command);
-            final Object rawChildren = handles.partChildren.invoke(rootPart);
+            final Object rawChildren = handles.partChildren().invoke(rootPart);
             if (!(rawChildren instanceof List<?> children)) return failed(command);
-            final Object rawHeader = handles.csvObjectHeader.readStatic();
+            final Object rawHeader = handles.csvObjectHeader().readStatic();
             if (!(rawHeader instanceof String[] header)) return failed(command);
             final ArrayList<String[]> rows = new ArrayList<>();
             rows.add(header);
-            handles.csvCollectObjectRows.invokeStatic(filter, rows, children);
-            return writeBytes(command, CsvWireCodec.encode(rows, encoding.charset()));
+            handles.csvCollectObjectRows().invokeStatic(filter, rows, children);
+            return SnapshotCsvSupport.writeBytes(command, CsvWireCodec.encode(rows, encoding.charset()));
         } catch (RuntimeException failure) {
             return failed(command);
         }
@@ -260,11 +195,11 @@ final class VerifiedSnapshotCommandExecutor {
             return executed(command);
         }
         try {
-            final VerifiedCsvEngineCallSites handles = csvEngineHandles();
-            final Object csvInstance = handles.csvInstance.readStatic();
-            final Object rawHeader = handles.csvObjectHeader.readStatic();
-            final Object rawHandlers = handles.csvTypeHandlers.readStatic();
-            final Object idValidator = handles.idValidatorInstance.readStatic();
+            final GeneratedCsvEngineCallSites handles = csvEngineHandles();
+            final Object csvInstance = handles.csvInstance().readStatic();
+            final Object rawHeader = handles.csvObjectHeader().readStatic();
+            final Object rawHandlers = handles.csvTypeHandlers().readStatic();
+            final Object idValidator = handles.idValidatorInstance().readStatic();
             if (csvInstance == null
                     || !(rawHeader instanceof String[] header)
                     || !(rawHandlers instanceof Map<?, ?> typeHandlers)
@@ -272,32 +207,33 @@ final class VerifiedSnapshotCommandExecutor {
                 return failed(command);
             }
 
-            final Object rawObjects = handles.modelAllObjects.invoke(ctx.modelSource());
+            final Object rawObjects = handles.modelAllObjects().invoke(ctx.modelSource());
             if (!(rawObjects instanceof List<?> allObjects)) return failed(command);
             final Map<UUID, String> existingIdByGuid = new HashMap<>();
             for (final Object obj : allObjects) {
                 if (obj == null) continue;
-                final UUID uuid = extractGuidUuid(handles, handles.objectGetGuid.invoke(obj));
+                final UUID uuid =
+                        csvSupport.extractGuidUuid(handles.objectGetGuid().invoke(obj));
                 if (uuid != null) {
-                    final Object idObj = handles.objectGetId.invoke(obj);
+                    final Object idObj = handles.objectGetId().invoke(obj);
                     existingIdByGuid.put(uuid, idObj == null ? "" : idObj.toString());
                 }
             }
 
-            final Set<String> resultingIds = collectAllModelIds(handles, ctx.modelSource());
-            final int startIndex = isNativeHeaderRow(rawRows.get(0), header) ? 1 : 0;
+            final Set<String> resultingIds = csvSupport.collectAllModelIds(ctx.modelSource());
+            final int startIndex = CsvParameterReplaceSupport.isNativeHeaderRow(rawRows.get(0), header) ? 1 : 0;
             final List<PlannedObjectRow> planned = new ArrayList<>();
             final Set<UUID> seenGuids = new HashSet<>();
             final List<String> newIds = new ArrayList<>();
 
             for (int i = startIndex; i < rawRows.size(); i++) {
                 final String[] row = rawRows.get(i);
-                final Object parsedRow = handles.csvParseObjectRow.invoke(csvInstance, i, row);
+                final Object parsedRow = handles.csvParseObjectRow().invoke(csvInstance, i, row);
                 if (parsedRow == null) return failed(command);
-                final Object rawGuid = handles.objectRowGuid.invoke(parsedRow);
-                final Object rawType = handles.objectRowType.invoke(parsedRow);
-                final Object rawId = handles.objectRowId.invoke(parsedRow);
-                final Object rawName = handles.objectRowName.invoke(parsedRow);
+                final Object rawGuid = handles.objectRowGuid().invoke(parsedRow);
+                final Object rawType = handles.objectRowType().invoke(parsedRow);
+                final Object rawId = handles.objectRowId().invoke(parsedRow);
+                final Object rawName = handles.objectRowName().invoke(parsedRow);
                 if (!(rawGuid instanceof UUID guid)
                         || !(rawType instanceof String type)
                         || !(rawId instanceof String newId)
@@ -311,7 +247,7 @@ final class VerifiedSnapshotCommandExecutor {
                 if (handler == null) return failed(command);
                 if (newId.isBlank()
                         || newName.isBlank()
-                        || !Boolean.TRUE.equals(handles.idValidatorIsValid.invoke(idValidator, newId, true))) {
+                        || !Boolean.TRUE.equals(handles.idValidatorIsValid().invoke(idValidator, newId, true))) {
                     return failed(command);
                 }
                 final String oldId = existingIdByGuid.get(guid);
@@ -343,11 +279,11 @@ final class VerifiedSnapshotCommandExecutor {
                     .mutate(() -> {
                         final Object groupUndo = editRef.get();
                         for (final PlannedObjectRow entry : planned) {
-                            handles.handlerApply.invoke(
-                                    entry.handler(), ctx.modelSource(), entry.parsedRow(), groupUndo);
+                            handles.handlerApply()
+                                    .invoke(entry.handler(), ctx.modelSource(), entry.parsedRow(), groupUndo);
                         }
                     })
-                    .verifyApplied(() -> allObjectCsvRowsApplied(handles, ctx.modelSource(), planned))
+                    .verifyApplied(() -> csvSupport.allObjectCsvRowsApplied(ctx.modelSource(), planned))
                     .refresh(EnumSet.of(
                             EditorRefreshRequirement.MODEL_INSTANCES,
                             EditorRefreshRequirement.PART_PALETTE,
@@ -355,7 +291,7 @@ final class VerifiedSnapshotCommandExecutor {
                             EditorRefreshRequirement.CANVAS,
                             EditorRefreshRequirement.MARK_DIRTY))
                     .afterCommit(() ->
-                            handles.csvRefreshDocument.invoke(csvInstance, ctx.modelingDocument(), ctx.viewContext()))
+                            handles.csvRefreshDocument().invoke(csvInstance, ctx.modelingDocument(), ctx.viewContext()))
                     .build());
             return executed(command);
         } catch (RuntimeException failure) {
@@ -367,13 +303,16 @@ final class VerifiedSnapshotCommandExecutor {
         if (!ops.admit(command)) return rejected(command);
         final Optional<EditorFileCommandOptions> rawOpts = command.options();
         final EditorCsvEncoding encoding;
+        final boolean emptyGuid;
         if (rawOpts.isPresent()) {
             if (!(rawOpts.get() instanceof EditorCsvParameterExportOptions typed)) {
                 return rejected(command);
             }
             encoding = typed.encoding();
+            emptyGuid = typed.emptyGuid();
         } else {
             encoding = EditorCsvEncoding.UTF_8;
+            emptyGuid = false;
         }
         final String cubismVersion = ops.resolver.cubismVersion();
         if (cubismVersion == null || !encoding.supports(cubismVersion)) {
@@ -385,18 +324,19 @@ final class VerifiedSnapshotCommandExecutor {
         final ActiveModelingContext ctx = ops.activeModelingContext();
         if (ctx == null) return invalidState(command);
         try {
-            final VerifiedCsvEngineCallSites handles = csvEngineHandles();
-            final Object rawHeader = handles.csvParamHeader.readStatic();
-            final Object paramSetCompanion = handles.paramSetCompanion.readStatic();
-            final Object paramGroupGuidCompanion = handles.paramGroupGuidCompanion.readStatic();
+            final GeneratedCsvEngineCallSites handles = csvEngineHandles();
+            final Object rawHeader = handles.csvParamHeader().readStatic();
+            final Object paramSetCompanion = handles.paramSetCompanion().readStatic();
+            final Object paramGroupGuidCompanion =
+                    handles.paramGroupGuidCompanion().readStatic();
             if (!(rawHeader instanceof String[] header)
                     || paramSetCompanion == null
                     || paramGroupGuidCompanion == null) {
                 return failed(command);
             }
-            final Object rootGroupGuid = handles.paramGroupGuidRoot.invoke(paramGroupGuidCompanion);
-            final Object rawGroups = handles.paramSetGroups.invoke(paramSetCompanion, ctx.modelSource());
-            final Object rawParams = handles.paramSetParams.invoke(paramSetCompanion, ctx.modelSource());
+            final Object rootGroupGuid = handles.paramGroupGuidRoot().invoke(paramGroupGuidCompanion);
+            final Object rawGroups = handles.paramSetGroups().invoke(paramSetCompanion, ctx.modelSource());
+            final Object rawParams = handles.paramSetParams().invoke(paramSetCompanion, ctx.modelSource());
             if (!(rawGroups instanceof List<?> groups) || !(rawParams instanceof List<?> params)) {
                 return failed(command);
             }
@@ -404,16 +344,18 @@ final class VerifiedSnapshotCommandExecutor {
             rows.add(header);
             for (final Object group : groups) {
                 if (group == null) continue;
-                final Object groupGuid = handles.paramGroupGuid.invoke(group);
+                final Object groupGuid = handles.paramGroupGuid().invoke(group);
                 if (Objects.equals(groupGuid, rootGroupGuid)) continue;
-                final String guidText = extractGuidString(handles, groupGuid);
-                final Object groupIdObj = handles.paramGroupId.invoke(group);
-                final String groupId =
-                        groupIdObj == null ? "" : stringOrEmpty(handles.paramGroupIdString.invoke(groupIdObj));
-                final String groupName = stringOrEmpty(handles.paramGroupName.invoke(group));
-                final Object labelColor = handles.paramGroupLabelColor.invoke(group);
-                final Object labelType = labelColor == null ? null : handles.labelColorType.invoke(labelColor);
-                final Object visColor = handles.paramGroupVisibilityColor.invoke(group);
+                final String guidText = csvSupport.formatParameterExportGuid(groupGuid, emptyGuid);
+                final Object groupIdObj = handles.paramGroupId().invoke(group);
+                final String groupId = groupIdObj == null
+                        ? ""
+                        : stringOrEmpty(handles.paramGroupIdString().invoke(groupIdObj));
+                final String groupName = stringOrEmpty(handles.paramGroupName().invoke(group));
+                final Object labelColor = handles.paramGroupLabelColor().invoke(group);
+                final Object labelType =
+                        labelColor == null ? null : handles.labelColorType().invoke(labelColor);
+                final Object visColor = handles.paramGroupVisibilityColor().invoke(group);
                 final String labelColorText = (labelType == null || visColor == null) ? "" : labelType + ":" + visColor;
                 rows.add(new String[] {
                     guidText, "PARAMETER_GROUP", groupId, groupName, "", "", "", "", "", "", labelColorText
@@ -421,24 +363,28 @@ final class VerifiedSnapshotCommandExecutor {
             }
             for (final Object param : params) {
                 if (param == null) continue;
-                final String guidText = extractGuidString(handles, handles.paramGuid.invoke(param));
-                final Object paramIdObj = handles.paramGetId.invoke(param);
-                final String paramId =
-                        paramIdObj == null ? "" : stringOrEmpty(handles.paramIdString.invoke(paramIdObj));
-                final String paramName = stringOrEmpty(handles.paramGetName.invoke(param));
-                final Object parentGroup = handles.paramParentGroup.invoke(param);
+                final String guidText =
+                        csvSupport.formatParameterExportGuid(handles.paramGuid().invoke(param), emptyGuid);
+                final Object paramIdObj = handles.paramGetId().invoke(param);
+                final String paramId = paramIdObj == null
+                        ? ""
+                        : stringOrEmpty(handles.paramIdString().invoke(paramIdObj));
+                final String paramName = stringOrEmpty(handles.paramGetName().invoke(param));
+                final Object parentGroup = handles.paramParentGroup().invoke(param);
                 final String parentGroupId;
                 if (parentGroup != null) {
-                    final Object pgIdObj = handles.paramGroupId.invoke(parentGroup);
-                    parentGroupId = pgIdObj == null ? "" : stringOrEmpty(handles.paramGroupIdString.invoke(pgIdObj));
+                    final Object pgIdObj = handles.paramGroupId().invoke(parentGroup);
+                    parentGroupId = pgIdObj == null
+                            ? ""
+                            : stringOrEmpty(handles.paramGroupIdString().invoke(pgIdObj));
                 } else {
                     parentGroupId = "";
                 }
-                final Object min = handles.paramGetMin.invoke(param);
-                final Object def = handles.paramGetDefault.invoke(param);
-                final Object max = handles.paramGetMax.invoke(param);
-                final Object repeat = handles.paramIsRepeat.invoke(param);
-                final String desc = stringOrEmpty(handles.paramGetDescription.invoke(param));
+                final Object min = handles.paramGetMin().invoke(param);
+                final Object def = handles.paramGetDefault().invoke(param);
+                final Object max = handles.paramGetMax().invoke(param);
+                final Object repeat = handles.paramIsRepeat().invoke(param);
+                final String desc = stringOrEmpty(handles.paramGetDescription().invoke(param));
                 rows.add(new String[] {
                     guidText,
                     "PARAMETER",
@@ -453,7 +399,7 @@ final class VerifiedSnapshotCommandExecutor {
                     ""
                 });
             }
-            return writeBytes(command, CsvWireCodec.encode(rows, encoding.charset()));
+            return SnapshotCsvSupport.writeBytes(command, CsvWireCodec.encode(rows, encoding.charset()));
         } catch (RuntimeException failure) {
             return failed(command);
         }
@@ -463,13 +409,16 @@ final class VerifiedSnapshotCommandExecutor {
         if (!ops.admit(command)) return rejected(command);
         final Optional<EditorFileCommandOptions> rawOpts = command.options();
         final EditorCsvEncoding encoding;
+        final boolean replaceExisting;
         if (rawOpts.isPresent()) {
             if (!(rawOpts.get() instanceof EditorCsvParameterImportOptions typed)) {
                 return rejected(command);
             }
             encoding = typed.encoding();
+            replaceExisting = typed.replaceExisting();
         } else {
             encoding = EditorCsvEncoding.UTF_8;
+            replaceExisting = false;
         }
         final String cubismVersion = ops.resolver.cubismVersion();
         if (cubismVersion == null || !encoding.supports(cubismVersion)) {
@@ -490,47 +439,76 @@ final class VerifiedSnapshotCommandExecutor {
             return executed(command);
         }
         try {
-            final VerifiedCsvEngineCallSites handles = csvEngineHandles();
-            final Object csvInstance = handles.csvInstance.readStatic();
-            final Object rawHeader = handles.csvParamHeader.readStatic();
-            final Object idValidator = handles.idValidatorInstance.readStatic();
-            final Object paramSetCompanion = handles.paramSetCompanion.readStatic();
+            final GeneratedCsvEngineCallSites handles = csvEngineHandles();
+            final Object csvInstance = handles.csvInstance().readStatic();
+            final Object rawHeader = handles.csvParamHeader().readStatic();
+            final Object idValidator = handles.idValidatorInstance().readStatic();
+            final Object paramSetCompanion = handles.paramSetCompanion().readStatic();
+            final Object paramGroupGuidCompanion =
+                    handles.paramGroupGuidCompanion().readStatic();
             if (csvInstance == null
                     || !(rawHeader instanceof String[] header)
                     || idValidator == null
-                    || paramSetCompanion == null) {
+                    || paramSetCompanion == null
+                    || paramGroupGuidCompanion == null) {
                 return failed(command);
             }
 
+            final Object rootGroupGuid = handles.paramGroupGuidRoot().invoke(paramGroupGuidCompanion);
             final Map<UUID, String> existingGroupIdByGuid = new HashMap<>();
-            final Object rawGroups = handles.paramSetGroups.invoke(paramSetCompanion, ctx.modelSource());
+            final List<Object> existingNonRootGroups = new ArrayList<>();
+            final Set<String> existingNonRootGroupIds = new HashSet<>();
+            final Object rawGroups = handles.paramSetGroups().invoke(paramSetCompanion, ctx.modelSource());
             if (rawGroups instanceof List<?> groups) {
                 for (final Object group : groups) {
                     if (group == null) continue;
-                    final UUID uuid = extractGuidUuid(handles, handles.paramGroupGuid.invoke(group));
+                    final Object groupGuid = handles.paramGroupGuid().invoke(group);
+                    final boolean isRoot = Objects.equals(groupGuid, rootGroupGuid);
+                    final Object idObj = handles.paramGroupId().invoke(group);
+                    final String idText = idObj == null
+                            ? ""
+                            : stringOrEmpty(handles.paramGroupIdString().invoke(idObj));
+                    if (!isRoot) {
+                        existingNonRootGroups.add(group);
+                        if (!idText.isEmpty()) {
+                            existingNonRootGroupIds.add(idText);
+                        }
+                    }
+                    final UUID uuid = csvSupport.extractGuidUuid(groupGuid);
                     if (uuid != null) {
-                        final Object idObj = handles.paramGroupId.invoke(group);
-                        existingGroupIdByGuid.put(
-                                uuid, idObj == null ? "" : stringOrEmpty(handles.paramGroupIdString.invoke(idObj)));
+                        existingGroupIdByGuid.put(uuid, idText);
                     }
                 }
             }
             final Map<UUID, String> existingParamIdByGuid = new HashMap<>();
-            final Object rawParams = handles.paramSetParams.invoke(paramSetCompanion, ctx.modelSource());
+            final List<Object> existingParams = new ArrayList<>();
+            final Set<String> existingParamIds = new HashSet<>();
+            final Object rawParams = handles.paramSetParams().invoke(paramSetCompanion, ctx.modelSource());
             if (rawParams instanceof List<?> params) {
                 for (final Object param : params) {
                     if (param == null) continue;
-                    final UUID uuid = extractGuidUuid(handles, handles.paramGuid.invoke(param));
+                    existingParams.add(param);
+                    final Object idObj = handles.paramGetId().invoke(param);
+                    final String idText = idObj == null
+                            ? ""
+                            : stringOrEmpty(handles.paramIdString().invoke(idObj));
+                    if (!idText.isEmpty()) {
+                        existingParamIds.add(idText);
+                    }
+                    final UUID uuid =
+                            csvSupport.extractGuidUuid(handles.paramGuid().invoke(param));
                     if (uuid != null) {
-                        final Object idObj = handles.paramGetId.invoke(param);
-                        existingParamIdByGuid.put(
-                                uuid, idObj == null ? "" : stringOrEmpty(handles.paramIdString.invoke(idObj)));
+                        existingParamIdByGuid.put(uuid, idText);
                     }
                 }
             }
 
-            final Set<String> resultingIds = collectAllModelIds(handles, ctx.modelSource());
-            final int startIndex = isNativeHeaderRow(rawRows.get(0), header) ? 1 : 0;
+            final Set<String> resultingIds = csvSupport.collectAllModelIds(ctx.modelSource());
+            if (replaceExisting) {
+                resultingIds.removeAll(existingParamIds);
+                resultingIds.removeAll(existingNonRootGroupIds);
+            }
+            final int startIndex = CsvParameterReplaceSupport.isNativeHeaderRow(rawRows.get(0), header) ? 1 : 0;
             final List<PlannedParamCsvRow> groupRows = new ArrayList<>();
             final List<PlannedParamCsvRow> paramRows = new ArrayList<>();
             final List<String> newIds = new ArrayList<>();
@@ -538,31 +516,36 @@ final class VerifiedSnapshotCommandExecutor {
 
             for (int i = startIndex; i < rawRows.size(); i++) {
                 final String[] row = rawRows.get(i);
-                final Object parsedRow = handles.csvParseParamRow.invoke(csvInstance, i, row, false);
+                final Object parsedRow = handles.csvParseParamRow().invoke(csvInstance, i, row, replaceExisting);
                 if (parsedRow == null) return failed(command);
-                final Object rawGuid = handles.paramRowGuid.invoke(parsedRow);
-                final Object rawType = handles.paramRowType.invoke(parsedRow);
-                final Object rawId = handles.paramRowId.invoke(parsedRow);
-                final Object rawName = handles.paramRowName.invoke(parsedRow);
+                final Object rawGuid = handles.paramRowGuid().invoke(parsedRow);
+                final Object rawType = handles.paramRowType().invoke(parsedRow);
+                final Object rawId = handles.paramRowId().invoke(parsedRow);
+                final Object rawName = handles.paramRowName().invoke(parsedRow);
                 if (!(rawType instanceof String type)
                         || !(rawId instanceof String newId)
                         || !(rawName instanceof String newName)) {
                     return failed(command);
                 }
-                if (rawGuid != null && !(rawGuid instanceof UUID)) {
-                    return failed(command);
-                }
-                final UUID guid = (UUID) rawGuid;
-                if (guid != null && !seenGuids.add(guid)) {
-                    return failed(command);
+                final UUID guid;
+                if (replaceExisting) {
+                    guid = null;
+                } else {
+                    if (rawGuid != null && !(rawGuid instanceof UUID)) {
+                        return failed(command);
+                    }
+                    guid = (UUID) rawGuid;
+                    if (guid != null && !seenGuids.add(guid)) {
+                        return failed(command);
+                    }
                 }
                 if (newId.isBlank()
                         || newName.isBlank()
-                        || !Boolean.TRUE.equals(handles.idValidatorIsValid.invoke(idValidator, newId, true))) {
+                        || !Boolean.TRUE.equals(handles.idValidatorIsValid().invoke(idValidator, newId, true))) {
                     return failed(command);
                 }
                 if ("PARAMETER_GROUP".equals(type)) {
-                    if (guid != null) {
+                    if (!replaceExisting && guid != null) {
                         final String oldId = existingGroupIdByGuid.get(guid);
                         if (oldId != null && !oldId.isEmpty()) {
                             resultingIds.remove(oldId);
@@ -570,9 +553,9 @@ final class VerifiedSnapshotCommandExecutor {
                     }
                     groupRows.add(new PlannedParamCsvRow(parsedRow, newId, newName));
                 } else if ("PARAMETER".equals(type)) {
-                    final float min = ((Number) handles.paramRowMin.invoke(parsedRow)).floatValue();
-                    final float def = ((Number) handles.paramRowDefault.invoke(parsedRow)).floatValue();
-                    final float max = ((Number) handles.paramRowMax.invoke(parsedRow)).floatValue();
+                    final float min = ((Number) handles.paramRowMin().invoke(parsedRow)).floatValue();
+                    final float def = ((Number) handles.paramRowDefault().invoke(parsedRow)).floatValue();
+                    final float max = ((Number) handles.paramRowMax().invoke(parsedRow)).floatValue();
                     if (!Float.isFinite(min)
                             || !Float.isFinite(def)
                             || !Float.isFinite(max)
@@ -581,7 +564,7 @@ final class VerifiedSnapshotCommandExecutor {
                             || def > max) {
                         return failed(command);
                     }
-                    if (guid != null) {
+                    if (!replaceExisting && guid != null) {
                         final String oldId = existingParamIdByGuid.get(guid);
                         if (oldId != null && !oldId.isEmpty()) {
                             resultingIds.remove(oldId);
@@ -598,7 +581,9 @@ final class VerifiedSnapshotCommandExecutor {
                     return failed(command);
                 }
             }
-            if (groupRows.isEmpty() && paramRows.isEmpty()) {
+            if (groupRows.isEmpty()
+                    && paramRows.isEmpty()
+                    && (!replaceExisting || (existingParams.isEmpty() && existingNonRootGroups.isEmpty()))) {
                 return executed(command);
             }
 
@@ -614,154 +599,42 @@ final class VerifiedSnapshotCommandExecutor {
                     })
                     .mutate(() -> {
                         final Object groupUndo = editRef.get();
+                        if (replaceExisting) {
+                            csvSupport.deleteExistingParametersAndGroups(
+                                    ctx.modelSource(),
+                                    ctx.viewContext(),
+                                    groupUndo,
+                                    existingParams,
+                                    existingNonRootGroups,
+                                    rootGroupGuid);
+                        }
                         for (final PlannedParamCsvRow groupRow : groupRows) {
-                            handles.csvApplyParamGroup.invoke(
-                                    csvInstance, groupRow.parsedRow(), ctx.modelSource(), groupUndo);
+                            handles.csvApplyParamGroup()
+                                    .invoke(csvInstance, groupRow.parsedRow(), ctx.modelSource(), groupUndo);
                         }
                         for (final PlannedParamCsvRow paramRow : paramRows) {
-                            handles.csvApplyParam.invoke(
-                                    csvInstance, paramRow.parsedRow(), ctx.modelSource(), groupUndo);
+                            handles.csvApplyParam()
+                                    .invoke(csvInstance, paramRow.parsedRow(), ctx.modelSource(), groupUndo);
                         }
                     })
-                    .verifyApplied(() -> allParameterCsvRowsApplied(
-                            handles, paramSetCompanion, ctx.modelSource(), groupRows, paramRows))
+                    .verifyApplied(() -> csvSupport.allParameterCsvRowsApplied(
+                            paramSetCompanion, ctx.modelSource(), rootGroupGuid, groupRows, paramRows, replaceExisting))
                     .refresh(EnumSet.of(
                             EditorRefreshRequirement.MODEL_INSTANCES,
                             EditorRefreshRequirement.PARAMETER_PALETTE,
                             EditorRefreshRequirement.CANVAS,
                             EditorRefreshRequirement.MARK_DIRTY))
                     .afterCommit(() -> {
-                        final Object completePack = handles.modelingDocCompletePack.invoke(ctx.modelingDocument());
+                        final Object completePack =
+                                handles.modelingDocCompletePack().invoke(ctx.modelingDocument());
                         if (completePack != null) {
-                            handles.completePackUpdateParameter.invoke(completePack, true);
+                            handles.completePackUpdateParameter().invoke(completePack, true);
                         }
-                        handles.csvRefreshDocument.invoke(csvInstance, ctx.modelingDocument(), ctx.viewContext());
+                        handles.csvRefreshDocument().invoke(csvInstance, ctx.modelingDocument(), ctx.viewContext());
                     })
                     .build());
             return executed(command);
         } catch (RuntimeException failure) {
-            return failed(command);
-        }
-    }
-
-    private static Set<String> collectAllModelIds(final VerifiedCsvEngineCallSites handles, final Object modelSource) {
-        final Set<String> ids = new HashSet<>();
-        final Object handler = handles.modelHandler.invoke(modelSource);
-        if (handler == null) return ids;
-        final Object idTable = handles.modelHandlerIdTable.invoke(handler);
-        if (idTable == null) return ids;
-        final Object rawIds = handles.idTableAllIds.invoke(idTable);
-        if (rawIds instanceof List<?> list) {
-            for (final Object id : list) {
-                if (id != null) {
-                    ids.add(id.toString());
-                }
-            }
-        }
-        return ids;
-    }
-
-    private static String extractGuidString(final VerifiedCsvEngineCallSites handles, final Object guidObj) {
-        if (guidObj == null) return "";
-        final Object value = handles.guidValue.invoke(guidObj);
-        return value == null ? "" : value.toString();
-    }
-
-    private static UUID extractGuidUuid(final VerifiedCsvEngineCallSites handles, final Object guidObj) {
-        final String text = extractGuidString(handles, guidObj);
-        if (text.isBlank()) return null;
-        try {
-            return UUID.fromString(text.trim());
-        } catch (IllegalArgumentException ignored) {
-            return null;
-        }
-    }
-
-    private static boolean isNativeHeaderRow(final String[] row, final String[] header) {
-        if (row == null || row.length == 0 || header == null || header.length == 0) {
-            return false;
-        }
-        return header[0].equalsIgnoreCase(row[0].trim())
-                || ("GUID".equalsIgnoreCase(row[0].trim())
-                        && row.length >= 2
-                        && "Types".equalsIgnoreCase(row[1].trim()));
-    }
-
-    private static boolean allObjectCsvRowsApplied(
-            final VerifiedCsvEngineCallSites handles, final Object modelSource, final List<PlannedObjectRow> planned) {
-        final Object rawObjects = handles.modelAllObjects.invoke(modelSource);
-        if (!(rawObjects instanceof List<?> allObjects)) return false;
-        final Map<UUID, Object> byGuid = new HashMap<>();
-        for (final Object obj : allObjects) {
-            if (obj == null) continue;
-            final UUID uuid = extractGuidUuid(handles, handles.objectGetGuid.invoke(obj));
-            if (uuid != null) {
-                byGuid.put(uuid, obj);
-            }
-        }
-        for (final PlannedObjectRow entry : planned) {
-            final Object obj = byGuid.get(entry.guid());
-            if (obj == null) return false;
-            final String actualId = stringOrEmpty(handles.objectGetId.invoke(obj));
-            final String actualName = stringOrEmpty(handles.objectGetName.invoke(obj));
-            if (!entry.expectedId().equals(actualId) || !entry.expectedName().equals(actualName)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean allParameterCsvRowsApplied(
-            final VerifiedCsvEngineCallSites handles,
-            final Object paramSetCompanion,
-            final Object modelSource,
-            final List<PlannedParamCsvRow> groupRows,
-            final List<PlannedParamCsvRow> paramRows) {
-        if (!groupRows.isEmpty()) {
-            final Object rawGroups = handles.paramSetGroups.invoke(paramSetCompanion, modelSource);
-            if (!(rawGroups instanceof List<?> groups)) return false;
-            final Map<String, String> nameByGroupId = new HashMap<>();
-            for (final Object group : groups) {
-                if (group == null) continue;
-                final Object idObj = handles.paramGroupId.invoke(group);
-                final String id = idObj == null ? "" : stringOrEmpty(handles.paramGroupIdString.invoke(idObj));
-                nameByGroupId.put(id, stringOrEmpty(handles.paramGroupName.invoke(group)));
-            }
-            for (final PlannedParamCsvRow expected : groupRows) {
-                if (!expected.expectedName().equals(nameByGroupId.get(expected.expectedId()))) {
-                    return false;
-                }
-            }
-        }
-        if (!paramRows.isEmpty()) {
-            final Object rawParams = handles.paramSetParams.invoke(paramSetCompanion, modelSource);
-            if (!(rawParams instanceof List<?> params)) return false;
-            final Map<String, String> nameByParamId = new HashMap<>();
-            for (final Object param : params) {
-                if (param == null) continue;
-                final Object idObj = handles.paramGetId.invoke(param);
-                final String id = idObj == null ? "" : stringOrEmpty(handles.paramIdString.invoke(idObj));
-                nameByParamId.put(id, stringOrEmpty(handles.paramGetName.invoke(param)));
-            }
-            for (final PlannedParamCsvRow expected : paramRows) {
-                if (!expected.expectedName().equals(nameByParamId.get(expected.expectedId()))) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
-
-    private record PlannedObjectRow(
-            Object handler, Object parsedRow, UUID guid, String expectedId, String expectedName) {}
-
-    private record PlannedParamCsvRow(Object parsedRow, String expectedId, String expectedName) {}
-
-    private static EditorCommandResult writeBytes(final ResolvedEditorFileCommand command, final byte[] bytes) {
-        try {
-            Files.write(command.file(), bytes);
-            return executed(command);
-        } catch (IOException failure) {
             return failed(command);
         }
     }
@@ -802,7 +675,7 @@ final class VerifiedSnapshotCommandExecutor {
                         FILE_UNDO_FACTORY_CREATE)) {
             return unavailable(command);
         }
-        final VerifiedSceneImportCallSites importSites;
+        final GeneratedSceneImportCallSites importSites;
         try {
             importSites = sceneImportHandles();
         } catch (VerifiedAccessException failure) {
@@ -816,30 +689,31 @@ final class VerifiedSnapshotCommandExecutor {
         if (sceneDoc == null) return invalidState(command);
         final Object content = ops.sceneContext.animationContent(sceneDoc);
         if (content == null) return invalidState(command);
-        final Object editMode = importSites.sceneDocEditMode.invoke(sceneDoc);
+        final Object editMode = importSites.sceneDocEditMode().invoke(sceneDoc);
         if (editMode == null) return failed(command);
-        if (Boolean.TRUE.equals(importSites.sceneEditModeIsEditing.invoke(editMode))) {
+        if (Boolean.TRUE.equals(importSites.sceneEditModeIsEditing().invoke(editMode))) {
             return invalidState(command);
         }
-        final Object importer = importSites.importSceneInstance.readStatic();
-        final Object serializer = importSites.serializeInstance.readStatic();
-        final Object newGuidMode = importSites.copyParamModeNewGuid.readStatic();
-        final Object undoFactory = importSites.undoFactoryInstance.readStatic();
+        final Object importer = importSites.importSceneInstance().readStatic();
+        final Object serializer = importSites.serializeInstance().readStatic();
+        final Object newGuidMode = importSites.copyParamModeNewGuid().readStatic();
+        final Object undoFactory = importSites.undoFactoryInstance().readStatic();
         if (importer == null || serializer == null || newGuidMode == null || undoFactory == null) {
             return unavailable(command);
         }
         final List<Object> sourceScenes;
         try {
-            final Object xmlDoc = importSites.serializeGetXmlFromFile.invoke(
-                    serializer, command.file().toFile());
+            final Object xmlDoc = importSites
+                    .serializeGetXmlFromFile()
+                    .invoke(serializer, command.file().toFile());
             if (xmlDoc == null) {
                 return failed(command);
             }
-            final Object deserialized = importSites.serializeReadXml.invoke(serializer, xmlDoc, new HashMap<>());
-            if (deserialized == null || !importSites.animationClass.isInstance(deserialized)) {
+            final Object deserialized = importSites.serializeReadXml().invoke(serializer, xmlDoc, new HashMap<>());
+            if (deserialized == null || !importSites.animationClass().isInstance(deserialized)) {
                 return failed(command);
             }
-            final Object rawScenes = importSites.animationScenes.invoke(deserialized);
+            final Object rawScenes = importSites.animationScenes().invoke(deserialized);
             if (!(rawScenes instanceof List<?> sceneList) || sceneList.isEmpty()) {
                 return invalidState(command);
             }
@@ -866,14 +740,16 @@ final class VerifiedSnapshotCommandExecutor {
         final List<Object> copiedScenes = new ArrayList<>(selectedScenes.size());
         try {
             for (final Object sourceScene : selectedScenes) {
-                importSites.importSceneRebindResources.invoke(importer, sourceScene, content);
-                final Object copyParam = importSites.copyParamCreate.construct(newGuidMode, Boolean.FALSE);
+                importSites.importSceneRebindResources().invoke(importer, sourceScene, content);
+                final Object copyParam = importSites.copyParamCreate().construct(newGuidMode, Boolean.FALSE);
                 if (copyParam == null) {
                     return failed(command);
                 }
                 final Object copyCallback = ops.resolver.createFunctionalArgumentProxy(
-                        COPY_PARAM_DRIVE, 0, ignored -> importSites.sceneSourceDeepCopy.invoke(sourceScene, copyParam));
-                final Object copiedScene = importSites.copyParamDrive.invoke(copyParam, copyCallback);
+                        COPY_PARAM_DRIVE,
+                        0,
+                        ignored -> importSites.sceneSourceDeepCopy().invoke(sourceScene, copyParam));
+                final Object copiedScene = importSites.copyParamDrive().invoke(copyParam, copyCallback);
                 if (copiedScene == null) {
                     return failed(command);
                 }
@@ -888,27 +764,30 @@ final class VerifiedSnapshotCommandExecutor {
         final Set<Object> existingSceneDocs = snapshotSceneDocs(importSites, content);
         boolean editBegun = false;
         try {
-            final Object groupUndo = importSites.sceneEditModeBeginEdit.invoke(editMode, IMPORT_SCENE_UNDO_LABEL);
+            final Object groupUndo = importSites.sceneEditModeBeginEdit().invoke(editMode, IMPORT_SCENE_UNDO_LABEL);
             if (groupUndo == null) {
                 return failed(command);
             }
             editBegun = true;
             for (final Object copiedScene : immutableCopiedScenes) {
-                importSites.animationContentAddScene.invoke(content, copiedScene, Boolean.valueOf(openImportedScenes));
+                importSites
+                        .animationContentAddScene()
+                        .invoke(content, copiedScene, Boolean.valueOf(openImportedScenes));
             }
             final List<Object> trackedAddedDocs =
                     new ArrayList<>(collectAddedSceneDocs(importSites, content, existingSceneDocs));
             final Runnable undoAction = () -> {
                 for (int i = trackedAddedDocs.size() - 1; i >= 0; i--) {
-                    importSites.animationContentDeleteScene.invoke(content, trackedAddedDocs.get(i));
+                    importSites.animationContentDeleteScene().invoke(content, trackedAddedDocs.get(i));
                 }
                 trackedAddedDocs.clear();
             };
             final Runnable redoAction = () -> {
                 final Set<Object> beforeRedo = snapshotSceneDocs(importSites, content);
                 for (final Object copiedScene : immutableCopiedScenes) {
-                    importSites.animationContentAddScene.invoke(
-                            content, copiedScene, Boolean.valueOf(openImportedScenes));
+                    importSites
+                            .animationContentAddScene()
+                            .invoke(content, copiedScene, Boolean.valueOf(openImportedScenes));
                 }
                 trackedAddedDocs.clear();
                 trackedAddedDocs.addAll(collectAddedSceneDocs(importSites, content, beforeRedo));
@@ -928,14 +807,15 @@ final class VerifiedSnapshotCommandExecutor {
                         refreshAnimationScenesAndDirty(importSites, content);
                         return null;
                     });
-            final Object undoable = importSites.undoFactoryCreate.invoke(
-                    undoFactory, IMPORT_SCENE_UNDO_LABEL, Boolean.FALSE, redoProxy, undoProxy, updatedProxy);
+            final Object undoable = importSites
+                    .undoFactoryCreate()
+                    .invoke(undoFactory, IMPORT_SCENE_UNDO_LABEL, Boolean.FALSE, redoProxy, undoProxy, updatedProxy);
             if (undoable == null) {
                 throw new IllegalStateException("Animation undo factory returned null undoable");
             }
-            final Object accepted = importSites.groupUndoAddEdit.invoke(groupUndo, undoable, Boolean.TRUE);
+            final Object accepted = importSites.groupUndoAddEdit().invoke(groupUndo, undoable, Boolean.TRUE);
             EditorAuthoringWrite.requireUndoAccepted(accepted, IMPORT_SCENE_UNDO_LABEL);
-            final Object ended = importSites.sceneEditModeEndEdit.invoke(editMode, Boolean.FALSE, null);
+            final Object ended = importSites.sceneEditModeEndEdit().invoke(editMode, Boolean.FALSE, null);
             if (!Boolean.TRUE.equals(ended)) {
                 throw new IllegalStateException("Animation endEdit did not commit undo group");
             }
@@ -952,7 +832,7 @@ final class VerifiedSnapshotCommandExecutor {
     }
 
     private List<Object> filterScenesForImport(
-            final VerifiedSceneImportCallSites importSites,
+            final GeneratedSceneImportCallSites importSites,
             final List<Object> sourceScenes,
             final EditorSceneImportOptions options) {
         final Set<String> requestedNames = new LinkedHashSet<>(options.sceneNames());
@@ -966,7 +846,7 @@ final class VerifiedSnapshotCommandExecutor {
         for (final Object scene : sourceScenes) {
             boolean matched = false;
             if (!requestedNames.isEmpty()) {
-                final Object rawName = importSites.sceneSourceSceneName.invoke(scene);
+                final Object rawName = importSites.sceneSourceSceneName().invoke(scene);
                 if (rawName instanceof String name && requestedNames.contains(name)) {
                     matchedNames.add(name);
                     matched = true;
@@ -991,44 +871,44 @@ final class VerifiedSnapshotCommandExecutor {
         return List.copyOf(selected);
     }
 
-    private String readSceneGuidString(final VerifiedSceneImportCallSites importSites, final Object scene) {
-        final Object rawGuid = importSites.sceneSourceGuid.invoke(scene);
+    private String readSceneGuidString(final GeneratedSceneImportCallSites importSites, final Object scene) {
+        final Object rawGuid = importSites.sceneSourceGuid().invoke(scene);
         if (rawGuid == null) {
             return null;
         }
-        final Object unwrapped = importSites.guidValue.invoke(rawGuid);
+        final Object unwrapped = importSites.guidValue().invoke(rawGuid);
         return unwrapped instanceof String guid ? guid : null;
     }
 
     private void applySceneTagSuffixIfPresent(
-            final VerifiedSceneImportCallSites importSites,
+            final GeneratedSceneImportCallSites importSites,
             final Object copiedScene,
             final Optional<String> tagSuffix) {
         if (tagSuffix.isEmpty()) {
             return;
         }
         final String suffix = tagSuffix.get();
-        final Object rawTag = importSites.sceneSourceTag.invoke(copiedScene);
+        final Object rawTag = importSites.sceneSourceTag().invoke(copiedScene);
         final String existingTag = rawTag instanceof String tag ? tag : "";
         final String updatedTag = existingTag.isBlank() ? suffix : existingTag + " " + suffix;
-        importSites.sceneSourceSetTag.invoke(copiedScene, updatedTag);
+        importSites.sceneSourceSetTag().invoke(copiedScene, updatedTag);
     }
 
-    private void refreshAnimationScenesAndDirty(final VerifiedSceneImportCallSites importSites, final Object content) {
-        final Object completePack = importSites.animationContentCompletePack.invoke(content);
+    private void refreshAnimationScenesAndDirty(final GeneratedSceneImportCallSites importSites, final Object content) {
+        final Object completePack = importSites.animationContentCompletePack().invoke(content);
         if (completePack != null) {
-            final Object updateManager = importSites.completePackUpdateManager.invoke(completePack);
+            final Object updateManager = importSites.completePackUpdateManager().invoke(completePack);
             if (updateManager != null) {
-                importSites.updateManagerUpdateScene.invoke(updateManager, content);
+                importSites.updateManagerUpdateScene().invoke(updateManager, content);
             }
         }
-        importSites.animationContentUpdateLastModified.invoke(content);
+        importSites.animationContentUpdateLastModified().invoke(content);
     }
 
-    private void cancelOpenAnimationEdit(final VerifiedSceneImportCallSites importSites, final Object editMode) {
+    private void cancelOpenAnimationEdit(final GeneratedSceneImportCallSites importSites, final Object editMode) {
         try {
-            if (Boolean.TRUE.equals(importSites.sceneEditModeIsEditing.invoke(editMode))) {
-                importSites.sceneEditModeEndEdit.invoke(editMode, Boolean.TRUE, null);
+            if (Boolean.TRUE.equals(importSites.sceneEditModeIsEditing().invoke(editMode))) {
+                importSites.sceneEditModeEndEdit().invoke(editMode, Boolean.TRUE, null);
             }
         } catch (RuntimeException ignored) {
             // Best-effort cleanup before reporting FAILED.
@@ -1036,8 +916,10 @@ final class VerifiedSnapshotCommandExecutor {
     }
 
     private List<Object> collectAddedSceneDocs(
-            final VerifiedSceneImportCallSites importSites, final Object content, final Set<Object> existingSceneDocs) {
-        final Object rawDocs = importSites.animationContentSceneDocs.invoke(content);
+            final GeneratedSceneImportCallSites importSites,
+            final Object content,
+            final Set<Object> existingSceneDocs) {
+        final Object rawDocs = importSites.animationContentSceneDocs().invoke(content);
         if (!(rawDocs instanceof List<?> currentDocs)) {
             return List.of();
         }
@@ -1050,9 +932,9 @@ final class VerifiedSnapshotCommandExecutor {
         return addedDocs;
     }
 
-    private Set<Object> snapshotSceneDocs(final VerifiedSceneImportCallSites importSites, final Object content) {
+    private Set<Object> snapshotSceneDocs(final GeneratedSceneImportCallSites importSites, final Object content) {
         final Set<Object> snapshot = Collections.newSetFromMap(new IdentityHashMap<>());
-        final Object rawDocs = importSites.animationContentSceneDocs.invoke(content);
+        final Object rawDocs = importSites.animationContentSceneDocs().invoke(content);
         if (rawDocs instanceof List<?> docs) {
             snapshot.addAll(docs);
         }
@@ -1060,11 +942,13 @@ final class VerifiedSnapshotCommandExecutor {
     }
 
     private void rollbackAddedSceneDocs(
-            final VerifiedSceneImportCallSites importSites, final Object content, final Set<Object> existingSceneDocs) {
+            final GeneratedSceneImportCallSites importSites,
+            final Object content,
+            final Set<Object> existingSceneDocs) {
         try {
             final List<Object> addedDocs = collectAddedSceneDocs(importSites, content, existingSceneDocs);
             for (int i = addedDocs.size() - 1; i >= 0; i--) {
-                importSites.animationContentDeleteScene.invoke(content, addedDocs.get(i));
+                importSites.animationContentDeleteScene().invoke(content, addedDocs.get(i));
             }
         } catch (RuntimeException ignored) {
             // Best-effort rollback before reporting FAILED.
@@ -1355,23 +1239,11 @@ final class VerifiedSnapshotCommandExecutor {
     }
 
     private static String stringOrEmpty(final Object value) {
-        return value == null ? "" : value.toString();
+        return SnapshotCsvSupport.stringOrEmpty(value);
     }
 
     private static String deriveTemplateBaseName(final Path targetFile) {
-        final Path fileName = targetFile.getFileName();
-        if (fileName == null) {
-            return DEFAULT_TEMPLATE_BASE_NAME;
-        }
-        String name = fileName.toString();
-        if (name.toLowerCase(Locale.ROOT).endsWith(".cmo3")) {
-            name = name.substring(0, name.length() - ".cmo3".length());
-        }
-        final String cleaned = name.replaceAll("[^A-Za-z0-9._-]", "_");
-        if (cleaned.isBlank() || ".".equals(cleaned) || "..".equals(cleaned)) {
-            return DEFAULT_TEMPLATE_BASE_NAME;
-        }
-        return cleaned;
+        return SnapshotCsvSupport.deriveTemplateBaseName(targetFile);
     }
 
     private static String deriveBundleBaseName(final Path targetFile) {
@@ -1379,11 +1251,6 @@ final class VerifiedSnapshotCommandExecutor {
     }
 
     static EditorCommandResult writeUtf8(final ResolvedEditorFileCommand command, final String text) {
-        try {
-            Files.writeString(command.file(), text, StandardCharsets.UTF_8);
-            return executed(command);
-        } catch (IOException failure) {
-            return failed(command);
-        }
+        return SnapshotCsvSupport.writeUtf8(command, text);
     }
 }
