@@ -42,6 +42,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Restore the verified history boundary
+        if: github.event_name != 'pull_request'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/remote-hygiene-boundary.json
@@ -49,5 +50,17 @@ jobs:
           restore-keys: |
             remote-hygiene-boundary-v1-${{ hashFiles('scripts/check_remote_hygiene.py') }}-${{ github.sha }}-
             remote-hygiene-boundary-v1-${{ hashFiles('scripts/check_remote_hygiene.py') }}-
+      - name: Scan pull request commits
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$BASE_SHA" ]] && git merge-base --is-ancestor "$BASE_SHA" HEAD; then
+            python3 scripts/check_remote_hygiene.py --outgoing "${BASE_SHA}..HEAD"
+          else
+            python3 scripts/check_remote_hygiene.py --all
+          fi
       - name: Scan all reachable history
+        if: github.event_name != 'pull_request'
         run: python3 scripts/check_remote_hygiene.py --all --boundary-file "$RUNNER_TEMP/remote-hygiene-boundary.json"
