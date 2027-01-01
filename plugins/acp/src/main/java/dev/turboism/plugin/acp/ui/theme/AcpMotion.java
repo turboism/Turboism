@@ -14,8 +14,6 @@ import java.util.function.LongSupplier;
  */
 public final class AcpMotion {
 
-    /** Nominal frame interval in milliseconds for desktop animation timing. */
-    public static final int FRAME_INTERVAL_MS = 16;
     /** Fallback opacity fade duration in milliseconds under Reduce Motion. */
     public static final int REDUCE_MOTION_FADE_MS = 150;
 

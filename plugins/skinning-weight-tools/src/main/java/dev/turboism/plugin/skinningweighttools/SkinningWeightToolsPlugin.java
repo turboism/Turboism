@@ -205,11 +205,6 @@ public final class SkinningWeightToolsPlugin implements TurboismPlugin {
         return overlayCoordinator;
     }
 
-    /** Returns the current enable generation counter (for lifecycle tests). */
-    long generationForTest() {
-        return generation.get();
-    }
-
     private void registerActionsAndMenus(final long enabledGeneration) {
         final Optional<ActionRegistry> actionsOpt = resolveActionRegistry();
         final Optional<MenuRegistry> menusOpt = resolveMenuRegistry();

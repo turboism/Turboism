@@ -425,13 +425,4 @@ public final class AgentLocator {
             // Missing or unreadable version managers are skipped.
         }
     }
-
-    /** Returns the search directories used for detection, for diagnostics and tests. */
-    static List<Path> searchedDirectories() {
-        return List.copyOf(searchDirectories());
-    }
-
-    static List<String> candidateFileNames(final String baseName) {
-        return executableVariants(baseName);
-    }
 }
