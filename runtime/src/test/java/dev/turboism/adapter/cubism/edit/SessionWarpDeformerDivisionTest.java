@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.edit;
 
 import static dev.turboism.adapter.cubism.edit.EditSessionTestFixtures.BezierExt;
-import static dev.turboism.adapter.cubism.edit.EditSessionTestFixtures.ExtendedInterpolationExt;
+import static dev.turboism.adapter.cubism.edit.EditSessionTestFixtures.FakeExtendedInterpolationExt;
 import static dev.turboism.adapter.cubism.edit.EditSessionTestFixtures.Fixture;
 import static dev.turboism.adapter.cubism.edit.EditSessionTestFixtures.WarpForm;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -43,7 +43,7 @@ final class SessionWarpDeformerDivisionTest {
         final WarpForm extMorphForm = new WarpForm();
         extMorphForm.positions = rectGrid(2, 3, 18f, 28f, 58f, 68f);
 
-        final ExtendedInterpolationExt ext = new ExtendedInterpolationExt(true);
+        final FakeExtendedInterpolationExt ext = new FakeExtendedInterpolationExt(true);
         ext.normalForms.add(extNormalForm);
         ext.morphForms.add(extMorphForm);
 
@@ -135,7 +135,7 @@ final class SessionWarpDeformerDivisionTest {
         final float[] original = rectGrid(2, 3, 10f, 20f, 50f, 60f);
         ordinaryForm.positions = original.clone();
 
-        final ExtendedInterpolationExt ext = new ExtendedInterpolationExt(true);
+        final FakeExtendedInterpolationExt ext = new FakeExtendedInterpolationExt(true);
         final WarpForm extForm = new WarpForm();
         extForm.positions = rectGrid(2, 3, 10f, 20f, 50f, 60f);
         ext.normalForms.add(extForm);
@@ -179,7 +179,7 @@ final class SessionWarpDeformerDivisionTest {
         final WarpForm ordinaryForm = (WarpForm) fixture.warp.form;
         ordinaryForm.positions = rectGrid(2, 3, 0f, 0f, 40f, 60f);
 
-        final ExtendedInterpolationExt disabledExt = new ExtendedInterpolationExt(false);
+        final FakeExtendedInterpolationExt disabledExt = new FakeExtendedInterpolationExt(false);
         final WarpForm persistedMorph = new WarpForm();
         persistedMorph.positions = rectGrid(2, 3, 5f, 10f, 45f, 70f);
         disabledExt.morphForms.add(persistedMorph);
