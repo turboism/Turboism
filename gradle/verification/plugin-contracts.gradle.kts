@@ -335,6 +335,7 @@ val checkMarketReleaseMetadata by
             "packaging/market-plugins.json",
             ".github/workflows/publish-selected-plugins.yml",
         )
+        inputs.files(fileTree("scripts/test/prepare_market_release_tests") { include("**/*.py") })
         VerificationStamps.apply(this)
         commandLine("python3", "scripts/test/test_prepare_market_release.py")
     }

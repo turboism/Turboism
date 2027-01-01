@@ -46,7 +46,7 @@ jobs:
         inputs.source_sha == github.sha ||
         (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.source_sha)
       )
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == 'turboism/Turboism') && fromJSON('["self-hosted", "linux", "x64", "tw-ci"]') || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - name: Check host artifact token availability
@@ -87,6 +87,7 @@ jobs:
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
         with:
           ref: ${{ inputs.source_sha || github.sha }}
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
           persist-credentials: false
 
       - name: Verify immutable source commit binding
@@ -98,8 +99,29 @@ jobs:
           test "$SOURCE_SHA" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
 
+      - name: Check whether the PR can affect host tables
+        id: scope
+        if: github.event_name == 'pull_request' && !inputs.require_token && steps.artifact-token.outputs.available == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          readonly -a independent_paths=(
+            ':(exclude,glob)README*.md'
+            ':(exclude,glob)docs/**/*.md'
+            ':(exclude,glob)plugins/*/README*.md'
+            ':(exclude,glob)plugins/*/src/main/**'
+            ':(exclude,glob)plugins/*/src/test/**'
+          )
+          # Both sides of a rename must qualify for the exception.
+          if [[ -n "$BASE_SHA" && "$(git rev-parse --verify HEAD^1)" == "$BASE_SHA" ]] &&
+             git diff --quiet --no-renames "$BASE_SHA" HEAD -- "${independent_paths[@]}"; then
+            echo 'skip=true' >> "$GITHUB_OUTPUT"
+            echo 'Documentation or plugin sources only. No host JARs required.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Check out reviewed Cubism host artifacts
-        if: steps.artifact-token.outputs.available == 'true'
+        if: steps.artifact-token.outputs.available == 'true' && steps.scope.outputs.skip != 'true'
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
         with:
           repository: turboism/cubism-host-artifacts
@@ -108,20 +130,14 @@ jobs:
           persist-credentials: false
 
       - name: Set up Java 17
-        if: steps.artifact-token.outputs.available == 'true'
+        if: steps.artifact-token.outputs.available == 'true' && steps.scope.outputs.skip != 'true'
         uses: actions/setup-java@d2bb5a81bf6132351ee9adcc0bba8261a8d34d48
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle
-        if: steps.artifact-token.outputs.available == 'true'
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: true
-
       - name: Verify reviewed Cubism artifacts and version coverage across all 21 JARs
-        if: steps.artifact-token.outputs.available == 'true'
+        if: steps.artifact-token.outputs.available == 'true' && steps.scope.outputs.skip != 'true'
         env:
           TURBOISM_CUBISM_REF_ROOT: ${{ github.workspace }}/build/cubism-host-artifacts
           TURBOISM_CUBISM_REF: ${{ github.workspace }}/build/cubism-host-artifacts
