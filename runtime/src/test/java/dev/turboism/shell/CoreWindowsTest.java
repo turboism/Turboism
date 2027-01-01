@@ -12,6 +12,14 @@ import dev.turboism.sdk.runtime.RuntimeLogReader;
 import dev.turboism.sdk.runtime.RuntimeSettings;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
 import dev.turboism.sdk.ui.settings.SettingsControl;
+import dev.turboism.shell.management.PluginManagementWindows;
+import dev.turboism.shell.settings.CoreUpdateSettingsContribution;
+import dev.turboism.shell.settings.CubismJvmSettingsContribution;
+import dev.turboism.shell.settings.SettingsWindows;
+import dev.turboism.shell.shared.CoreDialogs;
+import dev.turboism.shell.shared.ShellThemeTokens;
+import dev.turboism.shell.shared.ShellWindowHost;
+import dev.turboism.shell.updates.UpdateWindows;
 import java.awt.GraphicsEnvironment;
 import java.util.Locale;
 import java.util.Optional;
@@ -344,8 +352,8 @@ class CoreWindowsTest {
             }
         };
         try (ShellWindowHost host = new ShellWindowHost()) {
-            final PluginManagementWindows windows = new PluginManagementWindows(
-                    host, I18N, java.util.List::of, plugins, (owner, panel, row, control) -> () -> true);
+            final PluginManagementWindows windows =
+                    new PluginManagementWindows(host, I18N, java.util.List::of, plugins);
             windows.showPlugins();
             assertTrue(catalogCalled.await(5, java.util.concurrent.TimeUnit.SECONDS));
             assertFalse(
@@ -359,8 +367,8 @@ class CoreWindowsTest {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             try (ShellWindowHost host = new ShellWindowHost()) {
-                final PluginManagementWindows windows = new PluginManagementWindows(
-                        host, I18N, java.util.List::of, plugins(), (owner, panel, row, control) -> () -> true);
+                final PluginManagementWindows windows =
+                        new PluginManagementWindows(host, I18N, java.util.List::of, plugins());
                 final javax.swing.JDialog dialog = windows.createPluginsDialog();
                 try {
                     final java.awt.Component checkUpdates = findByName(dialog, "plugins.updates.check");
@@ -490,8 +498,8 @@ class CoreWindowsTest {
         final boolean[] saved = {true};
         final CorePluginManagementWithAutoUpdate management = new CorePluginManagementWithAutoUpdate(saved);
         try (ShellWindowHost host = new ShellWindowHost()) {
-            final PluginManagementWindows windows = new PluginManagementWindows(
-                    host, I18N, java.util.List::of, management, (owner, panel, row, control) -> () -> true);
+            final PluginManagementWindows windows =
+                    new PluginManagementWindows(host, I18N, java.util.List::of, management);
             PluginManagementWindows.setTestUpdateUrlObserver(observed::add);
             try {
                 assertTrue(windows.openPluginMarketPage());
@@ -520,8 +528,8 @@ class CoreWindowsTest {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "showing the log window requires a display");
         final ShellWindowHost host = new ShellWindowHost();
         final InfoWindows info = new InfoWindows(host, I18N, RuntimeLogReader.unavailable());
-        final PluginManagementWindows pluginWindows = new PluginManagementWindows(
-                host, I18N, java.util.List::of, plugins(), (owner, panel, row, control) -> () -> true);
+        final PluginManagementWindows pluginWindows =
+                new PluginManagementWindows(host, I18N, java.util.List::of, plugins());
         final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
         try {
             javax.swing.SwingUtilities.invokeAndWait(info::showLogs);
@@ -618,8 +626,8 @@ class CoreWindowsTest {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             try (ShellWindowHost host = new ShellWindowHost()) {
-                final PluginManagementWindows windows = new PluginManagementWindows(
-                        host, I18N, java.util.List::of, plugins(), (owner, panel, row, control) -> () -> true);
+                final PluginManagementWindows windows =
+                        new PluginManagementWindows(host, I18N, java.util.List::of, plugins());
                 final CorePluginManagement.PluginInfo plugin = new CorePluginManagement.PluginInfo(
                         "toy",
                         "Toy",

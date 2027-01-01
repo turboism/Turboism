@@ -1,6 +1,7 @@
 package dev.turboism.shell.market;
 
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.shell.shared.ShellThemeTokens;
 import dev.turboism.ui.panel.WrapFlowLayout;
 import java.awt.Color;
 import java.awt.FlowLayout;
@@ -69,7 +70,7 @@ public final class MarketTopFilterBar {
     public static Controls create(
             final PluginLocalization i18n,
             final Color borderColor,
-            final MarketDetailPresenter.BadgeColors activeSegmentColors,
+            final ShellThemeTokens.BadgeColors activeSegmentColors,
             final Runnable onFiltersChanged,
             final Consumer<MarketFilterSupport.StatusMode> onStatusSelected,
             final Runnable onRefresh,
@@ -189,7 +190,7 @@ public final class MarketTopFilterBar {
      * @param buttons status segment toggle buttons to style
      */
     public static void refreshStatusSegmentStyles(
-            final MarketDetailPresenter.BadgeColors active, final JToggleButton... buttons) {
+            final ShellThemeTokens.BadgeColors active, final JToggleButton... buttons) {
         final Color defaultBg = UIManager.getColor("Button.background");
         final Color defaultFg = UIManager.getColor("Button.foreground");
         for (final JToggleButton btn : buttons) {

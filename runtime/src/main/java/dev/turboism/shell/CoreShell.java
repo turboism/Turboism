@@ -5,9 +5,9 @@ import dev.turboism.internal.core.CoreUpdateService;
 import dev.turboism.internal.core.ShellHandle;
 import dev.turboism.internal.core.ShellServices;
 import dev.turboism.pluginmanagement.PluginAutoUpdateControl;
+import dev.turboism.pluginmanagement.PluginMarketService;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.action.ActionRegistry;
-import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
 import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -20,8 +20,20 @@ import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.settings.SettingsContribution;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
+import dev.turboism.shell.keybindings.KeybindingsWindow;
+import dev.turboism.shell.management.PluginManagementWindows;
+import dev.turboism.shell.market.PluginMarketWindow;
 import dev.turboism.shell.service.CoreShellSupport;
 import dev.turboism.shell.service.MainToolbarHomeEntryService;
+import dev.turboism.shell.settings.CoreUpdateSettingsContribution;
+import dev.turboism.shell.settings.CubismJvmSettingsContribution;
+import dev.turboism.shell.settings.OptimizationSettingsContribution;
+import dev.turboism.shell.settings.PluginSettingsWindow;
+import dev.turboism.shell.settings.SaveDirectoryHistoryProvider;
+import dev.turboism.shell.settings.SettingsWindows;
+import dev.turboism.shell.shared.CoreDialogs;
+import dev.turboism.shell.shared.ShellWindowHost;
+import dev.turboism.shell.updates.UpdateWindows;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -49,8 +61,11 @@ public final class CoreShell implements ShellHandle {
     private ShellWindowHost windowHost;
     private InfoWindows infoWindows;
     private UpdateWindows updateWindows;
+    private KeybindingsWindow keybindingsWindow;
     private SettingsWindows settingsWindows;
     private PluginManagementWindows pluginWindows;
+    private PluginSettingsWindow pluginSettingsWindow;
+    private PluginMarketWindow pluginMarketWindow;
     private ExecutorService pluginOperationExecutor;
     private volatile boolean closed;
     private final AtomicLong updateUiGeneration = new AtomicLong();
@@ -112,6 +127,7 @@ public final class CoreShell implements ShellHandle {
                 pluginWindows.showPlugins();
             }
         });
+        this.keybindingsWindow = new KeybindingsWindow(i18n, services.keybindings());
         this.settingsWindows = new SettingsWindows(
                 windowHost,
                 i18n,
@@ -121,19 +137,54 @@ public final class CoreShell implements ShellHandle {
                 services.keybindings(),
                 this::openGuide,
                 services.homeDirectory(),
+                this::showPluginMarket,
+                ignored -> {},
+                keybindingsWindow::show,
+                keybindingsWindow::show);
+        final dev.turboism.ui.settings.SettingsContributionStore settingsStore =
+                services.settingsContributions() instanceof dev.turboism.ui.settings.SettingsContributionStore store
+                        ? store
+                        : null;
+        final PluginMarketService marketService = PluginManagementWindows.resolveMarketService(plugins);
+        this.pluginSettingsWindow = new PluginSettingsWindow(
+                i18n,
+                settingsStore,
+                plugins,
+                settingsWindows.controlRenderer(),
+                pluginOperationExecutor,
                 () -> {
-                    if (pluginWindows != null) {
-                        pluginWindows.showPluginMarket();
-                    }
-                });
+                    if (pluginWindows != null) pluginWindows.showPlugins();
+                },
+                this::showPluginMarket);
+        this.pluginMarketWindow = marketService != null
+                ? new PluginMarketWindow(
+                        i18n,
+                        marketService,
+                        plugins,
+                        java.util.Locale.getDefault(java.util.Locale.Category.DISPLAY),
+                        pluginId -> pluginWindows != null && pluginWindows.hasPluginSettings(pluginId),
+                        pluginSettingsWindow::showModalForPlugin,
+                        () -> {
+                            if (pluginWindows != null) pluginWindows.showPlugins();
+                        })
+                : null;
         this.pluginWindows = new PluginManagementWindows(
                 windowHost,
                 i18n,
                 services.settingsContributions(),
                 plugins,
-                settingsWindows.controlRenderer(),
+                marketService,
                 services.sessionSafeMode(),
-                infoWindows::showLogsFiltered);
+                new PluginManagementWindows.NavigationCallbacks(
+                        this::showPluginMarket,
+                        pluginSettingsWindow::showModalForPlugin,
+                        pluginSettingsWindow::cachePluginDisplayNames,
+                        infoWindows::showLogsFiltered));
+        windowHost.onCloseEdt(() -> {
+            keybindingsWindow.close();
+            pluginSettingsWindow.close();
+            if (pluginMarketWindow != null) pluginMarketWindow.close();
+        });
         logger.info("Turboism core initialized");
         registerAction(
                 MainToolbarHomeEntryService.ACTION_ID,
@@ -152,7 +203,7 @@ public final class CoreShell implements ShellHandle {
         registerAction(
                 MainToolbarHomeEntryService.PLUGIN_SETTINGS_ACTION_ID,
                 i18n.text("main-toolbar.plugin-settings-menu.label"),
-                ignored -> pluginWindows.showPluginSettings(Optional.empty()));
+                ignored -> pluginSettingsWindow.show(Optional.empty()));
         registerAction(
                 MainToolbarHomeEntryService.SETTINGS_ACTION_ID,
                 i18n.text("main-toolbar.settings-menu.label"),
@@ -178,53 +229,19 @@ public final class CoreShell implements ShellHandle {
                 "Ctrl+Alt+G",
                 ignored -> openGuide());
         registerSettingsActions();
-        context.disposableScope()
-                .register(context.services()
-                        .require(UiHostCapabilityService.class)
-                        .contributeSettings(OptimizationSettingsContribution.createPreset(
-                                localization(context), services.optimizationSettings())));
+        final PluginLocalization loc = localization(context);
+        contributeSettings(OptimizationSettingsContribution.createPreset(loc, services.optimizationSettings()));
         for (final SettingsContribution contribution :
-                OptimizationSettingsContribution.create(localization(context), services.optimizationSettings())) {
-            context.disposableScope()
-                    .register(context.services()
-                            .require(UiHostCapabilityService.class)
-                            .contributeSettings(contribution));
+                OptimizationSettingsContribution.create(loc, services.optimizationSettings())) {
+            contributeSettings(contribution);
         }
-        context.disposableScope()
-                .register(context.services()
-                        .require(UiHostCapabilityService.class)
-                        .contributeSettings(CubismJvmSettingsContribution.createPath(
-                                localization(context), services.cubismJvmSettings())));
-        context.disposableScope()
-                .register(context.services()
-                        .require(UiHostCapabilityService.class)
-                        .contributeSettings(CubismJvmSettingsContribution.create(
-                                localization(context), services.cubismJvmSettings())));
-        context.disposableScope()
-                .register(context.services()
-                        .require(UiHostCapabilityService.class)
-                        .contributeSettings(CubismJvmSettingsContribution.createBackupDisable(
-                                localization(context), services.cubismJvmSettings())));
-        context.disposableScope()
-                .register(context.services()
-                        .require(UiHostCapabilityService.class)
-                        .contributeSettings(CubismJvmSettingsContribution.createGcMode(
-                                localization(context), services.cubismJvmSettings())));
-        context.disposableScope()
-                .register(context.services()
-                        .require(UiHostCapabilityService.class)
-                        .contributeSettings(CubismJvmSettingsContribution.createMemoryProfile(
-                                localization(context), services.cubismJvmSettings())));
-        context.disposableScope()
-                .register(context.services()
-                        .require(UiHostCapabilityService.class)
-                        .contributeSettings(
-                                CubismJvmSettingsContribution.createMemoryProfileNote(localization(context))));
-        context.disposableScope()
-                .register(context.services()
-                        .require(UiHostCapabilityService.class)
-                        .contributeSettings(CubismJvmSettingsContribution.createPerformanceRecommendationNote(
-                                localization(context))));
+        contributeSettings(CubismJvmSettingsContribution.createPath(loc, services.cubismJvmSettings()));
+        contributeSettings(CubismJvmSettingsContribution.create(loc, services.cubismJvmSettings()));
+        contributeSettings(CubismJvmSettingsContribution.createBackupDisable(loc, services.cubismJvmSettings()));
+        contributeSettings(CubismJvmSettingsContribution.createGcMode(loc, services.cubismJvmSettings()));
+        contributeSettings(CubismJvmSettingsContribution.createMemoryProfile(loc, services.cubismJvmSettings()));
+        contributeSettings(CubismJvmSettingsContribution.createMemoryProfileNote(loc));
+        contributeSettings(CubismJvmSettingsContribution.createPerformanceRecommendationNote(loc));
         registerUpdateFeatures();
         registerPluginUpdateFeatures();
         registerPluginActions();
@@ -325,101 +342,8 @@ public final class CoreShell implements ShellHandle {
         }
     }
 
-    /**
-     * Applies the opt-in auto-backup reduction through the verified
-     * updateSettings path. ON captures the observed host settings into a
-     * plugin-state baseline first, then disables the periodic timer while
-     * keeping the user's interval/cap; OFF restores that baseline so a crash
-     * while ON cannot strand backups disabled. Fail-soft: the backup service
-     * may be unavailable early or the host may reject — a warning is enough.
-     */
     private void applyAutoBackupPreference(final boolean reduce) {
-        try {
-            final dev.turboism.sdk.cubism.backup.EditorAutoBackupService backup = context.services()
-                    .find(EditorAutoBackupService.class)
-                    .orElseGet(EditorAutoBackupService::unavailable);
-            final dev.turboism.sdk.cubism.backup.EditorAutoBackupSettings current = backup.settings();
-            if (reduce) {
-                if (saveBackupBaseline(current)) {
-                    backup.updateSettings(new dev.turboism.sdk.cubism.backup.EditorAutoBackupSettings(
-                            false,
-                            clamp(
-                                    current.intervalMinutes(),
-                                    dev.turboism.sdk.cubism.backup.EditorAutoBackupSettings.MIN_INTERVAL_MINUTES,
-                                    dev.turboism.sdk.cubism.backup.EditorAutoBackupSettings.MAX_INTERVAL_MINUTES),
-                            clamp(
-                                    current.maxMB(),
-                                    dev.turboism.sdk.cubism.backup.EditorAutoBackupSettings.MIN_MAX_MB,
-                                    dev.turboism.sdk.cubism.backup.EditorAutoBackupSettings.MAX_MAX_MB),
-                            current.backupDirDisplay()));
-                    logger.info("auto-backup reduced for this session (opt-in)");
-                }
-            } else {
-                final java.util.Properties baseline = readBackupBaseline();
-                if (baseline != null) {
-                    backup.updateSettings(new dev.turboism.sdk.cubism.backup.EditorAutoBackupSettings(
-                            Boolean.parseBoolean(baseline.getProperty("enabled", "true")),
-                            clamp(
-                                    Integer.parseInt(baseline.getProperty("intervalMinutes", "5")),
-                                    dev.turboism.sdk.cubism.backup.EditorAutoBackupSettings.MIN_INTERVAL_MINUTES,
-                                    dev.turboism.sdk.cubism.backup.EditorAutoBackupSettings.MAX_INTERVAL_MINUTES),
-                            clamp(
-                                    Integer.parseInt(baseline.getProperty("maxMB", "50")),
-                                    dev.turboism.sdk.cubism.backup.EditorAutoBackupSettings.MIN_MAX_MB,
-                                    dev.turboism.sdk.cubism.backup.EditorAutoBackupSettings.MAX_MAX_MB),
-                            java.util.Optional.ofNullable(baseline.getProperty("backupDir"))));
-                    java.nio.file.Files.deleteIfExists(baselineFile());
-                    logger.info("auto-backup baseline restored");
-                }
-            }
-            dev.turboism.config.NativeOptimizationDiagnostics.observed(
-                    dev.turboism.config.PerformanceSettingsConfig.Field.REDUCE_AUTO_BACKUP,
-                    "hostAutoBackupEnabled=" + backup.settings().enabled());
-        } catch (Exception failure) {
-            dev.turboism.config.NativeOptimizationDiagnostics.observed(
-                    dev.turboism.config.PerformanceSettingsConfig.Field.REDUCE_AUTO_BACKUP,
-                    "failed: " + failure.getClass().getSimpleName());
-            logger.warn("auto-backup preference apply failed: " + failure);
-        }
-    }
-
-    private java.nio.file.Path baselineFile() {
-        return context.paths().stateDir().resolve("auto-backup-baseline.properties");
-    }
-
-    private static int clamp(final int value, final int min, final int max) {
-        return Math.max(min, Math.min(max, value));
-    }
-
-    /** Writes the baseline only when absent — a crashed session's baseline must survive. */
-    private boolean saveBackupBaseline(final dev.turboism.sdk.cubism.backup.EditorAutoBackupSettings current)
-            throws java.io.IOException {
-        final java.nio.file.Path file = baselineFile();
-        if (java.nio.file.Files.exists(file)) {
-            return true;
-        }
-        final java.util.Properties props = new java.util.Properties();
-        props.setProperty("enabled", Boolean.toString(current.enabled()));
-        props.setProperty("intervalMinutes", Integer.toString(current.intervalMinutes()));
-        props.setProperty("maxMB", Integer.toString(current.maxMB()));
-        current.backupDirDisplay().ifPresent(dir -> props.setProperty("backupDir", dir));
-        java.nio.file.Files.createDirectories(file.getParent());
-        final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-        props.store(out, "host auto-backup settings before Turboism opt-in reduction");
-        dev.turboism.update.UpdateFileSupport.writeAtomic(file, new java.io.ByteArrayInputStream(out.toByteArray()));
-        return true;
-    }
-
-    private java.util.Properties readBackupBaseline() throws java.io.IOException {
-        final java.nio.file.Path file = baselineFile();
-        if (!java.nio.file.Files.exists(file)) {
-            return null;
-        }
-        final java.util.Properties props = new java.util.Properties();
-        try (java.io.InputStream in = java.nio.file.Files.newInputStream(file)) {
-            props.load(in);
-        }
-        return props;
+        CubismJvmSettingsContribution.applyAutoBackupPreference(context, logger, reduce);
     }
 
     @Override
@@ -445,14 +369,22 @@ public final class CoreShell implements ShellHandle {
         logger.info("Turboism core shutdown");
     }
 
+    private void showPluginMarket() {
+        if (pluginMarketWindow != null) {
+            pluginMarketWindow.show();
+        } else {
+            PluginManagementWindows.openPluginMarketPage();
+        }
+    }
+
     @Override
     public boolean showPluginSettingsModal(final Object ownerWindow, final String pluginId) {
-        final PluginManagementWindows windows = pluginWindows;
-        if (closed || windows == null) {
+        final PluginSettingsWindow settingsWin = pluginSettingsWindow;
+        if (closed || settingsWin == null) {
             return false;
         }
         final java.awt.Window owner = ownerWindow instanceof java.awt.Window window ? window : null;
-        return windows.showPluginSettingsModal(owner, pluginId);
+        return settingsWin.showModalForPlugin(owner, pluginId);
     }
 
     @Override
@@ -932,6 +864,13 @@ public final class CoreShell implements ShellHandle {
 
     private static PluginLocalization localization(final PluginContext context) {
         return CoreShellSupport.localization(context);
+    }
+
+    private void contributeSettings(final SettingsContribution contribution) {
+        context.disposableScope()
+                .register(context.services()
+                        .require(UiHostCapabilityService.class)
+                        .contributeSettings(contribution));
     }
 
     private void registerAction(

@@ -14,6 +14,9 @@ import dev.turboism.pluginmanagement.PluginMarketService.PluginMarketStatus;
 import dev.turboism.pluginmanagement.PluginMarketService.StatusType;
 import dev.turboism.pluginmanagement.PluginReleaseCompatibility;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.shell.market.MarketBulkBatchSupport.BulkBatchState;
+import dev.turboism.shell.market.MarketBulkBatchSupport.QueuedOperation;
+import dev.turboism.shell.shared.CoreDialogs;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -60,13 +63,6 @@ public final class MarketOperationCoordinator {
 
     /** Host callbacks back into the owning Plugin Market window. */
     public interface Host {
-        /**
-         * Schedules a UI task on the Swing Event Dispatch Thread.
-         *
-         * @param task action to execute on the EDT
-         */
-        void runOnEdt(Runnable task);
-
         /**
          * Returns the current window lifecycle generation used to ignore stale callbacks after close.
          *
@@ -470,7 +466,7 @@ public final class MarketOperationCoordinator {
             next.action()
                     .get()
                     .whenComplete((result, failure) ->
-                            host.runOnEdt(() -> onOperationCompleted(next, result, failure, generation, window)));
+                            CoreDialogs.onEdt(() -> onOperationCompleted(next, result, failure, generation, window)));
         } catch (RuntimeException failure) {
             onOperationCompleted(next, null, failure, generation, window);
         }
@@ -534,7 +530,7 @@ public final class MarketOperationCoordinator {
             if (activeBulkBatch == batch) {
                 activeBulkBatch = null;
             }
-            final String summary = formatBatchSummary(batch);
+            final String summary = MarketBulkBatchSupport.formatBatchSummary(i18n, batch);
             final boolean allSucceeded = batch.failed == 0 && batch.cancelled == 0;
             if (host.hasFeedback()) {
                 if (allSucceeded) {
@@ -661,29 +657,6 @@ public final class MarketOperationCoordinator {
         return false;
     }
 
-    private String formatBatchSummary(final BulkBatchState batch) {
-        if (batch.abortOnFailure) {
-            if (batch.failed == 0 && batch.cancelled == 0) {
-                return i18n.format("market.dependencies.completed", batch.targetDisplayName, batch.succeeded);
-            }
-            final String failedStep =
-                    batch.abortedByStepName != null ? batch.abortedByStepName : batch.targetDisplayName;
-            if (batch.abortedDueToCancellation) {
-                return i18n.format("market.dependencies.cancelled", batch.targetDisplayName, failedStep);
-            }
-            return i18n.format("market.dependencies.aborted", batch.targetDisplayName, failedStep);
-        }
-        return formatBulkSummary(batch);
-    }
-
-    private String formatBulkSummary(final BulkBatchState batch) {
-        if (batch.failed == 0 && batch.cancelled == 0) {
-            return i18n.format("market.bulk.summary", batch.succeeded, batch.total);
-        }
-        return i18n.format(
-                "market.bulk.summary.with-issues", batch.succeeded, batch.total, batch.failed, batch.cancelled);
-    }
-
     /**
      * Counts how many plugins in the snapshot have a compatible update available.
      *
@@ -691,19 +664,7 @@ public final class MarketOperationCoordinator {
      * @return number of plugins with an available update
      */
     public static int countAvailableUpdates(final MarketSnapshot snapshot) {
-        if (snapshot == null) {
-            return 0;
-        }
-        int count = 0;
-        for (CatalogPlugin plugin : snapshot.catalog().plugins()) {
-            final PluginMarketStatus st = snapshot.statuses().get(plugin.id());
-            if (st != null
-                    && st.type() == StatusType.UPDATE_AVAILABLE
-                    && st.targetRelease().isPresent()) {
-                count++;
-            }
-        }
-        return count;
+        return MarketBulkBatchSupport.countAvailableUpdates(snapshot);
     }
 
     /** Prompts for bulk-update selection and enqueues all confirmed plugin updates. */
@@ -789,7 +750,7 @@ public final class MarketOperationCoordinator {
             onRollbackPreflightCompleted(plugin, loc, installedVersion, targetRel, window, null, failure);
             return;
         }
-        checkStage.whenComplete((brokenDependents, failure) -> host.runOnEdt(() -> onRollbackPreflightCompleted(
+        checkStage.whenComplete((brokenDependents, failure) -> CoreDialogs.onEdt(() -> onRollbackPreflightCompleted(
                 plugin, loc, installedVersion, targetRel, window, brokenDependents, failure)));
     }
 
@@ -867,7 +828,7 @@ public final class MarketOperationCoordinator {
         }
         marketService
                 .resolveInstallPlan(plugin, targetRel)
-                .whenComplete((plan, failure) -> host.runOnEdt(() -> {
+                .whenComplete((plan, failure) -> CoreDialogs.onEdt(() -> {
                     if (window != host.currentWindowGeneration() || isBusy(plugin.id())) {
                         return;
                     }
@@ -953,7 +914,7 @@ public final class MarketOperationCoordinator {
                             ? (int) (100 * progress.receivedBytes() / progress.totalBytes())
                             : 0;
                     if (lastPercent.getAndSet(percent) == percent) return;
-                    host.runOnEdt(() -> {
+                    CoreDialogs.onEdt(() -> {
                         if (window != host.currentWindowGeneration()
                                 || currentDownload != control
                                 || control.isCancelled()) {
@@ -983,33 +944,5 @@ public final class MarketOperationCoordinator {
                         ? () -> startRollback(plugin, loc, installedVersionForRollback, targetRel)
                         : () -> startInstallOrUpdate(plugin, loc, targetRel));
         enqueueOperation(new QueuedOperation(plugin.id(), loc.name(), control, action, retry, bulkItem, batch));
-    }
-
-    private record QueuedOperation(
-            String pluginId,
-            String displayName,
-            DownloadControl downloadControl,
-            Supplier<CompletionStage<OperationResult>> action,
-            Runnable onRetry,
-            boolean bulkItem,
-            BulkBatchState batch) {}
-
-    private static final class BulkBatchState {
-        final int total;
-        final boolean abortOnFailure;
-        final String targetDisplayName;
-        int completed;
-        int succeeded;
-        int failed;
-        int cancelled;
-        boolean pendingRecoveryBlocked;
-        String abortedByStepName;
-        boolean abortedDueToCancellation;
-
-        BulkBatchState(final int total, final boolean abortOnFailure, final String targetDisplayName) {
-            this.total = total;
-            this.abortOnFailure = abortOnFailure;
-            this.targetDisplayName = targetDisplayName;
-        }
     }
 }

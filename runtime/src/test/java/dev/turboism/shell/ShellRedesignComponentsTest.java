@@ -15,6 +15,13 @@ import dev.turboism.pluginmanagement.PluginMarketService;
 import dev.turboism.pluginmanagement.RuntimePluginManagementService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.runtime.RuntimeLogReader;
+import dev.turboism.shell.management.PluginManagementWindows;
+import dev.turboism.shell.market.PluginMarketWindow;
+import dev.turboism.shell.shared.ActionFeedback;
+import dev.turboism.shell.shared.PluginReadmeRenderer;
+import dev.turboism.shell.shared.ShellThemeTokens;
+import dev.turboism.shell.shared.ShellWindowHost;
+import dev.turboism.shell.shared.TableEmptyState;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.awt.Color;
 import java.awt.GraphicsEnvironment;
@@ -287,8 +294,7 @@ class ShellRedesignComponentsTest {
                     return OperationResult.rejected("unavailable");
                 }
             };
-            final PluginManagementWindows pmw = new PluginManagementWindows(
-                    host, i18n, List::of, emptyMgmt, (owner, panel, row, control) -> () -> true);
+            final PluginManagementWindows pmw = new PluginManagementWindows(host, i18n, List::of, emptyMgmt);
             SwingUtilities.invokeAndWait(() -> {
                 final JDialog dialog = pmw.createPluginsDialog();
                 try {
