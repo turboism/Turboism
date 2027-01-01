@@ -984,9 +984,6 @@ public final class VerifiedEditorCommandAdapter
             if (operations == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
             }
-            // CREATE_SCENE_FROM_SOUNDS runs a three-stage event-driven pipeline: Stage 1 snapshots
-            // on the EDT, Stage 2 decodes and pre-samples audio on a background serial worker lane,
-            // and Stage 3 commits resources and scenes atomically back on the EDT.
             return operations.executeCreateSceneFromSounds(soundFiles, targetModelName);
         } catch (RuntimeException exception) {
             reportFailure(commandId, exception);
