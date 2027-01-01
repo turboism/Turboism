@@ -1019,8 +1019,7 @@ final class McpToolShapeAndScopeTest {
                 McpToolSurfaceProjector.optionalTrimmedString(
                         Map.of("guide", "\u2000\u3000modeling-reference\u2003"), "guide"));
         assertEquals(
-                null,
-                McpToolSurfaceProjector.optionalTrimmedString(Map.of("guide", "\u2000\u3000\u2003"), "guide"));
+                null, McpToolSurfaceProjector.optionalTrimmedString(Map.of("guide", "\u2000\u3000\u2003"), "guide"));
         final IllegalArgumentException nonString = assertThrows(
                 IllegalArgumentException.class,
                 () -> McpToolSurfaceProjector.optionalTrimmedString(Map.of("guide", 42), "guide"));
@@ -1039,8 +1038,7 @@ final class McpToolShapeAndScopeTest {
         for (final Object badValue : List.of(0, -1, 101, 1.5, Double.NaN, Double.POSITIVE_INFINITY)) {
             final IllegalArgumentException outOfRange = assertThrows(
                     IllegalArgumentException.class,
-                    () -> McpToolSurfaceProjector.optionalNullableInt(
-                            Map.of("endLine", badValue), "endLine", 1, 100));
+                    () -> McpToolSurfaceProjector.optionalNullableInt(Map.of("endLine", badValue), "endLine", 1, 100));
             assertEquals("endLine must be an integer between 1 and 100", outOfRange.getMessage());
         }
 
@@ -1087,9 +1085,7 @@ final class McpToolShapeAndScopeTest {
 
         final McpProtocol.Outcome unicodeGuide = protocol.handle(
                 toolCallRequest(
-                        203,
-                        "turboism.catalog.get_guide_section",
-                        Map.of("guide", "\u3000modeling-reference\u2000")),
+                        203, "turboism.catalog.get_guide_section", Map.of("guide", "\u3000modeling-reference\u2000")),
                 "s-helper",
                 false,
                 McpSessionToolPolicy.DEFAULT,
@@ -1107,8 +1103,7 @@ final class McpToolShapeAndScopeTest {
         assertEquals("unknown parameter: extra", error(unknownGuideParam).get("data"));
 
         final McpProtocol.Outcome badBoolSearch = protocol.handle(
-                toolCallRequest(
-                        205, "turboism.catalog.search", Map.of("query", "model", "includeOutOfScope", "yes")),
+                toolCallRequest(205, "turboism.catalog.search", Map.of("query", "model", "includeOutOfScope", "yes")),
                 "s-helper",
                 false,
                 McpSessionToolPolicy.DEFAULT,
@@ -1117,8 +1112,7 @@ final class McpToolShapeAndScopeTest {
         assertEquals("includeOutOfScope must be a boolean", error(badBoolSearch).get("data"));
 
         final McpProtocol.Outcome badBoolList = protocol.handle(
-                toolCallRequest(
-                        206, "turboism.catalog.list_operations", Map.of("includeOutOfScope", "yes")),
+                toolCallRequest(206, "turboism.catalog.list_operations", Map.of("includeOutOfScope", "yes")),
                 "s-helper",
                 false,
                 McpSessionToolPolicy.DEFAULT,
