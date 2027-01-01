@@ -99,17 +99,6 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
 
     private static final float EPSILON = 0.000001F;
 
-    /**
-     * Removes BlendShape weight constraints associated with {@code parameterGuid} from a native
-     * {@code MorphTargetBlendWeightConstraintSet}.
-     *
-     * @param constraintSet native constraint set
-     * @param parameterGuid native parameter GUID
-     */
-    public static void removeMorphConstraints(final Object constraintSet, final Object parameterGuid) {
-        BlendShapeHostSupport.removeConstraintsForParameter(constraintSet, parameterGuid);
-    }
-
     private final VerifiedMemberResolver resolver;
     private final GeneratedEditorParameterCallSites callSites;
     private final boolean ownsCallSites;

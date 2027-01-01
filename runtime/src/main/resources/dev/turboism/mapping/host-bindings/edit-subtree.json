@@ -1093,6 +1093,13 @@
       "kind": "virtual",
       "optional": true
     },
+    "morphTargetConstraintRemoveByParam": {
+      "owner": "@class:morphConstraintSet",
+      "member": "removeByMorphTargetParameter",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;)V",
+      "kind": "virtual",
+      "optional": true
+    },
     "morphItemGetParameterGuid": {
       "owner": "@class:iMorphItem",
       "member": "getParameterGuid",

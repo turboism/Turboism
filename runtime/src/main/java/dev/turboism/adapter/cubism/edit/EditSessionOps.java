@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.edit;
 
-import dev.turboism.mapping.verification.selector.EditorEditParameterKeySelectorContract;
 import dev.turboism.mapping.verification.selector.EditorEditPartObjectSelectorContract;
 import dev.turboism.sdk.cubism.edit.EditColorBlend;
 import dev.turboism.sdk.cubism.edit.EditLabelColor;
@@ -20,8 +19,6 @@ import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -44,7 +41,6 @@ import java.util.Set;
 final class EditSessionOps {
 
     private final RuntimeEditSession session;
-    private final Set<Object> extendedInterpolationListenerSources = Collections.newSetFromMap(new IdentityHashMap<>());
 
     EditSessionOps(final RuntimeEditSession session) {
         this.session = Objects.requireNonNull(session, "session");
@@ -231,10 +227,6 @@ final class EditSessionOps {
 
     String guidValue(final EditSessionOpsAccess access, final Object hostGuid) {
         return text(access.invoke("cubism.editor-model.guid.value", hostGuid), "Editor object guid");
-    }
-
-    String formGuidValue(final EditSessionOpsAccess access, final Object hostFormGuid) {
-        return text(access.invoke("cubism.editor-model.form-guid.value", hostFormGuid), "Editor form guid");
     }
 
     /** The string id of any controllable object source (art mesh, deformer, glue, part). */
@@ -518,48 +510,6 @@ final class EditSessionOps {
 
     Object parameterGuid(final EditSessionOpsAccess access, final Object parameterSource) {
         return access.invoke("cubism.editor-model.parameter-source.guid", parameterSource);
-    }
-
-    boolean isMorphTargetParameter(final EditSessionOpsAccess access, final Object parameterSource) {
-        return Boolean.TRUE.equals(access.invoke("cubism.editor-model.parameter-source.morph-target", parameterSource));
-    }
-
-    List<?> liveSourceKeyforms(final EditSessionOpsAccess access, final Object source) {
-        final String alias =
-                switch (kindOf(access, source)) {
-                    case ART_MESH -> "cubism.editor-model.art-mesh-source.keyforms";
-                    case WARP_DEFORMER -> "cubism.editor-model.warp-source.keyforms";
-                    case ROTATION_DEFORMER -> "cubism.editor-model.rotation-source.keyforms";
-                    case GLUE -> "cubism.editor-model.glue-source.keyforms";
-                    case PART -> "cubism.editor-model.part-source.keyforms";
-                    case ART_PATH -> "cubism.editor-model.art-path-source.keyforms";
-                };
-        final Object raw = access.invoke(alias, source);
-        if (!(raw instanceof List<?> list)) {
-            throw unavailable("Editor object keyforms list is unavailable.");
-        }
-        return list;
-    }
-
-    void recordExtendedInterpolationUndo(
-            final EditSessionOpsAccess access, final String capabilityId, final Object source, final String label) {
-        if (!access.authorizesFeature(
-                capabilityId, EditorEditParameterKeySelectorContract.EXTENDED_INTERPOLATION_SYNC_ALIASES)) {
-            return;
-        }
-        access.recordExtendedInterpolationUndo(source, session.editToken(), label);
-        if (extendedInterpolationListenerSources.add(source)) {
-            access.registerExtendedInterpolationUndoListener(session.editToken(), source);
-        }
-    }
-
-    void rebuildExtendedInterpolation(
-            final EditSessionOpsAccess access, final String capabilityId, final Object source) {
-        if (!access.authorizesFeature(
-                capabilityId, EditorEditParameterKeySelectorContract.EXTENDED_INTERPOLATION_SYNC_ALIASES)) {
-            return;
-        }
-        access.rebuildExtendedInterpolation(source);
     }
 
     List<Float> bindingKeys(final EditSessionOpsAccess access, final Object binding) {

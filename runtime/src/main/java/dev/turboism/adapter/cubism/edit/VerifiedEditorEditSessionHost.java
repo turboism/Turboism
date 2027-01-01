@@ -1,10 +1,11 @@
 package dev.turboism.adapter.cubism.edit;
 
 import dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotProvider;
-import dev.turboism.adapter.cubism.editor.object.ExtendedInterpolationSync;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.VerifiedEditorAuthoringTransactionHost;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.callsite.CallSiteScope;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract;
@@ -14,6 +15,8 @@ import dev.turboism.sdk.cubism.edit.EditUnavailableException;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.EdtDispatchException;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.time.Duration;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -46,6 +49,8 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
     private static final int DIAGNOSTIC_MESSAGE_LIMIT = 160;
     private static final String UNDO_MANAGER_ALIAS = "cubism.editor-history.document.undo-manager";
     private static final String UNDO_REVERT_ALIAS = "cubism.editor-history.manager.revert";
+    private static final String EDIT_SUBTREE_BINDING_TABLE = "edit-subtree";
+    private static final String REMOVE_MORPH_CONSTRAINTS_BINDING = "morphTargetConstraintRemoveByParam";
 
     private final VerifiedMemberResolver resolver;
     private final Supplier<VerifiedEditorAuthoringTransactionHost.NativeBinding> current;
@@ -53,6 +58,8 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
     private final Object editLock = new Object();
     private final Map<Object, Object> sessionEdits = new IdentityHashMap<>();
     private final long dispatchTimeoutMs;
+    private volatile boolean removeMorphConstraintsBound;
+    private volatile MethodHandle removeMorphConstraintsHandle;
 
     /**
      * Creates a host over one reviewed Editor-model resolver.
@@ -850,27 +857,57 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
         }
 
         @Override
-        public void recordExtendedInterpolationUndo(
-                final Object controllableSource, final Object editToken, final String label) {
-            ExtendedInterpolationSync.recordUndo(resolver, controllableSource, editToken, label);
-        }
-
-        @Override
-        public void rebuildExtendedInterpolation(final Object controllableSource) {
-            ExtendedInterpolationSync.rebuild(resolver, controllableSource);
+        public void removeMorphConstraints(final Object constraintSet, final Object parameterGuid) {
+            if (constraintSet == null || parameterGuid == null) {
+                return;
+            }
+            final MethodHandle handle = resolveRemoveMorphConstraintsHandle();
+            if (handle == null) {
+                return;
+            }
+            try {
+                handle.invokeExact(constraintSet, parameterGuid);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                if (failure instanceof RuntimeException runtime) {
+                    throw runtime;
+                }
+                throw new IllegalStateException("Failed to remove BlendShape weight constraints.", failure);
+            }
         }
 
         @Override
         public void registerExtendedInterpolationUndoListener(final Object editToken, final Object controllableSource) {
-            if (editToken == null || !ExtendedInterpolationSync.isSupported(resolver, controllableSource)) {
+            if (editToken == null || !hasExtendedInterpolation(controllableSource)) {
                 return;
             }
             final Object listener =
                     resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                        ExtendedInterpolationSync.rebuild(resolver, controllableSource);
+                        rebuildExtendedInterpolation(controllableSource);
                         return null;
                     });
             invoke("cubism.editor-model.undo.add-listener", editToken, listener);
+        }
+    }
+
+    private MethodHandle resolveRemoveMorphConstraintsHandle() {
+        if (removeMorphConstraintsBound) {
+            return removeMorphConstraintsHandle;
+        }
+        synchronized (editLock) {
+            if (!removeMorphConstraintsBound) {
+                try {
+                    final HostTableHandleBinder binder =
+                            HostTableHandleBinder.forLoader(EDIT_SUBTREE_BINDING_TABLE, resolver.hostClassLoader());
+                    removeMorphConstraintsHandle = binder.optionalVirtual(
+                            REMOVE_MORPH_CONSTRAINTS_BINDING,
+                            MethodType.methodType(void.class, Object.class, Object.class));
+                } catch (final ReflectiveOperationException unavailable) {
+                    removeMorphConstraintsHandle = null;
+                }
+                removeMorphConstraintsBound = true;
+            }
+            return removeMorphConstraintsHandle;
         }
     }
 }

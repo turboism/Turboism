@@ -107,11 +107,29 @@ public interface EditSessionOpsAccess {
      * @param parameterGuid the parameter guid
      */
     default void removeMorphConstraints(final Object constraintSet, final Object parameterGuid) {
-        if (constraintSet == null || parameterGuid == null) {
-            return;
+        // Default no-op; production VerifiedOpsAccess and test fixtures override to clear constraints.
+    }
+
+    /**
+     * Returns whether {@code controllableSource} carries a {@code CExtendedInterpolationExtension}.
+     *
+     * @param controllableSource the controllable object source
+     * @return {@code true} if an extended-interpolation extension is attached
+     */
+    default boolean hasExtendedInterpolation(final Object controllableSource) {
+        if (controllableSource == null) {
+            return false;
         }
-        dev.turboism.adapter.cubism.editor.parameter.EditorParameterBindingAccess.removeMorphConstraints(
-                constraintSet, parameterGuid);
+        final Object raw = invoke("cubism.editor-model.parameter-controllable-source.extensions", controllableSource);
+        if (!(raw instanceof java.util.List<?> extensions)) {
+            return false;
+        }
+        for (final Object ext : extensions) {
+            if (ext != null && isInstance("cubism.editor-model.extended-interpolation.class", ext)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

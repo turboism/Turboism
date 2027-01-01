@@ -9,9 +9,11 @@ import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +36,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
     private static final double KEY_MATCH_TOLERANCE = 1.0e-4;
 
     private final EditSessionOps ops;
+    private final Set<Object> extendedInterpolationListenerSources = Collections.newSetFromMap(new IdentityHashMap<>());
 
     SessionParameterKeyOps(final EditSessionOps ops) {
         this.ops = Objects.requireNonNull(ops, "ops");
@@ -52,19 +55,19 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
             final Object source = ops.requireObjectSource(access, request.object());
             final Object parameterSource = ops.requireParameterSource(access, request.parameter());
             final Object guid = ops.parameterGuid(access, parameterSource);
-            if (ops.isMorphTargetParameter(access, parameterSource)) {
+            if (isMorphTargetParameter(access, parameterSource)) {
                 return addMorphParameterKey(access, source, parameterSource, guid, request);
             }
             final Object grid = ops.keyformGrid(access, source);
             ops.captureUndoForAllEdit(access, source, "Turboism: Add Parameter Key");
-            ops.recordExtendedInterpolationUndo(
+            recordExtendedInterpolationUndo(
                     access,
                     EditorEditParameterKeySelectorContract.ADD_PARAMETER_KEY_CAPABILITY_ID,
                     source,
                     "Turboism: Add Parameter Key");
             access.invoke(
                     "cubism.editor-model.keyform-grid.add-key", grid, Float.valueOf((float) request.keyValue()), guid);
-            ops.rebuildExtendedInterpolation(
+            rebuildExtendedInterpolation(
                     access, EditorEditParameterKeySelectorContract.ADD_PARAMETER_KEY_CAPABILITY_ID, source);
             ops.finishWrite(access);
             ops.recordMutation(
@@ -89,8 +92,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
                     .map(id -> ops.requireParameterSource(access, id))
                     .orElse(null);
             final Object parameterGuid = parameterSource == null ? null : ops.parameterGuid(access, parameterSource);
-            final boolean parameterIsMorph =
-                    parameterSource != null && ops.isMorphTargetParameter(access, parameterSource);
+            final boolean parameterIsMorph = parameterSource != null && isMorphTargetParameter(access, parameterSource);
             if (parameterIsMorph) {
                 ops.require(
                         access,
@@ -156,7 +158,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
                     }
                 }
                 if (sourceMutated) {
-                    ops.rebuildExtendedInterpolation(
+                    rebuildExtendedInterpolation(
                             access, EditorEditParameterKeySelectorContract.DELETE_PARAMETER_KEY_CAPABILITY_ID, source);
                 }
             }
@@ -187,8 +189,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
                     .map(id -> ops.requireParameterSource(access, id))
                     .orElse(null);
             final Object parameterGuid = parameterSource == null ? null : ops.parameterGuid(access, parameterSource);
-            final boolean parameterIsMorph =
-                    parameterSource != null && ops.isMorphTargetParameter(access, parameterSource);
+            final boolean parameterIsMorph = parameterSource != null && isMorphTargetParameter(access, parameterSource);
             if (parameterIsMorph) {
                 ops.require(
                         access,
@@ -274,7 +275,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
                     }
                 }
                 if (sourceMutated) {
-                    ops.rebuildExtendedInterpolation(
+                    rebuildExtendedInterpolation(
                             access, EditorEditParameterKeySelectorContract.MOVE_PARAMETER_KEY_CAPABILITY_ID, source);
                 }
             }
@@ -369,7 +370,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
                     "GetObjectsByParameterKeys");
             final Object parameterSource = ops.requireParameterSource(access, request.parameter());
             final Object guid = ops.parameterGuid(access, parameterSource);
-            final boolean isMorph = ops.isMorphTargetParameter(access, parameterSource);
+            final boolean isMorph = isMorphTargetParameter(access, parameterSource);
             if (isMorph) {
                 ops.require(
                         access,
@@ -444,7 +445,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
                     "BlendShape key creation did not take effect on "
                             + request.object().id());
         }
-        ops.rebuildExtendedInterpolation(
+        rebuildExtendedInterpolation(
                 access, EditorEditParameterKeySelectorContract.ADD_PARAMETER_KEY_CAPABILITY_ID, source);
         ops.finishWrite(access);
         ops.recordMutation(
@@ -532,7 +533,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
             final Set<String> candidateOrphanFormGuids = new HashSet<>();
             for (final Object mt : toRemove) {
                 candidateOrphanFormGuids.add(
-                        ops.formGuidValue(access, access.invoke("cubism.editor-model.morph-target.keyform-guid", mt)));
+                        formGuidValue(access, access.invoke("cubism.editor-model.morph-target.keyform-guid", mt)));
                 access.invoke("cubism.editor-model.morph-target-set.remove", morphSet, mt);
             }
             removeOrphanedForms(access, source, morphSet, candidateOrphanFormGuids);
@@ -624,7 +625,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
                 morphUndoCaptured = true;
             }
             if (collisionTarget != null) {
-                final String removedFormGuid = ops.formGuidValue(
+                final String removedFormGuid = formGuidValue(
                         access, access.invoke("cubism.editor-model.morph-target.keyform-guid", collisionTarget));
                 access.invoke("cubism.editor-model.morph-target-set.remove", morphSet, collisionTarget);
                 removeOrphanedForms(access, source, morphSet, Set.of(removedFormGuid));
@@ -651,7 +652,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
     private void captureWriteUndo(
             final EditSessionOpsAccess access, final String capabilityId, final Object source, final String label) {
         ops.captureUndoForAllEdit(access, source, label);
-        ops.recordExtendedInterpolationUndo(access, capabilityId, source, label);
+        recordExtendedInterpolationUndo(access, capabilityId, source, label);
     }
 
     private void captureMorphSetUndo(final EditSessionOpsAccess access, final Object morphSet, final String label) {
@@ -745,27 +746,73 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
         }
         final Set<String> remainingFormGuids = new HashSet<>();
         for (final Object remaining : morphTargets(access, morphSet)) {
-            remainingFormGuids.add(ops.formGuidValue(
-                    access, access.invoke("cubism.editor-model.morph-target.keyform-guid", remaining)));
+            remainingFormGuids.add(
+                    formGuidValue(access, access.invoke("cubism.editor-model.morph-target.keyform-guid", remaining)));
         }
         final Set<String> toRemove = new HashSet<>(candidateFormGuids);
         toRemove.removeAll(remainingFormGuids);
         if (toRemove.isEmpty()) {
             return;
         }
-        final List<?> forms = ops.liveSourceKeyforms(access, source);
+        final List<?> forms = liveSourceKeyforms(access, source);
         forms.removeIf(form -> toRemove.contains(
-                ops.formGuidValue(access, access.invoke("cubism.editor-history.semantic.form.guid", form))));
+                formGuidValue(access, access.invoke("cubism.editor-history.semantic.form.guid", form))));
     }
 
     private boolean hasMorphTargetParameters(final EditSessionOpsAccess access) {
         for (final Object parameter : ops.parameters(access)) {
             final Object parameterSource = access.invoke("cubism.editor-model.parameter.source", parameter);
-            if (parameterSource != null && ops.isMorphTargetParameter(access, parameterSource)) {
+            if (parameterSource != null && isMorphTargetParameter(access, parameterSource)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private String formGuidValue(final EditSessionOpsAccess access, final Object hostFormGuid) {
+        return ops.text(access.invoke("cubism.editor-model.form-guid.value", hostFormGuid), "Editor form guid");
+    }
+
+    private boolean isMorphTargetParameter(final EditSessionOpsAccess access, final Object parameterSource) {
+        return Boolean.TRUE.equals(access.invoke("cubism.editor-model.parameter-source.morph-target", parameterSource));
+    }
+
+    private List<?> liveSourceKeyforms(final EditSessionOpsAccess access, final Object source) {
+        final String alias =
+                switch (ops.kindOf(access, source)) {
+                    case ART_MESH -> "cubism.editor-model.art-mesh-source.keyforms";
+                    case WARP_DEFORMER -> "cubism.editor-model.warp-source.keyforms";
+                    case ROTATION_DEFORMER -> "cubism.editor-model.rotation-source.keyforms";
+                    case GLUE -> "cubism.editor-model.glue-source.keyforms";
+                    case PART -> "cubism.editor-model.part-source.keyforms";
+                    case ART_PATH -> "cubism.editor-model.art-path-source.keyforms";
+                };
+        final Object raw = access.invoke(alias, source);
+        if (!(raw instanceof List<?> list)) {
+            throw ops.unavailable("Editor object keyforms list is unavailable.");
+        }
+        return list;
+    }
+
+    private void recordExtendedInterpolationUndo(
+            final EditSessionOpsAccess access, final String capabilityId, final Object source, final String label) {
+        if (!access.authorizesFeature(
+                capabilityId, EditorEditParameterKeySelectorContract.EXTENDED_INTERPOLATION_SYNC_ALIASES)) {
+            return;
+        }
+        access.recordExtendedInterpolationUndo(source, ops.editToken(), label);
+        if (extendedInterpolationListenerSources.add(source)) {
+            access.registerExtendedInterpolationUndoListener(ops.editToken(), source);
+        }
+    }
+
+    private void rebuildExtendedInterpolation(
+            final EditSessionOpsAccess access, final String capabilityId, final Object source) {
+        if (!access.authorizesFeature(
+                capabilityId, EditorEditParameterKeySelectorContract.EXTENDED_INTERPOLATION_SYNC_ALIASES)) {
+            return;
+        }
+        access.rebuildExtendedInterpolation(source);
     }
 
     private Map<Object, ParameterId> parameterIdsByGuid(final EditSessionOpsAccess access) {
