@@ -112,14 +112,18 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     @Override
     public void setId(final String id) {
         facade.requireModelWrite("artMesh.setId");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_DRAWABLE_PROPERTIES, delegate.id().value(), () -> delegate.setId(id));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setId(id));
     }
 
     @Override
     public void setTargetDeformer(final Optional<dev.turboism.sdk.cubism.id.DeformerId> targetDeformer) {
         facade.requireModelWrite("artMesh.setTargetDeformer");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.SET_HIERARCHY_PARENT,
                 delegate.id().value(),
                 () -> delegate.setTargetDeformer(targetDeformer));

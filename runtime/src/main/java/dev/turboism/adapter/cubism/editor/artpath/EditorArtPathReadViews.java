@@ -358,7 +358,12 @@ public final class EditorArtPathReadViews {
         @Override
         public void setId(final ArtPathId id) {
             final ArtPathRef value = current();
-            inspector.setArtPathId(identity, modelSource, model, value, id);
+            EditorModelObjectLifecycleSupport.runSetId(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ART_PATH,
+                    new ModelObjectReference(ModelObjectKind.ART_PATH, value.id()),
+                    id != null ? id.value() : null,
+                    () -> inspector.setArtPathId(identity, modelSource, model, value, id));
         }
 
         @Override

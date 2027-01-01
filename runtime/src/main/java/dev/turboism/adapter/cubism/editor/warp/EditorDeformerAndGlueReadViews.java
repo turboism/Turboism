@@ -243,13 +243,50 @@ public final class EditorDeformerAndGlueReadViews {
         @Override
         public void setId(final DeformerId id) {
             final DeformerRef value = current();
-            inspector.setDeformerId(identity, modelSource, model, value, id);
+            final ModelObjectKind kind =
+                    value.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
+            EditorModelObjectLifecycleSupport.runSetId(
+                    modelObjectLifecycleEvents,
+                    kind,
+                    new ModelObjectReference(kind, value.id()),
+                    id != null ? id.value() : null,
+                    () -> inspector.setDeformerId(identity, modelSource, model, value, id));
         }
 
         @Override
         public void setTargetDeformer(final Optional<DeformerId> target) {
+            final Optional<DeformerId> checked = Objects.requireNonNull(target, "target");
             final DeformerRef value = current();
-            inspector.setDeformerTarget(identity, modelSource, model, value, target);
+            final ModelObjectKind kind =
+                    value.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
+            final Optional<ModelObjectReference> parentRef =
+                    resolveTargetDeformerRef(identity, modelSource, model, checked);
+            EditorModelObjectLifecycleSupport.runReparent(
+                    modelObjectLifecycleEvents,
+                    kind,
+                    new ModelObjectReference(kind, value.id()),
+                    parentRef,
+                    () -> inspector.setDeformerTarget(identity, modelSource, model, value, checked));
+        }
+
+        private Optional<ModelObjectReference> resolveTargetDeformerRef(
+                final String currentIdentity,
+                final Object currentModelSource,
+                final Object currentModel,
+                final Optional<DeformerId> target) {
+            if (target.isEmpty()) {
+                return Optional.empty();
+            }
+            final DeformerId targetId = target.get();
+            final ModelObjectKind parentKind =
+                    core.deformerRefs(currentIdentity, currentModelSource, currentModel).stream()
+                            .filter(candidate -> candidate.id().equals(targetId.value()))
+                            .findFirst()
+                            .map(candidate -> candidate.kind() == Kind.ROTATION
+                                    ? ModelObjectKind.ROTATION_DEFORMER
+                                    : ModelObjectKind.WARP_DEFORMER)
+                            .orElse(ModelObjectKind.WARP_DEFORMER);
+            return Optional.of(new ModelObjectReference(parentKind, targetId.value()));
         }
 
         @Override
@@ -1057,7 +1094,12 @@ public final class EditorDeformerAndGlueReadViews {
         @Override
         public void setId(final GlueId id) {
             final GlueRef value = current();
-            inspector.setGlueId(identity, modelSource, model, value, id);
+            EditorModelObjectLifecycleSupport.runSetId(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.GLUE,
+                    new ModelObjectReference(ModelObjectKind.GLUE, value.id()),
+                    id != null ? id.value() : null,
+                    () -> inspector.setGlueId(identity, modelSource, model, value, id));
         }
 
         @Override
@@ -1391,12 +1433,21 @@ public final class EditorDeformerAndGlueReadViews {
             final Object nodeSource = EditorNativeSources.nativeSourceOf(deformer, "Deformer");
             core.requireCurrentDeformerSource(identity, source, model, nodeSource);
             requireHierarchyEditAccess();
-            hierarchyEditAccess.applyToChildren(
-                    identity,
-                    source,
-                    model,
-                    nodeSource,
-                    () -> core.requireCurrentDeformerSource(identity, source, model, nodeSource));
+            final ModelObjectKind kind = EditorModelObjectLifecycleSupport.deformerKind(deformer);
+            EditorModelObjectLifecycleSupport.runDeleteAndReflect(
+                    modelObjectLifecycleEvents,
+                    kind,
+                    EditorModelObjectLifecycleSupport.objectRef(
+                            deformer, kind, () -> deformer.id().value()),
+                    () -> {
+                        hierarchyEditAccess.applyToChildren(
+                                identity,
+                                source,
+                                model,
+                                nodeSource,
+                                () -> core.requireCurrentDeformerSource(identity, source, model, nodeSource));
+                        return null;
+                    });
         }
 
         @Override
