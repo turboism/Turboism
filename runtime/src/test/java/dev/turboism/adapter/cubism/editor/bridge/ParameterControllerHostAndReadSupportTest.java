@@ -10,6 +10,7 @@ import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterControllerTimelineSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
@@ -144,6 +145,7 @@ final class ParameterControllerHostAndReadSupportTest {
         assertEquals(2, nonEmptyResult.bakedGroupCount());
         assertEquals(List.of("head-a", "head-b"), nonEmptyResult.bakedHeadControllerGuids());
         assertEquals(1, host.bakeUtils.previewBakeCalls);
+        assertEquals(Boolean.FALSE, host.bakeUtils.lastApplyFlag);
         assertEquals(0, AnimationBakingBridge.activeSessionDepth());
         assertEquals(
                 List.of(
@@ -151,6 +153,99 @@ final class ParameterControllerHostAndReadSupportTest {
                         "afterBake:depth=0",
                         "commit:model-1:parameter-controller:preview-bake"),
                 order);
+    }
+
+    @Test
+    void bakeForSceneFiltersByHeadControllerGuidsValidatesInputsAndGuardsMissingCFrame() {
+        final FakeHost host = new FakeHost();
+        final VerifiedMemberResolver resolver = host.resolver(true);
+        final TestSupport support = new TestSupport(resolver);
+        final List<String> order = new ArrayList<>();
+        final PhysicsAuthoringRuntime authoringRuntime = new PhysicsAuthoringRuntime(
+                write -> {}, resolver, (source, description) -> order.add("commit:" + source));
+        final FakeProviderScene scene = new FakeProviderScene(List.of(), null);
+        final Object model = new Object();
+
+        final FakeGroup groupA = new FakeGroup("head-a");
+        final FakeGroup groupB = new FakeGroup("head-b");
+        final FakeGroup groupC = new FakeGroup("head-c");
+        host.bakeUtils.groupsToReturn =
+                List.of(new FakeCalcGroupInfo(groupA), new FakeCalcGroupInfo(groupB), new FakeCalcGroupInfo(groupC));
+
+        // 1. Empty filter collection -> early exit with 0 host calls.
+        final ParameterControllers.PreviewBakeResult emptyFilter = support.bakeForScene(
+                (id, m) -> {}, null, authoringRuntime, "model-1", scene, model, List.of(), () -> order.add("after"));
+        assertTrue(emptyFilter.succeeded());
+        assertEquals(0, emptyFilter.bakedGroupCount());
+        assertEquals(List.of(), emptyFilter.bakedHeadControllerGuids());
+        assertEquals(0, host.bakeUtils.previewBakeCalls);
+        assertTrue(order.isEmpty());
+
+        // 2. Filter single & multiple with duplicates in reverse order -> preserves host order, deduplicates, passes
+        // FALSE.
+        final ParameterControllers.PreviewBakeResult filtered = support.bakeForScene(
+                (id, m) -> {},
+                null,
+                authoringRuntime,
+                "model-1",
+                scene,
+                model,
+                List.of("head-c", "head-a", "head-c"),
+                () -> order.add("after"));
+        assertTrue(filtered.succeeded());
+        assertEquals(2, filtered.bakedGroupCount());
+        assertEquals(List.of("head-a", "head-c"), filtered.bakedHeadControllerGuids());
+        assertEquals(1, host.bakeUtils.previewBakeCalls);
+        assertEquals(Boolean.FALSE, host.bakeUtils.lastApplyFlag);
+
+        // 3. Reject blank / unknown GUIDs with IllegalArgumentException and 0 extra host calls.
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> support.bakeForScene(
+                        (id, m) -> {}, null, authoringRuntime, "model-1", scene, model, List.of(" "), null));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> support.bakeForScene(
+                        (id, m) -> {}, null, authoringRuntime, "model-1", scene, model, List.of("head-unknown"), null));
+        assertEquals(1, host.bakeUtils.previewBakeCalls);
+
+        // 4. Missing active CFrame -> pre-guard short-circuits with diagnostic IllegalStateException and 0 host calls.
+        host.windowHolder.activeFrame = null;
+        final IllegalStateException missingFrame = org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class,
+                () -> support.bakeForScene((id, m) -> {}, null, authoringRuntime, "model-1", scene, model, null, null));
+        assertTrue(missingFrame.getMessage().contains("CFrame"));
+        assertEquals(1, host.bakeUtils.previewBakeCalls);
+    }
+
+    @Test
+    void previewSceneCacheOperationsDoNotInvokePermanentBakeAndGuardMissingCFrame() {
+        final FakeHost host = new FakeHost();
+        final VerifiedMemberResolver resolver = host.resolver(true);
+        final TestSupport support = new TestSupport(resolver);
+        final FakeProviderScene scene = new FakeProviderScene(List.of(), null);
+        final Object model = new Object();
+
+        host.bakeUtils.frameCached.add(12);
+        assertTrue(support.hasPreviewCacheForFrameForScene(scene, 12));
+        org.junit.jupiter.api.Assertions.assertFalse(support.hasPreviewCacheForFrameForScene(scene, 13));
+        assertTrue(support.refreshPreviewCacheForScene((id, m) -> {}, "model-1", scene, model));
+        assertEquals(1, host.bakeUtils.refreshPreviewCacheCalls);
+        support.clearPreviewCacheForScene((id, m) -> {}, "model-1", scene, model);
+        assertEquals(1, host.bakeUtils.clearPreviewCacheCalls);
+        assertEquals(0, host.bakeUtils.previewBakeCalls);
+
+        // Negative frame rejected.
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class, () -> support.hasPreviewCacheForFrameForScene(scene, -1));
+
+        // Missing CFrame blocks refreshPreviewCache with clear diagnostic and 0 extra host calls.
+        host.windowHolder.activeFrame = null;
+        final IllegalStateException missingFrame = org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class,
+                () -> support.refreshPreviewCacheForScene((id, m) -> {}, "model-1", scene, model));
+        assertTrue(missingFrame.getMessage().contains("CFrame"));
+        assertEquals(1, host.bakeUtils.refreshPreviewCacheCalls);
     }
 
     private static final class TestSupport extends ParameterControllerReadSupport {
@@ -205,6 +300,10 @@ final class ParameterControllerHostAndReadSupportTest {
         public Object rootTrack() {
             return rootTrack;
         }
+
+        public List<Object> sceneInstances() {
+            return List.of("scene-instance-1");
+        }
     }
 
     public static final class FakeRecursiveScene {
@@ -255,10 +354,23 @@ final class ParameterControllerHostAndReadSupportTest {
         }
     }
 
+    public static final class FakeWindowHolder {
+        public static FakeWindowHolder INSTANCE;
+        Object activeFrame = new Object();
+
+        public Object activeFrame() {
+            return activeFrame;
+        }
+    }
+
     public static final class FakeBakeUtils {
         public static FakeBakeUtils INSTANCE;
         List<FakeCalcGroupInfo> groupsToReturn = List.of();
         int previewBakeCalls;
+        Boolean lastApplyFlag;
+        int clearPreviewCacheCalls;
+        int refreshPreviewCacheCalls;
+        final Set<Integer> frameCached = new java.util.HashSet<>();
         java.util.function.Consumer<List<Object>> onPreviewBake;
 
         public List<FakeCalcGroupInfo> bakeGroups(final Object scene) {
@@ -267,18 +379,35 @@ final class ParameterControllerHostAndReadSupportTest {
 
         public boolean previewBake(final Object scene, final List<Object> groups, final boolean apply) {
             previewBakeCalls++;
+            lastApplyFlag = apply;
             if (onPreviewBake != null) {
                 onPreviewBake.accept(groups);
             }
+            return true;
+        }
+
+        public void clearPreviewCache(final Object scene) {
+            clearPreviewCacheCalls++;
+            frameCached.clear();
+        }
+
+        public boolean hasPreviewCacheForFrame(final Object scene, final int frame) {
+            return frameCached.contains(frame);
+        }
+
+        public boolean refreshPreviewCache(final Object sceneInstance) {
+            refreshPreviewCacheCalls++;
             return true;
         }
     }
 
     private static final class FakeHost {
         final FakeBakeUtils bakeUtils = new FakeBakeUtils();
+        final FakeWindowHolder windowHolder = new FakeWindowHolder();
 
         FakeHost() {
             FakeBakeUtils.INSTANCE = bakeUtils;
+            FakeWindowHolder.INSTANCE = windowHolder;
         }
 
         VerifiedMemberResolver resolver(final boolean authorizeTimelineProvider) {
@@ -344,6 +473,49 @@ final class ParameterControllerHostAndReadSupportTest {
             add(
                     selectors,
                     EditorTestFixtures.method(
+                            "cubism.editor-model.param-ctrl-bake-utils.clear-preview-cache",
+                            FakeBakeUtils.class,
+                            "clearPreviewCache",
+                            "(Ljava/lang/Object;)V"));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.param-ctrl-bake-utils.preview-cache-frame",
+                            FakeBakeUtils.class,
+                            "hasPreviewCacheForFrame",
+                            "(Ljava/lang/Object;I)Z"));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache",
+                            FakeBakeUtils.class,
+                            "refreshPreviewCache",
+                            "(Ljava/lang/Object;)Z"));
+            add(
+                    selectors,
+                    StaticSelector.field(
+                            "cubism.editor-model.editor-window-holder.instance",
+                            EditorTestFixtures.internal(FakeWindowHolder.class),
+                            "INSTANCE",
+                            EditorTestFixtures.type(FakeWindowHolder.class),
+                            StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.editor-window-holder.active-frame",
+                            FakeWindowHolder.class,
+                            "activeFrame",
+                            "()Ljava/lang/Object;"));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.scene-source.scene-instances",
+                            FakeProviderScene.class,
+                            "sceneInstances",
+                            "()Ljava/util/List;"));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
                             "cubism.editor-model.param-ctrl-calc-group-info.group-from-scene",
                             FakeCalcGroupInfo.class,
                             "groupFromScene",
@@ -362,10 +534,16 @@ final class ParameterControllerHostAndReadSupportTest {
 
             final Set<String> capabilities = authorizeTimelineProvider
                     ? Set.of(
+                            EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
                             EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
                             EditorParameterControllerTimelineSelectorContract.CAPABILITY_ID)
-                    : Set.of(EditorParameterControllerWriteSelectorContract.CAPABILITY_ID);
+                    : Set.of(
+                            EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                            EditorParameterControllerWriteSelectorContract.CAPABILITY_ID);
             final Map<String, List<String>> capabilityAliases = new LinkedHashMap<>();
+            capabilityAliases.put(
+                    EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                    List.copyOf(EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES));
             capabilityAliases.put(
                     EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
                     List.copyOf(EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES));

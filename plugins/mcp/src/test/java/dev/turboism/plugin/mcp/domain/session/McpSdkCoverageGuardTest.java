@@ -325,7 +325,7 @@ final class McpSdkCoverageGuardTest {
                 assertTrue(Set.of("RUNTIME_VERIFIED", "EXACT_HOST_VERIFIED").contains(undoVerification));
                 final Map<String, Set<String>> allowedStandalone = Map.of(
                         McpParameterControllerDomain.APPLY,
-                        Set.of(McpParameterControllerDomain.OP_PREVIEW_BAKE),
+                        Set.of(McpParameterControllerDomain.OP_BAKE, McpParameterControllerDomain.OP_PREVIEW_BAKE),
                         McpMotionSyncDomain.APPLY,
                         Set.of("bake"),
                         McpAnimationDomain.BAKE,

@@ -371,6 +371,7 @@ class VerifiedRecentPreviewPopupHostOperationsTest {
             });
             dev.turboism.test.ui.SwingSync.awaitShowing(item, dev.turboism.test.ui.SwingSync.DEFAULT_TIMEOUT);
             SwingUtilities.invokeAndWait(() -> {
+                assertTrue(item.isShowing(), "recent menu item must be showing before dispatching hover event");
                 for (var listener : item.getMouseListeners()) {
                     listener.mouseEntered(new java.awt.event.MouseEvent(
                             item,
@@ -399,7 +400,11 @@ class VerifiedRecentPreviewPopupHostOperationsTest {
             assertNull(popup.activePopupForTest(), "refresh without an active popup must be a no-op");
         } finally {
             registration.close();
-            SwingUtilities.invokeAndWait(frame::dispose);
+            SwingUtilities.invokeAndWait(() -> {
+                recentMenu.getPopupMenu().setVisible(false);
+                fileMenu.setPopupMenuVisible(false);
+                frame.dispose();
+            });
         }
     }
 
