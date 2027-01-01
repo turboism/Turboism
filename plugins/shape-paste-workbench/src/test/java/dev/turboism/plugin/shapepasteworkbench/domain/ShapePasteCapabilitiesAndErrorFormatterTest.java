@@ -96,4 +96,31 @@ final class ShapePasteCapabilitiesAndErrorFormatterTest {
             }
         }
     }
+
+    @Test
+    void formatExceptionUsesStructuredExceptionTypeAndCapabilitiesVersion() {
+        final ShapePasteCapabilities v5203 = ShapePasteCapabilities.forVersion("5.2.03");
+        final String unsupportedOp = ShapePasteErrorFormatter.formatException(
+                new UnsupportedOperationException("Object kind PART requires a newer Cubism Editor version"),
+                v5203,
+                key -> key + ":{0}");
+        assertEquals(
+                "error.status.unsupportedVersion:Object kind PART requires a newer Cubism Editor version (Cubism 5.2.03)",
+                unsupportedOp);
+
+        final ShapePasteCapabilities pre50 = ShapePasteCapabilities.forVersion("4.2.04");
+        final String belowRange = ShapePasteErrorFormatter.formatException(
+                new IllegalStateException("Host does not support shape paste"), pre50, key -> key + ":{0}");
+        assertEquals("error.status.unsupportedVersion:Host does not support shape paste (Cubism 4.2.04)", belowRange);
+
+        final String alreadyHasVersion = ShapePasteErrorFormatter.formatException(
+                new UnsupportedOperationException("Feature unavailable on 5.1.03"),
+                ShapePasteCapabilities.forVersion("5.1.03"),
+                key -> key + ":{0}");
+        assertEquals("error.status.unavailable:Feature unavailable on 5.1.03", alreadyHasVersion);
+
+        final String genericUnsupported = ShapePasteErrorFormatter.formatException(
+                new IllegalStateException("Unsupported host operation"), null, key -> key + ":{0}");
+        assertEquals("error.status.unsupportedVersion:Unsupported host operation", genericUnsupported);
+    }
 }

@@ -352,7 +352,7 @@ public final class ShapePasteWorkbenchDialog extends JDialog {
                     captured.sessionId()));
             return Optional.of(captured);
         } catch (final RuntimeException ex) {
-            final String msg = ShapePasteErrorFormatter.formatException(ex, text);
+            final String msg = ShapePasteErrorFormatter.formatException(ex, snapshot.capabilities(), text);
             setStatusError(msg);
             if (logger != null) {
                 logger.warn(msg);
@@ -426,7 +426,7 @@ public final class ShapePasteWorkbenchDialog extends JDialog {
                     settings.overwriteKeyform()));
             return Optional.of(settings);
         } catch (final RuntimeException ex) {
-            final String msg = ShapePasteErrorFormatter.formatException(ex, text);
+            final String msg = ShapePasteErrorFormatter.formatException(ex, snapshot.capabilities(), text);
             setStatusError(msg);
             return Optional.empty();
         }
@@ -461,7 +461,7 @@ public final class ShapePasteWorkbenchDialog extends JDialog {
             }
             return Optional.empty();
         } catch (final RuntimeException ex) {
-            final String msg = ShapePasteErrorFormatter.formatException(ex, text);
+            final String msg = ShapePasteErrorFormatter.formatException(ex, snapshot.capabilities(), text);
             setStatusError(msg);
             return Optional.empty();
         }
@@ -522,7 +522,7 @@ public final class ShapePasteWorkbenchDialog extends JDialog {
         try {
             runInMutationScope(() -> holder[0] = serviceOpt.get().blendPaste(request));
         } catch (final RuntimeException ex) {
-            final String msg = ShapePasteErrorFormatter.formatException(ex, text);
+            final String msg = ShapePasteErrorFormatter.formatException(ex, caps, text);
             setStatusError(msg);
             if (logger != null) {
                 logger.warn(msg);

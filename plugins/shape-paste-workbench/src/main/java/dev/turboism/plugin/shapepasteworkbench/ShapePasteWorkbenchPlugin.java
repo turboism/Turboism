@@ -321,7 +321,7 @@ public final class ShapePasteWorkbenchPlugin implements TurboismPlugin {
                             session.sessionId()),
                     false);
         } catch (final RuntimeException ex) {
-            reportNotice(ShapePasteErrorFormatter.formatException(ex, this::text), true);
+            reportNotice(ShapePasteErrorFormatter.formatException(ex, resolveCapabilities(), this::text), true);
         }
     }
 
@@ -360,7 +360,7 @@ public final class ShapePasteWorkbenchPlugin implements TurboismPlugin {
         try {
             runWithinSelfMutationFence(() -> holder[0] = serviceOpt.get().blendPaste(request));
         } catch (final RuntimeException ex) {
-            reportNotice(ShapePasteErrorFormatter.formatException(ex, this::text), true);
+            reportNotice(ShapePasteErrorFormatter.formatException(ex, caps, this::text), true);
             return;
         }
         final ShapeCopyPasteResult result = holder[0];

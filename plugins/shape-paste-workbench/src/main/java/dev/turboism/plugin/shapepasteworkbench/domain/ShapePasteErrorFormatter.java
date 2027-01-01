@@ -62,6 +62,21 @@ public final class ShapePasteErrorFormatter {
      * @return formatted inline error text
      */
     public static String formatException(final Throwable ex, final Function<String, String> text) {
+        return formatException(ex, null, text);
+    }
+
+    /**
+     * Formats a runtime exception thrown by {@code copyShapes}, {@code pasteBlendSettings}, or
+     * {@code updatePasteBlendSettings} into a localized inline error message using structured host
+     * capability metadata when available.
+     *
+     * @param ex thrown runtime exception
+     * @param capabilities structured host capabilities resolved from the active Cubism runtime, or {@code null}
+     * @param text localization function
+     * @return formatted inline error text
+     */
+    public static String formatException(
+            final Throwable ex, final ShapePasteCapabilities capabilities, final Function<String, String> text) {
         Objects.requireNonNull(ex, "ex");
         Objects.requireNonNull(text, "text");
         final String raw = ex.getMessage() == null
@@ -71,11 +86,15 @@ public final class ShapePasteErrorFormatter {
         if (lower.contains("unavailable") || lower.contains("no active")) {
             return formatStatus(Status.UNAVAILABLE, raw, text);
         }
+        if (ex instanceof UnsupportedOperationException
+                || (capabilities != null && !capabilities.supportsCoreBlendPaste())) {
+            return formatStatus(Status.UNSUPPORTED_VERSION, withStructuredVersion(raw, capabilities), text);
+        }
         if (lower.contains("editing") || lower.contains("invalid_state") || lower.contains("invalid state")) {
             return formatStatus(Status.INVALID_STATE, raw, text);
         }
-        if (lower.contains("unsupported") || lower.contains("5.2.00") || lower.contains("5.3.00")) {
-            return formatStatus(Status.UNSUPPORTED_VERSION, raw, text);
+        if (lower.contains("unsupported")) {
+            return formatStatus(Status.UNSUPPORTED_VERSION, withStructuredVersion(raw, capabilities), text);
         }
         if (lower.contains("not found") || lower.contains("unknown") || lower.contains("absent")) {
             return formatStatus(Status.NOT_FOUND, raw, text);
@@ -84,5 +103,16 @@ public final class ShapePasteErrorFormatter {
             return formatStatus(Status.TYPE_MISMATCH, raw, text);
         }
         return MessageFormat.format(text.apply("error.operationFailed"), raw);
+    }
+
+    private static String withStructuredVersion(final String raw, final ShapePasteCapabilities capabilities) {
+        if (capabilities == null || capabilities.cubismVersion().isBlank()) {
+            return raw;
+        }
+        final String version = capabilities.cubismVersion();
+        if (raw.contains(version)) {
+            return raw;
+        }
+        return raw + " (Cubism " + version + ")";
     }
 }
