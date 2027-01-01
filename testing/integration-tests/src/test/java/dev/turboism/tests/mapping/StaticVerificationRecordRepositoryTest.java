@@ -84,7 +84,7 @@ class StaticVerificationRecordRepositoryTest {
                                     ProjectWorkspaceVerificationManifest.RECORD_5_3_02
                                             .artifact()
                                             .sha256(),
-                                    38,
+                                    2601,
                                     projectWorkspaceManifestAliases(),
                                     projectWorkspaceImplementationAliases(),
                                     projectWorkspaceMemberAliases(),
@@ -110,7 +110,7 @@ class StaticVerificationRecordRepositoryTest {
                                     ClipMaskVerificationManifest.RECORD_5_3_02
                                             .artifact()
                                             .sha256(),
-                                    32,
+                                    2601,
                                     clipMask53ManifestAliases(),
                                     clipMask53ImplementationAliases(),
                                     clipMask53MethodAliases(),
@@ -186,7 +186,7 @@ class StaticVerificationRecordRepositoryTest {
                                     "Live2D_Cubism.jar",
                                     ReviewedHostArtifacts.CUBISM_5_2_03.size(),
                                     ReviewedHostArtifacts.CUBISM_5_2_03.sha256(),
-                                    2501,
+                                    2507,
                                     EditorModelVerificationManifest.cubism52Aliases(),
                                     EditorModelVerificationManifest.cubism52Aliases(),
                                     recordMethodAliases("build/generated/verification/cubism-5.2.03-editor-model.json"),
@@ -210,7 +210,7 @@ class StaticVerificationRecordRepositoryTest {
                                     EditorModelVerificationManifest.RECORD_5_3_02
                                             .artifact()
                                             .sha256(),
-                                    2594,
+                                    2601,
                                     EditorModelVerificationManifest.cubism5302Aliases(),
                                     EditorModelVerificationManifest.cubism5302Aliases(),
                                     recordMethodAliases("build/generated/verification/cubism-5.3.02-editor-model.json"),
@@ -376,7 +376,7 @@ class StaticVerificationRecordRepositoryTest {
                         ProtectedExportVerificationManifest.RECORD_5_3_02
                                 .artifact()
                                 .sha256(),
-                        229,
+                        2601,
                         ProtectedExportVerificationManifest.REQUIRED_ALIASES,
                         VerifiedProtectedExportHostOperations.REQUIRED_ALIASES,
                         VerifiedProtectedExportHostOperations.methodAliasesUsed(),
@@ -586,7 +586,7 @@ class StaticVerificationRecordRepositoryTest {
                         EmbeddedPanelVerificationManifest.RECORD_5_3_02
                                 .artifact()
                                 .sha256(),
-                        78,
+                        2601,
                         EmbeddedPanelVerificationManifest.REQUIRED_ALIASES,
                         EmbeddedPanelVerificationManifest.REQUIRED_ALIASES,
                         embeddedPanelMethodAliases(),

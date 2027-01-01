@@ -1,5 +1,11 @@
 package dev.turboism.core.reflect;
 
+import dev.turboism.core.runtime.work.FatalErrors;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Optional;
 
 /**
@@ -9,7 +15,8 @@ import java.util.Optional;
  * library types such as {@code kotlin.Unit}, {@code kotlin.reflect.KCallable}, and
  * {@code kotlin.reflect.KProperty1}. Those types ship outside the plugin class path and outside
  * {@code Live2D_Cubism.jar}, so every call site resolves them through the host class loader and
- * fails closed when unavailable.</p>
+ * fails closed when unavailable. Resolved bindings and negative lookups are cached per
+ * {@link ClassLoader} via {@link ReflectCaches#perClassLoader}.</p>
  */
 public final class HostKotlinInterop {
 
@@ -30,6 +37,22 @@ public final class HostKotlinInterop {
 
     /** Method name on {@code kotlin.reflect.KProperty1} reading the property value from a receiver. */
     private static final String K_PROPERTY1_GET = "get";
+
+    /** Adapted exact call signature for {@code KCallable.getName()}. */
+    private static final MethodType GET_NAME_TYPE = MethodType.methodType(Object.class, Object.class);
+
+    /** Adapted exact call signature for {@code KProperty1.get(Object)}. */
+    private static final MethodType READ_PROPERTY_TYPE =
+            MethodType.methodType(Object.class, Object.class, Object.class);
+
+    private static final ReflectCaches.PerClassLoaderCache<UnitBinding> UNIT_CACHE =
+            ReflectCaches.perClassLoader(HostKotlinInterop::resolveUnit);
+
+    private static final ReflectCaches.PerClassLoaderCache<KCallableBinding> K_CALLABLE_CACHE =
+            ReflectCaches.perClassLoader(HostKotlinInterop::resolveKCallable);
+
+    private static final ReflectCaches.PerClassLoaderCache<KProperty1Binding> K_PROPERTY1_CACHE =
+            ReflectCaches.perClassLoader(HostKotlinInterop::resolveKProperty1);
 
     private HostKotlinInterop() {}
 
@@ -71,11 +94,11 @@ public final class HostKotlinInterop {
      * @throws IllegalStateException when the host artifact does not expose Kotlin Unit
      */
     public static Object kotlinUnit(final ClassLoader hostClassLoader, final String contextLabel) {
-        try {
-            return resolve(hostClassLoader);
-        } catch (ReflectiveOperationException | LinkageError failure) {
-            throw new IllegalStateException("Kotlin Unit is unavailable for " + contextLabel, failure);
+        final UnitBinding binding = UNIT_CACHE.get(hostClassLoader);
+        if (binding.failure() != null) {
+            throw new IllegalStateException("Kotlin Unit is unavailable for " + contextLabel, binding.failure());
         }
+        return binding.instance();
     }
 
     /**
@@ -88,11 +111,8 @@ public final class HostKotlinInterop {
      * @return the singleton {@code kotlin.Unit} instance, or {@code null} when it is unavailable
      */
     public static Object kotlinUnitOrNull(final ClassLoader hostClassLoader) {
-        try {
-            return resolve(hostClassLoader);
-        } catch (ReflectiveOperationException | LinkageError unavailable) {
-            return null;
-        }
+        final UnitBinding binding = UNIT_CACHE.get(hostClassLoader);
+        return binding.failure() != null ? null : binding.instance();
     }
 
     /**
@@ -107,14 +127,15 @@ public final class HostKotlinInterop {
         if (hostClassLoader == null || callable == null) {
             return Optional.empty();
         }
+        final KCallableBinding binding = K_CALLABLE_CACHE.get(hostClassLoader);
+        if (!binding.isAvailable() || !binding.kCallableClass().isInstance(callable)) {
+            return Optional.empty();
+        }
         try {
-            final Class<?> kCallableClass = Class.forName(K_CALLABLE_CLASS, false, hostClassLoader);
-            if (!kCallableClass.isInstance(callable)) {
-                return Optional.empty();
-            }
-            final Object rawName = kCallableClass.getMethod(K_CALLABLE_GET_NAME).invoke(callable);
+            final Object rawName = binding.getNameHandle().invokeExact(callable);
             return rawName instanceof String name ? Optional.of(name) : Optional.empty();
-        } catch (ReflectiveOperationException | LinkageError | SecurityException failure) {
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();
         }
     }
@@ -134,22 +155,81 @@ public final class HostKotlinInterop {
         if (hostClassLoader == null || property == null) {
             return PropertyRead.failed();
         }
+        final KProperty1Binding binding = K_PROPERTY1_CACHE.get(hostClassLoader);
+        if (!binding.isAvailable() || !binding.kProperty1Class().isInstance(property)) {
+            return PropertyRead.failed();
+        }
         try {
-            final Class<?> kProperty1Class = Class.forName(K_PROPERTY1_CLASS, false, hostClassLoader);
-            if (!kProperty1Class.isInstance(property)) {
-                return PropertyRead.failed();
-            }
-            final Object value =
-                    kProperty1Class.getMethod(K_PROPERTY1_GET, Object.class).invoke(property, receiver);
+            final Object value = binding.getHandle().invokeExact(property, receiver);
             return PropertyRead.succeeded(value);
-        } catch (ReflectiveOperationException | LinkageError | SecurityException failure) {
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             return PropertyRead.failed();
         }
     }
 
-    private static Object resolve(final ClassLoader hostClassLoader) throws ReflectiveOperationException {
-        return Class.forName(UNIT_CLASS, false, hostClassLoader)
-                .getField(INSTANCE_FIELD)
-                .get(null);
+    private static UnitBinding resolveUnit(final ClassLoader hostClassLoader) {
+        try {
+            final Object instance = Class.forName(UNIT_CLASS, false, hostClassLoader)
+                    .getField(INSTANCE_FIELD)
+                    .get(null);
+            return new UnitBinding(instance, null);
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            return new UnitBinding(null, failure);
+        }
+    }
+
+    private static KCallableBinding resolveKCallable(final ClassLoader hostClassLoader) {
+        try {
+            final Class<?> kCallableClass = Class.forName(K_CALLABLE_CLASS, false, hostClassLoader);
+            final Method getNameMethod = kCallableClass.getMethod(K_CALLABLE_GET_NAME);
+            if (Modifier.isStatic(getNameMethod.getModifiers())) {
+                return KCallableBinding.UNAVAILABLE;
+            }
+            final MethodHandle handle = unreflectPublic(getNameMethod).asType(GET_NAME_TYPE);
+            return new KCallableBinding(kCallableClass, handle);
+        } catch (ReflectiveOperationException | LinkageError | SecurityException failure) {
+            return KCallableBinding.UNAVAILABLE;
+        }
+    }
+
+    private static KProperty1Binding resolveKProperty1(final ClassLoader hostClassLoader) {
+        try {
+            final Class<?> kProperty1Class = Class.forName(K_PROPERTY1_CLASS, false, hostClassLoader);
+            final Method getMethod = kProperty1Class.getMethod(K_PROPERTY1_GET, Object.class);
+            if (Modifier.isStatic(getMethod.getModifiers())) {
+                return KProperty1Binding.UNAVAILABLE;
+            }
+            final MethodHandle handle = unreflectPublic(getMethod).asType(READ_PROPERTY_TYPE);
+            return new KProperty1Binding(kProperty1Class, handle);
+        } catch (ReflectiveOperationException | LinkageError | SecurityException failure) {
+            return KProperty1Binding.UNAVAILABLE;
+        }
+    }
+
+    private static MethodHandle unreflectPublic(final Method method) throws IllegalAccessException {
+        try {
+            return MethodHandles.publicLookup().unreflect(method);
+        } catch (IllegalAccessException | RuntimeException ignored) {
+            return HostMemberReflector.unreflectMethod(method);
+        }
+    }
+
+    private record UnitBinding(Object instance, Throwable failure) {}
+
+    private record KCallableBinding(Class<?> kCallableClass, MethodHandle getNameHandle) {
+        private static final KCallableBinding UNAVAILABLE = new KCallableBinding(null, null);
+
+        private boolean isAvailable() {
+            return kCallableClass != null && getNameHandle != null;
+        }
+    }
+
+    private record KProperty1Binding(Class<?> kProperty1Class, MethodHandle getHandle) {
+        private static final KProperty1Binding UNAVAILABLE = new KProperty1Binding(null, null);
+
+        private boolean isAvailable() {
+            return kProperty1Class != null && getHandle != null;
+        }
     }
 }

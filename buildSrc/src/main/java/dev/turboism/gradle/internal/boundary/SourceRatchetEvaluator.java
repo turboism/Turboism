@@ -24,6 +24,9 @@ import java.util.stream.Stream;
  */
 public final class SourceRatchetEvaluator {
 
+    /** Direct {@code .java} file-count threshold above which a core directory must have a {@code directoryRatchets} entry. */
+    public static final int UNMANAGED_CORE_DIRECTORY_FILE_THRESHOLD = 20;
+
     private static final String DEFAULT_LINE_GUIDANCE =
             "decompose collaborators into package-private helpers instead of exceeding the baseline ceiling";
 
@@ -32,6 +35,75 @@ public final class SourceRatchetEvaluator {
                     + " in gradle/boundaries/ratchets.json";
 
     private SourceRatchetEvaluator() {}
+
+    /**
+     * Scans all governed core module {@code src/main/java} trees and rejects any directory whose
+     * direct {@code .java} file count reaches or exceeds {@code threshold} without a matching
+     * {@code directOnly} {@link DirectoryRatchet} specifying {@code maxFiles}.
+     *
+     * @param rootDir repository root directory
+     * @param coreModuleMainJavaDirs map of Gradle module path to its {@code src/main/java} directory
+     * @param directoryRatchets configured directory ratchets from {@code gradle/boundaries/ratchets.json}
+     * @param threshold inclusive direct {@code .java} file-count threshold (e.g. {@link #UNMANAGED_CORE_DIRECTORY_FILE_THRESHOLD})
+     * @return violation messages in deterministic sorted module and directory order
+     */
+    public static List<String> evaluateUnmanagedHighDensityCoreDirectories(
+            Path rootDir,
+            Map<String, Path> coreModuleMainJavaDirs,
+            List<DirectoryRatchet> directoryRatchets,
+            int threshold) {
+        Set<String> managedDirectories = new HashSet<>();
+        for (DirectoryRatchet spec : directoryRatchets) {
+            if (spec.scope() == Scope.DIRECT_ONLY
+                    && spec.maxFiles() != null
+                    && spec.fileExtensions().contains(".java")) {
+                managedDirectories.add(normalizeDirectoryKey(spec.directory()));
+            }
+        }
+        List<String> violations = new ArrayList<>();
+        for (String modulePath : new TreeSet<>(coreModuleMainJavaDirs.keySet())) {
+            Path srcDir = coreModuleMainJavaDirs.get(modulePath);
+            if (srcDir == null || !Files.isDirectory(srcDir)) {
+                continue;
+            }
+            List<Path> directories;
+            try (Stream<Path> stream = Files.walk(srcDir)) {
+                directories = stream.filter(Files::isDirectory)
+                        .sorted(Comparator.comparing(path -> toUnixPath(rootDir.relativize(path))))
+                        .toList();
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+            for (Path dir : directories) {
+                List<Path> directJavaFiles = collectJavaFiles(dir, Scope.DIRECT_ONLY, Set.of());
+                if (directJavaFiles.size() < threshold) {
+                    continue;
+                }
+                String relDir = normalizeDirectoryKey(toUnixPath(rootDir.relativize(dir)));
+                if (!managedDirectories.contains(relDir)) {
+                    violations.add("Unmanaged high-density core directory in "
+                            + modulePath
+                            + ": "
+                            + relDir
+                            + " contains "
+                            + directJavaFiles.size()
+                            + " direct .java files (>= threshold "
+                            + threshold
+                            + "); register a directOnly directoryRatchet with maxFiles in"
+                            + " gradle/boundaries/ratchets.json");
+                }
+            }
+        }
+        return violations;
+    }
+
+    private static String normalizeDirectoryKey(String directory) {
+        String normalized = directory.replace('\\', '/');
+        while (normalized.endsWith("/")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        return normalized;
+    }
 
     /**
      * Evaluates a single directory-scoped ratchet (for example, editor root, cubism root, cubism

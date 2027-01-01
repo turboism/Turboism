@@ -132,16 +132,6 @@ public final class AcpChatTheme {
     }
 
     /**
-     * Returns a pale card outline tinted by the project access mode color.
-     *
-     * @param write {@code true} for write access tint, {@code false} for read access tint
-     * @return tinted access border color
-     */
-    public static Color accessBorder(final boolean write) {
-        return TurboismThemeTokens.blend(write ? WRITE_MODE : READ_MODE, paper(), 0.38);
-    }
-
-    /**
      * Returns the green project access color for read-only tools and switch state.
      *
      * @return read access color

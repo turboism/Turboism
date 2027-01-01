@@ -180,15 +180,6 @@ public final class AnimationCurveToolsPlugin implements TurboismPlugin {
         }
     }
 
-    /**
-     * Returns the favorite preset store for testing.
-     *
-     * @return favorite preset store
-     */
-    FavoriteEasingPresetStore favoriteStoreForTest() {
-        return favoriteStore;
-    }
-
     private void registerActionsAndMenus(final long enabledGeneration) {
         final Optional<ActionRegistry> actionsOpt = findOptional(ActionRegistry.class);
         final Optional<MenuRegistry> menusOpt = findOptional(MenuRegistry.class);

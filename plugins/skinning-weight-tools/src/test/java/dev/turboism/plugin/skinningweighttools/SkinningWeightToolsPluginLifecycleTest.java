@@ -21,10 +21,13 @@ import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
+import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Drawables;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.service.query.HierarchyNode;
@@ -251,6 +254,116 @@ final class SkinningWeightToolsPluginLifecycleTest {
         plugin.shutdown();
     }
 
+    @Test
+    void reopeningNonStaleWorkbenchForSameModelSkipsSnapshotCaptureAndRebindsOnStaleOrSwitch() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog lifecycle test requires Xvfb display");
+
+        final QueuedUiScheduler scheduler = new QueuedUiScheduler();
+        final RecordingActionRegistry actions = new RecordingActionRegistry();
+        final RecordingMenuRegistry menus = new RecordingMenuRegistry();
+        final RecordingWeightService weightService = new RecordingWeightService();
+        final AtomicInteger drawablesAllCalls = new AtomicInteger();
+        final AtomicInteger openReadScopeCalls = new AtomicInteger();
+
+        final FakeModel model1 = countingModel("model-1", "Hero 1", drawablesAllCalls, openReadScopeCalls);
+        final FakeModel model2 = countingModel("model-2", "Hero 2", drawablesAllCalls, openReadScopeCalls);
+        final AtomicReference<CubismModel> activeModelRef = new AtomicReference<>(model1);
+
+        final PluginContext ctx = newContextWithModelSupplier(
+                scheduler, actions, menus, weightService, SelectionSummary.empty(), activeModelRef::get);
+
+        final SkinningWeightToolsPlugin plugin = new SkinningWeightToolsPlugin();
+        plugin.init(ctx);
+        plugin.enable();
+
+        try {
+            // 1. Initial open captures snapshot once
+            actions.trigger(SkinningWeightToolsPlugin.OPEN_TRANSFER_ACTION_ID);
+            scheduler.flushOnEdt();
+            final SkinningWeightWorkbenchDialog dialog = plugin.activeDialogForTest();
+            assertNotNull(dialog);
+            assertEquals("model-1", dialog.boundModelId());
+            assertEquals(SkinningWeightWorkbenchDialog.TAB_WEIGHT_TRANSFER, dialog.selectedTabIndex());
+            assertEquals(1, drawablesAllCalls.get(), "Initial open must capture snapshot once");
+            assertEquals(1, openReadScopeCalls.get(), "Initial open must use openReadScope()");
+
+            // 2. Re-open while open, non-stale, and same model ID -> 0 full snapshot captures, switches tab
+            actions.trigger(SkinningWeightToolsPlugin.OPEN_CLEANUP_ACTION_ID);
+            scheduler.flushOnEdt();
+            assertEquals(1, drawablesAllCalls.get(), "Non-stale same-model reopen must skip snapshot capture");
+            assertEquals(1, openReadScopeCalls.get(), "Non-stale same-model reopen must not open ReadScope");
+            assertEquals(SkinningWeightWorkbenchDialog.TAB_WEIGHT_CLEANUP, dialog.selectedTabIndex());
+
+            // 3. Mark stale via lifecycle event -> next open re-captures and rebinds
+            plugin.onHistoryAfter(new HistoryLifecycleEvent.After(HistoryLifecycleEvent.Kind.UNDO, true, 1, 0));
+            scheduler.flushOnEdt();
+            assertTrue(dialog.isModelStale());
+
+            actions.trigger(SkinningWeightToolsPlugin.OPEN_TRANSFER_ACTION_ID);
+            scheduler.flushOnEdt();
+            assertFalse(dialog.isModelStale());
+            assertEquals(2, drawablesAllCalls.get(), "Stale dialog must re-capture snapshot on reopen");
+            assertEquals(SkinningWeightWorkbenchDialog.TAB_WEIGHT_TRANSFER, dialog.selectedTabIndex());
+
+            // 4. Switch active model without stale event -> lightweight ID check detects change and rebinds
+            activeModelRef.set(model2);
+            actions.trigger(SkinningWeightToolsPlugin.OPEN_WORKBENCH_ACTION_ID);
+            scheduler.flushOnEdt();
+            assertEquals("model-2", dialog.boundModelId());
+            assertEquals(3, drawablesAllCalls.get(), "Model ID change must trigger snapshot rebind");
+        } finally {
+            plugin.shutdown();
+        }
+    }
+
+    private static FakeModel countingModel(
+            final String modelId,
+            final String modelName,
+            final AtomicInteger drawablesAllCalls,
+            final AtomicInteger openReadScopeCalls) {
+        final FakeModel model = new FakeModel() {
+            @Override
+            public ModelId id() {
+                return new ModelId(modelId);
+            }
+
+            @Override
+            public String name() {
+                return modelName;
+            }
+
+            @Override
+            public ReadScope openReadScope() {
+                openReadScopeCalls.incrementAndGet();
+                return ReadScope.NOOP;
+            }
+
+            @Override
+            public Drawables drawables() {
+                return new Drawables() {
+                    @Override
+                    public List<Drawable> all() {
+                        drawablesAllCalls.incrementAndGet();
+                        return List.copyOf(drawables);
+                    }
+
+                    @Override
+                    public Drawable find(final ArtMeshId id) {
+                        for (final Drawable d : drawables) {
+                            if (d.id().equals(id)) {
+                                return d;
+                            }
+                        }
+                        throw new java.util.NoSuchElementException(id.value());
+                    }
+                };
+            }
+        };
+        model.drawables.add(new FakeDrawable("MeshSrc", "Source Mesh"));
+        model.drawables.add(new FakeDrawable("MeshDst", "Target Mesh"));
+        return model;
+    }
+
     private static Properties loadBundle(final String locale) throws IOException {
         final String path = "META-INF/turboism/i18n/messages_" + locale + ".properties";
         try (InputStream in =
@@ -459,6 +572,28 @@ final class SkinningWeightToolsPluginLifecycleTest {
         model.drawables.add(drawableWithGeometry("MeshSrc", geom));
         model.drawables.add(drawableWithGeometry("MeshDst", geom));
 
+        return newContextWithModelSupplier(scheduler, actions, menus, weightService, selectionSummary, () -> model);
+    }
+
+    private static PluginContext newContextWithModelSupplier(
+            final UiScheduler scheduler,
+            final ActionRegistry actions,
+            final MenuRegistry menus,
+            final SkinningWeightTransferService weightService,
+            final SelectionSummary selectionSummary,
+            final java.util.function.Supplier<CubismModel> activeModelSupplier) {
+        final SelectionQueryService selectionQuery = new SelectionQueryService() {
+            @Override
+            public SelectionSummary currentSelection() {
+                return selectionSummary;
+            }
+
+            @Override
+            public List<ModelObjectId> selectedIds(final HierarchyNode.Kind kind) {
+                return List.of();
+            }
+        };
+
         final CubismFacade cubism = new CubismFacade() {
             @Override
             public boolean isHostPresent() {
@@ -495,12 +630,12 @@ final class SkinningWeightToolsPluginLifecycleTest {
                 return new CubismModelAccess() {
                     @Override
                     public boolean isAvailable() {
-                        return true;
+                        return activeModelSupplier.get() != null;
                     }
 
                     @Override
                     public CubismModel active() {
-                        return model;
+                        return activeModelSupplier.get();
                     }
                 };
             }
