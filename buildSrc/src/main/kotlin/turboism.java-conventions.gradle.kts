@@ -153,7 +153,29 @@ val requireCubismJars =
         .orElse(false)
 val strictCubismJarTasks = setOf("reviewedCubismArtifactTest", "hostTableArtifactTest")
 
+// Serialize Test tasks that may interact with the shared X11/Xvfb display across parallel
+// subprojects while keeping pure headless core modules free to run concurrently.
+val x11DisplayLock =
+    gradle.sharedServices.registerIfAbsent(
+        "turboismX11DisplayLock",
+        dev.turboism.gradle.internal.X11DisplayLockService::class.java,
+    ) {
+        maxParallelUsages.set(1)
+    }
+val headlessOnlyProjects =
+    setOf(
+        ":persistence-core",
+        ":compatibility-policy",
+        ":core-contract",
+        ":event-processor",
+        ":bootstrap",
+    )
+
 tasks.withType<Test>().configureEach {
+    systemProperty("junit.jupiter.extensions.autodetection.enabled", "true")
+    if (project.path !in headlessOnlyProjects) {
+        usesService(x11DisplayLock)
+    }
     val disallowSkips = requireCubismJars.get() && name in strictCubismJarTasks
     dev.turboism.gradle.internal.TestExecutionGuard.apply(
         this,

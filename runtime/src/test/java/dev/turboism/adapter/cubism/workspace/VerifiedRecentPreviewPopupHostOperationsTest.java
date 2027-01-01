@@ -340,8 +340,7 @@ class VerifiedRecentPreviewPopupHostOperationsTest {
         final JMenuBar bar = new JMenuBar();
         bar.add(fileMenu);
         frame.setJMenuBar(bar);
-        final JMenu menu = recentMenu; // the verified chain resolves this menu peer
-        PanelHost.setRoot(RecentPreviewHostFixture.panelChain(menu));
+        PanelHost.setRoot(RecentPreviewHostFixture.panelChainWithFileMenu(fileMenu));
         ProjectHost.setRoot(projectChain(recent));
 
         final AtomicBoolean rendered = new AtomicBoolean(false);
@@ -355,28 +354,20 @@ class VerifiedRecentPreviewPopupHostOperationsTest {
         });
         SwingUtilities.invokeAndWait(() -> {});
 
-        SwingUtilities.invokeAndWait(() -> {
-            frame.setSize(600, 400);
-            frame.setLocation(40, 40);
-            frame.setVisible(true);
-            recentMenu.setPopupMenuVisible(true);
-        });
         try {
-            final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
-            final AtomicBoolean itemShowing = new AtomicBoolean(false);
-            while (System.nanoTime() < deadline) {
-                java.awt.Toolkit.getDefaultToolkit().sync();
-                SwingUtilities.invokeAndWait(() -> {
-                    if (!recentMenu.isPopupMenuVisible()) {
-                        recentMenu.setPopupMenuVisible(true);
-                    }
-                    itemShowing.set(item.isShowing());
-                });
-                if (itemShowing.get()) {
-                    break;
-                }
-                Thread.sleep(20L);
-            }
+            SwingUtilities.invokeAndWait(() -> {
+                frame.setSize(600, 400);
+                frame.setLocation(40, 40);
+                frame.setVisible(true);
+                frame.toFront();
+            });
+            dev.turboism.test.ui.SwingSync.awaitWindowActivated(frame, dev.turboism.test.ui.SwingSync.DEFAULT_TIMEOUT);
+            dev.turboism.test.ui.SwingSync.awaitShowing(fileMenu, dev.turboism.test.ui.SwingSync.DEFAULT_TIMEOUT);
+            SwingUtilities.invokeAndWait(() -> {
+                fileMenu.setPopupMenuVisible(true);
+                recentMenu.setPopupMenuVisible(true);
+            });
+            dev.turboism.test.ui.SwingSync.awaitShowing(item, dev.turboism.test.ui.SwingSync.DEFAULT_TIMEOUT);
             SwingUtilities.invokeAndWait(() -> {
                 for (var listener : item.getMouseListeners()) {
                     listener.mouseEntered(new java.awt.event.MouseEvent(

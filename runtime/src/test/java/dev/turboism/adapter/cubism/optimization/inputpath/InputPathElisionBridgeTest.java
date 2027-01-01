@@ -139,6 +139,7 @@ public class InputPathElisionBridgeTest {
     void tearDown() {
         if (priorFocusManager != null) {
             KeyboardFocusManager.setCurrentKeyboardFocusManager(priorFocusManager);
+            priorFocusManager = null;
         }
         if (bridge != null) bridge.close();
         final Properties properties = System.getProperties();

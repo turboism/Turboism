@@ -53,9 +53,9 @@ jobs:
 
       - name: Ensure isolated display and shell lint tools
         run: |
-          if ! command -v xvfb-run >/dev/null || ! command -v shellcheck >/dev/null || ! command -v shfmt >/dev/null; then
+          if ! command -v xvfb-run >/dev/null || ! command -v openbox >/dev/null || ! command -v shellcheck >/dev/null || ! command -v shfmt >/dev/null; then
             sudo apt-get update
-            sudo apt-get install --yes --no-install-recommends xvfb shellcheck shfmt
+            sudo apt-get install --yes --no-install-recommends xvfb openbox shellcheck shfmt
           fi
 
       - name: Install pinned lint and architecture tools
@@ -84,7 +84,8 @@ jobs:
           fi
           mapfile -t TASKS <<< "$SELECTED"
           echo "PR tasks (${#TASKS[@]}): ${TASKS[*]}"
-          xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon "${TASKS[@]}" --console=plain --init-script gradle/init-ci-cache.gradle.kts
+          . scripts/ci/start-xvfb-wm.sh
+          ./gradlew --no-daemon "${TASKS[@]}" --console=plain --init-script gradle/init-ci-cache.gradle.kts
 
       - name: Install image optimizer for completed-commit verification
         if: github.event_name == 'push' || github.event_name == 'merge_group'
@@ -97,7 +98,10 @@ jobs:
         env:
           TURBOISM_TEST_GIFSICLE: /usr/bin/gifsicle
           TURBOISM_SDK_API_BASE_REF: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || '') }}
-        run: xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck checkCompletedCommit --console=plain --init-script gradle/init-ci-cache.gradle.kts
+        run: |
+          set -euo pipefail
+          . scripts/ci/start-xvfb-wm.sh
+          ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck checkCompletedCommit --console=plain --init-script gradle/init-ci-cache.gradle.kts
 
   # Same-repo pushes, merge queue groups, and PRs run 21-JAR verification via the protected reusable
   # workflow whenever CUBISM_HOST_ARTIFACTS_TOKEN is configured, and skip with a notice otherwise.
