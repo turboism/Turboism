@@ -86,12 +86,25 @@ public final class NativeMeshMirrorHostValues {
         return new HostValueOps(newGVector2, newCPoint, sortingLayer2);
     }
 
-    /** Returns the cached host sortingLayer2 constant for {@code loader}, or {@code null} when unavailable. */
+    /**
+     * Returns the cached host sortingLayer2 constant for {@code loader}, or {@code null} when unavailable.
+     *
+     * @param loader host Cubism class loader
+     * @return cached host sortingLayer2 constant, or {@code null} when unavailable
+     */
     public static Object sortingLayer2(final ClassLoader loader) {
         return HOST_VALUE_OPS.get(loader).sortingLayer2();
     }
 
-    /** Allocates a host {@code GVector2(x, y)} using the cached per-ClassLoader constructor handle. */
+    /**
+     * Allocates a host {@code GVector2(x, y)} using the cached per-ClassLoader constructor handle.
+     *
+     * @param host host object whose class loader defines {@code GVector2}
+     * @param x horizontal coordinate
+     * @param y vertical coordinate
+     * @return newly allocated host {@code GVector2} instance
+     * @throws ReflectiveOperationException if the constructor is unavailable or invocation fails
+     */
     public static Object vector(final Object host, final float x, final float y) throws ReflectiveOperationException {
         if (host == null) throw new NoSuchMethodException("com.live2d.graphics3d.type.GVector2");
         final MethodHandle handle =
@@ -105,7 +118,15 @@ public final class NativeMeshMirrorHostValues {
         }
     }
 
-    /** Allocates a host {@code CPoint(x, y)} using the cached per-ClassLoader constructor handle. */
+    /**
+     * Allocates a host {@code CPoint(x, y)} using the cached per-ClassLoader constructor handle.
+     *
+     * @param loader host Cubism class loader
+     * @param x horizontal coordinate
+     * @param y vertical coordinate
+     * @return newly allocated host {@code CPoint} instance
+     * @throws ReflectiveOperationException if the constructor is unavailable or invocation fails
+     */
     public static Object point(final ClassLoader loader, final int x, final int y) throws ReflectiveOperationException {
         final MethodHandle handle = HOST_VALUE_OPS.get(loader).newCPoint();
         if (handle == null) throw new NoSuchMethodException("com.live2d.type.CPoint");
@@ -117,7 +138,13 @@ public final class NativeMeshMirrorHostValues {
         }
     }
 
-    /** Looks up a cached enum constant by name without allocating or scanning {@code getEnumConstants()}. */
+    /**
+     * Looks up a cached enum constant by name without allocating or scanning {@code getEnumConstants()}.
+     *
+     * @param type host enum class
+     * @param name enum constant name
+     * @return matching enum constant, or {@code null} when absent or {@code type} is not an enum
+     */
     public static Object enumConstant(final Class<?> type, final String name) {
         if (type == null || name == null || !type.isEnum()) return null;
         final Map<String, Object> constants = ENUM_CONSTANTS.get(type);
