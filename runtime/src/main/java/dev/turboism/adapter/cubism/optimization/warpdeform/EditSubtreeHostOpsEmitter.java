@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import static dev.turboism.adapter.cubism.optimization.warpdeform.EditSubtreeCompiledAccessors.*;
+import static dev.turboism.adapter.cubism.optimization.warpdeform.EditSubtreeOverlayAndKeyformEmitter.*;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.warpdeform.EditSubtreeCompiledAccessors.HostOps;

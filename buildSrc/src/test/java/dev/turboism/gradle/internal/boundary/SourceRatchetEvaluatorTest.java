@@ -488,6 +488,56 @@ class SourceRatchetEvaluatorTest {
                 violations);
     }
 
+    @Test
+    void rejectsUnmanagedHighDensityCoreDirectoriesAtOrAboveThreshold(@TempDir Path tempDir) throws IOException {
+        Path managedDir = tempDir.resolve("runtime/src/main/java/dev/turboism/adapter/managed");
+        Path unmanagedDir = tempDir.resolve("runtime/src/main/java/dev/turboism/adapter/unmanaged");
+        Path belowThresholdDir = tempDir.resolve("sdk/src/main/java/dev/turboism/sdk/small");
+        Files.createDirectories(managedDir);
+        Files.createDirectories(unmanagedDir);
+        Files.createDirectories(belowThresholdDir);
+        for (int i = 0; i < 20; i++) {
+            writeLines(managedDir.resolve("Managed" + i + ".java"), 5);
+            writeLines(unmanagedDir.resolve("Unmanaged" + i + ".java"), 5);
+        }
+        for (int i = 0; i < 19; i++) {
+            writeLines(belowThresholdDir.resolve("Small" + i + ".java"), 5);
+        }
+
+        SourceRatchetEvaluator.DirectoryRatchet managedSpec = new SourceRatchetEvaluator.DirectoryRatchet(
+                "managed",
+                "Managed high-density package",
+                "runtime/src/main/java/dev/turboism/adapter/managed",
+                SourceRatchetEvaluator.Scope.DIRECT_ONLY,
+                20,
+                null,
+                "introduce a child sub-package",
+                "");
+        SourceRatchetEvaluator.DirectoryRatchet recursiveSpec = new SourceRatchetEvaluator.DirectoryRatchet(
+                "recursiveNotCoveringDirectMaxFiles",
+                "Recursive line-only ratchet",
+                "runtime/src/main/java/dev/turboism/adapter/unmanaged",
+                SourceRatchetEvaluator.Scope.RECURSIVE,
+                null,
+                1000,
+                "",
+                "decompose monoliths");
+
+        List<String> violations = SourceRatchetEvaluator.evaluateUnmanagedHighDensityCoreDirectories(
+                tempDir,
+                Map.of(
+                        ":runtime", tempDir.resolve("runtime/src/main/java"),
+                        ":sdk", tempDir.resolve("sdk/src/main/java")),
+                List.of(managedSpec, recursiveSpec),
+                SourceRatchetEvaluator.UNMANAGED_CORE_DIRECTORY_FILE_THRESHOLD);
+        assertEquals(
+                List.of("Unmanaged high-density core directory in :runtime: "
+                        + "runtime/src/main/java/dev/turboism/adapter/unmanaged contains 20 direct .java files "
+                        + "(>= threshold 20); register a directOnly directoryRatchet with maxFiles in "
+                        + "gradle/boundaries/ratchets.json"),
+                violations);
+    }
+
     private static void writeLines(Path file, int count) throws IOException {
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < count; i++) {
