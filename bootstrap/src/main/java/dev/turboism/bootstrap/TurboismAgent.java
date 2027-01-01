@@ -249,9 +249,12 @@ public final class TurboismAgent {
                     timelineStartNanos));
             archiveHandoff = null;
         } catch (Throwable failure) {
-            closeHandoffSafely(archiveHandoff);
             FatalErrors.rethrowIfFatal(failure);
+            closeHandoffSafely(archiveHandoff);
+            archiveHandoff = null;
             failStartSafely(failure);
+        } finally {
+            closeHandoffSafely(archiveHandoff);
         }
     }
 
