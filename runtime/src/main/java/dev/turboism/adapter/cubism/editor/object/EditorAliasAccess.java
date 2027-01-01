@@ -12,7 +12,6 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.model.AliasLifecycleEvents;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
-import dev.turboism.sdk.cubism.event.AliasLifecycleEvent;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAliasSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -34,6 +33,7 @@ import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent.Operation;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -928,19 +928,7 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
             if (!Float.isFinite(opacity) || opacity < 0.0f || opacity > 1.0f) {
                 throw new IllegalArgumentException("keyform opacity must be finite and between 0 and 1");
             }
-            AliasLifecycleEvents.runGuardedKeyform(
-                    aliasLifecycleEvents,
-                    AliasLifecycleEvent.Operation.SET_KEYFORM_OPACITY,
-                    () -> Optional.of(new AliasId(owner.rawLifecycleReference().id())),
-                    () -> owner.setOrdinaryKeyformValues(
-                            owner.authoringSnapshot(),
-                            List.of(new AliasKeyformValues(
-                                    toCoordinates(selection.coordinates()),
-                                    selection.formGuid(),
-                                    Optional.of(opacity),
-                                    Optional.empty(),
-                                    Optional.empty(),
-                                    Optional.empty()))));
+            writeKeyform(Operation.SET_KEYFORM_OPACITY, opacity, null, null, null);
         }
 
         @Override
@@ -948,55 +936,40 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
             if (drawOrder < 0 || drawOrder > 1000) {
                 throw new IllegalArgumentException("keyform draw order must be between 0 and 1000");
             }
-            AliasLifecycleEvents.runGuardedKeyform(
-                    aliasLifecycleEvents,
-                    AliasLifecycleEvent.Operation.SET_KEYFORM_DRAW_ORDER,
-                    () -> Optional.of(new AliasId(owner.rawLifecycleReference().id())),
-                    () -> owner.setOrdinaryKeyformValues(
-                            owner.authoringSnapshot(),
-                            List.of(new AliasKeyformValues(
-                                    toCoordinates(selection.coordinates()),
-                                    selection.formGuid(),
-                                    Optional.empty(),
-                                    Optional.of(drawOrder),
-                                    Optional.empty(),
-                                    Optional.empty()))));
+            writeKeyform(Operation.SET_KEYFORM_DRAW_ORDER, null, drawOrder, null, null);
         }
 
         @Override
         public void setMultiplyColor(final Color color) {
-            final Color checked = Objects.requireNonNull(color, "color");
-            AliasLifecycleEvents.runGuardedKeyform(
-                    aliasLifecycleEvents,
-                    AliasLifecycleEvent.Operation.SET_KEYFORM_MULTIPLY_COLOR,
-                    () -> Optional.of(new AliasId(owner.rawLifecycleReference().id())),
-                    () -> owner.setOrdinaryKeyformValues(
-                            owner.authoringSnapshot(),
-                            List.of(new AliasKeyformValues(
-                                    toCoordinates(selection.coordinates()),
-                                    selection.formGuid(),
-                                    Optional.empty(),
-                                    Optional.empty(),
-                                    Optional.of(checked),
-                                    Optional.empty()))));
+            final Color c = Objects.requireNonNull(color, "color");
+            writeKeyform(Operation.SET_KEYFORM_MULTIPLY_COLOR, null, null, c, null);
         }
 
         @Override
         public void setScreenColor(final Color color) {
-            final Color checked = Objects.requireNonNull(color, "color");
+            final Color c = Objects.requireNonNull(color, "color");
+            writeKeyform(Operation.SET_KEYFORM_SCREEN_COLOR, null, null, null, c);
+        }
+
+        private void writeKeyform(
+                final Operation operation,
+                final Float opacity,
+                final Integer drawOrder,
+                final Color multiplyColor,
+                final Color screenColor) {
             AliasLifecycleEvents.runGuardedKeyform(
                     aliasLifecycleEvents,
-                    AliasLifecycleEvent.Operation.SET_KEYFORM_SCREEN_COLOR,
+                    operation,
                     () -> Optional.of(new AliasId(owner.rawLifecycleReference().id())),
                     () -> owner.setOrdinaryKeyformValues(
                             owner.authoringSnapshot(),
                             List.of(new AliasKeyformValues(
                                     toCoordinates(selection.coordinates()),
                                     selection.formGuid(),
-                                    Optional.empty(),
-                                    Optional.empty(),
-                                    Optional.empty(),
-                                    Optional.of(checked)))));
+                                    Optional.ofNullable(opacity),
+                                    Optional.ofNullable(drawOrder),
+                                    Optional.ofNullable(multiplyColor),
+                                    Optional.ofNullable(screenColor)))));
         }
     }
 

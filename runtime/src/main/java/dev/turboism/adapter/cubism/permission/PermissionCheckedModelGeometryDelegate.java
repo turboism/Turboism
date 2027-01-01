@@ -449,7 +449,10 @@ final class PermissionCheckedModelGeometryDelegate {
                 facade.requireModelWrite("model.artPaths.removeBrush");
                 final String targetGuid = Objects.requireNonNull(brushGuid, "brushGuid");
                 facade.runVetoGuardedSemanticConfirmed(
-                        values, CubismOperation.DELETE_ART_PATH_BRUSH, targetGuid, () -> values.removeBrush(targetGuid));
+                        values,
+                        CubismOperation.DELETE_ART_PATH_BRUSH,
+                        targetGuid,
+                        () -> values.removeBrush(targetGuid));
             }
 
             @Override

@@ -10,15 +10,12 @@ import dev.turboism.adapter.cubism.model.GlueLifecycleEvents;
 import dev.turboism.core.event.EntrypointSubscriberCatalog;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
-import dev.turboism.sdk.cubism.event.AliasLifecycleEvent;
-import dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent;
 import dev.turboism.sdk.cubism.event.DeformerLockEvent;
 import dev.turboism.sdk.cubism.event.DeformerOpacityEvent;
 import dev.turboism.sdk.cubism.event.DeformerVisibilityEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
-import dev.turboism.sdk.cubism.event.GlueLifecycleEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
@@ -29,6 +26,9 @@ import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.util.List;
@@ -133,7 +133,12 @@ class NativeHistoryObjectStatePublisherTest {
             owner.activate();
 
             final NativeHistoryObjectStatePublisher publisher = new NativeHistoryObjectStatePublisher(
-                    drawables, deformers, parts, artPathEvents, aliasEvents, glueEvents);
+                    drawables,
+                    deformers,
+                    parts,
+                    artPathEvents::publishPostHoc,
+                    aliasEvents::publishPostHoc,
+                    glueEvents::publishPostHoc);
 
             publisher.publish(propertyDetail("ART_PATH", "ArtPath1", "opacity", "1.0", "0.5"));
             publisher.publish(operationDetail("ART_PATH_BRUSH", "brush-guid-1", HistoryChange.Operation.ADD));
@@ -408,9 +413,7 @@ class NativeHistoryObjectStatePublisherTest {
         private final CountDownLatch delivered;
 
         private ArtPathAliasGlueObserver(
-                final List<String> events,
-                final AtomicInteger beforeOrVetoCount,
-                final CountDownLatch delivered) {
+                final List<String> events, final AtomicInteger beforeOrVetoCount, final CountDownLatch delivered) {
             this.events = events;
             this.beforeOrVetoCount = beforeOrVetoCount;
             this.delivered = delivered;

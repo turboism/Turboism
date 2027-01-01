@@ -1,11 +1,5 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
-import dev.turboism.adapter.cubism.model.AliasLifecycleEvents;
-import dev.turboism.adapter.cubism.model.ArtPathLifecycleEvents;
-import dev.turboism.adapter.cubism.model.GlueLifecycleEvents;
-import dev.turboism.sdk.cubism.event.AliasLifecycleEvent;
-import dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent;
-import dev.turboism.sdk.cubism.event.GlueLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
@@ -16,6 +10,9 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.AliasId;
 import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -29,14 +26,59 @@ import java.util.Optional;
  */
 public final class NativeHistoryObjectStatePublisher {
 
+    /** Callback sink for post-hoc ArtPath lifecycle observations. */
+    @FunctionalInterface
+    public interface ArtPathPostHocPublisher {
+        /**
+         * Publishes post-hoc ArtPath {@code On} and {@code After} observations.
+         *
+         * @param operation     decoded ArtPath operation
+         * @param artPathId     target ArtPath identifier when available
+         * @param brushGuid     target brush preset GUID when available
+         * @param resultSummary optional summary text
+         */
+        void publish(
+                ArtPathLifecycleEvent.Operation operation,
+                Optional<ArtPathId> artPathId,
+                Optional<String> brushGuid,
+                Optional<String> resultSummary);
+    }
+
+    /** Callback sink for post-hoc Alias lifecycle observations. */
+    @FunctionalInterface
+    public interface AliasPostHocPublisher {
+        /**
+         * Publishes post-hoc Alias {@code On} and {@code After} observations.
+         *
+         * @param operation     decoded Alias operation
+         * @param aliasId       target Alias identifier when available
+         * @param resultSummary optional summary text
+         */
+        void publish(
+                AliasLifecycleEvent.Operation operation, Optional<AliasId> aliasId, Optional<String> resultSummary);
+    }
+
+    /** Callback sink for post-hoc Glue lifecycle observations. */
+    @FunctionalInterface
+    public interface GluePostHocPublisher {
+        /**
+         * Publishes post-hoc Glue {@code On} and {@code After} observations.
+         *
+         * @param operation     decoded Glue operation
+         * @param glueId        target Glue identifier when available
+         * @param resultSummary optional summary text
+         */
+        void publish(GlueLifecycleEvent.Operation operation, Optional<GlueId> glueId, Optional<String> resultSummary);
+    }
+
     private static final int MAX_GROUP_DEPTH = 8;
 
     private final DrawableLifecycleCoordinator drawables;
     private final DeformerLifecycleCoordinator deformers;
     private final PartLifecycleCoordinator parts;
-    private final ArtPathLifecycleEvents artPathEvents;
-    private final AliasLifecycleEvents aliasEvents;
-    private final GlueLifecycleEvents glueEvents;
+    private final ArtPathPostHocPublisher artPathEvents;
+    private final AliasPostHocPublisher aliasEvents;
+    private final GluePostHocPublisher glueEvents;
 
     /**
      * Creates a publisher targeting the session's drawable, deformer, and part coordinators.
@@ -59,17 +101,17 @@ public final class NativeHistoryObjectStatePublisher {
      * @param drawables the drawable lifecycle coordinator
      * @param deformers the deformer lifecycle coordinator
      * @param parts the part lifecycle coordinator
-     * @param artPathEvents optional ArtPath lifecycle event publisher
-     * @param aliasEvents optional Alias lifecycle event publisher
-     * @param glueEvents optional Glue lifecycle event publisher
+     * @param artPathEvents optional post-hoc ArtPath lifecycle event sink
+     * @param aliasEvents optional post-hoc Alias lifecycle event sink
+     * @param glueEvents optional post-hoc Glue lifecycle event sink
      */
     public NativeHistoryObjectStatePublisher(
             final DrawableLifecycleCoordinator drawables,
             final DeformerLifecycleCoordinator deformers,
             final PartLifecycleCoordinator parts,
-            final ArtPathLifecycleEvents artPathEvents,
-            final AliasLifecycleEvents aliasEvents,
-            final GlueLifecycleEvents glueEvents) {
+            final ArtPathPostHocPublisher artPathEvents,
+            final AliasPostHocPublisher aliasEvents,
+            final GluePostHocPublisher glueEvents) {
         this.drawables = Objects.requireNonNull(drawables, "drawables");
         this.deformers = Objects.requireNonNull(deformers, "deformers");
         this.parts = Objects.requireNonNull(parts, "parts");
@@ -169,7 +211,7 @@ public final class NativeHistoryObjectStatePublisher {
                     default -> null;
                 };
         if (operation != null) {
-            artPathEvents.publishPostHoc(operation, Optional.of(new ArtPathId(id)), Optional.empty(), Optional.empty());
+            artPathEvents.publish(operation, Optional.of(new ArtPathId(id)), Optional.empty(), Optional.empty());
         }
     }
 
@@ -185,8 +227,7 @@ public final class NativeHistoryObjectStatePublisher {
                     default -> null;
                 };
         if (operation != null) {
-            artPathEvents.publishPostHoc(
-                    operation, Optional.empty(), Optional.of(brushGuid), Optional.empty());
+            artPathEvents.publish(operation, Optional.empty(), Optional.of(brushGuid), Optional.empty());
         }
     }
 
@@ -201,7 +242,7 @@ public final class NativeHistoryObjectStatePublisher {
                     default -> null;
                 };
         if (operation != null) {
-            artPathEvents.publishPostHoc(operation, Optional.of(new ArtPathId(id)), Optional.empty(), Optional.empty());
+            artPathEvents.publish(operation, Optional.of(new ArtPathId(id)), Optional.empty(), Optional.empty());
         }
     }
 
@@ -226,7 +267,7 @@ public final class NativeHistoryObjectStatePublisher {
                     default -> null;
                 };
         if (operation != null) {
-            aliasEvents.publishPostHoc(operation, Optional.of(new AliasId(id)), Optional.empty());
+            aliasEvents.publish(operation, Optional.of(new AliasId(id)), Optional.empty());
         }
     }
 
@@ -244,7 +285,7 @@ public final class NativeHistoryObjectStatePublisher {
                     default -> null;
                 };
         if (operation != null) {
-            glueEvents.publishPostHoc(operation, Optional.of(new GlueId(id)), Optional.empty());
+            glueEvents.publish(operation, Optional.of(new GlueId(id)), Optional.empty());
         }
     }
 

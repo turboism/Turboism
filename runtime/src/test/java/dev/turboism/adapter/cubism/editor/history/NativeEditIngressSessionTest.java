@@ -500,11 +500,11 @@ public class NativeEditIngressSessionTest {
                         dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.After.class,
                         event -> {});
                 final var s5 = broker.subscribe(
-                        owner.key(), dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent.After.class, event -> {});
+                        owner.key(), dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent.After.class, event -> {});
                 final var s6 = broker.subscribe(
-                        owner.key(), dev.turboism.sdk.cubism.event.AliasLifecycleEvent.After.class, event -> {});
+                        owner.key(), dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent.After.class, event -> {});
                 final var s7 = broker.subscribe(
-                        owner.key(), dev.turboism.sdk.cubism.event.GlueLifecycleEvent.After.class, event -> {});
+                        owner.key(), dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent.After.class, event -> {});
                 owner.activate();
 
                 assertFalse(

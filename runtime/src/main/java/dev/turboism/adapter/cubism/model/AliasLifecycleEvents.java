@@ -3,8 +3,8 @@ package dev.turboism.adapter.cubism.model;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
-import dev.turboism.sdk.cubism.event.AliasLifecycleEvent;
 import dev.turboism.sdk.cubism.model.AliasId;
+import dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -21,10 +21,22 @@ public final class AliasLifecycleEvents {
     private final RuntimeLifecycleEventPublisher publisher =
             new RuntimeLifecycleEventPublisher("Alias lifecycle events");
 
+    /**
+     * Returns whether the current thread is already inside an active Alias lifecycle write scope.
+     *
+     * @return {@code true} if a guarded Alias write is already executing on the current thread
+     */
     public boolean isActiveOnCurrentThread() {
         return ACTIVE_DEPTH.get() > 0;
     }
 
+    /**
+     * Runs a value-returning action while marking the current thread as inside an active scope.
+     *
+     * @param <T>    result type of the action
+     * @param action action to execute
+     * @return result returned by {@code action}
+     */
     public <T> T runWithinActiveScope(final Supplier<T> action) {
         Objects.requireNonNull(action, "action");
         final int previous = ACTIVE_DEPTH.get();
@@ -40,6 +52,11 @@ public final class AliasLifecycleEvents {
         }
     }
 
+    /**
+     * Runs a void action while marking the current thread as inside an active scope.
+     *
+     * @param action action to execute
+     */
     public void runWithinActiveScope(final Runnable action) {
         Objects.requireNonNull(action, "action");
         runWithinActiveScope(() -> {
@@ -48,14 +65,25 @@ public final class AliasLifecycleEvents {
         });
     }
 
+    /**
+     * Attaches the runtime event broker used to publish Alias lifecycle events.
+     *
+     * @param broker runtime event broker to attach
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         publisher.attachEventBroker(broker);
     }
 
+    /** Detaches any previously attached runtime event broker. */
     public void detachEventBroker() {
         publisher.detachEventBroker();
     }
 
+    /**
+     * Returns whether any subscriber is currently listening to any Alias lifecycle phase.
+     *
+     * @return {@code true} if at least one observer is registered
+     */
     public boolean hasAnyObserver() {
         return publisher.hasObserversFor(AliasLifecycleEvent.BeforeVeto.class)
                 || publisher.hasObserversFor(AliasLifecycleEvent.Before.class)
@@ -63,6 +91,13 @@ public final class AliasLifecycleEvents {
                 || publisher.hasObserversFor(AliasLifecycleEvent.After.class);
     }
 
+    /**
+     * Publishes a synchronous {@link AliasLifecycleEvent.BeforeVeto} callback scope.
+     *
+     * @param operation Alias operation about to run
+     * @param aliasId   target Alias identifier when applicable
+     * @return cancellation reason if a subscriber vetoed the operation, or empty if admitted
+     */
     public Optional<String> veto(final AliasLifecycleEvent.Operation operation, final Optional<AliasId> aliasId) {
         Objects.requireNonNull(operation, "operation");
         Objects.requireNonNull(aliasId, "aliasId");
@@ -83,11 +118,24 @@ public final class AliasLifecycleEvents {
         });
     }
 
+    /**
+     * Publishes a synchronous {@link AliasLifecycleEvent.Before} observation event.
+     *
+     * @param operation Alias operation about to execute
+     * @param aliasId   target Alias identifier when applicable
+     */
     public void before(final AliasLifecycleEvent.Operation operation, final Optional<AliasId> aliasId) {
         publisher.publishSync(new AliasLifecycleEvent.Before(
                 Objects.requireNonNull(operation, "operation"), Objects.requireNonNull(aliasId, "aliasId")));
     }
 
+    /**
+     * Publishes an asynchronous {@link AliasLifecycleEvent.On} event after mutation commit.
+     *
+     * @param operation     Alias operation that executed
+     * @param aliasId       target Alias identifier when applicable
+     * @param resultSummary optional summary describing the outcome
+     */
     public void on(
             final AliasLifecycleEvent.Operation operation,
             final Optional<AliasId> aliasId,
@@ -98,6 +146,14 @@ public final class AliasLifecycleEvents {
                 Objects.requireNonNull(resultSummary, "resultSummary")));
     }
 
+    /**
+     * Publishes an asynchronous {@link AliasLifecycleEvent.After} completion event.
+     *
+     * @param operation     Alias operation that finished
+     * @param aliasId       target Alias identifier when applicable
+     * @param succeeded     whether the mutation succeeded
+     * @param resultSummary optional summary or failure message
+     */
     public void after(
             final AliasLifecycleEvent.Operation operation,
             final Optional<AliasId> aliasId,
@@ -110,6 +166,14 @@ public final class AliasLifecycleEvents {
                 Objects.requireNonNull(resultSummary, "resultSummary")));
     }
 
+    /**
+     * Publishes post-hoc {@link AliasLifecycleEvent.On} and {@link AliasLifecycleEvent.After}
+     * observations for native host UI edits without emitting {@code BeforeVeto} or {@code Before}.
+     *
+     * @param operation     decoded Alias operation
+     * @param aliasId       target Alias identifier when available
+     * @param resultSummary optional history entry summary
+     */
     public void publishPostHoc(
             final AliasLifecycleEvent.Operation operation,
             final Optional<AliasId> aliasId,
@@ -118,6 +182,14 @@ public final class AliasLifecycleEvents {
         after(operation, aliasId, true, resultSummary);
     }
 
+    /**
+     * Executes a void Alias mutation guarded by the four-phase lifecycle contract.
+     *
+     * @param events    lifecycle publisher, or {@code null} when unbound
+     * @param operation Alias operation being executed
+     * @param aliasId   target Alias identifier when applicable
+     * @param action    mutation to run once admitted
+     */
     public static void runGuarded(
             final AliasLifecycleEvents events,
             final AliasLifecycleEvent.Operation operation,
@@ -134,6 +206,17 @@ public final class AliasLifecycleEvents {
                 ignored -> true);
     }
 
+    /**
+     * Executes a value-returning Alias mutation guarded by the four-phase lifecycle contract.
+     *
+     * @param <T>                result type of the mutation
+     * @param events             lifecycle publisher, or {@code null} when unbound
+     * @param operation          Alias operation being executed
+     * @param aliasId            target Alias identifier when applicable
+     * @param action             mutation to run once admitted
+     * @param succeededPredicate predicate determining whether the return value represents success
+     * @return result returned by {@code action}
+     */
     public static <T> T runGuarded(
             final AliasLifecycleEvents events,
             final AliasLifecycleEvent.Operation operation,
@@ -168,16 +251,21 @@ public final class AliasLifecycleEvents {
                         summary = failure.getMessage();
                         throw failure;
                     } finally {
-                        events.after(
-                                operation,
-                                aliasId,
-                                succeeded,
-                                optionalText(summary));
+                        events.after(operation, aliasId, succeeded, optionalText(summary));
                     }
                 },
                 succeededPredicate);
     }
 
+    /**
+     * Executes a high-frequency Alias keyform write using a zero-observer fast path while still
+     * entering any active {@link DeferredSemanticLifecycleScope}.
+     *
+     * @param events          lifecycle publisher, or {@code null} when unbound
+     * @param operation       keyform operation being executed
+     * @param aliasIdSupplier lazy supplier for the target Alias identifier
+     * @param action          mutation to run once admitted
+     */
     public static void runGuardedKeyform(
             final AliasLifecycleEvents events,
             final AliasLifecycleEvent.Operation operation,

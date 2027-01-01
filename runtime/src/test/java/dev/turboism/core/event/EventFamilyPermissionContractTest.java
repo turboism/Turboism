@@ -156,13 +156,13 @@ class EventFamilyPermissionContractTest {
                 requiredPermissions(ModelObjectLifecycleEvent.BeforeVeto.class));
         assertEquals(
                 Set.of(PermissionIds.ART_PATH_INTERCEPT),
-                requiredPermissions(dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent.BeforeVeto.class));
+                requiredPermissions(dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent.BeforeVeto.class));
         assertEquals(
                 Set.of(PermissionIds.ALIAS_INTERCEPT),
-                requiredPermissions(dev.turboism.sdk.cubism.event.AliasLifecycleEvent.BeforeVeto.class));
+                requiredPermissions(dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent.BeforeVeto.class));
         assertEquals(
                 Set.of(PermissionIds.GLUE_INTERCEPT),
-                requiredPermissions(dev.turboism.sdk.cubism.event.GlueLifecycleEvent.BeforeVeto.class));
+                requiredPermissions(dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent.BeforeVeto.class));
         assertEquals(
                 Set.of(PermissionIds.AUTHORING_TRANSACTION_INTERCEPT),
                 requiredPermissions(AuthoringTransactionLifecycleEvent.BeforeVeto.class));
@@ -228,18 +228,18 @@ class EventFamilyPermissionContractTest {
                 ModelObjectLifecycleEvent.Before.class,
                 ModelObjectLifecycleEvent.On.class,
                 ModelObjectLifecycleEvent.After.class,
-                dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent.class,
-                dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent.Before.class,
-                dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent.On.class,
-                dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent.After.class,
-                dev.turboism.sdk.cubism.event.AliasLifecycleEvent.class,
-                dev.turboism.sdk.cubism.event.AliasLifecycleEvent.Before.class,
-                dev.turboism.sdk.cubism.event.AliasLifecycleEvent.On.class,
-                dev.turboism.sdk.cubism.event.AliasLifecycleEvent.After.class,
-                dev.turboism.sdk.cubism.event.GlueLifecycleEvent.class,
-                dev.turboism.sdk.cubism.event.GlueLifecycleEvent.Before.class,
-                dev.turboism.sdk.cubism.event.GlueLifecycleEvent.On.class,
-                dev.turboism.sdk.cubism.event.GlueLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent.class,
+                dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent.class,
+                dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent.class,
+                dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent.After.class,
                 AuthoringTransactionLifecycleEvent.class,
                 AuthoringTransactionLifecycleEvent.Before.class,
                 AuthoringTransactionLifecycleEvent.On.class,

@@ -1,4 +1,4 @@
-package dev.turboism.sdk.cubism.event;
+package dev.turboism.sdk.cubism.modeling;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ArtPathId;
@@ -233,9 +233,7 @@ public sealed interface ArtPathLifecycleEvent extends TurboismEvent
             private final BeforeVeto event;
 
             private Callback(
-                    final Operation operation,
-                    final Optional<ArtPathId> artPathId,
-                    final Optional<String> brushGuid) {
+                    final Operation operation, final Optional<ArtPathId> artPathId, final Optional<String> brushGuid) {
                 event = new BeforeVeto(operation, artPathId, brushGuid, scope);
             }
 
@@ -265,8 +263,7 @@ public sealed interface ArtPathLifecycleEvent extends TurboismEvent
 
             private void requireOpen() {
                 if (!open || Thread.currentThread() != ownerThread) {
-                    throw new IllegalStateException(
-                            "ArtPath before-veto cancellation is outside its callback scope.");
+                    throw new IllegalStateException("ArtPath before-veto cancellation is outside its callback scope.");
                 }
             }
 

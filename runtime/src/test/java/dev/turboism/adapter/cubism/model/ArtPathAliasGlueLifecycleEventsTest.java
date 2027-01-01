@@ -8,12 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
-import dev.turboism.sdk.cubism.event.AliasLifecycleEvent;
-import dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent;
-import dev.turboism.sdk.cubism.event.GlueLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.model.AliasId;
 import dev.turboism.sdk.cubism.model.GlueId;
+import dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.util.ArrayList;
 import java.util.List;
@@ -221,7 +221,8 @@ final class ArtPathAliasGlueLifecycleEventsTest {
             final List<String> operations = new CopyOnWriteArrayList<>();
             final CountDownLatch afterLatch = new CountDownLatch(1);
             final RuntimeEventBroker.Owner owner = broker.admit("reentrancy-test");
-            broker.subscribe(owner.key(), GlueLifecycleEvent.Before.class, e -> operations.add("before:" + e.operation()));
+            broker.subscribe(
+                    owner.key(), GlueLifecycleEvent.Before.class, e -> operations.add("before:" + e.operation()));
             broker.subscribe(owner.key(), GlueLifecycleEvent.After.class, e -> {
                 operations.add("after:" + e.operation());
                 afterLatch.countDown();
@@ -240,8 +241,7 @@ final class ArtPathAliasGlueLifecycleEventsTest {
 
             assertTrue(afterLatch.await(5, TimeUnit.SECONDS));
             assertEquals(
-                    List.of("before:SET_ORDINARY_KEYFORM_VALUES", "after:SET_ORDINARY_KEYFORM_VALUES"),
-                    operations);
+                    List.of("before:SET_ORDINARY_KEYFORM_VALUES", "after:SET_ORDINARY_KEYFORM_VALUES"), operations);
         } finally {
             scheduler.shutdown();
         }

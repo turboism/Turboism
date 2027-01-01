@@ -11,7 +11,6 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.model.ArtPathLifecycleEvents;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
-import dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent;
 import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
@@ -46,6 +45,7 @@ import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.TriangleSurfacePoint;
+import dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;

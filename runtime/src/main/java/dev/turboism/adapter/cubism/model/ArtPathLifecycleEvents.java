@@ -3,8 +3,8 @@ package dev.turboism.adapter.cubism.model;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
-import dev.turboism.sdk.cubism.event.ArtPathLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtPathId;
+import dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
@@ -22,10 +22,22 @@ public final class ArtPathLifecycleEvents {
     private final RuntimeLifecycleEventPublisher publisher =
             new RuntimeLifecycleEventPublisher("ArtPath lifecycle events");
 
+    /**
+     * Returns whether the current thread is already inside an active ArtPath lifecycle write scope.
+     *
+     * @return {@code true} if a guarded ArtPath write is already executing on the current thread
+     */
     public boolean isActiveOnCurrentThread() {
         return ACTIVE_DEPTH.get() > 0;
     }
 
+    /**
+     * Runs a value-returning action while marking the current thread as inside an active scope.
+     *
+     * @param <T>    result type of the action
+     * @param action action to execute
+     * @return result returned by {@code action}
+     */
     public <T> T runWithinActiveScope(final Supplier<T> action) {
         Objects.requireNonNull(action, "action");
         final int previous = ACTIVE_DEPTH.get();
@@ -41,6 +53,11 @@ public final class ArtPathLifecycleEvents {
         }
     }
 
+    /**
+     * Runs a void action while marking the current thread as inside an active scope.
+     *
+     * @param action action to execute
+     */
     public void runWithinActiveScope(final Runnable action) {
         Objects.requireNonNull(action, "action");
         runWithinActiveScope(() -> {
@@ -49,14 +66,25 @@ public final class ArtPathLifecycleEvents {
         });
     }
 
+    /**
+     * Attaches the runtime event broker used to publish ArtPath lifecycle events.
+     *
+     * @param broker runtime event broker to attach
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         publisher.attachEventBroker(broker);
     }
 
+    /** Detaches any previously attached runtime event broker. */
     public void detachEventBroker() {
         publisher.detachEventBroker();
     }
 
+    /**
+     * Returns whether any subscriber is currently listening to any ArtPath lifecycle phase.
+     *
+     * @return {@code true} if at least one observer is registered
+     */
     public boolean hasAnyObserver() {
         return publisher.hasObserversFor(ArtPathLifecycleEvent.BeforeVeto.class)
                 || publisher.hasObserversFor(ArtPathLifecycleEvent.Before.class)
@@ -64,6 +92,14 @@ public final class ArtPathLifecycleEvents {
                 || publisher.hasObserversFor(ArtPathLifecycleEvent.After.class);
     }
 
+    /**
+     * Publishes a synchronous {@link ArtPathLifecycleEvent.BeforeVeto} callback scope.
+     *
+     * @param operation ArtPath operation about to run
+     * @param artPathId target ArtPath identifier when applicable
+     * @param brushGuid target brush preset GUID when applicable
+     * @return cancellation reason if a subscriber vetoed the operation, or empty if admitted
+     */
     public Optional<String> veto(
             final ArtPathLifecycleEvent.Operation operation,
             final Optional<ArtPathId> artPathId,
@@ -88,6 +124,13 @@ public final class ArtPathLifecycleEvents {
         });
     }
 
+    /**
+     * Publishes a synchronous {@link ArtPathLifecycleEvent.Before} observation event.
+     *
+     * @param operation ArtPath operation about to execute
+     * @param artPathId target ArtPath identifier when applicable
+     * @param brushGuid target brush preset GUID when applicable
+     */
     public void before(
             final ArtPathLifecycleEvent.Operation operation,
             final Optional<ArtPathId> artPathId,
@@ -98,6 +141,14 @@ public final class ArtPathLifecycleEvents {
                 Objects.requireNonNull(brushGuid, "brushGuid")));
     }
 
+    /**
+     * Publishes an asynchronous {@link ArtPathLifecycleEvent.On} event after mutation commit.
+     *
+     * @param operation     ArtPath operation that executed
+     * @param artPathId     target ArtPath identifier when applicable
+     * @param brushGuid     target brush preset GUID when applicable
+     * @param resultSummary optional summary describing the outcome
+     */
     public void on(
             final ArtPathLifecycleEvent.Operation operation,
             final Optional<ArtPathId> artPathId,
@@ -110,6 +161,15 @@ public final class ArtPathLifecycleEvents {
                 Objects.requireNonNull(resultSummary, "resultSummary")));
     }
 
+    /**
+     * Publishes an asynchronous {@link ArtPathLifecycleEvent.After} completion event.
+     *
+     * @param operation     ArtPath operation that finished
+     * @param artPathId     target ArtPath identifier when applicable
+     * @param brushGuid     target brush preset GUID when applicable
+     * @param succeeded     whether the mutation succeeded
+     * @param resultSummary optional summary or failure message
+     */
     public void after(
             final ArtPathLifecycleEvent.Operation operation,
             final Optional<ArtPathId> artPathId,
@@ -124,6 +184,15 @@ public final class ArtPathLifecycleEvents {
                 Objects.requireNonNull(resultSummary, "resultSummary")));
     }
 
+    /**
+     * Publishes post-hoc {@link ArtPathLifecycleEvent.On} and {@link ArtPathLifecycleEvent.After}
+     * observations for native host UI edits without emitting {@code BeforeVeto} or {@code Before}.
+     *
+     * @param operation     decoded ArtPath operation
+     * @param artPathId     target ArtPath identifier when available
+     * @param brushGuid     target brush preset GUID when available
+     * @param resultSummary optional history entry summary
+     */
     public void publishPostHoc(
             final ArtPathLifecycleEvent.Operation operation,
             final Optional<ArtPathId> artPathId,
@@ -133,6 +202,15 @@ public final class ArtPathLifecycleEvents {
         after(operation, artPathId, brushGuid, true, resultSummary);
     }
 
+    /**
+     * Executes a void ArtPath mutation guarded by the four-phase lifecycle contract.
+     *
+     * @param events    lifecycle publisher, or {@code null} when unbound
+     * @param operation ArtPath operation being executed
+     * @param artPathId target ArtPath identifier when applicable
+     * @param brushGuid target brush preset GUID when applicable
+     * @param action    mutation to run once admitted
+     */
     public static void runGuarded(
             final ArtPathLifecycleEvents events,
             final ArtPathLifecycleEvent.Operation operation,
@@ -152,6 +230,19 @@ public final class ArtPathLifecycleEvents {
                 ignored -> brushGuid);
     }
 
+    /**
+     * Executes a value-returning ArtPath mutation guarded by the four-phase lifecycle contract.
+     *
+     * @param <T>                result type of the mutation
+     * @param events             lifecycle publisher, or {@code null} when unbound
+     * @param operation          ArtPath operation being executed
+     * @param artPathId          target ArtPath identifier when applicable
+     * @param brushGuid          initial brush preset GUID when known before execution
+     * @param action             mutation to run once admitted
+     * @param succeededPredicate predicate determining whether the return value represents success
+     * @param resolvedBrushGuid  extractor for a brush GUID discovered from the return value
+     * @return result returned by {@code action}
+     */
     public static <T> T runGuarded(
             final ArtPathLifecycleEvents events,
             final ArtPathLifecycleEvent.Operation operation,
@@ -197,17 +288,21 @@ public final class ArtPathLifecycleEvents {
                         summary = failure.getMessage();
                         throw failure;
                     } finally {
-                        events.after(
-                                operation,
-                                artPathId,
-                                finalBrushGuid,
-                                succeeded,
-                                optionalText(summary));
+                        events.after(operation, artPathId, finalBrushGuid, succeeded, optionalText(summary));
                     }
                 },
                 succeededPredicate);
     }
 
+    /**
+     * Executes a high-frequency ArtPath keyform write using a zero-observer fast path while still
+     * entering any active {@link DeferredSemanticLifecycleScope}.
+     *
+     * @param events            lifecycle publisher, or {@code null} when unbound
+     * @param operation         keyform operation being executed
+     * @param artPathIdSupplier lazy supplier for the target ArtPath identifier
+     * @param action            mutation to run once admitted
+     */
     public static void runGuardedKeyform(
             final ArtPathLifecycleEvents events,
             final ArtPathLifecycleEvent.Operation operation,
