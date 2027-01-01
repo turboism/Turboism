@@ -46,6 +46,8 @@ public final class SpriteSheetPreviewPanel extends JPanel {
     private BufferedImage image;
     /** Config. */
     private SpriteSheetConfig config;
+    /** Loading. */
+    private boolean loading;
 
     /** Creates a new {@code SpriteSheetPreviewPanel} instance. */
     public SpriteSheetPreviewPanel() {
@@ -116,10 +118,36 @@ public final class SpriteSheetPreviewPanel extends JPanel {
         repaint();
     }
 
+    /**
+     * Switches the preview panel into or out of its localized loading state without discarding any
+     * previously loaded sprite sheet.
+     *
+     * @param loading {@code true} while a sprite sheet decode is in progress
+     */
+    public void setLoading(final boolean loading) {
+        if (this.loading != loading) {
+            this.loading = loading;
+            repaint();
+        }
+    }
+
+    boolean isLoadingForTest() {
+        return loading;
+    }
+
     @Override
     protected void paintComponent(final Graphics g) {
         super.paintComponent(g);
         final PreviewColors colors = resolveColors(TurboismThemeTokens.isDark());
+        if (loading) {
+            g.setColor(colors.emptyText());
+            final String text = loc != null ? loc.text("dialog.preview.loading") : "Loading sprite sheet...";
+            final FontMetrics fm = g.getFontMetrics();
+            final int tx = (getWidth() - fm.stringWidth(text)) / 2;
+            final int ty = (getHeight() + fm.getAscent()) / 2;
+            g.drawString(text, tx, ty);
+            return;
+        }
         if (image == null) {
             g.setColor(colors.emptyText());
             final String text = loc != null ? loc.text("dialog.preview.noImage") : "No image loaded";

@@ -10,6 +10,7 @@ import java.awt.FlowLayout;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
@@ -50,6 +51,8 @@ public final class ImageSequenceListPanel extends JPanel {
     private final JButton btnDown;
     /** Btn sort. */
     private final JButton btnSort;
+    /** Change listeners. */
+    private final List<Runnable> filesChangeListeners = new ArrayList<>();
 
     /**
      * Creates a new {@code ImageSequenceListPanel} instance.
@@ -111,21 +114,37 @@ public final class ImageSequenceListPanel extends JPanel {
         listModel.addListDataListener(new ListDataListener() {
             @Override
             public void intervalAdded(final ListDataEvent e) {
-                updateActionStates();
+                onFilesChanged();
             }
 
             @Override
             public void intervalRemoved(final ListDataEvent e) {
-                updateActionStates();
+                onFilesChanged();
             }
 
             @Override
             public void contentsChanged(final ListDataEvent e) {
-                updateActionStates();
+                onFilesChanged();
             }
         });
         fileList.addListSelectionListener(e -> updateActionStates());
         updateActionStates();
+    }
+
+    /**
+     * Registers a listener notified whenever the frame image list changes.
+     *
+     * @param listener the callback to invoke on list modifications
+     */
+    public void addFilesChangeListener(final Runnable listener) {
+        filesChangeListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    private void onFilesChanged() {
+        updateActionStates();
+        for (final Runnable listener : filesChangeListeners) {
+            listener.run();
+        }
     }
 
     private void updateActionStates() {
