@@ -27,7 +27,7 @@ CHANNEL_STABLE = "stable"
 CHANNEL_RANK = {CHANNEL_PREVIEW: 0, CHANNEL_STABLE: 1}
 REQUIRED_LOCALES = ("en", "ja", "ko", "zh-Hans", "zh-Hant")
 REQUIRED_KEYS = ("plugin.name", "plugin.description")
-DEFAULT_REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_REPO_ROOT = Path(__file__).resolve().parents[3]
 PRODUCTION_CATALOG_KEY_ID = "turboism-official-v1"
 PRODUCTION_CATALOG_PUBLIC_KEY_PEM = (
     "-----BEGIN PUBLIC KEY-----\n"
