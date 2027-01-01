@@ -9,12 +9,12 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterBindingBatchWriteSelectorContract;
-import dev.turboism.sdk.cubism.event.ParameterBindingLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.ParameterBindingTargetType;
 import dev.turboism.sdk.cubism.model.ParameterBindingTransferPlan;
+import dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -86,6 +86,7 @@ public final class EditorParameterBindingBatchAccess
     private final EditorAuthoringWriter authoringWriter;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final ParameterBindingLifecycleEvents lifecycleEvents;
+    private final EditorParameterBindingBatchTraceSupport traceSupport;
 
     /**
      * Creates a new editor parameter binding batch access instance.
@@ -246,6 +247,8 @@ public final class EditorParameterBindingBatchAccess
         this.authoringCoordinator = authoringCoordinator;
         this.interpolationBinding = interpolationBinding;
         this.lifecycleEvents = lifecycleEvents != null ? lifecycleEvents : new ParameterBindingLifecycleEvents();
+        this.traceSupport = new EditorParameterBindingBatchTraceSupport(
+                this.callSites, this.targetLookup, this.identity, this.modelSource, this.model);
     }
 
     @Override
@@ -319,7 +322,7 @@ public final class EditorParameterBindingBatchAccess
         for (ParameterBindingTarget target : selected) {
             final Object source = targetLookup.find(identity, modelSource, model, target);
             final Object grid = callSites.parameterControllableKeyformGrid().invoke(source);
-            guids.put(target, boundParameterGuids(grid));
+            guids.put(target, traceSupport.boundParameterGuids(grid));
         }
         if (guids.values().stream().allMatch(List::isEmpty)) return;
         final Map<ParameterBindingTarget, List<String>> beforeKeyformOrders = tracedInvertKeyformOrders(selected);
@@ -340,9 +343,9 @@ public final class EditorParameterBindingBatchAccess
                                 callSites.keyformGridReverseParameter().invoke(grid, guid);
                             }
                         },
-                        (grid, target) -> boundParameterGuids(grid).equals(guids.get(target))));
+                        (grid, target) -> traceSupport.boundParameterGuids(grid).equals(guids.get(target))));
         final Map<ParameterBindingTarget, List<String>> afterKeyformOrders = tracedInvertKeyformOrders(selected);
-        traceInvertOrders(beforeKeyformOrders, afterKeyformOrders);
+        EditorParameterBindingBatchTraceSupport.traceInvertOrders(beforeKeyformOrders, afterKeyformOrders);
     }
 
     /**
@@ -355,7 +358,7 @@ public final class EditorParameterBindingBatchAccess
         requireAuthorized(
                 EditorParameterBindingBatchWriteSelectorContract.INVERT_CAPABILITY_ID,
                 EditorParameterBindingBatchWriteSelectorContract.INVERT_VALIDATION_OBSERVATION_ALIASES);
-        return keyformOrdersUnchecked(targets(targets));
+        return traceSupport.keyformOrdersUnchecked(targets(targets));
     }
 
     @Override
@@ -377,7 +380,7 @@ public final class EditorParameterBindingBatchAccess
             final Object grid = callSites.parameterControllableKeyformGrid().invoke(source);
             requireTransferAllowed(grid, sourceGuid, targetGuid);
         }
-        final Map<ParameterBindingTarget, List<String>> beforeBindings = tracedTransferBindings(selected);
+        final Map<ParameterBindingTarget, List<String>> beforeBindings = traceSupport.tracedTransferBindings(selected);
         lifecycleEvents.runVetoedVoidLifecycle(
                 ParameterBindingLifecycleEvent.Operation.TRANSFER_BINDINGS,
                 identity,
@@ -407,7 +410,8 @@ public final class EditorParameterBindingBatchAccess
                             return hasTarget
                                     && callSites.keyformGridFindBinding().invoke(grid, sourceGuid) == null;
                         }));
-        traceTransferBindings(beforeBindings, tracedTransferBindings(selected));
+        EditorParameterBindingBatchTraceSupport.traceTransferBindings(
+                beforeBindings, traceSupport.tracedTransferBindings(selected));
     }
 
     /**
@@ -418,7 +422,7 @@ public final class EditorParameterBindingBatchAccess
      */
     public Map<ParameterBindingTarget, List<String>> bindingParameterIds(final List<ParameterBindingTarget> targets) {
         requireAuthorized(EditorParameterBindingBatchWriteSelectorContract.TRANSFER_CAPABILITY_ID);
-        return bindingParameterIdsUnchecked(targets(targets));
+        return traceSupport.bindingParameterIdsUnchecked(targets(targets));
     }
 
     /**
@@ -432,7 +436,7 @@ public final class EditorParameterBindingBatchAccess
         requireAuthorized(
                 EditorParameterBindingBatchWriteSelectorContract.TRANSFER_CAPABILITY_ID,
                 EditorParameterBindingBatchWriteSelectorContract.CLAMPED_TRANSFER_VALIDATION_OBSERVATION_ALIASES);
-        return keyformOrdersUnchecked(targets(targets));
+        return traceSupport.keyformOrdersUnchecked(targets(targets));
     }
 
     /**
@@ -446,7 +450,7 @@ public final class EditorParameterBindingBatchAccess
         requireAuthorized(
                 EditorParameterBindingBatchWriteSelectorContract.TRANSFER_CAPABILITY_ID,
                 EditorParameterBindingBatchWriteSelectorContract.MORPH_TRANSFER_VALIDATION_OBSERVATION_ALIASES);
-        return morphOrdersUnchecked(targets(targets));
+        return traceSupport.morphOrdersUnchecked(targets(targets));
     }
 
     @Override
@@ -519,9 +523,9 @@ public final class EditorParameterBindingBatchAccess
             transfers.put(target, new ClampedTransfer(before, List.copyOf(mapped)));
         }
 
-        final Map<ParameterBindingTarget, List<String>> beforeBindings = tracedTransferBindings(selected);
+        final Map<ParameterBindingTarget, List<String>> beforeBindings = traceSupport.tracedTransferBindings(selected);
         final Map<ParameterBindingTarget, List<String>> beforeKeyformOrders =
-                tracedClampedTransferKeyformOrders(selected);
+                traceSupport.tracedClampedTransferKeyformOrders(selected);
         lifecycleEvents.runVetoedVoidLifecycle(
                 ParameterBindingLifecycleEvent.Operation.TRANSFER_BINDINGS_CLAMPED,
                 identity,
@@ -558,8 +562,10 @@ public final class EditorParameterBindingBatchAccess
                                     keyValues(callSites.keyformBindingKeys().invoke(targetBinding));
                             return sameSortedKeys(actual, transfer.mapped());
                         }));
-        traceTransferBindings(beforeBindings, tracedTransferBindings(selected));
-        traceClampedTransferOrders(beforeKeyformOrders, tracedClampedTransferKeyformOrders(selected));
+        EditorParameterBindingBatchTraceSupport.traceTransferBindings(
+                beforeBindings, traceSupport.tracedTransferBindings(selected));
+        EditorParameterBindingBatchTraceSupport.traceClampedTransferOrders(
+                beforeKeyformOrders, traceSupport.tracedClampedTransferKeyformOrders(selected));
     }
 
     @Override
@@ -584,7 +590,7 @@ public final class EditorParameterBindingBatchAccess
         if (targetGuid == null) {
             throw new IllegalStateException("The destination parameter GUID is unavailable.");
         }
-        final Object parameterSources = parameterSourceSet();
+        final Object parameterSources = traceSupport.parameterSourceSet();
         final Map<ParameterBindingTarget, List<MorphTransfer>> transfers = new LinkedHashMap<>();
 
         // Read and validate every Morph Target before opening the single Editor edit.
@@ -610,7 +616,7 @@ public final class EditorParameterBindingBatchAccess
                 if (!callSites.morphTargetClass().isInstance(morphTarget)) {
                     throw new IllegalStateException("Editor Morph Target collection contains an invalid value.");
                 }
-                final ParameterId boundParameter = morphParameterId(parameterSources, morphTarget);
+                final ParameterId boundParameter = traceSupport.morphParameterId(parameterSources, morphTarget);
                 if (plan.targetParameterId().equals(boundParameter)
                         && !plan.sourceParameterId().equals(plan.targetParameterId())) {
                     targetBound = true;
@@ -618,7 +624,7 @@ public final class EditorParameterBindingBatchAccess
                 if (!plan.sourceParameterId().equals(boundParameter)) {
                     continue;
                 }
-                final float value = morphKeyValue(morphTarget);
+                final float value = traceSupport.morphKeyValue(morphTarget);
                 // Native reference semantics: the whole Morph Target setting moves unchanged
                 // (no remap, no clamp); inversion only negates each key value.
                 final float mappedValue = plan.invertAfterTransfer() ? -value + 0.0F : value;
@@ -637,7 +643,8 @@ public final class EditorParameterBindingBatchAccess
             transfers.put(target, List.copyOf(mapped));
         }
 
-        final Map<ParameterBindingTarget, List<String>> beforeMorphOrders = tracedMorphTransferOrders(selected);
+        final Map<ParameterBindingTarget, List<String>> beforeMorphOrders =
+                traceSupport.tracedMorphTransferOrders(selected);
         final int admittedUndoCount = lifecycleEvents.runVetoedLifecycle(
                 ParameterBindingLifecycleEvent.Operation.TRANSFER_MORPH_BINDINGS_CLAMPED,
                 identity,
@@ -648,7 +655,8 @@ public final class EditorParameterBindingBatchAccess
                 Optional.of(plan.invertAfterTransfer()),
                 "Turboism: Transfer Morph Target Bindings",
                 () -> mutateMorph("Transfer Morph Target Bindings", selected, transfers, sourceGuid, targetGuid));
-        traceMorphTransferOrders(beforeMorphOrders, tracedMorphTransferOrders(selected), admittedUndoCount);
+        EditorParameterBindingBatchTraceSupport.traceMorphTransferOrders(
+                beforeMorphOrders, traceSupport.tracedMorphTransferOrders(selected), admittedUndoCount);
     }
 
     private int mutateMorph(
@@ -671,7 +679,8 @@ public final class EditorParameterBindingBatchAccess
                             resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
                                 refresh(app, targets);
                                 if (traceMorphTransfer) {
-                                    traceMorphTransferSnapshot(morphOrdersUnchecked(targets));
+                                    EditorParameterBindingBatchTraceSupport.traceMorphTransferSnapshot(
+                                            traceSupport.morphOrdersUnchecked(targets));
                                 }
                                 return null;
                             });
@@ -705,43 +714,6 @@ public final class EditorParameterBindingBatchAccess
                 .build());
         currentGuard.requireCurrent(identity, model);
         return admitted[0];
-    }
-
-    private Object parameterSourceSet() {
-        final Object set = callSites.modelSourceParameterSourceSet().invoke(modelSource);
-        if (!callSites.parameterSourceSetClass().isInstance(set)) {
-            throw new IllegalStateException("Editor parameter source collection is unavailable.");
-        }
-        return set;
-    }
-
-    private ParameterId morphParameterId(final Object parameterSources, final Object morphTarget) {
-        final Object parameterGuid = callSites.morphTargetParameterGuid().invoke(morphTarget);
-        if (parameterGuid == null) {
-            throw new IllegalStateException("Editor Morph Target parameter is unavailable.");
-        }
-        final Object parameterSource = callSites.parameterSourceSetGet().invoke(parameterSources, parameterGuid);
-        if (parameterSource == null) {
-            throw new IllegalStateException("Editor Morph Target parameter is outside the active model.");
-        }
-        final Object hostId = callSites.parameterSourceId().invoke(parameterSource);
-        final Object value = callSites.idValue().invoke(hostId);
-        if (!(value instanceof String id) || id.isBlank()) {
-            throw new IllegalStateException("Editor Morph Target parameter identity is unavailable.");
-        }
-        return new ParameterId(id);
-    }
-
-    private float morphKeyValue(final Object morphTarget) {
-        final Object value = callSites.morphTargetKeyValue().invoke(morphTarget);
-        if (!(value instanceof Number number)) {
-            throw new IllegalStateException("Editor Morph Target key value is not numeric.");
-        }
-        final float keyValue = number.floatValue();
-        if (!Float.isFinite(keyValue)) {
-            throw new IllegalStateException("Editor Morph Target key value must be finite.");
-        }
-        return keyValue;
     }
 
     private void requireTransferAllowed(final Object grid, final Object sourceGuid, final Object targetGuid) {
@@ -794,13 +766,16 @@ public final class EditorParameterBindingBatchAccess
                                 resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
                                     refresh(app, targets);
                                     if (traceInvert) {
-                                        traceInvertSnapshot(keyformOrdersUnchecked(targets));
+                                        EditorParameterBindingBatchTraceSupport.traceInvertSnapshot(
+                                                traceSupport.keyformOrdersUnchecked(targets));
                                     }
                                     if (traceTransfer) {
-                                        traceTransferSnapshot(bindingParameterIdsUnchecked(targets));
+                                        EditorParameterBindingBatchTraceSupport.traceTransferSnapshot(
+                                                traceSupport.bindingParameterIdsUnchecked(targets));
                                     }
                                     if (traceClampedTransfer) {
-                                        traceClampedTransferSnapshot(keyformOrdersUnchecked(targets));
+                                        EditorParameterBindingBatchTraceSupport.traceClampedTransferSnapshot(
+                                                traceSupport.keyformOrdersUnchecked(targets));
                                     }
                                     return null;
                                 });
@@ -827,7 +802,7 @@ public final class EditorParameterBindingBatchAccess
                 if (!Objects.equals(currentGuid, transfer.targetGuid())) {
                     return false;
                 }
-                if (Math.abs(morphKeyValue(transfer.morphTarget()) - transfer.mapped()) > 0.0001F) {
+                if (Math.abs(traceSupport.morphKeyValue(transfer.morphTarget()) - transfer.mapped()) > 0.0001F) {
                     return false;
                 }
             }
@@ -856,16 +831,6 @@ public final class EditorParameterBindingBatchAccess
         boolean verify(Object grid, ParameterBindingTarget target);
     }
 
-    private List<Object> boundParameterGuids(final Object grid) {
-        final Object value = callSites.keyformGridBindings().invoke(grid);
-        if (!(value instanceof List<?> bindings)) {
-            throw new IllegalStateException("Editor parameter bindings are not a list.");
-        }
-        return bindings.stream()
-                .map(binding -> callSites.keyformBindingParameterGuid().invoke(binding))
-                .toList();
-    }
-
     private Map<ParameterBindingTarget, List<String>> tracedInvertKeyformOrders(
             final List<ParameterBindingTarget> targets) {
         if (!Boolean.getBoolean("turboism.editorObjectValidation.trace")) {
@@ -874,184 +839,7 @@ public final class EditorParameterBindingBatchAccess
         requireAuthorized(
                 EditorParameterBindingBatchWriteSelectorContract.INVERT_CAPABILITY_ID,
                 EditorParameterBindingBatchWriteSelectorContract.INVERT_VALIDATION_OBSERVATION_ALIASES);
-        return keyformOrdersUnchecked(targets);
-    }
-
-    private Map<ParameterBindingTarget, List<String>> tracedTransferBindings(
-            final List<ParameterBindingTarget> targets) {
-        if (!Boolean.getBoolean("turboism.editorObjectValidation.trace")) {
-            return Map.of();
-        }
-        return bindingParameterIdsUnchecked(targets);
-    }
-
-    private Map<ParameterBindingTarget, List<String>> tracedClampedTransferKeyformOrders(
-            final List<ParameterBindingTarget> targets) {
-        if (!Boolean.getBoolean("turboism.validation.editorParameterBindingClampedTrace")) {
-            return Map.of();
-        }
-        return keyformOrdersUnchecked(targets);
-    }
-
-    private Map<ParameterBindingTarget, List<String>> tracedMorphTransferOrders(
-            final List<ParameterBindingTarget> targets) {
-        if (!Boolean.getBoolean("turboism.validation.editorParameterBindingMorphTrace")) {
-            return Map.of();
-        }
-        return morphOrdersUnchecked(targets);
-    }
-
-    private Map<ParameterBindingTarget, List<String>> morphOrdersUnchecked(final List<ParameterBindingTarget> targets) {
-        final Object parameterSources = parameterSourceSet();
-        final LinkedHashMap<ParameterBindingTarget, List<String>> orders = new LinkedHashMap<>();
-        for (ParameterBindingTarget target : targets) {
-            final Object objectSource = targetLookup.find(identity, modelSource, model, target);
-            final Object morphSet =
-                    callSites.parameterControllableMorphTargetSet().invoke(objectSource);
-            if (!callSites.morphTargetSetClass().isInstance(morphSet)) {
-                throw new IllegalStateException("Editor Morph Target set is unavailable.");
-            }
-            final Object rawTargets = callSites.morphTargetSetMorphTargets().invoke(morphSet);
-            if (!(rawTargets instanceof List<?> morphTargets)) {
-                throw new IllegalStateException("Editor Morph Target collection is unavailable.");
-            }
-            final ArrayList<String> order = new ArrayList<>(morphTargets.size());
-            for (Object morphTarget : morphTargets) {
-                if (!callSites.morphTargetClass().isInstance(morphTarget)) {
-                    throw new IllegalStateException("Editor Morph Target collection contains an invalid value.");
-                }
-                final Object keyformGuid = callSites.morphTargetKeyformGuid().invoke(morphTarget);
-                final Object keyformText = callSites.formGuidValue().invoke(keyformGuid);
-                if (!(keyformText instanceof String keyform) || keyform.isBlank()) {
-                    throw new IllegalStateException("Editor Morph Target keyform GUID is unavailable.");
-                }
-                final ParameterId parameterId = morphParameterId(parameterSources, morphTarget);
-                order.add(keyform + "|" + parameterId.value() + "|"
-                        + Integer.toUnsignedString(Float.floatToRawIntBits(morphKeyValue(morphTarget))));
-            }
-            orders.put(target, List.copyOf(order));
-        }
-        return Map.copyOf(orders);
-    }
-
-    private Map<ParameterBindingTarget, List<String>> bindingParameterIdsUnchecked(
-            final List<ParameterBindingTarget> targets) {
-        final LinkedHashMap<ParameterBindingTarget, List<String>> bindings = new LinkedHashMap<>();
-        for (ParameterBindingTarget target : targets) {
-            final Object source = targetLookup.find(identity, modelSource, model, target);
-            final Object grid = callSites.parameterControllableKeyformGrid().invoke(source);
-            final List<String> parameterIds =
-                    boundParameterGuids(grid).stream().map(this::guidValue).toList();
-            bindings.put(target, parameterIds);
-        }
-        return Map.copyOf(bindings);
-    }
-
-    private String guidValue(final Object guid) {
-        final Object text = callSites.guidValue().invoke(guid);
-        if (!(text instanceof String value) || value.isBlank()) {
-            throw new IllegalStateException("Editor parameter GUID is unavailable.");
-        }
-        return value;
-    }
-
-    private Map<ParameterBindingTarget, List<String>> keyformOrdersUnchecked(
-            final List<ParameterBindingTarget> targets) {
-        final LinkedHashMap<ParameterBindingTarget, List<String>> orders = new LinkedHashMap<>();
-        for (ParameterBindingTarget target : targets) {
-            final Object source = targetLookup.find(identity, modelSource, model, target);
-            final Object grid = callSites.parameterControllableKeyformGrid().invoke(source);
-            orders.put(target, keyformOrder(grid));
-        }
-        return Map.copyOf(orders);
-    }
-
-    private List<String> keyformOrder(final Object grid) {
-        final Object value = callSites.keyformGridKeyformsOnGrid().invoke(grid);
-        if (!(value instanceof List<?> keyforms)) {
-            throw new IllegalStateException("Editor native keyform order is not a list.");
-        }
-        final ArrayList<String> order = new ArrayList<>(keyforms.size());
-        for (Object keyform : keyforms) {
-            final Object guid = callSites.keyformOnGridFormGuid().invoke(keyform);
-            final Object text = callSites.formGuidValue().invoke(guid);
-            if (!(text instanceof String valueAsString) || valueAsString.isBlank()) {
-                throw new IllegalStateException("Editor native keyform GUID is unavailable.");
-            }
-            order.add(valueAsString);
-        }
-        return List.copyOf(order);
-    }
-
-    private static void traceInvertOrders(
-            final Map<ParameterBindingTarget, List<String>> before,
-            final Map<ParameterBindingTarget, List<String>> after) {
-        writeInvertTrace(
-                "before=" + before + System.lineSeparator() + "after=" + after + System.lineSeparator(), false);
-    }
-
-    private static void traceInvertSnapshot(final Map<ParameterBindingTarget, List<String>> snapshot) {
-        writeInvertTrace("snapshot=" + snapshot + System.lineSeparator(), true);
-    }
-
-    private static void writeInvertTrace(final String evidence, final boolean append) {
-        writeValidationTrace("parameter-binding-invert-native-order.txt", evidence, append);
-    }
-
-    private static void traceTransferBindings(
-            final Map<ParameterBindingTarget, List<String>> before,
-            final Map<ParameterBindingTarget, List<String>> after) {
-        if (before.isEmpty() && after.isEmpty()) return;
-        writeTransferTrace(
-                "before=" + before + System.lineSeparator() + "after=" + after + System.lineSeparator(), false);
-    }
-
-    private static void traceTransferSnapshot(final Map<ParameterBindingTarget, List<String>> snapshot) {
-        writeTransferTrace("snapshot=" + snapshot + System.lineSeparator(), true);
-    }
-
-    private static void writeTransferTrace(final String evidence, final boolean append) {
-        writeValidationTrace("parameter-binding-transfer-native-bindings.txt", evidence, append);
-    }
-
-    private static void traceClampedTransferOrders(
-            final Map<ParameterBindingTarget, List<String>> before,
-            final Map<ParameterBindingTarget, List<String>> after) {
-        if (before.isEmpty() && after.isEmpty()) return;
-        writeClampedTransferTrace(
-                "before=" + before + System.lineSeparator() + "after=" + after + System.lineSeparator(), false);
-    }
-
-    private static void traceClampedTransferSnapshot(final Map<ParameterBindingTarget, List<String>> snapshot) {
-        writeClampedTransferTrace("snapshot=" + snapshot + System.lineSeparator(), true);
-    }
-
-    private static void writeClampedTransferTrace(final String evidence, final boolean append) {
-        writeValidationTrace("parameter-binding-clamped-transfer-native-order.txt", evidence, append);
-    }
-
-    private static void traceMorphTransferOrders(
-            final Map<ParameterBindingTarget, List<String>> before,
-            final Map<ParameterBindingTarget, List<String>> after,
-            final int admittedUndoCount) {
-        if (before.isEmpty() && after.isEmpty()) return;
-        writeMorphTransferTrace(
-                "before=" + before + System.lineSeparator()
-                        + "after=" + after + System.lineSeparator()
-                        + "admittedUndoCount=" + admittedUndoCount + System.lineSeparator(),
-                false);
-    }
-
-    private static void traceMorphTransferSnapshot(final Map<ParameterBindingTarget, List<String>> snapshot) {
-        writeMorphTransferTrace("snapshot=" + snapshot + System.lineSeparator(), true);
-    }
-
-    private static void writeMorphTransferTrace(final String evidence, final boolean append) {
-        writeValidationTrace("parameter-binding-morph-transfer-native-order.txt", evidence, append);
-    }
-
-    private static void writeValidationTrace(final String fileName, final String evidence, final boolean append) {
-        EditorObjectValidationTrace.writeArtifact(fileName, evidence, append);
+        return traceSupport.keyformOrdersUnchecked(targets);
     }
 
     private Object parameterGuid(final ParameterId parameterId) {

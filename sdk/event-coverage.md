@@ -138,7 +138,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   `COMBINE_PARAMETERS`, `UNCOMBINE_PARAMETERS`, `SET_GROUP_DESCRIPTION`); the
   observation phases require `turboism.cubism.model.observe` and the synchronous
   `BeforeVeto` state requires `turboism.cubism.parameter-structure.intercept`.
-- `sdk.cubism.event.ParameterBindingLifecycleEvent` — single-parameter and batch
+- `sdk.cubism.modeling.ParameterBindingLifecycleEvent` — single-parameter and batch
   parameter-binding writes (`SET_INTERPOLATION`, `BIND`, `BIND_VALUES`,
   `CREATE_POINT`, `MOVE_POINT`, `DELETE_POINT`, `UNBIND`,
   `SET_INTERPOLATIONS_BATCH`, `INVERT_BINDINGS`, `TRANSFER_BINDINGS`,

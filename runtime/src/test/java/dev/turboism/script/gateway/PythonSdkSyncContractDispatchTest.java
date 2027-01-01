@@ -668,10 +668,10 @@ final class PythonSdkSyncContractDispatchTest {
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
             // 20b. ParameterBindingLifecycleEvent.BeforeVeto
-            testedVetoTypes.add(dev.turboism.sdk.cubism.event.ParameterBindingLifecycleEvent.BeforeVeto.class);
+            testedVetoTypes.add(dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent.BeforeVeto.class);
             cancelReasonToApply.set("parameter-binding-vetoed");
-            try (var cb = dev.turboism.sdk.cubism.event.ParameterBindingLifecycleEvent.BeforeVeto.openCallback(
-                    dev.turboism.sdk.cubism.event.ParameterBindingLifecycleEvent.Operation.BIND,
+            try (var cb = dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent.Operation.BIND,
                     "model-1",
                     List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamAngleX")),
                     List.of(dev.turboism.sdk.cubism.model.ParameterBindingTarget.artMesh(
@@ -1328,8 +1328,8 @@ final class PythonSdkSyncContractDispatchTest {
                         List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamNew")),
                         Optional.empty(),
                         Optional.empty()),
-                new dev.turboism.sdk.cubism.event.ParameterBindingLifecycleEvent.Before(
-                        dev.turboism.sdk.cubism.event.ParameterBindingLifecycleEvent.Operation.BIND,
+                new dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent.Operation.BIND,
                         "model-1",
                         List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamAngleX")),
                         List.of(dev.turboism.sdk.cubism.model.ParameterBindingTarget.artMesh(

@@ -1,4 +1,4 @@
-package dev.turboism.sdk.cubism.event;
+package dev.turboism.sdk.cubism.modeling;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
@@ -24,7 +24,7 @@ import java.util.Optional;
  * <p>When a binding mutation joins an ambient {@code AuthoringTransaction}, {@link On} and
  * {@link After} ({@code succeeded == true}) reflect completion of that individual binding
  * contribution inside the transaction. If the enclosing transaction subsequently rolls back,
- * subscribers observe the rollback through {@link AuthoringTransactionLifecycleEvent.After}.</p>
+ * subscribers observe the rollback through {@code AuthoringTransactionLifecycleEvent.After}.</p>
  */
 @CubismEditor(from = "5.0.00", to = "5.3.99")
 public sealed interface ParameterBindingLifecycleEvent extends TurboismEvent
