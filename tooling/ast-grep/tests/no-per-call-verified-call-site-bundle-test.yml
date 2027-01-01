@@ -4,4 +4,4 @@ valid:
   - 'class A { void f() { VerifiedCallSiteBundle.build(resolver, Foo::new); } }'
 invalid:
   - 'class A { void f() { try (VerifiedCallSiteBundle b = new VerifiedCallSiteBundle(resolver)) {} } }'
-  - 'class A { void f() { new dev.turboism.mapping.verification.VerifiedCallSiteBundle(resolver); } }'
+  - 'class A { void f() { new dev.turboism.mapping.verification.resolver.VerifiedCallSiteBundle(resolver); } }'

@@ -7,7 +7,7 @@ files:
   - bootstrap/src/main/java/**/*.java
 ignores:
   - runtime/src/main/java/dev/turboism/core/reflect/**
-  - runtime/src/main/java/dev/turboism/mapping/verification/HostTableHandleBinder.java
+  - runtime/src/main/java/dev/turboism/mapping/verification/resolver/HostTableHandleBinder.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/optimization/HostMemberVerifier.java
 rule:
   any:

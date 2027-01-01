@@ -48,7 +48,7 @@ class PromotionTest(unittest.TestCase):
         for name, module in (
             (
                 "ReviewedHostArtifacts.java",
-                "runtime/src/main/java/dev/turboism/mapping/verification",
+                "runtime/src/main/java/dev/turboism/mapping/verification/contract",
             ),
             (
                 "ReviewedReleaseTable.java",
@@ -155,7 +155,7 @@ class PromotionTest(unittest.TestCase):
         for name, module in (
             (
                 "ReviewedHostArtifacts.java",
-                "runtime/src/main/java/dev/turboism/mapping/verification",
+                "runtime/src/main/java/dev/turboism/mapping/verification/contract",
             ),
             (
                 "ReviewedReleaseTable.java",

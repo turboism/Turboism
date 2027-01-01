@@ -363,7 +363,7 @@ public static class SyntheticLeaseHost {
     }
     public static int Main(string[] args) {
         string marker = Environment.GetEnvironmentVariable("TURBOISM_TEST_OUTPUT");
-        if (Array.IndexOf(args, "dev.turboism.mapping.verification.CubismHostProbeCli") >= 0) {
+        if (Array.IndexOf(args, "dev.turboism.mapping.verification.compat.CubismHostProbeCli") >= 0) {
             string result = args[args.Length - 1] + ".fixture-probe.json";
             if (!File.Exists(result)) return 2;
             Console.Write(File.ReadAllText(result));
