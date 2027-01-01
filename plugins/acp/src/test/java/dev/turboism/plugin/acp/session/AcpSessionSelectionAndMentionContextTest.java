@@ -68,7 +68,7 @@ final class AcpSessionSelectionAndMentionContextTest {
                         selectionRef::get,
                         includeSelection::get)) {
             bindSession(controller, client, temporaryDirectory);
-            publishAvailableCommand(transport, "session-1", "review");
+            publishAvailableCommand(transport, client, "session-1", "review");
 
             // Turn 1: selection included + @mention -> both appended after CONTEXT_SUFFIX_MARKER.
             final String prompt1 = "Smooth weights on @ArtMeshHair for @ParamAngleX";
@@ -83,8 +83,8 @@ final class AcpSessionSelectionAndMentionContextTest {
             assertTrue(wireText1.contains("- @ParamAngleX | name=Angle X | kind=Parameter"));
             assertEquals(prompt1, AcpSessionOperations.stripPromptPrefix(wireText1));
             replyPrompt(transport, req1.get("id"));
-            awaitPromptComplete(controller);
-            assertEquals(List.of(prompt1), view.userMessages);
+            awaitTurnComplete(controller, view, 1);
+            assertEquals(List.of(prompt1), List.copyOf(view.userMessages));
 
             // Turn 2: selection toggled off -> selection omitted, @mention still included.
             includeSelection.set(false);
@@ -96,7 +96,7 @@ final class AcpSessionSelectionAndMentionContextTest {
             assertTrue(wireText2.contains("Referenced model entities (@mentions):"));
             assertEquals(prompt2, AcpSessionOperations.stripPromptPrefix(wireText2));
             replyPrompt(transport, req2.get("id"));
-            awaitPromptComplete(controller);
+            awaitTurnComplete(controller, view, 2);
 
             // Turn 3: slash command -> neither selection nor @mention context injected.
             includeSelection.set(true);
@@ -107,7 +107,7 @@ final class AcpSessionSelectionAndMentionContextTest {
             assertEquals(slash, wireText3);
             assertFalse(wireText3.contains(AcpSessionOperations.CONTEXT_SUFFIX_MARKER));
             replyPrompt(transport, req3.get("id"));
-            awaitPromptComplete(controller);
+            awaitTurnComplete(controller, view, 3);
         }
     }
 
@@ -173,8 +173,15 @@ final class AcpSessionSelectionAndMentionContextTest {
         controller.session = new AcpSession("session-1", List.of(), AcpClient.AcpCapabilities.NONE);
     }
 
+    private static final int MAX_COMMAND_INGEST_ATTEMPTS = 500;
+    private static final long COMMAND_INGEST_POLL_MILLIS = 5L;
+
     private static void publishAvailableCommand(
-            final CapturingTransport transport, final String sessionId, final String commandName) throws Exception {
+            final CapturingTransport transport,
+            final AcpClient client,
+            final String sessionId,
+            final String commandName)
+            throws Exception {
         final String line = dev.turboism.sdk.json.Json.stringify(Map.of(
                         "jsonrpc",
                         "2.0",
@@ -193,21 +200,32 @@ final class AcpSessionSelectionAndMentionContextTest {
                 + "\n";
         transport.serverStdout.write(line.getBytes(StandardCharsets.UTF_8));
         transport.serverStdout.flush();
-        // Give the client reader thread a brief moment to ingest the notification.
-        Thread.sleep(25L);
+        final String expectedCommand = commandName.startsWith("/") ? commandName : "/" + commandName;
+        for (int attempt = 0; attempt < MAX_COMMAND_INGEST_ATTEMPTS; attempt++) {
+            if (client.commands(sessionId).contains(expectedCommand)) {
+                return;
+            }
+            Thread.sleep(COMMAND_INGEST_POLL_MILLIS);
+        }
+        throw new AssertionError("ACP client did not ingest available command: " + expectedCommand);
     }
 
     private static void awaitSerial(final AcpChatController controller) throws Exception {
         controller.serial.submit(() -> {}).get(5, TimeUnit.SECONDS);
     }
 
-    private static void awaitPromptComplete(final AcpChatController controller) throws Exception {
-        for (int attempt = 0; attempt < 500; attempt++) {
+    private static final int MAX_TURN_COMPLETE_ATTEMPTS = 500;
+    private static final long TURN_COMPLETE_POLL_MILLIS = 5L;
+
+    private static void awaitTurnComplete(
+            final AcpChatController controller, final RecordingView view, final int expectedUserMessages)
+            throws Exception {
+        for (int attempt = 0; attempt < MAX_TURN_COMPLETE_ATTEMPTS; attempt++) {
             awaitSerial(controller);
-            if (!controller.prompting) return;
-            Thread.sleep(5L);
+            if (!controller.prompting && view.userMessages.size() >= expectedUserMessages) return;
+            Thread.sleep(TURN_COMPLETE_POLL_MILLIS);
         }
-        throw new AssertionError("Controller remained in prompting state");
+        throw new AssertionError("Controller did not complete turn #" + expectedUserMessages);
     }
 
     private static String extractPromptText(final Map<String, Object> request) {
