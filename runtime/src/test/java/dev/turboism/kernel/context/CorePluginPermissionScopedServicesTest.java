@@ -2,6 +2,7 @@ package dev.turboism.kernel.context;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.PluginEventBus;
@@ -10,6 +11,7 @@ import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.performance.RuntimePerformanceEventPublisher;
 import dev.turboism.performance.RuntimePerformanceProbeService;
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.performance.PerformanceSampleEvent;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.Registration;
@@ -229,6 +231,56 @@ final class CorePluginPermissionScopedServicesTest {
             shared.close();
             closeOwner(ownerScoped);
             closeOwner(ownerRetired);
+        }
+    }
+
+    @Test
+    void synchronousOnlyFallbackRetriesUnknownOwnerWhileAsyncBrokerRejectsRetiredOwner() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        final RuntimeEventBroker asyncBroker = new RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {});
+        final RuntimeEventBroker syncBroker = RuntimeEventBroker.synchronousOnly();
+        final RuntimeEventBroker.Owner foreignOwner = asyncBroker.admit("perf-sync-fallback");
+        foreignOwner.activate();
+
+        final RuntimePerformanceProbeService shared = new RuntimePerformanceProbeService(
+                "runtime.performance", PermissionChecker.allowAll(), Clock.systemUTC());
+        final DisposableScope syncScope = new DisposableScope();
+        final DisposableScope asyncScope = new DisposableScope();
+        final CountDownLatch delivered = new CountDownLatch(1);
+
+        try {
+            // Confirm the foreign owner key is unknown to syncBroker so subscribeDelivery exercises its retry branch.
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> syncBroker.subscribeInternal(
+                            foreignOwner.key(),
+                            PerformanceSampleEvent.class,
+                            EventPriority.NORMAL,
+                            CorePluginPermissionScopedServices.PERFORMANCE_SAMPLE_OPERATION_ID,
+                            ignored -> {}));
+
+            final CorePluginPermissionScopedServices.ScopedPerformanceProbe syncProbe =
+                    CorePluginPermissionScopedServices.ScopedPerformanceProbe.bind(
+                            shared, syncScope, null, syncBroker, foreignOwner.key());
+            syncProbe.sample(Duration.ofMillis(15), snapshot -> delivered.countDown());
+
+            assertTrue(
+                    delivered.await(3, TimeUnit.SECONDS),
+                    "synchronousOnly broker must fall back to pluginOwner(pluginId) and deliver snapshots");
+
+            closeOwner(foreignOwner);
+            final CorePluginPermissionScopedServices.ScopedPerformanceProbe asyncProbe =
+                    CorePluginPermissionScopedServices.ScopedPerformanceProbe.bind(
+                            shared, asyncScope, null, asyncBroker, foreignOwner.key());
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> asyncProbe.sample(Duration.ofMillis(15), snapshot -> {}),
+                    "async broker must reject retired owner key without falling back to pluginOwner(pluginId)");
+        } finally {
+            syncScope.close();
+            asyncScope.close();
+            shared.close();
+            closeOwner(foreignOwner);
         }
     }
 
