@@ -6,8 +6,8 @@ import dev.turboism.adapter.cubism.editor.bridge.NativeWarpBezierBridge;
 import dev.turboism.adapter.cubism.editor.history.decoder.ArtMeshPropertyCapture;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator.Binding;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
-import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.adapter.cubism.mesh.NativeArtMeshTopologyWrite;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /** Vertex, mesh, warp-form, and Bezier geometry write helpers for {@link EditorObjectWriteAccess}. */
 abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWriteSupport {
@@ -424,68 +426,29 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
             final Runnable compensation,
             final BooleanSupplier restored) {
         final var binding = Objects.requireNonNull(authoringBinding.get(), "authoring binding");
-        final String operationId = "cubism.warp-deformer.replace-grid";
-        final String label = extension.isPresent() ? BEZIER_EDIT : "Replace Warp grid";
-        final HistoryEntryDetail detail = new HistoryEntryDetail(
-                label,
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.turboism(binding.pluginId(), operationId),
-                List.of(new HistoryTarget("WARP_DEFORMER", Optional.of(core.objectId(source)), Optional.empty())),
-                List.of(new HistoryChange(
-                        HistoryChange.Operation.SET,
-                        Optional.of(0),
-                        Optional.of("grid"),
-                        Optional.empty(),
-                        Optional.empty())),
-                Optional.empty(),
-                Optional.of("history.capture.warp-grid-summary"));
-        final Object app = handles().appControllerInstance().invokeStatic();
-        final Runnable update = () -> {
-            handles().modelSourceUpdateInstances().invoke(modelSource);
-            refresh(app, Kind.WARP, false);
-        };
-        authoringCoordinator.mutate(
+        final HistoryEntryDetail detail = partialHistoryDetail(
                 binding,
-                new EditorUndoContribution(
-                        operationId,
-                        binding.modelIdentity() + ":warp:" + core.objectId(source),
-                        label,
-                        (edit, transactionLabel) -> {
-                            final Object undo;
-                            if (extension.isPresent()) {
-                                undo = handles()
-                                        .constructors()
-                                        .newSimpleUndoCreate()
-                                        .construct(transactionLabel, extension.get(), null);
-                            } else {
-                                final Object handler = handles()
-                                        .parameterControllableSourceHandler()
-                                        .invoke(source);
-                                undo = EditorObjectCallSiteRouting.undoSite(handles(), UndoKind.ALL_EDIT)
-                                        .invoke(handler, transactionLabel);
-                            }
-                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
-                                throw new IllegalStateException("Warp grid Undo admission failed");
-                            }
-                            final Object listener = resolver.createFunctionalProxy(
-                                    "cubism.editor-model.undo-listener.class", ignored -> {
-                                        update.run();
-                                        return null;
-                                    });
-                            handles().undoAddListener().invoke(undo, listener);
-                        },
-                        () -> {
-                            mutation.run();
-                            update.run();
-                        },
-                        applied,
-                        () -> {
-                            compensation.run();
-                            update.run();
-                        },
-                        () -> authoringCoordinator.isCreatedTargetRestored(binding, source) || restored.getAsBoolean(),
-                        EnumSet.of(EditorRefreshRequirement.MARK_DIRTY),
-                        detail));
+                "cubism.warp-deformer.replace-grid",
+                extension.isPresent() ? BEZIER_EDIT : "Replace Warp grid",
+                new HistoryTarget("WARP_DEFORMER", Optional.of(core.objectId(source)), Optional.empty()),
+                "grid",
+                "history.capture.warp-grid-summary");
+        mutateStandardUndo(
+                new UndoTarget(
+                        binding, modelSource, source, "warp", Kind.WARP, false, "Warp grid Undo admission failed"),
+                false,
+                transactionLabel -> extension.isPresent()
+                        ? handles()
+                                .constructors()
+                                .newSimpleUndoCreate()
+                                .construct(transactionLabel, extension.get(), null)
+                        : createHandlerUndo(source, UndoKind.ALL_EDIT, transactionLabel),
+                mutation,
+                applied,
+                compensation,
+                restored,
+                detail,
+                null);
     }
 
     /**
@@ -550,60 +513,30 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
             final Runnable compensation,
             final BooleanSupplier restored) {
         final var binding = Objects.requireNonNull(authoringBinding.get(), "authoring binding");
-        final String operationId = "cubism.rotation-deformer.replace-form";
-        final String label = "Replace Rotation form";
-        final HistoryEntryDetail detail = new HistoryEntryDetail(
-                label,
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.turboism(binding.pluginId(), operationId),
-                List.of(new HistoryTarget("ROTATION_DEFORMER", Optional.of(core.objectId(source)), Optional.empty())),
-                List.of(new HistoryChange(
-                        HistoryChange.Operation.SET,
-                        Optional.of(0),
-                        Optional.of("form"),
-                        Optional.empty(),
-                        Optional.empty())),
-                Optional.empty(),
-                Optional.of("history.capture.rotation-form-summary"));
-        final Object app = handles().appControllerInstance().invokeStatic();
-        final Runnable update = () -> {
-            handles().modelSourceUpdateInstances().invoke(modelSource);
-            refresh(app, Kind.ROTATION, false);
-        };
-        authoringCoordinator.mutate(
+        final HistoryEntryDetail detail = partialHistoryDetail(
                 binding,
-                new EditorUndoContribution(
-                        operationId,
-                        binding.modelIdentity() + ":rotation:" + core.objectId(source),
-                        label,
-                        (edit, transactionLabel) -> {
-                            final Object handler = handles()
-                                    .parameterControllableSourceHandler()
-                                    .invoke(source);
-                            final Object undo = EditorObjectCallSiteRouting.undoSite(handles(), UndoKind.ALL_EDIT)
-                                    .invoke(handler, transactionLabel);
-                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
-                                throw new IllegalStateException("Rotation form Undo admission failed");
-                            }
-                            final Object listener = resolver.createFunctionalProxy(
-                                    "cubism.editor-model.undo-listener.class", ignored -> {
-                                        update.run();
-                                        return null;
-                                    });
-                            handles().undoAddListener().invoke(undo, listener);
-                        },
-                        () -> {
-                            mutation.run();
-                            update.run();
-                        },
-                        applied,
-                        () -> {
-                            compensation.run();
-                            update.run();
-                        },
-                        () -> authoringCoordinator.isCreatedTargetRestored(binding, source) || restored.getAsBoolean(),
-                        EnumSet.of(EditorRefreshRequirement.MARK_DIRTY),
-                        detail));
+                "cubism.rotation-deformer.replace-form",
+                "Replace Rotation form",
+                new HistoryTarget("ROTATION_DEFORMER", Optional.of(core.objectId(source)), Optional.empty()),
+                "form",
+                "history.capture.rotation-form-summary");
+        mutateStandardUndo(
+                new UndoTarget(
+                        binding,
+                        modelSource,
+                        source,
+                        "rotation",
+                        Kind.ROTATION,
+                        false,
+                        "Rotation form Undo admission failed"),
+                false,
+                transactionLabel -> createHandlerUndo(source, UndoKind.ALL_EDIT, transactionLabel),
+                mutation,
+                applied,
+                compensation,
+                restored,
+                detail,
+                null);
     }
 
     void setRotationForm(final Object current, final RotationDeformerForm form) {
@@ -649,25 +582,13 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
         final HistoryOrigin origin = HistoryOrigin.turboism(binding.pluginId(), operationId);
         final Optional<ArtMeshPropertyCapture> before = ArtMeshPropertyCapture.capture(resolver, form, property);
         final HistoryEntryDetail pending = before.map(value -> value.detail(label, origin, Optional.empty()))
-                .orElseGet(() -> new HistoryEntryDetail(
+                .orElseGet(() -> partialHistoryDetail(
+                        binding,
+                        operationId,
                         label,
-                        HistoryAction.DetailLevel.PARTIAL,
-                        origin,
-                        List.of(new HistoryTarget(
-                                "ART_MESH", Optional.of(core.objectId(objectSource)), Optional.empty())),
-                        List.of(new HistoryChange(
-                                HistoryChange.Operation.SET,
-                                Optional.of(0),
-                                Optional.of(property),
-                                Optional.empty(),
-                                Optional.empty())),
-                        Optional.empty(),
-                        Optional.of("history.capture.before-unavailable")));
-        final Object app = handles().appControllerInstance().invokeStatic();
-        final Runnable update = () -> {
-            handles().modelSourceUpdateInstances().invoke(modelSource);
-            refresh(app, Kind.ART_MESH, undoKind != UndoKind.ALL_EDIT);
-        };
+                        new HistoryTarget("ART_MESH", Optional.of(core.objectId(objectSource)), Optional.empty()),
+                        property,
+                        "history.capture.before-unavailable"));
         // Stored batches support immediate source readback. Instance evaluation stays
         // immediate unless an explicit source-only barrier is active; parent conversions
         // and geometry-changing properties retain their ordinary update path. Draw order
@@ -680,61 +601,29 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                 || "drawOrder".equals(property)
                 || "culling".equals(property)
                 || (OPACITY_PROPERTY.equals(property) && authoringCoordinator.sourceBatchActive());
-        final EnumSet<EditorRefreshRequirement> refreshRequirements = EnumSet.of(EditorRefreshRequirement.MARK_DIRTY);
-        if (deferPanels) {
-            refreshRequirements.add(EditorRefreshRequirement.PART_PALETTE);
-            refreshRequirements.add(EditorRefreshRequirement.CANVAS);
-            if (undoKind != UndoKind.ALL_EDIT) refreshRequirements.add(EditorRefreshRequirement.DEFORMER_PALETTE);
-        }
-        authoringCoordinator.mutate(
-                binding,
-                new EditorUndoContribution(
-                                operationId,
-                                binding.modelIdentity() + ":artmesh:" + core.objectId(objectSource),
-                                label,
-                                (edit, transactionLabel) -> {
-                                    final Object handler = handles()
-                                            .parameterControllableSourceHandler()
-                                            .invoke(objectSource);
-                                    final Object undo = EditorObjectCallSiteRouting.undoSite(handles(), undoKind)
-                                            .invoke(handler, transactionLabel);
-                                    if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
-                                        throw new IllegalStateException("Artmesh Undo admission failed");
-                                    }
-                                    final Object listener = resolver.createFunctionalProxy(
-                                            "cubism.editor-model.undo-listener.class", ignored -> {
-                                                update.run();
-                                                return null;
-                                            });
-                                    handles().undoAddListener().invoke(undo, listener);
-                                },
-                                () -> {
-                                    mutation.run();
-                                    if (deferPanels)
-                                        authoringCoordinator.evaluateStoredSource(
-                                                binding,
-                                                modelSource,
-                                                () -> handles()
-                                                        .modelSourceUpdateInstances()
-                                                        .invoke(modelSource));
-                                    else update.run();
-                                },
-                                applied,
-                                () -> {
-                                    compensation.run();
-                                    update.run();
-                                },
-                                () -> authoringCoordinator.isCreatedTargetRestored(binding, objectSource)
-                                        || restored.getAsBoolean(),
-                                refreshRequirements,
-                                pending)
-                        .withCaptureAfter(() -> {
-                            if (!binding.equals(authoringBinding.get()))
-                                throw new IllegalStateException("Artmesh capture binding changed");
-                            return before.map(value -> value.detail(
-                                            label, origin, ArtMeshPropertyCapture.capture(resolver, form, property)))
-                                    .orElse(pending);
-                        }));
+        mutateStandardUndo(
+                new UndoTarget(
+                        binding,
+                        modelSource,
+                        objectSource,
+                        "artmesh",
+                        Kind.ART_MESH,
+                        undoKind != UndoKind.ALL_EDIT,
+                        "Artmesh Undo admission failed"),
+                deferPanels,
+                transactionLabel -> createHandlerUndo(objectSource, undoKind, transactionLabel),
+                mutation,
+                applied,
+                compensation,
+                restored,
+                pending,
+                () -> {
+                    if (!binding.equals(authoringBinding.get()))
+                        throw new IllegalStateException("Artmesh capture binding changed");
+                    return before.map(value -> value.detail(
+                                    label, origin, ArtMeshPropertyCapture.capture(resolver, form, property)))
+                            .orElse(pending);
+                });
     }
 
     /**
@@ -778,80 +667,36 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
             return;
         }
         final var binding = Objects.requireNonNull(authoringBinding.get(), "authoring binding");
-        final String operationId = "cubism.art-path.set-" + property;
-        final HistoryOrigin origin = HistoryOrigin.turboism(binding.pluginId(), operationId);
-        final HistoryEntryDetail detail = new HistoryEntryDetail(
+        final HistoryEntryDetail detail = partialHistoryDetail(
+                binding,
+                "cubism.art-path.set-" + property,
                 label,
-                HistoryAction.DetailLevel.PARTIAL,
-                origin,
-                List.of(new HistoryTarget("ART_PATH", Optional.of(core.objectId(objectSource)), Optional.empty())),
-                List.of(new HistoryChange(
-                        HistoryChange.Operation.SET,
-                        Optional.of(0),
-                        Optional.of(property),
-                        Optional.empty(),
-                        Optional.empty())),
-                Optional.empty(),
-                Optional.empty());
-        final Object app = handles().appControllerInstance().invokeStatic();
-        final Runnable update = () -> {
-            handles().modelSourceUpdateInstances().invoke(modelSource);
-            refresh(app, Kind.ART_MESH, undoKind != UndoKind.ALL_EDIT);
-        };
+                new HistoryTarget("ART_PATH", Optional.of(core.objectId(objectSource)), Optional.empty()),
+                property,
+                "history.detail.action-partial");
         final boolean deferPanels = "keyformValuesBatch".equals(property)
                 || "keyformControlPoints".equals(property)
                 || "drawOrder".equals(property)
                 || (("multiplyColor".equals(property) || "screenColor".equals(property))
                         && authoringCoordinator.sourceBatchActive())
                 || (OPACITY_PROPERTY.equals(property) && authoringCoordinator.sourceBatchActive());
-        final EnumSet<EditorRefreshRequirement> refreshRequirements = EnumSet.of(EditorRefreshRequirement.MARK_DIRTY);
-        if (deferPanels) {
-            refreshRequirements.add(EditorRefreshRequirement.PART_PALETTE);
-            refreshRequirements.add(EditorRefreshRequirement.CANVAS);
-            if (undoKind != UndoKind.ALL_EDIT) refreshRequirements.add(EditorRefreshRequirement.DEFORMER_PALETTE);
-        }
-        authoringCoordinator.mutate(
-                binding,
-                new EditorUndoContribution(
-                        operationId,
-                        binding.modelIdentity() + ":artpath:" + core.objectId(objectSource),
-                        label,
-                        (edit, transactionLabel) -> {
-                            final Object handler = handles()
-                                    .parameterControllableSourceHandler()
-                                    .invoke(objectSource);
-                            final Object undo = EditorObjectCallSiteRouting.undoSite(handles(), undoKind)
-                                    .invoke(handler, transactionLabel);
-                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
-                                throw new IllegalStateException("ArtPath Undo admission failed");
-                            }
-                            final Object listener = resolver.createFunctionalProxy(
-                                    "cubism.editor-model.undo-listener.class", ignored -> {
-                                        update.run();
-                                        return null;
-                                    });
-                            handles().undoAddListener().invoke(undo, listener);
-                        },
-                        () -> {
-                            mutation.run();
-                            if (deferPanels)
-                                authoringCoordinator.evaluateStoredSource(
-                                        binding,
-                                        modelSource,
-                                        () -> handles()
-                                                .modelSourceUpdateInstances()
-                                                .invoke(modelSource));
-                            else update.run();
-                        },
-                        applied,
-                        () -> {
-                            compensation.run();
-                            update.run();
-                        },
-                        () -> authoringCoordinator.isCreatedTargetRestored(binding, objectSource)
-                                || restored.getAsBoolean(),
-                        refreshRequirements,
-                        detail));
+        mutateStandardUndo(
+                new UndoTarget(
+                        binding,
+                        modelSource,
+                        objectSource,
+                        "artpath",
+                        Kind.ART_MESH,
+                        undoKind != UndoKind.ALL_EDIT,
+                        "ArtPath Undo admission failed"),
+                deferPanels,
+                transactionLabel -> createHandlerUndo(objectSource, undoKind, transactionLabel),
+                mutation,
+                applied,
+                compensation,
+                restored,
+                detail,
+                null);
     }
 
     /**
@@ -887,13 +732,46 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                     "Stored Glue keyform writes require the authoring transaction coordinator.");
         }
         final var binding = Objects.requireNonNull(authoringBinding.get(), "authoring binding");
-        final String operationId = "cubism.glue.set-" + property;
-        final HistoryOrigin origin = HistoryOrigin.turboism(binding.pluginId(), operationId);
-        final HistoryEntryDetail detail = new HistoryEntryDetail(
+        final HistoryEntryDetail detail = partialHistoryDetail(
+                binding,
+                "cubism.glue.set-" + property,
+                label,
+                new HistoryTarget("GLUE", Optional.of(core.objectId(objectSource)), Optional.empty()),
+                property,
+                "history.detail.action-partial");
+        final boolean deferPanels = "keyformValuesBatch".equals(property)
+                || ("intensity".equals(property) && authoringCoordinator.sourceBatchActive());
+        mutateStandardUndo(
+                new UndoTarget(
+                        binding,
+                        modelSource,
+                        objectSource,
+                        "glue",
+                        Kind.ART_MESH,
+                        undoKind != UndoKind.ALL_EDIT,
+                        "Glue Undo admission failed"),
+                deferPanels,
+                transactionLabel -> createHandlerUndo(objectSource, undoKind, transactionLabel),
+                mutation,
+                applied,
+                compensation,
+                restored,
+                detail,
+                null);
+    }
+
+    private static HistoryEntryDetail partialHistoryDetail(
+            final Binding binding,
+            final String operationId,
+            final String label,
+            final HistoryTarget target,
+            final String property,
+            final String captureNote) {
+        return new HistoryEntryDetail(
                 label,
                 HistoryAction.DetailLevel.PARTIAL,
-                origin,
-                List.of(new HistoryTarget("GLUE", Optional.of(core.objectId(objectSource)), Optional.empty())),
+                HistoryOrigin.turboism(binding.pluginId(), operationId),
+                List.of(target),
                 List.of(new HistoryChange(
                         HistoryChange.Operation.SET,
                         Optional.of(0),
@@ -901,62 +779,48 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                         Optional.empty(),
                         Optional.empty())),
                 Optional.empty(),
-                Optional.empty());
-        final Object app = handles().appControllerInstance().invokeStatic();
-        final Runnable update = () -> {
-            handles().modelSourceUpdateInstances().invoke(modelSource);
-            refresh(app, Kind.ART_MESH, undoKind != UndoKind.ALL_EDIT);
-        };
-        final boolean deferPanels = "keyformValuesBatch".equals(property)
-                || ("intensity".equals(property) && authoringCoordinator.sourceBatchActive());
+                Optional.of(captureNote));
+    }
+
+    private void mutateStandardUndo(
+            final UndoTarget target,
+            final boolean deferPanels,
+            final Function<String, Object> undoFactory,
+            final Runnable mutation,
+            final BooleanSupplier applied,
+            final Runnable compensation,
+            final BooleanSupplier restored,
+            final HistoryEntryDetail detail,
+            final Supplier<HistoryEntryDetail> captureAfter) {
         final EnumSet<EditorRefreshRequirement> refreshRequirements = EnumSet.of(EditorRefreshRequirement.MARK_DIRTY);
         if (deferPanels) {
             refreshRequirements.add(EditorRefreshRequirement.PART_PALETTE);
             refreshRequirements.add(EditorRefreshRequirement.CANVAS);
-            if (undoKind != UndoKind.ALL_EDIT) refreshRequirements.add(EditorRefreshRequirement.DEFORMER_PALETTE);
+            if (target.inspectorRefresh()) refreshRequirements.add(EditorRefreshRequirement.DEFORMER_PALETTE);
         }
-        authoringCoordinator.mutate(
-                binding,
-                new EditorUndoContribution(
-                        operationId,
-                        binding.modelIdentity() + ":glue:" + core.objectId(objectSource),
-                        label,
-                        (edit, transactionLabel) -> {
-                            final Object handler = handles()
-                                    .parameterControllableSourceHandler()
-                                    .invoke(objectSource);
-                            final Object undo = EditorObjectCallSiteRouting.undoSite(handles(), undoKind)
-                                    .invoke(handler, transactionLabel);
-                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
-                                throw new IllegalStateException("Glue Undo admission failed");
-                            }
-                            final Object listener = resolver.createFunctionalProxy(
-                                    "cubism.editor-model.undo-listener.class", ignored -> {
-                                        update.run();
-                                        return null;
-                                    });
-                            handles().undoAddListener().invoke(undo, listener);
-                        },
-                        () -> {
-                            mutation.run();
-                            if (deferPanels)
-                                authoringCoordinator.evaluateStoredSource(
-                                        binding,
-                                        modelSource,
-                                        () -> handles()
-                                                .modelSourceUpdateInstances()
-                                                .invoke(modelSource));
-                            else update.run();
-                        },
-                        applied,
-                        () -> {
-                            compensation.run();
-                            update.run();
-                        },
-                        () -> authoringCoordinator.isCreatedTargetRestored(binding, objectSource)
-                                || restored.getAsBoolean(),
-                        refreshRequirements,
-                        detail));
+        mutateWithUndo(
+                target,
+                undoFactory,
+                update -> {
+                    mutation.run();
+                    if (deferPanels) {
+                        authoringCoordinator.evaluateStoredSource(
+                                target.binding(),
+                                target.modelSource(),
+                                () -> handles().modelSourceUpdateInstances().invoke(target.modelSource()));
+                    } else {
+                        update.run();
+                    }
+                },
+                applied,
+                update -> {
+                    compensation.run();
+                    update.run();
+                },
+                restored,
+                refreshRequirements,
+                detail,
+                captureAfter);
     }
 
     @Override
