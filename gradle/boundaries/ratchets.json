@@ -679,7 +679,7 @@
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1462,
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1176,
         "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1578,
-        "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1077,
+        "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1057,
         "cubism/editor/physics/NativePhysicsWindowController.java": 1138,
         "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1580,
         "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1017,
