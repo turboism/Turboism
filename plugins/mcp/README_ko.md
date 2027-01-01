@@ -117,6 +117,16 @@ claude mcp add --transport http turboism \
 url = "http://127.0.0.1:43123/mcp"
 ```
 
+**Mistral Vibe CLI**
+
+1. MCP 연결 창을 열고 **Mistral Vibe**를 선택합니다.
+2. 도구 범위를 선택하고 TOML 스니펫을 복사합니다.
+3. 스니펫을 `~/.vibe/config.toml`에 추가하고 기존 `turboism` 서버 항목이 있으면 교체합니다.
+4. `PATH`에 JDK가 포함된 환경에서 Vibe를 다시 시작합니다.
+
+stdio 브리지가 로컬에서 토큰을 읽으므로 스니펫에는 자격 증명이 포함되지 않습니다.
+Turboism ACP 플러그인은 Vibe를 실행할 때 브리지를 자동으로 연결합니다.
+
 ### 오프라인 도움말 및 카탈로그 탐색
 
 플러그인 시작 시 상태 디렉터리의 `TurboismMcpBridge.java` 옆에 `help-catalog.json`이 원자적으로 게시됩니다. 외부 에이전트는 Cubism 실행이나 네트워크 연결 없이 오프라인으로 도메인, 작업 스키마, 번들 가이드를 조회할 수 있습니다.
@@ -275,10 +285,10 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.motion_sync.apply` | MotionSync 설정을 교체하거나 승인된 오디오 권한으로 비대화형 WAV MotionSync 베이크를 실행합니다. |
 | `turboism.rotate_3d.read` | Cubism 5.1.00–5.3.05에서 네이티브 3D 회전 표현(`CRotate3DExtension`) 바인딩과 새 CAS 상태 토큰을 읽습니다. |
 | `turboism.rotate_3d.apply` | `expectedState` CAS 검증과 독립 실행형 네이티브 Undo로 디포머, ArtMesh 또는 ArtPath에 3D 회전 바인딩을 적용하거나 제거합니다(`5.1.00–5.3.05`). |
-| `turboism.parameter_controller.read` | 활성 모델 트랙의 Cubism 5.2.00–5.3.05 애니메이션 파라미터 컨트롤러를 읽고 선택적으로 `.paramctrl3.json`을 내보냅니다. |
-| `turboism.parameter_controller.apply` | `expectedState` CAS 검증과 독립 실행형 네이티브 Undo로 파라미터 컨트롤러를 생성, 수정, 제거하거나 `.paramctrl3.json`을 가져옵니다(`5.2.00–5.3.05`). |
-| `turboism.auto_face.status` | Cubism 5.0.00–5.3.05에서 네트워크 다운로드 없이 로컬 자동 얼굴 모션 ONNX 모델 준비 상태를 확인하고 새 CAS 상태 토큰을 반환합니다. |
-| `turboism.auto_face.apply` | 로컬 ONNX 모델을 검증한 뒤 독립 실행형 네이티브 Undo 내에서 얼굴 디포머 또는 XY/4코너 얼굴 모션 키폼을 헤드리스로 생성합니다(`5.0.00–5.3.05`). |
+| `turboism.parameter_controller.read` | 활성 모델 트랙의 Cubism 5.2.00–5.3.05 애니메이션 파라미터 컨트롤러를 읽고 선택적으로 `.paramctrl3.json`을 내보내며, `previewCacheFrame` 또는 `previewCacheRange`로 비파괴 `PreviewSceneCache` 미리보기 캐시 상태를 조회합니다. |
+| `turboism.parameter_controller.apply` | `expectedState` CAS 검증과 독립 실행형 네이티브 Undo로 파라미터 컨트롤러를 생성·수정·제거하거나 `.paramctrl3.json`을 가져오고, 영구 헤드리스 베이크 `bake`(`headControllerGuids` 필터링 지원, `preview_bake`는 영구 베이크의 사용 중단된 호환 별칭) 및 비파괴 `PreviewSceneCache` 미리보기 캐시 관리(`refresh_preview_cache`, `clear_preview_cache`)를 수행합니다(`5.2.00–5.3.05`). |
+| `turboism.auto_face.status` | Cubism 5.0.00–5.3.05에서 네트워크 다운로드 없이 로컬 자동 얼굴 모션 ONNX 모델 준비 상태를 확인하고 7영역 모션 슬라이더 상태(`motionSliders`)와 새 CAS 상태 토큰을 반환합니다. |
+| `turboism.auto_face.apply` | 로컬 ONNX 모델을 검증한 뒤 독립 실행형 네이티브 Undo 내에서 얼굴 디포머 생성(파츠별 메시 분할 재정의 `divisionOverrides` 지원), XY/4코너 얼굴 모션 키폼 생성 또는 7영역 모션 슬라이더 조정(`adjust_motion_sliders`)을 헤드리스로 수행합니다(`5.0.00–5.3.05`). |
 | `turboism.export.animation.plan` | Cubism 5.0.00–5.3.05 전반에서 `RuntimeAnimationExporter` 동등성을 갖춘 유계 `.motion3.json` 및 `.userdata3.json` 내보내기를 계획합니다. |
 | `turboism.export.animation.execute` | 계획된 애니메이션 내보내기를 승인된 WRITE 권한으로 실행합니다. |
 | `turboism.export.animation.result` | 호스트 읽기 없이 유지된 애니메이션 내보내기 결과와 아티팩트 해시를 읽습니다. |

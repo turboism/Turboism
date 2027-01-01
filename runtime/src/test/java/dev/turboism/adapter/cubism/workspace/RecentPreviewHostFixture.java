@@ -240,6 +240,10 @@ public final class RecentPreviewHostFixture {
     public static PanelHost panelChain(final JMenu recentMenu) {
         final JMenu fileMenu = new JMenu("File");
         fileMenu.add(recentMenu);
+        return panelChainWithFileMenu(fileMenu);
+    }
+
+    public static PanelHost panelChainWithFileMenu(final JMenu fileMenu) {
         final PanelHost menu = new PanelHost(null, null, null, null, fileMenu);
         final PanelHost menuBar = new PanelHost(null, null, null, List.of(menu), null);
         final PanelHost window = new PanelHost(null, null, menuBar, null, null);
