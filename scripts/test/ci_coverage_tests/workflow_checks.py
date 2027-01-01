@@ -30,12 +30,6 @@ from ci_coverage_tests.manifest_and_parser import (
     job_runs,
     workflow_document,
 )
-from ci_coverage_tests.ruleset_workflow_checks import (
-    check_audit_rulesets_workflow_contract as check_audit_rulesets_workflow_contract,
-)
-from ci_coverage_tests.ruleset_workflow_checks import (
-    check_main_ruleset_merge_queue_contract as check_main_ruleset_merge_queue_contract,
-)
 
 
 def check_no_inline_run_expressions(document: dict, workflow_name: str = "<workflow>") -> None:
