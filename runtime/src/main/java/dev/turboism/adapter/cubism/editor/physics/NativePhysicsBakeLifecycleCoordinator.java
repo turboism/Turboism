@@ -94,7 +94,8 @@ final class NativePhysicsBakeLifecycleCoordinator {
                     NativePhysicsBakeBridge.BAKE_LABEL,
                     () -> NativePhysicsBakeBridge.captureBakeSnapshotOnEdt(
                             resolver, modelGuard, authoringCoordinator, identity, modelSource, model, request));
-            final Map<ParameterId, double[]> simulated = NativePhysicsBakeBridge.simulateOffEdt(resolver, snapshot);
+            final Map<ParameterId, NativePhysicsBakeBridge.BakedTrackSamples> simulated =
+                    NativePhysicsBakeBridge.simulateOffEdt(resolver, snapshot);
             final NativePhysicsBakeBridge.BakeSnapshot capturedSnapshot = snapshot;
             final PhysicsSettings.PhysicsBakeResult result = EditorHostThread.dispatch(
                     NativePhysicsBakeBridge.BAKE_LABEL,
@@ -160,7 +161,7 @@ final class NativePhysicsBakeLifecycleCoordinator {
                 publishAsyncAfterOnce(events, afterPublished, identity, targetScene, false, 0, 0);
             }
         }
-        final CompletableFuture<Map<ParameterId, double[]>> simFuture;
+        final CompletableFuture<Map<ParameterId, NativePhysicsBakeBridge.BakedTrackSamples>> simFuture;
         boolean stage2Submitted = false;
         try {
             simFuture = CompletableFuture.supplyAsync(

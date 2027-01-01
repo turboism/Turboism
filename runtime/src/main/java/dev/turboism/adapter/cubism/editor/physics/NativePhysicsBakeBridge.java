@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -421,7 +422,7 @@ public final class NativePhysicsBakeBridge {
                         handles.physicsControllerCompanion().readStatic();
                 final Object noopCallback = handles.physicsBakeNoopCallback().readStatic();
                 final List<PreSampledInput> preSampledInputs = preSampleInputCurves(
-                        handles, paramIndex, trackAttrs, fromFrame, toFrame, !request.includeBreath());
+                        handles, paramIndex, trackAttrs, outputParams, fromFrame, toFrame, !request.includeBreath());
 
                 return new BakeSnapshot(
                         target,
@@ -475,15 +476,20 @@ public final class NativePhysicsBakeBridge {
             final GeneratedEditorPhysicsCallSites handles,
             final ParamIndex paramIndex,
             final Map<ParameterId, FloatAttrBinding> trackAttrs,
+            final List<ParameterId> outputParams,
             final int fromFrame,
             final int toFrame,
             final boolean excludeBreathParameter) {
         final int frameCount = toFrame - fromFrame + 1;
+        final Set<ParameterId> outputParamSet = new LinkedHashSet<>(outputParams);
         final List<PreSampledInput> inputs = new ArrayList<>();
         final VerifiedMethodCallSite seqDoubleValueSite = handles.mutableSequenceDoubleValue();
         {
             for (final Map.Entry<ParameterId, Object> entry : paramIndex.byId.entrySet()) {
                 final ParameterId paramId = entry.getKey();
+                if (outputParamSet.contains(paramId)) {
+                    continue;
+                }
                 final Object nativeParam = entry.getValue();
                 if (excludeBreathParameter && PARAM_BREATH_ID.equals(paramId.value())) {
                     final float defaultVal = paramIndex.defaultsById.getOrDefault(paramId, 0.0f);
@@ -508,7 +514,7 @@ public final class NativePhysicsBakeBridge {
         return List.copyOf(inputs);
     }
 
-    static Map<ParameterId, double[]> simulateOffEdt(
+    static Map<ParameterId, BakedTrackSamples> simulateOffEdt(
             final VerifiedMemberResolver resolver, final BakeSnapshot snapshot) {
         try (GeneratedEditorPhysicsCallSites handles = GeneratedEditorPhysicsCallSites.bind(resolver)) {
             return runTwoLoopSimulation(
@@ -529,7 +535,7 @@ public final class NativePhysicsBakeBridge {
             final String identity,
             final Object model,
             final BakeSnapshot snapshot,
-            final Map<ParameterId, double[]> simulated,
+            final Map<ParameterId, BakedTrackSamples> simulated,
             final PhysicsSettings.PhysicsBakeRequest request) {
         try {
             EditorHostThread.requireHostThread(BAKE_LABEL);
@@ -592,7 +598,7 @@ public final class NativePhysicsBakeBridge {
         }
     }
 
-    private static Map<ParameterId, double[]> runTwoLoopSimulation(
+    private static Map<ParameterId, BakedTrackSamples> runTwoLoopSimulation(
             final GeneratedEditorPhysicsCallSites handles,
             final BakeSnapshot snapshot,
             final VerifiedMethodCallSite stepSite,
@@ -605,14 +611,21 @@ public final class NativePhysicsBakeBridge {
         final List<ParameterId> outputParams = snapshot.outputParams();
         final int outputCount = outputParams.size();
         final Object[] outputNativeParams = new Object[outputCount];
+        final Object[] outputNativeIds = new Object[outputCount];
+        final double[] lastSettledValues = new double[outputCount];
         final double[][] outputBuffers = new double[outputCount][];
-        final Map<ParameterId, double[]> recorded = new LinkedHashMap<>();
         for (int i = 0; i < outputCount; i++) {
             final ParameterId outputParam = outputParams.get(i);
-            final double[] buffer = new double[frameCount];
-            recorded.put(outputParam, buffer);
-            outputBuffers[i] = buffer;
+            outputBuffers[i] = new double[frameCount];
             outputNativeParams[i] = snapshot.paramIndex().byId.get(outputParam);
+            outputNativeIds[i] = snapshot.paramIndex().nativeIdById.get(outputParam);
+            final float defaultVal = snapshot.paramIndex().defaultsById.getOrDefault(outputParam, 0.0f);
+            lastSettledValues[i] = defaultVal;
+            // Reset target output parameters to their default values before Pass 1
+            // (matches Cubism Editor native physics baker CParameterSource.getDefaultValue() reset).
+            if (outputNativeParams[i] != null) {
+                paramSetValueSite.invoke(outputNativeParams[i], defaultVal);
+            }
         }
 
         final float dtScene = (float) (1.0 / snapshot.sceneFps());
@@ -633,7 +646,6 @@ public final class NativePhysicsBakeBridge {
         };
         final List<PreSampledInput> inputs = snapshot.preSampledInputs();
         final float[] inputValues = new float[inputs.size()];
-        final boolean[] alwaysApply = buildAlwaysApplyMask(inputs, snapshot.outputParams(), snapshot.paramIndex());
 
         // Pass 1: settle pass (matches Cubism Editor native physics baker).
         final int settleEnd = snapshot.loopMotion() ? toFrame : toFrame + NON_LOOP_SETTLE_TAIL_FRAMES;
@@ -641,55 +653,83 @@ public final class NativePhysicsBakeBridge {
         float tPhysics = 0.0f;
         for (int frame = fromFrame; frame <= settleEnd; frame++) {
             final int sampleOffset = (!snapshot.loopMotion() && frame > toFrame) ? 0 : frame - fromFrame;
-            applyPreSampledInputs(
-                    paramSetValueSite, snapshot.simModel(), inputs, inputValues, alwaysApply, sampleOffset);
+            applyPreSampledInputs(paramSetValueSite, snapshot.simModel(), inputs, inputValues, sampleOffset);
+            outputMap.clear();
+            boolean didStep = false;
             tScene += dtScene;
             while (tPhysics + dtPhysics <= tScene + STEP_EPSILON) {
                 tPhysics += dtPhysics;
                 stepSite.invoke(physicsCompanion, stepArgs);
+                didStep = true;
+            }
+            if (didStep) {
+                for (int i = 0; i < outputCount; i++) {
+                    lastSettledValues[i] = readPhysicsOutputValue(
+                            outputMap, outputNativeIds[i], outputNativeParams[i], paramValueSite);
+                }
             }
         }
 
-        // Pass 2: record pass carrying over settled pendulum state from Pass 1.
+        // Pass 2: record pass carrying over settled pendulum state from Pass 1,
+        // recording only frames where physics actually stepped (matches native didStep gating).
+        final int[] recordedFrames = new int[frameCount];
+        int recordedCount = 0;
         tScene = 0.0f;
         tPhysics = 0.0f;
         for (int frame = fromFrame; frame <= toFrame; frame++) {
             final int index = frame - fromFrame;
-            applyPreSampledInputs(paramSetValueSite, snapshot.simModel(), inputs, inputValues, alwaysApply, index);
+            applyPreSampledInputs(paramSetValueSite, snapshot.simModel(), inputs, inputValues, index);
+            outputMap.clear();
+            boolean didStep = false;
             tScene += dtScene;
             while (tPhysics + dtPhysics <= tScene + STEP_EPSILON) {
                 tPhysics += dtPhysics;
                 stepSite.invoke(physicsCompanion, stepArgs);
+                didStep = true;
             }
+            if (didStep) {
+                recordedFrames[recordedCount] = frame;
+                for (int i = 0; i < outputCount; i++) {
+                    outputBuffers[i][recordedCount] = readPhysicsOutputValue(
+                            outputMap, outputNativeIds[i], outputNativeParams[i], paramValueSite);
+                }
+                recordedCount++;
+            }
+        }
+
+        // Fallback for ultra-short high-fps partial ranges where Pass 2 never triggered a physics step:
+        // record a single stable value at fromFrame so Stage 3 never writes or verifies an empty sequence.
+        final int[] finalFrames;
+        final Map<ParameterId, BakedTrackSamples> recorded = new LinkedHashMap<>();
+        if (recordedCount == 0) {
+            finalFrames = new int[] {fromFrame};
             for (int i = 0; i < outputCount; i++) {
-                final Object nativeParam = outputNativeParams[i];
-                final double value = nativeParam == null
-                        ? 0.0
-                        : doubleValue(paramValueSite.invoke(nativeParam), "physics output value");
-                outputBuffers[i][index] = value;
+                recorded.put(
+                        outputParams.get(i), new BakedTrackSamples(finalFrames, new double[] {lastSettledValues[i]}));
+            }
+        } else {
+            finalFrames = recordedCount == frameCount ? recordedFrames : Arrays.copyOf(recordedFrames, recordedCount);
+            for (int i = 0; i < outputCount; i++) {
+                final double[] finalValues =
+                        recordedCount == frameCount ? outputBuffers[i] : Arrays.copyOf(outputBuffers[i], recordedCount);
+                recorded.put(outputParams.get(i), new BakedTrackSamples(finalFrames, finalValues));
             }
         }
         return recorded;
     }
 
-    private static boolean[] buildAlwaysApplyMask(
-            final List<PreSampledInput> inputs, final List<ParameterId> outputParams, final ParamIndex paramIndex) {
-        final boolean[] mask = new boolean[inputs.size()];
-        if (inputs.isEmpty() || outputParams.isEmpty()) {
-            return mask;
-        }
-        final java.util.Set<Object> outputNativeParams =
-                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        for (final ParameterId outputParam : outputParams) {
-            final Object nativeParam = paramIndex.byId.get(outputParam);
-            if (nativeParam != null) {
-                outputNativeParams.add(nativeParam);
+    private static double readPhysicsOutputValue(
+            final Map<Object, ?> outputMap,
+            final Object nativeParamId,
+            final Object nativeParam,
+            final VerifiedMethodCallSite paramValueSite) {
+        if (nativeParamId != null) {
+            final Object mapped = outputMap.get(nativeParamId);
+            if (mapped instanceof Number number) {
+                return number.doubleValue();
             }
         }
-        for (int i = 0; i < inputs.size(); i++) {
-            mask[i] = outputNativeParams.contains(inputs.get(i).nativeParam());
-        }
-        return mask;
+        return nativeParam == null ? 0.0 : doubleValue(paramValueSite.invoke(nativeParam), "physics output value");
     }
 
     private static void applyPreSampledInputs(
@@ -697,7 +737,6 @@ public final class NativePhysicsBakeBridge {
             final Object modelKey,
             final List<PreSampledInput> inputs,
             final float[] inputValues,
-            final boolean[] alwaysApply,
             final int frameOffset) {
         final int count = inputs.size();
         if (count == 0) {
@@ -717,20 +756,6 @@ public final class NativePhysicsBakeBridge {
         for (final int idx : dirty) {
             paramSetValueSite.invoke(inputs.get(idx).nativeParam(), inputValues[idx]);
         }
-        for (int i = 0; i < count; i++) {
-            if (alwaysApply[i] && !containsIndex(dirty, i)) {
-                paramSetValueSite.invoke(inputs.get(i).nativeParam(), inputValues[i]);
-            }
-        }
-    }
-
-    private static boolean containsIndex(final int[] indices, final int target) {
-        for (final int index : indices) {
-            if (index == target) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static PhysicsSettings.PhysicsBakeResult commitSingleUndo(
@@ -738,7 +763,7 @@ public final class NativePhysicsBakeBridge {
             final TargetContext target,
             final Map<ParameterId, FloatAttrBinding> trackAttrs,
             final List<ParameterId> outputParams,
-            final Map<ParameterId, double[]> simulated,
+            final Map<ParameterId, BakedTrackSamples> simulated,
             final int fromFrame,
             final int toFrame,
             final boolean partialRange,
@@ -816,12 +841,12 @@ public final class NativePhysicsBakeBridge {
                         final FloatAttrBinding binding = AnimationBakingBridge.resolveParameterTrack(
                                 trackAttrs, paramId, () -> trackAttrs.get(paramId));
                         AnimationBakingBridge.resolveCurveBuilder(trackAttrs, binding.attr, () -> binding.sequence);
-                        final double[] values = simulated.get(paramId);
+                        final BakedTrackSamples samples = simulated.get(paramId);
                         final int pointCount = writeParameterRange(
                                 handles,
                                 callSites,
                                 binding,
-                                values,
+                                samples,
                                 fromFrame,
                                 toFrame,
                                 partialRange,
@@ -899,12 +924,14 @@ public final class NativePhysicsBakeBridge {
             final GeneratedEditorPhysicsCallSites handles,
             final CommitCallSites callSites,
             final FloatAttrBinding binding,
-            final double[] values,
+            final BakedTrackSamples samples,
             final int fromFrame,
             final int toFrame,
             final boolean partialRange,
             final PhysicsSettings.CurveMode curveMode,
             final Object seqCompanion) {
+        final int[] frames = samples.frames();
+        final double[] values = samples.values();
         if (partialRange) {
             final int[] existingFrames = existingKeyframeFrames(handles, binding.attr);
             boolean hasOutOfRangeBefore = false;
@@ -930,7 +957,7 @@ public final class NativePhysicsBakeBridge {
                             handles,
                             callSites,
                             binding,
-                            values,
+                            samples,
                             fromFrame,
                             toFrame,
                             seqCompanion,
@@ -938,45 +965,49 @@ public final class NativePhysicsBakeBridge {
                             hasOutOfRangeAfter,
                             preservedOutOfRangeFrames);
                 }
-                for (int i = 0; i < values.length; i++) {
-                    callSites.seqSetDoubleAuto.invoke(binding.sequence, fromFrame + i, values[i]);
+                for (int i = 0; i < frames.length; i++) {
+                    callSites.seqSetDoubleAuto.invoke(binding.sequence, frames[i], values[i]);
                 }
                 handles.mutableSequenceForceUpdate().invoke(binding.sequence);
                 return verifyBakedParameterRange(
-                        handles, binding, values, fromFrame, toFrame, curveMode, preservedOutOfRangeFrames);
+                        handles, binding, samples, fromFrame, toFrame, curveMode, preservedOutOfRangeFrames);
             }
         }
         handles.mutableSequenceClear().invoke(binding.sequence);
-        for (int i = 0; i < values.length; i++) {
-            callSites.seqSetDoubleAuto.invoke(binding.sequence, fromFrame + i, values[i]);
+        for (int i = 0; i < frames.length; i++) {
+            callSites.seqSetDoubleAuto.invoke(binding.sequence, frames[i], values[i]);
         }
         if (curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE) {
             handles.mutableSequenceOptimizeCurve().invoke(seqCompanion, binding.sequence, null);
         }
         handles.mutableSequenceForceUpdate().invoke(binding.sequence);
-        return verifyBakedParameterRange(handles, binding, values, fromFrame, toFrame, curveMode, Set.of());
+        return verifyBakedParameterRange(handles, binding, samples, fromFrame, toFrame, curveMode, Set.of());
     }
 
     private static int optimizeAndSplicePartialRange(
             final GeneratedEditorPhysicsCallSites handles,
             final CommitCallSites callSites,
             final FloatAttrBinding binding,
-            final double[] values,
+            final BakedTrackSamples samples,
             final int fromFrame,
             final int toFrame,
             final Object seqCompanion,
             final boolean hasOutOfRangeBefore,
             final boolean hasOutOfRangeAfter,
             final Set<Integer> preservedOutOfRangeFrames) {
+        final int[] frames = samples.frames();
+        final double[] values = samples.values();
         final double baseValue = values.length > 0 ? values[0] : 0.0;
         final Object tempSequence = handles.mutableSequenceCreate().construct(binding.attr, baseValue);
-        for (int i = 0; i < values.length; i++) {
-            callSites.seqSetDoubleAuto.invoke(tempSequence, fromFrame + i, values[i]);
+        for (int i = 0; i < frames.length; i++) {
+            callSites.seqSetDoubleAuto.invoke(tempSequence, frames[i], values[i]);
         }
         handles.mutableSequenceOptimizeCurve().invoke(seqCompanion, tempSequence, null);
         final Object rawPoints = handles.mutableSequencePoints().invoke(tempSequence);
         if (rawPoints instanceof Object[] optimizedPoints && optimizedPoints.length > 0) {
             final List<SplicedBezierPoint> splicedPoints = new ArrayList<>(optimizedPoints.length);
+            int firstSplicedFrame = Integer.MAX_VALUE;
+            int lastSplicedFrame = Integer.MIN_VALUE;
             for (final Object point : optimizedPoints) {
                 if (point == null) {
                     continue;
@@ -993,6 +1024,8 @@ public final class NativePhysicsBakeBridge {
                         callSites.seqSetCurveType.invoke(binding.sequence, frame, curveType);
                     }
                 }
+                firstSplicedFrame = Math.min(firstSplicedFrame, frame);
+                lastSplicedFrame = Math.max(lastSplicedFrame, frame);
                 splicedPoints.add(new SplicedBezierPoint(frame, point));
             }
             // Restore fitted Bezier handles in a second pass after all keys and curve types are inserted,
@@ -1003,8 +1036,8 @@ public final class NativePhysicsBakeBridge {
                 if (targetPoint == null) {
                     continue;
                 }
-                final boolean copyPrev = !(spliced.frame() == fromFrame && hasOutOfRangeBefore);
-                final boolean copyNext = !(spliced.frame() == toFrame && hasOutOfRangeAfter);
+                final boolean copyPrev = !(spliced.frame() == firstSplicedFrame && hasOutOfRangeBefore);
+                final boolean copyNext = !(spliced.frame() == lastSplicedFrame && hasOutOfRangeAfter);
                 if (copyPrev) {
                     copyBezierHandle(
                             callSites,
@@ -1019,15 +1052,15 @@ public final class NativePhysicsBakeBridge {
                 }
             }
         } else {
-            for (int i = 0; i < values.length; i++) {
-                callSites.seqSetDoubleAuto.invoke(binding.sequence, fromFrame + i, values[i]);
+            for (int i = 0; i < frames.length; i++) {
+                callSites.seqSetDoubleAuto.invoke(binding.sequence, frames[i], values[i]);
             }
         }
         handles.mutableSequenceForceUpdate().invoke(binding.sequence);
         return verifyBakedParameterRange(
                 handles,
                 binding,
-                values,
+                samples,
                 fromFrame,
                 toFrame,
                 PhysicsSettings.CurveMode.OPTIMAL_CURVE,
@@ -1037,7 +1070,7 @@ public final class NativePhysicsBakeBridge {
     private static int verifyBakedParameterRange(
             final GeneratedEditorPhysicsCallSites handles,
             final FloatAttrBinding binding,
-            final double[] values,
+            final BakedTrackSamples samples,
             final int fromFrame,
             final int toFrame,
             final PhysicsSettings.CurveMode curveMode,
@@ -1065,8 +1098,10 @@ public final class NativePhysicsBakeBridge {
             }
         }
         if (curveMode == PhysicsSettings.CurveMode.EVERY_FRAME) {
-            for (int i = 0; i < values.length; i++) {
-                final int frame = fromFrame + i;
+            final int[] frames = samples.frames();
+            final double[] values = samples.values();
+            for (int i = 0; i < frames.length; i++) {
+                final int frame = frames[i];
                 if (!persistedFrames.contains(frame)) {
                     throw new IllegalStateException(
                             "Physics bake readback failed: missing persisted keyframe at frame " + frame + ".");
@@ -1082,13 +1117,27 @@ public final class NativePhysicsBakeBridge {
                             + actual);
                 }
             }
-            if (preservedOutOfRangeFrames.isEmpty() && persistedFrames.size() != values.length) {
+            if (preservedOutOfRangeFrames.isEmpty() && persistedFrames.size() != frames.length) {
                 throw new IllegalStateException("Physics bake readback frame count mismatch: expected "
-                        + values.length
+                        + frames.length
                         + ", actual "
                         + persistedFrames.size());
             }
-            return values.length;
+            if (!preservedOutOfRangeFrames.isEmpty()) {
+                int inRangePersistedCount = 0;
+                for (final int persistedFrame : persistedFrames) {
+                    if (persistedFrame >= fromFrame && persistedFrame <= toFrame) {
+                        inRangePersistedCount++;
+                    }
+                }
+                if (inRangePersistedCount != frames.length) {
+                    throw new IllegalStateException("Physics bake readback in-range frame count mismatch: expected "
+                            + frames.length
+                            + ", actual "
+                            + inRangePersistedCount);
+                }
+            }
+            return frames.length;
         }
 
         int inRangePointCount = 0;
@@ -1240,6 +1289,7 @@ public final class NativePhysicsBakeBridge {
 
     private static ParamIndex indexParameters(final GeneratedEditorPhysicsCallSites handles, final Object paramSet) {
         final Map<ParameterId, Object> byId = new LinkedHashMap<>();
+        final Map<ParameterId, Object> nativeIdById = new LinkedHashMap<>();
         final Map<String, ParameterId> byGuid = new LinkedHashMap<>();
         final Map<ParameterId, Float> defaultsById = new LinkedHashMap<>();
         final Object rawParams = handles.parameterSetParameters().invoke(paramSet);
@@ -1252,6 +1302,7 @@ public final class NativePhysicsBakeBridge {
                 final ParameterId paramId =
                         new ParameterId(text(handles.idValue().invoke(idObj), "parameter id"));
                 byId.put(paramId, param);
+                nativeIdById.put(paramId, idObj);
                 final Object paramSource = handles.parameterSource().invoke(param);
                 if (paramSource != null) {
                     final Object guidObj = handles.parameterSourceGuid().invoke(paramSource);
@@ -1265,7 +1316,7 @@ public final class NativePhysicsBakeBridge {
                 }
             }
         }
-        return new ParamIndex(byId, byGuid, defaultsById);
+        return new ParamIndex(byId, nativeIdById, byGuid, defaultsById);
     }
 
     private static TargetContext resolveTarget(
@@ -1628,7 +1679,21 @@ public final class NativePhysicsBakeBridge {
     private record FloatAttrBinding(Object attr, Object sequence) {}
 
     private record ParamIndex(
-            Map<ParameterId, Object> byId, Map<String, ParameterId> byGuid, Map<ParameterId, Float> defaultsById) {}
+            Map<ParameterId, Object> byId,
+            Map<ParameterId, Object> nativeIdById,
+            Map<String, ParameterId> byGuid,
+            Map<ParameterId, Float> defaultsById) {}
+
+    record BakedTrackSamples(int[] frames, double[] values) {
+        BakedTrackSamples {
+            Objects.requireNonNull(frames, "frames");
+            Objects.requireNonNull(values, "values");
+            if (frames.length != values.length) {
+                throw new IllegalArgumentException(
+                        "BakedTrackSamples frame/value length mismatch: " + frames.length + " vs " + values.length);
+            }
+        }
+    }
 
     private record PlayheadSnapshot(Object sceneTime, int frame) {}
 
