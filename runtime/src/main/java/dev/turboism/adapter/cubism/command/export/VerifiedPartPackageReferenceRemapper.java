@@ -1,9 +1,6 @@
 package dev.turboism.adapter.cubism.command.export;
 
-import dev.turboism.core.reflect.HostHandleBinder;
-import dev.turboism.core.runtime.work.FatalErrors;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
+import dev.turboism.core.reflect.HostHandles;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -21,8 +18,6 @@ import java.util.Set;
 final class VerifiedPartPackageReferenceRemapper {
 
     private static final System.Logger LOG = System.getLogger(VerifiedPartPackageReferenceRemapper.class.getName());
-    private static final Method COLLECTION_ADD_METHOD =
-            HostHandleBinder.findMethod(Collection.class, "add", Object.class);
 
     private VerifiedPartPackageReferenceRemapper() {}
 
@@ -378,25 +373,15 @@ final class VerifiedPartPackageReferenceRemapper {
     }
 
     static void addElement(final Object target, final Object item) {
-        try {
-            HostHandleBinder.invokeMethod(COLLECTION_ADD_METHOD, target, item);
-        } catch (InvocationTargetException failure) {
-            final Throwable cause = failure.getCause();
-            FatalErrors.rethrowIfFatal(cause);
-            if (cause instanceof RuntimeException runtime) {
-                throw runtime;
-            }
-            throw new IllegalStateException("Failed to append element to host collection", cause);
-        } catch (IllegalAccessException failure) {
-            throw new IllegalStateException("Failed to access Collection.add", failure);
-        }
+        HostHandles.asMutableCollection(target, "Host object is not a mutable Collection")
+                .add(item);
     }
 
     private static void replaceListElements(final List<?> target, final List<Object> replacement) {
-        target.clear();
-        for (Object item : replacement) {
-            addElement(target, item);
-        }
+        final Collection<Object> mutable =
+                HostHandles.asMutableCollection(target, "Host list is not a mutable Collection");
+        mutable.clear();
+        mutable.addAll(replacement);
     }
 
     private static List<?> asList(final Object value) {
