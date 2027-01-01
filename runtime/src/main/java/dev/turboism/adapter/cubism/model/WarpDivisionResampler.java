@@ -26,6 +26,14 @@ public final class WarpDivisionResampler {
      * @param extended whether this keyform belongs to {@code CExtendedInterpolationExtension}
      */
     public record FormResize(Object form, float[] originalPositions, float[] nextPositions, boolean extended) {
+        /**
+         * Validates that the keyform reference and coordinate arrays are non-null.
+         *
+         * @param form host warp keyform instance
+         * @param originalPositions cloned pre-mutation control-point coordinates
+         * @param nextPositions target control-point coordinates
+         * @param extended whether this keyform belongs to {@code CExtendedInterpolationExtension}
+         */
         public FormResize {
             Objects.requireNonNull(form, "form");
             Objects.requireNonNull(originalPositions, "originalPositions");
@@ -41,6 +49,13 @@ public final class WarpDivisionResampler {
      *     whose extended keyforms are modified and therefore require Undo capture
      */
     public record Plan(List<FormResize> formResizes, List<Object> extendedExtensions) {
+        /**
+         * Defensively copies the resize and extended-extension lists.
+         *
+         * @param formResizes deduplicated keyform transitions (ordinary, morph, and extended)
+         * @param extendedExtensions deduplicated {@code CExtendedInterpolationExtension} instances
+         *     whose extended keyforms are modified and therefore require Undo capture
+         */
         public Plan {
             formResizes = List.copyOf(Objects.requireNonNull(formResizes, "formResizes"));
             extendedExtensions = List.copyOf(Objects.requireNonNull(extendedExtensions, "extendedExtensions"));
@@ -52,34 +67,82 @@ public final class WarpDivisionResampler {
      */
     public interface HostBridge {
 
-        /** Returns the warp source's stored keyforms (ordinary + BlendShape morph targets). */
+        /**
+         * Returns the warp source's stored keyforms (ordinary + BlendShape morph targets).
+         *
+         * @param source host {@code CWarpDeformerSource} instance
+         * @return stored warp keyforms, or an empty list if none are present
+         */
         List<?> warpSourceKeyforms(Object source);
 
-        /** Returns the controllable source's extensions, or an empty list if none are available. */
+        /**
+         * Returns the controllable source's extensions, or an empty list if none are available.
+         *
+         * @param source host {@code CWarpDeformerSource} instance
+         * @return source extensions, or an empty list if none are available
+         */
         List<?> sourceExtensions(Object source);
 
-        /** Returns whether {@code extension} is a {@code CExtendedInterpolationExtension}. */
+        /**
+         * Returns whether {@code extension} is a {@code CExtendedInterpolationExtension}.
+         *
+         * @param extension candidate extension object from the warp source
+         * @return {@code true} if {@code extension} is an extended-interpolation extension
+         */
         boolean isExtendedInterpolationExtension(Object extension);
 
-        /** Returns whether extended interpolation is currently enabled on {@code extension}. */
+        /**
+         * Returns whether extended interpolation is currently enabled on {@code extension}.
+         *
+         * @param extension host {@code CExtendedInterpolationExtension} instance
+         * @return {@code true} if extended interpolation is enabled
+         */
         boolean isExtendedInterpolationEnabled(Object extension);
 
-        /** Returns normal extended keyforms from {@code CExtendedInterpolationExtension}. */
+        /**
+         * Returns normal extended keyforms from {@code CExtendedInterpolationExtension}.
+         *
+         * @param extension host {@code CExtendedInterpolationExtension} instance
+         * @return normal extended warp keyforms, or an empty list if none are present
+         */
         List<?> extendedNormalKeyforms(Object extension);
 
-        /** Returns morph-target extended keyforms from {@code CExtendedInterpolationExtension}. */
+        /**
+         * Returns morph-target extended keyforms from {@code CExtendedInterpolationExtension}.
+         *
+         * @param extension host {@code CExtendedInterpolationExtension} instance
+         * @return morph-target extended warp keyforms, or an empty list if none are present
+         */
         List<?> extendedMorphKeyforms(Object extension);
 
-        /** Reads the row-major XY control-point array from a warp keyform. */
+        /**
+         * Reads the row-major XY control-point array from a warp keyform.
+         *
+         * @param form host warp keyform instance
+         * @return flat row-major XY control-point coordinates, or {@code null} if unavailable
+         */
         float[] warpFormPositions(Object form);
 
-        /** Writes the row-major XY control-point array to a warp keyform. */
+        /**
+         * Writes the row-major XY control-point array to a warp keyform.
+         *
+         * @param form host warp keyform instance
+         * @param positions flat row-major XY control-point coordinates to assign
+         */
         void setWarpFormPositions(Object form, float[] positions);
 
-        /** Marks a warp keyform as updated on the host. */
+        /**
+         * Marks a warp keyform as updated on the host.
+         *
+         * @param form host warp keyform instance
+         */
         void markFormUpdated(Object form);
 
-        /** Marks the warp deformer source as updated on the host. */
+        /**
+         * Marks the warp deformer source as updated on the host.
+         *
+         * @param source host {@code CWarpDeformerSource} instance
+         */
         void markDeformerSourceUpdated(Object source);
 
         /** Clears any active control-point sub-selection on the host selector. */
