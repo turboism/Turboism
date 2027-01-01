@@ -1,6 +1,6 @@
+import dev.turboism.gradle.internal.TaskSupport
 import dev.turboism.gradle.internal.VerificationStamps
 import java.io.File
-import java.util.jar.JarFile
 import org.gradle.api.Project
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Exec
@@ -10,8 +10,8 @@ import org.gradle.api.tasks.Sync
 import org.gradle.jvm.tasks.Jar
 
 private val resolvedWorktreeId = rootProject.extra["turboismResolvedWorktreeId"] as String
-private val previewBundleDir = layout.buildDirectory.dir("preview/$resolvedWorktreeId")
-private val performanceProbeValidationDir =
+private val previewBundleOutputDir = layout.buildDirectory.dir("preview/$resolvedWorktreeId")
+private val performanceProbeValidationOutputDir =
     layout.buildDirectory.dir("validation/$resolvedWorktreeId/performance-probe")
 
 private fun isSharedPluginLibrary(project: Project): Boolean =
@@ -194,10 +194,11 @@ val previewBundle by
             ":plugins:artmesh-mirror:jar",
             ":sdk:jar",
         )
-        configurePreviewSource(this, previewBundleDir)
+        val bundleDir = previewBundleOutputDir
+        configurePreviewSource(this, bundleDir)
         doLast {
             listOf("plugin-data", "state", "logs").forEach {
-                previewBundleDir.get().asFile.resolve(it).mkdirs()
+                bundleDir.get().asFile.resolve(it).mkdirs()
             }
         }
     }
@@ -207,7 +208,8 @@ val performanceProbeValidationBundle by
         group = "distribution"
         description = "Build the validation-only Cubism performance probe bundle."
         dependsOn(":bootstrap:performanceProbeAgentJar", ":bootstrap:performanceProbeCarrierJar")
-        into(performanceProbeValidationDir)
+        val validationDir = performanceProbeValidationOutputDir
+        into(validationDir)
         from(
             project(":bootstrap").tasks.named<Jar>("performanceProbeAgentJar").flatMap {
                 it.archiveFile
@@ -224,7 +226,7 @@ val performanceProbeValidationBundle by
         }
         doLast {
             listOf("plugins", "plugin-data", "state", "logs").forEach {
-                performanceProbeValidationDir.get().asFile.resolve(it).mkdirs()
+                validationDir.get().asFile.resolve(it).mkdirs()
             }
         }
     }
@@ -239,163 +241,21 @@ val previewBootstrapBridgeTest by
             project(":bootstrap").extensions.getByType<SourceSetContainer>().named("test")
         classpath(bootstrapTests.map { it.output })
         mainClass.set("dev.turboism.bootstrap.BootstrapBridgeVisibilityMain")
-        inputs.file(previewBundleDir.map { it.file("turboism-agent.jar") })
+        val agentJar = previewBundleOutputDir.map { it.file("turboism-agent.jar") }
+        inputs.file(agentJar)
+        jvmArgumentProviders.add(
+            TaskSupport.JavaAgentArgProvider(agentJar, "hostClass=missing.Host;timeoutSeconds=1")
+        )
         VerificationStamps.apply(this)
-        doFirst {
-            val agent = previewBundleDir.get().asFile.resolve("turboism-agent.jar")
-            setJvmArgs(
-                listOf("-javaagent:${agent.absolutePath}=hostClass=missing.Host;timeoutSeconds=1")
-            )
-        }
     }
 
-tasks.register("checkPreviewBundleLayout") {
+tasks.register<TaskSupport.CheckPreviewBundleLayoutTask>("checkPreviewBundleLayout") {
     group = "verification"
     description =
         "Build and verify the minimum Turboism 0.1 preview bundle layout and probe package isolation."
     dependsOn(previewBundle, performanceProbeValidationBundle)
-    inputs.dir(previewBundleDir)
-    inputs.dir(performanceProbeValidationDir)
-    // The layout rules live in this script's verify functions.
-    inputs.file("gradle/distribution-preview.gradle.kts")
-    doLast {
-        verifyPreviewBundle(previewBundleDir.get().asFile)
-        verifyPerformanceProbeValidationBundle(performanceProbeValidationDir.get().asFile)
-    }
-    VerificationStamps.apply(this)
-}
-
-private fun verifyPreviewBundle(root: File) {
-    val required =
-        listOf(
-            "turboism-agent.jar",
-            "launch-cubism-turboism.bat",
-            "launch-cubism-turboism.ps1",
-            "run-preview.bat",
-            "README.md",
-            "plugins/project-inspector.jar",
-            "plugins/recent-preview.jar",
-            "plugins/recent-project-board.jar",
-            "plugins/perf-stats.jar",
-            "plugins/ui-theme.jar",
-            "plugins/scene-palette-enhancer.jar",
-            "plugins/mesh-edit-mirror-axis-enhance.jar",
-            "plugins/selection-brush.jar",
-        )
-    val missing = required.filterNot { root.resolve(it).isFile }
-    if (missing.isNotEmpty()) throw GradleException("Preview bundle is missing: $missing")
-    val graalLibraries = root.resolve("graal/lib").listFiles()?.map { it.name }.orEmpty()
-    if (graalLibraries.none { it.startsWith("sdk-") && it.endsWith(".jar") }) {
-        throw GradleException("Windows preview bundle is missing the Turboism SDK dependency")
-    }
-    verifyPreviewLaunchers(root)
-    verifyPreviewAgentJar(root.resolve("turboism-agent.jar"))
-}
-
-private fun verifyPreviewLaunchers(root: File) {
-    val launcher = root.resolve("launch-cubism-turboism.ps1").readText()
-    // Reading inherited heap options preserves an explicit user setting. The
-    // preview must still pass its own options as arguments, never through an
-    // environment assignment (including an indirect .NET setter).
-    if (
-        launcher.contains("cubism-hook-agent", true) ||
-            launcher.contains("env:JAVA_TOOL_OPTIONS", true) ||
-            launcher.contains("SetEnvironmentVariable", true)
-    ) {
-        throw GradleException(
-            "Preview launcher must not reuse the legacy agent or write JVM option environment variables"
-        )
-    }
-    val requiredGraalLauncherTokens =
-        listOf(
-            "[string]${'$'}CubismJava",
-            "TURBOISM_GRAAL_JAVA",
-            "TURBOISM_GRAALVM_HOME",
-            "GRAALVM_HOME",
-            "graalvm\\bin\\java.exe",
-        )
-    val missingGraalTokens = requiredGraalLauncherTokens.filterNot(launcher::contains)
-    if (missingGraalTokens.isNotEmpty()) {
-        throw GradleException(
-            "Preview launcher is missing dual-JVM Graal configuration: $missingGraalTokens"
-        )
-    }
-    if (
-        !root
-            .resolve("run-preview.bat")
-            .readText()
-            .contains("call \"%~dp0launch-cubism-turboism.bat\"")
-    ) {
-        throw GradleException("run-preview.bat must preserve the quoted preview path")
-    }
-}
-
-private fun verifyPreviewAgentJar(agentJar: File) {
-    JarFile(agentJar).use { jar ->
-        val attributes = jar.manifest.mainAttributes
-        if (
-            attributes.getValue("Premain-Class") != "dev.turboism.bootstrap.TurboismAgent" ||
-                attributes.getValue("Agent-Class") != "dev.turboism.bootstrap.TurboismAgent"
-        ) {
-            throw GradleException(
-                "Preview agent manifest is missing the Turboism agent entrypoints"
-            )
-        }
-        val verification = "META-INF/turboism/verification/cubism-5.3.02-project-workspace.json"
-        if (jar.getJarEntry(verification) == null) {
-            throw GradleException(
-                "Preview agent is missing embedded verification record $verification"
-            )
-        }
-        val required =
-            listOf(
-                "dev/turboism/adapter/cubism/performance/PerformanceProbeRecorder.class",
-                "dev/turboism/adapter/cubism/performance/PerformanceProbeMethodTransformer.class",
-                "dev/turboism/adapter/cubism/performance/PerformanceProbeTargets.class",
-                "dev/turboism/adapter/cubism/performance/NativePerformanceProbeBridge.class",
-                "dev/turboism/adapter/cubism/performance/PerformanceFpsHook.class",
-                "dev/turboism/adapter/cubism/performance/PerformanceFpsHookRegistry.class",
-                "dev/turboism/bootstrap/installer/PerformanceFpsHookInstaller.class",
-                "dev/turboism/bootstrap/carrier/PerformanceProbeCarrier.class",
-                "dev/turboism/bootstrap/carrier/PerformanceProbeCallback.class",
-                "dev/turboism/bootstrap/installer/VerifiedPerformanceProbeInstaller.class",
-            )
-        val missing = required.filterNot { jar.getJarEntry(it) != null }
-        if (missing.isNotEmpty()) {
-            throw GradleException(
-                "Preview agent is missing probe/FPS implementation classes: $missing"
-            )
-        }
-    }
-}
-
-private fun verifyPerformanceProbeValidationBundle(root: File) {
-    val agentJar = root.resolve("turboism-agent.jar")
-    if (!agentJar.isFile) {
-        throw GradleException("Performance probe validation bundle is missing turboism-agent.jar")
-    }
-    JarFile(agentJar).use { jar ->
-        val required =
-            listOf(
-                "dev/turboism/adapter/cubism/performance/PerformanceProbeReportWriter.class",
-                "dev/turboism/adapter/cubism/performance/PerformanceProbeMethodTransformer.class",
-                "dev/turboism/adapter/cubism/performance/PerformanceProbeRecorder.class",
-                "dev/turboism/adapter/cubism/performance/PerformanceProbeTargets.class",
-                "dev/turboism/adapter/cubism/performance/PerformanceProbeRollbackWriter.class",
-                "dev/turboism/adapter/cubism/performance/NativePerformanceProbeBridge.class",
-                "dev/turboism/bootstrap/installer/VerifiedPerformanceProbeInstaller.class",
-                "dev/turboism/bootstrap/carrier/PerformanceProbeCarrier.class",
-            )
-        val missing = required.filterNot { jar.getJarEntry(it) != null }
-        if (missing.isNotEmpty()) {
-            throw GradleException(
-                "Validation agent is missing probe implementation classes: $missing"
-            )
-        }
-    }
-    if (!root.resolve("lib/performance-probe-carrier.jar").isFile) {
-        throw GradleException(
-            "Performance probe validation bundle is missing lib/performance-probe-carrier.jar"
-        )
-    }
+    previewBundleDir.set(previewBundleOutputDir)
+    performanceProbeValidationDir.set(performanceProbeValidationOutputDir)
+    rulesScriptFile.set(file("gradle/distribution-preview.gradle.kts"))
+    stampFile.set(VerificationStamps.stampFile(this))
 }
