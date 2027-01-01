@@ -6,8 +6,10 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterBindingBatchWriteSelectorContract;
+import dev.turboism.sdk.cubism.event.ParameterBindingLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
@@ -19,11 +21,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 
 /** Serial Editor transaction for atomic multi-target binding inversion and GUID transfer. */
-public final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOperations, AutoCloseable {
+public final class EditorParameterBindingBatchAccess
+        implements ParameterBindingBatchOperations, AutoCloseable, DeferredSemanticLifecycleScope.VetoGuarded {
 
     private static final float EPSILON = 0.000001F;
 
@@ -81,6 +85,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
     private final ParameterSourceLookup parameterSourceLookup;
     private final EditorAuthoringWriter authoringWriter;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
+    private final ParameterBindingLifecycleEvents lifecycleEvents;
 
     /**
      * Creates a new editor parameter binding batch access instance.
@@ -182,6 +187,51 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final java.util.function.Supplier<EditorAuthoringTransactionCoordinator.Binding> interpolationBinding,
             final GeneratedEditorParameterCallSites sharedCallSites) {
+        this(
+                resolver,
+                identity,
+                modelSource,
+                model,
+                currentGuard,
+                targetLookup,
+                parameterSourceLookup,
+                authoringWriter,
+                authoringCoordinator,
+                interpolationBinding,
+                sharedCallSites,
+                null);
+    }
+
+    /**
+     * Creates a new editor parameter binding batch access instance sharing a session call-site
+     * table and lifecycle event publisher.
+     *
+     * @param resolver verified host member resolver
+     * @param identity logical model identity
+     * @param modelSource host model authoring source
+     * @param model host model instance
+     * @param currentGuard guard verifying the model is still current
+     * @param targetLookup lookup for target authoring sources
+     * @param parameterSourceLookup lookup for parameter authoring sources
+     * @param authoringWriter authoring write helper
+     * @param authoringCoordinator authoring transaction coordinator
+     * @param interpolationBinding supplier of the active authoring binding for interpolation writes
+     * @param sharedCallSites optional shared generated call-site table
+     * @param lifecycleEvents optional parameter-binding lifecycle event publisher
+     */
+    public EditorParameterBindingBatchAccess(
+            final VerifiedMemberResolver resolver,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final CurrentGuard currentGuard,
+            final TargetLookup targetLookup,
+            final ParameterSourceLookup parameterSourceLookup,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final java.util.function.Supplier<EditorAuthoringTransactionCoordinator.Binding> interpolationBinding,
+            final GeneratedEditorParameterCallSites sharedCallSites,
+            final ParameterBindingLifecycleEvents lifecycleEvents) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.callSites =
                 sharedCallSites != null ? sharedCallSites : GeneratedEditorParameterCallSites.bind(this.resolver);
@@ -195,6 +245,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
         this.authoringCoordinator = authoringCoordinator;
         this.interpolationBinding = interpolationBinding;
+        this.lifecycleEvents = lifecycleEvents != null ? lifecycleEvents : new ParameterBindingLifecycleEvents();
     }
 
     @Override
@@ -210,6 +261,8 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
     public void setInterpolations(
             ParameterBindingTarget target,
             Map<ParameterId, dev.turboism.sdk.cubism.model.ParameterInterpolation> settings) {
+        final List<ParameterId> parameterIds =
+                List.copyOf(Objects.requireNonNull(settings, "settings").keySet());
         var requested = Map.copyOf(settings);
         Objects.requireNonNull(target, "target");
         EditorHostThread.dispatch("Cubism combined interpolation", () -> {
@@ -222,19 +275,29 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
                 Object guid = callSites.parameterSourceGuid().invoke(parameterSourceLookup.find(model, entry.getKey()));
                 axes.put(guid, entry.getValue());
             }
-            new EditorParameterInterpolationAccess(resolver, authoringWriter, callSites)
-                    .writeMany(
-                            source,
-                            modelSource,
-                            target,
-                            axes,
-                            () -> {
-                                currentGuard.requireCurrent(identity, model);
-                                if (targetLookup.find(identity, modelSource, model, target) != source)
-                                    throw new IllegalStateException("Interpolation source identity changed.");
-                            },
-                            authoringCoordinator,
-                            Objects.requireNonNull(interpolationBinding.get()));
+            final var binding = Objects.requireNonNull(interpolationBinding.get());
+            lifecycleEvents.runVetoedVoidLifecycle(
+                    ParameterBindingLifecycleEvent.Operation.SET_INTERPOLATIONS_BATCH,
+                    identity,
+                    parameterIds,
+                    List.of(target),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    "Turboism: Set Parameter Interpolations",
+                    () -> new EditorParameterInterpolationAccess(resolver, authoringWriter, callSites)
+                            .writeMany(
+                                    source,
+                                    modelSource,
+                                    target,
+                                    axes,
+                                    () -> {
+                                        currentGuard.requireCurrent(identity, model);
+                                        if (targetLookup.find(identity, modelSource, model, target) != source)
+                                            throw new IllegalStateException("Interpolation source identity changed.");
+                                    },
+                                    authoringCoordinator,
+                                    binding));
             return null;
         });
     }
@@ -260,15 +323,24 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         }
         if (guids.values().stream().allMatch(List::isEmpty)) return;
         final Map<ParameterBindingTarget, List<String>> beforeKeyformOrders = tracedInvertKeyformOrders(selected);
-        mutate(
-                "Invert Parameter Bindings",
+        lifecycleEvents.runVetoedVoidLifecycle(
+                ParameterBindingLifecycleEvent.Operation.INVERT_BINDINGS,
+                identity,
+                List.of(),
                 selected,
-                (grid, target) -> {
-                    for (Object guid : guids.get(target)) {
-                        callSites.keyformGridReverseParameter().invoke(grid, guid);
-                    }
-                },
-                (grid, target) -> boundParameterGuids(grid).equals(guids.get(target)));
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                "Turboism: Invert Parameter Bindings",
+                () -> mutate(
+                        "Invert Parameter Bindings",
+                        selected,
+                        (grid, target) -> {
+                            for (Object guid : guids.get(target)) {
+                                callSites.keyformGridReverseParameter().invoke(grid, guid);
+                            }
+                        },
+                        (grid, target) -> boundParameterGuids(grid).equals(guids.get(target))));
         final Map<ParameterBindingTarget, List<String>> afterKeyformOrders = tracedInvertKeyformOrders(selected);
         traceInvertOrders(beforeKeyformOrders, afterKeyformOrders);
     }
@@ -306,24 +378,35 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
             requireTransferAllowed(grid, sourceGuid, targetGuid);
         }
         final Map<ParameterBindingTarget, List<String>> beforeBindings = tracedTransferBindings(selected);
-        mutate(
-                "Transfer Parameter Bindings",
+        lifecycleEvents.runVetoedVoidLifecycle(
+                ParameterBindingLifecycleEvent.Operation.TRANSFER_BINDINGS,
+                identity,
+                List.of(plan.sourceParameterId()),
                 selected,
-                (grid, ignored) -> {
-                    if (!plan.sourceParameterId().equals(plan.targetParameterId())) {
-                        callSites.keyformGridChangeParameter().invoke(grid, sourceGuid, targetGuid);
-                    }
-                    if (plan.invertAfterTransfer()) {
-                        callSites.keyformGridReverseParameter().invoke(grid, targetGuid);
-                    }
-                },
-                (grid, ignored) -> {
-                    final boolean hasTarget = callSites.keyformGridFindBinding().invoke(grid, targetGuid) != null;
-                    if (plan.sourceParameterId().equals(plan.targetParameterId())) {
-                        return hasTarget;
-                    }
-                    return hasTarget && callSites.keyformGridFindBinding().invoke(grid, sourceGuid) == null;
-                });
+                Optional.of(plan.targetParameterId()),
+                Optional.empty(),
+                Optional.of(plan.invertAfterTransfer()),
+                "Turboism: Transfer Parameter Bindings",
+                () -> mutate(
+                        "Transfer Parameter Bindings",
+                        selected,
+                        (grid, ignored) -> {
+                            if (!plan.sourceParameterId().equals(plan.targetParameterId())) {
+                                callSites.keyformGridChangeParameter().invoke(grid, sourceGuid, targetGuid);
+                            }
+                            if (plan.invertAfterTransfer()) {
+                                callSites.keyformGridReverseParameter().invoke(grid, targetGuid);
+                            }
+                        },
+                        (grid, ignored) -> {
+                            final boolean hasTarget =
+                                    callSites.keyformGridFindBinding().invoke(grid, targetGuid) != null;
+                            if (plan.sourceParameterId().equals(plan.targetParameterId())) {
+                                return hasTarget;
+                            }
+                            return hasTarget
+                                    && callSites.keyformGridFindBinding().invoke(grid, sourceGuid) == null;
+                        }));
         traceTransferBindings(beforeBindings, tracedTransferBindings(selected));
     }
 
@@ -439,31 +522,42 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         final Map<ParameterBindingTarget, List<String>> beforeBindings = tracedTransferBindings(selected);
         final Map<ParameterBindingTarget, List<String>> beforeKeyformOrders =
                 tracedClampedTransferKeyformOrders(selected);
-        mutate(
-                "Transfer Parameter Bindings",
+        lifecycleEvents.runVetoedVoidLifecycle(
+                ParameterBindingLifecycleEvent.Operation.TRANSFER_BINDINGS_CLAMPED,
+                identity,
+                List.of(plan.sourceParameterId()),
                 selected,
-                (grid, target) -> {
-                    final ClampedTransfer transfer = Objects.requireNonNull(transfers.get(target), "transfer");
-                    if (!plan.sourceParameterId().equals(plan.targetParameterId())) {
-                        callSites.keyformGridChangeParameter().invoke(grid, sourceGuid, targetGuid);
-                    }
-                    callSites.keyformGridRearrangeKeys().invoke(grid, targetGuid, transfer.before(), transfer.mapped());
-                },
-                (grid, target) -> {
-                    final ClampedTransfer transfer = Objects.requireNonNull(transfers.get(target), "transfer");
-                    final Object targetBinding =
-                            callSites.keyformGridFindBinding().invoke(grid, targetGuid);
-                    if (targetBinding == null) {
-                        return false;
-                    }
-                    if (!plan.sourceParameterId().equals(plan.targetParameterId())
-                            && callSites.keyformGridFindBinding().invoke(grid, sourceGuid) != null) {
-                        return false;
-                    }
-                    final List<Float> actual =
-                            keyValues(callSites.keyformBindingKeys().invoke(targetBinding));
-                    return sameSortedKeys(actual, transfer.mapped());
-                });
+                Optional.of(plan.targetParameterId()),
+                Optional.empty(),
+                Optional.of(plan.invertAfterTransfer()),
+                "Turboism: Transfer Parameter Bindings",
+                () -> mutate(
+                        "Transfer Parameter Bindings",
+                        selected,
+                        (grid, target) -> {
+                            final ClampedTransfer transfer = Objects.requireNonNull(transfers.get(target), "transfer");
+                            if (!plan.sourceParameterId().equals(plan.targetParameterId())) {
+                                callSites.keyformGridChangeParameter().invoke(grid, sourceGuid, targetGuid);
+                            }
+                            callSites
+                                    .keyformGridRearrangeKeys()
+                                    .invoke(grid, targetGuid, transfer.before(), transfer.mapped());
+                        },
+                        (grid, target) -> {
+                            final ClampedTransfer transfer = Objects.requireNonNull(transfers.get(target), "transfer");
+                            final Object targetBinding =
+                                    callSites.keyformGridFindBinding().invoke(grid, targetGuid);
+                            if (targetBinding == null) {
+                                return false;
+                            }
+                            if (!plan.sourceParameterId().equals(plan.targetParameterId())
+                                    && callSites.keyformGridFindBinding().invoke(grid, sourceGuid) != null) {
+                                return false;
+                            }
+                            final List<Float> actual =
+                                    keyValues(callSites.keyformBindingKeys().invoke(targetBinding));
+                            return sameSortedKeys(actual, transfer.mapped());
+                        }));
         traceTransferBindings(beforeBindings, tracedTransferBindings(selected));
         traceClampedTransferOrders(beforeKeyformOrders, tracedClampedTransferKeyformOrders(selected));
     }
@@ -544,8 +638,16 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         }
 
         final Map<ParameterBindingTarget, List<String>> beforeMorphOrders = tracedMorphTransferOrders(selected);
-        final int admittedUndoCount =
-                mutateMorph("Transfer Morph Target Bindings", selected, transfers, sourceGuid, targetGuid);
+        final int admittedUndoCount = lifecycleEvents.runVetoedLifecycle(
+                ParameterBindingLifecycleEvent.Operation.TRANSFER_MORPH_BINDINGS_CLAMPED,
+                identity,
+                List.of(plan.sourceParameterId()),
+                selected,
+                Optional.of(plan.targetParameterId()),
+                Optional.empty(),
+                Optional.of(plan.invertAfterTransfer()),
+                "Turboism: Transfer Morph Target Bindings",
+                () -> mutateMorph("Transfer Morph Target Bindings", selected, transfers, sourceGuid, targetGuid));
         traceMorphTransferOrders(beforeMorphOrders, tracedMorphTransferOrders(selected), admittedUndoCount);
     }
 

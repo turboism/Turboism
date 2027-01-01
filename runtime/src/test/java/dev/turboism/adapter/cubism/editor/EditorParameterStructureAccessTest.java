@@ -13,8 +13,10 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.CoordinatorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterStructureAccess;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
@@ -1015,6 +1017,136 @@ class EditorParameterStructureAccessTest {
             assertEquals(List.of("P1", "TxParam"), scoped.ids());
             return null;
         });
+    }
+
+    @Test
+    void parameterDefinitionMetadataAndGroupDescriptionEmitFourPhaseLifecycleAndHonorVeto() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final ParameterStructureLifecycleEvents lifecycleEvents = new ParameterStructureLifecycleEvents();
+        lifecycleEvents.attachEventBroker(broker);
+        final RuntimeEventBroker.Owner owner = broker.admit("param.structure.metadata.lifecycle.test");
+        final AtomicBoolean shouldVeto = new AtomicBoolean(false);
+        final List<String> phases = new ArrayList<>();
+        broker.subscribe(owner.key(), ParameterStructureLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BeforeVeto:" + event.operation() + ":"
+                    + event.parameterIds().stream().map(ParameterId::value).toList() + ":"
+                    + event.groupId().map(ParameterGroupId::value).orElse("") + ":"
+                    + event.groupName().orElse(""));
+            if (shouldVeto.get()) {
+                event.cancel("blocked by policy");
+            }
+        });
+        broker.subscribe(
+                owner.key(),
+                ParameterStructureLifecycleEvent.Before.class,
+                event -> phases.add("Before:" + event.operation()));
+        broker.subscribe(
+                owner.key(), ParameterStructureLifecycleEvent.On.class, event -> phases.add("On:" + event.operation()));
+        broker.subscribe(
+                owner.key(),
+                ParameterStructureLifecycleEvent.After.class,
+                event -> phases.add("After:" + event.operation() + ":" + event.succeeded()));
+        owner.activate();
+
+        final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(true), "session-a");
+        access.bindParameterStructureLifecycleEvents(lifecycleEvents);
+        final var model = access.active();
+        final var param = model.parameters().find(new ParameterId("P1"));
+        final var group = model.parameterGroups().addGroup("MetaGroup");
+
+        // 1. SET_PARAMETER_DECIMAL_PLACES (admit + no-op short-circuit)
+        phases.clear();
+        param.setDecimalPlaces(2);
+        assertEquals(
+                List.of(
+                        "BeforeVeto:SET_PARAMETER_DECIMAL_PLACES:[P1]::",
+                        "Before:SET_PARAMETER_DECIMAL_PLACES",
+                        "On:SET_PARAMETER_DECIMAL_PLACES",
+                        "After:SET_PARAMETER_DECIMAL_PLACES:true"),
+                phases);
+        phases.clear();
+        param.setDecimalPlaces(2);
+        assertEquals(List.of(), phases);
+
+        // 2. SET_PARAMETER_DESCRIPTION (admit + no-op short-circuit)
+        phases.clear();
+        param.setDescription("Initial notes");
+        assertEquals(
+                List.of(
+                        "BeforeVeto:SET_PARAMETER_DESCRIPTION:[P1]::",
+                        "Before:SET_PARAMETER_DESCRIPTION",
+                        "On:SET_PARAMETER_DESCRIPTION",
+                        "After:SET_PARAMETER_DESCRIPTION:true"),
+                phases);
+        phases.clear();
+        param.setDescription("Initial notes");
+        assertEquals(List.of(), phases);
+
+        // 3. SET_GROUP_DESCRIPTION (admit + no-op short-circuit)
+        phases.clear();
+        group.setDescription("Group notes");
+        assertEquals(
+                List.of(
+                        "BeforeVeto:SET_GROUP_DESCRIPTION:[]:" + group.id().value() + ":",
+                        "Before:SET_GROUP_DESCRIPTION",
+                        "On:SET_GROUP_DESCRIPTION",
+                        "After:SET_GROUP_DESCRIPTION:true"),
+                phases);
+        phases.clear();
+        group.setDescription("Group notes");
+        assertEquals(List.of(), phases);
+
+        // 4. Veto blocks all three operations cleanly with zero edits and zero deferred semantic entry
+        final int editsBeforeVeto = fixture.editMode.edits.size();
+        shouldVeto.set(true);
+        final AtomicBoolean semanticEntered = new AtomicBoolean(false);
+
+        phases.clear();
+        assertThrows(
+                ParameterStructureVetoedException.class,
+                () -> DeferredSemanticLifecycleScope.withDeferredSemantic(
+                        admitted -> {
+                            semanticEntered.set(true);
+                            admitted.getAsBoolean();
+                        },
+                        () -> {
+                            param.setDecimalPlaces(1);
+                            return null;
+                        }));
+        assertEquals(List.of("BeforeVeto:SET_PARAMETER_DECIMAL_PLACES:[P1]::"), phases);
+
+        phases.clear();
+        assertThrows(
+                ParameterStructureVetoedException.class,
+                () -> DeferredSemanticLifecycleScope.withDeferredSemantic(
+                        admitted -> {
+                            semanticEntered.set(true);
+                            admitted.getAsBoolean();
+                        },
+                        () -> {
+                            param.setDescription("Blocked");
+                            return null;
+                        }));
+        assertEquals(List.of("BeforeVeto:SET_PARAMETER_DESCRIPTION:[P1]::"), phases);
+
+        phases.clear();
+        assertThrows(
+                ParameterStructureVetoedException.class,
+                () -> DeferredSemanticLifecycleScope.withDeferredSemantic(
+                        admitted -> {
+                            semanticEntered.set(true);
+                            admitted.getAsBoolean();
+                        },
+                        () -> {
+                            group.setDescription("Blocked group");
+                            return null;
+                        }));
+        assertEquals(List.of("BeforeVeto:SET_GROUP_DESCRIPTION:[]:" + group.id().value() + ":"), phases);
+
+        assertEquals(editsBeforeVeto, fixture.editMode.edits.size());
+        assertEquals(false, semanticEntered.get());
     }
 
     private static ParameterDefinition definition(final String id) {

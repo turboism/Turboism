@@ -366,6 +366,7 @@ final class HostConnectionBinding {
             editorAccess.bindAnimationResourceLifecycleEvents(coordinators.animationResourceLifecycleEvents());
             editorAccess.bindAnimationParameterGroupLifecycleEvents(
                     coordinators.animationParameterGroupLifecycleEvents());
+            editorAccess.bindParameterBindingLifecycleEvents(coordinators.parameterBindingLifecycleEvents());
             editorAccess.bindParameterStructureLifecycleEvents(coordinators.parameterStructureLifecycleEvents());
             editorAccess.bindModelingSoloService(coordinators.modelingSoloCoordinator());
             editorAccess.bindEventBrokerSupplier(coordinators::currentEventBroker);

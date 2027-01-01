@@ -4,15 +4,21 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.desc;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
 import dev.turboism.adapter.cubism.editor.transaction.RuntimeAuthoringTransactionProvider;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterDefinitionWriteSelectorContract;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ParameterDefinition;
 import dev.turboism.sdk.cubism.model.ParameterMetadata;
@@ -23,6 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -113,6 +120,92 @@ class EditorBackedCubismParameterDefinitionWriteTest {
         assertEquals(2, fixture.propertyEditor.undoRedoRebuilds);
         assertEquals(3, fixture.operation.refreshes);
         assertEquals(0, fixture.operation.finishes);
+    }
+
+    @Test
+    void updateDefinitionEmitsFourPhaseLifecycleAndHonorsVeto() {
+        final Fixture fixture = new Fixture();
+        Host.install(fixture);
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final ParameterStructureLifecycleEvents lifecycleEvents = new ParameterStructureLifecycleEvents();
+        lifecycleEvents.attachEventBroker(broker);
+        final RuntimeEventBroker.Owner owner = broker.admit("param.definition.lifecycle.test");
+        final AtomicBoolean shouldVeto = new AtomicBoolean(false);
+        final List<String> phases = new ArrayList<>();
+        broker.subscribe(owner.key(), ParameterStructureLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BeforeVeto:" + event.operation() + ":"
+                    + event.parameterIds().stream().map(ParameterId::value).toList());
+            if (shouldVeto.get()) {
+                event.cancel("blocked definition update");
+            }
+        });
+        broker.subscribe(
+                owner.key(),
+                ParameterStructureLifecycleEvent.Before.class,
+                event -> phases.add("Before:" + event.operation()));
+        broker.subscribe(
+                owner.key(), ParameterStructureLifecycleEvent.On.class, event -> phases.add("On:" + event.operation()));
+        broker.subscribe(
+                owner.key(),
+                ParameterStructureLifecycleEvent.After.class,
+                event -> phases.add("After:" + event.operation() + ":" + event.succeeded()));
+        owner.activate();
+
+        final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(true), "session-a");
+        access.bindParameterStructureLifecycleEvents(lifecycleEvents);
+        final var parameter = access.active().parameters().find(new ParameterId("ParamAngleX"));
+
+        // 1. Veto blocks with zero edits and zero deferred semantic entry
+        shouldVeto.set(true);
+        final AtomicBoolean semanticEntered = new AtomicBoolean(false);
+        assertThrows(
+                ParameterStructureVetoedException.class,
+                () -> DeferredSemanticLifecycleScope.withDeferredSemantic(
+                        admitted -> {
+                            semanticEntered.set(true);
+                            admitted.getAsBoolean();
+                        },
+                        () -> {
+                            parameter.updateDefinition(new ParameterDefinition(
+                                    new ParameterId("ParamAngleX_Blocked"),
+                                    "Blocked",
+                                    -30.0F,
+                                    0.0F,
+                                    30.0F,
+                                    ParameterType.NORMAL,
+                                    false));
+                            return null;
+                        }));
+        assertEquals(List.of("BeforeVeto:UPDATE_PARAMETER_DEFINITION:[ParamAngleX, ParamAngleX_Blocked]"), phases);
+        assertEquals(0, fixture.editMode.beginCalls);
+        assertFalse(semanticEntered.get());
+
+        // 2. Admitted same-ID updateDefinition(def)
+        shouldVeto.set(false);
+        phases.clear();
+        parameter.updateDefinition(new ParameterDefinition(
+                new ParameterId("ParamAngleX"), "Angle X Renamed", -30.0F, 0.0F, 30.0F, ParameterType.NORMAL, false));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:UPDATE_PARAMETER_DEFINITION:[ParamAngleX]",
+                        "Before:UPDATE_PARAMETER_DEFINITION",
+                        "On:UPDATE_PARAMETER_DEFINITION",
+                        "After:UPDATE_PARAMETER_DEFINITION:true"),
+                phases);
+
+        // 3. Admitted ID-rename updateDefinition(def, metadata)
+        phases.clear();
+        parameter.updateDefinition(
+                new ParameterDefinition(
+                        new ParameterId("ParamAngleX2"), "Angle X2", -45.0F, 0.0F, 45.0F, ParameterType.NORMAL, false),
+                ParameterMetadata.of(2, "Updated notes"));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:UPDATE_PARAMETER_DEFINITION:[ParamAngleX, ParamAngleX2]",
+                        "Before:UPDATE_PARAMETER_DEFINITION",
+                        "On:UPDATE_PARAMETER_DEFINITION",
+                        "After:UPDATE_PARAMETER_DEFINITION:true"),
+                phases);
     }
 
     @Test

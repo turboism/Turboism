@@ -130,12 +130,21 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   Expression/Pose window open/close and expression/pose/motion preview operations
   are included for session-lifecycle consistency.
 - `sdk.cubism.event.ParameterStructureLifecycleEvent` — parameter and
-  parameter-group structure edits (`CREATE_PARAMETER`,
-  `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
-  `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,
-  `MOVE_PARAMETER`); the observation phases require
-  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
-  requires `turboism.cubism.parameter-structure.intercept`.
+  parameter-group structure, definition, combination, and metadata edits
+  (`CREATE_PARAMETER`, `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`,
+  `REMOVE_PARAMETER`, `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`,
+  `RENAME_GROUP`, `MOVE_PARAMETER`, `UPDATE_PARAMETER_DEFINITION`,
+  `SET_PARAMETER_DECIMAL_PLACES`, `SET_PARAMETER_DESCRIPTION`,
+  `COMBINE_PARAMETERS`, `UNCOMBINE_PARAMETERS`, `SET_GROUP_DESCRIPTION`); the
+  observation phases require `turboism.cubism.model.observe` and the synchronous
+  `BeforeVeto` state requires `turboism.cubism.parameter-structure.intercept`.
+- `sdk.cubism.event.ParameterBindingLifecycleEvent` — single-parameter and batch
+  parameter-binding writes (`SET_INTERPOLATION`, `BIND`, `BIND_VALUES`,
+  `CREATE_POINT`, `MOVE_POINT`, `DELETE_POINT`, `UNBIND`,
+  `SET_INTERPOLATIONS_BATCH`, `INVERT_BINDINGS`, `TRANSFER_BINDINGS`,
+  `TRANSFER_BINDINGS_CLAMPED`, `TRANSFER_MORPH_BINDINGS_CLAMPED`); the
+  observation phases require `turboism.cubism.model.observe` and the synchronous
+  `BeforeVeto` state requires `turboism.cubism.parameter-binding.intercept`.
 - `sdk.cubism.event.ShapeCopyPasteLifecycleEvent` — verified shape copy/paste
   writes (`BLEND_PASTE`, `MAPPED_PASTE`, `CONSTRAINT_PASTE`,
   `UPDATE_BLEND_SETTINGS`); the observation phases require
@@ -301,6 +310,7 @@ synchronous subtypes.
   `PsdTextureReplaceLifecycleEvent.BeforeVeto`,
   `AnimationResourceLifecycleEvent.BeforeVeto`,
   `ParameterStructureLifecycleEvent.BeforeVeto`,
+  `ParameterBindingLifecycleEvent.BeforeVeto`,
   `ShapeCopyPasteLifecycleEvent.BeforeVeto`,
   `AnimationParameterBookmarkLifecycleEvent.BeforeVeto`,
   `AnimationParameterGroupLifecycleEvent.BeforeVeto`,
@@ -341,7 +351,8 @@ synchronous subtypes.
   `ModelingGuideLifecycleEvent.Before`,
   `ModelingSoloLifecycleEvent.Before`,
   `ModelingTempSnapshotLifecycleEvent.Before`,
-  `OwViewerLifecycleEvent.Before`, `ParameterStructureLifecycleEvent.Before`,
+  `OwViewerLifecycleEvent.Before`, `ParameterBindingLifecycleEvent.Before`,
+  `ParameterStructureLifecycleEvent.Before`,
   `PhysicsBakeLifecycleEvent.Before`, `PhysicsSettingsLifecycleEvent.Before`,
   `PluginLifecycleEvent.Before`, `ProjectDocumentLifecycleEvent.Before`,
   `PsdTextureReplaceLifecycleEvent.Before`,
@@ -404,7 +415,13 @@ synchronous subtypes.
   `ParameterStructureLifecycleEvent.BeforeVeto` covers `CREATE_PARAMETER`,
   `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
   `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,
-  and `MOVE_PARAMETER`; `ShapeCopyPasteLifecycleEvent.BeforeVeto` covers
+  `MOVE_PARAMETER`, `UPDATE_PARAMETER_DEFINITION`,
+  `SET_PARAMETER_DECIMAL_PLACES`, `SET_PARAMETER_DESCRIPTION`,
+  `COMBINE_PARAMETERS`, `UNCOMBINE_PARAMETERS`, and `SET_GROUP_DESCRIPTION`;
+  `ParameterBindingLifecycleEvent.BeforeVeto` covers `SET_INTERPOLATION`,
+  `BIND`, `BIND_VALUES`, `CREATE_POINT`, `MOVE_POINT`, `DELETE_POINT`, `UNBIND`,
+  `SET_INTERPOLATIONS_BATCH`, `INVERT_BINDINGS`, `TRANSFER_BINDINGS`,
+  `TRANSFER_BINDINGS_CLAMPED`, and `TRANSFER_MORPH_BINDINGS_CLAMPED`; `ShapeCopyPasteLifecycleEvent.BeforeVeto` covers
   `BLEND_PASTE`, `MAPPED_PASTE`, `CONSTRAINT_PASTE`, and
   `UPDATE_BLEND_SETTINGS`;
   `AnimationParameterBookmarkLifecycleEvent.BeforeVeto` covers `CREATE_LABEL`,
@@ -444,6 +461,7 @@ synchronous subtypes.
   `turboism.cubism.psd-replace.intercept`,
   `turboism.cubism.animation-resource.intercept`,
   `turboism.cubism.parameter-structure.intercept`,
+  `turboism.cubism.parameter-binding.intercept`,
   `turboism.cubism.shape-copy-paste.intercept`,
   `turboism.cubism.animation-parameter-bookmark.intercept`,
   `turboism.cubism.ow-viewer.intercept`,

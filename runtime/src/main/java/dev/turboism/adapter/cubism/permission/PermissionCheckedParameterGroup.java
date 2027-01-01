@@ -43,10 +43,10 @@ final class PermissionCheckedParameterGroup implements ParameterGroup {
     public void setDescription(final String description) {
         facade.requireModelWrite("parameterGroup.setDescription");
         Objects.requireNonNull(description, "description");
-        facade.runSemantic(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.SET_PARAMETER_GROUP_DESCRIPTION,
                 delegate.id().value(),
-                delegate::description,
                 () -> delegate.setDescription(description));
     }
 

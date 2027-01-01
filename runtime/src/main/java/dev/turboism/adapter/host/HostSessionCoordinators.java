@@ -162,6 +162,9 @@ final class HostSessionCoordinators {
     private final dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents
             shapeCopyPasteLifecycleEvents =
                     new dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents();
+    private final dev.turboism.adapter.cubism.editor.parameter.ParameterBindingLifecycleEvents
+            parameterBindingLifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.parameter.ParameterBindingLifecycleEvents();
     private final dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents
             parameterStructureLifecycleEvents =
                     new dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents();
@@ -209,6 +212,9 @@ final class HostSessionCoordinators {
                     animationParameterGroupLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     shapeCopyPasteLifecycleEvents::attachEventBroker, shapeCopyPasteLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    parameterBindingLifecycleEvents::attachEventBroker,
+                    parameterBindingLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     parameterStructureLifecycleEvents::attachEventBroker,
                     parameterStructureLifecycleEvents::detachEventBroker));
@@ -461,6 +467,10 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents shapeCopyPasteLifecycleEvents() {
         return shapeCopyPasteLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.editor.parameter.ParameterBindingLifecycleEvents parameterBindingLifecycleEvents() {
+        return parameterBindingLifecycleEvents;
     }
 
     dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents parameterStructureLifecycleEvents() {

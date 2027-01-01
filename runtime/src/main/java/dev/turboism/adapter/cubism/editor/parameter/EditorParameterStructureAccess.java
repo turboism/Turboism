@@ -771,20 +771,30 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         if (current instanceof String existing && existing.equals(description)) {
             return;
         }
-        write(
+        runVetoedVoidLifecycle(
+                ParameterStructureLifecycleEvent.Operation.SET_GROUP_DESCRIPTION,
                 identity,
-                source,
-                model,
+                List.of(),
+                Optional.of(id),
+                Optional.empty(),
                 "Turboism: Set Parameter Folder Description",
                 () -> {
-                    final Object undo = callSites
-                            .newSimpleUndoCreate()
-                            .construct("Turboism: Set Parameter Folder Description", group, null);
-                    callSites.parameterGroupSetDescription().invoke(group, description);
-                    return undo;
-                },
-                () -> description.equals(callSites.parameterGroupDescription().invoke(group)));
-        modelGuard.requireCurrent(identity, model);
+                    write(
+                            identity,
+                            source,
+                            model,
+                            "Turboism: Set Parameter Folder Description",
+                            () -> {
+                                final Object undo = callSites
+                                        .newSimpleUndoCreate()
+                                        .construct("Turboism: Set Parameter Folder Description", group, null);
+                                callSites.parameterGroupSetDescription().invoke(group, description);
+                                return undo;
+                            },
+                            () -> description.equals(
+                                    callSites.parameterGroupDescription().invoke(group)));
+                    modelGuard.requireCurrent(identity, model);
+                });
     }
 
     /**

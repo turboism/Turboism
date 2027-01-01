@@ -8,13 +8,19 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -62,6 +68,110 @@ class EditorBackedCubismCombinedWriteTest {
         assertEquals(Optional.empty(), first.combinedWith());
         assertEquals(Optional.empty(), second.combinedWith());
         assertEquals(2, fixture.editMode.committedEdits);
+    }
+
+    @Test
+    void combineAndUncombineEmitFourPhaseLifecycleHonorVetoAndSkipNoOps() {
+        Fixture fixture = new Fixture();
+        Host.install(fixture);
+        RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        ParameterStructureLifecycleEvents lifecycleEvents = new ParameterStructureLifecycleEvents();
+        lifecycleEvents.attachEventBroker(broker);
+        RuntimeEventBroker.Owner owner = broker.admit("param.combine.lifecycle.test");
+        AtomicBoolean shouldVeto = new AtomicBoolean(false);
+        List<String> phases = new ArrayList<>();
+        broker.subscribe(owner.key(), ParameterStructureLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BeforeVeto:" + event.operation() + ":"
+                    + event.parameterIds().stream().map(ParameterId::value).toList());
+            if (shouldVeto.get()) {
+                event.cancel("blocked combine");
+            }
+        });
+        broker.subscribe(
+                owner.key(),
+                ParameterStructureLifecycleEvent.Before.class,
+                event -> phases.add("Before:" + event.operation()));
+        broker.subscribe(
+                owner.key(), ParameterStructureLifecycleEvent.On.class, event -> phases.add("On:" + event.operation()));
+        broker.subscribe(
+                owner.key(),
+                ParameterStructureLifecycleEvent.After.class,
+                event -> phases.add("After:" + event.operation() + ":" + event.succeeded()));
+        owner.activate();
+
+        var access = new EditorBackedCubismModelAccess(resolver(true), "session-a");
+        access.bindParameterStructureLifecycleEvents(lifecycleEvents);
+        var first = access.active().parameters().find(new ParameterId("ParamA"));
+        var second = access.active().parameters().find(new ParameterId("ParamB"));
+
+        // 1. Vetoed combineWith blocks with zero edits and zero deferred semantic entry
+        shouldVeto.set(true);
+        AtomicBoolean semanticEntered = new AtomicBoolean(false);
+        assertThrows(
+                ParameterStructureVetoedException.class,
+                () -> DeferredSemanticLifecycleScope.withDeferredSemantic(
+                        admitted -> {
+                            semanticEntered.set(true);
+                            admitted.getAsBoolean();
+                        },
+                        () -> {
+                            first.combineWith(second.id());
+                            return null;
+                        }));
+        assertEquals(List.of("BeforeVeto:COMBINE_PARAMETERS:[ParamA, ParamB]"), phases);
+        assertEquals(0, fixture.editMode.beginCalls);
+        assertFalse(semanticEntered.get());
+        assertEquals(Optional.empty(), first.combinedWith());
+
+        // 2. Admitted combineWith emits 4 phases; repeated combineWith is a no-op with zero events
+        shouldVeto.set(false);
+        phases.clear();
+        first.combineWith(second.id());
+        assertEquals(
+                List.of(
+                        "BeforeVeto:COMBINE_PARAMETERS:[ParamA, ParamB]",
+                        "Before:COMBINE_PARAMETERS",
+                        "On:COMBINE_PARAMETERS",
+                        "After:COMBINE_PARAMETERS:true"),
+                phases);
+        phases.clear();
+        first.combineWith(second.id());
+        assertEquals(List.of(), phases);
+
+        // 3. Vetoed uncombine blocks with zero new edits and zero deferred semantic entry
+        int beginsBeforeUncombineVeto = fixture.editMode.beginCalls;
+        shouldVeto.set(true);
+        phases.clear();
+        assertThrows(
+                ParameterStructureVetoedException.class,
+                () -> DeferredSemanticLifecycleScope.withDeferredSemantic(
+                        admitted -> {
+                            semanticEntered.set(true);
+                            admitted.getAsBoolean();
+                        },
+                        () -> {
+                            second.uncombine();
+                            return null;
+                        }));
+        assertEquals(List.of("BeforeVeto:UNCOMBINE_PARAMETERS:[ParamA, ParamB]"), phases);
+        assertEquals(beginsBeforeUncombineVeto, fixture.editMode.beginCalls);
+        assertFalse(semanticEntered.get());
+        assertEquals(Optional.of(second.id()), first.combinedWith());
+
+        // 4. Admitted uncombine emits 4 phases; repeated uncombine is a no-op with zero events
+        shouldVeto.set(false);
+        phases.clear();
+        second.uncombine();
+        assertEquals(
+                List.of(
+                        "BeforeVeto:UNCOMBINE_PARAMETERS:[ParamA, ParamB]",
+                        "Before:UNCOMBINE_PARAMETERS",
+                        "On:UNCOMBINE_PARAMETERS",
+                        "After:UNCOMBINE_PARAMETERS:true"),
+                phases);
+        phases.clear();
+        second.uncombine();
+        assertEquals(List.of(), phases);
     }
 
     @Test
