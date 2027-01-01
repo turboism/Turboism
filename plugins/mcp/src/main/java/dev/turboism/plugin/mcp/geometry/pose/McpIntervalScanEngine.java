@@ -1,0 +1,932 @@
+package dev.turboism.plugin.mcp.geometry.pose;
+
+import dev.turboism.plugin.mcp.geometry.quality.McpEvaluatedMeshQuality;
+import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
+import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
+
+/**
+ * Raster-free, CPU-only adaptive interval scanner for intermediate-pose mesh quality and
+ * tracked-vertex trajectory smoothness.
+ *
+ * <p>Operates strictly on an immutable {@link McpSoftwarePoseEvaluator.ModelPoseSnapshot}
+ * (and optional immutable {@link AnimationTimelineSnapshot}) off the UI thread. Uses a
+ * max-severity priority heap to bisect only intervals whose severity meets or exceeds {@code 1.0},
+ * checking cooperative cancellation and monotonic wall-clock time budgets before every pose
+ * evaluation.</p>
+ *
+ * <p>Note on rest-pose baselines: mesh strain and edge-stretch ratios in this engine are measured
+ * against the model's evaluated default-parameter pose (falling back to stored authoring source
+ * positions when unavailable), whereas {@code turboism.render.inspect} strain overlays compare
+ * directly against stored authoring rest positions.</p>
+ */
+public final class McpIntervalScanEngine {
+
+    /** Default number of uniform initial samples along the interval. */
+    public static final int DEFAULT_INITIAL_SAMPLES = 9;
+
+    /** Minimum allowed sample budget. */
+    public static final int MIN_BUDGET = 2;
+
+    /** Maximum allowed sample budget. */
+    public static final int MAX_BUDGET = 1024;
+
+    /** Default total pose evaluation budget. */
+    public static final int DEFAULT_BUDGET = 64;
+
+    /** Maximum allowed initial sample count. */
+    public static final int MAX_INITIAL_SAMPLES = 256;
+
+    /** Default time budget in milliseconds. */
+    public static final long DEFAULT_TIME_BUDGET_MS = 5_000L;
+
+    /** Maximum allowed time budget in milliseconds. */
+    public static final long MAX_TIME_BUDGET_MS = 30_000L;
+
+    /** Default number of worst poses returned. */
+    public static final int DEFAULT_TOP_K = 5;
+
+    /** Maximum number of worst poses returned. */
+    public static final int MAX_TOP_K = 32;
+
+    /** Default maximum worst triangle indices reported per problem mesh. */
+    public static final int DEFAULT_MAX_WORST_TRIANGLES_PER_MESH = 8;
+
+    /** Maximum worst triangle indices reported per problem mesh. */
+    public static final int MAX_WORST_TRIANGLES_PER_MESH = 32;
+
+    /** Default tracked-vertex midpoint deviation threshold in model coordinates. */
+    public static final double DEFAULT_MAX_MIDPOINT_DEVIATION = 5.0;
+
+    /** Default minimum frame step in animation mode. */
+    public static final double DEFAULT_ANIMATION_MIN_STEP = 0.25;
+
+    /** Default normalized step in multi-axis parameter path mode. */
+    public static final double DEFAULT_NORMALIZED_MIN_STEP = 1.0e-3;
+
+    /** Maximum number of flagged interval summaries retained in the report. */
+    public static final int MAX_FLAGGED_INTERVALS = 64;
+
+    private McpIntervalScanEngine() {}
+
+    /** Deterministic termination reason for an interval scan. */
+    public enum StopReason {
+        /** All intervals had severity below threshold and the priority heap emptied naturally. */
+        CONVERGED,
+        /** The pose evaluation sample budget was reached while flagged intervals remained. */
+        BUDGET_EXHAUSTED,
+        /** Remaining flagged intervals were narrower than {@code minStep}. */
+        MIN_STEP_REACHED,
+        /** The wall-clock {@code timeBudgetMs} was exceeded before convergence. */
+        TIME_BUDGET_EXCEEDED,
+        /** Cooperative cancellation was signalled by the caller. */
+        CANCELLED
+    }
+
+    /**
+     * Vertex tracking specification for one ArtMesh.
+     *
+     * @param objectId ArtMesh identifier
+     * @param vertexIndices 0-based vertex indices to track
+     */
+    public record TrackedVertexSpec(String objectId, List<Integer> vertexIndices) {
+        /**
+         * Creates a validated tracked-vertex specification.
+         *
+         * @param objectId ArtMesh identifier
+         * @param vertexIndices 0-based vertex indices to track
+         */
+        public TrackedVertexSpec {
+            Objects.requireNonNull(objectId, "objectId");
+            if (objectId.isBlank()) {
+                throw new IllegalArgumentException("tracked vertex objectId must not be blank");
+            }
+            vertexIndices = vertexIndices == null ? List.of() : List.copyOf(vertexIndices);
+            if (vertexIndices.isEmpty()) {
+                throw new IllegalArgumentException("tracked vertexIndices must not be empty");
+            }
+            for (Integer idx : vertexIndices) {
+                if (idx == null || idx < 0) {
+                    throw new IllegalArgumentException("tracked vertex index must be non-negative");
+                }
+            }
+        }
+    }
+
+    /**
+     * Measured nonlinear midpoint deviation for one tracked vertex.
+     *
+     * @param objectId ArtMesh identifier
+     * @param vertexIndex 0-based tracked vertex index
+     * @param deviation Euclidean distance between actual and chord-interpolated midpoint position
+     * @param actualX evaluated midpoint X coordinate
+     * @param actualY evaluated midpoint Y coordinate
+     * @param expectedX linearly interpolated chord midpoint X coordinate
+     * @param expectedY linearly interpolated chord midpoint Y coordinate
+     */
+    public record TrackedVertexDeviation(
+            String objectId,
+            int vertexIndex,
+            double deviation,
+            double actualX,
+            double actualY,
+            double expectedX,
+            double expectedY) {
+
+        /**
+         * Converts this tracked-vertex deviation record to a JSON-ready map.
+         *
+         * @return immutable map representation
+         */
+        public Map<String, Object> toMap() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("objectId", objectId);
+            out.put("vertexIndex", vertexIndex);
+            out.put("deviation", deviation);
+            out.put("actual", Map.of("x", actualX, "y", actualY));
+            out.put("expected", Map.of("x", expectedX, "y", expectedY));
+            return Map.copyOf(out);
+        }
+    }
+
+    /**
+     * Combined mesh-quality and tracked-vertex thresholds for interval scanning.
+     *
+     * @param meshQuality evaluated mesh quality thresholds
+     * @param maxMidpointDeviation maximum tolerated midpoint linear-interpolation deviation (> 0)
+     */
+    public record ScanThresholds(McpEvaluatedMeshQuality.Thresholds meshQuality, double maxMidpointDeviation) {
+
+        /**
+         * Creates validated scan thresholds.
+         *
+         * @param meshQuality evaluated mesh quality thresholds
+         * @param maxMidpointDeviation maximum tolerated midpoint linear-interpolation deviation (> 0)
+         */
+        public ScanThresholds {
+            Objects.requireNonNull(meshQuality, "meshQuality");
+            if (!Double.isFinite(maxMidpointDeviation)
+                    || maxMidpointDeviation < 1.0e-6
+                    || maxMidpointDeviation > 1.0e6) {
+                throw new IllegalArgumentException("maxMidpointDeviation must be finite and in [1e-6, 1e6]");
+            }
+        }
+
+        /**
+         * Returns default scan thresholds.
+         *
+         * @return default threshold configuration
+         */
+        public static ScanThresholds defaults() {
+            return new ScanThresholds(McpEvaluatedMeshQuality.Thresholds.defaults(), DEFAULT_MAX_MIDPOINT_DEVIATION);
+        }
+
+        /**
+         * Converts thresholds to a JSON-ready map.
+         *
+         * @return immutable map representation
+         */
+        public Map<String, Object> toMap() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("maxEdgeStretch", meshQuality.maxEdgeStretch());
+            out.put("degenerateAreaRatio", meshQuality.degenerateAreaRatio());
+            out.put("minAngleDegrees", meshQuality.minAngleDegrees());
+            out.put("maxAspectRatio", meshQuality.maxAspectRatio());
+            out.put("maxMidpointDeviation", maxMidpointDeviation);
+            return Map.copyOf(out);
+        }
+    }
+
+    /**
+     * Immutable offline copy of one scalar animation keyframe.
+     *
+     * @param frame keyframe index in track-local frames
+     * @param value finite scalar value
+     * @param curveType outgoing curve type (defaults to LINEAR when null)
+     * @param outHandle optional outgoing Bezier handle
+     * @param inHandle optional incoming Bezier handle
+     */
+    public record AnimationCurveKeyframe(
+            int frame,
+            double value,
+            AnimationCurveType curveType,
+            AnimationBezierHandle outHandle,
+            AnimationBezierHandle inHandle) {
+        /**
+         * Creates a validated scalar keyframe copy.
+         *
+         * @param frame keyframe index in scene frames
+         * @param value finite scalar value
+         * @param curveType outgoing curve type (defaults to LINEAR when null)
+         * @param outHandle optional outgoing Bezier handle
+         * @param inHandle optional incoming Bezier handle
+         */
+        public AnimationCurveKeyframe {
+            if (!Double.isFinite(value)) {
+                throw new IllegalArgumentException("animation keyframe value must be finite");
+            }
+            curveType = curveType == null ? AnimationCurveType.LINEAR : curveType;
+        }
+    }
+
+    /**
+     * Immutable offline copy of one animated parameter curve with optional fade-in/fade-out durations.
+     *
+     * @param parameterId Live2D parameter identifier
+     * @param keyframes scalar keyframes on this curve sorted by frame ascending
+     * @param fadeInMillis non-negative fade-in duration in milliseconds ({@code 0} when disabled)
+     * @param fadeOutMillis non-negative fade-out duration in milliseconds ({@code 0} when disabled)
+     * @param defaultValue model parameter default value used as the fade blend baseline
+     */
+    public record AnimationParameterCurve(
+            String parameterId,
+            List<AnimationCurveKeyframe> keyframes,
+            int fadeInMillis,
+            int fadeOutMillis,
+            float defaultValue) {
+        /**
+         * Creates an immutable parameter curve sorted by frame ascending.
+         *
+         * @param parameterId Live2D parameter identifier
+         * @param keyframes scalar keyframes on this curve
+         * @param fadeInMillis non-negative fade-in duration in milliseconds
+         * @param fadeOutMillis non-negative fade-out duration in milliseconds
+         * @param defaultValue model parameter default value used as fade baseline
+         */
+        public AnimationParameterCurve {
+            Objects.requireNonNull(parameterId, "parameterId");
+            final List<AnimationCurveKeyframe> sorted = new ArrayList<>(Objects.requireNonNull(keyframes, "keyframes"));
+            sorted.sort(Comparator.comparingInt(AnimationCurveKeyframe::frame));
+            keyframes = List.copyOf(sorted);
+            if (fadeInMillis < 0 || fadeOutMillis < 0) {
+                throw new IllegalArgumentException("fadeInMillis and fadeOutMillis must be >= 0");
+            }
+            if (!Float.isFinite(defaultValue)) {
+                throw new IllegalArgumentException("defaultValue must be finite");
+            }
+        }
+
+        /**
+         * Convenience constructor for a curve with no fade-in/fade-out and {@code 0.0f} default baseline.
+         *
+         * @param parameterId Live2D parameter identifier
+         * @param keyframes scalar keyframes on this curve
+         */
+        public AnimationParameterCurve(final String parameterId, final List<AnimationCurveKeyframe> keyframes) {
+            this(parameterId, keyframes, 0, 0, 0.0f);
+        }
+
+        /**
+         * Evaluates this curve at any floating-point frame position using
+         * {@code AnimationCurveTools#evaluateScalarSegment}.
+         *
+         * @param frame target floating-point frame position
+         * @return evaluated scalar value, or {@code null} when the curve has no keyframes
+         */
+        public Float evaluateAt(final double frame) {
+            return McpIntervalScanExecutor.evaluateCurveAt(this, frame);
+        }
+    }
+
+    /**
+     * Immutable offline snapshot of an animation scene/track's scalar parameter curves and track timing.
+     *
+     * @param animationName animation document name
+     * @param sceneGuid scene GUID
+     * @param sceneName scene display name
+     * @param trackGuid Live2D model track GUID
+     * @param trackName Live2D model track display name
+     * @param framesPerSecond timeline FPS
+     * @param sceneStartFrame scene start frame
+     * @param sceneDurationFrames scene duration in frames
+     * @param trackStartFrame track start frame in scene coordinates
+     * @param trackDurationFrames track duration in frames ({@code <= 0} means unbounded)
+     * @param trackInternalOffset internal frame offset into track content
+     * @param trackRepeat whether the track repeats modulo {@code trackDurationFrames}
+     * @param curves active scalar parameter curves
+     */
+    public record AnimationTimelineSnapshot(
+            String animationName,
+            String sceneGuid,
+            String sceneName,
+            String trackGuid,
+            String trackName,
+            double framesPerSecond,
+            int sceneStartFrame,
+            int sceneDurationFrames,
+            int trackStartFrame,
+            int trackDurationFrames,
+            int trackInternalOffset,
+            boolean trackRepeat,
+            List<AnimationParameterCurve> curves) {
+        /**
+         * Creates an immutable animation timeline snapshot.
+         *
+         * @param animationName animation document name
+         * @param sceneGuid scene GUID
+         * @param sceneName scene display name
+         * @param trackGuid Live2D model track GUID
+         * @param trackName Live2D model track display name
+         * @param framesPerSecond timeline FPS
+         * @param sceneStartFrame scene start frame
+         * @param sceneDurationFrames scene duration in frames
+         * @param trackStartFrame track start frame in scene coordinates
+         * @param trackDurationFrames track duration in frames
+         * @param trackInternalOffset internal frame offset into track content
+         * @param trackRepeat whether the track repeats after its duration
+         * @param curves active scalar parameter curves
+         */
+        public AnimationTimelineSnapshot {
+            curves = curves == null ? List.of() : List.copyOf(curves);
+        }
+
+        /**
+         * Convenience constructor defaulting track timing to match scene bounds with zero internal offset and no repeat.
+         *
+         * @param animationName animation document name
+         * @param sceneGuid scene GUID
+         * @param sceneName scene display name
+         * @param trackGuid Live2D model track GUID
+         * @param trackName Live2D model track display name
+         * @param framesPerSecond timeline FPS
+         * @param sceneStartFrame scene start frame
+         * @param sceneDurationFrames scene duration in frames
+         * @param curves active scalar parameter curves
+         */
+        public AnimationTimelineSnapshot(
+                final String animationName,
+                final String sceneGuid,
+                final String sceneName,
+                final String trackGuid,
+                final String trackName,
+                final double framesPerSecond,
+                final int sceneStartFrame,
+                final int sceneDurationFrames,
+                final List<AnimationParameterCurve> curves) {
+            this(
+                    animationName,
+                    sceneGuid,
+                    sceneName,
+                    trackGuid,
+                    trackName,
+                    framesPerSecond,
+                    sceneStartFrame,
+                    sceneDurationFrames,
+                    sceneStartFrame,
+                    sceneDurationFrames,
+                    0,
+                    false,
+                    curves);
+        }
+
+        /**
+         * Maps a scene frame coordinate into track-relative elapsed frames {@code [0, trackDurationFrames]}
+         * according to {@code trackStartFrame}, {@code trackDurationFrames}, and {@code trackRepeat}.
+         *
+         * @param sceneFrame scene frame coordinate
+         * @return track-relative elapsed frame, or {@code null} when {@code sceneFrame} lies outside
+         *         the track's active playback span
+         */
+        public Double mapTrackRelativeFrame(final double sceneFrame) {
+            return McpIntervalScanExecutor.mapTrackRelativeFrame(this, sceneFrame);
+        }
+    }
+
+    /** Sealed scan source defining the 1D coordinate domain and pose mapping. */
+    public sealed interface ScanSource permits ParameterPathSource, AnimationTimelineSource {
+        /**
+         * Returns the scan mode identifier ({@code "parameter_path"} or {@code "animation"}).
+         *
+         * @return mode string
+         */
+        String mode();
+
+        /**
+         * Returns the start coordinate of the scanned interval.
+         *
+         * @return start coordinate
+         */
+        double rangeStart();
+
+        /**
+         * Returns the end coordinate of the scanned interval.
+         *
+         * @return end coordinate
+         */
+        double rangeEnd();
+
+        /**
+         * Evaluates the parameter override map at coordinate {@code u}.
+         *
+         * @param u coordinate within {@code [rangeStart(), rangeEnd()]}
+         * @return immutable map of parameter ID to float value
+         */
+        Map<String, Float> poseAt(double u);
+
+        /**
+         * Returns the frame number at coordinate {@code u}, or {@code null} in parameter-path mode.
+         *
+         * @param u coordinate
+         * @return frame coordinate or {@code null}
+         */
+        Double frameAt(double u);
+
+        /**
+         * Returns JSON-ready metadata describing the scan source.
+         *
+         * @return metadata map
+         */
+        Map<String, Object> metadata();
+    }
+
+    /**
+     * Parameter-path scan source covering 1-axis, 2-axis linked, or multi-axis vectors.
+     *
+     * @param axes ordered list of moving parameter IDs
+     * @param startParameters start values for all moving parameters
+     * @param endParameters end values for all moving parameters
+     * @param fixedParameters constant parameter overrides applied to every sample
+     * @param singleAxisNativeCoord when {@code true} and {@code axes.size() == 1}, coordinate {@code u}
+     *        is the parameter value itself rather than normalized {@code [0, 1]}
+     */
+    public record ParameterPathSource(
+            List<String> axes,
+            Map<String, Float> startParameters,
+            Map<String, Float> endParameters,
+            Map<String, Float> fixedParameters,
+            boolean singleAxisNativeCoord)
+            implements ScanSource {
+
+        /**
+         * Creates a validated parameter-path scan source.
+         *
+         * @param axes ordered list of moving parameter IDs
+         * @param startParameters start values for all moving parameters
+         * @param endParameters end values for all moving parameters
+         * @param fixedParameters constant parameter overrides applied to every sample
+         * @param singleAxisNativeCoord when {@code true} and {@code axes.size() == 1}, coordinate {@code u}
+         *        is the parameter value itself rather than normalized {@code [0, 1]}
+         */
+        public ParameterPathSource {
+            axes = List.copyOf(Objects.requireNonNull(axes, "axes"));
+            startParameters = Collections.unmodifiableMap(
+                    new LinkedHashMap<>(Objects.requireNonNull(startParameters, "startParameters")));
+            endParameters = Collections.unmodifiableMap(
+                    new LinkedHashMap<>(Objects.requireNonNull(endParameters, "endParameters")));
+            fixedParameters = fixedParameters == null
+                    ? Map.of()
+                    : Collections.unmodifiableMap(new LinkedHashMap<>(fixedParameters));
+            if (axes.isEmpty()) {
+                throw new IllegalArgumentException("parameter_path requires at least one moving parameter");
+            }
+            boolean anyDiff = false;
+            for (String axis : axes) {
+                final Float a = startParameters.get(axis);
+                final Float b = endParameters.get(axis);
+                if (a == null || b == null || !Float.isFinite(a) || !Float.isFinite(b)) {
+                    throw new IllegalArgumentException("start and end values must be finite for parameter: " + axis);
+                }
+                if (Float.compare(a, b) != 0) {
+                    anyDiff = true;
+                }
+            }
+            if (!anyDiff) {
+                throw new IllegalArgumentException("parameter_path start and end poses must differ");
+            }
+            if (singleAxisNativeCoord && axes.size() != 1) {
+                throw new IllegalArgumentException("singleAxisNativeCoord requires exactly one axis");
+            }
+        }
+
+        @Override
+        public String mode() {
+            return "parameter_path";
+        }
+
+        @Override
+        public double rangeStart() {
+            return singleAxisNativeCoord ? startParameters.get(axes.get(0)) : 0.0;
+        }
+
+        @Override
+        public double rangeEnd() {
+            return singleAxisNativeCoord ? endParameters.get(axes.get(0)) : 1.0;
+        }
+
+        @Override
+        public Map<String, Float> poseAt(final double u) {
+            final Map<String, Float> pose = new LinkedHashMap<>(fixedParameters);
+            if (singleAxisNativeCoord) {
+                pose.put(axes.get(0), (float) u);
+            } else {
+                for (String axis : axes) {
+                    final double a = startParameters.get(axis);
+                    final double b = endParameters.get(axis);
+                    pose.put(axis, (float) (a + u * (b - a)));
+                }
+            }
+            return Collections.unmodifiableMap(pose);
+        }
+
+        @Override
+        public Double frameAt(final double u) {
+            return null;
+        }
+
+        @Override
+        public Map<String, Object> metadata() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("axes", axes);
+            out.put("coordinateSpace", singleAxisNativeCoord ? "parameter_value" : "normalized_t");
+            out.put("startParameters", McpIntervalScanExecutor.toParameterEntries(startParameters));
+            out.put("endParameters", McpIntervalScanExecutor.toParameterEntries(endParameters));
+            out.put("fixedParameters", McpIntervalScanExecutor.toParameterEntries(fixedParameters));
+            return Map.copyOf(out);
+        }
+    }
+
+    /**
+     * Animation-timeline scan source evaluated offline via {@code AnimationCurveTools} with track
+     * timing ({@code trackStartFrame}, {@code trackDurationFrames}, {@code trackInternalOffset},
+     * {@code trackRepeat}) and per-attribute fade-in/fade-out blending.
+     *
+     * @param timeline immutable animation curve snapshot
+     * @param startFrame start frame (inclusive)
+     * @param endFrame end frame (inclusive, must be strictly greater than {@code startFrame})
+     * @param fixedParameters optional constant parameter overrides
+     */
+    public record AnimationTimelineSource(
+            AnimationTimelineSnapshot timeline, double startFrame, double endFrame, Map<String, Float> fixedParameters)
+            implements ScanSource {
+
+        /**
+         * Creates a validated animation-timeline scan source.
+         *
+         * @param timeline immutable animation curve snapshot
+         * @param startFrame start frame (inclusive)
+         * @param endFrame end frame (inclusive, must be strictly greater than {@code startFrame})
+         * @param fixedParameters optional constant parameter overrides
+         */
+        public AnimationTimelineSource {
+            Objects.requireNonNull(timeline, "timeline");
+            if (!Double.isFinite(startFrame) || !Double.isFinite(endFrame) || startFrame >= endFrame) {
+                throw new IllegalArgumentException("animation scan requires finite startFrame < endFrame");
+            }
+            fixedParameters = fixedParameters == null
+                    ? Map.of()
+                    : Collections.unmodifiableMap(new LinkedHashMap<>(fixedParameters));
+        }
+
+        @Override
+        public String mode() {
+            return "animation";
+        }
+
+        @Override
+        public double rangeStart() {
+            return startFrame;
+        }
+
+        @Override
+        public double rangeEnd() {
+            return endFrame;
+        }
+
+        @Override
+        public Map<String, Float> poseAt(final double frame) {
+            return McpIntervalScanExecutor.evaluateTimelinePose(timeline, fixedParameters, frame);
+        }
+
+        @Override
+        public Double frameAt(final double u) {
+            return u;
+        }
+
+        @Override
+        public Map<String, Object> metadata() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("animationName", timeline.animationName());
+            out.put("sceneGuid", timeline.sceneGuid());
+            out.put("sceneName", timeline.sceneName());
+            out.put("trackGuid", timeline.trackGuid());
+            out.put("trackName", timeline.trackName());
+            out.put("framesPerSecond", timeline.framesPerSecond());
+            out.put("startFrame", startFrame);
+            out.put("endFrame", endFrame);
+            out.put("curveCount", timeline.curves().size());
+            out.put("fixedParameters", McpIntervalScanExecutor.toParameterEntries(fixedParameters));
+            return Collections.unmodifiableMap(out);
+        }
+    }
+
+    /**
+     * Complete validated scan configuration passed to {@link #scan}.
+     *
+     * @param source parameter-path or animation-timeline scan source
+     * @param targetArtMeshIds optional ArtMesh ID filter
+     * @param targetDeformerIds optional Deformer ID filter (expanded to descendants)
+     * @param targetPartIds optional Part ID filter (expanded to descendants)
+     * @param trackedVertices optional tracked vertex list for midpoint deviation checks
+     * @param thresholds quality and deviation thresholds
+     * @param initialSamples uniform initial sample count in {@code [2, 256]}
+     * @param budget total pose evaluation budget in {@code [2, 1024]}
+     * @param minStep minimum interval span before stopping bisection (> 0)
+     * @param timeBudgetMs wall-clock budget in milliseconds in {@code [1, 30000]}
+     * @param topK maximum worst poses to report in {@code [1, 32]}
+     * @param maxWorstTrianglesPerMesh maximum worst triangle indices per problem mesh in {@code [1, 32]}
+     */
+    public record ScanConfig(
+            ScanSource source,
+            Set<String> targetArtMeshIds,
+            Set<String> targetDeformerIds,
+            Set<String> targetPartIds,
+            List<TrackedVertexSpec> trackedVertices,
+            ScanThresholds thresholds,
+            int initialSamples,
+            int budget,
+            double minStep,
+            long timeBudgetMs,
+            int topK,
+            int maxWorstTrianglesPerMesh) {
+
+        /**
+         * Creates a validated scan configuration.
+         *
+         * @param source parameter-path or animation-timeline scan source
+         * @param targetArtMeshIds optional ArtMesh ID filter
+         * @param targetDeformerIds optional Deformer ID filter (expanded to descendants)
+         * @param targetPartIds optional Part ID filter (expanded to descendants)
+         * @param trackedVertices optional tracked vertex list for midpoint deviation checks
+         * @param thresholds quality and deviation thresholds
+         * @param initialSamples uniform initial sample count in {@code [2, 256]}
+         * @param budget total pose evaluation budget in {@code [2, 1024]}
+         * @param minStep minimum interval span before stopping bisection (> 0)
+         * @param timeBudgetMs wall-clock budget in milliseconds in {@code [1, 30000]}
+         * @param topK maximum worst poses to report in {@code [1, 32]}
+         * @param maxWorstTrianglesPerMesh maximum worst triangle indices per problem mesh in {@code [1, 32]}
+         */
+        public ScanConfig {
+            Objects.requireNonNull(source, "source");
+            targetArtMeshIds = targetArtMeshIds == null ? Set.of() : Set.copyOf(targetArtMeshIds);
+            targetDeformerIds = targetDeformerIds == null ? Set.of() : Set.copyOf(targetDeformerIds);
+            targetPartIds = targetPartIds == null ? Set.of() : Set.copyOf(targetPartIds);
+            trackedVertices = trackedVertices == null ? List.of() : List.copyOf(trackedVertices);
+            thresholds = thresholds == null ? ScanThresholds.defaults() : thresholds;
+            if (budget < MIN_BUDGET || budget > MAX_BUDGET) {
+                throw new IllegalArgumentException("budget must be in [" + MIN_BUDGET + ", " + MAX_BUDGET + "]");
+            }
+            if (initialSamples < 2 || initialSamples > MAX_INITIAL_SAMPLES) {
+                throw new IllegalArgumentException("initialSamples must be in [2, " + MAX_INITIAL_SAMPLES + "]");
+            }
+            if (!Double.isFinite(minStep) || minStep <= 0.0) {
+                throw new IllegalArgumentException("minStep must be positive and finite");
+            }
+            if (timeBudgetMs < 1 || timeBudgetMs > MAX_TIME_BUDGET_MS) {
+                throw new IllegalArgumentException("timeBudgetMs must be in [1, " + MAX_TIME_BUDGET_MS + "]");
+            }
+            if (topK < 1 || topK > MAX_TOP_K) {
+                throw new IllegalArgumentException("topK must be in [1, " + MAX_TOP_K + "]");
+            }
+            if (maxWorstTrianglesPerMesh < 1 || maxWorstTrianglesPerMesh > MAX_WORST_TRIANGLES_PER_MESH) {
+                throw new IllegalArgumentException(
+                        "maxWorstTrianglesPerMesh must be in [1, " + MAX_WORST_TRIANGLES_PER_MESH + "]");
+            }
+        }
+    }
+
+    /**
+     * Summary of one interval whose severity met or exceeded {@code 1.0}.
+     *
+     * @param start interval left coordinate
+     * @param end interval right coordinate
+     * @param severity combined severity score for this interval
+     * @param flippedTriangles maximum flipped triangle count at interval endpoints
+     * @param degenerateTriangles maximum degenerate triangle count at interval endpoints
+     * @param maxEdgeStretch maximum edge stretch ratio at interval endpoints
+     * @param midpointDeviation tracked-vertex midpoint deviation observed for this interval
+     */
+    public record IntervalSummary(
+            double start,
+            double end,
+            double severity,
+            int flippedTriangles,
+            int degenerateTriangles,
+            double maxEdgeStretch,
+            double midpointDeviation) {
+
+        /**
+         * Converts this interval summary to a JSON-ready map.
+         *
+         * @return immutable map representation
+         */
+        public Map<String, Object> toMap() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("start", start);
+            out.put("end", end);
+            out.put("severity", severity);
+            out.put("flippedTriangles", flippedTriangles);
+            out.put("degenerateTriangles", degenerateTriangles);
+            out.put("maxEdgeStretch", maxEdgeStretch);
+            out.put("midpointDeviation", midpointDeviation);
+            return Map.copyOf(out);
+        }
+    }
+
+    /**
+     * Structured diagnostic report for one evaluated worst pose.
+     *
+     * @param rank 1-based rank among worst poses
+     * @param coordinate scan coordinate
+     * @param frame animation frame coordinate, or {@code null} in parameter-path mode
+     * @param parameters parameter values evaluated at this pose
+     * @param severity total severity score
+     * @param flippedTriangles total flipped triangles across target meshes
+     * @param degenerateTriangles total degenerate triangles across target meshes
+     * @param maxEdgeStretch maximum edge stretch across target meshes
+     * @param maxStrain maximum normalized strain across target meshes
+     * @param minAngleDegrees minimum interior angle across target meshes
+     * @param maxAspectRatio maximum finite aspect ratio across target meshes
+     * @param midpointDeviation maximum tracked-vertex midpoint deviation at this pose
+     * @param worstTrackedVertex worst tracked vertex deviation details, or {@code null}
+     * @param problemMeshes list of problem ArtMeshes at this pose
+     */
+    public record PoseReport(
+            int rank,
+            double coordinate,
+            Double frame,
+            Map<String, Float> parameters,
+            double severity,
+            int flippedTriangles,
+            int degenerateTriangles,
+            double maxEdgeStretch,
+            double maxStrain,
+            double minAngleDegrees,
+            double maxAspectRatio,
+            double midpointDeviation,
+            TrackedVertexDeviation worstTrackedVertex,
+            List<McpEvaluatedMeshQuality.MeshQualityReport> problemMeshes) {
+
+        /**
+         * Creates an immutable pose diagnostic report.
+         *
+         * @param rank 1-based rank among worst poses
+         * @param coordinate scan coordinate
+         * @param frame animation frame coordinate, or {@code null} in parameter-path mode
+         * @param parameters parameter values evaluated at this pose
+         * @param severity total severity score
+         * @param flippedTriangles total flipped triangles across target meshes
+         * @param degenerateTriangles total degenerate triangles across target meshes
+         * @param maxEdgeStretch maximum edge stretch across target meshes
+         * @param maxStrain maximum normalized strain across target meshes
+         * @param minAngleDegrees minimum interior angle across target meshes
+         * @param maxAspectRatio maximum finite aspect ratio across target meshes
+         * @param midpointDeviation maximum tracked-vertex midpoint deviation at this pose
+         * @param worstTrackedVertex worst tracked vertex deviation details, or {@code null}
+         * @param problemMeshes list of problem ArtMeshes at this pose
+         */
+        public PoseReport {
+            parameters = Collections.unmodifiableMap(new LinkedHashMap<>(parameters));
+            problemMeshes = problemMeshes == null ? List.of() : List.copyOf(problemMeshes);
+        }
+
+        /**
+         * Converts this pose report to a JSON-ready map.
+         *
+         * @return immutable map representation
+         */
+        public Map<String, Object> toMap() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("rank", rank);
+            out.put("coordinate", coordinate);
+            out.put("frame", frame);
+            out.put("parameters", McpIntervalScanExecutor.toParameterEntries(parameters));
+            out.put("severity", severity);
+            out.put("flippedTriangles", flippedTriangles);
+            out.put("degenerateTriangles", degenerateTriangles);
+            out.put("maxEdgeStretch", maxEdgeStretch);
+            out.put("maxStrain", maxStrain);
+            out.put("minAngleDegrees", minAngleDegrees);
+            out.put("maxAspectRatio", maxAspectRatio);
+            out.put("midpointDeviation", midpointDeviation);
+            out.put("worstTrackedVertex", worstTrackedVertex == null ? null : worstTrackedVertex.toMap());
+            out.put(
+                    "problemMeshes",
+                    problemMeshes.stream()
+                            .map(McpEvaluatedMeshQuality.MeshQualityReport::toMap)
+                            .toList());
+            return Collections.unmodifiableMap(out);
+        }
+    }
+
+    /**
+     * Complete structured output of an adaptive interval scan.
+     *
+     * @param mode scan mode ({@code "parameter_path"} or {@code "animation"})
+     * @param scanSource scan source metadata
+     * @param stopReason deterministic termination reason
+     * @param evaluatedSamples total poses evaluated
+     * @param initialSamples uniform initial samples evaluated
+     * @param refinedSamples bisection midpoint samples evaluated
+     * @param budget configured sample budget
+     * @param minStep configured minimum interval span
+     * @param timeBudgetMs configured wall-clock budget in ms
+     * @param elapsedMs elapsed wall-clock time in ms
+     * @param thresholds effective thresholds
+     * @param targetMeshCount number of target ArtMeshes scanned
+     * @param trackedVertexCount total number of tracked vertices
+     * @param totalFlaggedIntervals total intervals observed with severity >= 1.0
+     * @param worstSeverity highest pose severity observed
+     * @param maxFlippedTriangles highest flipped triangle count observed
+     * @param maxDegenerateTriangles highest degenerate triangle count observed
+     * @param maxEdgeStretch highest edge stretch ratio observed
+     * @param maxMidpointDeviation highest tracked-vertex midpoint deviation observed
+     * @param minAngleDegrees lowest interior angle observed across evaluated poses
+     * @param maxAspectRatio highest aspect ratio observed across evaluated poses
+     * @param flaggedIntervals bounded top flagged intervals
+     * @param worstPoses top-K worst poses sorted by severity descending
+     */
+    public record ScanReport(
+            String mode,
+            Map<String, Object> scanSource,
+            StopReason stopReason,
+            int evaluatedSamples,
+            int initialSamples,
+            int refinedSamples,
+            int budget,
+            double minStep,
+            long timeBudgetMs,
+            long elapsedMs,
+            ScanThresholds thresholds,
+            int targetMeshCount,
+            int trackedVertexCount,
+            int totalFlaggedIntervals,
+            double worstSeverity,
+            int maxFlippedTriangles,
+            int maxDegenerateTriangles,
+            double maxEdgeStretch,
+            double maxMidpointDeviation,
+            double minAngleDegrees,
+            double maxAspectRatio,
+            List<IntervalSummary> flaggedIntervals,
+            List<PoseReport> worstPoses) {
+
+        /**
+         * Creates an immutable scan report.
+         *
+         * @param mode scan mode ({@code "parameter_path"} or {@code "animation"})
+         * @param scanSource scan source metadata
+         * @param stopReason deterministic termination reason
+         * @param evaluatedSamples total poses evaluated
+         * @param initialSamples uniform initial samples evaluated
+         * @param refinedSamples bisection midpoint samples evaluated
+         * @param budget configured sample budget
+         * @param minStep configured minimum interval span
+         * @param timeBudgetMs configured wall-clock budget in ms
+         * @param elapsedMs elapsed wall-clock time in ms
+         * @param thresholds effective thresholds
+         * @param targetMeshCount number of target ArtMeshes scanned
+         * @param trackedVertexCount total number of tracked vertices
+         * @param totalFlaggedIntervals total intervals observed with severity >= 1.0
+         * @param worstSeverity highest pose severity observed
+         * @param maxFlippedTriangles highest flipped triangle count observed
+         * @param maxDegenerateTriangles highest degenerate triangle count observed
+         * @param maxEdgeStretch highest edge stretch ratio observed
+         * @param maxMidpointDeviation highest tracked-vertex midpoint deviation observed
+         * @param minAngleDegrees lowest interior angle observed across evaluated poses
+         * @param maxAspectRatio highest aspect ratio observed across evaluated poses
+         * @param flaggedIntervals bounded top flagged intervals
+         * @param worstPoses top-K worst poses sorted by severity descending
+         */
+        public ScanReport {
+            scanSource = Collections.unmodifiableMap(new LinkedHashMap<>(scanSource));
+            flaggedIntervals = flaggedIntervals == null ? List.of() : List.copyOf(flaggedIntervals);
+            worstPoses = worstPoses == null ? List.of() : List.copyOf(worstPoses);
+        }
+    }
+
+    /**
+     * Executes a raster-free adaptive interval scan on an immutable model snapshot.
+     *
+     * @param snapshot immutable model pose snapshot captured on the UI thread
+     * @param config validated scan configuration
+     * @param isCancelled cooperative cancellation predicate (checked before every pose evaluation)
+     * @param clockNanos monotonic nanosecond clock supplier (e.g. {@link System#nanoTime})
+     * @return structured scan report with deterministic {@link StopReason}
+     */
+    public static ScanReport scan(
+            final McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot,
+            final ScanConfig config,
+            final BooleanSupplier isCancelled,
+            final LongSupplier clockNanos) {
+        return McpIntervalScanExecutor.scan(snapshot, config, isCancelled, clockNanos);
+    }
+}

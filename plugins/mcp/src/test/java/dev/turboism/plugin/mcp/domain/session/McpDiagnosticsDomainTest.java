@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.domain.common.McpResourceCatalog;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.session.parameter.McpParameterDomain;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;

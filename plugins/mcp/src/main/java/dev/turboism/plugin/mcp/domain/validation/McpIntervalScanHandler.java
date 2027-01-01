@@ -4,10 +4,10 @@ import static dev.turboism.plugin.mcp.domain.validation.McpGeometryValidationDom
 import static dev.turboism.plugin.mcp.domain.validation.McpGeometryValidationDomain.text;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
-import dev.turboism.plugin.mcp.geometry.McpEvaluatedMeshQuality;
-import dev.turboism.plugin.mcp.geometry.McpIntervalScanEngine;
 import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
-import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
+import dev.turboism.plugin.mcp.geometry.pose.McpIntervalScanEngine;
+import dev.turboism.plugin.mcp.geometry.pose.McpSoftwarePoseEvaluator;
+import dev.turboism.plugin.mcp.geometry.quality.McpEvaluatedMeshQuality;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;

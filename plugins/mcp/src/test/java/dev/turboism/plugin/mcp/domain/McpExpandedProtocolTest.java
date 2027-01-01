@@ -9,7 +9,7 @@ import dev.turboism.plugin.mcp.domain.common.McpListQuery;
 import dev.turboism.plugin.mcp.domain.common.McpPromptCatalog;
 import dev.turboism.plugin.mcp.domain.common.McpResourceCatalog;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
-import dev.turboism.plugin.mcp.domain.session.McpHistoryCommandDomain;
+import dev.turboism.plugin.mcp.domain.session.command.McpHistoryCommandDomain;
 import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.plugin.mcp.support.McpOutputSchemas;
 import dev.turboism.plugin.mcp.support.McpSchemas;

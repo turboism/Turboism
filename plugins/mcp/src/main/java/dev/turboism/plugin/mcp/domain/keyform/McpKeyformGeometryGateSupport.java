@@ -1,9 +1,9 @@
 package dev.turboism.plugin.mcp.domain.keyform;
 
 import dev.turboism.plugin.mcp.domain.common.McpKeyformWritePlan;
-import dev.turboism.plugin.mcp.geometry.McpGeometryScopeResolver;
-import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
-import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
+import dev.turboism.plugin.mcp.geometry.pose.McpGeometryScopeResolver;
+import dev.turboism.plugin.mcp.geometry.pose.McpPreCommitGeometryGate;
+import dev.turboism.plugin.mcp.geometry.pose.McpSoftwarePoseEvaluator;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;

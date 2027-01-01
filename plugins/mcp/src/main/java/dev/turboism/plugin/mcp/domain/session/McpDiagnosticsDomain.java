@@ -4,7 +4,8 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.linked;
 
 import dev.turboism.plugin.mcp.domain.common.McpResourceCatalog;
-import dev.turboism.plugin.mcp.geometry.McpTextureProjection;
+import dev.turboism.plugin.mcp.domain.session.parameter.McpParameterDomain;
+import dev.turboism.plugin.mcp.geometry.quality.McpTextureProjection;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.sdk.cubism.CubismFacade;

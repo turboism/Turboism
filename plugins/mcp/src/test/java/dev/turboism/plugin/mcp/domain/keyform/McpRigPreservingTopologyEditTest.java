@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
-import dev.turboism.plugin.mcp.domain.mesh.McpMeshEditDomain;
+import dev.turboism.plugin.mcp.domain.mesh.artmesh.McpMeshEditDomain;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;

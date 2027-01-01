@@ -3,6 +3,8 @@ package dev.turboism.plugin.mcp.geometry;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.domain.visual.McpRenderDomain;
+import dev.turboism.plugin.mcp.geometry.pose.McpSoftwarePoseEvaluator;
+import dev.turboism.plugin.mcp.geometry.raster.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.sdk.cubism.*;
 import dev.turboism.sdk.cubism.history.*;

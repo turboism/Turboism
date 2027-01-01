@@ -3,6 +3,7 @@ package dev.turboism.plugin.acp.ui;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.acp.support.AcpAttachment;
+import dev.turboism.plugin.acp.ui.composer.AcpAttachmentCard;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import javax.swing.ImageIcon;

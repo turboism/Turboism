@@ -73,7 +73,7 @@ public final class McpKeyformWritePlan {
      * @return result of prepare
      */
     public static Plan prepare(Object snapshot, Object rawEdits) {
-        var edits = list(rawEdits, MAX_EDITS);
+        var edits = McpAuthoringBatchSupport.keyformList(rawEdits, MAX_EDITS);
         if (snapshot instanceof ArtMeshAuthoringSnapshot mesh) return mesh(mesh, edits);
         if (snapshot instanceof WarpAuthoringSnapshot warp) return warp(warp, edits);
         if (snapshot instanceof RotationAuthoringSnapshot rotation) return rotation(rotation, edits);
@@ -84,7 +84,7 @@ public final class McpKeyformWritePlan {
     }
 
     private static Mesh mesh(ArtMeshAuthoringSnapshot before, List<?> raw) {
-        var grid = grid(before);
+        var grid = McpAuthoringBatchSupport.keyformGrid(before);
         var positions = new HashMap<String, List<Point2>>();
         var orders = new HashMap<String, Integer>();
         var opacities = new HashMap<String, Float>();
@@ -121,8 +121,8 @@ public final class McpKeyformWritePlan {
             if (hasOpacity) keys.add("opacity");
             if (hasMultiplyColor) keys.add("multiplyColor");
             if (hasScreenColor) keys.add("screenColor");
-            var edit = fields(value, keys.toArray(String[]::new));
-            var coordinates = coordinates(edit.get("coordinates"));
+            var edit = McpAuthoringBatchSupport.keyformFields(value, keys.toArray(String[]::new));
+            var coordinates = McpAuthoringBatchSupport.keyformCoordinates(edit.get("coordinates"));
             String guid = grid.target(edit, coordinates);
             if (!existing.containsKey(guid)) throw new IllegalArgumentException("Missing stored form");
             tuples.put(
@@ -131,7 +131,7 @@ public final class McpKeyformWritePlan {
                             .map(c -> new ArtMeshAuthoringSnapshot.Coordinate(c.getKey(), c.getValue()))
                             .toList());
             if (hasPositions) {
-                var points = points(edit.get("positions"));
+                var points = McpAuthoringBatchSupport.keyformPoints(edit.get("positions"));
                 if (points.size() != before.sourceGeometry().positions().size())
                     throw new IllegalArgumentException("Wrong vertex count");
                 positions.put(guid, points);
@@ -180,7 +180,7 @@ public final class McpKeyformWritePlan {
             var old = existing.get(guid);
             if (!positions.isEmpty() || useValues) {
                 var replacement = positions.getOrDefault(guid, old.positions());
-                total = pointBudget(total, replacement.size());
+                total = McpAuthoringBatchSupport.keyformPointBudget(total, replacement.size());
                 edits.add(new ArtMeshKeyformPositions(entry.getValue(), guid, replacement));
             }
             if (!orders.isEmpty())
@@ -222,7 +222,7 @@ public final class McpKeyformWritePlan {
     }
 
     private static Color color(Object raw) {
-        var map = fields(raw, "r", "g", "b", "a");
+        var map = McpAuthoringBatchSupport.keyformFields(raw, "r", "g", "b", "a");
         return new Color(opacity(map.get("r")), opacity(map.get("g")), opacity(map.get("b")), opacity(map.get("a")));
     }
 
@@ -236,7 +236,7 @@ public final class McpKeyformWritePlan {
         } catch (NumberFormatException invalid) {
             throw new IllegalArgumentException("Ordinary opacity must be finite");
         }
-        return number(raw);
+        return McpAuthoringBatchSupport.keyformNumber(raw);
     }
 
     private static int drawOrder(Object raw) {
@@ -251,7 +251,7 @@ public final class McpKeyformWritePlan {
     }
 
     private static Warp warp(WarpAuthoringSnapshot before, List<?> raw) {
-        var grid = grid(before);
+        var grid = McpAuthoringBatchSupport.keyformGrid(before);
         var edits = new ArrayList<WarpKeyformPositions>();
         var values = new ArrayList<WarpKeyformValues>();
         var replacements = new HashMap<String, List<Point2>>();
@@ -283,8 +283,8 @@ public final class McpKeyformWritePlan {
             if (hasOpacity) keys.add("opacity");
             if (hasMultiplyColor) keys.add("multiplyColor");
             if (hasScreenColor) keys.add("screenColor");
-            var edit = fields(value, keys.toArray(String[]::new));
-            var coordinates = coordinates(edit.get("coordinates"));
+            var edit = McpAuthoringBatchSupport.keyformFields(value, keys.toArray(String[]::new));
+            var coordinates = McpAuthoringBatchSupport.keyformCoordinates(edit.get("coordinates"));
             String guid = grid.target(edit, coordinates);
             if (!existing.containsKey(guid)) throw new IllegalArgumentException("Missing stored form");
             var coordList = coordinates.entrySet().stream()
@@ -294,7 +294,7 @@ public final class McpKeyformWritePlan {
             if (hasFull || hasDeltas || hasOverrides) {
                 final List<Point2> points;
                 if (hasFull) {
-                    points = points(edit.get("controlPoints"));
+                    points = McpAuthoringBatchSupport.keyformPoints(edit.get("controlPoints"));
                     if (points.size() != ((long) before.rows() + 1) * ((long) before.columns() + 1))
                         throw new IllegalArgumentException("Wrong control point count");
                 } else {
@@ -303,7 +303,7 @@ public final class McpKeyformWritePlan {
                             hasOverrides ? edit.get("controlPointOverrides") : null,
                             hasDeltas ? edit.get("controlPointDeltas") : null);
                 }
-                total = pointBudget(total, points.size());
+                total = McpAuthoringBatchSupport.keyformPointBudget(total, points.size());
                 replacements.put(guid, points);
             }
             if (hasOpacity) {
@@ -385,25 +385,29 @@ public final class McpKeyformWritePlan {
         final var updated = new ArrayList<Point2>(base);
         final int count = updated.size();
         if (rawOverrides != null) {
-            final var overrides = list(rawOverrides, count);
+            final var overrides = McpAuthoringBatchSupport.keyformList(rawOverrides, count);
             final var seen = new HashSet<Integer>();
             for (final Object item : overrides) {
-                final var entry = fields(item, "index", "x", "y");
+                final var entry = McpAuthoringBatchSupport.keyformFields(item, "index", "x", "y");
                 final int index = pointIndex(entry.get("index"), count);
                 if (!seen.add(index)) throw new IllegalArgumentException("Duplicate point index");
-                updated.set(index, new Point2(number(entry.get("x")), number(entry.get("y"))));
+                updated.set(
+                        index,
+                        new Point2(
+                                McpAuthoringBatchSupport.keyformNumber(entry.get("x")),
+                                McpAuthoringBatchSupport.keyformNumber(entry.get("y"))));
             }
         }
         if (rawDeltas != null) {
-            final var deltas = list(rawDeltas, count);
+            final var deltas = McpAuthoringBatchSupport.keyformList(rawDeltas, count);
             final var seen = new HashSet<Integer>();
             for (final Object item : deltas) {
-                final var entry = fields(item, "index", "dx", "dy");
+                final var entry = McpAuthoringBatchSupport.keyformFields(item, "index", "dx", "dy");
                 final int index = pointIndex(entry.get("index"), count);
                 if (!seen.add(index)) throw new IllegalArgumentException("Duplicate point index");
                 final Point2 current = updated.get(index);
-                final float nx = current.x() + number(entry.get("dx"));
-                final float ny = current.y() + number(entry.get("dy"));
+                final float nx = current.x() + McpAuthoringBatchSupport.keyformNumber(entry.get("dx"));
+                final float ny = current.y() + McpAuthoringBatchSupport.keyformNumber(entry.get("dy"));
                 if (!Float.isFinite(nx) || !Float.isFinite(ny))
                     throw new IllegalArgumentException("Delta produced non-finite coordinate");
                 updated.set(index, new Point2(nx, ny));
@@ -424,7 +428,7 @@ public final class McpKeyformWritePlan {
     }
 
     private static Rotation rotation(RotationAuthoringSnapshot before, List<?> raw) {
-        var grid = grid(before);
+        var grid = McpAuthoringBatchSupport.keyformGrid(before);
         var edits = new ArrayList<RotationKeyformForm>();
         var values = new ArrayList<RotationKeyformValues>();
         var replacements = new HashMap<String, RotationDeformerForm>();
@@ -448,8 +452,8 @@ public final class McpKeyformWritePlan {
             if (hasOpacity) keys.add("opacity");
             if (hasMultiplyColor) keys.add("multiplyColor");
             if (hasScreenColor) keys.add("screenColor");
-            var edit = fields(value, keys.toArray(String[]::new));
-            var coordinates = coordinates(edit.get("coordinates"));
+            var edit = McpAuthoringBatchSupport.keyformFields(value, keys.toArray(String[]::new));
+            var coordinates = McpAuthoringBatchSupport.keyformCoordinates(edit.get("coordinates"));
             String guid = grid.target(edit, coordinates);
             var previous = existing.get(guid);
             if (previous == null) throw new IllegalArgumentException("Missing stored form");
@@ -526,14 +530,14 @@ public final class McpKeyformWritePlan {
     }
 
     private static Glue glue(GlueAuthoringSnapshot before, List<?> raw) {
-        var grid = grid(before);
+        var grid = McpAuthoringBatchSupport.keyformGrid(before);
         var intensities = new HashMap<String, Float>();
         var tuples = new LinkedHashMap<String, List<GlueAuthoringSnapshot.Coordinate>>();
         var existing = new HashMap<String, GlueAuthoringSnapshot.Form>();
         before.forms().forEach(f -> existing.put(f.formGuid(), f));
         for (Object value : raw) {
-            var edit = fields(value, "formGuid", "coordinates", "intensity");
-            var coordinates = coordinates(edit.get("coordinates"));
+            var edit = McpAuthoringBatchSupport.keyformFields(value, "formGuid", "coordinates", "intensity");
+            var coordinates = McpAuthoringBatchSupport.keyformCoordinates(edit.get("coordinates"));
             String guid = grid.target(edit, coordinates);
             if (!existing.containsKey(guid)) throw new IllegalArgumentException("Missing stored form");
             tuples.put(
@@ -565,7 +569,7 @@ public final class McpKeyformWritePlan {
     }
 
     private static Part part(PartAuthoringSnapshot before, List<?> raw) {
-        var grid = grid(before);
+        var grid = McpAuthoringBatchSupport.keyformGrid(before);
         var opacities = new HashMap<String, Float>();
         var orders = new HashMap<String, Integer>();
         var multiplyColors = new HashMap<String, Color>();
@@ -587,8 +591,8 @@ public final class McpKeyformWritePlan {
             if (hasOrder) keys.add("drawOrder");
             if (hasMultiplyColor) keys.add("multiplyColor");
             if (hasScreenColor) keys.add("screenColor");
-            var edit = fields(value, keys.toArray(String[]::new));
-            var coordinates = coordinates(edit.get("coordinates"));
+            var edit = McpAuthoringBatchSupport.keyformFields(value, keys.toArray(String[]::new));
+            var coordinates = McpAuthoringBatchSupport.keyformCoordinates(edit.get("coordinates"));
             String guid = grid.target(edit, coordinates);
             var previous = existing.get(guid);
             if (previous == null) throw new IllegalArgumentException("Missing stored form");
@@ -661,7 +665,7 @@ public final class McpKeyformWritePlan {
     }
 
     private static Alias alias(AliasAuthoringSnapshot before, List<?> raw) {
-        var grid = grid(before);
+        var grid = McpAuthoringBatchSupport.keyformGrid(before);
         var opacities = new HashMap<String, Float>();
         var orders = new HashMap<String, Integer>();
         var multiplyColors = new HashMap<String, Color>();
@@ -683,8 +687,8 @@ public final class McpKeyformWritePlan {
             if (hasOrder) keys.add("drawOrder");
             if (hasMultiplyColor) keys.add("multiplyColor");
             if (hasScreenColor) keys.add("screenColor");
-            var edit = fields(value, keys.toArray(String[]::new));
-            var coordinates = coordinates(edit.get("coordinates"));
+            var edit = McpAuthoringBatchSupport.keyformFields(value, keys.toArray(String[]::new));
+            var coordinates = McpAuthoringBatchSupport.keyformCoordinates(edit.get("coordinates"));
             String guid = grid.target(edit, coordinates);
             var previous = existing.get(guid);
             if (previous == null) throw new IllegalArgumentException("Missing stored form");
@@ -790,30 +794,34 @@ public final class McpKeyformWritePlan {
             throw new IllegalArgumentException("Specify either absolute or delta field, not both");
         }
         final float angle = map.containsKey("angle")
-                ? number(map.get("angle"))
+                ? McpAuthoringBatchSupport.keyformNumber(map.get("angle"))
                 : map.containsKey("angleDelta")
-                        ? finiteSum(existing.angle(), number(map.get("angleDelta")))
+                        ? finiteSum(existing.angle(), McpAuthoringBatchSupport.keyformNumber(map.get("angleDelta")))
                         : existing.angle();
         final float originX = map.containsKey("originX")
-                ? number(map.get("originX"))
+                ? McpAuthoringBatchSupport.keyformNumber(map.get("originX"))
                 : map.containsKey("originDx")
-                        ? finiteSum(existing.originX(), number(map.get("originDx")))
+                        ? finiteSum(existing.originX(), McpAuthoringBatchSupport.keyformNumber(map.get("originDx")))
                         : existing.originX();
         final float originY = map.containsKey("originY")
-                ? number(map.get("originY"))
+                ? McpAuthoringBatchSupport.keyformNumber(map.get("originY"))
                 : map.containsKey("originDy")
-                        ? finiteSum(existing.originY(), number(map.get("originDy")))
+                        ? finiteSum(existing.originY(), McpAuthoringBatchSupport.keyformNumber(map.get("originDy")))
                         : existing.originY();
         final float scale = map.containsKey("scale")
-                ? number(map.get("scale"))
+                ? McpAuthoringBatchSupport.keyformNumber(map.get("scale"))
                 : map.containsKey("scaleDelta")
-                        ? finiteSum(existing.scale(), number(map.get("scaleDelta")))
+                        ? finiteSum(existing.scale(), McpAuthoringBatchSupport.keyformNumber(map.get("scaleDelta")))
                         : existing.scale();
         if (scale <= 0.0F) {
             throw new IllegalArgumentException("Rotation scale must be positive");
         }
-        final boolean reflectedX = map.containsKey("reflectedX") ? bool(map.get("reflectedX")) : existing.reflectedX();
-        final boolean reflectedY = map.containsKey("reflectedY") ? bool(map.get("reflectedY")) : existing.reflectedY();
+        final boolean reflectedX = map.containsKey("reflectedX")
+                ? McpAuthoringBatchSupport.keyformBool(map.get("reflectedX"))
+                : existing.reflectedX();
+        final boolean reflectedY = map.containsKey("reflectedY")
+                ? McpAuthoringBatchSupport.keyformBool(map.get("reflectedY"))
+                : existing.reflectedY();
         return new RotationDeformerForm(angle, originX, originY, scale, reflectedX, reflectedY);
     }
 
@@ -823,279 +831,13 @@ public final class McpKeyformWritePlan {
         return sum;
     }
 
-    private static Grid grid(Object snapshot) {
-        var grid = new Grid();
-        if (snapshot instanceof ArtMeshAuthoringSnapshot mesh) {
-            mesh.axes().forEach(a -> grid.axis(a.parameterGuid(), a.defaultValue(), a.keys()));
-            mesh.cells().forEach(c -> grid.cell(c.formGuid(), tupleMesh(c.coordinates())));
-            mesh.morphKeys().forEach(m -> {
-                grid.references.merge(m.formGuid(), 1, Integer::sum);
-                grid.morphForms.add(m.formGuid());
-            });
-        } else if (snapshot instanceof ArtPathAuthoringSnapshot artPath) {
-            artPath.axes().forEach(a -> grid.axis(a.parameterGuid(), a.defaultValue(), a.keys()));
-            artPath.cells().forEach(c -> grid.cell(c.formGuid(), tupleArtPath(c.coordinates())));
-            artPath.morphKeys().forEach(m -> {
-                grid.references.merge(m.formGuid(), 1, Integer::sum);
-                grid.morphForms.add(m.formGuid());
-            });
-        } else if (snapshot instanceof WarpAuthoringSnapshot warp) {
-            warp.axes().forEach(a -> grid.axis(a.parameterGuid(), a.defaultValue(), a.keys()));
-            warp.cells().forEach(c -> grid.cell(c.formGuid(), tupleWarp(c.coordinates())));
-        } else if (snapshot instanceof RotationAuthoringSnapshot rotation) {
-            rotation.axes().forEach(a -> grid.axis(a.parameterGuid(), a.defaultValue(), a.keys()));
-            rotation.cells().forEach(c -> grid.cell(c.formGuid(), tupleRotation(c.coordinates())));
-        } else if (snapshot instanceof GlueAuthoringSnapshot glue) {
-            glue.axes().forEach(a -> grid.axis(a.parameterGuid(), a.defaultValue(), a.keys()));
-            glue.cells().forEach(c -> grid.cell(c.formGuid(), tupleGlue(c.coordinates())));
-        } else if (snapshot instanceof PartAuthoringSnapshot part) {
-            part.axes().forEach(a -> grid.axis(a.parameterGuid(), a.defaultValue(), a.keys()));
-            part.cells().forEach(c -> grid.cell(c.formGuid(), tuplePart(c.coordinates())));
-            part.morphKeys().forEach(m -> {
-                grid.references.merge(m.formGuid(), 1, Integer::sum);
-                grid.morphForms.add(m.formGuid());
-            });
-        } else if (snapshot instanceof AliasAuthoringSnapshot alias) {
-            alias.axes().forEach(a -> grid.axis(a.parameterGuid(), a.defaultValue(), a.keys()));
-            alias.cells().forEach(c -> grid.cell(c.formGuid(), tupleAlias(c.coordinates())));
-            alias.morphKeys().forEach(m -> {
-                grid.references.merge(m.formGuid(), 1, Integer::sum);
-                grid.morphForms.add(m.formGuid());
-            });
-        } else throw new IllegalArgumentException("Unsupported stored snapshot");
-        grid.validate();
-        return grid;
-    }
-
     /**
-     * Snapshot rules only, not host/version/permission/transaction admission.
+     * Evaluates keyform authoring eligibility entries for a snapshot.
      *
-     * @param snapshot snapshot
-     * @return result of eligibility
+     * @param snapshot authoring snapshot to inspect
+     * @return keyform eligibility records
      */
     public static List<Map<String, Object>> eligibility(Object snapshot) {
-        List<String> forms;
-        if (snapshot instanceof ArtMeshAuthoringSnapshot mesh)
-            forms = mesh.forms().stream()
-                    .map(ArtMeshAuthoringSnapshot.Form::formGuid)
-                    .toList();
-        else if (snapshot instanceof ArtPathAuthoringSnapshot artPath)
-            forms = artPath.forms().stream()
-                    .map(ArtPathAuthoringSnapshot.Form::formGuid)
-                    .toList();
-        else if (snapshot instanceof WarpAuthoringSnapshot warp)
-            forms = warp.forms().stream()
-                    .map(WarpAuthoringSnapshot.Form::formGuid)
-                    .toList();
-        else if (snapshot instanceof RotationAuthoringSnapshot rotation)
-            forms = rotation.forms().stream()
-                    .map(RotationAuthoringSnapshot.Form::formGuid)
-                    .toList();
-        else if (snapshot instanceof GlueAuthoringSnapshot glue)
-            forms = glue.forms().stream()
-                    .map(GlueAuthoringSnapshot.Form::formGuid)
-                    .toList();
-        else if (snapshot instanceof PartAuthoringSnapshot part)
-            forms = part.forms().stream()
-                    .map(PartAuthoringSnapshot.Form::formGuid)
-                    .toList();
-        else if (snapshot instanceof AliasAuthoringSnapshot alias)
-            forms = alias.forms().stream()
-                    .map(AliasAuthoringSnapshot.Form::formGuid)
-                    .toList();
-        else throw new IllegalArgumentException("Unsupported stored snapshot");
-        Grid valid;
-        String failure = null;
-        try {
-            valid = grid(snapshot);
-        } catch (GridRejected rejected) {
-            valid = null;
-            failure = rejected.code;
-        }
-        final Grid grid = valid;
-        final String problem = failure;
-        return forms.stream()
-                .map(guid -> {
-                    String reason = grid == null ? problem : grid.rejection(guid);
-                    return Map.<String, Object>of(
-                            "kind",
-                            "ordinary_write_eligibility",
-                            "formGuid",
-                            guid,
-                            "snapshotEligible",
-                            reason == null,
-                            "reason",
-                            reason == null ? "INDEPENDENT_NON_DEFAULT_ORDINARY" : reason,
-                            "hostWriteAdmission",
-                            "UNPROVEN");
-                })
-                .toList();
-    }
-
-    private static final class GridRejected extends IllegalArgumentException {
-        final String code;
-
-        GridRejected(String code) {
-            super(code);
-            this.code = code;
-        }
-    }
-
-    /** Exact declared defaults and independent cell references, never nearest/first-key inference. */
-    private static final class Grid {
-        final Map<String, Float> defaults = new HashMap<>();
-        final Map<Map<String, Float>, String> cells = new HashMap<>();
-        final Map<String, Integer> references = new HashMap<>();
-        final Set<String> edited = new HashSet<>();
-        final Set<String> morphForms = new HashSet<>();
-        String defaultForm;
-
-        void axis(String guid, float defaultValue, List<Float> keys) {
-            if (!keys.contains(defaultValue)
-                    || new HashSet<>(keys).size() != keys.size()
-                    || defaults.putIfAbsent(guid, defaultValue) != null)
-                throw new GridRejected("MISSING_DEFAULT_KEY_OR_AMBIGUOUS_AXIS");
-        }
-
-        void cell(String guid, Map<String, Float> tuple) {
-            if (cells.putIfAbsent(tuple, guid) != null) throw new GridRejected("DUPLICATE_CELL_TUPLE");
-            references.merge(guid, 1, Integer::sum);
-        }
-
-        void validate() {
-            defaultForm = cells.get(defaults);
-            if (defaultForm == null) throw new GridRejected("MISSING_EXACT_DEFAULT_CELL");
-            if (references.get(defaultForm) != 1) throw new GridRejected("SHARED_OR_MORPH_DEFAULT_FORM");
-        }
-
-        String rejection(String guid) {
-            if (guid.equals(defaultForm)) return "DEFAULT_FORM";
-            if (morphForms.contains(guid)) return "MORPH_REFERENCED_FORM";
-            int referencesCount = references.getOrDefault(guid, 0);
-            if (referencesCount == 0) return "NO_ORDINARY_CELL";
-            if (referencesCount != 1) return "SHARED_FORM";
-            return null;
-        }
-
-        String target(Map<String, Object> edit, Map<String, Float> coordinates) {
-            String guid = text(edit.get("formGuid"));
-            if (!coordinates.keySet().equals(defaults.keySet())
-                    || !guid.equals(cells.get(coordinates))
-                    || rejection(guid) != null
-                    || !edited.add(guid))
-                throw new IllegalArgumentException(
-                        "Incomplete, missing, shared, default, morph or duplicate form target");
-            return guid;
-        }
-    }
-
-    private static Map<String, Float> tupleMesh(List<ArtMeshAuthoringSnapshot.Coordinate> coordinates) {
-        var tuple = new HashMap<String, Float>();
-        coordinates.forEach(c -> put(tuple, c.parameterGuid(), c.value()));
-        return Map.copyOf(tuple);
-    }
-
-    private static Map<String, Float> tupleArtPath(List<ArtPathAuthoringSnapshot.Coordinate> coordinates) {
-        var tuple = new HashMap<String, Float>();
-        coordinates.forEach(c -> put(tuple, c.parameterGuid(), c.value()));
-        return Map.copyOf(tuple);
-    }
-
-    private static Map<String, Float> tupleWarp(List<WarpAuthoringSnapshot.Coordinate> coordinates) {
-        var tuple = new HashMap<String, Float>();
-        coordinates.forEach(c -> put(tuple, c.parameterGuid(), c.value()));
-        return Map.copyOf(tuple);
-    }
-
-    private static Map<String, Float> tupleRotation(List<RotationAuthoringSnapshot.Coordinate> coordinates) {
-        var tuple = new HashMap<String, Float>();
-        coordinates.forEach(c -> put(tuple, c.parameterGuid(), c.value()));
-        return Map.copyOf(tuple);
-    }
-
-    private static Map<String, Float> tupleGlue(List<GlueAuthoringSnapshot.Coordinate> coordinates) {
-        var tuple = new HashMap<String, Float>();
-        coordinates.forEach(c -> put(tuple, c.parameterGuid(), c.value()));
-        return Map.copyOf(tuple);
-    }
-
-    private static Map<String, Float> tuplePart(List<PartAuthoringSnapshot.Coordinate> coordinates) {
-        var tuple = new HashMap<String, Float>();
-        coordinates.forEach(c -> put(tuple, c.parameterGuid(), c.value()));
-        return Map.copyOf(tuple);
-    }
-
-    private static Map<String, Float> tupleAlias(List<AliasAuthoringSnapshot.Coordinate> coordinates) {
-        var tuple = new HashMap<String, Float>();
-        coordinates.forEach(c -> put(tuple, c.parameterGuid(), c.value()));
-        return Map.copyOf(tuple);
-    }
-
-    private static Map<String, Float> coordinates(Object raw) {
-        var result = new LinkedHashMap<String, Float>();
-        for (Object value : list(raw, 64)) {
-            var c = fields(value, "parameterGuid", "value");
-            put(result, text(c.get("parameterGuid")), keyNumber(c.get("value")));
-        }
-        return Collections.unmodifiableMap(result);
-    }
-
-    private static void put(Map<String, Float> tuple, String guid, float value) {
-        if (tuple.putIfAbsent(guid, value) != null) throw new IllegalArgumentException("Duplicate axis");
-    }
-
-    private static List<Point2> points(Object raw) {
-        var result = new ArrayList<Point2>();
-        for (Object value : list(raw, MAX_POINTS)) {
-            var p = fields(value, "x", "y");
-            result.add(new Point2(number(p.get("x")), number(p.get("y"))));
-        }
-        return List.copyOf(result);
-    }
-
-    private static int pointBudget(int previous, int count) {
-        if (previous + count > MAX_POINTS) throw new IllegalArgumentException("Write point budget exceeded");
-        return previous + count;
-    }
-
-    private static List<?> list(Object raw, int max) {
-        if (!(raw instanceof List<?> list) || list.isEmpty() || list.size() > max)
-            throw new IllegalArgumentException("Invalid or excessive list");
-        return list;
-    }
-
-    private static Map<String, Object> fields(Object raw, String... fields) {
-        if (!(raw instanceof Map<?, ?> map) || !map.keySet().equals(Set.of(fields)))
-            throw new IllegalArgumentException("Missing or unknown field");
-        var result = new LinkedHashMap<String, Object>();
-        map.forEach((k, v) -> result.put((String) k, v));
-        return result;
-    }
-
-    private static String text(Object raw) {
-        if (!(raw instanceof String value) || value.isBlank() || value.length() > 4096)
-            throw new IllegalArgumentException("Invalid identity");
-        return value;
-    }
-
-    private static float number(Object raw) {
-        if (!(raw instanceof Number number)) throw new IllegalArgumentException("Expected numeric coordinate");
-        float result = number.floatValue();
-        if (!Float.isFinite(result)) throw new IllegalArgumentException("Nonfinite coordinate");
-        return result;
-    }
-
-    private static float keyNumber(Object raw) {
-        float result = number(raw);
-        Number number = (Number) raw;
-        // A distinct JSON tuple must not silently round onto another declared native float key.
-        if (new BigDecimal(number.toString()).compareTo(new BigDecimal(Float.toString(result))) != 0)
-            throw new IllegalArgumentException("Coordinate must round-trip through native float text");
-        return result;
-    }
-
-    private static boolean bool(Object raw) {
-        if (!(raw instanceof Boolean value)) throw new IllegalArgumentException("Expected boolean");
-        return value;
+        return McpAuthoringBatchSupport.keyformEligibility(snapshot);
     }
 }
