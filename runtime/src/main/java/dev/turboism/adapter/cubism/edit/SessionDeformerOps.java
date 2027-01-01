@@ -239,7 +239,8 @@ final class SessionDeformerOps implements DeformerOps {
                                 access.invoke(
                                         "cubism.editor-model.rotation-form.set-scale",
                                         form,
-                                        Float.valueOf(request.scale().get().floatValue()));
+                                        Float.valueOf(EditSessionPercentCodec.scaleToNative(
+                                                request.scale().get())));
                             }
                         }
                         ops.finishWrite(access);
@@ -555,7 +556,9 @@ final class SessionDeformerOps implements DeformerOps {
             final Object form = currentDeformerForm(access, source);
             if (opacity != null) {
                 access.invoke(
-                        "cubism.editor-model.deformer-form.set-opacity", form, Float.valueOf(opacity.floatValue()));
+                        "cubism.editor-model.deformer-form.set-opacity",
+                        form,
+                        Float.valueOf(EditSessionPercentCodec.opacityToNative(opacity)));
             }
             if (multiplyColor != null) {
                 writeFloatColor(

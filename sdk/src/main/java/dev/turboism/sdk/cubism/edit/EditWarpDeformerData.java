@@ -16,7 +16,7 @@ import java.util.Optional;
  * @param name the name
  * @param parentId the parent ID
  * @param parentDeformerId the parent deformer ID
- * @param opacity the opacity
+ * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
  * @param multiplyColor the multiply color
  * @param screenColor the screen color
  * @param warpDivH the warp div h
@@ -48,7 +48,7 @@ public record EditWarpDeformerData(
      * @param name the name
      * @param parentId the parent ID
      * @param parentDeformerId the parent deformer ID
-     * @param opacity the opacity
+     * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
      * @param multiplyColor the multiply color
      * @param screenColor the screen color
      * @param warpDivH the warp div h
@@ -62,8 +62,8 @@ public record EditWarpDeformerData(
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(parentId, "parentId");
         Objects.requireNonNull(parentDeformerId, "parentDeformerId");
-        if (!Double.isFinite(opacity)) {
-            throw new IllegalArgumentException("opacity must be finite");
+        if (!Double.isFinite(opacity) || opacity < 0.0 || opacity > 100.0) {
+            throw new IllegalArgumentException("opacity must be in [0.0, 100.0] percent, got: " + opacity);
         }
         Objects.requireNonNull(multiplyColor, "multiplyColor");
         Objects.requireNonNull(screenColor, "screenColor");

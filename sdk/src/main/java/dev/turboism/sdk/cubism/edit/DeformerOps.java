@@ -258,8 +258,8 @@ public interface DeformerOps {
      * @param parentDeformerId the parent deformer ID
      * @param angle the angle
      * @param baseAngle the base angle
-     * @param scale the scale
-     * @param opacity the opacity
+     * @param scale the scale percentage in {@code [0.01, 10000.0]} ({@code 100.0} = 100% / native {@code 1.0f})
+     * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
      * @param multiplyColor the multiply color
      * @param screenColor the screen color
      * @param labelColor the label color
@@ -292,8 +292,8 @@ public interface DeformerOps {
          * @param parentDeformerId the parent deformer ID
          * @param angle the angle
          * @param baseAngle the base angle
-         * @param scale the scale
-         * @param opacity the opacity
+         * @param scale the scale percentage in {@code [0.01, 10000.0]} ({@code 100.0} = 100% / native {@code 1.0f})
+         * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
          * @param multiplyColor the multiply color
          * @param screenColor the screen color
          * @param labelColor the label color
@@ -309,13 +309,23 @@ public interface DeformerOps {
             Objects.requireNonNull(baseAngle, "baseAngle");
             Objects.requireNonNull(scale, "scale");
             Objects.requireNonNull(opacity, "opacity");
-            for (final Optional<Double> field : List.of(angle, baseAngle, scale, opacity)) {
+            for (final Optional<Double> field : List.of(angle, baseAngle)) {
                 field.ifPresent(v -> {
                     if (!Double.isFinite(v)) {
                         throw new IllegalArgumentException("numeric fields must be finite");
                     }
                 });
             }
+            scale.ifPresent(v -> {
+                if (!Double.isFinite(v) || v < 0.01 || v > 10000.0) {
+                    throw new IllegalArgumentException("scale must be in [0.01, 10000.0] percent, got: " + v);
+                }
+            });
+            opacity.ifPresent(v -> {
+                if (!Double.isFinite(v) || v < 0.0 || v > 100.0) {
+                    throw new IllegalArgumentException("opacity must be in [0.0, 100.0] percent, got: " + v);
+                }
+            });
             Objects.requireNonNull(multiplyColor, "multiplyColor");
             Objects.requireNonNull(screenColor, "screenColor");
             Objects.requireNonNull(labelColor, "labelColor");
@@ -333,7 +343,7 @@ public interface DeformerOps {
      * @param name the name
      * @param parentId the parent ID
      * @param parentDeformerId the parent deformer ID
-     * @param opacity the opacity
+     * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
      * @param multiplyColor the multiply color
      * @param screenColor the screen color
      * @param warpDivH the warp div h
@@ -369,7 +379,7 @@ public interface DeformerOps {
          * @param name the name
          * @param parentId the parent ID
          * @param parentDeformerId the parent deformer ID
-         * @param opacity the opacity
+         * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
          * @param multiplyColor the multiply color
          * @param screenColor the screen color
          * @param warpDivH the warp div h
@@ -387,8 +397,8 @@ public interface DeformerOps {
             Objects.requireNonNull(parentDeformerId, "parentDeformerId");
             Objects.requireNonNull(opacity, "opacity");
             opacity.ifPresent(v -> {
-                if (!Double.isFinite(v)) {
-                    throw new IllegalArgumentException("opacity must be finite");
+                if (!Double.isFinite(v) || v < 0.0 || v > 100.0) {
+                    throw new IllegalArgumentException("opacity must be in [0.0, 100.0] percent, got: " + v);
                 }
             });
             Objects.requireNonNull(multiplyColor, "multiplyColor");

@@ -206,7 +206,7 @@ public final class McpArtPathProjectionSupport {
                 checked.parentPartId(),
                 checked.parentDeformerId(),
                 checked.drawOrder(),
-                checked.getOpacity(),
+                checked.getOpacity() * 100.0,
                 checked.brushGuid(),
                 checked.curveType(),
                 checked.controlPointCount(),
@@ -251,7 +251,7 @@ public final class McpArtPathProjectionSupport {
                 entry("locked", checked.locked()),
                 entry("visibleInHierarchy", checked.visibleInHierarchy()),
                 entry("lockedInHierarchy", checked.lockedInHierarchy()),
-                entry("opacity", (float) data.opacity()),
+                entry("opacity", checked.getOpacity()),
                 entry("drawOrder", data.drawOrder()),
                 entry("blendMode", data.blendMode().map(Enum::name).orElse(null)),
                 entry(

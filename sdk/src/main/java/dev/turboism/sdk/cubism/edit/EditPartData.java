@@ -18,8 +18,8 @@ import java.util.Optional;
  * @param offscreen the offscreen
  * @param clippingIds the clipping IDs
  * @param reverseMask the reverse mask
- * @param drawOrder the draw order
- * @param opacity the opacity
+ * @param drawOrder the draw order in {@code [0, 1000]}
+ * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
  * @param multiplyColor the multiply color
  * @param screenColor the screen color
  * @param colorBlend the color blend
@@ -54,8 +54,8 @@ public record EditPartData(
      * @param offscreen the offscreen
      * @param clippingIds the clipping IDs
      * @param reverseMask the reverse mask
-     * @param drawOrder the draw order
-     * @param opacity the opacity
+     * @param drawOrder the draw order in {@code [0, 1000]}
+     * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
      * @param multiplyColor the multiply color
      * @param screenColor the screen color
      * @param colorBlend the color blend
@@ -66,8 +66,11 @@ public record EditPartData(
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(parentId, "parentId");
         clippingIds = List.copyOf(Objects.requireNonNull(clippingIds, "clippingIds"));
-        if (!Double.isFinite(opacity)) {
-            throw new IllegalArgumentException("opacity must be finite");
+        if (drawOrder < 0 || drawOrder > 1000) {
+            throw new IllegalArgumentException("drawOrder must be in [0, 1000], got: " + drawOrder);
+        }
+        if (!Double.isFinite(opacity) || opacity < 0.0 || opacity > 100.0) {
+            throw new IllegalArgumentException("opacity must be in [0.0, 100.0] percent, got: " + opacity);
         }
         Objects.requireNonNull(multiplyColor, "multiplyColor");
         Objects.requireNonNull(screenColor, "screenColor");

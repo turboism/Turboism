@@ -1146,6 +1146,11 @@
       "alias": "cubism.editor-model.part-form.screen-color",
       "optional": true
     },
+    "partFormSetDrawOrder": {
+      "kind": "method",
+      "alias": "cubism.editor-model.part-form.set-draw-order",
+      "optional": true
+    },
     "partFormSetOpacity": {
       "kind": "method",
       "alias": "cubism.editor-model.part-form.set-opacity",
