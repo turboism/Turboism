@@ -1011,6 +1011,130 @@ final class McpToolShapeAndScopeTest {
         }
     }
 
+    @Test
+    void sharedMetaToolHelpersPreserveValidationAndEnvelopeSemantics() {
+        // Unicode whitespace stripping via String.strip() (not String.trim())
+        assertEquals(
+                "modeling-reference",
+                McpToolSurfaceProjector.optionalTrimmedString(
+                        Map.of("guide", "\u2000\u3000modeling-reference\u2003"), "guide"));
+        assertEquals(
+                null, McpToolSurfaceProjector.optionalTrimmedString(Map.of("guide", "\u2000\u3000\u2003"), "guide"));
+        final IllegalArgumentException nonString = assertThrows(
+                IllegalArgumentException.class,
+                () -> McpToolSurfaceProjector.optionalTrimmedString(Map.of("guide", 42), "guide"));
+        assertEquals("guide must be a string", nonString.getMessage());
+
+        // optionalNullableInt & optionalInt range, fractional, non-finite, and type checks
+        assertEquals(null, McpToolSurfaceProjector.optionalNullableInt(Map.of(), "startLine", 1, Integer.MAX_VALUE));
+        assertEquals(15, McpToolSurfaceProjector.optionalInt(Map.of(), "limit", 15, 1, 100));
+        assertEquals(7, McpToolSurfaceProjector.optionalNullableInt(Map.of("startLine", 7.0), "startLine", 1, 100));
+
+        final IllegalArgumentException nonNumber = assertThrows(
+                IllegalArgumentException.class,
+                () -> McpToolSurfaceProjector.optionalNullableInt(Map.of("startLine", "1"), "startLine", 1, 100));
+        assertEquals("startLine must be an integer", nonNumber.getMessage());
+
+        for (final Object badValue : List.of(0, -1, 101, 1.5, Double.NaN, Double.POSITIVE_INFINITY)) {
+            final IllegalArgumentException outOfRange = assertThrows(
+                    IllegalArgumentException.class,
+                    () -> McpToolSurfaceProjector.optionalNullableInt(Map.of("endLine", badValue), "endLine", 1, 100));
+            assertEquals("endLine must be an integer between 1 and 100", outOfRange.getMessage());
+        }
+
+        // toolEnvelope preserves key ordering: content, structuredContent, isError
+        final Map<String, Object> env = McpToolSurfaceProjector.toolEnvelope(Map.of("ok", true), false);
+        assertEquals(List.of("content", "structuredContent", "isError"), List.copyOf(env.keySet()));
+        assertEquals(false, env.get("isError"));
+
+        // End-to-end meta-tool and protocol rejection for unknown params, startLine/endLine bounds, Unicode strip, and
+        // non-boolean includeOutOfScope
+        final McpExecutionBridge execution = new McpExecutionBridge(FakeDirectUiScheduler.direct());
+        final McpToolCatalog catalog = McpToolCatalog.of(List.of(
+                tool("turboism.model_objects.read", McpOperationEffect.READ, McpExecutionAffinity.DIRECT, execution)));
+        final McpProtocol protocol =
+                McpProtocol.forCatalogs(catalog, McpResourceCatalog.empty(), McpPromptCatalog.defaults());
+
+        final McpProtocol.Outcome badStartLine = protocol.handle(
+                toolCallRequest(
+                        201,
+                        "turboism.catalog.get_guide_section",
+                        Map.of("guide", "modeling-reference", "startLine", 0)),
+                "s-helper",
+                false,
+                McpSessionToolPolicy.DEFAULT,
+                true);
+        assertEquals(-32602, ((Number) error(badStartLine).get("code")).intValue());
+        assertEquals(
+                "startLine must be an integer between 1 and " + Integer.MAX_VALUE,
+                error(badStartLine).get("data"));
+
+        final McpProtocol.Outcome badEndLine = protocol.handle(
+                toolCallRequest(
+                        202,
+                        "turboism.catalog.get_guide_section",
+                        Map.of("guide", "modeling-reference", "endLine", 2.5)),
+                "s-helper",
+                false,
+                McpSessionToolPolicy.DEFAULT,
+                true);
+        assertEquals(-32602, ((Number) error(badEndLine).get("code")).intValue());
+        assertEquals(
+                "endLine must be an integer between 1 and " + Integer.MAX_VALUE,
+                error(badEndLine).get("data"));
+
+        final McpProtocol.Outcome unicodeGuide = protocol.handle(
+                toolCallRequest(
+                        203, "turboism.catalog.get_guide_section", Map.of("guide", "\u3000modeling-reference\u2000")),
+                "s-helper",
+                false,
+                McpSessionToolPolicy.DEFAULT,
+                true);
+        assertEquals(true, structured(unicodeGuide).get("ok"));
+        assertEquals("modeling-reference", structured(unicodeGuide).get("guideId"));
+
+        final McpProtocol.Outcome unknownGuideParam = protocol.handle(
+                toolCallRequest(204, "turboism.catalog.get_guide_section", Map.of("extra", "nope")),
+                "s-helper",
+                false,
+                McpSessionToolPolicy.DEFAULT,
+                true);
+        assertEquals(-32602, ((Number) error(unknownGuideParam).get("code")).intValue());
+        assertEquals("unknown parameter: extra", error(unknownGuideParam).get("data"));
+
+        final McpProtocol.Outcome badBoolSearch = protocol.handle(
+                toolCallRequest(205, "turboism.catalog.search", Map.of("query", "model", "includeOutOfScope", "yes")),
+                "s-helper",
+                false,
+                McpSessionToolPolicy.DEFAULT,
+                true);
+        assertEquals(-32602, ((Number) error(badBoolSearch).get("code")).intValue());
+        assertEquals("includeOutOfScope must be a boolean", error(badBoolSearch).get("data"));
+
+        final McpProtocol.Outcome badBoolList = protocol.handle(
+                toolCallRequest(206, "turboism.catalog.list_operations", Map.of("includeOutOfScope", "yes")),
+                "s-helper",
+                false,
+                McpSessionToolPolicy.DEFAULT,
+                true);
+        assertEquals(-32602, ((Number) error(badBoolList).get("code")).intValue());
+        assertEquals("includeOutOfScope must be a boolean", error(badBoolList).get("data"));
+
+        final McpProtocol.Outcome unknownInitParam = protocol.handle(
+                Map.of(
+                        "jsonrpc",
+                        "2.0",
+                        "id",
+                        207,
+                        "method",
+                        "initialize",
+                        "params",
+                        Map.of("protocolVersion", McpProtocol.VERSION, "extra", 1)),
+                "s-helper");
+        assertEquals(-32602, ((Number) error(unknownInitParam).get("code")).intValue());
+        assertEquals("unknown parameter: extra", error(unknownInitParam).get("data"));
+    }
+
     private McpServerLauncher.Dependencies productionDependencies() {
         final FakeReadServices reads = new FakeReadServices();
         return new McpServerLauncher.Dependencies(
