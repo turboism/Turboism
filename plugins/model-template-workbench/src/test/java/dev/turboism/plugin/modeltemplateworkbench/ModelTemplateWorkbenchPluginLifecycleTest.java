@@ -334,6 +334,7 @@ final class ModelTemplateWorkbenchPluginLifecycleTest {
         assertNotNull(dialog);
 
         try {
+            awaitWorkbenchIdle(dialog);
             SwingUtilities.invokeAndWait(() -> {
                 assertTrue(dialog.mappingPreviewPanel().isReplaceAutoMappings());
                 dialog.mappingPreviewPanel().reassignMapping("TplEyeL", null);
@@ -348,6 +349,7 @@ final class ModelTemplateWorkbenchPluginLifecycleTest {
             plugin.onModelTemplateAfter(new ModelTemplateLifecycleEvent.After(
                     ModelTemplateLifecycleEvent.Operation.CREATE, "local-ext", true));
 
+            awaitWorkbenchIdle(dialog);
             SwingUtilities.invokeAndWait(() -> {
                 assertEquals(3, dialog.catalogPanel().visibleCount());
                 assertTrue(
