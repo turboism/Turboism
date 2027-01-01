@@ -31,6 +31,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -44,7 +47,7 @@ final class AcpSessionSelectionAndMentionContextTest {
 
     @Test
     void injectsSelectionAndMentionContextAfterMarkerAndKeepsTranscriptAndHistoryClean() throws Exception {
-        final RecordingView view = new RecordingView();
+        final TurnAwareRecordingView view = new TurnAwareRecordingView();
         final MemoryConfig config = new MemoryConfig();
         final dev.turboism.sdk.plugin.PluginLogger logger = dev.turboism.test.Stubs.noopLogger();
         final CapturingTransport transport = new CapturingTransport();
@@ -52,11 +55,20 @@ final class AcpSessionSelectionAndMentionContextTest {
         final AtomicReference<AcpSelectionContext> selectionRef = new AtomicReference<>(new AcpSelectionContext(
                 List.of("ArtMeshHair"), Optional.of("ArtMeshHair"), Optional.empty(), Optional.of("ParamAngleX")));
         final AtomicBoolean includeSelection = new AtomicBoolean(true);
+        final CountDownLatch reviewCommandIngested = new CountDownLatch(1);
+        final AcpListener commandListener = new AcpListener() {
+            @Override
+            public void availableCommands(final AcpClient source, final String sessionId, final List<String> commands) {
+                if ("session-1".equals(sessionId) && commands.contains("/review")) {
+                    reviewCommandIngested.countDown();
+                }
+            }
+        };
 
         final PluginContext contextWithModel = contextWithHierarchy(config, logger, temporaryDirectory);
         entityIndex.snapshot(contextWithModel);
 
-        try (AcpClient client = new AcpClient(transport, new AcpListener() {});
+        try (AcpClient client = new AcpClient(transport, commandListener);
                 AcpChatController controller = new AcpChatController(
                         contextWithModel,
                         new AcpPluginSettings(config, logger),
@@ -68,7 +80,7 @@ final class AcpSessionSelectionAndMentionContextTest {
                         selectionRef::get,
                         includeSelection::get)) {
             bindSession(controller, client, temporaryDirectory);
-            publishAvailableCommand(transport, client, "session-1", "review");
+            publishAvailableCommand(transport, "session-1", "review", reviewCommandIngested);
 
             // Turn 1: selection included + @mention -> both appended after CONTEXT_SUFFIX_MARKER.
             final String prompt1 = "Smooth weights on @ArtMeshHair for @ParamAngleX";
@@ -140,7 +152,7 @@ final class AcpSessionSelectionAndMentionContextTest {
             // Large prompt near MAX_PROMPT_CHARS: dynamic context must be truncated to stay within MAX_PROMPT_CHARS.
             final String longPrompt = "a".repeat(AcpChatController.MAX_PROMPT_CHARS - 520) + " @ArtMeshHair";
             controller.sendPrompt(longPrompt);
-            final Map<String, Object> req = awaitCompleteRequest(transport);
+            final Map<String, Object> req = transport.requestAt(0);
             final String wireText = extractPromptText(req);
             assertTrue(
                     wireText.length() <= AcpChatController.MAX_PROMPT_CHARS,
@@ -151,17 +163,25 @@ final class AcpSessionSelectionAndMentionContextTest {
         }
     }
 
-    private static Map<String, Object> awaitCompleteRequest(final CapturingTransport transport) throws Exception {
-        for (int attempt = 0; attempt < 2000; attempt++) {
-            final String raw = transport.stdin.toString(StandardCharsets.UTF_8);
-            final int newline = raw.indexOf('\n');
-            if (newline > 0) {
-                return object(dev.turboism.sdk.json.Json.parseObject(
-                        raw.substring(0, newline).getBytes(StandardCharsets.UTF_8)));
-            }
-            Thread.sleep(2L);
+    private static final class TurnAwareRecordingView extends RecordingView {
+        private final BlockingQueue<String> turnCompletions = new LinkedBlockingQueue<>();
+
+        @Override
+        public void showPromptComplete(final String stopReason) {
+            super.showPromptComplete(stopReason);
+            turnCompletions.offer("complete:" + (stopReason == null ? "" : stopReason));
         }
-        throw new AssertionError("Complete newline-terminated ACP request was not written");
+
+        @Override
+        public void showSessionFailure(final String localizationKey) {
+            super.showSessionFailure(localizationKey);
+            turnCompletions.offer("failure:" + (localizationKey == null ? "" : localizationKey));
+        }
+
+        void awaitNextTurnComplete(final int turnNumber) throws InterruptedException {
+            final String completed = turnCompletions.poll(5, TimeUnit.SECONDS);
+            assertTrue(completed != null, "Controller did not complete turn #" + turnNumber);
+        }
     }
 
     private static void bindSession(final AcpChatController controller, final AcpClient client, final Path dir) {
@@ -173,14 +193,11 @@ final class AcpSessionSelectionAndMentionContextTest {
         controller.session = new AcpSession("session-1", List.of(), AcpClient.AcpCapabilities.NONE);
     }
 
-    private static final int MAX_COMMAND_INGEST_ATTEMPTS = 500;
-    private static final long COMMAND_INGEST_POLL_MILLIS = 5L;
-
     private static void publishAvailableCommand(
             final CapturingTransport transport,
-            final AcpClient client,
             final String sessionId,
-            final String commandName)
+            final String commandName,
+            final CountDownLatch ingested)
             throws Exception {
         final String line = dev.turboism.sdk.json.Json.stringify(Map.of(
                         "jsonrpc",
@@ -200,32 +217,22 @@ final class AcpSessionSelectionAndMentionContextTest {
                 + "\n";
         transport.serverStdout.write(line.getBytes(StandardCharsets.UTF_8));
         transport.serverStdout.flush();
-        final String expectedCommand = commandName.startsWith("/") ? commandName : "/" + commandName;
-        for (int attempt = 0; attempt < MAX_COMMAND_INGEST_ATTEMPTS; attempt++) {
-            if (client.commands(sessionId).contains(expectedCommand)) {
-                return;
-            }
-            Thread.sleep(COMMAND_INGEST_POLL_MILLIS);
-        }
-        throw new AssertionError("ACP client did not ingest available command: " + expectedCommand);
+        assertTrue(ingested.await(5, TimeUnit.SECONDS), "ACP client did not ingest available command: " + commandName);
     }
 
     private static void awaitSerial(final AcpChatController controller) throws Exception {
         controller.serial.submit(() -> {}).get(5, TimeUnit.SECONDS);
     }
 
-    private static final int MAX_TURN_COMPLETE_ATTEMPTS = 500;
-    private static final long TURN_COMPLETE_POLL_MILLIS = 5L;
-
     private static void awaitTurnComplete(
-            final AcpChatController controller, final RecordingView view, final int expectedUserMessages)
+            final AcpChatController controller, final TurnAwareRecordingView view, final int expectedUserMessages)
             throws Exception {
-        for (int attempt = 0; attempt < MAX_TURN_COMPLETE_ATTEMPTS; attempt++) {
-            awaitSerial(controller);
-            if (!controller.prompting && view.userMessages.size() >= expectedUserMessages) return;
-            Thread.sleep(TURN_COMPLETE_POLL_MILLIS);
-        }
-        throw new AssertionError("Controller did not complete turn #" + expectedUserMessages);
+        view.awaitNextTurnComplete(expectedUserMessages);
+        awaitSerial(controller);
+        assertFalse(controller.prompting, "Controller must not remain prompting after turn #" + expectedUserMessages);
+        assertTrue(
+                view.userMessages.size() >= expectedUserMessages,
+                "Expected at least " + expectedUserMessages + " user messages, got " + view.userMessages.size());
     }
 
     private static String extractPromptText(final Map<String, Object> request) {
