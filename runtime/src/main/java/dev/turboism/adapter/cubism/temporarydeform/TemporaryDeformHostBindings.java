@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.temporarydeform;
 
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
@@ -71,23 +72,23 @@ final class TemporaryDeformHostBindings {
 
     private static final Class<?>[] NO_PARAMS = new Class<?>[0];
 
-    private static final ClassValue<Boolean> CUBISM_HOST_CLASS_CACHE = new ClassValue<>() {
-        @Override
-        protected Boolean computeValue(final Class<?> type) {
-            final ProtectionDomain domain = type.getProtectionDomain();
-            if (domain == null
-                    || domain.getCodeSource() == null
-                    || domain.getCodeSource().getLocation() == null) {
-                return Boolean.FALSE;
-            }
-            final String name = type.getName();
-            return name.startsWith("com.live2d.")
-                    || name.startsWith("jp.live2d.")
-                    || name.startsWith("jp.noids.")
-                    || name.startsWith("kotlin.")
-                    || name.indexOf('.') < 0;
+    private static final ReflectCaches.PerClassCache<Boolean> CUBISM_HOST_CLASS_CACHE =
+            ReflectCaches.perClass(TemporaryDeformHostBindings::computeCubismHostClass);
+
+    private static boolean computeCubismHostClass(final Class<?> type) {
+        final ProtectionDomain domain = type.getProtectionDomain();
+        if (domain == null
+                || domain.getCodeSource() == null
+                || domain.getCodeSource().getLocation() == null) {
+            return false;
         }
-    };
+        final String name = type.getName();
+        return name.startsWith("com.live2d.")
+                || name.startsWith("jp.live2d.")
+                || name.startsWith("jp.noids.")
+                || name.startsWith("kotlin.")
+                || name.indexOf('.') < 0;
+    }
 
     private final HostTableHandleBinder binder;
     private final Map<String, Optional<Class<?>>> classCache = new ConcurrentHashMap<>();
@@ -314,6 +315,17 @@ final class TemporaryDeformHostBindings {
             return invokeHandle(mh, target);
         }
         return invokePublic(target, fallbackMethod, NO_PARAMS);
+    }
+
+    Optional<Object> invokeOptional0(
+            final String ownerAlias, final String bindingId, final Object target, final String fallbackMethod)
+            throws ReflectiveOperationException {
+        final MethodHandle mh = resolveVirtualFor(target, ownerAlias, bindingId, MT_OBJ_TO_OBJ);
+        if (mh != null) {
+            return Optional.ofNullable(invokeHandle(mh, target));
+        }
+        final Optional<MethodHandle> fallback = HostHandleBinder.optionalMethod(target.getClass(), fallbackMethod);
+        return fallback.isPresent() ? Optional.ofNullable(invokeHandle(fallback.get(), target)) : Optional.empty();
     }
 
     void invokeVoid0(final String ownerAlias, final String bindingId, final Object target, final String fallbackMethod)

@@ -23,7 +23,6 @@ final class NativeTargetHostSupport {
     private static final String HOST_EDITABLE_FORM = hostSymbol("editableForm");
     private static final String HOST_MOVE_CANVAS_METHOD = hostSymbol("moveCanvasMethod");
     private static final String CONTROLLABLE_SOURCE_GET_GUID = hostSymbol("controllableSource.getGuid");
-    private static final String CONTROLLABLE_SOURCE_GET_ALL_PARENT_DEFORMERS = "getAllParentDeformers";
     private static final String MODEL_UPDATE_METHOD = hostSymbol("cImageResource.update");
     private static final String GUID_CLASS = "com.live2d.type.Guid";
     private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
@@ -152,8 +151,6 @@ final class NativeTargetHostSupport {
         Class<?> cachedVecClass = null;
         MethodHandle boundVecX = null;
         MethodHandle boundVecY = null;
-        Method fallbackVecX = null;
-        Method fallbackVecY = null;
         for (final Object ref : refs) {
             final Class<?> refClass = ref.getClass();
             if (refClass != cachedRefClass) {
@@ -173,27 +170,22 @@ final class NativeTargetHostSupport {
                         vec, "vec2", "vec2GetX", TemporaryDeformHostBindings.MT_OBJ_TO_FLOAT);
                 boundVecY = bindings.resolveVirtualFor(
                         vec, "vec2", "vec2GetY", TemporaryDeformHostBindings.MT_OBJ_TO_FLOAT);
-                fallbackVecX = boundVecX == null ? HostHandleBinder.publicMethod(vecClass, "getX") : null;
-                fallbackVecY = boundVecY == null ? HostHandleBinder.publicMethod(vecClass, "getY") : null;
             }
-            final float x = readFloatCoord(vec, boundVecX, fallbackVecX);
-            final float y = readFloatCoord(vec, boundVecY, fallbackVecY);
+            final float x = boundVecX != null ? readFloatCoord(vec, boundVecX) : bindings.readVecX(vec);
+            final float y = boundVecY != null ? readFloatCoord(vec, boundVecY) : bindings.readVecY(vec);
             result.add(new Point2(x, y));
         }
         return result;
     }
 
-    private static float readFloatCoord(final Object vec, final MethodHandle bound, final Method fallback)
+    private static float readFloatCoord(final Object vec, final MethodHandle bound)
             throws ReflectiveOperationException {
-        if (bound != null) {
-            try {
-                return (float) bound.invokeExact(vec);
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw TemporaryDeformHostBindings.wrapThrowable(failure);
-            }
+        try {
+            return (float) bound.invokeExact(vec);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw TemporaryDeformHostBindings.wrapThrowable(failure);
         }
-        return ((Number) TemporaryDeformHostBindings.invokeMethod(fallback, vec)).floatValue();
     }
 
     static Object readSourceGuid(
@@ -276,21 +268,13 @@ final class NativeTargetHostSupport {
             return null;
         }
         try {
-            final MethodHandle mh = bindings.resolveVirtualFor(
-                    source,
-                    "controllableSource",
-                    "controllableSourceGetAllParentDeformers",
-                    TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
-            if (mh != null) {
-                final Object result = TemporaryDeformHostBindings.invokeHandle(mh, source);
-                return result instanceof Iterable<?> iterable ? iterable : null;
-            }
-            final Optional<MethodHandle> fallback = HostHandleBinder.optionalMethod(
-                    source.getClass(), CONTROLLABLE_SOURCE_GET_ALL_PARENT_DEFORMERS);
-            if (fallback.isPresent()) {
-                final Object result = TemporaryDeformHostBindings.invokeHandle(fallback.get(), source);
-                return result instanceof Iterable<?> iterable ? iterable : null;
-            }
+            final Object result = bindings.invokeOptional0(
+                            "controllableSource",
+                            "controllableSourceGetAllParentDeformers",
+                            source,
+                            "getAllParentDeformers")
+                    .orElse(null);
+            return result instanceof Iterable<?> iterable ? iterable : null;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
         }
