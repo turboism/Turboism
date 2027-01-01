@@ -328,6 +328,208 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
             "cubism.editor-command.file.part-package.serialize-def-instance";
     static final String PART_PACKAGE_SERIALIZE_DEF_VERSION_KEY =
             "cubism.editor-command.file.part-package.serialize-def-version-key";
+    static final String PART_PACKAGE_ART_MESH_SOURCE = "cubism.editor-command.file.part-package.art-mesh-source";
+    static final String PART_PACKAGE_DEFORMER_SOURCE = "cubism.editor-command.file.part-package.deformer-source";
+    static final String PART_PACKAGE_ART_PATH_SOURCE = "cubism.editor-command.file.part-package.art-path-source";
+    static final String PART_PACKAGE_DRAWABLE_SOURCE = "cubism.editor-command.file.part-package.drawable-source";
+    static final String PART_PACKAGE_DRAWABLE_GUID = "cubism.editor-command.file.part-package.drawable-guid";
+    static final String PART_PACKAGE_GLUE_SOURCE = "cubism.editor-command.file.part-package.glue-source";
+    static final String PART_PACKAGE_CONTROLLER_EXTENSION =
+            "cubism.editor-command.file.part-package.controller-extension";
+    static final String PART_PACKAGE_ART_PATH_BINDING_EXTENSION =
+            "cubism.editor-command.file.part-package.art-path-binding-extension";
+    static final String PART_PACKAGE_EDIT_MODE_CURRENT_MODEL =
+            "cubism.editor-command.file.part-package.edit-mode-current-model";
+    static final String PART_PACKAGE_EDIT_MODE_DOC = "cubism.editor-command.file.part-package.edit-mode-doc";
+    static final String PART_PACKAGE_EDIT_MODE_BEGIN_EDIT =
+            "cubism.editor-command.file.part-package.edit-mode-begin-edit";
+    static final String PART_PACKAGE_EDIT_MODE_END_EDIT = "cubism.editor-command.file.part-package.edit-mode-end-edit";
+    static final String PART_PACKAGE_DOC_FILE_INSTANCE_GUID =
+            "cubism.editor-command.file.part-package.doc-file-instance-guid";
+    static final String PART_PACKAGE_GROUP_UNDO_PLUS_ASSIGN =
+            "cubism.editor-command.file.part-package.group-undo-plus-assign";
+    static final String PART_PACKAGE_GROUP_UNDO_UNDO = "cubism.editor-command.file.part-package.group-undo-undo";
+    static final String PART_PACKAGE_MODEL_REINIT = "cubism.editor-command.file.part-package.model-reinit";
+    static final String PART_PACKAGE_MODEL_PARAMETER_SET =
+            "cubism.editor-command.file.part-package.model-parameter-set";
+    static final String PART_PACKAGE_MODEL_ALL_ART_MESHES =
+            "cubism.editor-command.file.part-package.model-all-art-meshes";
+    static final String PART_PACKAGE_MODEL_ALL_ART_PATHS =
+            "cubism.editor-command.file.part-package.model-all-art-paths";
+    static final String PART_PACKAGE_MODEL_ALL_OBJECTS = "cubism.editor-command.file.part-package.model-all-objects";
+    static final String PART_PACKAGE_CONTROLLABLE_GET_GUID =
+            "cubism.editor-command.file.part-package.controllable-get-guid";
+    static final String PART_PACKAGE_MODEL_SOURCE_SETUP = "cubism.editor-command.file.part-package.model-source-setup";
+    static final String PART_PACKAGE_MODEL_SOURCE_UPDATE_INSTANCES =
+            "cubism.editor-command.file.part-package.model-source-update-instances";
+    static final String PART_PACKAGE_MODEL_SOURCE_ALL_ART_PATHS =
+            "cubism.editor-command.file.part-package.model-source-all-art-paths";
+    static final String PART_PACKAGE_MODEL_SOURCE_BRUSH_SETTING =
+            "cubism.editor-command.file.part-package.model-source-brush-setting";
+    static final String PART_PACKAGE_MODEL_SOURCE_TEXTURE_MANAGER =
+            "cubism.editor-command.file.part-package.model-source-texture-manager";
+    static final String PART_PACKAGE_MODEL_HANDLER_APPLY_DEFORMERS =
+            "cubism.editor-command.file.part-package.model-handler-apply-deformers";
+    static final String PART_PACKAGE_MODEL_HANDLER_APPLY_PARAM =
+            "cubism.editor-command.file.part-package.model-handler-apply-param";
+    static final String PART_PACKAGE_DATA_FILE_INSTANCE_GUID =
+            "cubism.editor-command.file.part-package.data-file-instance-guid";
+    static final String PART_PACKAGE_DATA_IS_CONSUMED = "cubism.editor-command.file.part-package.data-is-consumed";
+    static final String PART_PACKAGE_DATA_SET_CONSUMED = "cubism.editor-command.file.part-package.data-set-consumed";
+    static final String PART_PACKAGE_DATA_CHANGED_IMAGE_GUID_MAP =
+            "cubism.editor-command.file.part-package.data-changed-image-guid-map";
+    static final String PART_PACKAGE_DATA_REMAP_IMAGE_GUID =
+            "cubism.editor-command.file.part-package.data-remap-image-guid";
+    static final String PART_PACKAGE_COMPANION_IMPORT_BRUSHES =
+            "cubism.editor-command.file.part-package.companion-import-brushes";
+    static final String PART_PACKAGE_COMPANION_COLLECT_PARENT_DEFORMERS =
+            "cubism.editor-command.file.part-package.companion-collect-parent-deformers";
+    static final String PART_PACKAGE_COMPANION_COLLECT_PARENT_PARTS =
+            "cubism.editor-command.file.part-package.companion-collect-parent-parts";
+    static final String PART_PACKAGE_COMPANION_IMPORT_PARAM_GROUPS =
+            "cubism.editor-command.file.part-package.companion-import-param-groups";
+    static final String PART_PACKAGE_COMPANION_IMPORT_PARAMS =
+            "cubism.editor-command.file.part-package.companion-import-params";
+    static final String PART_PACKAGE_COMPANION_INSERT_OBJECT =
+            "cubism.editor-command.file.part-package.companion-insert-object";
+    static final String PART_PACKAGE_COMPANION_INSERT_TARGET_DEFORMERS =
+            "cubism.editor-command.file.part-package.companion-insert-target-deformers";
+    static final String PART_PACKAGE_COMPANION_WRAP_ROOT_DEFORMER =
+            "cubism.editor-command.file.part-package.companion-wrap-root-deformer";
+    static final String PART_PACKAGE_COMPANION_RESOLVE_DRAWABLE_GUID =
+            "cubism.editor-command.file.part-package.companion-resolve-drawable-guid";
+    static final String PART_PACKAGE_REMAPPER_CREATE = "cubism.editor-command.file.part-package.remapper-create";
+    static final String PART_PACKAGE_REMAPPER_GUID_MAP = "cubism.editor-command.file.part-package.remapper-guid-map";
+    static final String PART_PACKAGE_REMAPPER_RECORD_ID = "cubism.editor-command.file.part-package.remapper-record-id";
+    static final String PART_PACKAGE_REMAPPER_RECORD_GUID =
+            "cubism.editor-command.file.part-package.remapper-record-guid";
+    static final String PART_PACKAGE_REMAPPER_APPLY_ID = "cubism.editor-command.file.part-package.remapper-apply-id";
+    static final String PART_PACKAGE_REMAPPER_REGENERATE_GUID =
+            "cubism.editor-command.file.part-package.remapper-regenerate-guid";
+    static final String PART_PACKAGE_CLIPBOARD_CTX_BEGIN =
+            "cubism.editor-command.file.part-package.clipboard-ctx-begin";
+    static final String PART_PACKAGE_CLIPBOARD_CTX_END = "cubism.editor-command.file.part-package.clipboard-ctx-end";
+    static final String PART_PACKAGE_ID_TABLE_ADD = "cubism.editor-command.file.part-package.id-table-add";
+    static final String PART_PACKAGE_ID_TABLE_CONTAINS = "cubism.editor-command.file.part-package.id-table-contains";
+    static final String PART_PACKAGE_ID_TABLE_CREATE_UNIQUE =
+            "cubism.editor-command.file.part-package.id-table-create-unique";
+    static final String PART_PACKAGE_PARAM_GET_GUID = "cubism.editor-command.file.part-package.param-get-guid";
+    static final String PART_PACKAGE_DEFORMER_ID_CREATE = "cubism.editor-command.file.part-package.deformer-id-create";
+    static final String PART_PACKAGE_DEFORMER_GUID_CREATE =
+            "cubism.editor-command.file.part-package.deformer-guid-create";
+    static final String PART_PACKAGE_DEFORMER_GUID_COMPANION =
+            "cubism.editor-command.file.part-package.deformer-guid-companion";
+    static final String PART_PACKAGE_DEFORMER_GUID_NONE = "cubism.editor-command.file.part-package.deformer-guid-none";
+    static final String PART_PACKAGE_DEFORMER_SET_ID = "cubism.editor-command.file.part-package.deformer-set-id";
+    static final String PART_PACKAGE_DEFORMER_SET_GUID = "cubism.editor-command.file.part-package.deformer-set-guid";
+    static final String PART_PACKAGE_OBJECT_GET_PARENT = "cubism.editor-command.file.part-package.object-get-parent";
+    static final String PART_PACKAGE_OBJECT_SET_PARENT = "cubism.editor-command.file.part-package.object-set-parent";
+    static final String PART_PACKAGE_OBJECT_SET_TARGET_DEFORMER_GUID =
+            "cubism.editor-command.file.part-package.object-set-target-deformer-guid";
+    static final String PART_PACKAGE_OBJECT_SETUP = "cubism.editor-command.file.part-package.object-setup";
+    static final String PART_PACKAGE_OBJECT_GET_LOCAL_NAME =
+            "cubism.editor-command.file.part-package.object-get-local-name";
+    static final String PART_PACKAGE_OBJECT_SET_LOCAL_NAME =
+            "cubism.editor-command.file.part-package.object-set-local-name";
+    static final String PART_PACKAGE_OBJECT_GET_EXTENSIONS =
+            "cubism.editor-command.file.part-package.object-get-extensions";
+    static final String PART_PACKAGE_PART_INDEX_OF = "cubism.editor-command.file.part-package.part-index-of";
+    static final String PART_PACKAGE_PART_REMOVE_ALL_CHILDREN =
+            "cubism.editor-command.file.part-package.part-remove-all-children";
+    static final String PART_PACKAGE_DRAWABLE_CLIP_GUIDS =
+            "cubism.editor-command.file.part-package.drawable-clip-guids";
+    static final String PART_PACKAGE_GLUE_GET_TARGET_A = "cubism.editor-command.file.part-package.glue-get-target-a";
+    static final String PART_PACKAGE_GLUE_GET_TARGET_B = "cubism.editor-command.file.part-package.glue-get-target-b";
+    static final String PART_PACKAGE_GLUE_SET_TARGET_A = "cubism.editor-command.file.part-package.glue-set-target-a";
+    static final String PART_PACKAGE_GLUE_SET_TARGET_B = "cubism.editor-command.file.part-package.glue-set-target-b";
+    static final String PART_PACKAGE_CONTROLLER_SUB_GUIDS =
+            "cubism.editor-command.file.part-package.controller-sub-guids";
+    static final String PART_PACKAGE_CONTROLLER_SET_NEED_BIND =
+            "cubism.editor-command.file.part-package.controller-set-need-bind";
+    static final String PART_PACKAGE_ART_MESH_TEXTURE_INPUT_EXT =
+            "cubism.editor-command.file.part-package.art-mesh-texture-input-ext";
+    static final String PART_PACKAGE_TEXTURE_INPUT_EXT_MODEL_IMAGE =
+            "cubism.editor-command.file.part-package.texture-input-ext-model-image";
+    static final String PART_PACKAGE_TEXTURE_INPUT_MODEL_IMAGE_GUID =
+            "cubism.editor-command.file.part-package.texture-input-model-image-guid";
+    static final String PART_PACKAGE_TEXTURE_MANAGER_GET_MODEL_IMAGE =
+            "cubism.editor-command.file.part-package.texture-manager-get-model-image";
+    static final String PART_PACKAGE_TEXTURE_MANAGER_GET_HANDLER =
+            "cubism.editor-command.file.part-package.texture-manager-get-handler";
+    static final String PART_PACKAGE_TEXTURE_MANAGER_SWITCH_TO_MODEL_IMAGE =
+            "cubism.editor-command.file.part-package.texture-manager-switch-to-model-image";
+    static final String PART_PACKAGE_MODEL_IMAGE_LAYER_INPUT_DATA =
+            "cubism.editor-command.file.part-package.model-image-layer-input-data";
+    static final String PART_PACKAGE_MODEL_IMAGE_GET_GROUP =
+            "cubism.editor-command.file.part-package.model-image-get-group";
+    static final String PART_PACKAGE_MODEL_IMAGE_GET_GUID =
+            "cubism.editor-command.file.part-package.model-image-get-guid";
+    static final String PART_PACKAGE_LAYER_INPUT_DATA_GET_LAYER =
+            "cubism.editor-command.file.part-package.layer-input-data-get-layer";
+    static final String PART_PACKAGE_LAYER_ENTRY_GET_GUID =
+            "cubism.editor-command.file.part-package.layer-entry-get-guid";
+    static final String PART_PACKAGE_TEXTURE_BINDER_INSTANCE =
+            "cubism.editor-command.file.part-package.texture-binder-instance";
+    static final String PART_PACKAGE_TEXTURE_BINDER_APPLY =
+            "cubism.editor-command.file.part-package.texture-binder-apply";
+    static final String PART_PACKAGE_IMAGE_GROUP_REGISTRAR_CREATE =
+            "cubism.editor-command.file.part-package.image-group-registrar-create";
+    static final String PART_PACKAGE_IMAGE_GROUP_REGISTRAR_APPLY =
+            "cubism.editor-command.file.part-package.image-group-registrar-apply";
+    static final String PART_PACKAGE_ATLAS_ENTRY_FILTER_CREATE =
+            "cubism.editor-command.file.part-package.atlas-entry-filter-create";
+    static final String PART_PACKAGE_ATLAS_ENTRY_FILTER_TEST =
+            "cubism.editor-command.file.part-package.atlas-entry-filter-test";
+    static final String PART_PACKAGE_ATLAS_GUID_CREATE = "cubism.editor-command.file.part-package.atlas-guid-create";
+    static final String PART_PACKAGE_ATLAS_SET_GUID = "cubism.editor-command.file.part-package.atlas-set-guid";
+    static final String PART_PACKAGE_ATLAS_GET_MODEL_IMAGES =
+            "cubism.editor-command.file.part-package.atlas-get-model-images";
+    static final String PART_PACKAGE_ATLAS_SETUP = "cubism.editor-command.file.part-package.atlas-setup";
+    static final String PART_PACKAGE_ATLAS_ENTRY_GET_GUID =
+            "cubism.editor-command.file.part-package.atlas-entry-get-guid";
+    static final String PART_PACKAGE_ATLAS_ENTRY_SET_GUID =
+            "cubism.editor-command.file.part-package.atlas-entry-set-guid";
+    static final String PART_PACKAGE_TEXTURE_HANDLER_ADD_ATLAS =
+            "cubism.editor-command.file.part-package.texture-handler-add-atlas";
+    static final String PART_PACKAGE_TEXTURE_HANDLER_REBUILD_ATLASES =
+            "cubism.editor-command.file.part-package.texture-handler-rebuild-atlases";
+    static final String PART_PACKAGE_TEXTURE_HANDLER_UPDATE_TEXTURES =
+            "cubism.editor-command.file.part-package.texture-handler-update-textures";
+    static final String PART_PACKAGE_ART_PATH_KEYFORMS = "cubism.editor-command.file.part-package.art-path-keyforms";
+    static final String PART_PACKAGE_ART_PATH_DEFAULT_KEYFORM =
+            "cubism.editor-command.file.part-package.art-path-default-keyform";
+    static final String PART_PACKAGE_ART_PATH_FORM_POSITIONS =
+            "cubism.editor-command.file.part-package.art-path-form-positions";
+    static final String PART_PACKAGE_ART_PATH_POINT_GET_ID =
+            "cubism.editor-command.file.part-package.art-path-point-get-id";
+    static final String PART_PACKAGE_ART_PATH_POINT_SET_ID =
+            "cubism.editor-command.file.part-package.art-path-point-set-id";
+    static final String PART_PACKAGE_ART_PATH_POINT_GET_OWNER =
+            "cubism.editor-command.file.part-package.art-path-point-get-owner";
+    static final String PART_PACKAGE_ART_PATH_POINT_SET_OWNER =
+            "cubism.editor-command.file.part-package.art-path-point-set-owner";
+    static final String PART_PACKAGE_ART_PATH_POINT_GUID_CREATE =
+            "cubism.editor-command.file.part-package.art-path-point-guid-create";
+    static final String PART_PACKAGE_BRUSH_SETTING_REPLACE_GUID =
+            "cubism.editor-command.file.part-package.brush-setting-replace-guid";
+    static final String PART_PACKAGE_ART_PATH_BINDING_MAP =
+            "cubism.editor-command.file.part-package.art-path-binding-map";
+    static final String PART_PACKAGE_ART_PATH_BINDING_REMAPPER_CREATE =
+            "cubism.editor-command.file.part-package.art-path-binding-remapper-create";
+    static final String PART_PACKAGE_ART_PATH_BINDING_REMAPPER_APPLY =
+            "cubism.editor-command.file.part-package.art-path-binding-remapper-apply";
+    static final String PART_PACKAGE_MORPH_TARGET_REFRESH_CREATE =
+            "cubism.editor-command.file.part-package.morph-target-refresh-create";
+    static final String PART_PACKAGE_MORPH_TARGET_REFRESH_RUN =
+            "cubism.editor-command.file.part-package.morph-target-refresh-run";
+    static final String PART_PACKAGE_MORPH_TARGET_VALIDATE_CREATE =
+            "cubism.editor-command.file.part-package.morph-target-validate-create";
+    static final String PART_PACKAGE_MORPH_TARGET_VALIDATE_RUN =
+            "cubism.editor-command.file.part-package.morph-target-validate-run";
+    static final String PART_PACKAGE_CARRAYLIST_CREATE = "cubism.editor-command.file.part-package.carraylist-create";
+    static final String PART_PACKAGE_ALIAS_SOURCE = "cubism.editor-command.file.part-package.alias-source";
+    static final String PART_PACKAGE_ALIAS_GET_REF_GUID = "cubism.editor-command.file.part-package.alias-get-ref-guid";
+    static final String PART_PACKAGE_ALIAS_SET_REF_GUID = "cubism.editor-command.file.part-package.alias-set-ref-guid";
 
     static final long MAX_PART_PACKAGE_BYTES = 256L * 1024L * 1024L;
     static final String PART_PACKAGE_EXPORT_LABEL = "Cubism part package export";

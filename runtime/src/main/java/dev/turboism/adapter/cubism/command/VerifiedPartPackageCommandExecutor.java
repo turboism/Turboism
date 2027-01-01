@@ -15,7 +15,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -231,6 +233,9 @@ final class VerifiedPartPackageCommandExecutor {
                     && hasPartPackageIdConflict(modelSource, deserialized)) {
                 return rejected(command);
             }
+            if (hasMissingArtMeshImageBinding(editMode, modelSource, deserialized)) {
+                return rejected(command);
+            }
             Object targetParentPart = null;
             if (options.targetParentPartId().isPresent()) {
                 targetParentPart = findPartById(
@@ -268,15 +273,15 @@ final class VerifiedPartPackageCommandExecutor {
                 ops.callSites(ops.resolver).filePartPackageSelectorAdd().invoke(selector, targetParentPart, 0);
             }
             try {
-                // PartExportData$a.a(...) natively wraps all merged parts, deformers, parameters,
-                // textures, and brushes inside one GroupUndo transaction via editMode.beginEdit(...).
-                ops.callSites(ops.resolver)
-                        .filePartPackageCompanionImport()
-                        .invoke(companion, editMode, modelSource, deserialized, clipboardContext);
-                ops.callSites(ops.resolver)
-                        .filePartPackageAppResetTextureInput()
-                        .invoke(app);
-                return executed(command);
+                return executeModalFreePartPackageImport(
+                        command,
+                        app,
+                        editMode,
+                        modelSource,
+                        deserialized,
+                        clipboardContext,
+                        companion,
+                        targetParentPart);
             } finally {
                 if (selector != null && priorSelection != null) {
                     try {
@@ -294,6 +299,695 @@ final class VerifiedPartPackageCommandExecutor {
                 }
             }
         });
+    }
+
+    private EditorCommandResult executeModalFreePartPackageImport(
+            final ResolvedEditorFileCommand command,
+            final Object app,
+            final Object editMode,
+            final Object modelSource,
+            final Object exportData,
+            final Object clipboardContext,
+            final Object companion,
+            final Object explicitTargetParent) {
+        final GeneratedCommandCallSites sites = ops.callSites(ops.resolver);
+        if (Boolean.TRUE.equals(sites.filePartPackageDataIsConsumed().invoke(exportData))) {
+            return rejected(command);
+        }
+        final Object model = sites.filePartPackageEditModeCurrentModel().invoke(editMode);
+        if (model == null) {
+            return invalidState(command);
+        }
+        sites.filePartPackageDataSetConsumed().invoke(exportData, Boolean.TRUE);
+        final Object idRemapper = sites.newFilePartPackageRemapperCreate().construct(model, exportData);
+        if (idRemapper == null) {
+            return failed(command);
+        }
+        final Object groupUndo = sites.filePartPackageEditModeBeginEdit().invoke(editMode, PART_PACKAGE_IMPORT_LABEL);
+        if (groupUndo == null) {
+            return failed(command);
+        }
+        try {
+            final InsertionTarget target = resolveInsertionTarget(sites, editMode, modelSource, explicitTargetParent);
+            sites.filePartPackageCompanionImportBrushes()
+                    .invoke(companion, exportData, modelSource, editMode, groupUndo);
+
+            final Map<?, ?> parentDeformerMap = asMap(sites.filePartPackageCompanionCollectParentDeformers()
+                    .invoke(companion, model, exportData, clipboardContext));
+            final Map<?, ?> parentPartMap = asMap(sites.filePartPackageCompanionCollectParentParts()
+                    .invoke(companion, model, exportData, clipboardContext));
+
+            remapPartPackageReferences(sites, model, modelSource, exportData, idRemapper, clipboardContext);
+
+            final Object deformerGuidCompanion =
+                    sites.filePartPackageDeformerGuidCompanionStaticField().readStatic();
+            final Object noDeformerGuid = deformerGuidCompanion == null
+                    ? null
+                    : sites.filePartPackageDeformerGuidNone().invoke(deformerGuidCompanion);
+            for (Map.Entry<?, ?> entry : parentDeformerMap.entrySet()) {
+                final Object obj = entry.getKey();
+                if (obj == null) continue;
+                final Object deformer = entry.getValue();
+                final Object targetDeformerGuid =
+                        deformer != null ? sites.fileObjectGetGuid().invoke(deformer) : noDeformerGuid;
+                sites.filePartPackageObjectSetTargetDeformerGuid()
+                        .invoke(obj, targetDeformerGuid != null ? targetDeformerGuid : noDeformerGuid);
+            }
+            for (Map.Entry<?, ?> entry : parentPartMap.entrySet()) {
+                final Object obj = entry.getKey();
+                if (obj == null) continue;
+                sites.filePartPackageObjectSetParent().invoke(obj, entry.getValue());
+            }
+
+            final Object modelHandler = sites.fileModelHandler().invoke(modelSource);
+            final Object idTable = sites.fileModelHandlerIdTable().invoke(modelHandler);
+            sites.filePartPackageCompanionImportParamGroups()
+                    .invoke(companion, exportData, modelSource, clipboardContext, idTable, groupUndo);
+            final List<?> newParams = asList(sites.filePartPackageCompanionImportParams()
+                    .invoke(companion, exportData, modelSource, idTable, clipboardContext, groupUndo));
+
+            final Object insertedObjects = insertObjectsAndRebuildAtlases(
+                    sites,
+                    companion,
+                    modelSource,
+                    editMode,
+                    exportData,
+                    target.parentPart(),
+                    target.insertIndex(),
+                    groupUndo);
+
+            final Object morphRefresh =
+                    sites.newFilePartPackageMorphTargetRefreshCreate().construct(modelSource);
+            sites.filePartPackageMorphTargetRefreshRun().invoke(morphRefresh);
+
+            sites.filePartPackageCompanionInsertTargetDeformers()
+                    .invoke(companion, exportData, modelSource, target.parentPart(), target.insertIndex(), groupUndo);
+            sites.filePartPackageModelReinit().invoke(model);
+
+            sites.filePartPackageCompanionWrapRootDeformer()
+                    .invoke(
+                            companion,
+                            insertedObjects,
+                            model,
+                            modelSource,
+                            idTable,
+                            groupUndo,
+                            target.parentPart(),
+                            target.insertIndex(),
+                            exportData,
+                            clipboardContext);
+            sites.filePartPackageModelReinit().invoke(model);
+
+            final Object deformerUndo = sites.filePartPackageModelHandlerApplyDeformersStatic()
+                    .invokeStatic(
+                            modelHandler,
+                            sites.filePartPackageDataTargetDeformers().invoke(exportData),
+                            model,
+                            Boolean.FALSE,
+                            4,
+                            null);
+            if (deformerUndo != null) {
+                sites.filePartPackageGroupUndoPlusAssign().invoke(groupUndo, deformerUndo);
+            }
+
+            final Object paramSet = sites.filePartPackageModelParameterSet().invoke(model);
+            for (Object param : newParams) {
+                final Object paramGuid = sites.filePartPackageParamGetGuid().invoke(param);
+                final Object paramUndo = sites.filePartPackageModelHandlerApplyParam()
+                        .invoke(modelHandler, paramGuid, paramSet, Boolean.TRUE);
+                if (paramUndo != null) {
+                    sites.filePartPackageGroupUndoPlusAssign().invoke(groupUndo, paramUndo);
+                }
+            }
+
+            final Object textureManager =
+                    sites.filePartPackageModelSourceTextureManager().invoke(modelSource);
+            sites.filePartPackageTextureManagerSwitchToModelImage().invoke(textureManager);
+
+            final Object morphValidate =
+                    sites.newFilePartPackageMorphTargetValidateCreate().construct(modelSource);
+            sites.filePartPackageMorphTargetValidateRun().invoke(morphValidate);
+
+            sites.filePartPackageModelSourceSetup().invoke(modelSource);
+            sites.filePartPackageModelSourceUpdateInstances().invoke(modelSource);
+
+            sites.filePartPackageEditModeEndEdit().invoke(editMode, Boolean.FALSE, null);
+            sites.filePartPackageAppResetTextureInput().invoke(app);
+            return executed(command);
+        } catch (Throwable failure) {
+            rollbackImportEdit(sites, editMode, groupUndo);
+            if (failure instanceof VirtualMachineError vmError) {
+                throw vmError;
+            }
+            return failed(command);
+        }
+    }
+
+    private record InsertionTarget(Object parentPart, int insertIndex) {}
+
+    private InsertionTarget resolveInsertionTarget(
+            final GeneratedCommandCallSites sites,
+            final Object editMode,
+            final Object modelSource,
+            final Object explicitTargetParent) {
+        if (explicitTargetParent != null) {
+            return new InsertionTarget(explicitTargetParent, 0);
+        }
+        Object firstSelected = null;
+        if (hasPartPackageSelectionSelectors()) {
+            final Object selector = sites.filePartPackageEditModeSelector().invoke(editMode);
+            if (selector != null) {
+                final List<Object> selected = snapshotSelection(
+                        sites.filePartPackageSelectorSelectedObjects().invoke(selector));
+                if (selected != null && !selected.isEmpty()) {
+                    firstSelected = selected.get(0);
+                }
+            }
+        }
+        Object parentPart = null;
+        if (firstSelected != null) {
+            if (sites.filePartPackagePartSourceClass().isInstance(firstSelected)) {
+                parentPart = firstSelected;
+            } else {
+                parentPart = sites.filePartPackageObjectGetParent().invoke(firstSelected);
+            }
+        }
+        if (parentPart == null) {
+            parentPart = sites.fileModelRootPart().invoke(modelSource);
+        }
+        final Object selectedGuid =
+                firstSelected != null ? sites.fileObjectGetGuid().invoke(firstSelected) : null;
+        final Object rawIndex = sites.filePartPackagePartIndexOf().invoke(parentPart, selectedGuid);
+        final int insertIndex = rawIndex instanceof Number n ? Math.max(0, n.intValue()) : 0;
+        return new InsertionTarget(parentPart, insertIndex);
+    }
+
+    private void rollbackImportEdit(
+            final GeneratedCommandCallSites sites, final Object editMode, final Object groupUndo) {
+        try {
+            sites.filePartPackageGroupUndoUndo().invoke(groupUndo);
+        } catch (RuntimeException ignored) {
+            // Continue to cancel editMode transaction even if partial undo throws.
+        }
+        try {
+            sites.filePartPackageEditModeEndEdit().invoke(editMode, Boolean.TRUE, null);
+        } catch (RuntimeException ignored) {
+            // Best-effort edit cancellation.
+        }
+    }
+
+    private void remapPartPackageReferences(
+            final GeneratedCommandCallSites sites,
+            final Object model,
+            final Object modelSource,
+            final Object exportData,
+            final Object idRemapper,
+            final Object clipboardContext) {
+        final Object modelHandler = sites.fileModelHandler().invoke(modelSource);
+        final Object existingIdTable = sites.fileModelHandlerIdTable().invoke(modelHandler);
+        final Object combinedIdTable = sites.fileModelHandlerIdTable().invoke(modelHandler);
+
+        final List<?> copyObjects =
+                asList(sites.filePartPackageDataCopyObjects().invoke(exportData));
+        final List<?> targetDeformers =
+                asList(sites.filePartPackageDataTargetDeformers().invoke(exportData));
+
+        for (Object obj : copyObjects) {
+            final Object id = sites.fileObjectGetId().invoke(obj);
+            if (id != null) {
+                sites.filePartPackageIdTableAdd().invoke(combinedIdTable, id);
+            }
+        }
+        for (Object deformer : targetDeformers) {
+            final Object id = sites.fileObjectGetId().invoke(deformer);
+            if (id != null) {
+                sites.filePartPackageIdTableAdd().invoke(combinedIdTable, id);
+            }
+        }
+
+        final Set<Object> existingGuids = new HashSet<>();
+        final Set<String> existingLocalNames = new HashSet<>();
+        for (Object obj : asList(sites.fileModelAllObjects().invoke(modelSource))) {
+            final Object guid = sites.fileObjectGetGuid().invoke(obj);
+            if (guid != null) existingGuids.add(guid);
+            final Object localName = sites.filePartPackageObjectGetLocalName().invoke(obj);
+            if (localName instanceof String name) existingLocalNames.add(name);
+        }
+        for (Object param : asList(sites.fileModelAllParameters().invoke(modelSource))) {
+            final Object guid = sites.filePartPackageParamGetGuid().invoke(param);
+            if (guid != null) existingGuids.add(guid);
+        }
+        for (Object artPath :
+                asList(sites.filePartPackageModelSourceAllArtPaths().invoke(modelSource))) {
+            final Object defaultForm =
+                    sites.filePartPackageArtPathDefaultKeyform().invoke(artPath);
+            if (defaultForm == null) continue;
+            for (Object pt : asList(sites.filePartPackageArtPathFormPositions().invoke(defaultForm))) {
+                final Object ptGuid = sites.filePartPackageArtPathPointGetId().invoke(pt);
+                if (ptGuid != null) existingGuids.add(ptGuid);
+            }
+        }
+
+        int targetSeq = 0;
+        for (Object deformer : targetDeformers) {
+            sites.filePartPackageClipboardCtxBegin().invoke(clipboardContext, deformer);
+            final Object oldId = sites.fileObjectGetId().invoke(deformer);
+            final Object tempId = sites.newFilePartPackageDeformerIdCreate()
+                    .construct("TargetDeformer_" + (targetSeq++) + "_" + System.nanoTime());
+            sites.filePartPackageDeformerSetId().invoke(deformer, tempId);
+            sites.filePartPackageRemapperRecordId()
+                    .invoke(idRemapper, oldId, sites.fileObjectGetId().invoke(deformer));
+            sites.filePartPackageClipboardCtxEnd().invoke(clipboardContext, deformer, "target deformer id conversion");
+        }
+        for (Object deformer : targetDeformers) {
+            final Object oldGuid = sites.fileObjectGetGuid().invoke(deformer);
+            if (existingGuids.contains(oldGuid)) {
+                sites.filePartPackageClipboardCtxBegin().invoke(clipboardContext, deformer);
+                final Object newGuid =
+                        sites.newFilePartPackageDeformerGuidCreate().construct();
+                sites.filePartPackageDeformerSetGuid().invoke(deformer, newGuid);
+                sites.filePartPackageRemapperRecordGuid()
+                        .invoke(idRemapper, oldGuid, sites.fileObjectGetGuid().invoke(deformer));
+                sites.filePartPackageClipboardCtxEnd()
+                        .invoke(clipboardContext, deformer, "target deformer guid conversion");
+            }
+        }
+
+        for (Object obj : copyObjects) {
+            final Object oldId = sites.fileObjectGetId().invoke(obj);
+            if (Boolean.TRUE.equals(sites.filePartPackageIdTableContains().invoke(existingIdTable, oldId))) {
+                sites.filePartPackageClipboardCtxBegin().invoke(clipboardContext, obj);
+                final Object uniqueId = sites.filePartPackageIdTableCreateUniqueStatic()
+                        .invokeStatic(combinedIdTable, oldId, Boolean.FALSE, null, 6, null);
+                sites.filePartPackageRemapperApplyId().invoke(idRemapper, obj, uniqueId);
+                sites.filePartPackageClipboardCtxEnd().invoke(clipboardContext, obj, "copy object id conversion");
+            }
+        }
+        for (Object obj : copyObjects) {
+            final Object oldGuid = sites.fileObjectGetGuid().invoke(obj);
+            if (existingGuids.contains(oldGuid)) {
+                sites.filePartPackageClipboardCtxBegin().invoke(clipboardContext, obj);
+                sites.filePartPackageRemapperRegenerateGuid().invoke(idRemapper, obj);
+                sites.filePartPackageClipboardCtxEnd().invoke(clipboardContext, obj, "copy object guid conversion");
+            }
+        }
+
+        for (Object obj : copyObjects) {
+            final Object rawName = sites.filePartPackageObjectGetLocalName().invoke(obj);
+            if (rawName instanceof String localName && existingLocalNames.contains(localName)) {
+                final String uniqueName = deduplicateLocalName(localName, existingLocalNames);
+                sites.filePartPackageObjectSetLocalName().invoke(obj, uniqueName);
+                existingLocalNames.add(uniqueName);
+            }
+        }
+
+        final Map<?, ?> guidMap = asMap(sites.filePartPackageRemapperGuidMap().invoke(idRemapper));
+
+        // ArtPath control point GUID remapping and ArtPath-to-ArtMesh binding remapping.
+        for (Object obj : copyObjects) {
+            if (!sites.filePartPackageArtPathSourceClass().isInstance(obj)) continue;
+            final HashMap<Object, Object> pointGuidMap = new HashMap<>();
+            for (Object form : asList(sites.filePartPackageArtPathKeyforms().invoke(obj))) {
+                for (Object pt :
+                        asList(sites.filePartPackageArtPathFormPositions().invoke(form))) {
+                    final Object ptGuid =
+                            sites.filePartPackageArtPathPointGetId().invoke(pt);
+                    if (existingGuids.contains(ptGuid)) {
+                        Object mappedPtGuid = pointGuidMap.get(ptGuid);
+                        if (mappedPtGuid == null) {
+                            final Object ownerGuid =
+                                    sites.filePartPackageArtPathPointGetOwner().invoke(pt);
+                            final Object mappedOwner = guidMap.get(ownerGuid);
+                            if (!sites.filePartPackageDrawableGuidClass().isInstance(mappedOwner)) {
+                                throw new IllegalStateException("Unmapped ArtPath point owner GUID");
+                            }
+                            sites.filePartPackageArtPathPointSetOwner().invoke(pt, mappedOwner);
+                            mappedPtGuid = sites.newFilePartPackageArtPathPointGuidCreate()
+                                    .construct();
+                            pointGuidMap.put(ptGuid, mappedPtGuid);
+                        }
+                        sites.filePartPackageArtPathPointSetId().invoke(pt, mappedPtGuid);
+                    }
+                }
+            }
+            for (Object ext : asList(sites.filePartPackageObjectGetExtensions().invoke(obj))) {
+                if (sites.filePartPackageArtPathBindingExtensionClass().isInstance(ext)) {
+                    final Map<?, ?> bindingMap =
+                            asMap(sites.filePartPackageArtPathBindingMap().invoke(ext));
+                    final Map<Object, Object> snapshot = new LinkedHashMap<>(bindingMap);
+                    bindingMap.clear();
+                    final Object remapperFn = sites.newFilePartPackageArtPathBindingRemapperCreate()
+                            .construct(pointGuidMap, idRemapper, model, ext);
+                    for (Map.Entry<Object, Object> entry : snapshot.entrySet()) {
+                        sites.filePartPackageArtPathBindingRemapperApply()
+                                .invoke(remapperFn, entry.getKey(), entry.getValue());
+                    }
+                    break;
+                }
+            }
+        }
+
+        final Set<Object> packageGuids = new HashSet<>();
+        for (Object obj : copyObjects) {
+            final Object guid = sites.fileObjectGetGuid().invoke(obj);
+            if (guid != null) packageGuids.add(guid);
+        }
+
+        // Clipping mask GUID remapping (fail-fast: never swallow exceptions).
+        for (Object obj : copyObjects) {
+            if (!sites.filePartPackageDrawableSourceClass().isInstance(obj)) continue;
+            final Object rawClipList = sites.filePartPackageDrawableClipGuids().invoke(obj);
+            if (!(rawClipList instanceof List<?> clipList)) continue;
+            final List<Object> remapped = new ArrayList<>(clipList.size());
+            for (Object clipGuid : clipList) {
+                final Object mapped = guidMap.get(clipGuid);
+                if (mapped != null) {
+                    if (sites.filePartPackageDrawableGuidClass().isInstance(mapped)) {
+                        remapped.add(mapped);
+                    }
+                } else if (packageGuids.contains(clipGuid)) {
+                    remapped.add(clipGuid);
+                } else if (sites.filePartPackageArtMeshSourceClass().isInstance(obj)) {
+                    final Object matched = findMatchingControllableGuid(
+                            sites,
+                            asList(sites.filePartPackageModelAllArtMeshes().invoke(model)),
+                            clipGuid);
+                    if (matched != null) remapped.add(matched);
+                } else if (sites.filePartPackageArtPathSourceClass().isInstance(obj)) {
+                    final Object matched = findMatchingControllableGuid(
+                            sites,
+                            asList(sites.filePartPackageModelAllArtPaths().invoke(model)),
+                            clipGuid);
+                    if (matched != null) remapped.add(matched);
+                } else {
+                    throw new IllegalStateException("Unsupported drawable type for clipping GUID remapping");
+                }
+            }
+            @SuppressWarnings("unchecked")
+            final List<Object> mutableClipList = (List<Object>) clipList;
+            mutableClipList.clear();
+            mutableClipList.addAll(remapped);
+        }
+
+        // Glue target ArtMesh GUID remapping (fail-fast: never swallow exceptions).
+        for (Object obj : copyObjects) {
+            if (!sites.filePartPackageGlueSourceClass().isInstance(obj)) continue;
+            final Object targetA = sites.filePartPackageGlueGetTargetA().invoke(obj);
+            final Object targetB = sites.filePartPackageGlueGetTargetB().invoke(obj);
+            final Object resolvedA = sites.filePartPackageCompanionResolveDrawableGuidStatic()
+                    .invokeStatic(idRemapper, exportData, model, targetA);
+            final Object resolvedB = sites.filePartPackageCompanionResolveDrawableGuidStatic()
+                    .invokeStatic(idRemapper, exportData, model, targetB);
+            sites.filePartPackageGlueSetTargetA().invoke(obj, resolvedA);
+            sites.filePartPackageGlueSetTargetB().invoke(obj, resolvedB);
+        }
+
+        // Controller extension sub-ArtMesh GUID remapping (fail-fast: never swallow exceptions).
+        for (Object obj : copyObjects) {
+            if (!sites.filePartPackageArtMeshSourceClass().isInstance(obj)) continue;
+            for (Object ext : asList(sites.filePartPackageObjectGetExtensions().invoke(obj))) {
+                if (!sites.filePartPackageControllerExtensionClass().isInstance(ext)) continue;
+                final Object rawSubGuids =
+                        sites.filePartPackageControllerSubGuids().invoke(ext);
+                if (rawSubGuids instanceof List<?> subGuids) {
+                    final List<Object> remapped = new ArrayList<>(subGuids.size());
+                    for (Object subGuid : subGuids) {
+                        final Object mapped = guidMap.get(subGuid);
+                        if (mapped != null) {
+                            if (sites.filePartPackageDrawableGuidClass().isInstance(mapped)) {
+                                remapped.add(mapped);
+                            }
+                        } else if (packageGuids.contains(subGuid)) {
+                            remapped.add(subGuid);
+                        }
+                    }
+                    @SuppressWarnings("unchecked")
+                    final List<Object> mutableSubGuids = (List<Object>) subGuids;
+                    mutableSubGuids.clear();
+                    mutableSubGuids.addAll(remapped);
+                }
+                sites.filePartPackageControllerSetNeedBind().invoke(ext, Boolean.TRUE);
+                break;
+            }
+        }
+
+        // CAliasSource reference object GUID remapping (5.3.00+, fail-fast: never swallow exceptions).
+        if (hasPartPackageAliasSelectors()) {
+            List<?> modelAllObjects = null;
+            for (Object obj : copyObjects) {
+                if (!sites.filePartPackageAliasSourceClass().isInstance(obj)) continue;
+                final Object refGuid = sites.filePartPackageAliasGetRefGuid().invoke(obj);
+                Object resolvedRef = null;
+                if (refGuid != null) {
+                    final Object mapped = guidMap.get(refGuid);
+                    if (mapped != null) {
+                        resolvedRef = mapped;
+                    } else if (packageGuids.contains(refGuid)) {
+                        resolvedRef = refGuid;
+                    } else {
+                        if (modelAllObjects == null) {
+                            modelAllObjects = asList(
+                                    sites.filePartPackageModelAllObjects().invoke(model));
+                        }
+                        resolvedRef = findMatchingControllableGuid(sites, modelAllObjects, refGuid);
+                    }
+                }
+                sites.filePartPackageAliasSetRefGuid().invoke(obj, resolvedRef);
+            }
+        }
+    }
+
+    private Object insertObjectsAndRebuildAtlases(
+            final GeneratedCommandCallSites sites,
+            final Object companion,
+            final Object modelSource,
+            final Object editMode,
+            final Object exportData,
+            final Object targetParentPart,
+            final int insertIndex,
+            final Object groupUndo) {
+        final Object rawCopyObjects = sites.filePartPackageDataCopyObjects().invoke(exportData);
+        final List<?> copyObjects = asList(rawCopyObjects);
+
+        for (Object obj : copyObjects) {
+            if (sites.filePartPackagePartSourceClass().isInstance(obj)) {
+                sites.filePartPackagePartRemoveAllChildren().invoke(obj);
+            }
+        }
+        for (Object obj : copyObjects) {
+            sites.filePartPackageObjectSetup().invoke(obj, modelSource);
+        }
+
+        final Object insertedObjects =
+                sites.newFilePartPackageCarraylistCreate().construct();
+        @SuppressWarnings("unchecked")
+        final Collection<Object> insertedCollection = (Collection<Object>) insertedObjects;
+        final Set<Object> imagesToRegister = new LinkedHashSet<>();
+
+        final Object doc = sites.filePartPackageEditModeDoc().invoke(editMode);
+        final Object docGuid =
+                doc != null ? sites.filePartPackageDocFileInstanceGuid().invoke(doc) : null;
+        final Object pkgDocGuid = sites.filePartPackageDataFileInstanceGuid().invoke(exportData);
+        final boolean sameDocument = docGuid != null && Objects.equals(docGuid, pkgDocGuid);
+
+        final Object textureBinder =
+                sites.filePartPackageTextureBinderInstanceStaticField().readStatic();
+        final Object textureManager =
+                sites.filePartPackageModelSourceTextureManager().invoke(modelSource);
+        final Map<?, ?> pkgModelImages =
+                asMap(sites.filePartPackageDataModelImages().invoke(exportData));
+
+        for (int i = copyObjects.size() - 1; i >= 0; i--) {
+            final Object obj = copyObjects.get(i);
+            sites.filePartPackageObjectSetup().invoke(obj, modelSource);
+            if (sites.filePartPackageArtMeshSourceClass().isInstance(obj)) {
+                if (sameDocument) {
+                    sites.filePartPackageTextureBinderApply().invoke(textureBinder, obj, modelSource);
+                } else {
+                    final Object imgGuid = resolveArtMeshModelImageGuid(sites, obj);
+                    if (imgGuid == null) {
+                        throw new IllegalStateException("ArtMesh is missing a model image binding");
+                    }
+                    final Object pkgImg = pkgModelImages.get(imgGuid);
+                    final Object targetImg =
+                            sites.filePartPackageTextureManagerGetModelImage().invoke(textureManager, imgGuid);
+                    if (hasMatchingFirstLayerGuid(sites, targetImg, pkgImg)) {
+                        sites.filePartPackageTextureBinderApply().invoke(textureBinder, obj, modelSource);
+                    } else if (pkgImg != null) {
+                        if (targetImg != null) {
+                            sites.filePartPackageDataRemapImageGuidStatic()
+                                    .invokeStatic(exportData, imgGuid, null, 2, null);
+                        }
+                        imagesToRegister.add(pkgImg);
+                    } else if (targetImg != null) {
+                        sites.filePartPackageTextureBinderApply().invoke(textureBinder, obj, modelSource);
+                    } else {
+                        throw new IllegalStateException("ArtMesh references a missing model image binding");
+                    }
+                }
+                sites.filePartPackageCompanionInsertObject()
+                        .invoke(companion, modelSource, targetParentPart, insertIndex, obj, rawCopyObjects, groupUndo);
+                insertedCollection.add(obj);
+            } else {
+                if (sites.filePartPackageArtPathSourceClass().isInstance(obj)) {
+                    final Object brushSetting =
+                            sites.filePartPackageModelSourceBrushSetting().invoke(modelSource);
+                    final Object brushes = sites.filePartPackageDataBrushes().invoke(exportData);
+                    sites.filePartPackageBrushSettingReplaceGuid().invoke(brushSetting, brushes, obj);
+                    final Object ownerGuid = sites.fileObjectGetGuid().invoke(obj);
+                    for (Object form :
+                            asList(sites.filePartPackageArtPathKeyforms().invoke(obj))) {
+                        for (Object pt : asList(
+                                sites.filePartPackageArtPathFormPositions().invoke(form))) {
+                            sites.filePartPackageArtPathPointSetOwner().invoke(pt, ownerGuid);
+                        }
+                    }
+                }
+                sites.filePartPackageCompanionInsertObject()
+                        .invoke(companion, modelSource, targetParentPart, insertIndex, obj, rawCopyObjects, groupUndo);
+                insertedCollection.add(obj);
+            }
+        }
+
+        // Group newly registered model images by CModelImageGroup and register them into GroupUndo.
+        if (!imagesToRegister.isEmpty()) {
+            final Map<Object, List<Object>> byGroup = new LinkedHashMap<>();
+            for (Object img : imagesToRegister) {
+                final Object group = sites.filePartPackageModelImageGetGroup().invoke(img);
+                byGroup.computeIfAbsent(group, k -> new ArrayList<>()).add(img);
+            }
+            final Object registrar =
+                    sites.newFilePartPackageImageGroupRegistrarCreate().construct(groupUndo, modelSource, exportData);
+            for (Map.Entry<Object, List<Object>> entry : byGroup.entrySet()) {
+                sites.filePartPackageImageGroupRegistrarApply().invoke(registrar, entry.getKey(), entry.getValue());
+            }
+        }
+
+        // Rebuild texture atlases strictly fail-fast (no swallowed Throwable, no CUB3-2091 modal).
+        final Map<?, ?> changedImageGuidMap =
+                asMap(sites.filePartPackageDataChangedImageGuidMap().invoke(exportData));
+        final List<Object> remappedGuids = new ArrayList<>(imagesToRegister.size());
+        for (Object img : imagesToRegister) {
+            final Object originalGuid = sites.filePartPackageModelImageGetGuid().invoke(img);
+            final Object remapped = changedImageGuidMap.get(originalGuid);
+            remappedGuids.add(remapped != null ? remapped : originalGuid);
+        }
+
+        final Map<?, ?> textureAtlases =
+                asMap(sites.filePartPackageDataTextureAtlases().invoke(exportData));
+        final List<Object> nonEmptyAtlases = new ArrayList<>();
+        for (Object atlas : textureAtlases.values()) {
+            if (atlas == null) continue;
+            final Object newAtlasGuid =
+                    sites.newFilePartPackageAtlasGuidCreate().construct();
+            sites.filePartPackageAtlasSetGuid().invoke(atlas, newAtlasGuid);
+
+            final Object rawEntries = sites.filePartPackageAtlasGetModelImages().invoke(atlas);
+            if (rawEntries instanceof Collection<?> entries) {
+                final Object entryFilter = sites.newFilePartPackageAtlasEntryFilterCreate()
+                        .construct(remappedGuids, exportData, modelSource);
+                entries.removeIf(entry -> Boolean.TRUE.equals(
+                        sites.filePartPackageAtlasEntryFilterTest().invoke(entryFilter, entry)));
+                for (Object entry : entries) {
+                    final Object entryGuid =
+                            sites.filePartPackageAtlasEntryGetGuid().invoke(entry);
+                    final Object mapped = changedImageGuidMap.get(entryGuid);
+                    sites.filePartPackageAtlasEntrySetGuid().invoke(entry, mapped != null ? mapped : entryGuid);
+                }
+                if (!entries.isEmpty()) {
+                    nonEmptyAtlases.add(atlas);
+                }
+            }
+        }
+
+        if (!nonEmptyAtlases.isEmpty()) {
+            final Object texHandler =
+                    sites.filePartPackageTextureManagerGetHandler().invoke(textureManager);
+            for (Object atlas : nonEmptyAtlases) {
+                sites.filePartPackageAtlasSetup().invoke(atlas, modelSource);
+                final Object atlasUndo =
+                        sites.filePartPackageTextureHandlerAddAtlasStatic().invokeStatic(texHandler, atlas, 0, 2, null);
+                if (atlasUndo != null) {
+                    sites.filePartPackageGroupUndoPlusAssign().invoke(groupUndo, atlasUndo);
+                }
+            }
+            sites.filePartPackageTextureHandlerRebuildAtlases().invoke(texHandler);
+            sites.filePartPackageTextureHandlerUpdateTextures().invoke(texHandler, Boolean.FALSE);
+        }
+
+        return insertedObjects;
+    }
+
+    private Object resolveArtMeshModelImageGuid(final GeneratedCommandCallSites sites, final Object artMesh) {
+        final Object ext = sites.filePartPackageArtMeshTextureInputExt().invoke(artMesh);
+        if (ext == null) return null;
+        final Object modelImageInput =
+                sites.filePartPackageTextureInputExtModelImage().invoke(ext);
+        if (modelImageInput == null) return null;
+        return sites.filePartPackageTextureInputModelImageGuid().invoke(modelImageInput);
+    }
+
+    private boolean hasMatchingFirstLayerGuid(
+            final GeneratedCommandCallSites sites, final Object targetImg, final Object pkgImg) {
+        if (targetImg == null || pkgImg == null) return false;
+        final List<?> targetLayers =
+                asList(sites.filePartPackageModelImageLayerInputData().invoke(targetImg));
+        final List<?> pkgLayers =
+                asList(sites.filePartPackageModelImageLayerInputData().invoke(pkgImg));
+        if (targetLayers.isEmpty() || pkgLayers.isEmpty()) return false;
+        final Object targetLayer = sites.filePartPackageLayerInputDataGetLayer().invoke(targetLayers.get(0));
+        final Object pkgLayer = sites.filePartPackageLayerInputDataGetLayer().invoke(pkgLayers.get(0));
+        if (targetLayer == null || pkgLayer == null) return false;
+        final Object targetLayerGuid = sites.filePartPackageLayerEntryGetGuid().invoke(targetLayer);
+        final Object pkgLayerGuid = sites.filePartPackageLayerEntryGetGuid().invoke(pkgLayer);
+        return targetLayerGuid != null && Objects.equals(targetLayerGuid, pkgLayerGuid);
+    }
+
+    private Object findMatchingControllableGuid(
+            final GeneratedCommandCallSites sites, final List<?> items, final Object expectedGuid) {
+        for (Object item : items) {
+            final Object guid = sites.filePartPackageControllableGetGuid().invoke(item);
+            if (Objects.equals(guid, expectedGuid)) {
+                return guid;
+            }
+        }
+        return null;
+    }
+
+    private static String deduplicateLocalName(final String baseName, final Set<String> existingNames) {
+        int suffix = 1;
+        String candidate = baseName + "_" + suffix;
+        while (existingNames.contains(candidate)) {
+            suffix++;
+            candidate = baseName + "_" + suffix;
+        }
+        return candidate;
+    }
+
+    private boolean hasMissingArtMeshImageBinding(
+            final Object editMode, final Object modelSource, final Object exportData) {
+        final GeneratedCommandCallSites sites = ops.callSites(ops.resolver);
+        final List<?> copyObjects =
+                asList(sites.filePartPackageDataCopyObjects().invoke(exportData));
+        final Object textureManager =
+                sites.filePartPackageModelSourceTextureManager().invoke(modelSource);
+        final Map<?, ?> pkgModelImages =
+                asMap(sites.filePartPackageDataModelImages().invoke(exportData));
+        for (Object obj : copyObjects) {
+            if (!sites.filePartPackageArtMeshSourceClass().isInstance(obj)) continue;
+            final Object imgGuid = resolveArtMeshModelImageGuid(sites, obj);
+            if (imgGuid == null) {
+                return true;
+            }
+            final Object pkgImg = pkgModelImages.get(imgGuid);
+            final Object targetImg = textureManager != null
+                    ? sites.filePartPackageTextureManagerGetModelImage().invoke(textureManager, imgGuid)
+                    : null;
+            if (pkgImg == null && targetImg == null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -403,43 +1097,57 @@ final class VerifiedPartPackageCommandExecutor {
     }
 
     private boolean hasPartPackageIdConflict(final Object modelSource, final Object exportData) {
-        final java.util.HashSet<String> existingPartIds = new java.util.HashSet<>();
-        final Object rawParts = ops.callSites(ops.resolver).fileModelAllParts().invoke(modelSource);
-        if (rawParts instanceof List<?> parts) {
-            for (Object part : parts) {
-                final Object id = ops.callSites(ops.resolver).fileObjectGetId().invoke(part);
-                if (id != null) existingPartIds.add(id.toString());
+        final GeneratedCommandCallSites sites = ops.callSites(ops.resolver);
+        final HashSet<String> existingPartIds = new HashSet<>();
+        final HashSet<String> existingArtMeshIds = new HashSet<>();
+        final HashSet<String> existingDeformerIds = new HashSet<>();
+
+        for (Object obj : asList(sites.fileModelAllObjects().invoke(modelSource))) {
+            final Object id = sites.fileObjectGetId().invoke(obj);
+            if (id == null) continue;
+            final String idStr = id.toString();
+            if (sites.filePartPackagePartSourceClass().isInstance(obj)) {
+                existingPartIds.add(idStr);
+            } else if (sites.filePartPackageArtMeshSourceClass().isInstance(obj)) {
+                existingArtMeshIds.add(idStr);
+            } else if (sites.filePartPackageDeformerSourceClass().isInstance(obj)) {
+                existingDeformerIds.add(idStr);
             }
         }
-        for (Object obj : asList(
-                ops.callSites(ops.resolver).filePartPackageDataCopyObjects().invoke(exportData))) {
-            if (ops.callSites(ops.resolver).filePartPackagePartSourceClass().isInstance(obj)) {
-                final Object id = ops.callSites(ops.resolver).fileObjectGetId().invoke(obj);
-                if (id != null && existingPartIds.contains(id.toString())) {
-                    return true;
-                }
+        for (Object part : asList(sites.fileModelAllParts().invoke(modelSource))) {
+            final Object id = sites.fileObjectGetId().invoke(part);
+            if (id != null) existingPartIds.add(id.toString());
+        }
+
+        for (Object obj : asList(sites.filePartPackageDataCopyObjects().invoke(exportData))) {
+            final Object id = sites.fileObjectGetId().invoke(obj);
+            if (id == null) continue;
+            final String idStr = id.toString();
+            if (sites.filePartPackagePartSourceClass().isInstance(obj) && existingPartIds.contains(idStr)) {
+                return true;
+            }
+            if (sites.filePartPackageArtMeshSourceClass().isInstance(obj) && existingArtMeshIds.contains(idStr)) {
+                return true;
+            }
+            if (sites.filePartPackageDeformerSourceClass().isInstance(obj) && existingDeformerIds.contains(idStr)) {
+                return true;
             }
         }
-        final java.util.HashSet<String> existingParamIds = new java.util.HashSet<>();
-        final Object rawParams =
-                ops.callSites(ops.resolver).fileModelAllParameters().invoke(modelSource);
-        if (rawParams instanceof List<?> params) {
-            for (Object param : params) {
-                final Object id = ops.callSites(ops.resolver).fileParamGetId().invoke(param);
-                if (id != null) existingParamIds.add(id.toString());
+        for (Object deformer : asList(sites.filePartPackageDataTargetDeformers().invoke(exportData))) {
+            final Object id = sites.fileObjectGetId().invoke(deformer);
+            if (id != null && existingDeformerIds.contains(id.toString())) {
+                return true;
             }
         }
-        final java.util.LinkedHashSet<String> incomingParams = new java.util.LinkedHashSet<>();
-        collectParameterIds(
-                asList(ops.callSites(ops.resolver)
-                        .filePartPackageDataParamsCopied()
-                        .invoke(exportData)),
-                incomingParams);
-        collectParameterIds(
-                asList(ops.callSites(ops.resolver)
-                        .filePartPackageDataParamsDeformers()
-                        .invoke(exportData)),
-                incomingParams);
+
+        final HashSet<String> existingParamIds = new HashSet<>();
+        for (Object param : asList(sites.fileModelAllParameters().invoke(modelSource))) {
+            final Object id = sites.fileParamGetId().invoke(param);
+            if (id != null) existingParamIds.add(id.toString());
+        }
+        final LinkedHashSet<String> incomingParams = new LinkedHashSet<>();
+        collectParameterIds(asList(sites.filePartPackageDataParamsCopied().invoke(exportData)), incomingParams);
+        collectParameterIds(asList(sites.filePartPackageDataParamsDeformers().invoke(exportData)), incomingParams);
         for (String paramId : incomingParams) {
             if (existingParamIds.contains(paramId)) {
                 return true;
@@ -624,6 +1332,10 @@ final class VerifiedPartPackageCommandExecutor {
                 PART_PACKAGE_SERIALIZER_WRITE_FILE);
     }
 
+    private boolean hasPartPackageAliasSelectors() {
+        return ops.hasAll(PART_PACKAGE_ALIAS_SOURCE, PART_PACKAGE_ALIAS_GET_REF_GUID, PART_PACKAGE_ALIAS_SET_REF_GUID);
+    }
+
     private boolean hasPartPackageImportSelectors() {
         return ops.hasAll(
                 ops.appInstanceAlias,
@@ -631,9 +1343,14 @@ final class VerifiedPartPackageCommandExecutor {
                 VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_VIEW,
                 VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_DOC,
                 VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODEL_SOURCE,
+                MODEL_ALL_OBJECTS,
                 MODEL_ALL_PARTS,
                 MODEL_ALL_PARAMETERS,
+                MODEL_ROOT_PART,
+                MODEL_HANDLER,
+                MODEL_HANDLER_ID_TABLE,
                 OBJECT_GET_ID,
+                OBJECT_GET_GUID,
                 PARAM_GET_ID,
                 PART_PACKAGE_CONSTANTS_INSTANCE,
                 PART_PACKAGE_FILE_EXTENSION,
@@ -646,8 +1363,11 @@ final class VerifiedPartPackageCommandExecutor {
                 PART_PACKAGE_DATA_COMPANION,
                 PART_PACKAGE_DATA_COPY_OBJECTS,
                 PART_PACKAGE_DATA_PARAMS_COPIED,
+                PART_PACKAGE_DATA_TARGET_DEFORMERS,
                 PART_PACKAGE_DATA_PARAMS_DEFORMERS,
-                PART_PACKAGE_COMPANION_IMPORT,
+                PART_PACKAGE_DATA_MODEL_IMAGES,
+                PART_PACKAGE_DATA_TEXTURE_ATLASES,
+                PART_PACKAGE_DATA_BRUSHES,
                 PART_PACKAGE_CLIPBOARD_CONTEXT_CREATE,
                 PART_PACKAGE_SERIALIZER_INSTANCE,
                 PART_PACKAGE_SERIALIZER_READ_FILE,
@@ -657,7 +1377,126 @@ final class VerifiedPartPackageCommandExecutor {
                 PART_PACKAGE_ARCHIVE_FORMAT_INSTANCE,
                 PART_PACKAGE_ARCHIVE_FORMAT_TAG_MAIN_XML,
                 PART_PACKAGE_SERIALIZE_DEF_INSTANCE,
-                PART_PACKAGE_SERIALIZE_DEF_VERSION_KEY);
+                PART_PACKAGE_SERIALIZE_DEF_VERSION_KEY,
+                PART_PACKAGE_ART_MESH_SOURCE,
+                PART_PACKAGE_DEFORMER_SOURCE,
+                PART_PACKAGE_ART_PATH_SOURCE,
+                PART_PACKAGE_DRAWABLE_SOURCE,
+                PART_PACKAGE_DRAWABLE_GUID,
+                PART_PACKAGE_GLUE_SOURCE,
+                PART_PACKAGE_CONTROLLER_EXTENSION,
+                PART_PACKAGE_ART_PATH_BINDING_EXTENSION,
+                PART_PACKAGE_EDIT_MODE_CURRENT_MODEL,
+                PART_PACKAGE_EDIT_MODE_DOC,
+                PART_PACKAGE_EDIT_MODE_BEGIN_EDIT,
+                PART_PACKAGE_EDIT_MODE_END_EDIT,
+                PART_PACKAGE_DOC_FILE_INSTANCE_GUID,
+                PART_PACKAGE_GROUP_UNDO_PLUS_ASSIGN,
+                PART_PACKAGE_GROUP_UNDO_UNDO,
+                PART_PACKAGE_MODEL_REINIT,
+                PART_PACKAGE_MODEL_PARAMETER_SET,
+                PART_PACKAGE_MODEL_ALL_ART_MESHES,
+                PART_PACKAGE_MODEL_ALL_ART_PATHS,
+                PART_PACKAGE_MODEL_ALL_OBJECTS,
+                PART_PACKAGE_CONTROLLABLE_GET_GUID,
+                PART_PACKAGE_MODEL_SOURCE_SETUP,
+                PART_PACKAGE_MODEL_SOURCE_UPDATE_INSTANCES,
+                PART_PACKAGE_MODEL_SOURCE_ALL_ART_PATHS,
+                PART_PACKAGE_MODEL_SOURCE_BRUSH_SETTING,
+                PART_PACKAGE_MODEL_SOURCE_TEXTURE_MANAGER,
+                PART_PACKAGE_MODEL_HANDLER_APPLY_DEFORMERS,
+                PART_PACKAGE_MODEL_HANDLER_APPLY_PARAM,
+                PART_PACKAGE_DATA_FILE_INSTANCE_GUID,
+                PART_PACKAGE_DATA_IS_CONSUMED,
+                PART_PACKAGE_DATA_SET_CONSUMED,
+                PART_PACKAGE_DATA_CHANGED_IMAGE_GUID_MAP,
+                PART_PACKAGE_DATA_REMAP_IMAGE_GUID,
+                PART_PACKAGE_COMPANION_IMPORT_BRUSHES,
+                PART_PACKAGE_COMPANION_COLLECT_PARENT_DEFORMERS,
+                PART_PACKAGE_COMPANION_COLLECT_PARENT_PARTS,
+                PART_PACKAGE_COMPANION_IMPORT_PARAM_GROUPS,
+                PART_PACKAGE_COMPANION_IMPORT_PARAMS,
+                PART_PACKAGE_COMPANION_INSERT_OBJECT,
+                PART_PACKAGE_COMPANION_INSERT_TARGET_DEFORMERS,
+                PART_PACKAGE_COMPANION_WRAP_ROOT_DEFORMER,
+                PART_PACKAGE_COMPANION_RESOLVE_DRAWABLE_GUID,
+                PART_PACKAGE_REMAPPER_CREATE,
+                PART_PACKAGE_REMAPPER_GUID_MAP,
+                PART_PACKAGE_REMAPPER_RECORD_ID,
+                PART_PACKAGE_REMAPPER_RECORD_GUID,
+                PART_PACKAGE_REMAPPER_APPLY_ID,
+                PART_PACKAGE_REMAPPER_REGENERATE_GUID,
+                PART_PACKAGE_CLIPBOARD_CTX_BEGIN,
+                PART_PACKAGE_CLIPBOARD_CTX_END,
+                PART_PACKAGE_ID_TABLE_ADD,
+                PART_PACKAGE_ID_TABLE_CONTAINS,
+                PART_PACKAGE_ID_TABLE_CREATE_UNIQUE,
+                PART_PACKAGE_PARAM_GET_GUID,
+                PART_PACKAGE_DEFORMER_ID_CREATE,
+                PART_PACKAGE_DEFORMER_GUID_CREATE,
+                PART_PACKAGE_DEFORMER_GUID_COMPANION,
+                PART_PACKAGE_DEFORMER_GUID_NONE,
+                PART_PACKAGE_DEFORMER_SET_ID,
+                PART_PACKAGE_DEFORMER_SET_GUID,
+                PART_PACKAGE_OBJECT_GET_PARENT,
+                PART_PACKAGE_OBJECT_SET_PARENT,
+                PART_PACKAGE_OBJECT_SET_TARGET_DEFORMER_GUID,
+                PART_PACKAGE_OBJECT_SETUP,
+                PART_PACKAGE_OBJECT_GET_LOCAL_NAME,
+                PART_PACKAGE_OBJECT_SET_LOCAL_NAME,
+                PART_PACKAGE_OBJECT_GET_EXTENSIONS,
+                PART_PACKAGE_PART_INDEX_OF,
+                PART_PACKAGE_PART_REMOVE_ALL_CHILDREN,
+                PART_PACKAGE_DRAWABLE_CLIP_GUIDS,
+                PART_PACKAGE_GLUE_GET_TARGET_A,
+                PART_PACKAGE_GLUE_GET_TARGET_B,
+                PART_PACKAGE_GLUE_SET_TARGET_A,
+                PART_PACKAGE_GLUE_SET_TARGET_B,
+                PART_PACKAGE_CONTROLLER_SUB_GUIDS,
+                PART_PACKAGE_CONTROLLER_SET_NEED_BIND,
+                PART_PACKAGE_ART_MESH_TEXTURE_INPUT_EXT,
+                PART_PACKAGE_TEXTURE_INPUT_EXT_MODEL_IMAGE,
+                PART_PACKAGE_TEXTURE_INPUT_MODEL_IMAGE_GUID,
+                PART_PACKAGE_TEXTURE_MANAGER_GET_MODEL_IMAGE,
+                PART_PACKAGE_TEXTURE_MANAGER_GET_HANDLER,
+                PART_PACKAGE_TEXTURE_MANAGER_SWITCH_TO_MODEL_IMAGE,
+                PART_PACKAGE_MODEL_IMAGE_LAYER_INPUT_DATA,
+                PART_PACKAGE_MODEL_IMAGE_GET_GROUP,
+                PART_PACKAGE_MODEL_IMAGE_GET_GUID,
+                PART_PACKAGE_LAYER_INPUT_DATA_GET_LAYER,
+                PART_PACKAGE_LAYER_ENTRY_GET_GUID,
+                PART_PACKAGE_TEXTURE_BINDER_INSTANCE,
+                PART_PACKAGE_TEXTURE_BINDER_APPLY,
+                PART_PACKAGE_IMAGE_GROUP_REGISTRAR_CREATE,
+                PART_PACKAGE_IMAGE_GROUP_REGISTRAR_APPLY,
+                PART_PACKAGE_ATLAS_ENTRY_FILTER_CREATE,
+                PART_PACKAGE_ATLAS_ENTRY_FILTER_TEST,
+                PART_PACKAGE_ATLAS_GUID_CREATE,
+                PART_PACKAGE_ATLAS_SET_GUID,
+                PART_PACKAGE_ATLAS_GET_MODEL_IMAGES,
+                PART_PACKAGE_ATLAS_SETUP,
+                PART_PACKAGE_ATLAS_ENTRY_GET_GUID,
+                PART_PACKAGE_ATLAS_ENTRY_SET_GUID,
+                PART_PACKAGE_TEXTURE_HANDLER_ADD_ATLAS,
+                PART_PACKAGE_TEXTURE_HANDLER_REBUILD_ATLASES,
+                PART_PACKAGE_TEXTURE_HANDLER_UPDATE_TEXTURES,
+                PART_PACKAGE_ART_PATH_KEYFORMS,
+                PART_PACKAGE_ART_PATH_DEFAULT_KEYFORM,
+                PART_PACKAGE_ART_PATH_FORM_POSITIONS,
+                PART_PACKAGE_ART_PATH_POINT_GET_ID,
+                PART_PACKAGE_ART_PATH_POINT_SET_ID,
+                PART_PACKAGE_ART_PATH_POINT_GET_OWNER,
+                PART_PACKAGE_ART_PATH_POINT_SET_OWNER,
+                PART_PACKAGE_ART_PATH_POINT_GUID_CREATE,
+                PART_PACKAGE_BRUSH_SETTING_REPLACE_GUID,
+                PART_PACKAGE_ART_PATH_BINDING_MAP,
+                PART_PACKAGE_ART_PATH_BINDING_REMAPPER_CREATE,
+                PART_PACKAGE_ART_PATH_BINDING_REMAPPER_APPLY,
+                PART_PACKAGE_MORPH_TARGET_REFRESH_CREATE,
+                PART_PACKAGE_MORPH_TARGET_REFRESH_RUN,
+                PART_PACKAGE_MORPH_TARGET_VALIDATE_CREATE,
+                PART_PACKAGE_MORPH_TARGET_VALIDATE_RUN,
+                PART_PACKAGE_CARRAYLIST_CREATE);
     }
 
     private boolean hasPartPackageInspectSelectors() {
@@ -709,6 +1548,10 @@ final class VerifiedPartPackageCommandExecutor {
 
     private static List<?> asList(final Object value) {
         return value instanceof List<?> list ? list : List.of();
+    }
+
+    private static Map<?, ?> asMap(final Object value) {
+        return value instanceof Map<?, ?> map ? map : Map.of();
     }
 
     private static int mapSize(final Object value) {
