@@ -18,6 +18,9 @@ abstract class VerifyGeneratedSubscriberCatalog : DefaultTask() {
     /** The packaged plugin JAR archive to inspect. */
     @get:InputFile abstract val jarFile: RegularFileProperty
 
+    /** Plugin subproject name used in verification failure diagnostics. */
+    @get:Input abstract val pluginName: Property<String>
+
     /** Optional fully qualified catalog class name that must appear in the service metadata. */
     @get:Input @get:Optional abstract val expectedCatalogClass: Property<String>
 
@@ -25,6 +28,7 @@ abstract class VerifyGeneratedSubscriberCatalog : DefaultTask() {
         group = "verification"
         description =
             "Verifies the generated subscriber catalog metadata and class in the plugin JAR."
+        pluginName.convention(project.name)
     }
 
     /**
@@ -33,33 +37,34 @@ abstract class VerifyGeneratedSubscriberCatalog : DefaultTask() {
     @TaskAction
     fun verify() {
         val jar = jarFile.get().asFile
+        val resolvedPluginName = pluginName.get()
         ZipFile(jar).use { archive ->
             val servicePath = "META-INF/services/dev.turboism.sdk.event.GeneratedSubscriberCatalog"
             val serviceEntry =
                 requireNotNull(archive.getEntry(servicePath)) {
-                    "${project.name} JAR is missing generated subscriber service metadata: $servicePath"
+                    "$resolvedPluginName JAR is missing generated subscriber service metadata: $servicePath"
                 }
             val providers =
                 archive.getInputStream(serviceEntry).bufferedReader().use { reader ->
                     reader.readLines().map { it.trim() }.filter { it.isNotEmpty() }
                 }
             check(providers.isNotEmpty()) {
-                "${project.name} JAR has empty subscriber service metadata"
+                "$resolvedPluginName JAR has empty subscriber service metadata"
             }
             if (expectedCatalogClass.isPresent) {
                 val expected = expectedCatalogClass.get()
                 check(providers.contains(expected)) {
-                    "Unexpected generated subscriber service providers in ${project.name}: $providers (expected $expected)"
+                    "Unexpected generated subscriber service providers in $resolvedPluginName: $providers (expected $expected)"
                 }
                 val catalogPath = expected.replace('.', '/') + ".class"
                 requireNotNull(archive.getEntry(catalogPath)) {
-                    "${project.name} JAR is missing its generated subscriber catalog class: $catalogPath"
+                    "$resolvedPluginName JAR is missing its generated subscriber catalog class: $catalogPath"
                 }
             } else {
                 for (provider in providers) {
                     val catalogPath = provider.replace('.', '/') + ".class"
                     requireNotNull(archive.getEntry(catalogPath)) {
-                        "${project.name} JAR is missing its generated subscriber catalog class: $catalogPath"
+                        "$resolvedPluginName JAR is missing its generated subscriber catalog class: $catalogPath"
                     }
                 }
             }
