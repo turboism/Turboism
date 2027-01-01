@@ -1,19 +1,15 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "ow-model-settings",
-  "recordSpecs": [
-    {
-      "slug": "ow-model-settings",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/OwModelSettingsVerificationManifest.java"
-  ],
+  "recordSpecs": [ {
+    "slug": "ow-model-settings",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ "dev/turboism/mapping/verification/OwModelSettingsVerificationManifest.java" ],
   "coverage": true,
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
   "vocabulary": {
     "admissionEqualsUse": false
   },
@@ -22,54 +18,41 @@
     "className": "OwModelSettingsVerificationManifest",
     "recordSlug": "ow-model-settings",
     "label": "ow-model-settings",
-    "sliceIdConstants": [
-      {
-        "name": "ADAPTER_SLICE_ID_V5_0",
-        "fromVersion": "5.0.00"
-      },
-      {
-        "name": "ADAPTER_SLICE_ID_V5_2",
-        "fromVersion": "5.2.00"
-      },
-      {
-        "name": "ADAPTER_SLICE_ID_V5_3",
-        "fromVersion": "5.3.00"
-      }
-    ],
-    "aliasSets": [
-      {
-        "name": "REQUIRED_ALIASES_V5_0_EARLY",
-        "fromVersion": "5.0.00"
-      },
-      {
-        "name": "REQUIRED_ALIASES_V5_0_LATE",
-        "fromVersion": "5.0.03"
-      },
-      {
-        "name": "REQUIRED_ALIASES_V5_2",
-        "fromVersion": "5.2.00"
-      }
-    ],
-    "tiers": [
-      {
-        "maxVersion": "5.0.02",
-        "sliceId": "ADAPTER_SLICE_ID_V5_0",
-        "aliases": "REQUIRED_ALIASES_V5_0_EARLY"
-      },
-      {
-        "maxVersion": "5.1.03",
-        "sliceId": "ADAPTER_SLICE_ID_V5_0",
-        "aliases": "REQUIRED_ALIASES_V5_0_LATE"
-      },
-      {
-        "maxVersion": "5.2.03",
-        "sliceId": "ADAPTER_SLICE_ID_V5_2",
-        "aliases": "REQUIRED_ALIASES_V5_2"
-      },
-      {
-        "sliceId": "ADAPTER_SLICE_ID_V5_3",
-        "aliases": "REQUIRED_ALIASES_V5_2"
-      }
-    ]
+    "sliceIdConstants": [ {
+      "name": "ADAPTER_SLICE_ID_V5_0",
+      "fromVersion": "5.0.00"
+    }, {
+      "name": "ADAPTER_SLICE_ID_V5_2",
+      "fromVersion": "5.2.00"
+    }, {
+      "name": "ADAPTER_SLICE_ID_V5_3",
+      "fromVersion": "5.3.00"
+    } ],
+    "aliasSets": [ {
+      "name": "REQUIRED_ALIASES_V5_0_EARLY",
+      "fromVersion": "5.0.00"
+    }, {
+      "name": "REQUIRED_ALIASES_V5_0_LATE",
+      "fromVersion": "5.0.03"
+    }, {
+      "name": "REQUIRED_ALIASES_V5_2",
+      "fromVersion": "5.2.00"
+    } ],
+    "tiers": [ {
+      "maxVersion": "5.0.02",
+      "sliceId": "ADAPTER_SLICE_ID_V5_0",
+      "aliases": "REQUIRED_ALIASES_V5_0_EARLY"
+    }, {
+      "maxVersion": "5.1.03",
+      "sliceId": "ADAPTER_SLICE_ID_V5_0",
+      "aliases": "REQUIRED_ALIASES_V5_0_LATE"
+    }, {
+      "maxVersion": "5.2.03",
+      "sliceId": "ADAPTER_SLICE_ID_V5_2",
+      "aliases": "REQUIRED_ALIASES_V5_2"
+    }, {
+      "sliceId": "ADAPTER_SLICE_ID_V5_3",
+      "aliases": "REQUIRED_ALIASES_V5_2"
+    } ]
   }
 }

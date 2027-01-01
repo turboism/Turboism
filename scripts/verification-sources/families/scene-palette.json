@@ -1,17 +1,15 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "scene-palette",
-  "recordSpecs": [
-    {
-      "slug": "scene-palette",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [],
+  "recordSpecs": [ {
+    "slug": "scene-palette",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ ],
   "coverage": false,
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
   "vocabulary": {
     "admissionEqualsUse": false
   }

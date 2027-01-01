@@ -1,19 +1,15 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "startup-suppression",
-  "recordSpecs": [
-    {
-      "slug": "startup-suppression",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/StartupSuppressionVerificationManifest.java"
-  ],
+  "recordSpecs": [ {
+    "slug": "startup-suppression",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ "dev/turboism/mapping/verification/StartupSuppressionVerificationManifest.java" ],
   "coverage": true,
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
   "aliases": {
     "className": "StartupSuppressionAliases",
     "prefix": "cubism.startup-suppression."
@@ -29,13 +25,11 @@
     "capabilityId": "cubism.startup.suppression",
     "reviewedVersionsSince": "5.0.00",
     "requiredAliasesFromVersion": "5.1.00",
-    "extraAliasSets": [
-      {
-        "name": "LEGACY_REQUIRED_ALIASES",
-        "fromVersion": "5.0.00",
-        "javadoc": "Selector aliases verified on the 5.0.x generations."
-      }
-    ],
+    "extraAliasSets": [ {
+      "name": "LEGACY_REQUIRED_ALIASES",
+      "fromVersion": "5.0.00",
+      "javadoc": "Selector aliases verified on the 5.0.x generations."
+    } ],
     "legacyAliasTier": {
       "maxVersion": "5.0.06",
       "aliasSet": "LEGACY_REQUIRED_ALIASES"

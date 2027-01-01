@@ -1,27 +1,17 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "recent-preview",
-  "recordSpecs": [
-    {
-      "slug": "project-workspace",
-      "versions": "5.0.00-"
-    },
-    {
-      "slug": "ui-embedded-panel",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/RecentPreviewVerificationManifest.java"
-  ],
-  "extraLiterals": [
-    "adapter.recent-preview",
-    "cubism.recent-file.read",
-    "cubism.screenshot.capture",
-    "ui.recent-preview.contribute"
-  ],
-  "packs": [],
-  "coverageSources": [],
+  "recordSpecs": [ {
+    "slug": "project-workspace",
+    "versions": "5.0.00-"
+  }, {
+    "slug": "ui-embedded-panel",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ "dev/turboism/mapping/verification/RecentPreviewVerificationManifest.java" ],
+  "extraLiterals": [ "adapter.recent-preview", "cubism.recent-file.read", "cubism.screenshot.capture", "ui.recent-preview.contribute" ],
+  "packs": [ ],
+  "coverageSources": [ ],
   "coverage": false,
   "aliases": {
     "className": "RecentPreviewAliases",
@@ -34,30 +24,10 @@
     "style": "dual-resolver",
     "className": "RecentPreviewVerificationManifest",
     "adapterSliceId": "adapter.recent-preview",
-    "capabilityIds": [
-      "cubism.recent-file.read",
-      "cubism.screenshot.capture",
-      "ui.recent-preview.contribute"
-    ],
-    "projectMemberAliases": [
-      "cubism.app-controller.instance",
-      "cubism.app-controller.current-document",
-      "cubism.app-controller.view-context-history",
-      "cubism.view-context.document",
-      "cubism.document.file-content",
-      "cubism.file-content.file"
-    ],
-    "projectAttestationClassAliases": [
-      "cubism.view-context.class"
-    ],
-    "panelRequiredAliases": [
-      "cubism.ui-panel.app-controller.instance",
-      "cubism.ui-panel.app-controller.main-frame",
-      "cubism.ui-panel.main-frame.window",
-      "cubism.ui-panel.window.menu-bar",
-      "cubism.ui-panel.menu-bar.menus",
-      "cubism.ui-panel.menu.swing"
-    ],
+    "capabilityIds": [ "cubism.recent-file.read", "cubism.screenshot.capture", "ui.recent-preview.contribute" ],
+    "projectMemberAliases": [ "cubism.app-controller.instance", "cubism.app-controller.current-document", "cubism.app-controller.view-context-history", "cubism.view-context.document", "cubism.document.file-content", "cubism.file-content.file" ],
+    "projectAttestationClassAliases": [ "cubism.view-context.class" ],
+    "panelRequiredAliases": [ "cubism.ui-panel.app-controller.instance", "cubism.ui-panel.app-controller.main-frame", "cubism.ui-panel.main-frame.window", "cubism.ui-panel.window.menu-bar", "cubism.ui-panel.menu-bar.menus", "cubism.ui-panel.menu.swing" ],
     "projectCapabilityId": "cubism.project.read"
   }
 }

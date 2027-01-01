@@ -1,16 +1,14 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "performance-render-scene",
-  "recordSpecs": [
-    {
-      "slug": "performance-render-scene",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [],
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [],
+  "recordSpecs": [ {
+    "slug": "performance-render-scene",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ ],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
   "coverage": false,
   "aliases": {
     "className": "PerformanceRenderSceneAliases",

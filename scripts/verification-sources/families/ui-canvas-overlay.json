@@ -1,19 +1,15 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "ui-canvas-overlay",
-  "recordSpecs": [
-    {
-      "slug": "ui-canvas-overlay",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/CanvasOverlayVerificationManifest.java"
-  ],
+  "recordSpecs": [ {
+    "slug": "ui-canvas-overlay",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ "dev/turboism/mapping/verification/CanvasOverlayVerificationManifest.java" ],
   "coverage": true,
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
   "aliases": {
     "className": "UiCanvasOverlayAliases",
     "prefix": "cubism.ui-canvas-overlay."

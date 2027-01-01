@@ -1,19 +1,15 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "temp-snapshot",
-  "recordSpecs": [
-    {
-      "slug": "temp-snapshot",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/TempSnapshotVerificationManifest.java"
-  ],
+  "recordSpecs": [ {
+    "slug": "temp-snapshot",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ "dev/turboism/mapping/verification/TempSnapshotVerificationManifest.java" ],
   "coverage": true,
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
   "aliases": {
     "className": "TempSnapshotAliases",
     "prefix": "cubism.temp-snapshot."
@@ -26,11 +22,9 @@
     "className": "TempSnapshotVerificationManifest",
     "recordSlug": "temp-snapshot",
     "label": "temp-snapshot",
-    "capabilityConstants": [
-      {
-        "name": "CAPABILITY_MODELING_VIEW",
-        "value": "cubism.temp-snapshot.modeling-view"
-      }
-    ]
+    "capabilityConstants": [ {
+      "name": "CAPABILITY_MODELING_VIEW",
+      "value": "cubism.temp-snapshot.modeling-view"
+    } ]
   }
 }

@@ -1,26 +1,18 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "protected-export",
-  "recordSpecs": [
-    {
-      "slug": "protected-export",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/ProtectedExportVerificationManifest.java"
-  ],
+  "recordSpecs": [ {
+    "slug": "protected-export",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ "dev/turboism/mapping/verification/ProtectedExportVerificationManifest.java" ],
   "coverage": true,
-  "packSpecs": [
-    {
-      "slug": "protected-export",
-      "versions": "5.0.00-"
-    }
-  ],
-  "extraLiterals": [],
-  "coverageSources": [
-    "runtime/src/main/java/dev/turboism/exportsettings/ProtectedExportChooserProfile.java"
-  ],
+  "packSpecs": [ {
+    "slug": "protected-export",
+    "versions": "5.0.00-"
+  } ],
+  "extraLiterals": [ ],
+  "coverageSources": [ "runtime/src/main/java/dev/turboism/exportsettings/ProtectedExportChooserProfile.java" ],
   "aliases": {
     "className": "ProtectedExportAliases",
     "prefix": "cubism.protected-export."

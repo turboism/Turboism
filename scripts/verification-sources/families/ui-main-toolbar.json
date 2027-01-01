@@ -1,21 +1,15 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "ui-main-toolbar",
-  "recordSpecs": [
-    {
-      "slug": "ui-main-toolbar",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/MainToolbarVerificationManifest.java"
-  ],
+  "recordSpecs": [ {
+    "slug": "ui-main-toolbar",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ "dev/turboism/mapping/verification/MainToolbarVerificationManifest.java" ],
   "coverage": true,
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [
-    "runtime/src/main/java/dev/turboism/ui/mesh/MeshToolbarSelectorContract.java"
-  ],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ "runtime/src/main/java/dev/turboism/ui/mesh/MeshToolbarSelectorContract.java" ],
   "aliases": {
     "className": "UiMainToolbarAliases",
     "prefix": "cubism.ui-main-toolbar."

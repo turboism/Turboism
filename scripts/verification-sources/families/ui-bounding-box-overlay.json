@@ -1,19 +1,15 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "ui-bounding-box-overlay",
-  "recordSpecs": [
-    {
-      "slug": "ui-bounding-box-overlay",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/BoundingBoxOverlayButtonVerificationManifest.java"
-  ],
+  "recordSpecs": [ {
+    "slug": "ui-bounding-box-overlay",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ "dev/turboism/mapping/verification/BoundingBoxOverlayButtonVerificationManifest.java" ],
   "coverage": true,
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
   "aliases": {
     "className": "UiBoundingBoxOverlayAliases",
     "prefix": "cubism.ui-bounding-box-overlay."

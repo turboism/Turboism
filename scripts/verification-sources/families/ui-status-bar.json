@@ -1,25 +1,18 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "ui-status-bar",
-  "recordSpecs": [
-    {
-      "slug": "ui-status-bar",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/StatusBarVerificationManifest.java"
-  ],
+  "recordSpecs": [ {
+    "slug": "ui-status-bar",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ "dev/turboism/mapping/verification/StatusBarVerificationManifest.java" ],
   "coverage": true,
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
   "aliases": {
     "className": "UiStatusBarAliases",
-    "prefix": [
-      "cubism.ui-status-bar.",
-      "cubism.ui-canvas-hint."
-    ]
+    "prefix": [ "cubism.ui-status-bar.", "cubism.ui-canvas-hint." ]
   },
   "vocabulary": {
     "admissionEqualsUse": false

@@ -1,19 +1,15 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "autobackup",
-  "recordSpecs": [
-    {
-      "slug": "autobackup",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/AutoBackupVerificationManifest.java"
-  ],
+  "recordSpecs": [ {
+    "slug": "autobackup",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ "dev/turboism/mapping/verification/AutoBackupVerificationManifest.java" ],
   "coverage": true,
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
   "aliases": {
     "className": "AutoBackupAliases",
     "prefix": "cubism.auto-backup."

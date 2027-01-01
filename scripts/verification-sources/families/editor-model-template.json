@@ -1,19 +1,15 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "editor-model-template",
-  "recordSpecs": [
-    {
-      "slug": "editor-model-template",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/EditorModelTemplateVerificationManifest.java"
-  ],
+  "recordSpecs": [ {
+    "slug": "editor-model-template",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ "dev/turboism/mapping/verification/EditorModelTemplateVerificationManifest.java" ],
   "coverage": true,
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
   "aliases": {
     "className": "EditorModelTemplateAliases",
     "prefix": "cubism.editor-model.template."
@@ -26,24 +22,19 @@
     "className": "EditorModelTemplateVerificationManifest",
     "recordSlug": "editor-model-template",
     "label": "editor-model-template",
-    "capabilityConstants": [
-      {
-        "name": "READ_CAPABILITY_ID",
-        "value": "cubism.editor-model.template.read"
-      },
-      {
-        "name": "WRITE_CAPABILITY_ID",
-        "value": "cubism.editor-model.template.write"
-      }
-    ],
+    "capabilityConstants": [ {
+      "name": "READ_CAPABILITY_ID",
+      "value": "cubism.editor-model.template.read"
+    }, {
+      "name": "WRITE_CAPABILITY_ID",
+      "value": "cubism.editor-model.template.write"
+    } ],
     "requiredAliasesFromVersion": "5.1.00",
-    "extraAliasSets": [
-      {
-        "name": "LEGACY_REQUIRED_ALIASES",
-        "fromVersion": "5.0.00",
-        "javadoc": "Selector aliases required for Cubism 5.0.00-5.0.06 artifacts admitted for this slice."
-      }
-    ],
+    "extraAliasSets": [ {
+      "name": "LEGACY_REQUIRED_ALIASES",
+      "fromVersion": "5.0.00",
+      "javadoc": "Selector aliases required for Cubism 5.0.00-5.0.06 artifacts admitted for this slice."
+    } ],
     "legacyAliasTier": {
       "maxVersion": "5.0.06",
       "aliasSet": "LEGACY_REQUIRED_ALIASES"

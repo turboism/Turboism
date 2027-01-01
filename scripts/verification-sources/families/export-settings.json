@@ -1,17 +1,15 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "export-settings",
-  "recordSpecs": [
-    {
-      "slug": "export-settings",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [],
+  "recordSpecs": [ {
+    "slug": "export-settings",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ ],
   "coverage": false,
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
   "vocabulary": {
     "admissionEqualsUse": false
   }

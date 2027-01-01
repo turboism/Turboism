@@ -1,19 +1,15 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "editor-command-export",
-  "recordSpecs": [
-    {
-      "slug": "editor-command-export",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/EditorCommandExportVerificationManifest.java"
-  ],
+  "recordSpecs": [ {
+    "slug": "editor-command-export",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ "dev/turboism/mapping/verification/EditorCommandExportVerificationManifest.java" ],
   "coverage": true,
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
   "aliases": {
     "className": "EditorCommandExportAliases",
     "prefix": "cubism.editor-command.export."

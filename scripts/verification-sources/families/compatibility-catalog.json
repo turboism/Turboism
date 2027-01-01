@@ -1,69 +1,16 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "compatibility-catalog",
-  "recordSpecs": [
-    {
-      "slugs": [
-        "autobackup",
-        "clipmask",
-        "core-model-read",
-        "deform-brush",
-        "deformer-lifecycle",
-        "editor-command-animation",
-        "editor-command-export",
-        "editor-command-extended",
-        "editor-command-modeling",
-        "editor-file-commands",
-        "editor-model",
-        "performance-render-scene",
-        "project-workspace",
-        "protected-export",
-        "shape-copy-paste",
-        "temp-snapshot",
-        "ui-bounding-box-overlay",
-        "ui-control-appearance",
-        "ui-embedded-panel",
-        "ui-main-toolbar",
-        "ui-status-bar",
-        "ui-top-menu",
-        "workspace-control"
-      ],
-      "versions": "5.0.00-"
-    },
-    {
-      "slug": "integration-external-app",
-      "versions": "5.1.00-"
-    }
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/selector/CubismSliceCatalog.java"
-  ],
+  "recordSpecs": [ {
+    "slugs": [ "autobackup", "clipmask", "core-model-read", "deform-brush", "deformer-lifecycle", "editor-command-animation", "editor-command-export", "editor-command-extended", "editor-command-modeling", "editor-file-commands", "editor-model", "performance-render-scene", "project-workspace", "protected-export", "shape-copy-paste", "temp-snapshot", "ui-bounding-box-overlay", "ui-control-appearance", "ui-embedded-panel", "ui-main-toolbar", "ui-status-bar", "ui-top-menu", "workspace-control" ],
+    "versions": "5.0.00-"
+  }, {
+    "slug": "integration-external-app",
+    "versions": "5.1.00-"
+  } ],
+  "files": [ "dev/turboism/mapping/verification/selector/CubismSliceCatalog.java" ],
   "coverage": false,
-  "packs": [],
-  "extraLiterals": [
-    "autobackup",
-    "clipmask",
-    "core-model-read",
-    "cubism.editor-history.",
-    "cubism.editor-model.physics.",
-    "deform-brush",
-    "deformer-lifecycle",
-    "editor-command-animation",
-    "editor-command-export",
-    "editor-command-extended",
-    "editor-command-modeling",
-    "editor-model",
-    "performance-render-scene",
-    "project-workspace",
-    "shape-copy-paste",
-    "temp-snapshot",
-    "ui-bounding-box-overlay",
-    "ui-control-appearance",
-    "ui-embedded-panel",
-    "ui-main-toolbar",
-    "ui-status-bar",
-    "ui-top-menu",
-    "workspace-control"
-  ],
+  "packs": [ ],
+  "extraLiterals": [ "autobackup", "clipmask", "core-model-read", "cubism.editor-history.", "cubism.editor-model.physics.", "deform-brush", "deformer-lifecycle", "editor-command-animation", "editor-command-export", "editor-command-extended", "editor-command-modeling", "editor-model", "performance-render-scene", "project-workspace", "shape-copy-paste", "temp-snapshot", "ui-bounding-box-overlay", "ui-control-appearance", "ui-embedded-panel", "ui-main-toolbar", "ui-status-bar", "ui-top-menu", "workspace-control" ],
   "sliceCatalog": "scripts/verification-sources/slice-catalog.json"
 }

@@ -1,19 +1,15 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "clipmask",
-  "recordSpecs": [
-    {
-      "slug": "clipmask",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/ClipMaskVerificationManifest.java"
-  ],
+  "recordSpecs": [ {
+    "slug": "clipmask",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ "dev/turboism/mapping/verification/ClipMaskVerificationManifest.java" ],
   "coverage": true,
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
   "aliases": {
     "className": "ClipmaskAliases",
     "prefix": "cubism.clipmask."
@@ -28,39 +24,25 @@
     "label": "clip-mask",
     "javadoc": "Runtime trust root for the Cubism clip-mask read binding.",
     "reviewedVersionsSince": "5.0.00",
-    "extraAliasSets": [
-      {
-        "name": "OFFSCREEN_PART_ALIASES",
-        "visibility": "public",
-        "javadoc": "Additive selector aliases required to read 5.3.00+ offscreen Part clip-mask targets.",
-        "diffFromVersion": "5.3.00",
-        "prefixes": [
-          "cubism.clipmask.model-source.all-parts",
-          "cubism.clipmask.part-source.",
-          "cubism.clipmask.part-guid."
-        ]
-      },
-      {
-        "name": "OFFSCREEN_ALIAS_ALIASES",
-        "visibility": "public",
-        "javadoc": "Additive selector aliases required to read 5.3.00+ offscreen Alias clip-mask targets.",
-        "diffFromVersion": "5.3.00",
-        "prefixes": [
-          "cubism.clipmask.model-source.all-aliases",
-          "cubism.clipmask.alias-source.",
-          "cubism.clipmask.alias-guid."
-        ]
-      }
-    ],
+    "extraAliasSets": [ {
+      "name": "OFFSCREEN_PART_ALIASES",
+      "visibility": "public",
+      "javadoc": "Additive selector aliases required to read 5.3.00+ offscreen Part clip-mask targets.",
+      "diffFromVersion": "5.3.00",
+      "prefixes": [ "cubism.clipmask.model-source.all-parts", "cubism.clipmask.part-source.", "cubism.clipmask.part-guid." ]
+    }, {
+      "name": "OFFSCREEN_ALIAS_ALIASES",
+      "visibility": "public",
+      "javadoc": "Additive selector aliases required to read 5.3.00+ offscreen Alias clip-mask targets.",
+      "diffFromVersion": "5.3.00",
+      "prefixes": [ "cubism.clipmask.model-source.all-aliases", "cubism.clipmask.alias-source.", "cubism.clipmask.alias-guid." ]
+    } ],
     "versionPlusAliases": {
       "sinceVersion": "5.3.00",
       "methodName": "cubism53PlusAliases",
       "javadoc": "Returns the full set of required clip-mask aliases for Cubism 5.3.00 and later, including offscreen Part and Alias target selectors.",
       "returnDoc": "immutable set of verified aliases for Cubism 5.3.00+",
-      "aliasSets": [
-        "OFFSCREEN_PART_ALIASES",
-        "OFFSCREEN_ALIAS_ALIASES"
-      ]
+      "aliasSets": [ "OFFSCREEN_PART_ALIASES", "OFFSCREEN_ALIAS_ALIASES" ]
     }
   }
 }

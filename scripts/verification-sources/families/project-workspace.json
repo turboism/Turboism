@@ -1,19 +1,15 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "project-workspace",
-  "recordSpecs": [
-    {
-      "slug": "project-workspace",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/ProjectWorkspaceVerificationManifest.java"
-  ],
+  "recordSpecs": [ {
+    "slug": "project-workspace",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ "dev/turboism/mapping/verification/ProjectWorkspaceVerificationManifest.java" ],
   "coverage": true,
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
   "aliases": {
     "className": "ProjectWorkspaceAliases",
     "prefix": "cubism."
@@ -28,27 +24,12 @@
     "label": "project/workspace",
     "javadoc": "Runtime trust root for the Cubism project and workspace read binding.",
     "reviewedVersionsSince": "5.0.00",
-    "extraAliasSets": [
-      {
-        "name": "ANIMATION_RESOURCE_ALIASES",
-        "visibility": "public",
-        "javadoc": "Verified selector aliases for populating animation {@code ProjectResourceSnapshot} lists.",
-        "aliases": [
-          "cubism.animation-content.animation",
-          "cubism.animation.resource-manager",
-          "cubism.guid.uuid-string",
-          "cubism.resource-data.guid",
-          "cubism.resource-data.name",
-          "cubism.resource-data.ref",
-          "cubism.resource-file.class",
-          "cubism.resource-file.src-file",
-          "cubism.resource-linked-guide-images.class",
-          "cubism.resource-linked-image.class",
-          "cubism.resource-linked-sound.class",
-          "cubism.resource-manager.ref-list"
-        ]
-      }
-    ],
+    "extraAliasSets": [ {
+      "name": "ANIMATION_RESOURCE_ALIASES",
+      "visibility": "public",
+      "javadoc": "Verified selector aliases for populating animation {@code ProjectResourceSnapshot} lists.",
+      "aliases": [ "cubism.animation-content.animation", "cubism.animation.resource-manager", "cubism.guid.uuid-string", "cubism.resource-data.guid", "cubism.resource-data.name", "cubism.resource-data.ref", "cubism.resource-file.class", "cubism.resource-file.src-file", "cubism.resource-linked-guide-images.class", "cubism.resource-linked-image.class", "cubism.resource-linked-sound.class", "cubism.resource-manager.ref-list" ]
+    } ],
     "authorizesMethod": true,
     "versionForArtifactMethod": true
   }

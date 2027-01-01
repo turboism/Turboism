@@ -1,19 +1,15 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "ui-embedded-panel",
-  "recordSpecs": [
-    {
-      "slug": "ui-embedded-panel",
-      "versions": "5.0.00-"
-    }
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/EmbeddedPanelVerificationManifest.java"
-  ],
+  "recordSpecs": [ {
+    "slug": "ui-embedded-panel",
+    "versions": "5.0.00-"
+  } ],
+  "files": [ "dev/turboism/mapping/verification/EmbeddedPanelVerificationManifest.java" ],
   "coverage": true,
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
   "aliases": {
     "className": "UiEmbeddedPanelAliases",
     "prefix": "cubism.ui-panel."
