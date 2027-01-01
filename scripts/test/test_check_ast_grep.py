@@ -986,6 +986,43 @@ class DeadAliasConstantsGateTest(unittest.TestCase):
         self.assertTrue(any("CONTRACT_DEAD" in e and f"{dead}:3" in e for e in errors), errors)
         self.assertTrue(any("METHOD_DEAD" in e and f"{atlas_dead}:1" in e for e in errors), errors)
 
+    def test_call_site_scope_runtime_files_and_object_context_menu_prefix(self):
+        other = "runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/Other.java"
+        scoped = "runtime/src/main/java/dev/turboism/ui/context/ScopedMenuAccess.java"
+        unscoped = "runtime/src/main/java/dev/turboism/adapter/cubism/warpalt/UnscopedBridge.java"
+        self._write_rule([other])
+        self._write(other, "class Other {}\n")
+        self._write(
+            scoped,
+            "class ScopedMenuAccess {\n"
+            "    private static final CallSiteScope<GeneratedMenuCallSites> SCOPE = null;\n"
+            '    private static final String LIVE_MENU = "object-context-menu.menu-item.create";\n'
+            "    String use() { return LIVE_MENU; }\n"
+            "}\n",
+        )
+        self._write(
+            unscoped,
+            "class UnscopedBridge {\n"
+            '    private static final String UNSCOPED_DEAD = hostSymbol("bridge.dead");\n'
+            "}\n",
+        )
+        self.assertEqual(self.mod.check_dead_alias_constants(self.tempdir), [])
+
+        self._write(
+            scoped,
+            "class ScopedMenuAccess {\n"
+            "    private static final CallSiteScope<GeneratedMenuCallSites> SCOPE = null;\n"
+            '    private static final String LIVE_MENU = "object-context-menu.menu-item.create";\n'
+            '    private static final String DEAD_MENU = "object-context-menu.menu.append";\n'
+            '    private static final String DEAD_CUBISM = "cubism.ui-top-menu.menu.create";\n'
+            "    String use() { return LIVE_MENU; }\n"
+            "}\n",
+        )
+        errors = self.mod.check_dead_alias_constants(self.tempdir)
+        self.assertEqual(len(errors), 2, errors)
+        self.assertTrue(any("DEAD_MENU" in e and f"{scoped}:4" in e for e in errors), errors)
+        self.assertTrue(any("DEAD_CUBISM" in e and f"{scoped}:5" in e for e in errors), errors)
+
     def test_missing_migrated_adapters_rule_fails_closed(self):
         errors = self.mod.check_dead_alias_constants(self.tempdir)
         self.assertEqual(len(errors), 1, errors)

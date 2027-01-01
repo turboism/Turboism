@@ -47,8 +47,6 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
 
     private static final String COMPONENT = "edit-session";
     private static final int DIAGNOSTIC_MESSAGE_LIMIT = 160;
-    private static final String UNDO_MANAGER_ALIAS = "cubism.editor-history.document.undo-manager";
-    private static final String UNDO_REVERT_ALIAS = "cubism.editor-history.manager.revert";
     private static final String EDIT_SUBTREE_BINDING_TABLE = "edit-subtree";
     private static final String REMOVE_MORPH_CONSTRAINTS_BINDING = "morphTargetConstraintRemoveByParam";
 
