@@ -753,7 +753,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
         if (toRemove.isEmpty()) {
             return;
         }
-        final List<Object> forms = ops.liveSourceKeyforms(access, source);
+        final List<?> forms = ops.liveSourceKeyforms(access, source);
         forms.removeIf(form -> toRemove.contains(
                 ops.formGuidValue(access, access.invoke("cubism.editor-history.semantic.form.guid", form))));
     }

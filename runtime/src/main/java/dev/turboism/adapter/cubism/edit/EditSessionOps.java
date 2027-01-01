@@ -524,8 +524,7 @@ final class EditSessionOps {
         return Boolean.TRUE.equals(access.invoke("cubism.editor-model.parameter-source.morph-target", parameterSource));
     }
 
-    @SuppressWarnings("unchecked")
-    List<Object> liveSourceKeyforms(final EditSessionOpsAccess access, final Object source) {
+    List<?> liveSourceKeyforms(final EditSessionOpsAccess access, final Object source) {
         final String alias =
                 switch (kindOf(access, source)) {
                     case ART_MESH -> "cubism.editor-model.art-mesh-source.keyforms";
@@ -539,7 +538,7 @@ final class EditSessionOps {
         if (!(raw instanceof List<?> list)) {
             throw unavailable("Editor object keyforms list is unavailable.");
         }
-        return (List<Object>) list;
+        return list;
     }
 
     void recordExtendedInterpolationUndo(
