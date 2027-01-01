@@ -1,0 +1,380 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.command.lipsync",
+  "className": "GeneratedCreateSceneFromSoundsCallSites",
+  "description": "Prebound host call sites, field handles, constructors, and class checks for headless createSceneFromSounds.",
+  "strictAccessors": true,
+  "entries": {
+    "animationContentAddScene": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation-content.add-scene",
+      "optional": true
+    },
+    "animationContentCompletePack": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation-content.complete-pack",
+      "optional": true
+    },
+    "animationContentDeleteScene": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation-content.delete-scene",
+      "optional": true
+    },
+    "animationContentSceneDocs": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation-content.scene-docs",
+      "optional": true
+    },
+    "animationContentUpdateLastModified": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation-content.update-last-modified",
+      "optional": true
+    },
+    "animationResourceManager": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation.resource-manager",
+      "optional": true
+    },
+    "attrFClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.file.attr-f.class",
+      "optional": true
+    },
+    "attrFGetDoubleValue": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.attr-f.get-double-value",
+      "optional": true
+    },
+    "attrFGetValueData": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.attr-f.get-value-data",
+      "optional": true
+    },
+    "attrPtGetPoint": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.attr-pt.get-point",
+      "optional": true
+    },
+    "attrPtSetValueAuto": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.attr-pt.set-value-auto",
+      "optional": true
+    },
+    "completePackUpdateManager": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.complete-pack.update-manager",
+      "optional": true
+    },
+    "effectGetAttr": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.effect.get-attr",
+      "optional": true
+    },
+    "effectParameterGroupsGet": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.effect-parameter-groups.parameter-group",
+      "optional": true
+    },
+    "effectParameterTypeLipSync": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.effect-parameter-type.lipsync",
+      "optional": true
+    },
+    "groupUndoAddEdit": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.group-undo.add-edit",
+      "optional": true
+    },
+    "imageCanvasSetPixelHeight": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.image-canvas.set-pixel-height",
+      "optional": true
+    },
+    "imageCanvasSetPixelWidth": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.image-canvas.set-pixel-width",
+      "optional": true
+    },
+    "lipSyncEffectAttrSoundLevel": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.lipsync-effect.attr-sound-level",
+      "optional": true
+    },
+    "lipSyncEffectCompanion": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.lipsync-effect.companion",
+      "optional": true
+    },
+    "mediaSceneHeight": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.media.scene-height",
+      "optional": true
+    },
+    "mediaSceneWidth": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.media.scene-width",
+      "optional": true
+    },
+    "mediaSoundTrackStartFrame": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.media.sound-track.start-frame",
+      "optional": true
+    },
+    "mediaTrackDuration": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.media.track.duration",
+      "optional": true
+    },
+    "mediaTrackStart": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.media.track.start",
+      "optional": true
+    },
+    "modelInfoEffectParameterGroups": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.model-info.effect-parameter-groups",
+      "optional": true
+    },
+    "modelModelInfo": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.model.model-info",
+      "optional": true
+    },
+    "movieInfoFps": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.movie-info.fps",
+      "optional": true
+    },
+    "movieInfoSetDuration": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.movie-info.set-duration",
+      "optional": true
+    },
+    "movieInfoSetWorkspaceEnd": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.movie-info.set-workspace-end",
+      "optional": true
+    },
+    "movieSoundLevelGetLevel01": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.movie-sound-level.get-level01",
+      "optional": true
+    },
+    "mutableSequenceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.file.mutable-sequence.class",
+      "optional": true
+    },
+    "mutableSequenceCompanion": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.mutable-sequence.companion",
+      "optional": true
+    },
+    "mutableSequenceOptimizeCurve": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.mutable-sequence.optimize-curve",
+      "optional": true
+    },
+    "mutableSequenceRemoveDoubleValueAuto": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.mutable-sequence.remove-double-value-auto",
+      "optional": true
+    },
+    "mutableSequenceSetDoubleValueAuto": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.mutable-sequence.set-double-value-auto",
+      "optional": true
+    },
+    "nullProgressMonitorCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.null-progress-monitor.create",
+      "optional": true
+    },
+    "resourceDataRef": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.resource-data.ref",
+      "optional": true
+    },
+    "resourceGetSrcFile": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.resource.get-src-file",
+      "optional": true
+    },
+    "resourceGroupAdd": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.resource-group.add",
+      "optional": true
+    },
+    "resourceGroupRemove": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.resource-group.remove",
+      "optional": true
+    },
+    "resourceLinkedSoundClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.file.resource.linked-sound",
+      "optional": true
+    },
+    "resourceLinkedSoundCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.resource.linked-sound-create",
+      "optional": true
+    },
+    "resourceManagerGetResourceFor": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.resource-manager.get-resource-for",
+      "optional": true
+    },
+    "resourceManagerRefList": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.resource-manager.ref-list",
+      "optional": true
+    },
+    "resourceManagerRootGroup": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.resource-manager.root-group",
+      "optional": true
+    },
+    "sceneDocEditMode": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-doc.edit-mode",
+      "optional": true
+    },
+    "sceneEditModeBeginEdit": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-edit-mode.begin-edit",
+      "optional": true
+    },
+    "sceneEditModeEndEdit": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-edit-mode.end-edit",
+      "optional": true
+    },
+    "sceneEditModeIsEditing": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-edit-mode.is-editing",
+      "optional": true
+    },
+    "sceneMovieInfo": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene.movie-info",
+      "optional": true
+    },
+    "sceneSourceCanvas": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-source.canvas",
+      "optional": true
+    },
+    "sceneSourceCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.scene-source.create",
+      "optional": true
+    },
+    "sceneSourceRootTrack": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-source.root-track",
+      "optional": true
+    },
+    "soundTrackGetSoundLevel": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.sound-track.get-sound-level",
+      "optional": true
+    },
+    "trackEnd": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.track.end",
+      "optional": true
+    },
+    "trackGroupAddChild": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.track.group.add-child",
+      "optional": true
+    },
+    "trackLive2DModelCompanion": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.track.live2d-model.companion",
+      "optional": true
+    },
+    "trackLive2DModelCreate": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.track.live2d-model.create",
+      "optional": true
+    },
+    "trackLive2DModelLipSyncEffect": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.track.live2d-model.lipsync-effect",
+      "optional": true
+    },
+    "trackLive2DModelModel": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.track.live2d-model.model",
+      "optional": true
+    },
+    "trackResourceRef": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.track.resource-ref",
+      "optional": true
+    },
+    "trackSetDuration": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.track.set-duration",
+      "optional": true
+    },
+    "trackSoundCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.track.sound.create",
+      "optional": true
+    },
+    "trackVisualEffect": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.track.visual-effect",
+      "optional": true
+    },
+    "undoFactoryCreate": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.undo-factory.create",
+      "optional": true
+    },
+    "undoFactoryInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.undo-factory.instance",
+      "optional": true
+    },
+    "updateManagerUpdateScene": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.update-manager.update-scene",
+      "optional": true
+    },
+    "valueSequenceSetBaseValue": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.value-sequence.set-base-value",
+      "optional": true
+    },
+    "vector2Create": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.vector2.create",
+      "optional": true
+    },
+    "visualEffectAttrAnchorXY": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.visual-effect.attr-anchor-xy",
+      "optional": true
+    },
+    "visualEffectAttrScaleX": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.visual-effect.attr-scale-x",
+      "optional": true
+    },
+    "visualEffectAttrScaleY": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.visual-effect.attr-scale-y",
+      "optional": true
+    },
+    "visualEffectAttrXY": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.visual-effect.attr-xy",
+      "optional": true
+    }
+  }
+}
