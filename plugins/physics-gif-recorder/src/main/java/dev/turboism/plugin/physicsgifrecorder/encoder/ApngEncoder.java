@@ -15,8 +15,11 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 
@@ -56,23 +59,31 @@ public final class ApngEncoder implements AutoCloseable {
     private static final int FCTL_LENGTH = 26;
     private static final int INDEX_COLOR_TABLE_SIZE = 256;
     private static final int BUFFER_FLOOR_BYTES = 1 << 16;
+    private static final int DEFLATE_LEVEL = Deflater.BEST_SPEED;
+    private static final int IHDR_LENGTH = 13;
+    private static final int CHUNK_TYPE_IHDR = ('I' << 24) | ('H' << 16) | ('D' << 8) | 'R';
+    private static final int CHUNK_TYPE_PLTE = ('P' << 24) | ('L' << 16) | ('T' << 8) | 'E';
+    private static final int CHUNK_TYPE_IDAT = ('I' << 24) | ('D' << 16) | ('A' << 8) | 'T';
+    private static final int CHUNK_TYPE_IEND = ('I' << 24) | ('E' << 16) | ('N' << 8) | 'D';
+    private static final int CHUNK_TYPE_TRNS = ('t' << 24) | ('R' << 16) | ('N' << 8) | 'S';
+    private static final int CHUNK_TYPE_ACTL = ('a' << 24) | ('c' << 16) | ('T' << 8) | 'L';
+    private static final int CHUNK_TYPE_FCTL = ('f' << 24) | ('c' << 16) | ('T' << 8) | 'L';
+    private static final int CHUNK_TYPE_FDAT = ('f' << 24) | ('d' << 16) | ('A' << 8) | 'T';
+    private static final int CRITICAL_CHUNK_BIT = 0x20000000;
 
     private final Path destination;
     private final int width;
     private final int height;
+    private final int rawLength;
     private final DataOutputStream output;
     private final CRC32 crc = new CRC32();
-    private final Deflater deflater = new Deflater(Deflater.DEFAULT_COMPRESSION);
-    private final byte[] rawScanlines;
-    private final byte[] deflateBuffer = new byte[BUFFER_FLOOR_BYTES];
-    private final ReusableByteArrayOutputStream compressedBuffer;
     private final byte[] frameControlBuffer = new byte[FCTL_LENGTH];
     private final byte[] sequencePrefix = new byte[4];
     private final long animationControlDataOffset;
     /** Bytes written so far, so the frame-count patch lands on the animation chunk data. */
     private long position;
 
-    private int[] rowBuffer;
+    private FrameCompressionContext sequentialContext;
     private int[] indexedPalette;
     private IndexColorModel lastIndexColorModel;
     private int sequence;
@@ -149,14 +160,23 @@ public final class ApngEncoder implements AutoCloseable {
             throw new IOException("recorded animation has no frames");
         }
         final int total = pngFrames.size();
-        try (var encoder = new ApngEncoder(destination, targetWidth, targetHeight)) {
+        final int poolCapacity = OrderedParallelFramePipeline.defaultWorkerCount(total);
+        try (var encoder = new ApngEncoder(destination, targetWidth, targetHeight);
+                var compressionPool =
+                        new FrameCompressionContextPool(targetWidth, targetHeight, encoder.rawLength, poolCapacity)) {
             OrderedParallelFramePipeline.processInOrder(
                     pngFrames,
                     (index, framePath) -> {
+                        if (transparentBackground) {
+                            final byte[] passthrough = tryExtractPassthroughIdat(framePath, targetWidth, targetHeight);
+                            if (passthrough != null) {
+                                return passthrough;
+                            }
+                        }
                         final BufferedImage decoded = FrameImageProcessor.readPng(framePath);
                         final BufferedImage prepared = FrameImageProcessor.prepare(
                                 decoded, targetWidth, targetHeight, transparentBackground, backgroundColor);
-                        return compressFrameStateless(prepared, targetWidth, targetHeight);
+                        return compressFrameWithPool(prepared, targetWidth, targetHeight, compressionPool);
                     },
                     (index, compressed) -> {
                         encoder.appendCompressed(compressed, delayMillis);
@@ -212,9 +232,7 @@ public final class ApngEncoder implements AutoCloseable {
         this.destination = destination;
         this.width = width;
         this.height = height;
-        final int rawLength = Math.multiplyExact(Math.addExact(Math.multiplyExact(width, CHANNEL_COUNT), 1), height);
-        this.rawScanlines = new byte[rawLength];
-        this.compressedBuffer = new ReusableByteArrayOutputStream(Math.max(BUFFER_FLOOR_BYTES, rawLength / 4));
+        this.rawLength = rawScanlineLength(width, height);
         initFrameControlBuffer();
         final OutputStream file = new BufferedOutputStream(Files.newOutputStream(destination), BUFFER_FLOOR_BYTES);
         this.output = new DataOutputStream(file);
@@ -233,7 +251,6 @@ public final class ApngEncoder implements AutoCloseable {
             throw failure;
         } finally {
             if (!initialized) {
-                deflater.end();
                 try {
                     output.close();
                 } catch (IOException closeFailure) {
@@ -259,8 +276,9 @@ public final class ApngEncoder implements AutoCloseable {
         if (frame.getWidth() != width || frame.getHeight() != height) {
             throw new IOException("frame size changed during recording");
         }
-        final int compressedLength = compressFrame(frame);
-        appendCompressed(compressedBuffer.buffer(), compressedLength, delayMillis);
+        final FrameCompressionContext context = ensureSequentialContext();
+        final int compressedLength = compressFrame(frame, context);
+        appendCompressed(context.compressedBuffer.buffer(), compressedLength, delayMillis);
     }
 
     private void appendCompressed(final byte[] compressed, final int delayMillis) throws IOException {
@@ -280,44 +298,223 @@ public final class ApngEncoder implements AutoCloseable {
         frameCount++;
     }
 
-    private static byte[] compressFrameStateless(
-            final BufferedImage frame, final int expectedWidth, final int expectedHeight) throws IOException {
+    private static byte[] tryExtractPassthroughIdat(final Path framePath, final int targetWidth, final int targetHeight)
+            throws IOException {
+        final byte[] png = Files.readAllBytes(framePath);
+        return extractPassthroughIdat(png, targetWidth, targetHeight);
+    }
+
+    static byte[] extractPassthroughIdat(final byte[] png, final int targetWidth, final int targetHeight) {
+        if (png == null || png.length < PNG_SIGNATURE.length + CHUNK_OVERHEAD + IHDR_LENGTH + CHUNK_OVERHEAD) {
+            return null;
+        }
+        for (int i = 0; i < PNG_SIGNATURE.length; i++) {
+            if (png[i] != PNG_SIGNATURE[i]) {
+                return null;
+            }
+        }
+        int offset = PNG_SIGNATURE.length;
+        boolean seenIhdr = false;
+        boolean seenIdat = false;
+        boolean idatFinished = false;
+        boolean seenIend = false;
+        int idatCount = 0;
+        int firstIdatChunkOffset = -1;
+        int firstIdatDataOffset = -1;
+        int firstIdatLength = 0;
+        int totalIdatLength = 0;
+
+        while (offset <= png.length - CHUNK_OVERHEAD) {
+            final int chunkLength = readInt(png, offset);
+            if (chunkLength < 0) {
+                return null;
+            }
+            final int dataOffset = offset + 8;
+            final long nextOffsetLong = (long) dataOffset + chunkLength + 4L;
+            if (nextOffsetLong > png.length) {
+                return null;
+            }
+            final int chunkType = readInt(png, offset + 4);
+            if (!seenIhdr) {
+                if (chunkType != CHUNK_TYPE_IHDR || chunkLength != IHDR_LENGTH) {
+                    return null;
+                }
+                if (readInt(png, dataOffset) != targetWidth
+                        || readInt(png, dataOffset + 4) != targetHeight
+                        || (png[dataOffset + 8] & 0xFF) != BIT_DEPTH
+                        || (png[dataOffset + 9] & 0xFF) != COLOR_TYPE_RGBA
+                        || (png[dataOffset + 10] & 0xFF) != COMPRESSION_DEFLATE
+                        || (png[dataOffset + 11] & 0xFF) != FILTER_ADAPTIVE
+                        || (png[dataOffset + 12] & 0xFF) != INTERLACE_NONE) {
+                    return null;
+                }
+                seenIhdr = true;
+            } else if (chunkType == CHUNK_TYPE_IDAT) {
+                if (idatFinished) {
+                    return null;
+                }
+                if (chunkLength > Integer.MAX_VALUE - totalIdatLength) {
+                    return null;
+                }
+                if (idatCount == 0) {
+                    firstIdatChunkOffset = offset;
+                    firstIdatDataOffset = dataOffset;
+                    firstIdatLength = chunkLength;
+                }
+                seenIdat = true;
+                idatCount++;
+                totalIdatLength += chunkLength;
+            } else if (chunkType == CHUNK_TYPE_IEND) {
+                if (chunkLength != 0 || nextOffsetLong != png.length) {
+                    return null;
+                }
+                seenIend = true;
+                break;
+            } else if (chunkType == CHUNK_TYPE_IHDR
+                    || chunkType == CHUNK_TYPE_PLTE
+                    || chunkType == CHUNK_TYPE_TRNS
+                    || chunkType == CHUNK_TYPE_ACTL
+                    || chunkType == CHUNK_TYPE_FCTL
+                    || chunkType == CHUNK_TYPE_FDAT
+                    || (chunkType & CRITICAL_CHUNK_BIT) == 0) {
+                return null;
+            } else if (seenIdat) {
+                idatFinished = true;
+            }
+            offset = (int) nextOffsetLong;
+        }
+
+        if (!seenIhdr || !seenIend || totalIdatLength <= 0) {
+            return null;
+        }
+        if (idatCount == 1) {
+            return Arrays.copyOfRange(png, firstIdatDataOffset, firstIdatDataOffset + firstIdatLength);
+        }
+        final byte[] combined = new byte[totalIdatLength];
+        int copyOffset = firstIdatChunkOffset;
+        int dstOffset = 0;
+        int remaining = idatCount;
+        while (remaining > 0) {
+            final int chunkLength = readInt(png, copyOffset);
+            System.arraycopy(png, copyOffset + 8, combined, dstOffset, chunkLength);
+            dstOffset += chunkLength;
+            copyOffset += CHUNK_OVERHEAD + chunkLength;
+            remaining--;
+        }
+        return combined;
+    }
+
+    private static byte[] compressFrameWithPool(
+            final BufferedImage frame,
+            final int expectedWidth,
+            final int expectedHeight,
+            final FrameCompressionContextPool pool)
+            throws IOException {
         if (frame.getWidth() != expectedWidth || frame.getHeight() != expectedHeight) {
             throw new IOException("frame size changed during recording");
         }
-        final int rawLength =
-                Math.multiplyExact(Math.addExact(Math.multiplyExact(expectedWidth, CHANNEL_COUNT), 1), expectedHeight);
-        final byte[] scanlines = new byte[rawLength];
-        if (!extractIntScanlinesInto(frame, expectedWidth, expectedHeight, scanlines)) {
-            final int[] row = new int[expectedWidth];
-            int dstOffset = 0;
-            for (int y = 0; y < expectedHeight; y++) {
-                frame.getRGB(0, y, expectedWidth, 1, row, 0, expectedWidth);
-                scanlines[dstOffset++] = (byte) FILTER_TYPE_NONE;
-                for (int x = 0; x < expectedWidth; x++) {
-                    final int argb = row[x];
-                    scanlines[dstOffset++] = (byte) (argb >> 16);
-                    scanlines[dstOffset++] = (byte) (argb >> 8);
-                    scanlines[dstOffset++] = (byte) argb;
-                    scanlines[dstOffset++] = (byte) (argb >>> 24);
-                }
-            }
-        }
-        final Deflater localDeflater = new Deflater(Deflater.DEFAULT_COMPRESSION);
+        final FrameCompressionContext context = pool.acquire();
         try {
-            localDeflater.setInput(scanlines);
-            localDeflater.finish();
-            final ByteArrayOutputStream compressed =
-                    new ByteArrayOutputStream(Math.max(BUFFER_FLOOR_BYTES, rawLength / 4));
-            final byte[] scratch = new byte[BUFFER_FLOOR_BYTES];
-            while (!localDeflater.finished()) {
-                final int produced = localDeflater.deflate(scratch);
-                compressed.write(scratch, 0, produced);
+            if (!extractIntScanlinesInto(frame, expectedWidth, expectedHeight, context.rawScanlines)
+                    && !extractAbgrByteScanlinesInto(frame, expectedWidth, expectedHeight, context.rawScanlines)) {
+                extractFallbackScanlinesInto(
+                        frame,
+                        expectedWidth,
+                        expectedHeight,
+                        context.rawScanlines,
+                        context.ensureRowBuffer(expectedWidth));
             }
-            return compressed.toByteArray();
+            final int compressedLength = context.deflateScanlines();
+            return Arrays.copyOf(context.compressedBuffer.buffer(), compressedLength);
         } finally {
-            localDeflater.end();
+            pool.release(context);
         }
+    }
+
+    static boolean extractAbgrByteScanlinesInto(
+            final BufferedImage frame, final int width, final int height, final byte[] target) {
+        if (frame.getType() != BufferedImage.TYPE_4BYTE_ABGR) {
+            return false;
+        }
+        final WritableRaster raster = frame.getRaster();
+        if (raster.getMinX() != 0 || raster.getMinY() != 0) {
+            return false;
+        }
+        if (!(raster.getDataBuffer() instanceof DataBufferByte dataBuffer) || dataBuffer.getNumBanks() != 1) {
+            return false;
+        }
+        if (!(raster.getSampleModel() instanceof ComponentSampleModel sampleModel)
+                || sampleModel.getNumBands() != CHANNEL_COUNT
+                || sampleModel.getPixelStride() != CHANNEL_COUNT) {
+            return false;
+        }
+        final int[] bankIndices = sampleModel.getBankIndices();
+        final int[] bandOffsets = sampleModel.getBandOffsets();
+        if (bankIndices.length != CHANNEL_COUNT
+                || bankIndices[0] != 0
+                || bankIndices[1] != 0
+                || bankIndices[2] != 0
+                || bankIndices[3] != 0
+                || bandOffsets.length != CHANNEL_COUNT
+                || bandOffsets[0] != 3
+                || bandOffsets[1] != 2
+                || bandOffsets[2] != 1
+                || bandOffsets[3] != 0) {
+            return false;
+        }
+        final int scanlineStride = sampleModel.getScanlineStride();
+        final int rowByteLength = Math.multiplyExact(width, CHANNEL_COUNT);
+        final int baseX = -raster.getSampleModelTranslateX();
+        final int baseY = -raster.getSampleModelTranslateY();
+        if (scanlineStride < rowByteLength || baseX < 0 || baseY < 0) {
+            return false;
+        }
+        final byte[] data = dataBuffer.getData();
+        final long start = (long) dataBuffer.getOffset() + (long) baseY * scanlineStride + (long) baseX * CHANNEL_COUNT;
+        final long end = start + (long) (height - 1) * scanlineStride + rowByteLength;
+        if (start < 0 || end > data.length) {
+            return false;
+        }
+        int srcRowOffset = (int) start;
+        int dstOffset = 0;
+        for (int y = 0; y < height; y++) {
+            target[dstOffset++] = (byte) FILTER_TYPE_NONE;
+            int src = srcRowOffset;
+            final int srcEnd = srcRowOffset + rowByteLength;
+            while (src < srcEnd) {
+                final byte a = data[src];
+                final byte b = data[src + 1];
+                final byte g = data[src + 2];
+                final byte r = data[src + 3];
+                target[dstOffset++] = r;
+                target[dstOffset++] = g;
+                target[dstOffset++] = b;
+                target[dstOffset++] = a;
+                src += CHANNEL_COUNT;
+            }
+            srcRowOffset += scanlineStride;
+        }
+        return true;
+    }
+
+    private static void extractFallbackScanlinesInto(
+            final BufferedImage frame, final int width, final int height, final byte[] target, final int[] rowBuffer) {
+        int dstOffset = 0;
+        for (int y = 0; y < height; y++) {
+            frame.getRGB(0, y, width, 1, rowBuffer, 0, width);
+            target[dstOffset++] = (byte) FILTER_TYPE_NONE;
+            for (int x = 0; x < width; x++) {
+                final int argb = rowBuffer[x];
+                target[dstOffset++] = (byte) (argb >> 16);
+                target[dstOffset++] = (byte) (argb >> 8);
+                target[dstOffset++] = (byte) argb;
+                target[dstOffset++] = (byte) (argb >>> 24);
+            }
+        }
+    }
+
+    private static int rawScanlineLength(final int width, final int height) {
+        return Math.multiplyExact(Math.addExact(Math.multiplyExact(width, CHANNEL_COUNT), 1), height);
     }
 
     private static boolean extractIntScanlinesInto(
@@ -391,7 +588,9 @@ public final class ApngEncoder implements AutoCloseable {
             writeChunk(TYPE_IEND, EMPTY_DATA);
             output.flush();
         } finally {
-            deflater.end();
+            if (sequentialContext != null) {
+                sequentialContext.close();
+            }
         }
         // Patch after the stream closes: one writer owns the file at a time.
         patchAnimationControl();
@@ -452,31 +651,33 @@ public final class ApngEncoder implements AutoCloseable {
         return frameControlBuffer;
     }
 
+    private FrameCompressionContext ensureSequentialContext() {
+        if (sequentialContext == null) {
+            sequentialContext = new FrameCompressionContext(rawLength);
+        }
+        return sequentialContext;
+    }
+
     /** Encodes one frame as filter type NONE scanlines into the reusable deflate buffer. */
-    private int compressFrame(final BufferedImage frame) {
-        extractScanlines(frame);
-        deflater.reset();
-        deflater.setInput(rawScanlines);
-        deflater.finish();
-        compressedBuffer.reset();
-        while (!deflater.finished()) {
-            final int produced = deflater.deflate(deflateBuffer);
-            compressedBuffer.write(deflateBuffer, 0, produced);
-        }
-        return compressedBuffer.size();
+    private int compressFrame(final BufferedImage frame, final FrameCompressionContext context) {
+        extractScanlines(frame, context);
+        return context.deflateScanlines();
     }
 
-    private void extractScanlines(final BufferedImage frame) {
-        if (extractIndexedByteScanlines(frame)) {
+    private void extractScanlines(final BufferedImage frame, final FrameCompressionContext context) {
+        if (extractIndexedByteScanlines(frame, context.rawScanlines)) {
             return;
         }
-        if (extractIntScanlines(frame)) {
+        if (extractIntScanlinesInto(frame, width, height, context.rawScanlines)) {
             return;
         }
-        extractFallbackScanlines(frame);
+        if (extractAbgrByteScanlinesInto(frame, width, height, context.rawScanlines)) {
+            return;
+        }
+        extractFallbackScanlinesInto(frame, width, height, context.rawScanlines, context.ensureRowBuffer(width));
     }
 
-    private boolean extractIndexedByteScanlines(final BufferedImage frame) {
+    private boolean extractIndexedByteScanlines(final BufferedImage frame, final byte[] target) {
         if (!(frame.getColorModel() instanceof IndexColorModel indexColorModel)) {
             return false;
         }
@@ -510,13 +711,13 @@ public final class ApngEncoder implements AutoCloseable {
         int srcOffset = (int) start;
         int dstOffset = 0;
         for (int y = 0; y < height; y++) {
-            rawScanlines[dstOffset++] = (byte) FILTER_TYPE_NONE;
+            target[dstOffset++] = (byte) FILTER_TYPE_NONE;
             for (int x = 0; x < width; x++) {
                 final int argb = palette[data[srcOffset + x] & 0xFF];
-                rawScanlines[dstOffset++] = (byte) (argb >> 16);
-                rawScanlines[dstOffset++] = (byte) (argb >> 8);
-                rawScanlines[dstOffset++] = (byte) argb;
-                rawScanlines[dstOffset++] = (byte) (argb >>> 24);
+                target[dstOffset++] = (byte) (argb >> 16);
+                target[dstOffset++] = (byte) (argb >> 8);
+                target[dstOffset++] = (byte) argb;
+                target[dstOffset++] = (byte) (argb >>> 24);
             }
             srcOffset += scanlineStride;
         }
@@ -534,81 +735,6 @@ public final class ApngEncoder implements AutoCloseable {
             lastIndexColorModel = colorModel;
         }
         return indexedPalette;
-    }
-
-    private boolean extractIntScanlines(final BufferedImage frame) {
-        final int type = frame.getType();
-        if (type != BufferedImage.TYPE_INT_ARGB && type != BufferedImage.TYPE_INT_RGB) {
-            return false;
-        }
-        final WritableRaster raster = frame.getRaster();
-        if (raster.getMinX() != 0 || raster.getMinY() != 0) {
-            return false;
-        }
-        if (!(raster.getDataBuffer() instanceof DataBufferInt dataBuffer) || dataBuffer.getNumBanks() != 1) {
-            return false;
-        }
-        if (!(raster.getSampleModel() instanceof SinglePixelPackedSampleModel sampleModel)) {
-            return false;
-        }
-        final int scanlineStride = sampleModel.getScanlineStride();
-        final int baseX = -raster.getSampleModelTranslateX();
-        final int baseY = -raster.getSampleModelTranslateY();
-        if (scanlineStride < width || baseX < 0 || baseY < 0) {
-            return false;
-        }
-        final int[] data = dataBuffer.getData();
-        final long start = (long) dataBuffer.getOffset() + (long) baseY * scanlineStride + baseX;
-        final long end = start + (long) (height - 1) * scanlineStride + width;
-        if (start < 0 || end > data.length) {
-            return false;
-        }
-        int srcOffset = (int) start;
-        int dstOffset = 0;
-        if (type == BufferedImage.TYPE_INT_ARGB) {
-            for (int y = 0; y < height; y++) {
-                rawScanlines[dstOffset++] = (byte) FILTER_TYPE_NONE;
-                for (int x = 0; x < width; x++) {
-                    final int argb = data[srcOffset + x];
-                    rawScanlines[dstOffset++] = (byte) (argb >> 16);
-                    rawScanlines[dstOffset++] = (byte) (argb >> 8);
-                    rawScanlines[dstOffset++] = (byte) argb;
-                    rawScanlines[dstOffset++] = (byte) (argb >>> 24);
-                }
-                srcOffset += scanlineStride;
-            }
-        } else {
-            for (int y = 0; y < height; y++) {
-                rawScanlines[dstOffset++] = (byte) FILTER_TYPE_NONE;
-                for (int x = 0; x < width; x++) {
-                    final int rgb = data[srcOffset + x];
-                    rawScanlines[dstOffset++] = (byte) (rgb >> 16);
-                    rawScanlines[dstOffset++] = (byte) (rgb >> 8);
-                    rawScanlines[dstOffset++] = (byte) rgb;
-                    rawScanlines[dstOffset++] = (byte) 0xFF;
-                }
-                srcOffset += scanlineStride;
-            }
-        }
-        return true;
-    }
-
-    private void extractFallbackScanlines(final BufferedImage frame) {
-        if (rowBuffer == null) {
-            rowBuffer = new int[width];
-        }
-        int dstOffset = 0;
-        for (int y = 0; y < height; y++) {
-            frame.getRGB(0, y, width, 1, rowBuffer, 0, width);
-            rawScanlines[dstOffset++] = (byte) FILTER_TYPE_NONE;
-            for (int x = 0; x < width; x++) {
-                final int argb = rowBuffer[x];
-                rawScanlines[dstOffset++] = (byte) (argb >> 16);
-                rawScanlines[dstOffset++] = (byte) (argb >> 8);
-                rawScanlines[dstOffset++] = (byte) argb;
-                rawScanlines[dstOffset++] = (byte) (argb >>> 24);
-            }
-        }
     }
 
     private void writeChunk(final byte[] type, final byte[] data) throws IOException {
@@ -647,6 +773,94 @@ public final class ApngEncoder implements AutoCloseable {
         target[offset + 1] = (byte) (value >>> 16);
         target[offset + 2] = (byte) (value >>> 8);
         target[offset + 3] = (byte) value;
+    }
+
+    private static int readInt(final byte[] source, final int offset) {
+        return ((source[offset] & 0xFF) << 24)
+                | ((source[offset + 1] & 0xFF) << 16)
+                | ((source[offset + 2] & 0xFF) << 8)
+                | (source[offset + 3] & 0xFF);
+    }
+
+    private static final class FrameCompressionContext implements AutoCloseable {
+
+        private final Deflater deflater = new Deflater(DEFLATE_LEVEL);
+        private final byte[] rawScanlines;
+        private final byte[] deflateBuffer = new byte[BUFFER_FLOOR_BYTES];
+        private final ReusableByteArrayOutputStream compressedBuffer;
+        private int[] rowBuffer;
+
+        FrameCompressionContext(final int rawLength) {
+            this.rawScanlines = new byte[rawLength];
+            this.compressedBuffer = new ReusableByteArrayOutputStream(Math.max(BUFFER_FLOOR_BYTES, rawLength / 4));
+        }
+
+        int[] ensureRowBuffer(final int width) {
+            if (rowBuffer == null || rowBuffer.length < width) {
+                rowBuffer = new int[width];
+            }
+            return rowBuffer;
+        }
+
+        int deflateScanlines() {
+            deflater.reset();
+            deflater.setInput(rawScanlines);
+            deflater.finish();
+            compressedBuffer.reset();
+            while (!deflater.finished()) {
+                final int produced = deflater.deflate(deflateBuffer);
+                compressedBuffer.write(deflateBuffer, 0, produced);
+            }
+            return compressedBuffer.size();
+        }
+
+        @Override
+        public void close() {
+            deflater.end();
+        }
+    }
+
+    private static final class FrameCompressionContextPool implements AutoCloseable {
+
+        private final int rawLength;
+        private final ArrayBlockingQueue<FrameCompressionContext> idle;
+        private final ConcurrentLinkedQueue<FrameCompressionContext> created = new ConcurrentLinkedQueue<>();
+
+        FrameCompressionContextPool(final int width, final int height, final int rawLength, final int capacity) {
+            if (width <= 0 || height <= 0) {
+                throw new IllegalArgumentException("frame size must be positive");
+            }
+            this.rawLength = rawLength;
+            this.idle = new ArrayBlockingQueue<>(Math.max(1, capacity));
+        }
+
+        FrameCompressionContext acquire() {
+            final FrameCompressionContext pooled = idle.poll();
+            if (pooled != null) {
+                return pooled;
+            }
+            final FrameCompressionContext context = new FrameCompressionContext(rawLength);
+            created.add(context);
+            return context;
+        }
+
+        void release(final FrameCompressionContext context) {
+            if (context == null) {
+                return;
+            }
+            if (!idle.offer(context)) {
+                context.close();
+            }
+        }
+
+        @Override
+        public void close() {
+            idle.clear();
+            FrameCompressionContext context;
+            while ((context = created.poll()) != null) {
+                context.close();
+            }
+        }
     }
 
     private static final class ReusableByteArrayOutputStream extends ByteArrayOutputStream {

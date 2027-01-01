@@ -2,7 +2,11 @@ package dev.turboism.plugin.physicsgifrecorder.encoder;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferByte;
@@ -264,21 +268,15 @@ class ApngEncoderTest {
         }
 
         final Path parallelTransparent = directory.resolve("parallel-transparent.png");
-        final Path sequentialTransparent = directory.resolve("sequential-transparent.png");
         ApngEncoder.writeFrames(staged, parallelTransparent, DELAY_MILLIS, 32, 24, true, java.awt.Color.WHITE);
-        try (var encoder = new ApngEncoder(sequentialTransparent, 32, 24)) {
-            for (Path path : staged) {
-                encoder.append(
-                        FrameImageProcessor.prepare(
-                                FrameImageProcessor.readPng(path), 32, 24, true, java.awt.Color.WHITE),
-                        DELAY_MILLIS);
-            }
-        }
-        assertArrayEquals(
-                Files.readAllBytes(sequentialTransparent),
-                Files.readAllBytes(parallelTransparent),
-                "parallel transparent APNG must match sequential baseline byte-for-byte");
         assertFramesMatch(parallelTransparent, originals);
+        final byte[] expectedFirstIdat = ApngEncoder.extractPassthroughIdat(Files.readAllBytes(staged.get(0)), 32, 24);
+        assertNotNull(expectedFirstIdat, "same-size 8-bit RGBA staged PNG should qualify for IDAT passthrough");
+        final List<Chunk> transparentChunks = chunks(Files.readAllBytes(parallelTransparent));
+        assertArrayEquals(
+                expectedFirstIdat,
+                transparentChunks.get(3).data(),
+                "first frame IDAT should pass through staged PNG IDAT bytes without re-encoding");
 
         final java.awt.Color matte = new java.awt.Color(0x12, 0x34, 0x56);
         final Path parallelScaled = directory.resolve("parallel-scaled.png");
@@ -295,6 +293,145 @@ class ApngEncoderTest {
                 Files.readAllBytes(sequentialScaled),
                 Files.readAllBytes(parallelScaled),
                 "parallel scaled/matte APNG must match sequential baseline byte-for-byte");
+    }
+
+    @Test
+    void writeFramesFallsBackWhenStagedPngIsNotEightBitRgba(final @TempDir Path directory) throws Exception {
+        final BufferedImage rgbFrame = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < HEIGHT; y++) {
+            for (int x = 0; x < WIDTH; x++) {
+                final int r = (x * 31) & 0xFF;
+                final int g = (y * 41) & 0xFF;
+                final int b = ((x + y) * 19) & 0xFF;
+                rgbFrame.setRGB(x, y, 0xFF000000 | (r << 16) | (g << 8) | b);
+            }
+        }
+        final Path rgbPng = directory.resolve("rgb_color_type_2.png");
+        javax.imageio.ImageIO.write(rgbFrame, "png", rgbPng.toFile());
+        assertNull(
+                ApngEncoder.extractPassthroughIdat(Files.readAllBytes(rgbPng), WIDTH, HEIGHT),
+                "colorType=2 RGB PNG must not pass through into colorType=6 APNG");
+
+        final Path output = directory.resolve("rgb-fallback.png");
+        ApngEncoder.writeFrames(List.of(rgbPng), output, DELAY_MILLIS, WIDTH, HEIGHT, true, java.awt.Color.WHITE);
+
+        assertFramesMatch(output, List.of(rgbFrame));
+    }
+
+    @Test
+    void writeFramesPassesThroughMultiIdatPngBitExact(final @TempDir Path directory) throws Exception {
+        final BufferedImage frame0 = PngSequenceExporterTest.gradientRgbaFrame(24, 16, 7);
+        final BufferedImage frame1 = PngSequenceExporterTest.gradientRgbaFrame(24, 16, 61);
+        final Path singleIdat0 = directory.resolve("single0.png");
+        final Path singleIdat1 = directory.resolve("single1.png");
+        javax.imageio.ImageIO.write(frame0, "png", singleIdat0.toFile());
+        javax.imageio.ImageIO.write(frame1, "png", singleIdat1.toFile());
+
+        final byte[] multiIdatBytes0 = splitIdatChunks(Files.readAllBytes(singleIdat0), 3);
+        final byte[] multiIdatBytes1 = splitIdatChunks(Files.readAllBytes(singleIdat1), 4);
+        final Path multiPng0 = directory.resolve("multi0.png");
+        final Path multiPng1 = directory.resolve("multi1.png");
+        Files.write(multiPng0, multiIdatBytes0);
+        Files.write(multiPng1, multiIdatBytes1);
+
+        final byte[] expectedConcat0 = ApngEncoder.extractPassthroughIdat(multiIdatBytes0, 24, 16);
+        assertNotNull(expectedConcat0, "multi-IDAT 8-bit RGBA PNG should qualify for passthrough");
+
+        final Path output = directory.resolve("multi-idat.png");
+        ApngEncoder.writeFrames(
+                List.of(multiPng0, multiPng1), output, DELAY_MILLIS, 24, 16, true, java.awt.Color.WHITE);
+
+        final List<Chunk> outputChunks = chunks(Files.readAllBytes(output));
+        assertArrayEquals(
+                expectedConcat0,
+                outputChunks.get(3).data(),
+                "multi-IDAT frame should concatenate IDAT payloads on passthrough");
+        assertFramesMatch(output, List.of(frame0, frame1));
+    }
+
+    @Test
+    void writeFramesFallsBackWhenStagedPngContainsTrnsOrIncompatibleChunks(final @TempDir Path directory)
+            throws Exception {
+        final BufferedImage rgbFrame = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < HEIGHT; y++) {
+            for (int x = 0; x < WIDTH; x++) {
+                rgbFrame.setRGB(x, y, (x == 0 && y == 0) ? 0xFF112233 : 0xFF445566);
+            }
+        }
+        final Path baseRgb = directory.resolve("base-rgb.png");
+        javax.imageio.ImageIO.write(rgbFrame, "png", baseRgb.toFile());
+        // Insert a valid 6-byte tRNS chunk (RGB color key 0x0011, 0x0022, 0x0033) before IDAT.
+        final byte[] trnsPayload = {0x00, 0x11, 0x00, 0x22, 0x00, 0x33};
+        final byte[] rgbWithTrns = insertChunkBeforeIdat(Files.readAllBytes(baseRgb), "tRNS", trnsPayload);
+        final Path trnsPng = directory.resolve("rgb-trns.png");
+        Files.write(trnsPng, rgbWithTrns);
+
+        final Path output = directory.resolve("trns-fallback.png");
+        ApngEncoder.writeFrames(List.of(trnsPng), output, DELAY_MILLIS, WIDTH, HEIGHT, true, java.awt.Color.WHITE);
+        final BufferedImage expectedDecoded = FrameImageProcessor.readPng(trnsPng);
+        assertFramesMatch(output, List.of(expectedDecoded));
+
+        // Verify extractPassthroughIdat rejects incompatible chunks even on 8-bit RGBA PNGs.
+        final Path rgbaPath = directory.resolve("rgba.png");
+        javax.imageio.ImageIO.write(frame(0x55), "png", rgbaPath.toFile());
+        final byte[] validRgba = Files.readAllBytes(rgbaPath);
+        assertNotNull(ApngEncoder.extractPassthroughIdat(validRgba, WIDTH, HEIGHT));
+        assertNull(ApngEncoder.extractPassthroughIdat(validRgba, WIDTH + 1, HEIGHT));
+        assertNull(ApngEncoder.extractPassthroughIdat(
+                insertChunkBeforeIdat(validRgba, "tRNS", new byte[] {0}), WIDTH, HEIGHT));
+        assertNull(ApngEncoder.extractPassthroughIdat(
+                insertChunkBeforeIdat(validRgba, "PLTE", new byte[] {0, 0, 0}), WIDTH, HEIGHT));
+        assertNull(ApngEncoder.extractPassthroughIdat(
+                insertChunkBeforeIdat(validRgba, "acTL", new byte[8]), WIDTH, HEIGHT));
+        assertNull(ApngEncoder.extractPassthroughIdat(
+                insertChunkBeforeIdat(validRgba, "fcTL", new byte[26]), WIDTH, HEIGHT));
+        assertNull(ApngEncoder.extractPassthroughIdat(
+                insertChunkBeforeIdat(validRgba, "fdAT", new byte[8]), WIDTH, HEIGHT));
+        assertNull(ApngEncoder.extractPassthroughIdat(Arrays.copyOf(validRgba, validRgba.length - 4), WIDTH, HEIGHT));
+    }
+
+    @Test
+    void writeFramesRejectsCorruptedStagedPng(final @TempDir Path directory) throws Exception {
+        final Path corrupt = directory.resolve("corrupt.png");
+        Files.write(corrupt, new byte[] {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 5});
+
+        final Path output = directory.resolve("corrupt-out.png");
+        assertThrows(
+                IOException.class,
+                () -> ApngEncoder.writeFrames(
+                        List.of(corrupt), output, DELAY_MILLIS, WIDTH, HEIGHT, true, java.awt.Color.WHITE));
+    }
+
+    @Test
+    void extractAbgrByteScanlinesSupportsFullImagesAndSubimages(final @TempDir Path directory) throws Exception {
+        final int canvasWidth = WIDTH + 4;
+        final int canvasHeight = HEIGHT + 3;
+        final BufferedImage abgrCanvas = new BufferedImage(canvasWidth, canvasHeight, BufferedImage.TYPE_4BYTE_ABGR);
+        for (int y = 0; y < canvasHeight; y++) {
+            for (int x = 0; x < canvasWidth; x++) {
+                final int alpha = ((x + y) % 5) * 0x3F;
+                final int rgb = (((x * 29) & 0xFF) << 16) | (((y * 47) & 0xFF) << 8) | (((x ^ y) * 31) & 0xFF);
+                abgrCanvas.setRGB(x, y, (alpha << 24) | rgb);
+            }
+        }
+        final BufferedImage abgrSub = abgrCanvas.getSubimage(2, 1, WIDTH, HEIGHT);
+        final byte[] fullScanlines = new byte[(canvasWidth * 4 + 1) * canvasHeight];
+        final byte[] subScanlines = new byte[(WIDTH * 4 + 1) * HEIGHT];
+
+        assertTrue(ApngEncoder.extractAbgrByteScanlinesInto(abgrCanvas, canvasWidth, canvasHeight, fullScanlines));
+        assertArrayEquals(expectedScanlines(abgrCanvas), fullScanlines);
+
+        assertTrue(ApngEncoder.extractAbgrByteScanlinesInto(abgrSub, WIDTH, HEIGHT, subScanlines));
+        assertArrayEquals(expectedScanlines(abgrSub), subScanlines);
+
+        final BufferedImage bgrFrame = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_3BYTE_BGR);
+        assertFalse(ApngEncoder.extractAbgrByteScanlinesInto(bgrFrame, WIDTH, HEIGHT, subScanlines));
+
+        final Path sequentialOut = directory.resolve("abgr-sub.png");
+        try (var encoder = new ApngEncoder(sequentialOut, WIDTH, HEIGHT)) {
+            encoder.append(abgrSub, DELAY_MILLIS);
+        }
+        assertFramesMatch(sequentialOut, List.of(abgrSub));
     }
 
     private static void assertFramesMatch(final Path file, final List<BufferedImage> expectedFrames) throws Exception {
@@ -324,10 +461,11 @@ class ApngEncoderTest {
                 assertEquals(expectedSequence++, readInt(dataChunk.data(), 0), "fdAT sequence number");
                 compressed = Arrays.copyOfRange(dataChunk.data(), 4, dataChunk.data().length);
             }
+            final BufferedImage expectedFrame = expectedFrames.get(frameIndex);
             assertArrayEquals(
-                    expectedScanlines(expectedFrames.get(frameIndex)),
-                    inflate(compressed),
-                    "decompressed RGBA scanlines for frame " + frameIndex);
+                    expectedRgbaPixels(expectedFrame),
+                    unfilterRgbaScanlines(inflate(compressed), expectedFrame.getWidth(), expectedFrame.getHeight()),
+                    "decompressed RGBA pixels for frame " + frameIndex);
         }
         assertEquals(chunks.size() - 1, chunkIndex, "only IEND should remain after frame chunks");
     }
@@ -354,6 +492,130 @@ class ApngEncoderTest {
             }
         }
         return image;
+    }
+
+    private static byte[] expectedRgbaPixels(final BufferedImage frame) {
+        final int width = frame.getWidth();
+        final int height = frame.getHeight();
+        final byte[] pixels = new byte[width * height * 4];
+        final int[] row = new int[width];
+        int offset = 0;
+        for (int y = 0; y < height; y++) {
+            frame.getRGB(0, y, width, 1, row, 0, width);
+            for (int x = 0; x < width; x++) {
+                final int argb = row[x];
+                pixels[offset++] = (byte) (argb >> 16);
+                pixels[offset++] = (byte) (argb >> 8);
+                pixels[offset++] = (byte) argb;
+                pixels[offset++] = (byte) (argb >>> 24);
+            }
+        }
+        return pixels;
+    }
+
+    private static byte[] unfilterRgbaScanlines(final byte[] raw, final int width, final int height) {
+        final int bpp = 4;
+        final int rowBytes = width * bpp;
+        final int expectedLength = (rowBytes + 1) * height;
+        assertEquals(expectedLength, raw.length, "inflated scanline byte length");
+        final byte[] recon = new byte[rowBytes * height];
+        for (int y = 0; y < height; y++) {
+            final int srcRowStart = y * (rowBytes + 1);
+            final int dstRowStart = y * rowBytes;
+            final int filterType = raw[srcRowStart] & 0xFF;
+            for (int i = 0; i < rowBytes; i++) {
+                final int x = raw[srcRowStart + 1 + i] & 0xFF;
+                final int a = i >= bpp ? (recon[dstRowStart + i - bpp] & 0xFF) : 0;
+                final int b = y > 0 ? (recon[dstRowStart - rowBytes + i] & 0xFF) : 0;
+                final int c = (y > 0 && i >= bpp) ? (recon[dstRowStart - rowBytes + i - bpp] & 0xFF) : 0;
+                final int value =
+                        switch (filterType) {
+                            case 0 -> x;
+                            case 1 -> (x + a) & 0xFF;
+                            case 2 -> (x + b) & 0xFF;
+                            case 3 -> (x + ((a + b) >>> 1)) & 0xFF;
+                            case 4 -> (x + paethPredictor(a, b, c)) & 0xFF;
+                            default -> throw new AssertionError("Unsupported PNG filter type: " + filterType);
+                        };
+                recon[dstRowStart + i] = (byte) value;
+            }
+        }
+        return recon;
+    }
+
+    private static int paethPredictor(final int a, final int b, final int c) {
+        final int p = a + b - c;
+        final int pa = Math.abs(p - a);
+        final int pb = Math.abs(p - b);
+        final int pc = Math.abs(p - c);
+        if (pa <= pb && pa <= pc) {
+            return a;
+        }
+        return pb <= pc ? b : c;
+    }
+
+    private static byte[] splitIdatChunks(final byte[] png, final int parts) throws IOException {
+        final List<Chunk> parsed = chunks(png);
+        final ByteArrayOutputStream allIdat = new ByteArrayOutputStream();
+        for (Chunk chunk : parsed) {
+            if ("IDAT".equals(chunk.type())) {
+                allIdat.write(chunk.data());
+            }
+        }
+        final byte[] payload = allIdat.toByteArray();
+        final ByteArrayOutputStream out = new ByteArrayOutputStream(png.length + parts * 12);
+        out.write(png, 0, 8);
+        boolean wroteIdats = false;
+        for (Chunk chunk : parsed) {
+            if ("IDAT".equals(chunk.type())) {
+                if (!wroteIdats) {
+                    final int chunkSize = Math.max(1, (payload.length + parts - 1) / parts);
+                    for (int start = 0; start < payload.length; start += chunkSize) {
+                        final int end = Math.min(payload.length, start + chunkSize);
+                        writeChunk(out, "IDAT", Arrays.copyOfRange(payload, start, end));
+                    }
+                    wroteIdats = true;
+                }
+            } else {
+                writeChunk(out, chunk.type(), chunk.data());
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private static byte[] insertChunkBeforeIdat(final byte[] png, final String chunkType, final byte[] chunkData)
+            throws IOException {
+        final List<Chunk> parsed = chunks(png);
+        final ByteArrayOutputStream out = new ByteArrayOutputStream(png.length + chunkData.length + 12);
+        out.write(png, 0, 8);
+        boolean inserted = false;
+        for (Chunk chunk : parsed) {
+            if (!inserted && "IDAT".equals(chunk.type())) {
+                writeChunk(out, chunkType, chunkData);
+                inserted = true;
+            }
+            writeChunk(out, chunk.type(), chunk.data());
+        }
+        return out.toByteArray();
+    }
+
+    private static void writeChunk(final ByteArrayOutputStream out, final String type, final byte[] data)
+            throws IOException {
+        final byte[] typeBytes = type.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        writeInt(out, data.length);
+        out.write(typeBytes);
+        out.write(data);
+        final CRC32 crc = new CRC32();
+        crc.update(typeBytes);
+        crc.update(data);
+        writeInt(out, (int) crc.getValue());
+    }
+
+    private static void writeInt(final ByteArrayOutputStream out, final int value) {
+        out.write((value >>> 24) & 0xFF);
+        out.write((value >>> 16) & 0xFF);
+        out.write((value >>> 8) & 0xFF);
+        out.write(value & 0xFF);
     }
 
     private static byte[] expectedScanlines(final BufferedImage frame) {
