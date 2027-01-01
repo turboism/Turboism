@@ -54,9 +54,11 @@ texture-atlas-stats.window.col.size
 texture-atlas-stats.window.col.status
 texture-atlas-stats.window.col.vram
 texture-atlas-stats.window.feedback.action-unavailable
+texture-atlas-stats.window.feedback.scale-applied
 texture-atlas-stats.window.feedback.scale-clamped
 texture-atlas-stats.window.feedback.scale-failed
 texture-atlas-stats.window.filter.imbalanced
+texture-atlas-stats.window.filter.no-match
 texture-atlas-stats.window.filter.search
 texture-atlas-stats.window.page.active
 texture-atlas-stats.window.tab.density

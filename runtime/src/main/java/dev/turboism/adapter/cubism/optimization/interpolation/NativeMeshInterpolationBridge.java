@@ -1,16 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
 import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
-import java.lang.invoke.LambdaMetafactory;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.nio.file.Path;
 import java.util.AbstractSet;
@@ -106,6 +102,7 @@ public final class NativeMeshInterpolationBridge {
 
     static final String EXTENSION =
             "com.live2d.cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension";
+    private static final String TABLE = "interpolation-optimization";
     private static final String PROP_COEFFICIENTS = "turboism.meshInterpolation.coefficients";
     private static final String PROP_LOCAL_REFRESH = "turboism.meshInterpolation.localRefresh";
     private static final String PROP_CURVE_CACHE = "turboism.meshInterpolation.curveCache";
@@ -436,24 +433,26 @@ public final class NativeMeshInterpolationBridge {
                     .toRealPath();
             requireAdmittedHostArtifact(artifact);
             ClassLoader loader = extension.getClassLoader();
+            HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
             Class<?> blendable = host("com.live2d.core.IBlendable", loader, artifact);
             meshForm = new FormAccess(
-                    host("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm", loader, artifact), blendable);
+                    host("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm", loader, artifact),
+                    binder,
+                    "artMeshForm");
             warpForm = new FormAccess(
-                    host("com.live2d.cubism.doc.model.deformer.warp.CWarpDeformerForm", loader, artifact), blendable);
+                    host("com.live2d.cubism.doc.model.deformer.warp.CWarpDeformerForm", loader, artifact),
+                    binder,
+                    "warpDeformerForm");
             rotationForm = new FormAccess(
                     host("com.live2d.cubism.doc.model.deformer.rotation.CRotationDeformerForm", loader, artifact),
-                    blendable);
-            MethodHandle morphSources = MethodHandles.publicLookup()
-                    .unreflect(HostHandleBinder.publicMethod(
-                            HostHandleBinder.publicMethod(meshForm.type, hostSymbol("warpDeformerForm.getSource"))
-                                    .getReturnType(),
-                            hostSymbol("controllableSource.getKeyformMorphTargets")))
-                    .asType(MethodType.methodType(List.class, Object.class));
-            MethodHandle morphExtended = MethodHandles.publicLookup()
-                    .unreflect(HostHandleBinder.publicMethod(
-                            extension, hostSymbol("extendedInterpolation.getMorphTargetExtendedKeyforms")))
-                    .asType(MethodType.methodType(List.class, Object.class));
+                    binder,
+                    "rotationDeformerForm");
+            MethodHandle morphSources = binder.virtual(
+                    "controllableSource.getKeyformMorphTargets", MethodType.methodType(List.class, Object.class));
+            MethodHandle morphExtended = binder.virtual(
+                    extension,
+                    "extension.getMorphTargetExtendedKeyforms",
+                    MethodType.methodType(List.class, Object.class));
             keyClass = host(EXTENSION + OptimizationDeformHostNames.KEY_CLASS, loader, artifact);
             Class<?> typeClass = host(
                     "com.live2d.cubism.doc.model.interpolator.extendedInterpolation.ExtendedInterpolationType",
@@ -462,58 +461,46 @@ public final class NativeMeshInterpolationBridge {
             Class<?> vectorClass = host("com.live2d.graphics3d.type.GVector2", loader, artifact);
             Class<?> calculatorClass = host(OptimizationDeformHostNames.CALCULATOR_CLASS, loader, artifact);
             Class<?> constants = host(OptimizationDeformHostNames.CONSTANTS, loader, artifact);
-            MethodHandle radians = MethodHandles.publicLookup()
-                    .findStaticGetter(constants, OptimizationDeformHostNames.RADIANS, double.class);
-            ellipse = HostHandleBinder.publicField(typeClass, hostSymbol("extendedInterpolationType.ellipse"))
-                    .get(null);
-            sns = HostHandleBinder.publicField(typeClass, hostSymbol("extendedInterpolationType.snsCurve"))
-                    .get(null);
-            MethodHandle inserted = method(
-                    keyClass, OptimizationDeformHostNames.INSERTED, boolean.class, new Class<?>[0], Object.class);
-            MethodHandle value = method(
-                    keyClass,
-                    OptimizationDeformHostNames.CLEAR_REFERENCES_METHOD_A,
-                    float.class,
-                    new Class<?>[0],
-                    Object.class);
+            MethodHandle radians =
+                    binder.getter(constants, "mathConstants.radians", MethodType.methodType(double.class));
+            try {
+                ellipse = binder.getter(typeClass, "interpolationType.ellipse", MethodType.methodType(Object.class))
+                        .invokeExact();
+                sns = binder.getter(typeClass, "interpolationType.snsCurve", MethodType.methodType(Object.class))
+                        .invokeExact();
+            } catch (RuntimeException | Error failure) {
+                throw failure;
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException("Failed to read interpolation type constants", failure);
+            }
+            MethodHandle inserted = binder.virtual(
+                    keyClass, "extensionKey.inserted", MethodType.methodType(boolean.class, Object.class));
+            MethodHandle value =
+                    binder.virtual(keyClass, "extensionKey.value", MethodType.methodType(float.class, Object.class));
             MethodHandle interval =
-                    method(keyClass, OptimizationDeformHostNames.INTERVAL, int.class, new Class<?>[0], Object.class);
+                    binder.virtual(keyClass, "extensionKey.interval", MethodType.methodType(int.class, Object.class));
             MethodHandle fraction =
-                    method(keyClass, OptimizationDeformHostNames.FRACTION, float.class, new Class<?>[0], Object.class);
-            MethodHandle vector = MethodHandles.publicLookup()
-                    .findConstructor(vectorClass, MethodType.methodType(void.class))
-                    .asType(MethodType.methodType(Object.class));
-            MethodHandle vectorSet = method(
+                    binder.virtual(keyClass, "extensionKey.fraction", MethodType.methodType(float.class, Object.class));
+            MethodHandle vector = binder.construct(vectorClass, "vector2.ctor", MethodType.methodType(Object.class));
+            MethodHandle vectorSet = binder.virtual(
                     vectorClass,
-                    "set",
-                    void.class,
-                    new Class<?>[] {float.class, float.class},
-                    Object.class,
-                    float.class,
-                    float.class);
-            MethodHandle vectorX = method(vectorClass, "getX", float.class, new Class<?>[0], Object.class);
-            MethodHandle vectorY = method(vectorClass, "getY", float.class, new Class<?>[0], Object.class);
-            MethodHandle calculator = method(
-                    typeClass, OptimizationDeformHostNames.CALCULATOR, Object.class, new Class<?>[0], Object.class);
-            MethodHandle initialize = method(
+                    "vector2.set",
+                    MethodType.methodType(void.class, Object.class, float.class, float.class));
+            MethodHandle vectorX =
+                    binder.virtual(vectorClass, "vector2.getX", MethodType.methodType(float.class, Object.class));
+            MethodHandle vectorY =
+                    binder.virtual(vectorClass, "vector2.getY", MethodType.methodType(float.class, Object.class));
+            MethodHandle calculator = binder.virtual(
+                    typeClass, "interpolationType.calculator", MethodType.methodType(Object.class, Object.class));
+            MethodHandle initialize = binder.virtual(
                     calculatorClass,
-                    OptimizationDeformHostNames.INITIALIZE,
-                    void.class,
-                    new Class<?>[] {List.class, boolean.class, List.class, List.class},
-                    Object.class,
-                    List.class,
-                    boolean.class,
-                    List.class,
-                    List.class);
-            MethodHandle evaluate = method(
+                    "calculator.initialize",
+                    MethodType.methodType(void.class, Object.class, List.class, boolean.class, List.class, List.class));
+            MethodHandle evaluate = binder.virtual(
                     calculatorClass,
-                    OptimizationDeformHostNames.EVALUATE,
-                    Object.class,
-                    new Class<?>[] {int.class, float.class, vectorClass},
-                    Object.class,
-                    int.class,
-                    float.class,
-                    Object.class);
+                    "calculator.evaluate",
+                    MethodType.methodType(Object.class, Object.class, int.class, float.class, Object.class));
             handles = new AccessHandles(
                     inserted,
                     value,
@@ -544,39 +531,36 @@ public final class NativeMeshInterpolationBridge {
             final LocalFormState local;
             final Consumer<Object> directUpdated;
 
-            FormAccess(Class<?> type, Class<?> blendable) throws ReflectiveOperationException {
+            FormAccess(Class<?> type, HostTableHandleBinder binder, String formKey)
+                    throws ReflectiveOperationException {
                 this.type = type;
                 local = LocalFormState.bind(type);
                 rotation = type.getName().endsWith(".CRotationDeformerForm");
-                MethodHandle positions =
-                        rotation ? null : method(type, "getPositions", float[].class, new Class<?>[0], Object.class);
+                MethodHandle positions = rotation ? null : bind(binder, type, formKey + ".getPositions", float[].class);
                 MethodHandle originX =
-                        rotation ? method(type, "getOriginX", float.class, new Class<?>[0], Object.class) : null;
+                        rotation ? bind(binder, type, "rotationDeformerForm.getOriginX", float.class) : null;
                 MethodHandle originY =
-                        rotation ? method(type, "getOriginY", float.class, new Class<?>[0], Object.class) : null;
+                        rotation ? bind(binder, type, "rotationDeformerForm.getOriginY", float.class) : null;
                 MethodHandle setOriginX = rotation
-                        ? method(
-                                type, "setOriginX", void.class, new Class<?>[] {float.class}, Object.class, float.class)
+                        ? bind(binder, type, "rotationDeformerForm.setOriginX", void.class, float.class)
                         : null;
                 MethodHandle setOriginY = rotation
-                        ? method(
-                                type, "setOriginY", void.class, new Class<?>[] {float.class}, Object.class, float.class)
+                        ? bind(binder, type, "rotationDeformerForm.setOriginY", void.class, float.class)
                         : null;
-                MethodHandle owner = method(type, "getSource", Object.class, new Class<?>[0], Object.class);
-                MethodHandle zero = method(type, "zero", void.class, new Class<?>[0], Object.class);
-                MethodHandle blend = method(
-                        type,
-                        "blend",
-                        void.class,
-                        new Class<?>[] {blendable, float.class},
-                        Object.class,
-                        Object.class,
-                        float.class);
-                MethodHandle postBlend = method(type, "postBlend", void.class, new Class<?>[0], Object.class);
-                MethodHandle updated = method(type, "setUpdated", void.class, new Class<?>[0], Object.class);
+                MethodHandle owner = bind(binder, type, "form.getSource", Object.class);
+                MethodHandle zero = bind(binder, type, "form.zero", void.class);
+                MethodHandle blend = bind(binder, type, "blendable.blend", void.class, Object.class, float.class);
+                MethodHandle postBlend = bind(binder, type, "form.postBlend", void.class);
+                MethodHandle updated = bind(binder, type, "form.setUpdated", void.class);
                 handles = new FormHandles(
                         positions, owner, zero, blend, postBlend, updated, originX, originY, setOriginX, setOriginY);
                 directUpdated = directUpdate(type);
+            }
+
+            private static MethodHandle bind(
+                    HostTableHandleBinder binder, Class<?> type, String id, Class<?> ret, Class<?>... extra)
+                    throws ReflectiveOperationException {
+                return binder.virtual(type, id, MethodType.methodType(ret, Object.class, extra));
             }
 
             float[] readPositions(Object form) throws Throwable {
@@ -596,25 +580,23 @@ public final class NativeMeshInterpolationBridge {
             }
         }
 
-        // LambdaMetafactory generates a Consumer<Object> bound to the verified host update method.
-        @SuppressWarnings("unchecked")
         static Consumer<Object> directUpdate(Class<?> form) {
             if (!isHostTypeVisibleToBridge(form)) {
                 return null;
             }
             try {
-                // The lambda retains the exact official per-point setter; only dispatch changes.
-                var lookup = MethodHandles.lookup();
-                var implementation =
-                        lookup.unreflect(HostHandleBinder.publicMethod(form, hostSymbol("form.setUpdated")));
-                var site = LambdaMetafactory.metafactory(
-                        lookup,
-                        "accept",
-                        MethodType.methodType(Consumer.class),
-                        MethodType.methodType(void.class, Object.class),
-                        implementation,
-                        MethodType.methodType(void.class, form));
-                Consumer<Object> bound = (Consumer<Object>) site.getTarget().invokeExact();
+                MethodHandle mh = HostTableHandleBinder.forLoader(TABLE, form.getClassLoader())
+                        .virtual(form, "form.setUpdated", MethodType.methodType(void.class, Object.class));
+                Consumer<Object> bound = target -> {
+                    try {
+                        mh.invokeExact(target);
+                    } catch (RuntimeException | Error failure) {
+                        throw failure;
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        throw new IllegalStateException("Direct setUpdated failed", failure);
+                    }
+                };
                 DIRECT_UPDATE_BINDINGS.incrementAndGet();
                 return bound;
             } catch (Throwable unsupported) {
@@ -628,17 +610,21 @@ public final class NativeMeshInterpolationBridge {
                 return null;
             }
             try {
-                var lookup = MethodHandles.lookup();
-                var implementation = lookup.unreflect(HostHandleBinder.publicMethod(
-                        vectorClass, hostSymbol("gVector2.set"), float.class, float.class));
-                var site = LambdaMetafactory.metafactory(
-                        lookup,
-                        "set",
-                        MethodType.methodType(VectorSetter.class),
-                        MethodType.methodType(void.class, Object.class, float.class, float.class),
-                        implementation,
-                        MethodType.methodType(void.class, vectorClass, float.class, float.class));
-                return (VectorSetter) site.getTarget().invokeExact();
+                MethodHandle mh = HostTableHandleBinder.forLoader(TABLE, vectorClass.getClassLoader())
+                        .virtual(
+                                vectorClass,
+                                "vector2.set",
+                                MethodType.methodType(void.class, Object.class, float.class, float.class));
+                return (vector, x, y) -> {
+                    try {
+                        mh.invokeExact(vector, x, y);
+                    } catch (RuntimeException | Error failure) {
+                        throw failure;
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        throw new IllegalStateException("Direct vector set failed", failure);
+                    }
+                };
             } catch (Throwable unsupported) {
                 FatalErrors.rethrowIfFatal(unsupported);
                 return null;
@@ -649,17 +635,28 @@ public final class NativeMeshInterpolationBridge {
             if (!isHostTypeVisibleToBridge(owner)) {
                 return null;
             }
+            String bindingId =
+                    switch (methodName) {
+                        case "getX" -> "vector2.getX";
+                        case "getY" -> "vector2.getY";
+                        default -> null;
+                    };
+            if (bindingId == null) {
+                return null;
+            }
             try {
-                var lookup = MethodHandles.lookup();
-                var implementation = lookup.unreflect(HostHandleBinder.publicMethod(owner, methodName));
-                var site = LambdaMetafactory.metafactory(
-                        lookup,
-                        "get",
-                        MethodType.methodType(FloatGetter.class),
-                        MethodType.methodType(float.class, Object.class),
-                        implementation,
-                        MethodType.methodType(float.class, owner));
-                return (FloatGetter) site.getTarget().invokeExact();
+                MethodHandle mh = HostTableHandleBinder.forLoader(TABLE, owner.getClassLoader())
+                        .virtual(owner, bindingId, MethodType.methodType(float.class, Object.class));
+                return target -> {
+                    try {
+                        return (float) mh.invokeExact(target);
+                    } catch (RuntimeException | Error failure) {
+                        throw failure;
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        throw new IllegalStateException("Direct float getter failed", failure);
+                    }
+                };
             } catch (Throwable unsupported) {
                 FatalErrors.rethrowIfFatal(unsupported);
                 return null;
@@ -692,14 +689,6 @@ public final class NativeMeshInterpolationBridge {
                             .toRealPath()
                             .equals(artifact)) throw new IllegalArgumentException("mixed host definition " + name);
             return type;
-        }
-
-        static MethodHandle method(
-                Class<?> owner, String name, Class<?> result, Class<?>[] parameters, Class<?>... erased)
-                throws ReflectiveOperationException {
-            return MethodHandles.publicLookup()
-                    .unreflect(HostHandleBinder.publicMethod(owner, name, parameters))
-                    .asType(MethodType.methodType(result, erased));
         }
 
         boolean update(Object extension, List<?> target, List<?> source, List<?> keys, Object type, float scale)

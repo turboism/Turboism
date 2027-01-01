@@ -1,9 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
-import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.Arrays;
 import java.util.List;
@@ -190,20 +188,21 @@ final class EditableMeshTopologySupport {
 
         static MeshHandles resolve(final Class<?> type) {
             try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Class<?> mEdgeClass =
-                        HostClassCache.load(type.getClassLoader(), "com.live2d.graphics3d.editableMesh.MEdge", false);
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader("meshedit-accelerators", type.getClassLoader());
                 return new MeshHandles(
-                        lookup.findVirtual(type, "getPoints", MethodType.methodType(List.class))
-                                .asType(MethodType.methodType(List.class, Object.class)),
-                        lookup.findVirtual(type, "getEdges", MethodType.methodType(List.class))
-                                .asType(MethodType.methodType(List.class, Object.class)),
-                        lookup.findVirtual(type, "get_edge_edit_version", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findVirtual(type, "get_postion_edit_version", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findVirtual(type, "removeEdge", MethodType.methodType(void.class, mEdgeClass))
-                                .asType(MethodType.methodType(void.class, Object.class, Object.class)));
+                        binder.virtual(type, "editableMesh.getPoints", MethodType.methodType(List.class, Object.class)),
+                        binder.virtual(type, "editableMesh.getEdges", MethodType.methodType(List.class, Object.class)),
+                        binder.virtual(
+                                type, "editableMesh.edgeEditVersion", MethodType.methodType(int.class, Object.class)),
+                        binder.virtual(
+                                type,
+                                "editableMesh.positionEditVersion",
+                                MethodType.methodType(int.class, Object.class)),
+                        binder.virtual(
+                                type,
+                                "editableMesh.removeEdge",
+                                MethodType.methodType(void.class, Object.class, Object.class)));
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException("Failed to bind mesh topology handles for " + type, failure);
             }
@@ -235,18 +234,15 @@ final class EditableMeshTopologySupport {
         @SuppressWarnings({"unchecked", "rawtypes"})
         static EdgeHandles resolve(final Class<?> type) {
             try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Class<?> edgeTypeClass = HostClassCache.load(
-                        type.getClassLoader(), "com.live2d.graphics3d.editableMesh.MEdge$EdgeType", false);
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader("meshedit-accelerators", type.getClassLoader());
+                final Class<?> edgeTypeClass = binder.loadClass("mEdgeType");
                 final Object autoVal = Enum.valueOf((Class<Enum>) edgeTypeClass.asSubclass(Enum.class), EDGE_TYPE_AUTO);
                 final Object userVal = Enum.valueOf((Class<Enum>) edgeTypeClass.asSubclass(Enum.class), EDGE_TYPE_USER);
                 return new EdgeHandles(
-                        lookup.findVirtual(type, "getIndex1", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findVirtual(type, "getIndex2", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findVirtual(type, "getType", MethodType.methodType(edgeTypeClass))
-                                .asType(MethodType.methodType(Object.class, Object.class)),
+                        binder.virtual(type, "mEdge.getIndex1", MethodType.methodType(int.class, Object.class)),
+                        binder.virtual(type, "mEdge.getIndex2", MethodType.methodType(int.class, Object.class)),
+                        binder.virtual(type, "mEdge.getType", MethodType.methodType(Object.class, Object.class)),
                         autoVal,
                         userVal);
             } catch (final ReflectiveOperationException failure) {
@@ -275,16 +271,13 @@ final class EditableMeshTopologySupport {
 
         static PointHandles resolve(final Class<?> type) {
             try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader("meshedit-accelerators", type.getClassLoader());
                 return new PointHandles(
-                        lookup.findVirtual(type, "getX", MethodType.methodType(float.class))
-                                .asType(MethodType.methodType(float.class, Object.class)),
-                        lookup.findVirtual(type, "getY", MethodType.methodType(float.class))
-                                .asType(MethodType.methodType(float.class, Object.class)),
-                        lookup.findVirtual(type, "getIndex", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findVirtual(type, "getPointUid", MethodType.methodType(long.class))
-                                .asType(MethodType.methodType(long.class, Object.class)));
+                        binder.virtual(type, "mPoint.getX", MethodType.methodType(float.class, Object.class)),
+                        binder.virtual(type, "mPoint.getY", MethodType.methodType(float.class, Object.class)),
+                        binder.virtual(type, "mPoint.getIndex", MethodType.methodType(int.class, Object.class)),
+                        binder.virtual(type, "mPoint.getPointUid", MethodType.methodType(long.class, Object.class)));
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException("Failed to bind point handles for " + type, failure);
             }
@@ -303,12 +296,11 @@ final class EditableMeshTopologySupport {
 
         static VectorHandles resolve(final Class<?> type) {
             try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader("meshedit-accelerators", type.getClassLoader());
                 return new VectorHandles(
-                        lookup.findVirtual(type, "getX", MethodType.methodType(float.class))
-                                .asType(MethodType.methodType(float.class, Object.class)),
-                        lookup.findVirtual(type, "getY", MethodType.methodType(float.class))
-                                .asType(MethodType.methodType(float.class, Object.class)));
+                        binder.virtual(type, "gVector2.getX", MethodType.methodType(float.class, Object.class)),
+                        binder.virtual(type, "gVector2.getY", MethodType.methodType(float.class, Object.class)));
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException("Failed to bind vector handles for " + type, failure);
             }
@@ -332,18 +324,13 @@ final class EditableMeshTopologySupport {
                 return new TriangleHandles(false, null, null);
             }
             try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Class<?> gVec2 = HostClassCache.load(loader, "com.live2d.graphics3d.type.GVector2", false);
-                final Class<?> triPoint =
-                        HostClassCache.load(loader, "com.live2d.graphics3d.editableMesh.triangulation.TriPoint", false);
-                final Class<?> triClass = HostClassCache.load(loader, OptimizationMeshHostNames.TRI_CLASS, false);
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader("meshedit-accelerators", loader);
                 return new TriangleHandles(
                         true,
-                        lookup.findConstructor(triPoint, MethodType.methodType(void.class, gVec2, int.class))
-                                .asType(MethodType.methodType(Object.class, Object.class, int.class)),
-                        lookup.findConstructor(
-                                        triClass, MethodType.methodType(void.class, triPoint, triPoint, triPoint))
-                                .asType(MethodType.methodType(Object.class, Object.class, Object.class, Object.class)));
+                        binder.construct("triPoint.ctor", MethodType.methodType(Object.class, Object.class, int.class)),
+                        binder.construct(
+                                "tri.ctor",
+                                MethodType.methodType(Object.class, Object.class, Object.class, Object.class)));
             } catch (final ReflectiveOperationException | RuntimeException failure) {
                 return new TriangleHandles(false, null, null);
             }

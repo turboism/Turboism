@@ -35,6 +35,12 @@
     },
     "modelImageFilterEnv": {
       "default": "@cubism.doc.model.extension.textureInput.inputFilter.ModelImageFilterEnv"
+    },
+    "imageResource": {
+      "default": "@graphics.CImageResource"
+    },
+    "writableImage": {
+      "default": "@graphics.CWritableImage"
     }
   },
   "bindings": {
@@ -61,6 +67,36 @@
       "kind": "virtual",
       "member": "setDirty",
       "descriptor": "()V"
+    },
+    "editLayerSetPreviewImg": {
+      "owner": "@class:editLayer",
+      "kind": "virtual",
+      "member": "setPreviewImg$cubism",
+      "descriptor": "(Lcom/live2d/graphics/CWritableImage;)V"
+    },
+    "imageResourceGetImage": {
+      "owner": "@class:imageResource",
+      "kind": "virtual",
+      "member": "getImage",
+      "descriptor": "()Lcom/live2d/graphics/CWritableImage;"
+    },
+    "writableImageCreateScaled": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "createScaled",
+      "descriptor": "(IILcom/live2d/graphics/n;)Lcom/live2d/graphics/CWritableImage;"
+    },
+    "writableImageGetJBufferedImage": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getJBufferedImage",
+      "descriptor": "()Ljava/awt/image/BufferedImage;"
+    },
+    "writableImageCtor": {
+      "owner": "@class:writableImage",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(Ljava/awt/image/BufferedImage;)V"
     },
     "modelSourceGetTextureManager": {
       "owner": "@class:modelSource",

@@ -2,10 +2,11 @@ package dev.turboism.adapter.cubism.optimization.readback;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.EventQueue;
 import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
@@ -13,7 +14,8 @@ import java.awt.event.FocusEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.PaintEvent;
 import java.awt.event.WindowEvent;
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -683,22 +685,22 @@ public final class AsyncReadbackBridge {
         boolean savedPrime;
     }
 
-    /** Reflective GL entry points, resolved once per GL class and cached weakly via {@link ClassValue}. */
+    /** Declarative GL entry points, resolved once per GL class and cached weakly via {@link ClassValue}. */
     private static final class GlCalls {
-        private static final ReflectCaches.PerClassCache<Methods> CACHE = ReflectCaches.perClass(type -> {
-            return resolveMethods(type);
-        });
+        private static final String TABLE = "image-readback";
+        private static final ReflectCaches.PerClassCache<Methods> CACHE =
+                ReflectCaches.perClass(GlCalls::resolveMethods);
 
         private record Methods(
-                Method bindBuffer,
-                Method readPixelsIntoClient,
-                Method readPixelsIntoBuffer,
-                Method mapBuffer,
-                Method unmapBuffer,
-                Method genBuffers,
-                Method bufferData,
-                Method deleteBuffers,
-                Method getIntegerv) {}
+                MethodHandle bindBuffer,
+                MethodHandle readPixelsIntoClient,
+                MethodHandle readPixelsIntoBuffer,
+                MethodHandle mapBuffer,
+                MethodHandle unmapBuffer,
+                MethodHandle genBuffers,
+                MethodHandle bufferData,
+                MethodHandle deleteBuffers,
+                MethodHandle getIntegerv) {}
 
         private GlCalls() {}
 
@@ -708,42 +710,58 @@ public final class AsyncReadbackBridge {
 
         private static Methods resolveMethods(final Class<?> type) {
             try {
-                final Method bindBuffer = HostHandleBinder.publicMethod(type, "glBindBuffer", int.class, int.class);
-                final Method readPixelsIntoClient = HostHandleBinder.publicMethod(
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, type.getClassLoader());
+                final MethodHandle bindBuffer = binder.virtual(
+                        type, "gl.glBindBuffer", MethodType.methodType(void.class, Object.class, int.class, int.class));
+                final MethodHandle readPixelsIntoClient = binder.virtual(
                         type,
-                        "glReadPixels",
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        Buffer.class);
-                final Method readPixelsIntoBuffer = HostHandleBinder.publicMethod(
+                        "gl.glReadPixelsClient",
+                        MethodType.methodType(
+                                void.class,
+                                Object.class,
+                                int.class,
+                                int.class,
+                                int.class,
+                                int.class,
+                                int.class,
+                                int.class,
+                                Buffer.class));
+                final MethodHandle readPixelsIntoBuffer = binder.virtual(
                         type,
-                        "glReadPixels",
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        long.class);
-                final Method mapBuffer = HostHandleBinder.publicMethod(type, "glMapBuffer", int.class, int.class);
-                final Method unmapBuffer = HostHandleBinder.publicMethod(type, "glUnmapBuffer", int.class);
-                final Method genBuffers =
-                        HostHandleBinder.publicMethod(type, "glGenBuffers", int.class, int[].class, int.class);
-                final Method bufferData = HostHandleBinder.publicMethod(
-                        type, "glBufferData", int.class, long.class, Buffer.class, int.class);
-                final Method deleteBuffers =
-                        HostHandleBinder.publicMethod(type, "glDeleteBuffers", int.class, int[].class, int.class);
-                Method getIntegerv;
-                try {
-                    getIntegerv =
-                            HostHandleBinder.publicMethod(type, "glGetIntegerv", int.class, int[].class, int.class);
-                } catch (final NoSuchMethodException absent) {
-                    getIntegerv = null;
-                }
+                        "gl.glReadPixelsBuffer",
+                        MethodType.methodType(
+                                void.class,
+                                Object.class,
+                                int.class,
+                                int.class,
+                                int.class,
+                                int.class,
+                                int.class,
+                                int.class,
+                                long.class));
+                final MethodHandle mapBuffer = binder.virtual(
+                        type,
+                        "gl.glMapBuffer",
+                        MethodType.methodType(ByteBuffer.class, Object.class, int.class, int.class));
+                final MethodHandle unmapBuffer = binder.virtual(
+                        type, "gl.glUnmapBuffer", MethodType.methodType(boolean.class, Object.class, int.class));
+                final MethodHandle genBuffers = binder.virtual(
+                        type,
+                        "gl.glGenBuffers",
+                        MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
+                final MethodHandle bufferData = binder.virtual(
+                        type,
+                        "gl.glBufferData",
+                        MethodType.methodType(
+                                void.class, Object.class, int.class, long.class, Buffer.class, int.class));
+                final MethodHandle deleteBuffers = binder.virtual(
+                        type,
+                        "gl.glDeleteBuffers",
+                        MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
+                final MethodHandle getIntegerv = binder.optionalVirtual(
+                        type,
+                        "gl.glGetIntegerv",
+                        MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
                 return new Methods(
                         bindBuffer,
                         readPixelsIntoClient,
@@ -754,31 +772,33 @@ public final class AsyncReadbackBridge {
                         bufferData,
                         deleteBuffers,
                         getIntegerv);
-            } catch (final ReflectiveOperationException unavailable) {
+            } catch (final HostHandles.HostMemberRefused | RuntimeException unavailable) {
                 throw new IllegalStateException("readback GL entry points unavailable", unavailable);
             }
         }
 
-        private static void call(final Method method, final Object receiver, final Object... arguments) {
-            try {
-                HostHandleBinder.invokeMethod(method, receiver, arguments);
-            } catch (final ReflectiveOperationException failure) {
-                throw new IllegalStateException("readback GL call failed", failure);
-            }
-        }
-
         static int getInteger(final Object gl, final int pname, final int defaultValue) {
-            final Method method = methods(gl).getIntegerv();
+            final MethodHandle method = methods(gl).getIntegerv();
             if (method == null) {
                 return defaultValue;
             }
             final int[] out = {defaultValue};
-            call(method, gl, pname, out, 0);
+            try {
+                method.invokeExact(gl, pname, out, 0);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException("readback GL call failed", failure);
+            }
             return out[0];
         }
 
         static void bindBuffer(final Object gl, final int target, final int name) {
-            call(methods(gl).bindBuffer(), gl, target, name);
+            try {
+                methods(gl).bindBuffer().invokeExact(gl, target, name);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException("readback GL call failed", failure);
+            }
         }
 
         static void readPixelsIntoClient(
@@ -790,7 +810,12 @@ public final class AsyncReadbackBridge {
                 final int format,
                 final int type,
                 final Buffer destination) {
-            call(methods(gl).readPixelsIntoClient(), gl, x, y, width, height, format, type, destination);
+            try {
+                methods(gl).readPixelsIntoClient().invokeExact(gl, x, y, width, height, format, type, destination);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException("readback GL call failed", failure);
+            }
         }
 
         static void readPixelsIntoBuffer(
@@ -801,31 +826,60 @@ public final class AsyncReadbackBridge {
                 final int height,
                 final int format,
                 final int type) {
-            call(methods(gl).readPixelsIntoBuffer(), gl, x, y, width, height, format, type, 0L);
+            try {
+                methods(gl).readPixelsIntoBuffer().invokeExact(gl, x, y, width, height, format, type, 0L);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException("readback GL call failed", failure);
+            }
         }
 
         static ByteBuffer mapBuffer(final Object gl, final int target) {
             try {
-                return (ByteBuffer) HostHandleBinder.invokeMethod(methods(gl).mapBuffer(), gl, target, GL_READ_ONLY);
-            } catch (final ReflectiveOperationException failure) {
+                return (ByteBuffer) methods(gl).mapBuffer().invokeExact(gl, target, GL_READ_ONLY);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
                 throw new IllegalStateException("readback map failed", failure);
             }
         }
 
         static void unmapBuffer(final Object gl, final int target) {
-            call(methods(gl).unmapBuffer(), gl, target);
+            try {
+                final boolean ignored = (boolean) methods(gl).unmapBuffer().invokeExact(gl, target);
+                if (!ignored) {
+                    // Driver returned false; caller handles any subsequent read error.
+                }
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException("readback GL call failed", failure);
+            }
         }
 
         static void genBuffers(final Object gl, final int[] names) {
-            call(methods(gl).genBuffers(), gl, 2, names, 0);
+            try {
+                methods(gl).genBuffers().invokeExact(gl, 2, names, 0);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException("readback GL call failed", failure);
+            }
         }
 
         static void bufferData(final Object gl, final int target, final long size, final int usage) {
-            call(methods(gl).bufferData(), gl, target, size, null, usage);
+            try {
+                methods(gl).bufferData().invokeExact(gl, target, size, (Buffer) null, usage);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException("readback GL call failed", failure);
+            }
         }
 
         static void deleteBuffers(final Object gl, final int[] names) {
-            call(methods(gl).deleteBuffers(), gl, 2, names, 0);
+            try {
+                methods(gl).deleteBuffers().invokeExact(gl, 2, names, 0);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException("readback GL call failed", failure);
+            }
         }
     }
 }

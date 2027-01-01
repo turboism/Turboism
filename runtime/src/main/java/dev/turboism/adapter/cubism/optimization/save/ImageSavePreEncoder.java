@@ -1,13 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.save;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -31,17 +29,7 @@ import java.util.function.LongSupplier;
 public final class ImageSavePreEncoder {
 
     private static final String MODEL_SOURCE_CLASS = "com.live2d.cubism.doc.model.CModelSource";
-    private static final String IMAGE_RESOURCE_CLASS = "com.live2d.graphics.CImageResource";
-    private static final String WRITABLE_IMAGE_CLASS = "com.live2d.graphics.CWritableImage";
-    private static final String TEXTURE_MANAGER_CLASS = "com.live2d.cubism.doc.model.texture.CTextureManager";
-    private static final String TEXTURE_ATLAS_CLASS = "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas";
-    private static final String MODEL_IMAGE_CLASS = "com.live2d.cubism.doc.model.texture.modelImage.CModelImage";
-    private static final String TEXTURE_GROUP_CLASS = "com.live2d.cubism.doc.model.texture.TextureImageGroup";
-    private static final String TEXTURE_IMAGE_CLASS = "com.live2d.cubism.doc.model.texture.CTextureImage";
-    private static final String LAYERED_WRAPPER_CLASS = "com.live2d.cubism.doc.model.texture.LayeredImageWrapper";
-    private static final String LAYERED_IMAGE_CLASS = "com.live2d.cubism.doc.resources.CLayeredImage";
-    private static final String LAYER_SET_CLASS = "com.live2d.cubism.doc.resources.LayerSet";
-    private static final String LAYER_CLASS = "com.live2d.cubism.doc.resources.CLayer";
+    private static final String SAVE_BINDING_TABLE = "save-optimization";
     private static final String HOST_BINDING_TABLE = "atlas-preview-images";
     private static final String RAW_FILTERED_IMAGE_BINDING = "modelImageRawFilteredImage";
 
@@ -550,60 +538,39 @@ public final class ImageSavePreEncoder {
 
     private static SaveHandles buildHandles(final ClassLoader loader) {
         try {
-            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-            final Class<?> modelSourceClass = HostClassCache.load(loader, MODEL_SOURCE_CLASS, false);
-            final Class<?> textureManagerClass = HostClassCache.load(loader, TEXTURE_MANAGER_CLASS, false);
-            final Class<?> textureAtlasClass = HostClassCache.load(loader, TEXTURE_ATLAS_CLASS, false);
-            final Class<?> modelImageClass = HostClassCache.load(loader, MODEL_IMAGE_CLASS, false);
-            final Class<?> textureGroupClass = HostClassCache.load(loader, TEXTURE_GROUP_CLASS, false);
-            final Class<?> textureImageClass = HostClassCache.load(loader, TEXTURE_IMAGE_CLASS, false);
-            final Class<?> wrapperClass = HostClassCache.load(loader, LAYERED_WRAPPER_CLASS, false);
-            final Class<?> layeredClass = HostClassCache.load(loader, LAYERED_IMAGE_CLASS, false);
-            final Class<?> layerSetClass = HostClassCache.load(loader, LAYER_SET_CLASS, false);
-            final Class<?> layerClass = HostClassCache.load(loader, LAYER_CLASS, false);
-            final Class<?> resourceClass = HostClassCache.load(loader, IMAGE_RESOURCE_CLASS, false);
-            final Class<?> writableClass = HostClassCache.load(loader, WRITABLE_IMAGE_CLASS, false);
-
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(SAVE_BINDING_TABLE, loader);
+            final Class<?> modelImageClass = binder.loadClass("modelImage");
+            final Class<?> layerClass = binder.optionalClass("layer");
+            final MethodType objectUnary = MethodType.methodType(Object.class, Object.class);
             return new SaveHandles(
                     loader,
-                    lookup.findVirtual(
-                            modelSourceClass, "getTextureManager", MethodType.methodType(textureManagerClass)),
-                    lookup.findVirtual(textureManagerClass, "getTextureAtlases", MethodType.methodType(List.class)),
-                    lookup.findVirtual(textureAtlasClass, "getCachedAtlasImage", MethodType.methodType(resourceClass)),
-                    lookup.findVirtual(textureManagerClass, "getAllModelImages", MethodType.methodType(List.class)),
+                    binder.virtual("modelSourceGetTextureManager", objectUnary),
+                    binder.virtual("textureManagerGetTextureAtlases", objectUnary),
+                    binder.virtual("textureAtlasGetCachedAtlasImage", objectUnary),
+                    binder.virtual("textureManagerGetAllModelImages", objectUnary),
                     resolveOptionalRawFilteredImageGetter(loader, modelImageClass),
-                    findOptionalVirtual(lookup, textureManagerClass, "getTextureList", textureGroupClass),
-                    findOptionalVirtual(
-                            lookup,
-                            textureGroupClass,
-                            "getChildren",
-                            HostClassCache.load(loader, "com.live2d.type.CArrayList", false)),
-                    findOptionalVirtual(lookup, textureImageClass, "getImageResource", resourceClass),
-                    findOptionalVirtual(lookup, textureManagerClass, "getRawImages", List.class),
-                    findOptionalVirtual(lookup, wrapperClass, "getImage", layeredClass),
-                    findOptionalVirtual(lookup, layeredClass, "getLayerSet", layerSetClass),
-                    findOptionalVirtual(lookup, layerSetClass, "getLayerEntryList", List.class),
+                    binder.optionalVirtual("textureManagerGetTextureList", objectUnary),
+                    binder.optionalVirtual("textureGroupGetChildren", objectUnary),
+                    binder.optionalVirtual("textureImageGetImageResource", objectUnary),
+                    binder.optionalVirtual("textureManagerGetRawImages", objectUnary),
+                    binder.optionalVirtual("layeredWrapperGetImage", objectUnary),
+                    binder.optionalVirtual("layeredImageGetLayerSet", objectUnary),
+                    binder.optionalVirtual("layerSetGetLayerEntryList", objectUnary),
                     layerClass,
-                    findOptionalVirtual(lookup, layerClass, "getImageResource", resourceClass),
-                    lookup.findVirtual(resourceClass, "isDisposed", MethodType.methodType(boolean.class)),
-                    lookup.findStatic(
-                            resourceClass,
-                            "access$getImageFileBuf$p",
-                            MethodType.methodType(byte[].class, resourceClass)),
-                    lookup.findStatic(
-                            resourceClass,
-                            "access$setImageFileBuf$p",
-                            MethodType.methodType(void.class, resourceClass, byte[].class)),
-                    findOptionalStatic(
-                            lookup, resourceClass, "access$getByteDataBytes$cp", MethodType.methodType(int.class)),
-                    findOptionalStatic(
-                            lookup,
-                            resourceClass,
-                            "access$setByteDataBytes$cp",
-                            MethodType.methodType(void.class, int.class)),
-                    lookup.findVirtual(resourceClass, "getImageOrNullIfDisposed", MethodType.methodType(writableClass)),
-                    lookup.findVirtual(writableClass, "getJBufferedImage", MethodType.methodType(BufferedImage.class)),
-                    lookup.findVirtual(writableClass, "getPngBytes", MethodType.methodType(byte[].class)));
+                    binder.optionalVirtual("layerGetImageResource", objectUnary),
+                    binder.virtual("imageResourceIsDisposed", MethodType.methodType(boolean.class, Object.class)),
+                    binder.staticCall(
+                            "imageResourceGetImageFileBuf", MethodType.methodType(byte[].class, Object.class)),
+                    binder.staticCall(
+                            "imageResourceSetImageFileBuf",
+                            MethodType.methodType(void.class, Object.class, byte[].class)),
+                    binder.optionalStaticCall("imageResourceGetByteDataBytes", MethodType.methodType(int.class)),
+                    binder.optionalStaticCall(
+                            "imageResourceSetByteDataBytes", MethodType.methodType(void.class, int.class)),
+                    binder.virtual("imageResourceGetImageOrNull", objectUnary),
+                    binder.virtual(
+                            "writableImageGetJBufferedImage", MethodType.methodType(BufferedImage.class, Object.class)),
+                    binder.virtual("writableImageGetPngBytes", MethodType.methodType(byte[].class, Object.class)));
         } catch (final Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return null;
@@ -618,24 +585,6 @@ public final class ImageSavePreEncoder {
                     modelImageClass, RAW_FILTERED_IMAGE_BINDING, MethodType.methodType(Object.class, Object.class));
         } catch (final HostHandles.HostMemberRefused | RuntimeException ignored) {
             // Skip model image filtered resources when direct field access is unavailable.
-            return null;
-        }
-    }
-
-    private static MethodHandle findOptionalVirtual(
-            final MethodHandles.Lookup lookup, final Class<?> owner, final String name, final Class<?> returnType) {
-        try {
-            return lookup.findVirtual(owner, name, MethodType.methodType(returnType));
-        } catch (final NoSuchMethodException | IllegalAccessException ignored) {
-            return null;
-        }
-    }
-
-    private static MethodHandle findOptionalStatic(
-            final MethodHandles.Lookup lookup, final Class<?> owner, final String name, final MethodType type) {
-        try {
-            return lookup.findStatic(owner, name, type);
-        } catch (final NoSuchMethodException | IllegalAccessException ignored) {
             return null;
         }
     }

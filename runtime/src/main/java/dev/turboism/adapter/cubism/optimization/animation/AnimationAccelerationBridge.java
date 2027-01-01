@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.optimization.animation;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
 import java.math.RoundingMode;
@@ -117,22 +116,22 @@ public final class AnimationAccelerationBridge implements AutoCloseable {
 
     AnimationAccelerationBridge() {
         try {
-            final MethodHandles.Lookup caller = MethodHandles.lookup();
-            decimalFormatHandle = caller.bind(
+            decimalFormatHandle = HostSlotRegistry.bindBridgeMethod(
                     this, "formatDecimal", MethodType.methodType(String.class, DecimalFormat.class, double.class));
-            subframeFormatHandle = caller.bind(
+            subframeFormatHandle = HostSlotRegistry.bindBridgeMethod(
                     this, "formatSubFrame", MethodType.methodType(String.class, int.class, int.class, boolean.class));
-            timecodePrefixHandle = caller.bind(
+            timecodePrefixHandle = HostSlotRegistry.bindBridgeMethod(
                     this,
                     "formatTimecode",
                     MethodType.methodType(String.class, int.class, boolean.class, String.class));
-            framePadHandle = caller.bind(
+            framePadHandle = HostSlotRegistry.bindBridgeMethod(
                     this, "formatPaddedFrame", MethodType.methodType(String.class, int.class, boolean.class));
-            rulerTimecodeHandle = caller.bind(
+            rulerTimecodeHandle = HostSlotRegistry.bindBridgeMethod(
                     this,
                     "formatRulerTimecode",
                     MethodType.methodType(String.class, int.class, int.class, boolean.class, String.class));
-            rulerFrameHandle = caller.bind(this, "formatRulerFrame", MethodType.methodType(String.class, int.class));
+            rulerFrameHandle = HostSlotRegistry.bindBridgeMethod(
+                    this, "formatRulerFrame", MethodType.methodType(String.class, int.class));
         } catch (final ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to bind animation acceleration bridge handles", failure);
         }

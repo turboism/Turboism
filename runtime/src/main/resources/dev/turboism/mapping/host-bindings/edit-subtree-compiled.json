@@ -1,0 +1,341 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "model": "@cubism.doc.model.CModel",
+    "paramSet": "@cubism.doc.model.param.CParameterSet",
+    "param": "@cubism.doc.model.param.CParameter",
+    "paramSource": "@cubism.doc.model.param.CParameterSource",
+    "acControllable": "@cubism.doc.model.ACParameterControllable",
+    "acControllableSource": "@cubism.doc.model.ACParameterControllableSource",
+    "acForm": "@cubism.doc.model.ACForm",
+    "acDeformer": "@cubism.doc.model.deformer.ACDeformer",
+    "acDeformerForm": "@cubism.doc.model.deformer.ACDeformerForm",
+    "acDeformerSource": "@cubism.doc.model.deformer.ACDeformerSource",
+    "warpForm": "@cubism.doc.model.deformer.warp.CWarpDeformerForm",
+    "warpDeformer": "@cubism.doc.model.deformer.warp.CWarpDeformer",
+    "rotForm": "@cubism.doc.model.deformer.rotation.CRotationDeformerForm",
+    "rotDeformer": "@cubism.doc.model.deformer.rotation.CRotationDeformer",
+    "artMesh": "@cubism.doc.model.drawable.artMesh.CArtMesh",
+    "artMeshForm": "@cubism.doc.model.drawable.artMesh.CArtMeshForm",
+    "artMeshSource": "@cubism.doc.model.drawable.artMesh.CArtMeshSource",
+    "part": "@cubism.doc.model.parts.CPart",
+    "partSource": "@cubism.doc.model.parts.CPartSource",
+    "acAffecter": "@cubism.doc.model.affecter.ACAffecter",
+    "glue": "@cubism.doc.model.affecter.glue.CGlue",
+    "glueSource": "@cubism.doc.model.affecter.glue.CGlueSource",
+    "glueForm": "@cubism.doc.model.affecter.glue.CGlueForm",
+    "floatColor": "@type.CFloatColor",
+    "meshContainer": "@graphics3d.component.GMeshContainer",
+    "meshBase": "@graphics3d.mesh.a",
+    "entity": "@graphics3d.entity.GEntity",
+    "transform": "@graphics3d.component.GTransform",
+    "vector3": "@graphics3d.type.GVector3",
+    "simpleMeshEntity": "@graphics3d.geometry.GSimpleMeshEntity",
+    "simpleLinesEntity": "@graphics3d.geometry.GSimpleLinesEntity",
+    "agRenderer": "@graphics3d.component.AGRenderer",
+    "lineRenderer": "@graphics3d.component.GLineRenderer",
+    "floatBuffer": "@graphics3d.mesh.a.b",
+    "intBuffer": "@graphics3d.mesh.a.c",
+    "color": "@type.CColor",
+    "keyformGridSource": "@cubism.doc.model.interpolator.KeyformGridSource",
+    "keyformBindingSource": "@cubism.doc.model.interpolator.KeyformBindingSource"
+  },
+  "bindings": {
+    "hostOps.model": {
+      "owner": "@class:model",
+      "kind": "virtual",
+      "member": "getAllDeformers",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "hostOps.paramSet": {
+      "owner": "@class:paramSet",
+      "kind": "virtual",
+      "member": "getUpdateVersion",
+      "descriptor": "()I"
+    },
+    "hostOps.param": {
+      "owner": "@class:param",
+      "kind": "virtual",
+      "member": "getValue",
+      "descriptor": "()F"
+    },
+    "hostOps.paramSource": {
+      "owner": "@class:paramSource",
+      "kind": "virtual",
+      "member": "getMaxValue",
+      "descriptor": "()F"
+    },
+    "hostOps.acControllable": {
+      "owner": "@class:acControllable",
+      "kind": "virtual",
+      "member": "getPreDeformForm",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ACForm;"
+    },
+    "hostOps.acControllableSource": {
+      "owner": "@class:acControllableSource",
+      "kind": "virtual",
+      "member": "getKeyformMorphTargets",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "hostOps.acForm": {
+      "owner": "@class:acForm",
+      "kind": "virtual",
+      "member": "getEditVersion",
+      "descriptor": "()I"
+    },
+    "hostOps.acDeformer": {
+      "owner": "@class:acDeformer",
+      "kind": "virtual",
+      "member": "getCalculatedTotalScale",
+      "descriptor": "()F"
+    },
+    "hostOps.acDeformerForm": {
+      "owner": "@class:acDeformerForm",
+      "kind": "virtual",
+      "member": "getMultiplyColor",
+      "descriptor": "()Lcom/live2d/type/CFloatColor;"
+    },
+    "hostOps.acDeformerSource": {
+      "owner": "@class:acDeformerSource",
+      "kind": "virtual",
+      "member": "getUpdateVersion",
+      "descriptor": "()I"
+    },
+    "hostOps.warpForm": {
+      "owner": "@class:warpForm",
+      "kind": "virtual",
+      "member": "getPositions",
+      "descriptor": "()[F"
+    },
+    "hostOps.warpDeformer": {
+      "owner": "@class:warpDeformer",
+      "kind": "virtual",
+      "member": "setDeformedForm",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm;)V"
+    },
+    "hostOps.rotForm": {
+      "owner": "@class:rotForm",
+      "kind": "virtual",
+      "member": "setAngle",
+      "descriptor": "(F)V"
+    },
+    "hostOps.rotDeformer": {
+      "owner": "@class:rotDeformer",
+      "kind": "virtual",
+      "member": "setDeformedForm",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm;)V"
+    },
+    "hostOps.artMesh": {
+      "owner": "@class:artMesh",
+      "kind": "virtual",
+      "member": "getCopiedMeshVersion",
+      "descriptor": "()I"
+    },
+    "hostOps.artMeshForm": {
+      "owner": "@class:artMeshForm",
+      "kind": "virtual",
+      "member": "transform",
+      "descriptor": "(Lcom/live2d/doc/selection/d;Lcom/live2d/cubism/doc/model/ACForm;)Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;"
+    },
+    "hostOps.artMeshSource": {
+      "owner": "@class:artMeshSource",
+      "kind": "virtual",
+      "member": "getMeshVersion",
+      "descriptor": "()I"
+    },
+    "hostOps.part": {
+      "owner": "@class:part",
+      "kind": "virtual",
+      "member": "getSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/parts/CPartSource;"
+    },
+    "hostOps.partSource": {
+      "owner": "@class:partSource",
+      "kind": "virtual",
+      "member": "isVisibleInHierarchy",
+      "descriptor": "()Z"
+    },
+    "hostOps.acAffecter": {
+      "owner": "@class:acAffecter",
+      "kind": "virtual",
+      "member": "getCached_editVersion",
+      "descriptor": "()I"
+    },
+    "hostOps.glue": {
+      "owner": "@class:glue",
+      "kind": "virtual",
+      "member": "getInterpolatedForm",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/affecter/glue/CGlueForm;"
+    },
+    "hostOps.glueSource": {
+      "owner": "@class:glueSource",
+      "kind": "virtual",
+      "member": "getTargetArtMeshA_guid",
+      "descriptor": "()Lcom/live2d/type/CDrawableGuid;"
+    },
+    "hostOps.glueForm": {
+      "owner": "@class:glueForm",
+      "kind": "virtual",
+      "member": "getIntensity",
+      "descriptor": "()F"
+    },
+    "hostOps.floatColor": {
+      "owner": "@class:floatColor",
+      "kind": "virtual",
+      "member": "clamp",
+      "descriptor": "()Lcom/live2d/type/CFloatColor;"
+    },
+    "hostOps.meshContainer": {
+      "owner": "@class:meshContainer",
+      "kind": "virtual",
+      "member": "getMesh",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a;"
+    },
+    "hostOps.meshBase": {
+      "owner": "@class:meshBase",
+      "kind": "virtual",
+      "member": "getPositions",
+      "descriptor": "()[F"
+    },
+    "overlayOps.entity": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "getTransform",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GTransform;"
+    },
+    "overlayOps.transform": {
+      "owner": "@class:transform",
+      "kind": "virtual",
+      "member": "getPosition",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;"
+    },
+    "overlayOps.vector3": {
+      "owner": "@class:vector3",
+      "kind": "virtual",
+      "member": "setZ",
+      "descriptor": "(F)V"
+    },
+    "overlayOps.simpleMeshEntity": {
+      "owner": "@class:simpleMeshEntity",
+      "kind": "virtual",
+      "member": "getMeshContainer",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GMeshContainer;"
+    },
+    "overlayOps.simpleLinesEntity": {
+      "owner": "@class:simpleLinesEntity",
+      "kind": "virtual",
+      "member": "getLineRenderer",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GLineRenderer;"
+    },
+    "overlayOps.agRenderer": {
+      "owner": "@class:agRenderer",
+      "kind": "virtual",
+      "member": "setSortingLayer",
+      "descriptor": "(Lcom/live2d/graphics3d/component/a/c;)V"
+    },
+    "overlayOps.lineRenderer": {
+      "owner": "@class:lineRenderer",
+      "kind": "virtual",
+      "member": "updateMeshData",
+      "descriptor": "()V"
+    },
+    "overlayOps.meshContainer": {
+      "owner": "@class:meshContainer",
+      "kind": "virtual",
+      "member": "getMesh",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a;"
+    },
+    "overlayOps.meshBase": {
+      "owner": "@class:meshBase",
+      "kind": "virtual",
+      "member": "getIndices",
+      "descriptor": "()[I"
+    },
+    "overlayOps.floatBuffer": {
+      "owner": "@class:floatBuffer",
+      "kind": "virtual",
+      "member": "l",
+      "descriptor": "()V"
+    },
+    "overlayOps.intBuffer": {
+      "owner": "@class:intBuffer",
+      "kind": "virtual",
+      "member": "l",
+      "descriptor": "()V"
+    },
+    "overlayOps.color": {
+      "owner": "@class:color",
+      "kind": "virtual",
+      "member": "getRed",
+      "descriptor": "()F"
+    },
+    "keyformOps.gridBindings": {
+      "owner": "@class:keyformGridSource",
+      "kind": "virtual",
+      "member": "getKeyformBindings",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "keyformOps.gridKeyforms": {
+      "owner": "@class:keyformGridSource",
+      "kind": "virtual",
+      "member": "getKeyformsOnGrid",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "keyformOps.bindingParamGuid": {
+      "owner": "@class:keyformBindingSource",
+      "kind": "virtual",
+      "member": "getParameterGuid",
+      "descriptor": "()Lcom/live2d/type/CParameterGuid;"
+    },
+    "keyformOps.bindingParam": {
+      "owner": "@class:keyformBindingSource",
+      "kind": "virtual",
+      "member": "getParameter",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/param/CParameterSource;"
+    },
+    "keyformOps.bindingKeys": {
+      "owner": "@class:keyformBindingSource",
+      "kind": "virtual",
+      "member": "getKeys",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "keyformOps.paramSourceRepeat": {
+      "owner": "@class:paramSource",
+      "kind": "virtual",
+      "member": "isRepeat",
+      "descriptor": "()Z"
+    },
+    "keyformOps.paramSourceRangeMin": {
+      "owner": "@class:paramSource",
+      "kind": "virtual",
+      "member": "getRangeMin",
+      "descriptor": "()F"
+    },
+    "keyformOps.paramSourceRangeMax": {
+      "owner": "@class:paramSource",
+      "kind": "virtual",
+      "member": "getRangeMax",
+      "descriptor": "()F"
+    },
+    "keyformOps.paramSourceSnapEpsilon": {
+      "owner": "@class:paramSource",
+      "kind": "virtual",
+      "member": "getSnapEpsilon",
+      "descriptor": "()F"
+    },
+    "keyformOps.paramValue": {
+      "owner": "@class:param",
+      "kind": "virtual",
+      "member": "getValue",
+      "descriptor": "()F"
+    },
+    "keyformOps.paramSetGet": {
+      "owner": "@class:paramSet",
+      "kind": "virtual",
+      "member": "get",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;)Lcom/live2d/cubism/doc/model/param/CParameter;"
+    }
+  }
+}

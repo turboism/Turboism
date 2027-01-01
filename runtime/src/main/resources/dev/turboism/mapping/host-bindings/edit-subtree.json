@@ -2004,6 +2004,18 @@
       "kind": "virtual",
       "optional": true
     },
+    "actionPackGetAm": {
+      "owner": "@class:actionPackBase",
+      "member": "am",
+      "descriptor": "()Lcom/live2d/cubism/view/palette/tool/toolMode/AToolGroup;",
+      "kind": "virtual",
+      "optional": true,
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "descriptor": "()Lcom/live2d/doc/selection/ISelector;"
+        }
+      }
+    },
     "actionPackGetL": {
       "owner": "@class:actionPackBase",
       "member": "l",

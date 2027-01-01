@@ -837,6 +837,194 @@ class TextureAtlasStatisticsPluginTest {
     }
 
     @Test
+    void scaleModelImageInvalidatesDensityCacheRefreshesFooterAndSkipsRefreshOnFailure() {
+        final RecordingHostViewPanels ui = new RecordingHostViewPanels();
+        final AtomicBoolean failWithZero = new AtomicBoolean(false);
+        final AtomicBoolean failWithException = new AtomicBoolean(false);
+        final CountingSession session = new CountingSession() {
+            @Override
+            public int transformItems(final List<TextureAtlasItemTransform> transforms) {
+                if (failWithException.get()) {
+                    throw new IllegalStateException("native transform error");
+                }
+                if (failWithZero.get()) {
+                    return 0;
+                }
+                lastTransforms = List.copyOf(transforms);
+                final TextureAtlasItemTransform t = transforms.get(0);
+                final double nextScale = t.scale();
+                final double nextDim = 100.0 * nextScale;
+                pages = List.of(new TextureAtlasEditorPage(
+                        0,
+                        "Page 0",
+                        1024,
+                        1024,
+                        true,
+                        List.of(
+                                new TextureAtlasEditorItem(
+                                        "img-under",
+                                        "Low Detail",
+                                        0,
+                                        100,
+                                        100,
+                                        0.0,
+                                        0.0,
+                                        0.0,
+                                        1.0,
+                                        0.0,
+                                        0.0,
+                                        100.0,
+                                        100.0),
+                                new TextureAtlasEditorItem(
+                                        "img-bal",
+                                        "Balanced",
+                                        0,
+                                        100,
+                                        100,
+                                        120.0,
+                                        0.0,
+                                        0.0,
+                                        1.0,
+                                        120.0,
+                                        0.0,
+                                        100.0,
+                                        100.0),
+                                new TextureAtlasEditorItem(
+                                        "img-over",
+                                        "High Detail",
+                                        0,
+                                        100,
+                                        100,
+                                        240.0,
+                                        0.0,
+                                        0.0,
+                                        nextScale,
+                                        240.0,
+                                        0.0,
+                                        nextDim,
+                                        nextDim))));
+                return 1;
+            }
+        };
+        session.pages = List.of(new TextureAtlasEditorPage(
+                0,
+                "Page 0",
+                1024,
+                1024,
+                true,
+                List.of(
+                        new TextureAtlasEditorItem(
+                                "img-under", "Low Detail", 0, 100, 100, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 100.0, 100.0),
+                        new TextureAtlasEditorItem(
+                                "img-bal", "Balanced", 0, 100, 100, 120.0, 0.0, 0.0, 1.0, 120.0, 0.0, 100.0, 100.0),
+                        new TextureAtlasEditorItem(
+                                "img-over",
+                                "High Detail",
+                                0,
+                                100,
+                                100,
+                                240.0,
+                                0.0,
+                                0.0,
+                                2.0,
+                                240.0,
+                                0.0,
+                                200.0,
+                                200.0))));
+
+        final AtomicInteger drawableScans = new AtomicInteger();
+        final CubismModel model = stubDensityModel("model-scale", drawableScans);
+        final TextureAtlasStatisticsPlugin plugin = new TextureAtlasStatisticsPlugin();
+        plugin.init(new ShellPluginContext(session, ui, new ManualScheduler(), model));
+        plugin.enable();
+        ui.attached.visible = true;
+
+        assertTrue(plugin.readDetailedSnapshot().isPresent());
+        assertEquals(1, drawableScans.get());
+        final String beforeBar = summaryTextOf(ui.attached.lastView);
+        ui.attached.dispatches.set(0);
+
+        final AtlasWindowActions actions = plugin.createWindowActions();
+        final AtlasWindowActions.ScaleActionResult applied = actions.scaleModelImage("img-over", 1.0);
+        assertTrue(applied.applied());
+        assertEquals(2, drawableScans.get(), "successful scaleModelImage must invalidate density cache and recompute");
+        assertEquals(1, ui.attached.dispatches.get(), "successful scaleModelImage must refresh visible footer bar");
+        final String afterBar = summaryTextOf(ui.attached.lastView);
+        assertFalse(beforeBar.equals(afterBar), "footer bar occupancy must reflect the updated scale");
+        final TextureAtlasStatisticsSnapshot refreshed =
+                plugin.readDetailedSnapshot().orElseThrow();
+        final double updatedScale = refreshed.densitySummary().entries().stream()
+                .filter(e -> "img-over".equals(e.modelImageId()))
+                .findFirst()
+                .orElseThrow()
+                .atlasScale();
+        assertEquals(1.0, updatedScale, 1e-6);
+
+        // When transformItems returns 0, no refresh or cache invalidation occurs.
+        failWithZero.set(true);
+        ui.attached.dispatches.set(0);
+        final AtlasWindowActions.ScaleActionResult zeroResult = actions.scaleModelImage("img-over", 0.5);
+        assertFalse(zeroResult.applied());
+        assertEquals(2, drawableScans.get(), "transformItems returning 0 must not trigger refresh");
+        assertEquals(0, ui.attached.dispatches.get());
+
+        // When transformItems throws RuntimeException, no refresh occurs.
+        failWithZero.set(false);
+        failWithException.set(true);
+        final AtlasWindowActions.ScaleActionResult errorResult = actions.scaleModelImage("img-over", 0.5);
+        assertFalse(errorResult.applied());
+        assertEquals(2, drawableScans.get(), "transformItems throwing must not trigger refresh");
+        assertEquals(0, ui.attached.dispatches.get());
+
+        plugin.disable();
+    }
+
+    @Test
+    void budgetEvaluationComputesIndependentVramStatus() {
+        final TextureAtlasEditorPage highOccSmallPage = new TextureAtlasEditorPage(
+                0,
+                "Page 0",
+                1024,
+                1024,
+                true,
+                List.of(new TextureAtlasEditorItem(
+                        "img-big", "Big", 0, 960, 960, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 960.0, 960.0)));
+        final TextureAtlasEditorPage secondSmallPage =
+                new TextureAtlasEditorPage(1, "Page 1", 1024, 1024, false, List.of());
+
+        // Page count exceeded (2 > 1) while VRAM (8 MB) is well below 64 MB -> overall EXCEEDED, vramStatus OK.
+        final TextureAtlasBudgetConfig.BudgetEvaluation pageExceeded =
+                new TextureAtlasBudgetConfig(64.0, 1, 95.0).evaluate(List.of(highOccSmallPage, secondSmallPage));
+        assertTrue(pageExceeded.pageCountExceeded());
+        assertFalse(pageExceeded.vramExceeded());
+        assertEquals(TextureAtlasBudgetConfig.BudgetStatus.EXCEEDED, pageExceeded.status());
+        assertEquals(TextureAtlasBudgetConfig.BudgetStatus.OK, pageExceeded.vramStatus());
+
+        // Single-page occupancy warning (87.9% >= 85%) while VRAM (4 MB) is well below 64 MB -> overall WARNING,
+        // vramStatus OK.
+        final TextureAtlasBudgetConfig.BudgetEvaluation occWarning =
+                new TextureAtlasBudgetConfig(64.0, 4, 85.0).evaluate(List.of(highOccSmallPage));
+        assertTrue(occWarning.pageOccupancyWarning());
+        assertFalse(occWarning.vramExceeded());
+        assertEquals(TextureAtlasBudgetConfig.BudgetStatus.WARNING, occWarning.status());
+        assertEquals(TextureAtlasBudgetConfig.BudgetStatus.OK, occWarning.vramStatus());
+
+        // Both near VRAM limit (4 MB / 4.5 MB >= 85%) and occupancy warning -> both WARNING.
+        final TextureAtlasBudgetConfig.BudgetEvaluation vramNearAndOcc =
+                new TextureAtlasBudgetConfig(4.5, 4, 85.0).evaluate(List.of(highOccSmallPage));
+        assertTrue(vramNearAndOcc.pageOccupancyWarning());
+        assertEquals(TextureAtlasBudgetConfig.BudgetStatus.WARNING, vramNearAndOcc.vramStatus());
+        assertEquals(TextureAtlasBudgetConfig.BudgetStatus.WARNING, vramNearAndOcc.status());
+
+        // VRAM exceeded -> vramStatus EXCEEDED.
+        final TextureAtlasBudgetConfig.BudgetEvaluation vramOver =
+                new TextureAtlasBudgetConfig(2.0, 4, 85.0).evaluate(List.of(highOccSmallPage));
+        assertTrue(vramOver.vramExceeded());
+        assertEquals(TextureAtlasBudgetConfig.BudgetStatus.EXCEEDED, vramOver.vramStatus());
+        assertEquals(TextureAtlasBudgetConfig.BudgetStatus.EXCEEDED, vramOver.status());
+    }
+
+    @Test
     void i18nBundlesAndBaselineKeysHaveIdenticalKeySets() throws Exception {
         final Path i18nDir = Path.of("src/main/resources/META-INF/turboism/i18n");
         final java.util.Set<String> baseline = Files.readAllLines(i18nDir.resolve("baseline-keys.txt")).stream()

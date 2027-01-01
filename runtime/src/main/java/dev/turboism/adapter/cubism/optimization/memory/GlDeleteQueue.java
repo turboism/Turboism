@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.optimization.memory;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -11,8 +10,6 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.Cleaner;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -689,13 +686,9 @@ final class GlDeleteQueue {
 
     private HostHandles.HostField[] scanResourceFields(final Class<?> type) {
         final List<HostHandles.HostField> result = new ArrayList<>();
-        for (final Field f : HostHandleBinder.declaredFieldsUp(type)) {
-            if (Modifier.isStatic(f.getModifiers())) {
-                continue;
-            }
-            final Class<?> ft = f.getType();
-            if (isInterestingResourceType(ft)) {
-                result.add(HostHandles.field(f));
+        for (final HostHandles.HostField field : HostHandles.declaredInstanceFieldsUp(type)) {
+            if (isInterestingResourceType(field.type())) {
+                result.add(field);
             }
         }
         return result.toArray(HostHandles.HostField[]::new);

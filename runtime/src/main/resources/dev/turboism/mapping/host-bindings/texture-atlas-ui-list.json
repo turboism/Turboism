@@ -10,7 +10,21 @@
     "uiList": "@cubism.doc.modeling.ui.atlasEditor.modelImageList.TAE_ModelImageList",
     "uiListItem": "@cubism.doc.modeling.ui.atlasEditor.modelImageList.TAE_ModelImageList.d",
     "uiListSwitch": "@cubism.doc.modeling.ui.atlasEditor.modelImageList.TAE_ModelImageList.e",
-    "editLayer": "@cubism.doc.modeling.ui.atlasEditor.impl.TAE__EditLayer_ModelImage"
+    "editLayer": "@cubism.doc.modeling.ui.atlasEditor.impl.TAE__EditLayer_ModelImage",
+    "dataModel": "@cubism.doc.modeling.ui.atlasEditor.impl.TAE_DataModel",
+    "atlasPage": "@cubism.doc.modeling.ui.atlasEditor.impl.atlasPage",
+    "modelImage": "@cubism.doc.model.texture.modelImage.CModelImage",
+    "comboBox": "@ui.control.CComboBox",
+    "listWidget": "@ui.control.CList",
+    "widget": "@ui.CWidget",
+    "listModel": "@ui.control.CList.b",
+    "containerLayer": "@jp.noids.design.layer.core.ContainerLayer",
+    "layerRef": "@jp.noids.design.layer.core.LayerRef",
+    "selectionHolder": "@jp.noids.design.layer.c.b",
+    "artMeshSource": "@cubism.doc.model.drawable.artMesh.CArtMeshSource",
+    "controllableSource": "@cubism.doc.model.ACParameterControllableSource",
+    "textureInputExt": "@cubism.doc.model.extension.textureInput.CTextureInputExtension",
+    "modelImageInput": "@cubism.doc.model.extension.textureInput.CTextureInput_ModelImage"
   },
   "bindings": {
     "modelSource.getTextureManager": {
@@ -92,6 +106,130 @@
       "kind": "virtual",
       "member": "getModelImage",
       "descriptor": "()Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;"
+    },
+    "modelImage.getGuid": {
+      "owner": "@class:modelImage",
+      "kind": "virtual",
+      "member": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CModelImageGuid;"
+    },
+    "comboBox.getSelectedItem": {
+      "owner": "@class:comboBox",
+      "kind": "virtual",
+      "member": "getSelectedItem",
+      "descriptor": "()Ljava/lang/Object;"
+    },
+    "listWidget.setModel": {
+      "owner": "@class:listWidget",
+      "kind": "virtual",
+      "member": "setModel",
+      "descriptor": "(Lcom/live2d/ui/control/CList$b;)V"
+    },
+    "widget.repaint": {
+      "owner": "@class:widget",
+      "kind": "virtual",
+      "member": "repaint",
+      "descriptor": "()V"
+    },
+    "listModel.ctor": {
+      "owner": "@class:listModel",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(Ljava/util/List;)V"
+    },
+    "dataModel.pages": {
+      "owner": "@class:dataModel",
+      "kind": "virtual",
+      "member": "k",
+      "descriptor": "()Ljava/util/ArrayList;",
+      "overrides": {
+        "5.0.00..5.0.04": {
+          "member": "h",
+          "descriptor": "()Ljava/util/ArrayList;"
+        }
+      }
+    },
+    "dataModel.activePage": {
+      "owner": "@class:dataModel",
+      "kind": "virtual",
+      "member": "l",
+      "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/S;",
+      "overrides": {
+        "5.0.00..5.0.04": {
+          "member": "i",
+          "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/O;"
+        },
+        "5.0.05..5.1.03": {
+          "member": "l",
+          "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/Q;"
+        }
+      }
+    },
+    "dataModel.modelSource": {
+      "owner": "@class:dataModel",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;"
+    },
+    "atlasPage.containerLayer": {
+      "owner": "@class:atlasPage",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Ljp/noids/design/layer/core/ContainerLayer;"
+    },
+    "atlasPage.selectionHolder": {
+      "owner": "@class:atlasPage",
+      "kind": "virtual",
+      "member": "i",
+      "descriptor": "()Ljp/noids/design/layer/c/b;"
+    },
+    "containerLayer.getChildren": {
+      "owner": "@class:containerLayer",
+      "kind": "virtual",
+      "member": "getChildren",
+      "descriptor": "()[Ljp/noids/design/layer/core/LayerRef;"
+    },
+    "layerRef.getLayer": {
+      "owner": "@class:layerRef",
+      "kind": "virtual",
+      "member": "getLayer",
+      "descriptor": "()Ljp/noids/design/layer/core/ILayer;"
+    },
+    "selectionHolder.selectedLayers": {
+      "owner": "@class:selectionHolder",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()[Ljp/noids/design/layer/core/ILayer;"
+    },
+    "modelSource.getAllArtMeshes": {
+      "owner": "@class:modelSource",
+      "kind": "virtual",
+      "member": "getAllArtMeshes",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "artMeshSource.getTextureInputExtension": {
+      "owner": "@class:artMeshSource",
+      "kind": "virtual",
+      "member": "getTextureInputExtension",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/extension/textureInput/CTextureInputExtension;"
+    },
+    "textureInputExt.getModelImageInput": {
+      "owner": "@class:textureInputExt",
+      "kind": "virtual",
+      "member": "getModelImageInput",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/extension/textureInput/CTextureInput_ModelImage;"
+    },
+    "modelImageInput.getModelImageGuid": {
+      "owner": "@class:modelImageInput",
+      "kind": "virtual",
+      "member": "getModelImageGuid",
+      "descriptor": "()Lcom/live2d/type/CModelImageGuid;"
+    },
+    "controllableSource.getParentGuid": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "getParentGuid",
+      "descriptor": "()Lcom/live2d/type/CPartGuid;"
     }
   }
 }

@@ -1,13 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
@@ -59,10 +58,8 @@ public final class MotionExportFastSupport {
     private static final String EMPTY_ARRAY = "[]";
     private static final String COLON_SPACE = ": ";
     private static final String COMMA_NEWLINE = ",\n";
+    private static final String TABLE = "export-support";
     private static final String JSONIC_CLASS_NAME = "net.arnx.jsonic.JSON";
-    private static final String JSONIC_PROTOTYPE_FIELD = "prototype";
-    private static final String JSONIC_DECODE_METHOD = "decode";
-    private static final String JSONIC_ENCODE_METHOD = "encode";
     private static final double[] POW10_DOUBLE = {1.0d, 10.0d, 100.0d, 1_000.0d, 10_000.0d, 100_000.0d, 1_000_000.0d};
     private static final long[] POW10_LONG = {1L, 10L, 100L, 1_000L, 10_000L, 100_000L, 1_000_000L};
 
@@ -554,13 +551,13 @@ public final class MotionExportFastSupport {
 
     private static final class JsonicFallback {
         private final Class<?> jsonClass;
-        private final Field prototypeField;
+        private final HostHandles.HostField prototypeField;
         private final MethodHandle decodeHandle;
         private final MethodHandle encodeHandle;
 
         private JsonicFallback(
                 final Class<?> jsonClass,
-                final Field prototypeField,
+                final HostHandles.HostField prototypeField,
                 final MethodHandle decodeHandle,
                 final MethodHandle encodeHandle) {
             this.jsonClass = jsonClass;
@@ -571,16 +568,28 @@ public final class MotionExportFastSupport {
 
         static JsonicFallback create(final Class<?> jsonClass) {
             try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Field proto = HostHandleBinder.publicField(jsonClass, JSONIC_PROTOTYPE_FIELD);
-                final MethodHandle decode = lookup.findStatic(
-                        jsonClass, JSONIC_DECODE_METHOD, MethodType.methodType(Object.class, String.class));
-                final MethodHandle encode = lookup.findStatic(
-                        jsonClass,
-                        JSONIC_ENCODE_METHOD,
-                        MethodType.methodType(String.class, Object.class, boolean.class));
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, jsonClass.getClassLoader());
+                HostHandles.HostField proto = null;
+                try {
+                    proto = binder.field(jsonClass, "jsonic.prototype");
+                } catch (final HostHandles.HostMemberRefused refused) {
+                    final String protoName = binder.memberName("jsonic.prototype");
+                    for (final HostHandles.HostField candidate : HostHandles.declaredStaticFields(jsonClass)) {
+                        if (protoName.equals(candidate.name())) {
+                            proto = candidate;
+                            break;
+                        }
+                    }
+                    if (proto == null) {
+                        throw refused;
+                    }
+                }
+                final MethodHandle decode = binder.staticCall(
+                        jsonClass, "jsonic.decode", MethodType.methodType(Object.class, String.class));
+                final MethodHandle encode = binder.staticCall(
+                        jsonClass, "jsonic.encode", MethodType.methodType(String.class, Object.class, boolean.class));
                 return new JsonicFallback(jsonClass, proto, decode, encode);
-            } catch (final ReflectiveOperationException ex) {
+            } catch (final HostHandles.HostMemberRefused | RuntimeException ex) {
                 throw new LinkageError("Failed to resolve JSONIC fallback methods on " + jsonClass.getName(), ex);
             }
         }
@@ -592,7 +601,8 @@ public final class MotionExportFastSupport {
             try {
                 final Object proto = prototypeField.get(null);
                 return proto == null || proto == jsonClass;
-            } catch (final IllegalAccessException ex) {
+            } catch (final Throwable ex) {
+                FatalErrors.rethrowIfFatal(ex);
                 return false;
             }
         }

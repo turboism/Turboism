@@ -4,11 +4,10 @@ import static dev.turboism.adapter.cubism.optimization.meshedit.pit.TriangleGrid
 
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.adapter.cubism.optimization.meshedit.pit.TriangleGridSupport;
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -45,10 +44,7 @@ public final class PointInTriangleAccelerator {
     private static final double PRUNE_SUM_LIMIT_DOUBLE = Double.MAX_VALUE * 0.5;
     private static final float PRUNE_SUM_LIMIT_FLOAT = Float.MAX_VALUE * 0.5f;
 
-    private static final String POINT_IN_TRIANGLE_D_CLASS =
-            "com.live2d.cubism.doc.model.drawable.artMesh.PointInTriangleD";
-    private static final String POINT_IN_TRIANGLE_CLASS =
-            "com.live2d.cubism.doc.model.drawable.artMesh.PointInTriangle";
+    private static final String TABLE = "meshedit-accelerators";
 
     private static final WeakIdentityMap<float[], AtomicLong> MANAGED_POSITIONS_EPOCH = new WeakIdentityMap<>();
     private static final WeakIdentityMap<int[], AtomicLong> MANAGED_INDICES_EPOCH = new WeakIdentityMap<>();
@@ -57,22 +53,14 @@ public final class PointInTriangleAccelerator {
     private static final ReflectCaches.PerClassCache<VectorAccess> VECTOR_ACCESS = ReflectCaches.perClass(type -> {
         return VectorAccess.resolve(type);
     });
-    private static final ReflectCaches.PerClassCache<MethodHandle> DOUBLE_RESULT_CTOR =
-            ReflectCaches.perClass(hostClass -> {
-                return resolveResultCtor(
-                        hostClass.getClassLoader(),
-                        POINT_IN_TRIANGLE_D_CLASS,
-                        MethodType.methodType(
-                                void.class, int.class, double.class, int.class, double.class, int.class, double.class));
-            });
-    private static final ReflectCaches.PerClassCache<MethodHandle> FLOAT_RESULT_CTOR =
-            ReflectCaches.perClass(hostClass -> {
-                return resolveResultCtor(
-                        hostClass.getClassLoader(),
-                        POINT_IN_TRIANGLE_CLASS,
-                        MethodType.methodType(
-                                void.class, int.class, float.class, int.class, float.class, int.class, float.class));
-            });
+    private static final MethodType DOUBLE_CTOR_TYPE = MethodType.methodType(
+            Object.class, int.class, double.class, int.class, double.class, int.class, double.class);
+    private static final MethodType FLOAT_CTOR_TYPE =
+            MethodType.methodType(Object.class, int.class, float.class, int.class, float.class, int.class, float.class);
+    private static final ReflectCaches.PerClassCache<MethodHandle> DOUBLE_RESULT_CTOR = ReflectCaches.perClass(
+            hostClass -> resolveResultCtor(hostClass.getClassLoader(), "pointInTriangleD.ctor", DOUBLE_CTOR_TYPE));
+    private static final ReflectCaches.PerClassCache<MethodHandle> FLOAT_RESULT_CTOR = ReflectCaches.perClass(
+            hostClass -> resolveResultCtor(hostClass.getClassLoader(), "pointInTriangle.ctor", FLOAT_CTOR_TYPE));
 
     private static final ThreadLocal<GridCacheEntry[]> GRID_CACHE =
             ThreadLocal.withInitial(() -> new GridCacheEntry[THREAD_CACHE_SLOTS]);
@@ -1386,15 +1374,12 @@ public final class PointInTriangleAccelerator {
     }
 
     private static MethodHandle resolveResultCtor(
-            final ClassLoader loader, final String className, final MethodType signature) {
+            final ClassLoader loader, final String bindingId, final MethodType signature) {
         if (loader == null) {
             return null;
         }
         try {
-            final Class<?> target = HostClassCache.load(loader, className, false);
-            return MethodHandles.publicLookup()
-                    .findConstructor(target, signature)
-                    .asType(signature.changeReturnType(Object.class));
+            return HostTableHandleBinder.forLoader(TABLE, loader).construct(bindingId, signature);
         } catch (final ReflectiveOperationException | RuntimeException ignored) {
             return null;
         }
@@ -1412,13 +1397,11 @@ public final class PointInTriangleAccelerator {
 
         static VectorAccess resolve(final Class<?> type) {
             try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, type.getClassLoader());
                 final MethodType exactGetter = MethodType.methodType(float.class, Object.class);
                 return new VectorAccess(
-                        lookup.findVirtual(type, "getX", MethodType.methodType(float.class))
-                                .asType(exactGetter),
-                        lookup.findVirtual(type, "getY", MethodType.methodType(float.class))
-                                .asType(exactGetter));
+                        binder.virtual(type, "gVector2.getX", exactGetter),
+                        binder.virtual(type, "gVector2.getY", exactGetter));
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException("Failed to bind vector coordinate accessors for " + type, failure);
             }

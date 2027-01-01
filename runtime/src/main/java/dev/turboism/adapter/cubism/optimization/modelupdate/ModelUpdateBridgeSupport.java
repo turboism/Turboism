@@ -1,22 +1,16 @@
 package dev.turboism.adapter.cubism.optimization.modelupdate;
 
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -152,63 +146,6 @@ public final class ModelUpdateBridgeSupport {
             }
         }
         throw new IllegalArgumentException("undeclared dependency " + owner + "." + name + descriptor);
-    }
-
-    /**
-     * Resolves every declared virtual dependency method against {@code loader} with its erased
-     * invocation shape.
-     *
-     * @param dependencies declared dependency list
-     * @param ownerOf extractor for dependency owner class name
-     * @param nameOf extractor for dependency method name
-     * @param descriptorOf extractor for dependency JVM method descriptor
-     * @param loader host class loader
-     * @param <D> dependency record type
-     * @return immutable map from dependency entry to resolved {@link MethodHandle}
-     * @throws ReflectiveOperationException when any host type or method cannot be resolved
-     */
-    public static <D> Map<D, MethodHandle> resolveVirtualHandles(
-            final List<D> dependencies,
-            final Function<D, String> ownerOf,
-            final Function<D, String> nameOf,
-            final Function<D, String> descriptorOf,
-            final ClassLoader loader)
-            throws ReflectiveOperationException {
-        Objects.requireNonNull(dependencies, "dependencies");
-        Objects.requireNonNull(ownerOf, "ownerOf");
-        Objects.requireNonNull(nameOf, "nameOf");
-        Objects.requireNonNull(descriptorOf, "descriptorOf");
-        Objects.requireNonNull(loader, "loader");
-        final Map<D, MethodHandle> handles = new HashMap<>();
-        for (final D dep : dependencies) {
-            final String descriptor = descriptorOf.apply(dep);
-            final Class<?> owner = HostClassCache.load(loader, HostHandles.toBinaryName(ownerOf.apply(dep)), false);
-            final Method method = findVerifiedMethod(owner, nameOf.apply(dep), descriptor, loader);
-            handles.put(dep, HostHandles.virtual(method, invokedType(descriptor, loader)));
-        }
-        return Map.copyOf(handles);
-    }
-
-    private static Method findVerifiedMethod(
-            final Class<?> owner, final String name, final String descriptor, final ClassLoader loader)
-            throws NoSuchMethodException {
-        final int arity =
-                MethodType.fromMethodDescriptorString(descriptor, loader).parameterCount();
-        for (final Method candidate : MethodHandleCache.declaredOverloads(owner, name, arity)) {
-            if (MethodType.methodType(candidate.getReturnType(), candidate.getParameterTypes())
-                    .descriptorString()
-                    .equals(descriptor)) {
-                return candidate;
-            }
-        }
-        for (final Method candidate : MethodHandleCache.overloads(owner, name, arity)) {
-            if (MethodType.methodType(candidate.getReturnType(), candidate.getParameterTypes())
-                    .descriptorString()
-                    .equals(descriptor)) {
-                return candidate;
-            }
-        }
-        throw new NoSuchMethodException(owner.getName() + "." + name + descriptor);
     }
 
     /**

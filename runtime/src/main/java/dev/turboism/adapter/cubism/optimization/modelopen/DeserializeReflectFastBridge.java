@@ -1,13 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
-import dev.turboism.core.reflect.HostHandleBinder;
-import dev.turboism.core.reflect.HostMemberReflector;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -194,7 +192,7 @@ public final class DeserializeReflectFastBridge {
             }
         }
         try {
-            final Field opened = HostHandleBinder.open(field);
+            final HostHandles.HostField opened = HostHandles.field(field);
             return PropertyAccessor.forOpenedField(opened, field.getDeclaringClass(), field.getType());
         } catch (final RuntimeException refused) {
             return PropertyAccessor.FALLBACK;
@@ -203,16 +201,16 @@ public final class DeserializeReflectFastBridge {
 
     private static MethodHandle unreflectMethod(final Method method) {
         try {
-            return HostMemberReflector.unreflectMethod(method).asType(SETTER_TYPE);
-        } catch (final IllegalAccessException | RuntimeException refused) {
+            return HostHandles.virtual(method, SETTER_TYPE);
+        } catch (final HostHandles.HostMemberRefused | RuntimeException refused) {
             return null;
         }
     }
 
     private static MethodHandle unreflectFieldSetter(final Field field) {
         try {
-            return HostMemberReflector.unreflectSetter(field).asType(SETTER_TYPE);
-        } catch (final IllegalAccessException | RuntimeException refused) {
+            return HostHandles.setter(field, SETTER_TYPE);
+        } catch (final HostHandles.HostMemberRefused | RuntimeException refused) {
             return null;
         }
     }
@@ -227,13 +225,8 @@ public final class DeserializeReflectFastBridge {
             return ConstructorEntry.FALLBACK;
         }
         try {
-            final Constructor<?> ctor = HostHandleBinder.declaredConstructorMember(type);
-            if (!Modifier.isPublic(ctor.getModifiers())) {
-                return ConstructorEntry.FALLBACK;
-            }
-            final MethodHandle raw = HostMemberReflector.unreflectConstructor(ctor);
-            return new ConstructorEntry(raw.asType(NO_ARG_CTOR_TYPE));
-        } catch (final ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+            return new ConstructorEntry(HostHandles.publicDeclaredConstructor(type, NO_ARG_CTOR_TYPE));
+        } catch (final HostHandles.HostMemberRefused | RuntimeException | LinkageError ignored) {
             return ConstructorEntry.FALLBACK;
         }
     }
@@ -337,14 +330,14 @@ public final class DeserializeReflectFastBridge {
 
         final boolean invokesHostSetter;
         private final MethodHandle handle;
-        private final Field openedField;
+        private final HostHandles.HostField openedField;
         private final Class<?> receiverType;
         private final Class<?> valueBoxType;
         private final boolean primitiveValue;
 
         private PropertyAccessor(
                 final MethodHandle handle,
-                final Field openedField,
+                final HostHandles.HostField openedField,
                 final Class<?> receiverType,
                 final Class<?> valueBoxType,
                 final boolean primitiveValue,
@@ -370,7 +363,7 @@ public final class DeserializeReflectFastBridge {
         }
 
         static PropertyAccessor forOpenedField(
-                final Field openedField, final Class<?> receiverType, final Class<?> valueType) {
+                final HostHandles.HostField openedField, final Class<?> receiverType, final Class<?> valueType) {
             return new PropertyAccessor(
                     null, openedField, receiverType, wrapperFor(valueType), valueType.isPrimitive(), false);
         }

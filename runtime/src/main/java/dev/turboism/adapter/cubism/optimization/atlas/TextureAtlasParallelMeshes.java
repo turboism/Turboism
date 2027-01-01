@@ -1,25 +1,16 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.core.reflect.CodeSources;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
-import java.io.IOException;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.invoke.WrongMethodTypeException;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -66,40 +57,13 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
     private static final String LOG_COMPONENT = "texture-atlas-mesh";
     private static final String PREPARATION_FAILED = "Could not prepare an atlas mesh for parallel triangulation";
     private static final String SOLVE_FAILED = "Parallel atlas triangulation failed, using the native solver";
-    private static final String SOURCE_PACKAGE = "com.live2d.cubism.doc.model.";
-    private static final String ART_MESH = SOURCE_PACKAGE + "drawable.artMesh.CArtMeshSource";
-    private static final String ART_PATH = SOURCE_PACKAGE + "drawable.artPath.CArtPathSource";
-    private static final String PROGRESS_DEFAULT = OptimizationCommonHostNames.PROGRESS_DEFAULT;
-    private static final String DEFAULT_PROGRESS_METHOD = OptimizationCommonHostNames.DEFAULT_PROGRESS_METHOD;
-    private static final String DELAUNAY_SOLVER_SUFFIX = OptimizationAtlasHostNames.DELAUNAY_SOLVER_SUFFIX;
-    private static final String BRUSH_METHOD = hostSymbol("artPathSource.getBrush");
-    private static final String TEXTURE_INPUT_METHOD = hostSymbol("cArtPathBrush.getTextureInput");
-    private static final String EDITABLE_MESH_METHOD = hostSymbol("cArtMeshSource.getEditableMesh");
-    private static final String DELAUNAY_METHOD = hostSymbol("gEditableMesh2.getUseDelaunayTriangulation");
-    private static final String EDGE_REVISION_METHOD = hostSymbol("gEditableMesh2.getEdgeEditVersion");
-    private static final String POSITION_REVISION_METHOD = hostSymbol("gEditableMesh2.getPostionEditVersion");
-    private static final String CACHED_REVISION_METHOD = hostSymbol("gEditableMesh2.getCacheVersionGlIndicesCore");
-    private static final String POINT_COUNT_METHOD = hostSymbol("gPointRenderer.getPointCount");
-    private static final String PROGRESS_PACKAGE_PREFIX =
-            TextureAtlasMeshSolverTransformer.PROGRESS_PACKAGE_PREFIX.replace('/', '.');
-    private static final int APPLY_PARAMETER_COUNT = 4;
-    private static final int PROGRESS_PARAMETER_INDEX = 3;
-    private static final String APPLY_METHOD = OptimizationCommonHostNames.APPLY_METHOD2;
-    private static final String SOLVER_CONTEXT_METHOD = OptimizationCommonHostNames.SOLVER_CONTEXT_METHOD;
-    private static final String SOLVER_SOLVE_METHOD = OptimizationCommonHostNames.SOLVER_SOLVE_METHOD;
-    private static final String CONTEXT_SET_POINTS_METHOD = OptimizationCommonHostNames.CONTEXT_SET_POINTS_METHOD;
-    private static final String CONTEXT_ADD_EDGE_METHOD = OptimizationCommonHostNames.CONTEXT_ADD_EDGE_METHOD;
-    private static final String CONTEXT_SET_CONTOURS_METHOD = OptimizationCommonHostNames.CONTEXT_SET_CONTOURS_METHOD;
-    private static final String CONTEXT_TRIANGLES_METHOD = OptimizationAtlasHostNames.CONTEXT_TRIANGLES_METHOD;
+    private static final String TABLE = "atlas-optimization";
 
     private static final ReflectCaches.PerClassCache<Optional<Host>> HOST = ReflectCaches.perClass(meshOps -> {
         try {
             return Host.reviewed(meshOps);
-        } catch (ReflectiveOperationException
-                | IOException
-                | LinkageError
-                | SecurityException
-                | WrongMethodTypeException unsupported) {
+        } catch (Throwable unsupported) {
+            FatalErrors.rethrowIfFatal(unsupported);
             return Optional.empty();
         }
     });
@@ -548,7 +512,7 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             MethodHandle contextAddEdge,
             MethodHandle contextSetContours,
             MethodHandle contextTriangles) {
-        static Optional<Host> reviewed(final Class<?> meshOps) throws ReflectiveOperationException, IOException {
+        static Optional<Host> reviewed(final Class<?> meshOps) throws Throwable {
             final ClassLoader loader = meshOps.getClassLoader();
             final Path artifact = CodeSources.pathOf(meshOps.getProtectionDomain());
             if (loader == null
@@ -556,92 +520,42 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
                     || !ReviewedHostArtifacts.isReviewed(HostArtifactDigest.cached(artifact))) {
                 return Optional.empty();
             }
-            final MethodHandles.Lookup lookup = MethodHandles.lookup();
-            final Class<?> mesh = type(loader, TextureAtlasMeshSolverTransformer.MESH);
-            final Method apply = findApplyMethod(meshOps, mesh);
-            if (apply == null) return Optional.empty();
-            final Class<?> progressType = apply.getParameterTypes()[PROGRESS_PARAMETER_INDEX];
-            final Object progressProvider =
-                    HostHandleBinder.publicField(progressType, PROGRESS_DEFAULT).get(null);
-            final Object progress = HostHandleBinder.invokeMethod(
-                    HostHandleBinder.publicMethod(progressProvider.getClass(), DEFAULT_PROGRESS_METHOD),
-                    progressProvider);
-            final Class<?> solverBase = type(
-                    loader, TextureAtlasMeshSolverTransformer.TRIANGULATION + OptimizationCommonHostNames.SOLVER_BASE);
-            final Class<?> solverClass =
-                    type(loader, TextureAtlasMeshSolverTransformer.TRIANGULATION + DELAUNAY_SOLVER_SUFFIX);
-            final Method solverContext = HostHandleBinder.publicMethod(solverBase, SOLVER_CONTEXT_METHOD);
-            final Class<?> ctxClass = solverContext.getReturnType();
-            final Class<?> artMesh = loader.loadClass(ART_MESH);
-            final Class<?> artPath = loader.loadClass(ART_PATH);
-            final Class<?> brushClass =
-                    HostHandleBinder.publicMethod(artPath, BRUSH_METHOD).getReturnType();
-            final Method textureInputMethod = HostHandleBinder.publicMethod(brushClass, TEXTURE_INPUT_METHOD);
-            final Method pathEditableMesh =
-                    HostHandleBinder.publicMethod(textureInputMethod.getReturnType(), EDITABLE_MESH_METHOD);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
             final MethodType objToObj = MethodType.methodType(Object.class, Object.class);
             final MethodType objToInt = MethodType.methodType(int.class, Object.class);
             final MethodType objListToVoid = MethodType.methodType(void.class, Object.class, List.class);
+            final Object progressProvider = binder.getter("triProgress.companion", MethodType.methodType(Object.class))
+                    .invokeExact();
+            final Object progress = binder.virtual("triProgressCompanion.defaultProgress", objToObj)
+                    .invokeExact(progressProvider);
+            final Class<?> artMesh = binder.loadClass("artMeshSource");
+            final Class<?> artPath = binder.loadClass("artPathSource");
             return Optional.of(new Host(
                     loader,
                     progress,
-                    lookup.unreflectConstructor(HostHandleBinder.publicConstructor(solverClass))
-                            .asType(MethodType.methodType(Object.class)),
+                    binder.construct("triDelaunaySolver.ctor", MethodType.methodType(Object.class)),
                     artMesh,
                     artPath,
-                    lookup.unreflect(HostHandleBinder.publicMethod(artMesh, EDITABLE_MESH_METHOD))
-                            .asType(objToObj),
-                    lookup.unreflect(HostHandleBinder.publicMethod(artPath, BRUSH_METHOD))
-                            .asType(objToObj),
-                    lookup.unreflect(textureInputMethod).asType(objToObj),
-                    lookup.unreflect(pathEditableMesh).asType(objToObj),
-                    lookup.unreflect(HostHandleBinder.publicMethod(mesh, DELAUNAY_METHOD))
-                            .asType(MethodType.methodType(boolean.class, Object.class)),
-                    lookup.unreflect(HostHandleBinder.publicMethod(mesh, EDGE_REVISION_METHOD))
-                            .asType(objToInt),
-                    lookup.unreflect(HostHandleBinder.publicMethod(mesh, POSITION_REVISION_METHOD))
-                            .asType(objToInt),
-                    lookup.unreflect(HostHandleBinder.publicMethod(mesh, CACHED_REVISION_METHOD))
-                            .asType(objToInt),
-                    lookup.unreflect(HostHandleBinder.publicMethod(mesh, POINT_COUNT_METHOD))
-                            .asType(objToInt),
-                    lookup.unreflect(solverContext).asType(objToObj),
-                    lookup.unreflect(HostHandleBinder.publicMethod(solverBase, SOLVER_SOLVE_METHOD, progressType))
-                            .asType(MethodType.methodType(void.class, Object.class, Object.class)),
-                    lookup.unreflect(HostHandleBinder.publicMethod(ctxClass, CONTEXT_SET_POINTS_METHOD, List.class))
-                            .asType(objListToVoid),
-                    lookup.unreflect(HostHandleBinder.publicMethod(
-                                    ctxClass, CONTEXT_ADD_EDGE_METHOD, int.class, int.class))
-                            .asType(MethodType.methodType(void.class, Object.class, int.class, int.class)),
-                    lookup.unreflect(HostHandleBinder.publicMethod(ctxClass, CONTEXT_SET_CONTOURS_METHOD, List.class))
-                            .asType(objListToVoid),
-                    lookup.unreflect(HostHandleBinder.publicMethod(ctxClass, CONTEXT_TRIANGLES_METHOD))
-                            .asType(MethodType.methodType(int[][].class, Object.class))));
-        }
-
-        private static Method findApplyMethod(final Class<?> meshOps, final Class<?> mesh) {
-            Method matched = null;
-            for (final Method candidate : meshOps.getDeclaredMethods()) {
-                final int modifiers = candidate.getModifiers();
-                if (!Modifier.isPublic(modifiers)
-                        || Modifier.isStatic(modifiers)
-                        || !APPLY_METHOD.equals(candidate.getName())
-                        || candidate.getReturnType() != void.class) {
-                    continue;
-                }
-                final Class<?>[] params = candidate.getParameterTypes();
-                if (params.length != APPLY_PARAMETER_COUNT
-                        || params[0] != mesh
-                        || params[1] != List.class
-                        || params[2] != boolean.class
-                        || params[PROGRESS_PARAMETER_INDEX].isPrimitive()
-                        || !params[PROGRESS_PARAMETER_INDEX].getName().startsWith(PROGRESS_PACKAGE_PREFIX)) {
-                    continue;
-                }
-                if (matched != null) return null;
-                matched = candidate;
-            }
-            return matched;
+                    binder.virtual("artMeshSource.getEditableMesh", objToObj),
+                    binder.virtual("artPathSource.getBrush", objToObj),
+                    binder.virtual("artPathBrush.getTextureInput", objToObj),
+                    binder.virtual("artPathBrushTextureInput.getEditableMesh", objToObj),
+                    binder.virtual(
+                            "editableMesh.getUseDelaunayTriangulation",
+                            MethodType.methodType(boolean.class, Object.class)),
+                    binder.virtual("editableMesh.getEdgeEditVersion", objToInt),
+                    binder.virtual("editableMesh.getPositionEditVersion", objToInt),
+                    binder.virtual("editableMesh.getCacheVersionGlIndices", objToInt),
+                    binder.virtual("editableMesh.getPointCount", objToInt),
+                    binder.virtual("triSolverBase.context", objToObj),
+                    binder.virtual(
+                            "triSolverBase.solve", MethodType.methodType(void.class, Object.class, Object.class)),
+                    binder.virtual("triContext.setPoints", objListToVoid),
+                    binder.virtual(
+                            "triContext.addEdge",
+                            MethodType.methodType(void.class, Object.class, int.class, int.class)),
+                    binder.virtual("triContext.setContours", objListToVoid),
+                    binder.virtual("triContext.triangles", MethodType.methodType(int[][].class, Object.class))));
         }
 
         Object newSolver() throws Throwable {
@@ -669,11 +583,6 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
 
         Revision revision(final Object mesh) throws Throwable {
             return new Revision((int) edgeRevision.invokeExact(mesh), (int) positionRevision.invokeExact(mesh));
-        }
-
-        private static Class<?> type(final ClassLoader loader, final String internalName)
-                throws ClassNotFoundException {
-            return loader.loadClass(internalName.replace('/', '.'));
         }
     }
 }

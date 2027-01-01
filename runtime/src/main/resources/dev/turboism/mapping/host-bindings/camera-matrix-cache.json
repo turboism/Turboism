@@ -47,6 +47,12 @@
       "member": "internalStaticMatrixLocalToParent",
       "descriptor": "Lcom/live2d/graphics3d/type/GMatrix44;"
     },
+    "transformStaticMatrixField": {
+      "owner": "@class:transform",
+      "kind": "field",
+      "member": "internalStaticMatrixLocalToParent",
+      "descriptor": "Lcom/live2d/graphics3d/type/GMatrix44;"
+    },
     "transformGetPosition": {
       "owner": "@class:transform",
       "kind": "virtual",
