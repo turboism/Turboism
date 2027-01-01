@@ -1627,7 +1627,22 @@ class PluginMarketWindowAsyncTest {
                 }
             });
             window.close();
+            market.close();
+            awaitMarketExecutorsTerminated(market);
             assertEquals(List.of("dev.turboism.u1"), enqueued);
+        }
+    }
+
+    private static final long EXECUTOR_TERMINATION_TIMEOUT_SECONDS = 10L;
+
+    private static void awaitMarketExecutorsTerminated(final PluginMarketService market) throws Exception {
+        for (final String fieldName : List.of("marketExecutor", "readExecutor", "metricsExecutor")) {
+            final Field field = PluginMarketService.class.getDeclaredField(fieldName);
+            field.setAccessible(true);
+            final java.util.concurrent.ExecutorService executor =
+                    (java.util.concurrent.ExecutorService) field.get(market);
+            executor.shutdownNow();
+            executor.awaitTermination(EXECUTOR_TERMINATION_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         }
     }
 
