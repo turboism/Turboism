@@ -18,6 +18,7 @@ import dev.turboism.pluginmanagement.PluginCatalogClient.DownloadControl;
 import dev.turboism.pluginmanagement.PluginCatalogClient.DownloadFailure;
 import dev.turboism.pluginmanagement.PluginCatalogClient.DownloadProgress;
 import dev.turboism.pluginmanagement.PluginCatalogVerifier.PluginCatalogVerificationException;
+import dev.turboism.pluginmanagement.lifecycle.PluginMarketExecutorShutdown;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.update.UpdateFileSupport;
 import java.io.IOException;
@@ -38,7 +39,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -59,8 +59,6 @@ public final class PluginMarketService implements AutoCloseable {
     private static final String METRICS_THREAD_PREFIX = "Turboism-PluginMetrics";
     private static final int REMOTE_README_CACHE_CAPACITY = 128;
     private static final int REMOTE_CHANGELOG_CACHE_CAPACITY = 128;
-    private static final long CLOSE_GRACE_TIMEOUT_MILLIS = 2_000L;
-    private static final long CLOSE_FORCE_TIMEOUT_MILLIS = 1_000L;
 
     private static final String JAR_SUFFIX = ".jar";
 
@@ -1390,51 +1388,7 @@ public final class PluginMarketService implements AutoCloseable {
                     new CancellationException("PluginMarketService closed before task could execute"));
         }
 
-        marketExecutor.shutdown();
-        readExecutor.shutdown();
-        metricsExecutor.shutdown();
-        awaitExecutorTermination(marketExecutor, readExecutor, metricsExecutor);
-    }
-
-    private static void awaitExecutorTermination(final ExecutorService... executors) {
-        final long graceDeadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(CLOSE_GRACE_TIMEOUT_MILLIS);
-        boolean interrupted = false;
-        try {
-            for (final ExecutorService executor : executors) {
-                if (executor.isTerminated()) {
-                    continue;
-                }
-                final long remainingNanos = graceDeadlineNanos - System.nanoTime();
-                if (remainingNanos > 0L) {
-                    if (executor.awaitTermination(remainingNanos, TimeUnit.NANOSECONDS)) {
-                        continue;
-                    }
-                }
-                executor.shutdownNow();
-            }
-            final long forceDeadlineNanos =
-                    System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(CLOSE_FORCE_TIMEOUT_MILLIS);
-            for (final ExecutorService executor : executors) {
-                if (executor.isTerminated()) {
-                    continue;
-                }
-                final long remainingNanos = forceDeadlineNanos - System.nanoTime();
-                if (remainingNanos > 0L) {
-                    executor.awaitTermination(remainingNanos, TimeUnit.NANOSECONDS);
-                }
-            }
-        } catch (InterruptedException ex) {
-            interrupted = true;
-            for (final ExecutorService executor : executors) {
-                if (!executor.isTerminated()) {
-                    executor.shutdownNow();
-                }
-            }
-        } finally {
-            if (interrupted) {
-                Thread.currentThread().interrupt();
-            }
-        }
+        PluginMarketExecutorShutdown.shutdownAndAwait(marketExecutor, readExecutor, metricsExecutor);
     }
 
     private final class MarketTask<T> implements Runnable {
