@@ -73,7 +73,7 @@ LATEST_RUNNER_RE = re.compile(r"\b[A-Za-z0-9._-]+-latest\b", re.IGNORECASE)
 APPROVED_SELF_HOSTED_FALLBACK_RUNS_ON = (
     "${{ (github.event_name != 'pull_request' || "
     "github.event.pull_request.head.repo.full_name == 'turboism/Turboism') && "
-    "fromJSON('[\"self-hosted\", \"linux\", \"x64\", \"tw-ci\"]') || 'ubuntu-latest' }}"
+    'fromJSON(\'["self-hosted", "linux", "x64", "tw-ci"]\') || \'ubuntu-latest\' }}'
 )
 BLOCKED_RUNNER_RE = re.compile(
     r"(?<![A-Za-z0-9._-])("

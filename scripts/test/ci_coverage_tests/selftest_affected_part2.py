@@ -86,9 +86,12 @@ def self_test_affected_selector_part2(select_affected_tests) -> None:
         "        with:\n"
         "          cache-read-only: true\n"
     )
-    assert check_workflows.audit_workflow_text(
-        readonly_setup_gradle_yaml, ".github/workflows/unified-channel-checks.yml"
-    ) == []
+    assert (
+        check_workflows.audit_workflow_text(
+            readonly_setup_gradle_yaml, ".github/workflows/unified-channel-checks.yml"
+        )
+        == []
+    )
 
     # The self-hosted tw-ci expression is the only allowed ubuntu-latest fallback.
     approved_runner_yaml = (
@@ -96,18 +99,13 @@ def self_test_affected_selector_part2(select_affected_tests) -> None:
         "  dev-check:\n"
         "    runs-on: ${{ (github.event_name != 'pull_request' || "
         "github.event.pull_request.head.repo.full_name == 'turboism/Turboism') && "
-        "fromJSON('[\"self-hosted\", \"linux\", \"x64\", \"tw-ci\"]') || 'ubuntu-latest' }}\n"
+        'fromJSON(\'["self-hosted", "linux", "x64", "tw-ci"]\') || \'ubuntu-latest\' }}\n'
         "    steps: []\n"
     )
-    assert check_workflows.audit_workflow_text(
-        approved_runner_yaml, ".github/workflows/ci.yml"
-    ) == []
-    unpinned_runner_yaml = (
-        "jobs:\n"
-        "  dev-check:\n"
-        "    runs-on: ubuntu-latest\n"
-        "    steps: []\n"
+    assert (
+        check_workflows.audit_workflow_text(approved_runner_yaml, ".github/workflows/ci.yml") == []
     )
+    unpinned_runner_yaml = "jobs:\n  dev-check:\n    runs-on: ubuntu-latest\n    steps: []\n"
     assert any(
         "unpinned runner 'ubuntu-latest'" in v
         for v in check_workflows.audit_workflow_text(
