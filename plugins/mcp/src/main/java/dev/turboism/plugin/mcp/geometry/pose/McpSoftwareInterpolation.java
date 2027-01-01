@@ -4,7 +4,6 @@ import dev.turboism.plugin.mcp.geometry.eval.McpCompiledGridEvaluator;
 import dev.turboism.plugin.mcp.geometry.eval.McpCompiledGridEvaluator.AxisSample;
 import dev.turboism.plugin.mcp.geometry.eval.McpCompiledGridEvaluator.AxisWeight;
 import dev.turboism.plugin.mcp.geometry.eval.McpCompiledGridEvaluator.FloatTupleKey;
-import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.ParameterInterpolation;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
@@ -538,24 +537,6 @@ public final class McpSoftwareInterpolation {
     }
 
     private record KeyedForm<F>(float key, F form, boolean isNeutralAnchor) {}
-
-    /** Adds a weighted color delta {@code (color - baseColor) * weight} onto an RGB accumulator. */
-    static void accumulateColorDelta(
-            final Optional<Color> formColor,
-            final Optional<Color> baseColor,
-            final double weight,
-            final double[] rgbDelta) {
-        if (formColor.isEmpty()) {
-            return;
-        }
-        final Color c = formColor.get();
-        final float br = baseColor.map(Color::red).orElse(0.0F);
-        final float bg = baseColor.map(Color::green).orElse(0.0F);
-        final float bb = baseColor.map(Color::blue).orElse(0.0F);
-        rgbDelta[0] += weight * (c.red() - br);
-        rgbDelta[1] += weight * (c.green() - bg);
-        rgbDelta[2] += weight * (c.blue() - bb);
-    }
 
     static float normalizeZero(final float value) {
         return value == 0.0F ? 0.0F : value;
