@@ -567,6 +567,205 @@ class PhysicsGifRecorderPluginTest {
         }
     }
 
+    @Test
+    void discardButtonStaysEnabledDuringStoppingAndExportingWhileStopIsDisabled() throws Exception {
+        final byte[] png = previewPng();
+        final java.util.concurrent.CountDownLatch captureStarted = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch releaseCapture = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch exportEntered = new java.util.concurrent.CountDownLatch(1);
+        final AtomicReference<PanelView> latestStrip = new AtomicReference<>();
+        final AtomicReference<BiConsumer<String, Optional<UiActionEvent>>> stripActions = new AtomicReference<>();
+        final AtomicInteger captures = new AtomicInteger();
+
+        final PreviewFrameSource source = new PreviewFrameSource() {
+            @Override
+            public String surfaceId() {
+                return "cubism.preview.discard-enabled";
+            }
+
+            @Override
+            public int width() {
+                return 8;
+            }
+
+            @Override
+            public int height() {
+                return 8;
+            }
+
+            @Override
+            public CompletionStage<PreviewFrame> capture() {
+                if (captures.incrementAndGet() == 1) {
+                    return CompletableFuture.completedFuture(new PreviewFrame(8, 8, png));
+                }
+                captureStarted.countDown();
+                return CompletableFuture.supplyAsync(() -> {
+                    try {
+                        releaseCapture.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return new PreviewFrame(8, 8, png);
+                });
+            }
+
+            @Override
+            public Registration attachControls(
+                    final PanelView content, final BiConsumer<String, Optional<UiActionEvent>> actions) {
+                latestStrip.set(content);
+                stripActions.set(actions);
+                return () -> latestStrip.set(null);
+            }
+
+            @Override
+            public void updateControls(final PanelView content) {
+                latestStrip.set(content);
+            }
+
+            @Override
+            public void close() {}
+        };
+
+        final GifRecordingController controller = new GifRecordingController(
+                TestLocalization.ENGLISH,
+                NoopPluginLogger.INSTANCE,
+                FakeDirectUiScheduler.direct(),
+                (severity, message) -> {},
+                (w, h, previousFailure) -> {
+                    exportEntered.countDown();
+                    try {
+                        Thread.sleep(5_000L);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        return null;
+                    }
+                    return null;
+                },
+                FrameStagingDirectory.DEFAULT_MAX_STAGING_BYTES);
+        try {
+            controller.bind(source);
+            controller.command(GifRecordingController.Command.RECORD_PAUSE);
+            assertTrue(captureStarted.await(3, java.util.concurrent.TimeUnit.SECONDS));
+
+            // Transition to STOPPING while second capture is in flight.
+            controller.command(GifRecordingController.Command.STOP);
+            await(() -> controller.state() == GifRecordingController.State.STOPPING, "must enter STOPPING");
+            await(
+                    () -> !iconButtons(row(latestStrip.get())).get(1).enabled()
+                            && iconButtons(row(latestStrip.get())).get(2).enabled(),
+                    "STOPPING must disable stop and keep discard enabled");
+
+            // Release capture so controller enters EXPORTING.
+            releaseCapture.countDown();
+            assertTrue(exportEntered.await(3, java.util.concurrent.TimeUnit.SECONDS));
+            await(() -> controller.state() == GifRecordingController.State.EXPORTING, "must enter EXPORTING");
+            final List<PanelView.ColorIconButton> exportingButtons = iconButtons(row(latestStrip.get()));
+            assertFalse(exportingButtons.get(0).enabled(), "record must be disabled while exporting");
+            assertFalse(exportingButtons.get(1).enabled(), "stop must be disabled while exporting");
+            assertTrue(exportingButtons.get(2).enabled(), "discard must stay enabled while exporting");
+
+            // Clicking the strip discard button cancels the export and cleans up staging.
+            stripActions.get().accept("discard", Optional.empty());
+            await(() -> controller.state() == GifRecordingController.State.IDLE, "discard must return to IDLE");
+            assertFalse(
+                    java.nio.file.Files.exists(controller.lastStagingDirectory()),
+                    "staging directory must be deleted after discard during export");
+        } finally {
+            releaseCapture.countDown();
+            controller.close();
+        }
+    }
+
+    @Test
+    void exportProgressUpdatesControlStripStatusWithoutReflow() throws Exception {
+        final java.nio.file.Path tempRoot = java.nio.file.Files.createTempDirectory("physics-recorder-progress-");
+        try {
+            final byte[] png = previewPng();
+            final List<String> observedStatuses = new CopyOnWriteArrayList<>();
+            final AtomicReference<PanelView> latestStrip = new AtomicReference<>();
+            final RecordingSource baseSource = new RecordingSource(png);
+            final PreviewFrameSource trackingSource = new PreviewFrameSource() {
+                @Override
+                public String surfaceId() {
+                    return baseSource.surfaceId();
+                }
+
+                @Override
+                public int width() {
+                    return baseSource.width();
+                }
+
+                @Override
+                public int height() {
+                    return baseSource.height();
+                }
+
+                @Override
+                public CompletionStage<PreviewFrame> capture() {
+                    return baseSource.capture();
+                }
+
+                @Override
+                public Registration attachControls(
+                        final PanelView view, final BiConsumer<String, Optional<UiActionEvent>> actions) {
+                    latestStrip.set(view);
+                    observedStatuses.add(statusValue(view));
+                    return baseSource.attachControls(view, actions);
+                }
+
+                @Override
+                public void updateControls(final PanelView view) {
+                    latestStrip.set(view);
+                    observedStatuses.add(statusValue(view));
+                    baseSource.updateControls(view);
+                }
+
+                @Override
+                public void close() {
+                    baseSource.close();
+                }
+            };
+
+            final List<String> outcomes = new CopyOnWriteArrayList<>();
+            final java.nio.file.Path outApng = tempRoot.resolve("progress.png");
+            final GifRecordingController controller = new GifRecordingController(
+                    TestLocalization.ENGLISH,
+                    NoopPluginLogger.INSTANCE,
+                    FakeDirectUiScheduler.direct(),
+                    (severity, message) -> outcomes.add(severity + ":" + message),
+                    (w, h, previousFailure) -> new GifExportSettingsDialog.Settings(
+                            outApng,
+                            w,
+                            h,
+                            Long.MAX_VALUE,
+                            "",
+                            GifExportSettingsDialog.Format.APNG,
+                            true,
+                            java.awt.Color.WHITE),
+                    FrameStagingDirectory.DEFAULT_MAX_STAGING_BYTES);
+            try {
+                controller.bind(trackingSource);
+                final String idleShape = layoutShape(latestStrip.get());
+                controller.command(GifRecordingController.Command.RECORD_PAUSE);
+                await(() -> statusValue(latestStrip.get()).startsWith("Recording"), "recording must start");
+                controller.command(GifRecordingController.Command.STOP);
+                await(
+                        () -> controller.state() == GifRecordingController.State.IDLE && !outcomes.isEmpty(),
+                        "APNG export must finish");
+
+                assertTrue(
+                        observedStatuses.stream().anyMatch(text -> text.matches("Encoding \\d+/\\d+")),
+                        "control strip must display frame encoding progress: " + observedStatuses);
+                assertEquals(idleShape, layoutShape(latestStrip.get()), "progress updates must not reflow strip");
+                assertTrue(java.nio.file.Files.isRegularFile(outApng), "exported APNG must exist");
+            } finally {
+                controller.close();
+            }
+        } finally {
+            PluginRecursiveDeletes.deleteQuietly(tempRoot);
+        }
+    }
+
     private PhysicsGifRecorderPlugin enabled(final PhysicsGifRecorderPlugin plugin) throws Exception {
         plugin.init(context(new PreviewFrameService() {
             @Override

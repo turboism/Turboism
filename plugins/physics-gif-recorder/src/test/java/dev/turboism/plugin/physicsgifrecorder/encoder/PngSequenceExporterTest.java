@@ -89,6 +89,29 @@ public class PngSequenceExporterTest {
         }
     }
 
+    @Test
+    void exportReportsFrameEncodingProgress() throws Exception {
+        final Path outputDir = tempDir.resolve("png-seq-progress");
+        final java.util.List<String> events = new java.util.ArrayList<>();
+        try (var staging = new FrameStagingDirectory(NoopPluginLogger.INSTANCE)) {
+            staging.append(toPreviewFrame(gradientRgbaFrame(8, 8, 0)));
+            staging.append(toPreviewFrame(gradientRgbaFrame(8, 8, 10)));
+            staging.append(toPreviewFrame(gradientRgbaFrame(8, 8, 20)));
+            final int exported = PngSequenceExporter.export(
+                    staging.frames(),
+                    outputDir,
+                    8,
+                    8,
+                    8,
+                    8,
+                    true,
+                    Color.WHITE,
+                    (phase, completed, total) -> events.add(phase + ":" + completed + "/" + total));
+            assertEquals(3, exported);
+        }
+        assertEquals(List.of("ENCODING:1/3", "ENCODING:2/3", "ENCODING:3/3"), events);
+    }
+
     public static BufferedImage gradientRgbaFrame(final int width, final int height, final int seed) {
         final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < height; y++) {
