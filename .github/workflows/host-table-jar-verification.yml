@@ -46,7 +46,7 @@ jobs:
         inputs.source_sha == github.sha ||
         (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.source_sha)
       )
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == 'turboism/Turboism') && fromJSON('["self-hosted", "linux", "x64", "tw-ci"]') || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - name: Check host artifact token availability
@@ -135,12 +135,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: Set up Gradle
-        if: steps.artifact-token.outputs.available == 'true' && steps.scope.outputs.skip != 'true'
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: true
 
       - name: Verify reviewed Cubism artifacts and version coverage across all 21 JARs
         if: steps.artifact-token.outputs.available == 'true' && steps.scope.outputs.skip != 'true'

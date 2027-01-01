@@ -3,7 +3,6 @@ import org.gradle.api.tasks.Exec
 import org.gradle.jvm.tasks.Jar
 
 val sdkApiBaselineTool = layout.projectDirectory.file("scripts/sdk-api/sdk_api_baseline_cli.py")
-val sdkJarArtifact = project(":sdk").tasks.named<Jar>("jar").flatMap { it.archiveFile }
 val sdkApiHelperFiles =
     fileTree("scripts/sdk-api") {
         include("sdk_api_baseline*.py")
@@ -30,6 +29,8 @@ val generateSdkApiReport by
         description =
             "Generates the current pre-release public SDK surface for review without changing a baseline."
         dependsOn(":sdk:jar")
+        val sdkJarArtifact = project(":sdk").tasks.named<Jar>("jar").flatMap { it.archiveFile }
+        val toolPath = sdkApiBaselineTool.asFile.absolutePath
         val output = layout.buildDirectory.file("reports/sdk-api/current.txt")
         inputs.file(sdkJarArtifact).withPathSensitivity(org.gradle.api.tasks.PathSensitivity.NONE)
         inputs.files(sdkApiHelperFiles)
@@ -38,7 +39,7 @@ val generateSdkApiReport by
         doFirst {
             commandLine(
                 "python3",
-                sdkApiBaselineTool.asFile.absolutePath,
+                toolPath,
                 "dump",
                 "--input",
                 sdkJarArtifact.get().asFile.absolutePath,
@@ -89,8 +90,10 @@ tasks.register("updateSdkApiCurrent") {
     group = "build setup"
     description = "Refreshes the public SDK snapshot for explicit diff review."
     dependsOn(generateSdkApiReport)
+    val reportFile = sdkApiCurrentReport
+    val currentFile = sdkApiCurrent.asFile
     doLast {
-        sdkApiCurrentReport.get().asFile.copyTo(sdkApiCurrent.asFile, overwrite = true)
+        reportFile.get().asFile.copyTo(currentFile, overwrite = true)
     }
 }
 
