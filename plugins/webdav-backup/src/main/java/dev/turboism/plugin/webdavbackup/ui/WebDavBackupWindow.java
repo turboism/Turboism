@@ -1,5 +1,6 @@
 package dev.turboism.plugin.webdavbackup.ui;
 
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.plugin.webdavbackup.application.WebDavConfigWriter;
 import dev.turboism.plugin.webdavbackup.application.WebDavSyncHistory;
 import dev.turboism.plugin.webdavbackup.webdav.RemoteBackupEntry;
@@ -16,8 +17,6 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
-import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.List;
@@ -25,14 +24,11 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
-import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
-import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
-import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
@@ -524,17 +520,7 @@ public final class WebDavBackupWindow {
             }
         });
         if (dialog.getRootPane() != null) {
-            dialog.getRootPane()
-                    .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
-                    .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), ESCAPE_ACTION_KEY);
-            dialog.getRootPane().getActionMap().put(ESCAPE_ACTION_KEY, new AbstractAction() {
-                private static final long serialVersionUID = 1L;
-
-                @Override
-                public void actionPerformed(final ActionEvent event) {
-                    attemptClose();
-                }
-            });
+            SwingDialogShortcuts.installEscapeToDispose(dialog, ESCAPE_ACTION_KEY, this::attemptClose);
         }
     }
 
