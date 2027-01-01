@@ -43,6 +43,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
@@ -87,6 +88,7 @@ public final class SkinningWeightToolsPlugin implements TurboismPlugin {
 
     private final Object windowLock = new Object();
     private final AtomicLong generation = new AtomicLong();
+    private final AtomicInteger selfMutationDepth = new AtomicInteger();
     private final SkinningCanvasOverlayCoordinator overlayCoordinator = new SkinningCanvasOverlayCoordinator();
     private final List<Registration> registrations = new ArrayList<>();
 
@@ -403,7 +405,8 @@ public final class SkinningWeightToolsPlugin implements TurboismPlugin {
                             activeDialog = null;
                         }
                     }
-                });
+                },
+                this::runWithinSelfMutationFence);
         if (initialPreset != null) {
             dialog.openCleanupPreset(initialPreset);
         } else {
@@ -419,18 +422,32 @@ public final class SkinningWeightToolsPlugin implements TurboismPlugin {
         dialog.setVisible(true);
     }
 
+    private void runWithinSelfMutationFence(final Runnable action) {
+        selfMutationDepth.incrementAndGet();
+        try {
+            action.run();
+        } finally {
+            selfMutationDepth.decrementAndGet();
+        }
+    }
+
     private void invalidateWorkbenchAndOverlay() {
         overlayCoordinator.invalidateGeometryCache();
         overlayCoordinator.clearPreview();
+        if (selfMutationDepth.get() > 0) {
+            return;
+        }
         final long expectedGen = generation.get();
         final UiScheduler scheduler = cachedUiScheduler;
         if (scheduler == null || GraphicsEnvironment.isHeadless()) {
             return;
         }
+        final long expectedEpoch;
         synchronized (windowLock) {
             if (activeDialog == null) {
                 return;
             }
+            expectedEpoch = activeDialog.snapshotEpoch();
         }
         scheduler.runOnUiThread(() -> {
             if (generation.get() != expectedGen || GraphicsEnvironment.isHeadless()) {
@@ -441,7 +458,7 @@ public final class SkinningWeightToolsPlugin implements TurboismPlugin {
                 dialog = activeDialog;
             }
             if (dialog != null && dialog.isDisplayable()) {
-                dialog.markModelStale();
+                dialog.markModelStaleIfEpochMatches(expectedEpoch);
             }
         });
     }
