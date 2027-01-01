@@ -77,12 +77,13 @@ public final class CoreDialogs {
     public static void show(final JFrame frame) {
         if (frame == null) return;
         final Frame hostOwner = owner();
-        if (!frame.isVisible()) {
+        final int state = frame.getExtendedState();
+        final boolean iconified = (state & Frame.ICONIFIED) != 0;
+        if (!frame.isVisible() && !iconified) {
             frame.setLocationRelativeTo(hostOwner);
         }
         TurboismWindowBounds.fitIntoUsableArea(frame, hostOwner);
-        final int state = frame.getExtendedState();
-        if ((state & Frame.ICONIFIED) != 0) {
+        if (iconified) {
             frame.setExtendedState(state & ~Frame.ICONIFIED);
         }
         frame.setVisible(true);
