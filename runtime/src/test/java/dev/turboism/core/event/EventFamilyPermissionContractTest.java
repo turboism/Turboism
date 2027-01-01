@@ -244,6 +244,14 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.On.class,
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent.class,
+                dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent.class,
+                dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent.After.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.On.class,
@@ -327,6 +335,8 @@ class EventFamilyPermissionContractTest {
                 MeshEditLifecycleEvent.BeforeVeto.class,
                 PsdTextureReplaceLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent.BeforeVeto.class,
@@ -839,6 +849,10 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PSD_REPLACE_INTERCEPT;
         private static final String ANIMATION_RESOURCE_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_ANIMATION_RESOURCE_INTERCEPT;
+        private static final String ANIMATION_TIMELINE_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_ANIMATION_TIMELINE_INTERCEPT;
+        private static final String ANIMATION_BAKE_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_ANIMATION_BAKE_INTERCEPT;
         private static final String PARAMETER_STRUCTURE_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PARAMETER_STRUCTURE_INTERCEPT;
         private static final String OW_VIEWER_INTERCEPT =

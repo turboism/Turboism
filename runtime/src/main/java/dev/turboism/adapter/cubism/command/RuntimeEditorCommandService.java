@@ -642,7 +642,8 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                     GENERATE_MESH_IN_MODELING_MODE,
                     GENERATE_MESH_IN_MESH_EDITOR_MODE,
                     AUTO_CREATE_DEFORMERS,
-                    TEXTURE_ATLAS -> true;
+                    TEXTURE_ATLAS,
+                    CREATE_SCENE_FROM_SOUNDS -> true;
             default -> false;
         };
     }

@@ -18,7 +18,9 @@ import dev.turboism.sdk.appearance.AppearanceStatus;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
@@ -629,6 +631,38 @@ final class PythonSdkSyncContractDispatchTest {
                         Optional.of("animation-resource-vetoed"), cb.event().cancellationReason());
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 19b. AnimationTimelineLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(AnimationTimelineLifecycleEvent.BeforeVeto.class);
+            vetoCounter.set(0);
+            try (var cb = AnimationTimelineLifecycleEvent.BeforeVeto.openCallback(
+                    AnimationTimelineLifecycleEvent.Scope.SCENE,
+                    AnimationTimelineLifecycleEvent.Operation.RENAME_SCENE,
+                    Optional.of("anim.can3"),
+                    Optional.of("scene-1"),
+                    Optional.empty(),
+                    Optional.empty(),
+                    java.util.OptionalInt.empty(),
+                    java.util.OptionalInt.empty())) {
+                bus.publishRuntimeSync(cb.event());
+                assertTrue(cb.event().cancelled(), "AnimationTimelineLifecycleEvent.BeforeVeto must be cancelled");
+                assertEquals(1, vetoCounter.get(), "AnimationTimelineLifecycleEvent.BeforeVeto callback count");
+            }
+
+            // 19c. AnimationBakeLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(AnimationBakeLifecycleEvent.BeforeVeto.class);
+            vetoCounter.set(0);
+            try (var cb = AnimationBakeLifecycleEvent.BeforeVeto.openCallback(
+                    AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
+                    AnimationBakeLifecycleEvent.Mode.SYNC,
+                    Optional.of("scene-1"),
+                    Optional.of("track-1"),
+                    Optional.empty(),
+                    Optional.of("sound-1"))) {
+                bus.publishRuntimeSync(cb.event());
+                assertTrue(cb.event().cancelled(), "AnimationBakeLifecycleEvent.BeforeVeto must be cancelled");
+                assertEquals(1, vetoCounter.get(), "AnimationBakeLifecycleEvent.BeforeVeto callback count");
+            }
 
             // 20. ParameterStructureLifecycleEvent.BeforeVeto
             testedVetoTypes.add(ParameterStructureLifecycleEvent.BeforeVeto.class);

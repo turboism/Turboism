@@ -59,8 +59,11 @@ final class PermissionCheckedAnimationDocument implements AnimationDocument {
     @Override
     public AnimationScene createScene(final String name) {
         facade.requireModelWrite("model.animationDocument.createScene");
-        final AnimationScene created = facade.runSemanticWithOutcome(
-                CubismOperation.MANAGE_ANIMATION_SCENES, delegate.animationName(), () -> delegate.createScene(name));
+        final AnimationScene created = facade.runVetoGuardedSemantic(
+                delegate,
+                CubismOperation.MANAGE_ANIMATION_SCENES,
+                delegate.animationName(),
+                () -> delegate.createScene(name));
         return new PermissionCheckedAnimationScene(facade, created);
     }
 
@@ -68,8 +71,11 @@ final class PermissionCheckedAnimationDocument implements AnimationDocument {
     public AnimationScene duplicateScene(final String sceneGuid, final String newName) {
         facade.requireModelWrite("model.animationDocument.duplicateScene");
         final String subject = sceneGuid != null && !sceneGuid.isBlank() ? sceneGuid : delegate.animationName();
-        final AnimationScene duplicated = facade.runSemanticWithOutcome(
-                CubismOperation.MANAGE_ANIMATION_SCENES, subject, () -> delegate.duplicateScene(sceneGuid, newName));
+        final AnimationScene duplicated = facade.runVetoGuardedSemantic(
+                delegate,
+                CubismOperation.MANAGE_ANIMATION_SCENES,
+                subject,
+                () -> delegate.duplicateScene(sceneGuid, newName));
         return new PermissionCheckedAnimationScene(facade, duplicated);
     }
 
@@ -77,16 +83,19 @@ final class PermissionCheckedAnimationDocument implements AnimationDocument {
     public void reorderScene(final String sceneGuid, final int targetIndex) {
         facade.requireModelWrite("model.animationDocument.reorderScene");
         final String subject = sceneGuid != null && !sceneGuid.isBlank() ? sceneGuid : delegate.animationName();
-        facade.runSemanticConfirmed(
-                CubismOperation.MANAGE_ANIMATION_SCENES, subject, () -> delegate.reorderScene(sceneGuid, targetIndex));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.MANAGE_ANIMATION_SCENES,
+                subject,
+                () -> delegate.reorderScene(sceneGuid, targetIndex));
     }
 
     @Override
     public void deleteScene(final String sceneGuid) {
         facade.requireModelWrite("model.animationDocument.deleteScene");
         final String subject = sceneGuid != null && !sceneGuid.isBlank() ? sceneGuid : delegate.animationName();
-        facade.runSemanticConfirmed(
-                CubismOperation.MANAGE_ANIMATION_SCENES, subject, () -> delegate.deleteScene(sceneGuid));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, CubismOperation.MANAGE_ANIMATION_SCENES, subject, () -> delegate.deleteScene(sceneGuid));
     }
 
     @Override
@@ -176,7 +185,8 @@ final class PermissionCheckedAnimationDocument implements AnimationDocument {
     @Override
     public void setTargetVersion(final AnimationTargetVersion targetVersion) {
         facade.requireModelWrite("model.animationDocument.setTargetVersion");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.MANAGE_ANIMATION_SCENES,
                 delegate.animationName(),
                 () -> delegate.setTargetVersion(targetVersion));
@@ -191,7 +201,8 @@ final class PermissionCheckedAnimationDocument implements AnimationDocument {
     @Override
     public void setSmoothCurveLegacyMode(final boolean smoothCurveLegacyMode) {
         facade.requireModelWrite("model.animationDocument.setSmoothCurveLegacyMode");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.MANAGE_ANIMATION_SCENES,
                 delegate.animationName(),
                 () -> delegate.setSmoothCurveLegacyMode(smoothCurveLegacyMode));

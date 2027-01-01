@@ -49,7 +49,8 @@ final class PermissionCheckedAnimationFormAnimation implements AnimationFormAnim
     public AnimationFormKeyframe createKeyframe(
             final String objectGuid, final AnimationFormScope scope, final int frame, final boolean copyPreviousForm) {
         facade.requireModelWrite("model.animationForm.createKeyframe");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 objectGuid,
                 () -> delegate.createKeyframe(objectGuid, scope, frame, copyPreviousForm));
@@ -62,7 +63,8 @@ final class PermissionCheckedAnimationFormAnimation implements AnimationFormAnim
             final int frame,
             final List<AnimationFormPoint> points) {
         facade.requireModelWrite("model.animationForm.updateKeyframePoints");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 objectGuid,
                 () -> delegate.updateKeyframePoints(objectGuid, scope, frame, points));
@@ -72,7 +74,8 @@ final class PermissionCheckedAnimationFormAnimation implements AnimationFormAnim
     public void updateKeyframe(
             final String objectGuid, final AnimationFormScope scope, final int frame, final AnimationFormPatch patch) {
         facade.requireModelWrite("model.animationForm.updateKeyframe");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 objectGuid,
                 () -> delegate.updateKeyframe(objectGuid, scope, frame, patch));
@@ -81,7 +84,8 @@ final class PermissionCheckedAnimationFormAnimation implements AnimationFormAnim
     @Override
     public void removeKeyframe(final String objectGuid, final AnimationFormScope scope, final int frame) {
         facade.requireModelWrite("model.animationForm.removeKeyframe");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 objectGuid,
                 () -> delegate.removeKeyframe(objectGuid, scope, frame));
@@ -90,7 +94,8 @@ final class PermissionCheckedAnimationFormAnimation implements AnimationFormAnim
     @Override
     public void resetKeyframe(final String objectGuid, final AnimationFormScope scope, final int frame) {
         facade.requireModelWrite("model.animationForm.resetKeyframe");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 objectGuid,
                 () -> delegate.resetKeyframe(objectGuid, scope, frame));

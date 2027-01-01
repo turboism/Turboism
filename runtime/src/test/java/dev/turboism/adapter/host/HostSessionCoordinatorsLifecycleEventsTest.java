@@ -11,7 +11,9 @@ import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushKind;
 import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
@@ -635,6 +637,103 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                                         Optional.empty(),
                                         Optional.of("model.cmo3"),
                                         true)),
+                new PublisherProbe(
+                        "animationTimeline",
+                        coordinators.animationTimelineLifecycleEvents()::attachEventBroker,
+                        AnimationTimelineLifecycleEvent.BeforeVeto.class,
+                        AnimationTimelineLifecycleEvent.Before.class,
+                        AnimationTimelineLifecycleEvent.On.class,
+                        AnimationTimelineLifecycleEvent.After.class,
+                        () -> coordinators
+                                .animationTimelineLifecycleEvents()
+                                .veto(
+                                        AnimationTimelineLifecycleEvent.Scope.SCENE,
+                                        AnimationTimelineLifecycleEvent.Operation.RENAME_SCENE,
+                                        Optional.of("anim.can3"),
+                                        Optional.of("scene-1"),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        java.util.OptionalInt.empty(),
+                                        java.util.OptionalInt.empty()),
+                        () -> coordinators
+                                .animationTimelineLifecycleEvents()
+                                .before(
+                                        AnimationTimelineLifecycleEvent.Scope.SCENE,
+                                        AnimationTimelineLifecycleEvent.Operation.RENAME_SCENE,
+                                        Optional.of("anim.can3"),
+                                        Optional.of("scene-1"),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        java.util.OptionalInt.empty(),
+                                        java.util.OptionalInt.empty()),
+                        () -> coordinators
+                                .animationTimelineLifecycleEvents()
+                                .on(
+                                        AnimationTimelineLifecycleEvent.Scope.SCENE,
+                                        AnimationTimelineLifecycleEvent.Operation.RENAME_SCENE,
+                                        Optional.of("anim.can3"),
+                                        Optional.of("scene-1"),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        java.util.OptionalInt.empty(),
+                                        java.util.OptionalInt.empty()),
+                        () -> coordinators
+                                .animationTimelineLifecycleEvents()
+                                .after(
+                                        AnimationTimelineLifecycleEvent.Scope.SCENE,
+                                        AnimationTimelineLifecycleEvent.Operation.RENAME_SCENE,
+                                        Optional.of("anim.can3"),
+                                        Optional.of("scene-1"),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        java.util.OptionalInt.empty(),
+                                        java.util.OptionalInt.empty(),
+                                        true)),
+                new PublisherProbe(
+                        "animationBake",
+                        coordinators.animationBakeLifecycleEvents()::attachEventBroker,
+                        AnimationBakeLifecycleEvent.BeforeVeto.class,
+                        AnimationBakeLifecycleEvent.Before.class,
+                        AnimationBakeLifecycleEvent.On.class,
+                        AnimationBakeLifecycleEvent.After.class,
+                        () -> coordinators
+                                .animationBakeLifecycleEvents()
+                                .veto(
+                                        AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
+                                        AnimationBakeLifecycleEvent.Mode.SYNC,
+                                        Optional.of("scene-1"),
+                                        Optional.of("track-1"),
+                                        Optional.empty(),
+                                        Optional.of("sound-1")),
+                        () -> coordinators
+                                .animationBakeLifecycleEvents()
+                                .before(
+                                        AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
+                                        AnimationBakeLifecycleEvent.Mode.SYNC,
+                                        Optional.of("scene-1"),
+                                        Optional.of("track-1"),
+                                        Optional.empty(),
+                                        Optional.of("sound-1")),
+                        () -> coordinators
+                                .animationBakeLifecycleEvents()
+                                .on(
+                                        AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
+                                        AnimationBakeLifecycleEvent.Mode.SYNC,
+                                        Optional.of("scene-1"),
+                                        Optional.of("track-1"),
+                                        Optional.empty(),
+                                        Optional.of("sound-1")),
+                        () -> coordinators
+                                .animationBakeLifecycleEvents()
+                                .after(
+                                        AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
+                                        AnimationBakeLifecycleEvent.Mode.SYNC,
+                                        Optional.of("scene-1"),
+                                        Optional.of("track-1"),
+                                        Optional.empty(),
+                                        Optional.of("sound-1"),
+                                        true,
+                                        java.util.OptionalInt.of(4))),
                 new PublisherProbe(
                         "animationParameterBookmark",
                         coordinators.animationParameterBookmarkLifecycleEvents()::attachEventBroker,

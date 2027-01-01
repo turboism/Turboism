@@ -129,7 +129,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void seekTo(final int frame) {
         facade.requireModelWrite("model.animationScene.seekTo");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.seekTo(frame));
     }
 
@@ -142,7 +143,7 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void activate() {
         facade.requireModelWrite("model.animationScene.activate");
-        facade.runSemanticConfirmed(CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), delegate::activate);
+        facade.runVetoGuardedSemanticConfirmed(delegate, CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), delegate::activate);
     }
 
     @Override
@@ -154,7 +155,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setDefaultCurveType(final AnimationCurveType curveType) {
         facade.requireModelWrite("model.animationScene.setDefaultCurveType");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setDefaultCurveType(curveType));
     }
 
@@ -167,7 +169,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setDefaultPartCurveType(final AnimationCurveType curveType) {
         facade.requireModelWrite("model.animationScene.setDefaultPartCurveType");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.setDefaultPartCurveType(curveType));
@@ -182,7 +185,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setLockMarker(final boolean lockMarker) {
         facade.requireModelWrite("model.animationScene.setLockMarker");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setLockMarker(lockMarker));
     }
 
@@ -195,7 +199,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setFreezeMode(final boolean freezeMode) {
         facade.requireModelWrite("model.animationScene.setFreezeMode");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setFreezeMode(freezeMode));
     }
 
@@ -208,7 +213,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setFreezePos(final int freezePos) {
         facade.requireModelWrite("model.animationScene.setFreezePos");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setFreezePos(freezePos));
     }
 
@@ -221,7 +227,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setFixAspect(final boolean fixAspect) {
         facade.requireModelWrite("model.animationScene.setFixAspect");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setFixAspect(fixAspect));
     }
 
@@ -234,7 +241,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setExportMotionFile(final boolean exportMotionFile) {
         facade.requireModelWrite("model.animationScene.setExportMotionFile");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.setExportMotionFile(exportMotionFile));
@@ -249,7 +257,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setLoopMotionEditAssist(final boolean loopMotionEditAssist) {
         facade.requireModelWrite("model.animationScene.setLoopMotionEditAssist");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.setLoopMotionEditAssist(loopMotionEditAssist));
@@ -264,7 +273,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setFadeInMillis(final int fadeInMillis) {
         facade.requireModelWrite("model.animationScene.setFadeInMillis");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setFadeInMillis(fadeInMillis));
     }
 
@@ -277,7 +287,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setFadeOutMillis(final int fadeOutMillis) {
         facade.requireModelWrite("model.animationScene.setFadeOutMillis");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.setFadeOutMillis(fadeOutMillis));
@@ -292,7 +303,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setBezierRestricted(final boolean bezierRestricted) {
         facade.requireModelWrite("model.animationScene.setBezierRestricted");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.setBezierRestricted(bezierRestricted));
@@ -307,7 +319,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setBackground(final Color background) {
         facade.requireModelWrite("model.animationScene.setBackground");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setBackground(background));
     }
 
@@ -320,7 +333,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setFrameIndexType(final AnimationFrameIndexType frameIndexType) {
         facade.requireModelWrite("model.animationScene.setFrameIndexType");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.setFrameIndexType(frameIndexType));
@@ -335,7 +349,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setTargetVersion(final AnimationTargetVersion targetVersion) {
         facade.requireModelWrite("model.animationScene.setTargetVersion");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.setTargetVersion(targetVersion));
@@ -350,28 +365,32 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setDurationLock(final boolean durationLock) {
         facade.requireModelWrite("model.animationScene.setDurationLock");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setDurationLock(durationLock));
     }
 
     @Override
     public void rename(final String name) {
         facade.requireModelWrite("model.animationScene.rename");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.rename(name));
     }
 
     @Override
     public void setStartFrame(final int startFrame) {
         facade.requireModelWrite("model.animationScene.setStartFrame");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setStartFrame(startFrame));
     }
 
     @Override
     public void setDurationFrames(final int durationFrames) {
         facade.requireModelWrite("model.animationScene.setDurationFrames");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.setDurationFrames(durationFrames));
@@ -380,7 +399,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setFramesPerSecond(final double framesPerSecond) {
         facade.requireModelWrite("model.animationScene.setFramesPerSecond");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.setFramesPerSecond(framesPerSecond));
@@ -389,28 +409,32 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setWidth(final int width) {
         facade.requireModelWrite("model.animationScene.setWidth");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setWidth(width));
     }
 
     @Override
     public void setHeight(final int height) {
         facade.requireModelWrite("model.animationScene.setHeight");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setHeight(height));
     }
 
     @Override
     public void setLoopMotion(final boolean loopMotion) {
         facade.requireModelWrite("model.animationScene.setLoopMotion");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setLoopMotion(loopMotion));
     }
 
     @Override
     public void setWorkspaceRange(final int startFrame, final int endFrame) {
         facade.requireModelWrite("model.animationScene.setWorkspaceRange");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.setWorkspaceRange(startFrame, endFrame));
@@ -419,28 +443,32 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setTag(final String tag) {
         facade.requireModelWrite("model.animationScene.setTag");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setTag(tag));
     }
 
     @Override
     public void setMarker(final int frame, final String label) {
         facade.requireModelWrite("model.animationScene.setMarker");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setMarker(frame, label));
     }
 
     @Override
     public void removeMarker(final int frame) {
         facade.requireModelWrite("model.animationScene.removeMarker");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.removeMarker(frame));
     }
 
     @Override
     public AnimationTrack addGroupTrack(final String name) {
         facade.requireModelWrite("model.animationScene.addGroupTrack");
-        final AnimationTrack added = facade.runSemanticWithOutcome(
+        final AnimationTrack added = facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.addGroupTrack(name));
         return new PermissionCheckedAnimationTrack(facade, added);
     }
@@ -448,7 +476,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public AnimationTrack addTrack(final AnimationTrackKind kind, final String name) {
         facade.requireModelWrite("model.animationScene.addTrack");
-        final AnimationTrack added = facade.runSemanticWithOutcome(
+        final AnimationTrack added = facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.addTrack(kind, name));
         return new PermissionCheckedAnimationTrack(facade, added);
     }
@@ -461,7 +490,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
         if (assetBinding instanceof AnimationTrackAssetBinding.FileAsset) {
             facade.requireFileRead("model.animationScene.addTrack");
         }
-        final AnimationTrack added = facade.runSemanticWithOutcome(
+        final AnimationTrack added = facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> EditorTrackAssetGrantBridge.withCallerPlugin(
@@ -472,14 +502,16 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void removeTrack(final String trackGuid) {
         facade.requireModelWrite("model.animationScene.removeTrack");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.removeTrack(trackGuid));
     }
 
     @Override
     public void reorderTrack(final String trackGuid, final int targetIndex) {
         facade.requireModelWrite("model.animationScene.reorderTrack");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.reorderTrack(trackGuid, targetIndex));
@@ -498,7 +530,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
             final int targetStartFrame,
             final boolean replaceExisting) {
         facade.requireModelWrite("model.animationScene.applyTemplate");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.applyTemplate(template, targetTrackGuid, targetStartFrame, replaceExisting),
@@ -508,7 +541,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public AnimationKeyframeBatchResult applyKeyframeBatch(final List<AnimationKeyframeBatchOperation> operations) {
         facade.requireModelWrite("model.animationScene.applyKeyframeBatch");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.applyKeyframeBatch(operations),
@@ -526,7 +560,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     public AnimationSelectionRetimeResult retimeSelection(final AnimationSelectionRetimeRequest request) {
         facade.requireModelWrite("model.animationScene.retimeSelection");
         final AnimationSelectionRetimeRequest checked = Objects.requireNonNull(request, "request");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.retimeSelection(checked),
@@ -547,7 +582,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     public AnimationBezierKeyPasteResult pasteKeysWithCurves(final AnimationBezierKeyPasteRequest request) {
         facade.requireModelWrite("model.animationScene.pasteKeysWithCurves");
         final AnimationBezierKeyPasteRequest checked = Objects.requireNonNull(request, "request");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.pasteKeysWithCurves(checked),
@@ -568,7 +604,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     public AnimationCyclicPhaseOffsetResult applyCyclicPhaseOffset(final AnimationCyclicPhaseOffsetRequest request) {
         facade.requireModelWrite("model.animationScene.applyCyclicPhaseOffset");
         final AnimationCyclicPhaseOffsetRequest checked = Objects.requireNonNull(request, "request");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.applyCyclicPhaseOffset(checked),

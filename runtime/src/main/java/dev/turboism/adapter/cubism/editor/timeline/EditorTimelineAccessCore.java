@@ -79,6 +79,8 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     private final Supplier<GeneratedEditorTimelineCallSites> sharedHandles;
     private final ThreadLocal<GeneratedEditorTimelineCallSites> undoCallbackHandles = new ThreadLocal<>();
     private final TimelineLoopEditAssistHook loopEditAssistHook;
+    private final AnimationTimelineLifecycleEvents timelineLifecycleEvents;
+    private final AnimationBakeLifecycleEvents bakeLifecycleEvents;
     private volatile GeneratedEditorTimelineCallSites callSites;
     private volatile boolean closed;
 
@@ -131,6 +133,30 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final PhysicsAuthoringRuntime physicsAuthoringRuntime,
             final Supplier<GeneratedEditorTimelineCallSites> sharedHandles,
             final TimelineLoopEditAssistHook loopEditAssistHook) {
+        this(
+                resolver,
+                modelGuard,
+                identity,
+                model,
+                authoringCoordinator,
+                physicsAuthoringRuntime,
+                sharedHandles,
+                loopEditAssistHook,
+                null,
+                null);
+    }
+
+    EditorTimelineAccessCore(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime physicsAuthoringRuntime,
+            final Supplier<GeneratedEditorTimelineCallSites> sharedHandles,
+            final TimelineLoopEditAssistHook loopEditAssistHook,
+            final AnimationTimelineLifecycleEvents timelineLifecycleEvents,
+            final AnimationBakeLifecycleEvents bakeLifecycleEvents) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.identity = Objects.requireNonNull(identity, "identity");
@@ -141,6 +167,19 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         this.loopEditAssistHook = loopEditAssistHook != null
                 ? loopEditAssistHook
                 : TimelineLoopEditAssistHook.forResolver(resolver, this::isLoopMotionEditAssistEnabled);
+        this.timelineLifecycleEvents = timelineLifecycleEvents != null
+                ? timelineLifecycleEvents
+                : AnimationTimelineLifecycleEvents.NO_OP;
+        this.bakeLifecycleEvents =
+                bakeLifecycleEvents != null ? bakeLifecycleEvents : AnimationBakeLifecycleEvents.NO_OP;
+    }
+
+    AnimationTimelineLifecycleEvents timelineEvents() {
+        return timelineLifecycleEvents;
+    }
+
+    AnimationBakeLifecycleEvents bakeEvents() {
+        return bakeLifecycleEvents;
     }
 
     private boolean isLoopMotionEditAssistEnabled(final Object sceneSource) {

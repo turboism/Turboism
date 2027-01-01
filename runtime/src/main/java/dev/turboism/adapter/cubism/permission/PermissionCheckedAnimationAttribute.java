@@ -91,14 +91,16 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void setActive(final boolean active) {
         facade.requireModelWrite("model.animationAttribute.setActive");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setActive(active));
     }
 
     @Override
     public void setEditable(final boolean editable) {
         facade.requireModelWrite("model.animationAttribute.setEditable");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setEditable(editable));
     }
 
@@ -140,7 +142,8 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void setAdaptType(final AdaptType adaptType) {
         facade.requireModelWrite("model.animationAttribute.setAdaptType");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setAdaptType(adaptType));
     }
 
@@ -153,7 +156,8 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void setRepeat(final boolean repeat) {
         facade.requireModelWrite("model.animationAttribute.setRepeat");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setRepeat(repeat));
     }
 
@@ -172,7 +176,8 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void setRepeatRange(final float min, final float max) {
         facade.requireModelWrite("model.animationAttribute.setRepeatRange");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setRepeatRange(min, max));
     }
 
@@ -185,7 +190,8 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void setReadOnly(final boolean readOnly) {
         facade.requireModelWrite("model.animationAttribute.setReadOnly");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setReadOnly(readOnly));
     }
 
@@ -198,14 +204,16 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void setKeyframe(final int frame, final double value) {
         facade.requireModelWrite("model.animationAttribute.setKeyframe");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setKeyframe(frame, value));
     }
 
     @Override
     public int setKeyframes(final Map<Integer, Double> keyframesByFrame) {
         facade.requireModelWrite("model.animationAttribute.setKeyframes");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.setKeyframes(keyframesByFrame),
@@ -215,7 +223,8 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void setKeyframe(final int frame, final double value, final AnimationCurveType curveType) {
         facade.requireModelWrite("model.animationAttribute.setKeyframeCurve");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.setKeyframe(frame, value, curveType));
@@ -224,14 +233,16 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void setKeyframe(final int frame, final float x, final float y) {
         facade.requireModelWrite("model.animationAttribute.setKeyframePoint");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setKeyframe(frame, x, y));
     }
 
     @Override
     public void setKeyframe(final int frame, final float x, final float y, final boolean corner) {
         facade.requireModelWrite("model.animationAttribute.setKeyframePoint");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.setKeyframe(frame, x, y, corner));
@@ -240,14 +251,16 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void removeKeyframe(final int frame) {
         facade.requireModelWrite("model.animationAttribute.removeKeyframe");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.removeKeyframe(frame));
     }
 
     @Override
     public int offsetKeyframes(final int frameDelta) {
         facade.requireModelWrite("model.animationAttribute.offsetKeyframes");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.offsetKeyframes(frameDelta),
@@ -257,7 +270,8 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public int scaleKeyframeTimes(final double factor, final int originFrame) {
         facade.requireModelWrite("model.animationAttribute.scaleKeyframeTimes");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.scaleKeyframeTimes(factor, originFrame),
@@ -267,7 +281,8 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public int quantizeKeyframes(final int stepFrames) {
         facade.requireModelWrite("model.animationAttribute.quantizeKeyframes");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.quantizeKeyframes(stepFrames),
@@ -279,7 +294,8 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
         facade.requireModelWrite("model.animationAttribute.copyKeyframesFrom");
         Objects.requireNonNull(source, "source");
         final AnimationAttribute unwrapped = PermissionCheckedUnwrappers.unwrapAnimationAttribute(owner, source);
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.copyKeyframesFrom(unwrapped, replace),
@@ -289,7 +305,8 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public int applyCurveType(final AnimationCurveType curveType) {
         facade.requireModelWrite("model.animationAttribute.applyCurveType");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.applyCurveType(curveType),
@@ -299,7 +316,8 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public int applyCurveType(final AnimationCurveType curveType, final int fromFrame, final int toFrame) {
         facade.requireModelWrite("model.animationAttribute.applyCurveTypeRange");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.applyCurveType(curveType, fromFrame, toFrame),
@@ -309,7 +327,8 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void recordKeyframe(final int frame, final AnimationCurveType curveType) {
         facade.requireModelWrite("model.animationAttribute.recordKeyframe");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.recordKeyframe(frame, curveType));
@@ -319,7 +338,8 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     public int bakeEvaluated(
             final int fromFrame, final int toFrame, final int stepFrames, final AnimationCurveType curveType) {
         facade.requireModelWrite("model.animationAttribute.bakeEvaluated");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.bakeEvaluated(fromFrame, toFrame, stepFrames, curveType),
@@ -330,7 +350,8 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     public void setBezierHandles(
             final int frame, final AnimationBezierHandle inHandle, final AnimationBezierHandle outHandle) {
         facade.requireModelWrite("model.animationAttribute.setBezierHandles");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.setBezierHandles(frame, inHandle, outHandle));
@@ -339,21 +360,24 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void setInHandle(final int frame, final AnimationBezierHandle handle) {
         facade.requireModelWrite("model.animationAttribute.setInHandle");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setInHandle(frame, handle));
     }
 
     @Override
     public void setOutHandle(final int frame, final AnimationBezierHandle handle) {
         facade.requireModelWrite("model.animationAttribute.setOutHandle");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setOutHandle(frame, handle));
     }
 
     @Override
     public void setForceFixSmoothHandle(final int frame, final boolean forceFixSmoothHandle) {
         facade.requireModelWrite("model.animationAttribute.setForceFixSmoothHandle");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.setForceFixSmoothHandle(frame, forceFixSmoothHandle));
@@ -362,7 +386,8 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void setPointCorner(final int frame, final boolean corner) {
         facade.requireModelWrite("model.animationAttribute.setPointCorner");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setPointCorner(frame, corner));
     }
 
@@ -381,7 +406,8 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void setFadeMillis(final OptionalInt fadeInMillis, final OptionalInt fadeOutMillis) {
         facade.requireModelWrite("model.animationAttribute.setFadeMillis");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.setFadeMillis(fadeInMillis, fadeOutMillis));
@@ -390,14 +416,16 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void setFadeInMillis(final OptionalInt fadeInMillis) {
         facade.requireModelWrite("model.animationAttribute.setFadeInMillis");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setFadeInMillis(fadeInMillis));
     }
 
     @Override
     public void setFadeOutMillis(final OptionalInt fadeOutMillis) {
         facade.requireModelWrite("model.animationAttribute.setFadeOutMillis");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.setFadeOutMillis(fadeOutMillis));

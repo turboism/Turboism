@@ -3,13 +3,14 @@ package dev.turboism.adapter.cubism.editor.ow;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
+import dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorMotionSyncReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorMotionSyncWriteSelectorContract;
 import dev.turboism.runtime.exec.RuntimeThreads;
+import dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationScene;
@@ -17,7 +18,6 @@ import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackMotionSyncState;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
-import dev.turboism.ui.host.EdtDispatch;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -30,7 +30,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -119,6 +118,21 @@ public final class NativeMotionSyncBridge {
             final Object modelSource,
             final Object model,
             final MotionSyncSettings.DocumentSpec spec) {
+        return replace(resolver, modelGuard, authoringRuntime, identity, modelSource, model, spec, null);
+    }
+
+    /**
+     * Replaces the MotionSync settings document with four-phase {@link AnimationBakeLifecycleEvent} guarding.
+     */
+    public static MotionSyncSettings replace(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final MotionSyncSettings.DocumentSpec spec,
+            final AnimationBakeLifecycleEvents bakeLifecycleEvents) {
         Objects.requireNonNull(spec, "spec");
         if (authoringRuntime == null) {
             throw new UnsupportedOperationException(
@@ -136,48 +150,41 @@ public final class NativeMotionSyncBridge {
                     nativeSettings.add(toNativeSetting(handles, setting));
                 }
                 final String subjectId = identity + ":motion-sync";
-                authoringRuntime
-                        .authoringWriter()
-                        .apply(EditorAuthoringWrite.of(OPERATION_ID, ACTION_NAME)
-                                .subject(subjectId)
-                                .refusalLabel(REFUSAL_LABEL)
-                                .admit((edit, transactionLabel) ->
-                                        authoringRuntime.admitSimpleUndo(edit, transactionLabel, settingSet, () -> {
-                                            try (GeneratedOwMotionSyncCallSites undoHandles =
-                                                    GeneratedOwMotionSyncCallSites.bind(resolver)) {
-                                                undoHandles.setUpdateModified().invoke(settingSet);
-                                            }
-                                        }))
-                                .mutate(() -> {
-                                    handles.setRemoveAll().invoke(settingSet);
-                                    for (final Object nativeSetting : nativeSettings) {
-                                        handles.setAddOrUpdate().invoke(settingSet, nativeSetting);
-                                    }
-                                    handles.setUpdateModified().invoke(settingSet);
-                                })
-                                .verifyApplied(() -> readOnEdt(handles, modelSource)
-                                                .settings()
-                                                .size()
-                                        == spec.settings().size())
-                                .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
-                                .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, ACTION_NAME))
-                                .build());
-                return readOnEdt(handles, modelSource);
+                return NativeMotionSyncLifecycleSupport.executeReplace(bakeLifecycleEvents, identity, () -> {
+                    authoringRuntime
+                            .authoringWriter()
+                            .apply(EditorAuthoringWrite.of(OPERATION_ID, ACTION_NAME)
+                                    .subject(subjectId)
+                                    .refusalLabel(REFUSAL_LABEL)
+                                    .admit((edit, transactionLabel) -> authoringRuntime.admitSimpleUndo(
+                                            edit, transactionLabel, settingSet, () -> {
+                                                try (GeneratedOwMotionSyncCallSites undoHandles =
+                                                        GeneratedOwMotionSyncCallSites.bind(resolver)) {
+                                                    undoHandles.setUpdateModified().invoke(settingSet);
+                                                }
+                                            }))
+                                    .mutate(() -> {
+                                        handles.setRemoveAll().invoke(settingSet);
+                                        for (final Object nativeSetting : nativeSettings) {
+                                            handles.setAddOrUpdate().invoke(settingSet, nativeSetting);
+                                        }
+                                        handles.setUpdateModified().invoke(settingSet);
+                                    })
+                                    .verifyApplied(() -> readOnEdt(handles, modelSource)
+                                                    .settings()
+                                                    .size()
+                                            == spec.settings().size())
+                                    .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                                    .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, ACTION_NAME))
+                                    .build());
+                    return readOnEdt(handles, modelSource);
+                });
             }
         });
     }
 
     /**
      * Runs a synchronous MotionSync bake from a background thread and optionally commits keyframes on the EDT.
-     *
-     * @param resolver verified member resolver for the active Cubism host
-     * @param modelGuard guard verifying the target model is still active
-     * @param identity logical model identity string
-     * @param modelSource native model source object
-     * @param model native model object
-     * @param sdkModel SDK model handle used when committing animation keyframes
-     * @param request MotionSync bake request parameters
-     * @return completed {@link MotionSyncSettings.BakeResult}
      */
     public static MotionSyncSettings.BakeResult bake(
             final VerifiedMemberResolver resolver,
@@ -187,60 +194,58 @@ public final class NativeMotionSyncBridge {
             final Object model,
             final CubismModel sdkModel,
             final MotionSyncSettings.BakeRequest request) {
+        return bake(resolver, modelGuard, identity, modelSource, model, sdkModel, request, null);
+    }
+
+    /**
+     * Runs a synchronous MotionSync bake with four-phase {@link AnimationBakeLifecycleEvent} guarding.
+     */
+    public static MotionSyncSettings.BakeResult bake(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final CubismModel sdkModel,
+            final MotionSyncSettings.BakeRequest request,
+            final AnimationBakeLifecycleEvents bakeLifecycleEvents) {
         validateBakeRequest(request);
         if (EditorHostThread.isCurrent()) {
             throw new IllegalStateException(
                     "Synchronous bakeMotionSync cannot be invoked on the Swing EDT; use bakeMotionSyncAsync instead.");
         }
-
-        // Stage 1: brief EDT snapshot of model readiness, sampleRate, detached setting copy, and bakeSetting.
-        final BakeSnapshot snapshot = EditorHostThread.dispatch(
-                BAKE_LABEL,
-                () -> captureBakeSnapshotOnEdt(resolver, modelGuard, identity, modelSource, model, request));
-
-        // Stage 2: run audio analysis, resampling, and frame stepping directly on the calling background thread.
-        final BakeComputation computed = analyzeOffEdt(resolver, request, snapshot, null);
-
-        // Stage 3: single EDT commit only when an animation target is requested.
-        final int keyframesWritten = request.target().isPresent()
-                ? EditorHostThread.dispatch(
-                        BAKE_LABEL,
-                        () -> commitBakeOnEdt(
-                                modelGuard,
-                                identity,
-                                modelSource,
-                                model,
-                                sdkModel,
-                                request.target().get(),
-                                computed.keyframesByParam(),
-                                request.startFrame(),
-                                computed.frameCount(),
-                                request.options()))
-                : 0;
-
-        return new MotionSyncSettings.BakeResult(
-                request.settingId(),
-                request.framesPerSecond(),
-                request.startFrame(),
-                computed.frameCount(),
-                keyframesWritten,
-                computed.keyframesByParam());
+        return NativeMotionSyncLifecycleSupport.executeSyncBake(bakeLifecycleEvents, identity, request, () -> {
+            final BakeSnapshot snapshot = EditorHostThread.dispatch(
+                    BAKE_LABEL,
+                    () -> captureBakeSnapshotOnEdt(resolver, modelGuard, identity, modelSource, model, request));
+            final BakeComputation computed = analyzeOffEdt(resolver, request, snapshot, null);
+            final int keyframesWritten = request.target().isPresent()
+                    ? EditorHostThread.dispatch(
+                            BAKE_LABEL,
+                            () -> commitBakeOnEdt(
+                                    modelGuard,
+                                    identity,
+                                    modelSource,
+                                    model,
+                                    sdkModel,
+                                    request.target().get(),
+                                    computed.keyframesByParam(),
+                                    request.startFrame(),
+                                    computed.frameCount(),
+                                    request.options()))
+                    : 0;
+            return new MotionSyncSettings.BakeResult(
+                    request.settingId(),
+                    request.framesPerSecond(),
+                    request.startFrame(),
+                    computed.frameCount(),
+                    keyframesWritten,
+                    computed.keyframesByParam());
+        });
     }
 
     /**
-     * Strictly event-driven asynchronous MotionSync bake for EDT or background callers: Stage 1
-     * snapshots on the EDT, Stage 2 executes audio analysis/resampling/stepping on a daemon worker
-     * lane, and Stage 3 commits to the timeline via callback dispatch to the Swing EDT only when a
-     * target is present.
-     *
-     * @param resolver verified member resolver for the active Cubism host
-     * @param modelGuard guard verifying the target model is still active
-     * @param identity logical model identity string
-     * @param modelSource native model source object
-     * @param model native model object
-     * @param sdkModel SDK model handle used when committing animation keyframes
-     * @param request MotionSync bake request parameters
-     * @return future completing with the {@link MotionSyncSettings.BakeResult}
+     * Strictly event-driven asynchronous MotionSync bake for EDT or background callers.
      */
     public static CompletableFuture<MotionSyncSettings.BakeResult> bakeAsync(
             final VerifiedMemberResolver resolver,
@@ -251,21 +256,29 @@ public final class NativeMotionSyncBridge {
             final CubismModel sdkModel,
             final MotionSyncSettings.BakeRequest request) {
         return bakeAsync(
-                resolver, modelGuard, identity, modelSource, model, sdkModel, request, defaultBakeWorkerExecutor());
+                resolver, modelGuard, identity, modelSource, model, sdkModel, request, defaultBakeWorkerExecutor(), null);
+    }
+
+    /** Strictly event-driven asynchronous MotionSync bake with four-phase lifecycle guarding. */
+    public static CompletableFuture<MotionSyncSettings.BakeResult> bakeAsync(
+            final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard, final String identity,
+            final Object modelSource, final Object model, final CubismModel sdkModel,
+            final MotionSyncSettings.BakeRequest request, final AnimationBakeLifecycleEvents bakeLifecycleEvents) {
+        return bakeAsync(resolver, modelGuard, identity, modelSource, model, sdkModel, request,
+                defaultBakeWorkerExecutor(), bakeLifecycleEvents);
+    }
+
+    /** Strictly event-driven asynchronous MotionSync bake using a caller-provided worker executor. */
+    public static CompletableFuture<MotionSyncSettings.BakeResult> bakeAsync(
+            final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard, final String identity,
+            final Object modelSource, final Object model, final CubismModel sdkModel,
+            final MotionSyncSettings.BakeRequest request, final Executor workerExecutor) {
+        return bakeAsync(resolver, modelGuard, identity, modelSource, model, sdkModel, request, workerExecutor, null);
     }
 
     /**
-     * Strictly event-driven asynchronous MotionSync bake using a caller-provided worker executor.
-     *
-     * @param resolver verified member resolver for the active Cubism host
-     * @param modelGuard guard verifying the target model is still active
-     * @param identity logical model identity string
-     * @param modelSource native model source object
-     * @param model native model object
-     * @param sdkModel SDK model handle used when committing animation keyframes
-     * @param request MotionSync bake request parameters
-     * @param workerExecutor executor for off-EDT audio analysis and frame stepping
-     * @return future completing with the {@link MotionSyncSettings.BakeResult}
+     * Strictly event-driven asynchronous MotionSync bake using a caller-provided worker executor
+     * and four-phase {@link AnimationBakeLifecycleEvent} guarding.
      */
     public static CompletableFuture<MotionSyncSettings.BakeResult> bakeAsync(
             final VerifiedMemberResolver resolver,
@@ -275,78 +288,47 @@ public final class NativeMotionSyncBridge {
             final Object model,
             final CubismModel sdkModel,
             final MotionSyncSettings.BakeRequest request,
-            final Executor workerExecutor) {
+            final Executor workerExecutor,
+            final AnimationBakeLifecycleEvents bakeLifecycleEvents) {
         validateBakeRequest(request);
         Objects.requireNonNull(workerExecutor, "workerExecutor");
-        final AtomicBoolean cancelled = new AtomicBoolean(false);
-
-        // Stage 1: brief EDT snapshot (runs inline when already on the EDT, or dispatches once).
-        final BakeSnapshot snapshot = EditorHostThread.dispatch(
+        return NativeMotionSyncLifecycleSupport.runAsyncPipeline(
+                bakeLifecycleEvents,
+                AnimationBakeLifecycleEvent.Kind.MOTION_SYNC_MODEL,
+                identity,
+                request.target().map(MotionSyncSettings.BakeTarget::sceneGuid),
+                request.target().map(MotionSyncSettings.BakeTarget::trackGuid),
+                Optional.of(request.audioFile().toString()),
                 BAKE_LABEL,
-                () -> captureBakeSnapshotOnEdt(resolver, modelGuard, identity, modelSource, model, request));
-
-        // Stage 2: off-EDT analysis on the event-driven worker executor.
-        final CompletableFuture<BakeComputation> analysisFuture = CompletableFuture.supplyAsync(
-                () -> analyzeOffEdt(resolver, request, snapshot, cancelled), workerExecutor);
-
-        // Stage 3: deliver commit to the Swing EDT via invokeLater callback when a target is present.
-        final CompletableFuture<MotionSyncSettings.BakeResult> resultFuture = new CompletableFuture<>();
-        analysisFuture.whenComplete((computed, failure) -> {
-            if (failure != null) {
-                final Throwable cause =
-                        failure instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : failure;
-                resultFuture.completeExceptionally(cause);
-                return;
-            }
-            if (resultFuture.isCancelled() || cancelled.get()) {
-                return;
-            }
-            if (request.target().isEmpty()) {
-                resultFuture.complete(new MotionSyncSettings.BakeResult(
+                workerExecutor,
+                () -> captureBakeSnapshotOnEdt(resolver, modelGuard, identity, modelSource, model, request),
+                (snapshot, cancelled) -> analyzeOffEdt(resolver, request, snapshot, cancelled),
+                request.target().isPresent(),
+                computed -> commitBakeOnEdt(
+                        modelGuard,
+                        identity,
+                        modelSource,
+                        model,
+                        sdkModel,
+                        request.target().get(),
+                        computed.keyframesByParam(),
+                        request.startFrame(),
+                        computed.frameCount(),
+                        request.options()),
+                (snapshot, computed) -> new MotionSyncSettings.BakeResult(
                         request.settingId(),
                         request.framesPerSecond(),
                         request.startFrame(),
                         computed.frameCount(),
                         0,
+                        computed.keyframesByParam()),
+                (snapshot, computed, written) -> new MotionSyncSettings.BakeResult(
+                        request.settingId(),
+                        request.framesPerSecond(),
+                        request.startFrame(),
+                        computed.frameCount(),
+                        written,
                         computed.keyframesByParam()));
-                return;
-            }
-            EdtDispatch.postDeferred("native-motion-sync-bridge", () -> {
-                if (resultFuture.isCancelled() || cancelled.get()) {
-                    return;
-                }
-                try {
-                    final int keyframesWritten = commitBakeOnEdt(
-                            modelGuard,
-                            identity,
-                            modelSource,
-                            model,
-                            sdkModel,
-                            request.target().get(),
-                            computed.keyframesByParam(),
-                            request.startFrame(),
-                            computed.frameCount(),
-                            request.options());
-                    resultFuture.complete(new MotionSyncSettings.BakeResult(
-                            request.settingId(),
-                            request.framesPerSecond(),
-                            request.startFrame(),
-                            computed.frameCount(),
-                            keyframesWritten,
-                            computed.keyframesByParam()));
-                } catch (final Throwable commitFailure) {
-                    FatalErrors.rethrowIfFatal(commitFailure);
-                    resultFuture.completeExceptionally(commitFailure);
-                }
-            });
-        });
-        resultFuture.whenComplete((ignored, failure) -> {
-            if (resultFuture.isCancelled()) {
-                cancelled.set(true);
-                analysisFuture.cancel(true);
-            }
-        });
-        return resultFuture;
     }
 
     /**
@@ -500,20 +482,7 @@ public final class NativeMotionSyncBridge {
     }
 
     /**
-     * Strictly event-driven asynchronous track-level MotionSync bake using the track's accessible
-     * setting ({@code CTemporaryMotionSyncSettingMap.getAccessibleSource(CTrackGuid)}). Works for
-     * both {@code LIVE2D_MODEL} and {@code MOC3} tracks without modifying source {@code .cmo3}
-     * MotionSync settings.
-     *
-     * @param resolver verified member resolver for the active Cubism host
-     * @param modelGuard guard verifying the target model is still active
-     * @param identity logical model identity string
-     * @param model native model object
-     * @param sceneSource native {@code CSceneSource}
-     * @param trackGuid native {@code CTrackGuid}
-     * @param track target {@link AnimationTrack} for optional EDT keyframe commit
-     * @param request track-level bake request
-     * @return future completing with the {@link MotionSyncSettings.BakeResult}
+     * Strictly event-driven asynchronous track-level MotionSync bake.
      */
     public static CompletableFuture<MotionSyncSettings.BakeResult> bakeTrackAsync(
             final VerifiedMemberResolver resolver,
@@ -533,23 +502,33 @@ public final class NativeMotionSyncBridge {
                 trackGuid,
                 track,
                 request,
-                defaultBakeWorkerExecutor());
+                defaultBakeWorkerExecutor(),
+                Optional.empty(),
+                null);
+    }
+
+    /** Strictly event-driven asynchronous track-level MotionSync bake with four-phase lifecycle guarding. */
+    public static CompletableFuture<MotionSyncSettings.BakeResult> bakeTrackAsync(
+            final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard, final String identity,
+            final Object model, final Object sceneSource, final Object trackGuid, final AnimationTrack track,
+            final MotionSyncSettings.TrackBakeRequest request, final Optional<String> sceneGuid,
+            final AnimationBakeLifecycleEvents bakeLifecycleEvents) {
+        return bakeTrackAsync(resolver, modelGuard, identity, model, sceneSource, trackGuid, track, request,
+                defaultBakeWorkerExecutor(), sceneGuid, bakeLifecycleEvents);
+    }
+
+    /** Strictly event-driven asynchronous track-level MotionSync bake using a caller-provided worker executor. */
+    public static CompletableFuture<MotionSyncSettings.BakeResult> bakeTrackAsync(
+            final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard, final String identity,
+            final Object model, final Object sceneSource, final Object trackGuid, final AnimationTrack track,
+            final MotionSyncSettings.TrackBakeRequest request, final Executor workerExecutor) {
+        return bakeTrackAsync(resolver, modelGuard, identity, model, sceneSource, trackGuid, track, request,
+                workerExecutor, Optional.empty(), null);
     }
 
     /**
      * Strictly event-driven asynchronous track-level MotionSync bake using a caller-provided worker
-     * executor.
-     *
-     * @param resolver verified member resolver for the active Cubism host
-     * @param modelGuard guard verifying the target model is still active
-     * @param identity logical model identity string
-     * @param model native model object
-     * @param sceneSource native {@code CSceneSource}
-     * @param trackGuid native {@code CTrackGuid}
-     * @param track target {@link AnimationTrack} for optional EDT keyframe commit
-     * @param request track-level bake request
-     * @param workerExecutor executor for off-EDT audio analysis and frame stepping
-     * @return future completing with the {@link MotionSyncSettings.BakeResult}
+     * executor and four-phase {@link AnimationBakeLifecycleEvent} guarding.
      */
     public static CompletableFuture<MotionSyncSettings.BakeResult> bakeTrackAsync(
             final VerifiedMemberResolver resolver,
@@ -560,84 +539,56 @@ public final class NativeMotionSyncBridge {
             final Object trackGuid,
             final AnimationTrack track,
             final MotionSyncSettings.TrackBakeRequest request,
-            final Executor workerExecutor) {
+            final Executor workerExecutor,
+            final Optional<String> sceneGuid,
+            final AnimationBakeLifecycleEvents bakeLifecycleEvents) {
         validateTrackBakeRequest(request);
         Objects.requireNonNull(track, "track");
         Objects.requireNonNull(workerExecutor, "workerExecutor");
-        final AtomicBoolean cancelled = new AtomicBoolean(false);
-
-        // Stage 1: brief EDT snapshot of the track's accessible MotionSync setting and bakeSetting.
-        final TrackBakeSnapshot snapshot = EditorHostThread.dispatch(
+        final String trackId = track.guid();
+        return NativeMotionSyncLifecycleSupport.runAsyncPipeline(
+                bakeLifecycleEvents,
+                AnimationBakeLifecycleEvent.Kind.MOTION_SYNC_TRACK,
+                trackId != null ? trackId : identity,
+                sceneGuid,
+                Optional.ofNullable(trackId),
+                Optional.of(request.audioFile().toString()),
                 BAKE_LABEL,
+                workerExecutor,
                 () -> captureTrackBakeSnapshotOnEdt(
-                        resolver, modelGuard, identity, model, sceneSource, trackGuid, request));
-
-        // Stage 2: off-EDT CRI analysis, resampling, and frame stepping on the bounded worker lane.
-        final CompletableFuture<BakeComputation> analysisFuture = CompletableFuture.supplyAsync(
-                () -> analyzeOffEdt(
+                        resolver, modelGuard, identity, model, sceneSource, trackGuid, request),
+                (snapshot, cancelled) -> analyzeOffEdt(
                         resolver,
                         request.audioFile(),
                         request.framesPerSecond(),
                         request.startFrame(),
                         snapshot.bakeSnapshot(),
                         cancelled),
-                workerExecutor);
-
-        // Stage 3: deliver commit to the Swing EDT via invokeLater callback when commitToTrack is true.
-        final CompletableFuture<MotionSyncSettings.BakeResult> resultFuture = new CompletableFuture<>();
-        analysisFuture.whenComplete((computed, failure) -> {
-            if (failure != null) {
-                final Throwable cause =
-                        failure instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : failure;
-                resultFuture.completeExceptionally(cause);
-                return;
-            }
-            if (resultFuture.isCancelled() || cancelled.get()) {
-                return;
-            }
-            if (!request.commitToTrack()) {
-                resultFuture.complete(new MotionSyncSettings.BakeResult(
-                        snapshot.settingId(),
-                        request.framesPerSecond(),
-                        request.startFrame(),
-                        computed.frameCount(),
-                        0,
-                        computed.keyframesByParam()));
-                return;
-            }
-            EdtDispatch.postDeferred("native-motion-sync-bridge", () -> {
-                if (resultFuture.isCancelled() || cancelled.get()) {
-                    return;
-                }
-                try {
+                request.commitToTrack(),
+                computed -> {
                     EditorHostThread.requireHostThread(BAKE_LABEL);
                     modelGuard.requireCurrent(identity, model);
-                    final int keyframesWritten = writeToAnimationTarget(
+                    return writeToAnimationTarget(
                             track,
                             computed.keyframesByParam(),
                             request.startFrame(),
                             computed.frameCount(),
                             request.options());
-                    resultFuture.complete(new MotionSyncSettings.BakeResult(
-                            snapshot.settingId(),
-                            request.framesPerSecond(),
-                            request.startFrame(),
-                            computed.frameCount(),
-                            keyframesWritten,
-                            computed.keyframesByParam()));
-                } catch (final Throwable commitFailure) {
-                    FatalErrors.rethrowIfFatal(commitFailure);
-                    resultFuture.completeExceptionally(commitFailure);
-                }
-            });
-        });
-        resultFuture.whenComplete((ignored, failure) -> {
-            if (resultFuture.isCancelled()) {
-                cancelled.set(true);
-                analysisFuture.cancel(true);
-            }
-        });
-        return resultFuture;
+                },
+                (snapshot, computed) -> new MotionSyncSettings.BakeResult(
+                        snapshot.settingId(),
+                        request.framesPerSecond(),
+                        request.startFrame(),
+                        computed.frameCount(),
+                        0,
+                        computed.keyframesByParam()),
+                (snapshot, computed, written) -> new MotionSyncSettings.BakeResult(
+                        snapshot.settingId(),
+                        request.framesPerSecond(),
+                        request.startFrame(),
+                        computed.frameCount(),
+                        written,
+                        computed.keyframesByParam()));
     }
 
     private static void validateBakeRequest(final MotionSyncSettings.BakeRequest request) {

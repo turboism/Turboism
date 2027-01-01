@@ -354,5 +354,54 @@ final class HookFamilyBeforeVetoContractTest {
             assertEquals(Optional.of("locked-ow"), event.cancellationReason());
         }
         assertThrows(IllegalStateException.class, () -> owViewerEscaped.cancel("late"));
+
+        final AnimationTimelineLifecycleEvent.BeforeVeto animTimelineEscaped;
+        try (AnimationTimelineLifecycleEvent.BeforeVeto.Callback callback =
+                AnimationTimelineLifecycleEvent.BeforeVeto.openCallback(
+                        AnimationTimelineLifecycleEvent.Operation.SET_KEYFRAME,
+                        AnimationTimelineLifecycleEvent.Scope.ATTRIBUTE,
+                        "attr-guid-1",
+                        Optional.of("scene-guid-1"),
+                        Optional.of("track-guid-1"),
+                        Optional.of("live2dParam_ParamAngleX"),
+                        java.util.OptionalInt.of(10),
+                        java.util.OptionalInt.empty())) {
+            final AnimationTimelineLifecycleEvent.BeforeVeto event = callback.event();
+            animTimelineEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(AnimationTimelineLifecycleEvent.Operation.SET_KEYFRAME, event.operation());
+            assertEquals(AnimationTimelineLifecycleEvent.Scope.ATTRIBUTE, event.scope());
+            assertEquals("attr-guid-1", event.subjectGuid());
+            assertEquals(Optional.of("scene-guid-1"), event.sceneGuid());
+            assertEquals(Optional.of("track-guid-1"), event.trackGuid());
+            assertEquals(Optional.of("live2dParam_ParamAngleX"), event.attributeId());
+            assertEquals(java.util.OptionalInt.of(10), event.startFrame());
+            event.cancel("locked-timeline");
+            event.cancel("ignored-second");
+            assertEquals(Optional.of("locked-timeline"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> animTimelineEscaped.cancel("late"));
+
+        final AnimationBakeLifecycleEvent.BeforeVeto animBakeEscaped;
+        try (AnimationBakeLifecycleEvent.BeforeVeto.Callback callback =
+                AnimationBakeLifecycleEvent.BeforeVeto.openCallback(
+                        AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
+                        AnimationBakeLifecycleEvent.Mode.SYNC,
+                        "track-guid-1",
+                        Optional.of("scene-guid-1"),
+                        Optional.of("track-guid-1"),
+                        Optional.of("sound-guid-1"))) {
+            final AnimationBakeLifecycleEvent.BeforeVeto event = callback.event();
+            animBakeEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES, event.kind());
+            assertEquals(AnimationBakeLifecycleEvent.Mode.SYNC, event.mode());
+            assertEquals("track-guid-1", event.targetId());
+            assertEquals(Optional.of("sound-guid-1"), event.audioSourceId());
+            event.cancel("locked-bake");
+            event.cancel("ignored-second");
+            assertEquals(Optional.of("locked-bake"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> animBakeEscaped.cancel("late"));
     }
 }

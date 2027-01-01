@@ -1,10 +1,12 @@
 package dev.turboism.adapter.cubism.command.lipsync;
 
+import dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
+import dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -227,6 +229,7 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
     private final Supplier<Object> activeAnimation;
     private final Function<EditorModelTrackTarget, Object> resolveLive2DModelTrack;
     private volatile GeneratedCreateSceneFromSoundsCallSites callSites;
+    private volatile AnimationBakeLifecycleEvents bakeLifecycleEvents = AnimationBakeLifecycleEvents.NO_OP;
 
     /**
      * Creates a headless executor for creating scenes from audio files.
@@ -354,7 +357,23 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
 
         final Set<Object> existingSceneDocs = snapshotSceneDocs(sites, content);
         final Set<Object> existingResourceEntries = snapshotResourceEntries(sites, resourceManager);
+        final AnimationBakeLifecycleEvents bakeEvents = bakeLifecycleEvents;
+        final String targetId = targetModelName.filter(s -> !s.isBlank()).orElse(modelSrcFile.getName());
+        final Optional<String> audioSourceId =
+                soundFiles.size() == 1 ? Optional.of(soundFiles.get(0).getPath()) : Optional.empty();
+        final Optional<String> vetoReason = bakeEvents.checkBeforeVetoAndPublishBefore(
+                AnimationBakeLifecycleEvent.Kind.CREATE_SCENE_FROM_SOUNDS,
+                AnimationBakeLifecycleEvent.Mode.SYNC,
+                targetId,
+                Optional.empty(),
+                Optional.empty(),
+                audioSourceId);
+        if (vetoReason.isPresent()) {
+            return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
+        }
         boolean editBegun = false;
+        boolean succeeded = false;
+        AnimationBakeLifecycleEvents.BakeMetrics metrics = AnimationBakeLifecycleEvents.BakeMetrics.ZERO;
         try {
             final Object groupUndo =
                     sites.sceneEditModeBeginEdit().invoke(editMode, CREATE_SCENE_FROM_SOUNDS_UNDO_LABEL);
@@ -386,10 +405,12 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
             }
 
             final List<Object> builtScenes = new ArrayList<>(resolvedSoundResources.size());
+            int totalBakedKeyframes = 0;
+            int bakedSceneCount = 0;
             for (int i = 0; i < resolvedSoundResources.size(); i++) {
                 final File soundFile = soundFiles.get(i);
                 final Object soundResource = resolvedSoundResources.get(i);
-                final Object sceneSource = buildSceneForSound(
+                final BuiltSceneResult built = buildSceneForSound(
                         sites,
                         animation,
                         modelCompanion,
@@ -400,7 +421,11 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
                         soundResource,
                         sceneWidth,
                         sceneHeight);
-                builtScenes.add(sceneSource);
+                builtScenes.add(built.sceneSource());
+                if (built.keyframesWritten() > 0) {
+                    bakedSceneCount++;
+                    totalBakedKeyframes += built.keyframesWritten();
+                }
             }
 
             final List<Object> immutableNewSoundResources = List.copyOf(newlyCreatedSoundResources);
@@ -474,6 +499,17 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
             }
             editBegun = false;
             refreshAnimationScenesAndDirty(sites, content);
+            metrics = new AnimationBakeLifecycleEvents.BakeMetrics(
+                    bakedSceneCount, totalBakedKeyframes, immutableBuiltScenes.size());
+            succeeded = true;
+            bakeEvents.publishOn(
+                    AnimationBakeLifecycleEvent.Kind.CREATE_SCENE_FROM_SOUNDS,
+                    AnimationBakeLifecycleEvent.Mode.SYNC,
+                    targetId,
+                    Optional.empty(),
+                    Optional.empty(),
+                    audioSourceId,
+                    metrics);
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, commandId);
         } catch (RuntimeException failure) {
             rollbackAddedSceneDocs(sites, content, existingSceneDocs);
@@ -482,10 +518,31 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
                 cancelOpenAnimationEdit(sites, editMode);
             }
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
+        } finally {
+            bakeEvents.publishAfter(
+                    AnimationBakeLifecycleEvent.Kind.CREATE_SCENE_FROM_SOUNDS,
+                    AnimationBakeLifecycleEvent.Mode.SYNC,
+                    targetId,
+                    Optional.empty(),
+                    Optional.empty(),
+                    audioSourceId,
+                    metrics,
+                    succeeded);
         }
     }
 
-    private Object buildSceneForSound(
+    /**
+     * Binds the session-owned {@link AnimationBakeLifecycleEvents} publisher.
+     *
+     * @param events animation bake lifecycle event publisher
+     */
+    public void bindAnimationBakeLifecycleEvents(final AnimationBakeLifecycleEvents events) {
+        this.bakeLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    private record BuiltSceneResult(Object sceneSource, int keyframesWritten) {}
+
+    private BuiltSceneResult buildSceneForSound(
             final GeneratedCreateSceneFromSoundsCallSites sites,
             final Object animation,
             final Object modelCompanion,
@@ -529,7 +586,7 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
         }
         sites.trackGroupAddChild().invoke(rootTrack, soundTrack, 0, Boolean.TRUE);
 
-        bakeLipSyncIfConfigured(sites, lipSyncEnum, newModelTrack, soundTrack, movieInfo);
+        final int keyframesWritten = bakeLipSyncIfConfigured(sites, lipSyncEnum, newModelTrack, soundTrack, movieInfo);
 
         final Object rawDuration = sites.mediaTrackDuration().invoke(soundTrack);
         if (!(rawDuration instanceof Number durationNum)) {
@@ -541,7 +598,7 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
         sites.movieInfoSetWorkspaceEnd().invoke(movieInfo, duration);
         sites.imageCanvasSetPixelWidth().invoke(canvas, sceneWidth);
         sites.imageCanvasSetPixelHeight().invoke(canvas, sceneHeight);
-        return sceneSource;
+        return new BuiltSceneResult(sceneSource, keyframesWritten);
     }
 
     private void copyVisualTransform(
@@ -596,7 +653,7 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
         }
     }
 
-    private void bakeLipSyncIfConfigured(
+    private int bakeLipSyncIfConfigured(
             final GeneratedCreateSceneFromSoundsCallSites sites,
             final Object lipSyncEnum,
             final Object modelTrack,
@@ -604,20 +661,20 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
             final Object movieInfo) {
         final Object model = sites.trackLive2DModelModel().invoke(modelTrack);
         if (model == null) {
-            return;
+            return 0;
         }
         final Object modelInfo = sites.modelModelInfo().invoke(model);
         if (modelInfo == null) {
-            return;
+            return 0;
         }
         final Object effectParamGroups = sites.modelInfoEffectParameterGroups().invoke(modelInfo);
         if (effectParamGroups == null) {
-            return;
+            return 0;
         }
         final Object rawLipSyncParams = sites.effectParameterGroupsGet().invoke(effectParamGroups, lipSyncEnum);
         if (!(rawLipSyncParams instanceof List<?> lipSyncParams) || lipSyncParams.isEmpty()) {
             // Model has no LIPSYNC parameters configured: skip lip-sync baking without showing HintLipSyncSetting.
-            return;
+            return 0;
         }
 
         final Object lipSyncEffect = sites.trackLive2DModelLipSyncEffect().invoke(modelTrack);
@@ -667,6 +724,7 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
         final int trackEnd = endNum.intValue();
         final int soundStartFrame = startFrameNum.intValue();
 
+        int keyframesWritten = 0;
         for (int frame = trackStart; frame <= trackEnd; frame++) {
             sites.mutableSequenceRemoveDoubleValueAuto().invoke(valueData, frame);
             if ((frame - trackStart) % 2 == 0) {
@@ -675,6 +733,7 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
                 final double level01 =
                         rawLevel instanceof Number n && Double.isFinite(n.doubleValue()) ? n.doubleValue() : 0.0;
                 sites.mutableSequenceSetDoubleValueAuto().invoke(valueData, frame, level01);
+                keyframesWritten++;
             }
         }
 
@@ -682,6 +741,7 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
         if (seqCompanion != null) {
             sites.mutableSequenceOptimizeCurve().invoke(seqCompanion, valueData, null);
         }
+        return keyframesWritten;
     }
 
     private void addBuiltScenes(

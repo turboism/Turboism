@@ -136,7 +136,8 @@ final class PermissionCheckedModel implements CubismModel {
         facade.requireModelWrite("model.replaceEffectParameterGroups");
         final dev.turboism.sdk.cubism.model.EffectParameterGroups.DocumentSpec checked =
                 Objects.requireNonNull(spec, "spec");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.REPLACE_EFFECT_PARAMETER_GROUPS,
                 delegate.id().value(),
                 () -> delegate.replaceEffectParameterGroups(checked));
@@ -154,7 +155,8 @@ final class PermissionCheckedModel implements CubismModel {
         facade.requireModelWrite("model.replaceMotionSyncSettings");
         final dev.turboism.sdk.cubism.model.MotionSyncSettings.DocumentSpec checked =
                 Objects.requireNonNull(spec, "spec");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.REPLACE_MOTION_SYNC_SETTINGS,
                 delegate.id().value(),
                 () -> delegate.replaceMotionSyncSettings(checked));
@@ -166,8 +168,11 @@ final class PermissionCheckedModel implements CubismModel {
         facade.requireModelWrite("model.bakeMotionSync");
         final dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest checked =
                 Objects.requireNonNull(request, "request");
-        return facade.runSemanticWithOutcome(
-                CubismOperation.BAKE_MOTION_SYNC, delegate.id().value(), () -> delegate.bakeMotionSync(checked));
+        return facade.runVetoGuardedSemantic(
+                delegate,
+                CubismOperation.BAKE_MOTION_SYNC,
+                delegate.id().value(),
+                () -> delegate.bakeMotionSync(checked));
     }
 
     @Override
@@ -176,8 +181,11 @@ final class PermissionCheckedModel implements CubismModel {
         facade.requireModelWrite("model.bakeMotionSyncAsync");
         final dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest checked =
                 Objects.requireNonNull(request, "request");
-        return facade.runSemanticAsyncWithOutcome(
-                CubismOperation.BAKE_MOTION_SYNC, delegate.id().value(), () -> delegate.bakeMotionSyncAsync(checked));
+        return facade.runVetoGuardedSemanticAsync(
+                delegate,
+                CubismOperation.BAKE_MOTION_SYNC,
+                delegate.id().value(),
+                () -> delegate.bakeMotionSyncAsync(checked));
     }
 
     @Override
@@ -187,8 +195,11 @@ final class PermissionCheckedModel implements CubismModel {
         facade.requireFileRead("model.bakeMotionSync");
         final dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest bakeRequest =
                 resolveUserFileBakeRequest(request);
-        return facade.runSemanticWithOutcome(
-                CubismOperation.BAKE_MOTION_SYNC, delegate.id().value(), () -> delegate.bakeMotionSync(bakeRequest));
+        return facade.runVetoGuardedSemantic(
+                delegate,
+                CubismOperation.BAKE_MOTION_SYNC,
+                delegate.id().value(),
+                () -> delegate.bakeMotionSync(bakeRequest));
     }
 
     @Override
@@ -198,7 +209,8 @@ final class PermissionCheckedModel implements CubismModel {
         facade.requireFileRead("model.bakeMotionSyncAsync");
         final dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest bakeRequest =
                 resolveUserFileBakeRequest(request);
-        return facade.runSemanticAsyncWithOutcome(
+        return facade.runVetoGuardedSemanticAsync(
+                delegate,
                 CubismOperation.BAKE_MOTION_SYNC,
                 delegate.id().value(),
                 () -> delegate.bakeMotionSyncAsync(bakeRequest));

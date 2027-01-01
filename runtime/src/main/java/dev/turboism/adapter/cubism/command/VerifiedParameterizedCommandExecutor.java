@@ -322,6 +322,8 @@ interface VerifiedParameterizedCommandExecutor {
         private volatile ParameterStructureLifecycleEvents boundParameterStructureLifecycleEvents;
         private volatile Supplier<String> boundParameterStructureModelIdentitySupplier;
         private volatile TextureAtlasLifecycleEvents boundTextureAtlasLifecycleEvents;
+        private volatile dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents
+                boundAnimationBakeLifecycleEvents;
 
         LazyAdapterState(
                 final String appInstanceAlias,
@@ -494,6 +496,11 @@ interface VerifiedParameterizedCommandExecutor {
             if (textureAtlasEvents != null) {
                 operations.bindTextureAtlasLifecycleEvents(textureAtlasEvents);
             }
+            final dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents animationBakeEvents =
+                    boundAnimationBakeLifecycleEvents;
+            if (animationBakeEvents != null) {
+                operations.bindAnimationBakeLifecycleEvents(animationBakeEvents);
+            }
         }
 
         void bindPsdTextureReplaceLifecycleEvents(
@@ -546,6 +553,16 @@ interface VerifiedParameterizedCommandExecutor {
                 boundTextureAtlasLifecycleEvents = events;
                 if (typed != null) typed.bindTextureAtlasLifecycleEvents(events);
                 if (typedFileCommands != null) typedFileCommands.bindTextureAtlasLifecycleEvents(events);
+            }
+        }
+
+        void bindAnimationBakeLifecycleEvents(
+                final dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents events) {
+            Objects.requireNonNull(events, "events");
+            synchronized (initLock) {
+                boundAnimationBakeLifecycleEvents = events;
+                if (typed != null) typed.bindAnimationBakeLifecycleEvents(events);
+                if (typedFileCommands != null) typedFileCommands.bindAnimationBakeLifecycleEvents(events);
             }
         }
 

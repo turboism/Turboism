@@ -8,8 +8,10 @@ import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsBridge;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
+import dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.timeline.AnimationTimelineLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.EditorAnimationTimelineAccess;
 import dev.turboism.adapter.cubism.editor.timeline.GeneratedEditorTimelineCallSites;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -146,6 +148,14 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
 
     void bindAnimationResourceLifecycleEvents(final AnimationResourceLifecycleEvents events) {
         this.animationResourceLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    void bindAnimationTimelineLifecycleEvents(final AnimationTimelineLifecycleEvents events) {
+        this.animationTimelineLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    void bindAnimationBakeLifecycleEvents(final AnimationBakeLifecycleEvents events) {
+        this.animationBakeLifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     void bindAnimationParameterGroupLifecycleEvents(final AnimationParameterGroupLifecycleEvents events) {
@@ -635,6 +645,8 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                         physicsAuthoringRuntime,
                         animationResourceLifecycleEvents,
                         animationParameterGroupLifecycleEvents,
+                        animationTimelineLifecycleEvents,
+                        animationBakeLifecycleEvents,
                         this::timelineHandles)
                 : null;
         final List<AnimationDocument> documents = new ArrayList<>();

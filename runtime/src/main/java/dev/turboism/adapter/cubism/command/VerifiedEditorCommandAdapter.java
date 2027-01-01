@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.command;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -794,6 +795,16 @@ public final class VerifiedEditorCommandAdapter
      */
     public void bindTextureAtlasLifecycleEvents(final TextureAtlasLifecycleEvents events) {
         state.bindTextureAtlasLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session-owned {@link AnimationBakeLifecycleEvents} publisher for parameterized
+     * animation-bake commands such as {@code CREATE_SCENE_FROM_SOUNDS}.
+     *
+     * @param events the session animation-bake lifecycle publisher
+     */
+    public void bindAnimationBakeLifecycleEvents(final AnimationBakeLifecycleEvents events) {
+        state.bindAnimationBakeLifecycleEvents(events);
     }
 
     @Override

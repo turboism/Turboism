@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.EditorRawImagePsdReimportAccess;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.timeline.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -1065,6 +1066,12 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         state.bindTextureAtlasLifecycleEvents(events);
     }
 
+    private volatile AnimationBakeLifecycleEvents animationBakeLifecycleEvents = AnimationBakeLifecycleEvents.NO_OP;
+
+    void bindAnimationBakeLifecycleEvents(final AnimationBakeLifecycleEvents events) {
+        this.animationBakeLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
     EditorCommandResult execute(final EditorParameterizedRequest request) {
         return execute(request, null);
     }
@@ -1142,17 +1149,13 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
             return VerifiedEditorFileCommandOperations.VideoRenderStaging.immediate(
                     new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId()));
         }
-        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
-                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
-        return fileOps.renderVideoFramesOnEdt(command);
+        return fileOps().renderVideoFramesOnEdt(command);
     }
 
     EditorCommandResult encodeRenderedVideoOffEdt(
             final ResolvedEditorFileCommand command,
             final VerifiedEditorFileCommandOperations.VideoRenderStaging staging) {
-        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
-                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
-        return fileOps.encodeRenderedVideoOffEdt(command, staging);
+        return fileOps().encodeRenderedVideoOffEdt(command, staging);
     }
 
     CollectedAnimationExporter.CollectedAnimationStaging prepareCollectedAnimationOnEdt(
@@ -1162,9 +1165,7 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
             return CollectedAnimationExporter.CollectedAnimationStaging.immediate(
                     new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId()));
         }
-        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
-                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
-        return fileOps.prepareCollectedAnimationOnEdt(command);
+        return fileOps().prepareCollectedAnimationOnEdt(command);
     }
 
     EditorCommandResult exportCollectedAnimationOffEdt(
@@ -1175,22 +1176,22 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         if (!command.command().supports(resolver.cubismVersion())) {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
         }
-        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
-                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
-        return fileOps.exportCollectedAnimationOffEdt(command, staging);
+        return fileOps().exportCollectedAnimationOffEdt(command, staging);
     }
 
-    EditorCommandResult executeCreateSceneFromSounds(
-            final java.util.List<File> soundFiles, final java.util.Optional<String> targetModelName) {
-        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
-                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
-        return fileOps.createSceneFromSounds(soundFiles, targetModelName);
+    EditorCommandResult executeCreateSceneFromSounds(final java.util.List<File> soundFiles, final Optional<String> targetModelName) {
+        return fileOps().createSceneFromSounds(soundFiles, targetModelName);
     }
 
     dev.turboism.sdk.cubism.model.PartPackageSummary inspectModelPartPackage(final Path sourceFile) {
-        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
+        return fileOps().inspectModelPartPackage(sourceFile);
+    }
+
+    private VerifiedEditorFileCommandOperations fileOps() {
+        final VerifiedEditorFileCommandOperations ops = new VerifiedEditorFileCommandOperations(
                 resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
-        return fileOps.inspectModelPartPackage(sourceFile);
+        ops.bindAnimationBakeLifecycleEvents(animationBakeLifecycleEvents);
+        return ops;
     }
 
     private EditorCommandResult openModel(final ResolvedEditorFileCommand command) {

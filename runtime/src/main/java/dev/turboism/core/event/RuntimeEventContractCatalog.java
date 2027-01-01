@@ -9,9 +9,11 @@ import dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AnimationBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
@@ -131,6 +133,8 @@ public final class RuntimeEventContractCatalog {
             EditorClipboardLifecycleEvent.class,
             TextureAtlasLifecycleEvent.class,
             AnimationResourceLifecycleEvent.class,
+            AnimationTimelineLifecycleEvent.class,
+            AnimationBakeLifecycleEvent.class,
             AnimationParameterBookmarkLifecycleEvent.class,
             AnimationParameterGroupLifecycleEvent.class,
             ShapeCopyPasteLifecycleEvent.class,
@@ -203,6 +207,8 @@ public final class RuntimeEventContractCatalog {
             MirrorRelationLifecycleEvent.class,
             PsdTextureReplaceLifecycleEvent.class,
             AnimationResourceLifecycleEvent.class,
+            AnimationTimelineLifecycleEvent.class,
+            AnimationBakeLifecycleEvent.class,
             AnimationParameterBookmarkLifecycleEvent.class,
             AnimationParameterGroupLifecycleEvent.class,
             ShapeCopyPasteLifecycleEvent.class,
