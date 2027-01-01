@@ -24,11 +24,13 @@ on:
     paths:
       - 'tooling/rulesets/**'
       - 'scripts/sync_downstream_rulesets.py'
+      - 'scripts/ruleset_reporting.py'
       - '.github/workflows/audit-rulesets.yml'
   pull_request:
     paths:
       - 'tooling/rulesets/**'
       - 'scripts/sync_downstream_rulesets.py'
+      - 'scripts/ruleset_reporting.py'
       - '.github/workflows/audit-rulesets.yml'
 
 permissions:
