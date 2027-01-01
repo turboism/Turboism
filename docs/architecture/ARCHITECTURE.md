@@ -336,13 +336,27 @@ Permission ids are declared at the granularity a reviewer must approve and the r
 
 Rewriting host UI through a runtime service is governed by that service's own capability and
 permission contract. It is not a `ui.*` contribution and neither requires nor implies one, and
-it is not a blanket UI grant. Two shipped instances: `physics-editor` rewrites the native
-Physics Settings surface through `PhysicsEditorService` holding only
-`turboism.cubism.model.write`, and `protected-export` drives the native Export Settings dialog
-through `ExportSettingsContributionService` holding only `turboism.cubism.model.read`. Each such
-service owns the admission, host-identity, generation, lifecycle and audit rules for the surface
-it rewrites, and a plugin that attaches its own host UI still declares the matching `ui.*`
-contribution permission.
+it is not a blanket UI grant. Two shipped instances: `physics-editor-group-batch` (one of the
+four standalone plugins split out of the retired `physics-editor`, alongside
+`physics-gif-recorder`, `physics-runtime-parameter-monitor`, and
+`physics-step-response-diagnostics`) rewrites the native Physics Settings surface through
+`PhysicsEditorService` holding only `turboism.cubism.model.write`, and `protected-export`
+drives the native Export Settings dialog through `ExportSettingsContributionService` holding
+only `turboism.cubism.model.read`. Each such service owns the admission, host-identity,
+generation, lifecycle and audit rules for the surface it rewrites, and a plugin that attaches
+its own host UI still declares the matching `ui.*` contribution permission.
+
+Runtime enforcement is driven by a single declarative policy source of truth:
+`runtime/src/main/resources/dev/turboism/permissions/sdk-permission-policy.json`
+(`turboism.sdk-permission-policy/v1`). `SdkPermissionPolicyContract` parses and validates this
+contract at initialization—failing fast on missing resources, unknown classes, duplicate entries,
+or unknown permission ids—and feeds `ServiceGateInstaller`, gateway service discovery and
+per-method permission rules, capability write fallbacks, and
+`EventSubscriptionPermissionCatalog`. To prevent hand-written permission wrappers from regrowing
+outside the declarative contract, `PermissionConvergenceRatchetEvaluator` enforces the
+`permissionConvergence` limits in `gradle/boundaries/ratchets.json`, capping both the legacy
+`PermissionChecked*.java` decorator footprint and explicit domain branches in
+`GatewayPermissionPrimitives.ExplicitDomain`.
 
 Ownership, namespace, quota, lifecycle, and cleanup then bound what a granted plugin may do at runtime; they complement a declared permission rather than replace it. Plugin-private facilities that cannot cross a risk boundary — localization, the plugin logger and paths, bounded task scheduling, the disposable scope — carry no dedicated permission id.
 
