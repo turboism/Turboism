@@ -549,6 +549,111 @@ final class LocalMeshTopologySupport {
         return edges;
     }
 
+    static LocalMeshTopologyKernel.Result localRetriangulate(
+            final List<Point2> positions,
+            final List<Point2> uvs,
+            final List<Integer> triangleIndices,
+            final Set<Integer> targetTriangles,
+            final Set<Integer> targetVertices,
+            final List<int[]> preservedConstraints) {
+        validateInputMesh(positions, uvs, triangleIndices);
+        final int origVerts = positions.size();
+        final int origTris = triangleIndices.size() / TRIANGLE_STRIDE;
+
+        final Set<Integer> selected = new LinkedHashSet<>();
+        if (targetTriangles != null) {
+            for (final Integer t : targetTriangles) {
+                if (t == null) {
+                    throw new IllegalArgumentException("targetTriangles must not contain null");
+                }
+                requireTriangleInBounds(t, origTris);
+                selected.add(t);
+            }
+        }
+        if (selected.isEmpty() && targetVertices != null && !targetVertices.isEmpty()) {
+            final Set<Integer> vSet = new java.util.HashSet<>();
+            for (final Integer v : targetVertices) {
+                if (v == null) {
+                    throw new IllegalArgumentException("targetVertices must not contain null");
+                }
+                requireVertexInBounds(v, origVerts);
+                vSet.add(v);
+            }
+            for (int t = 0; t < origTris; t++) {
+                final int a = triangleIndices.get(t * TRIANGLE_STRIDE);
+                final int b = triangleIndices.get(t * TRIANGLE_STRIDE + 1);
+                final int c = triangleIndices.get(t * TRIANGLE_STRIDE + 2);
+                if (vSet.contains(a) || vSet.contains(b) || vSet.contains(c)) {
+                    selected.add(t);
+                }
+            }
+        }
+        if (selected.isEmpty()) {
+            throw new IllegalArgumentException("local_retriangulate requires at least one target triangle or vertex");
+        }
+
+        final List<Integer> localGlobalIds = new ArrayList<>();
+        final Set<Integer> localGlobalSet = new LinkedHashSet<>();
+        for (final int t : selected) {
+            final int a = triangleIndices.get(t * TRIANGLE_STRIDE);
+            final int b = triangleIndices.get(t * TRIANGLE_STRIDE + 1);
+            final int c = triangleIndices.get(t * TRIANGLE_STRIDE + 2);
+            if (localGlobalSet.add(a)) localGlobalIds.add(a);
+            if (localGlobalSet.add(b)) localGlobalIds.add(b);
+            if (localGlobalSet.add(c)) localGlobalIds.add(c);
+        }
+
+        final List<int[]> boundaryEdges = extractSubregionDirectedBoundary(triangleIndices, selected);
+        final List<List<Integer>> rings = traceClosedLoops(boundaryEdges);
+        if (rings.isEmpty()) {
+            throw new IllegalArgumentException("local_retriangulate subregion has no valid closed boundary");
+        }
+
+        final Set<Long> extraConstraints = new LinkedHashSet<>();
+        if (preservedConstraints != null) {
+            for (final int[] pair : preservedConstraints) {
+                if (pair == null || pair.length < EDGE_ENDPOINTS) {
+                    throw new IllegalArgumentException("constraint edge must have 2 vertex indices");
+                }
+                requireVertexInBounds(pair[0], origVerts);
+                requireVertexInBounds(pair[1], origVerts);
+                if (pair[0] != pair[1] && localGlobalSet.contains(pair[0]) && localGlobalSet.contains(pair[1])) {
+                    extraConstraints.add(edgeKey(pair[0], pair[1]));
+                }
+            }
+        }
+
+        final List<Integer> rebuilt = retriangulateLocalRegion(positions, localGlobalIds, rings, extraConstraints);
+        if (rebuilt.isEmpty()) {
+            throw new IllegalArgumentException("local_retriangulate produced no valid triangles");
+        }
+
+        final List<Integer> outIndices = new ArrayList<>(triangleIndices.size());
+        for (int t = 0; t < origTris; t++) {
+            if (!selected.contains(t)) {
+                outIndices.add(triangleIndices.get(t * TRIANGLE_STRIDE));
+                outIndices.add(triangleIndices.get(t * TRIANGLE_STRIDE + 1));
+                outIndices.add(triangleIndices.get(t * TRIANGLE_STRIDE + 2));
+            }
+        }
+        outIndices.addAll(rebuilt);
+
+        return new LocalMeshTopologyKernel.Result(
+                positions,
+                uvs,
+                outIndices,
+                initialProvenances(origVerts),
+                new LocalMeshTopologyKernel.TopologySummary(
+                        origVerts,
+                        origVerts,
+                        0,
+                        0,
+                        origTris,
+                        outIndices.size() / TRIANGLE_STRIDE,
+                        rebuilt.size() / TRIANGLE_STRIDE,
+                        selected.size()));
+    }
+
     static long edgeKey(final int u, final int v) {
         final int lo = Math.min(u, v);
         final int hi = Math.max(u, v);

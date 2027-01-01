@@ -40,6 +40,8 @@ final class GatewayCubismDomainPolicy {
             HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_EDIT);
     static final HandleCapabilityScope SCOPE_DEFORM_BRUSH_ACCESS = HandleCapabilityScope.full(
             Set.of(), Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_EDIT));
+    static final HandleCapabilityScope SCOPE_TEMP_SNAPSHOT_ACCESS = HandleCapabilityScope.full(
+            Set.of(), Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_EDIT));
     static final HandleCapabilityScope SCOPE_NETWORK_READ =
             HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_NETWORK);
 

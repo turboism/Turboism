@@ -45,7 +45,6 @@ public final class NativeModelTemplateResolver {
     private static final String LABEL_COLOR_TYPE = "com.live2d.cubism.doc.model.CLabelColorType";
     private static final String C_COLOR = "com.live2d.type.CColor";
     static final String MODEL_SOURCE = "com.live2d.cubism.doc.model.CModelSource";
-    static final String MODEL = "com.live2d.cubism.doc.model.CModel";
     static final String COMPLETE_PACK = "com.live2d.cubism.pack.CECompletePack";
     static final String MODELING_DOC = "com.live2d.cubism.doc.modeling.CModelingDocument";
     static final String DRAWABLE_GUID = "com.live2d.type.CDrawableGuid";

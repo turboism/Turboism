@@ -313,6 +313,17 @@ private fun checkSourceRatchets(root: Project, state: BoundaryState) {
                 .forEach(state::reject)
         }
     }
+    val coreModules =
+        root.subprojects
+            .filter { it.path == ":runtime" || isGovernedProductionModule(it) }
+            .associate { it.path to it.file("src/main/java").toPath() }
+    SourceRatchetEvaluator.evaluateUnmanagedHighDensityCoreDirectories(
+            rootPath,
+            coreModules,
+            ratchetsConfig.directoryRatchets(),
+            SourceRatchetEvaluator.UNMANAGED_CORE_DIRECTORY_FILE_THRESHOLD,
+        )
+        .forEach(state::reject)
 }
 
 private fun checkProjectDependencies(subproject: Project, state: BoundaryState) {

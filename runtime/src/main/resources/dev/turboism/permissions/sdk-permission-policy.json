@@ -758,6 +758,32 @@
       }
     }
   }, {
+    "api": "dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService",
+    "serviceGate": false,
+    "topLevelService": false,
+    "capabilityWritePermission": "turboism.cubism.edit",
+    "gateway": {
+      "phase": "POST_FACADE",
+      "allowObjectReadMethods": true,
+      "methods": [ {
+        "method": "isAvailable",
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      }, {
+        "method": "state",
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      } ],
+      "objectReadRule": {
+        "requiredAll": [ "turboism.cubism.model.read" ],
+        "access": "READ"
+      },
+      "defaultRule": {
+        "requiredAll": [ "turboism.cubism.edit" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
     "api": "dev.turboism.sdk.cubism.core.OwnedMoc",
     "serviceGate": true,
     "topLevelService": false,

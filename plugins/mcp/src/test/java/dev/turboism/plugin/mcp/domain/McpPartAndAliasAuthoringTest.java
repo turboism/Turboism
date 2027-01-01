@@ -12,7 +12,6 @@ import dev.turboism.plugin.mcp.domain.common.McpKeyformWritePlan;
 import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpStoredSnapshotVerification;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
-import dev.turboism.plugin.mcp.domain.keyform.McpKeyformPreview;
 import dev.turboism.plugin.mcp.domain.keyform.McpKeyformWriteDomain;
 import dev.turboism.plugin.mcp.domain.keyform.McpKeyformWriteSchemas;
 import dev.turboism.plugin.mcp.domain.session.McpProductionDomainCatalog;
@@ -170,7 +169,7 @@ final class McpPartAndAliasAuthoringTest {
     }
 
     @Test
-    void keyformWritePlanPreviewAndSchemasSupportPartAndAliasAndRejectInvalidTargets() {
+    void keyformWritePlanAndSchemasSupportPartAndAliasAndRejectInvalidTargets() {
         final var partSnap = partSnapshot(false);
         final var partEdit = Map.<String, Object>of(
                 "formGuid",
@@ -191,16 +190,14 @@ final class McpPartAndAliasAuthoringTest {
         assertEquals(Optional.of(650), partPlan.values().get(0).drawOrder());
         assertEquals(Optional.of(TINT), partPlan.values().get(0).multiplyColor());
         assertEquals(Optional.of(GLOW), partPlan.values().get(0).screenColor());
+        assertEquals(0.8f, partPlan.before().forms().get(1).opacity());
+        assertEquals(Optional.of(550), partPlan.before().forms().get(1).drawOrder());
+        assertEquals(Optional.of(WHITE), partPlan.before().forms().get(1).multiplyColor());
+        assertEquals(Optional.of(BLACK), partPlan.before().forms().get(1).screenColor());
         assertEquals(0.4f, partPlan.after().forms().get(1).opacity());
         assertEquals(Optional.of(650), partPlan.after().forms().get(1).drawOrder());
-
-        final var partPreview = McpKeyformPreview.summary(partPlan);
-        assertEquals(1, partPreview.get("requestedForms"));
-        assertEquals(1L, partPreview.get("changedForms"));
-        assertEquals(1, partPreview.get("changedOpacities"));
-        assertEquals(1, partPreview.get("changedDrawOrders"));
-        final var partFields = (List<?>) ((Map<?, ?>) ((List<?>) partPreview.get("forms")).get(0)).get("changedFields");
-        assertTrue(partFields.containsAll(List.of("opacity", "drawOrder", "multiplyColor", "screenColor")));
+        assertEquals(Optional.of(TINT), partPlan.after().forms().get(1).multiplyColor());
+        assertEquals(Optional.of(GLOW), partPlan.after().forms().get(1).screenColor());
 
         // Default Part form rejected.
         assertThrows(
@@ -215,7 +212,7 @@ final class McpPartAndAliasAuthoringTest {
                 () -> McpKeyformWritePlan.prepare(
                         partWithMorph, List.of(Map.of("formGuid", "pf1", "coordinates", COORD_1, "opacity", 0.2))));
 
-        // Alias plan & preview.
+        // Alias plan.
         final var aliasSnap = aliasSnapshot(false);
         final var aliasEdit = Map.<String, Object>of(
                 "formGuid",
@@ -233,12 +230,14 @@ final class McpPartAndAliasAuthoringTest {
         assertEquals(Optional.of(700), aliasPlan.values().get(0).drawOrder());
         assertEquals(Optional.of(TINT), aliasPlan.values().get(0).multiplyColor());
         assertEquals(Optional.empty(), aliasPlan.values().get(0).screenColor());
-
-        final var aliasPreview = McpKeyformPreview.summary(aliasPlan);
-        assertEquals(1, aliasPreview.get("requestedForms"));
-        assertEquals(1L, aliasPreview.get("changedForms"));
-        assertEquals(1, aliasPreview.get("changedOpacities"));
-        assertEquals(1, aliasPreview.get("changedDrawOrders"));
+        assertEquals(0.9f, aliasPlan.before().forms().get(1).opacity());
+        assertEquals(Optional.of(520), aliasPlan.before().forms().get(1).drawOrder());
+        assertEquals(Optional.of(WHITE), aliasPlan.before().forms().get(1).multiplyColor());
+        assertEquals(Optional.of(BLACK), aliasPlan.before().forms().get(1).screenColor());
+        assertEquals(0.6f, aliasPlan.after().forms().get(1).opacity());
+        assertEquals(Optional.of(700), aliasPlan.after().forms().get(1).drawOrder());
+        assertEquals(Optional.of(TINT), aliasPlan.after().forms().get(1).multiplyColor());
+        assertEquals(Optional.of(BLACK), aliasPlan.after().forms().get(1).screenColor());
 
         // Default Alias form rejected.
         assertThrows(

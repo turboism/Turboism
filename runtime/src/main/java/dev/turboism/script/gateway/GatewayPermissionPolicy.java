@@ -360,6 +360,13 @@ final class GatewayPermissionPolicy {
                         PermissionIds.TURBOISM_CUBISM_EDIT);
                 return GatewayCubismDomainPolicy.SCOPE_DEFORM_BRUSH_ACCESS;
             }
+            if ("tempSnapshots".equals(memberName)) {
+                GatewayPermissionPrimitives.requireAnyPermission(
+                        grantedPermissionIds,
+                        PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                        PermissionIds.TURBOISM_CUBISM_EDIT);
+                return GatewayCubismDomainPolicy.SCOPE_TEMP_SNAPSHOT_ACCESS;
+            }
         }
         if (metadata.gatewayPolicy() != null) {
             return GatewayPermissionPrimitives.enforceGatewayServicePolicy(

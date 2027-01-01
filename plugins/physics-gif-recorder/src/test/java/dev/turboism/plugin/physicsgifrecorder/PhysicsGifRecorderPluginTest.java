@@ -18,6 +18,7 @@ import dev.turboism.sdk.cubism.preview.PreviewFrame;
 import dev.turboism.sdk.cubism.preview.PreviewFrameService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSourceClosedException;
+import dev.turboism.sdk.cubism.preview.PreviewRawFrame;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.PluginServices;
@@ -565,6 +566,254 @@ class PhysicsGifRecorderPluginTest {
         } finally {
             controller.close();
         }
+    }
+
+    @Test
+    void recordingUsesCaptureRawAsyncStagingAndExportsBitExactFrames() throws Exception {
+        final java.nio.file.Path tempRoot = java.nio.file.Files.createTempDirectory("physics-recorder-raw-");
+        try {
+            final int width = 24;
+            final int height = 16;
+            final java.awt.image.BufferedImage expectedFrame =
+                    PngSequenceExporterTest.gradientRgbaFrame(width, height, 17);
+            final PreviewRawFrame rawFrame = toRawRgbaFrame(expectedFrame);
+            final AtomicInteger rawCaptures = new AtomicInteger();
+            final AtomicInteger pngCaptures = new AtomicInteger();
+            final PreviewFrameSource rawSource = new PreviewFrameSource() {
+                @Override
+                public String surfaceId() {
+                    return "cubism.preview.raw";
+                }
+
+                @Override
+                public int width() {
+                    return width;
+                }
+
+                @Override
+                public int height() {
+                    return height;
+                }
+
+                @Override
+                public CompletionStage<PreviewFrame> capture() {
+                    pngCaptures.incrementAndGet();
+                    throw new AssertionError("recording loop must call captureRaw(), not capture()");
+                }
+
+                @Override
+                public CompletionStage<PreviewRawFrame> captureRaw() {
+                    rawCaptures.incrementAndGet();
+                    return CompletableFuture.completedFuture(rawFrame);
+                }
+
+                @Override
+                public Registration attachControls(
+                        final PanelView content, final BiConsumer<String, Optional<UiActionEvent>> actionIds) {
+                    return () -> {};
+                }
+
+                @Override
+                public void updateControls(final PanelView content) {}
+
+                @Override
+                public void close() {}
+            };
+
+            final java.nio.file.Path seqDir = tempRoot.resolve("seq");
+            final List<String> outcomes = new CopyOnWriteArrayList<>();
+            final GifRecordingController controller = new GifRecordingController(
+                    TestLocalization.ENGLISH,
+                    NoopPluginLogger.INSTANCE,
+                    FakeDirectUiScheduler.direct(),
+                    (severity, message) -> outcomes.add(severity + ":" + message),
+                    (w, h, previousFailure) -> new GifExportSettingsDialog.Settings(
+                            seqDir,
+                            w,
+                            h,
+                            Long.MAX_VALUE,
+                            "",
+                            GifExportSettingsDialog.Format.PNG_SEQUENCE,
+                            true,
+                            java.awt.Color.WHITE),
+                    FrameStagingDirectory.DEFAULT_MAX_STAGING_BYTES);
+            try {
+                controller.bind(rawSource);
+                controller.command(GifRecordingController.Command.RECORD_PAUSE);
+                await(() -> rawCaptures.get() >= 3, "recording must capture multiple raw frames");
+                controller.command(GifRecordingController.Command.STOP);
+                await(
+                        () -> controller.state() == GifRecordingController.State.IDLE && !outcomes.isEmpty(),
+                        "export after async raw staging must complete");
+
+                assertEquals(0, pngCaptures.get(), "capture() must not be called when captureRaw() is available");
+                assertTrue(outcomes.get(0).startsWith("INFO:"), "unexpected outcome: " + outcomes);
+                PngSequenceExporterTest.assertPixelsBitExact(
+                        expectedFrame,
+                        javax.imageio.ImageIO.read(
+                                seqDir.resolve("physics_0001.png").toFile()));
+                assertFalse(
+                        java.nio.file.Files.exists(controller.lastStagingDirectory()),
+                        "staging directory must be deleted after export");
+                assertNoLiveStagerThreads();
+            } finally {
+                controller.close();
+            }
+        } finally {
+            PluginRecursiveDeletes.deleteQuietly(tempRoot);
+        }
+    }
+
+    @Test
+    void stagingLimitExceededAbortsRecordingAndCleansUpStagingAndWorkers() throws Exception {
+        final PreviewRawFrame rawFrame = toRawRgbaFrame(PngSequenceExporterTest.gradientRgbaFrame(32, 32, 5));
+        final PreviewFrameSource rawSource = new PreviewFrameSource() {
+            @Override
+            public String surfaceId() {
+                return "cubism.preview.limit";
+            }
+
+            @Override
+            public int width() {
+                return 32;
+            }
+
+            @Override
+            public int height() {
+                return 32;
+            }
+
+            @Override
+            public CompletionStage<PreviewFrame> capture() {
+                throw new AssertionError("expected captureRaw()");
+            }
+
+            @Override
+            public CompletionStage<PreviewRawFrame> captureRaw() {
+                return CompletableFuture.completedFuture(rawFrame);
+            }
+
+            @Override
+            public Registration attachControls(
+                    final PanelView content, final BiConsumer<String, Optional<UiActionEvent>> actionIds) {
+                return () -> {};
+            }
+
+            @Override
+            public void updateControls(final PanelView content) {}
+
+            @Override
+            public void close() {}
+        };
+        final List<String> outcomes = new CopyOnWriteArrayList<>();
+        final GifRecordingController controller = new GifRecordingController(
+                TestLocalization.ENGLISH,
+                NoopPluginLogger.INSTANCE,
+                FakeDirectUiScheduler.direct(),
+                (severity, message) -> outcomes.add(severity + ":" + message),
+                null,
+                16L);
+        try {
+            controller.bind(rawSource);
+            controller.command(GifRecordingController.Command.RECORD_PAUSE);
+            await(
+                    () -> controller.state() == GifRecordingController.State.IDLE && !outcomes.isEmpty(),
+                    "exceeding maxStagingBytes must abort recording and return to IDLE");
+            assertTrue(outcomes.get(0).startsWith("WARNING:"), "expected warning outcome: " + outcomes);
+            assertFalse(
+                    java.nio.file.Files.exists(controller.lastStagingDirectory()),
+                    "staging directory must be deleted when staging limit is exceeded");
+            assertNoLiveStagerThreads();
+        } finally {
+            controller.close();
+        }
+    }
+
+    @Test
+    void captureRawFailureFailsFastAndReleasesAllResources() throws Exception {
+        final PreviewFrameSource failingRawSource = new PreviewFrameSource() {
+            @Override
+            public String surfaceId() {
+                return "cubism.preview.raw-fail";
+            }
+
+            @Override
+            public int width() {
+                return 16;
+            }
+
+            @Override
+            public int height() {
+                return 16;
+            }
+
+            @Override
+            public CompletionStage<PreviewFrame> capture() {
+                throw new AssertionError("expected captureRaw()");
+            }
+
+            @Override
+            public CompletionStage<PreviewRawFrame> captureRaw() {
+                final CompletableFuture<PreviewRawFrame> failed = new CompletableFuture<>();
+                failed.completeExceptionally(new IllegalStateException("GPU readback error"));
+                return failed;
+            }
+
+            @Override
+            public Registration attachControls(
+                    final PanelView content, final BiConsumer<String, Optional<UiActionEvent>> actionIds) {
+                return () -> {};
+            }
+
+            @Override
+            public void updateControls(final PanelView content) {}
+
+            @Override
+            public void close() {}
+        };
+        final List<String> outcomes = new CopyOnWriteArrayList<>();
+        final GifRecordingController controller = new GifRecordingController(
+                TestLocalization.ENGLISH,
+                NoopPluginLogger.INSTANCE,
+                FakeDirectUiScheduler.direct(),
+                (severity, message) -> outcomes.add(severity + ":" + message));
+        try {
+            controller.bind(failingRawSource);
+            controller.command(GifRecordingController.Command.RECORD_PAUSE);
+            await(
+                    () -> controller.state() == GifRecordingController.State.IDLE && !outcomes.isEmpty(),
+                    "captureRaw failure must settle back to IDLE");
+            assertTrue(outcomes.get(0).startsWith("WARNING:"), "expected warning outcome: " + outcomes);
+            assertFalse(
+                    java.nio.file.Files.exists(controller.lastStagingDirectory()),
+                    "staging directory must be deleted on captureRaw failure");
+            assertNoLiveStagerThreads();
+        } finally {
+            controller.close();
+        }
+    }
+
+    private static PreviewRawFrame toRawRgbaFrame(final java.awt.image.BufferedImage image) {
+        final int width = image.getWidth();
+        final int height = image.getHeight();
+        final byte[] rgba = new byte[width * height * 4];
+        int offset = 0;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                final int argb = image.getRGB(x, y);
+                rgba[offset++] = (byte) ((argb >>> 16) & 0xFF);
+                rgba[offset++] = (byte) ((argb >>> 8) & 0xFF);
+                rgba[offset++] = (byte) (argb & 0xFF);
+                rgba[offset++] = (byte) ((argb >>> 24) & 0xFF);
+            }
+        }
+        return new PreviewRawFrame(width, height, PreviewRawFrame.PixelFormat.RGBA, rgba);
+    }
+
+    private static void assertNoLiveStagerThreads() {
+        final boolean anyAlive = Thread.getAllStackTraces().keySet().stream()
+                .anyMatch(thread -> thread.getName().startsWith("turboism-physics-frame-stager-") && thread.isAlive());
+        assertFalse(anyAlive, "staging worker threads must terminate when recording ends");
     }
 
     private PhysicsGifRecorderPlugin enabled(final PhysicsGifRecorderPlugin plugin) throws Exception {

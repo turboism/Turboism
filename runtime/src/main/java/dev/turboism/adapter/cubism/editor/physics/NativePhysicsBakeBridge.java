@@ -1,7 +1,10 @@
 package dev.turboism.adapter.cubism.editor.physics;
 
+import static dev.turboism.adapter.cubism.editor.physics.bake.PhysicsBakeSupport.*;
+
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
+import dev.turboism.adapter.cubism.editor.physics.bake.PhysicsBakeSupport;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -47,22 +50,6 @@ public final class NativePhysicsBakeBridge {
     private static final float STEP_EPSILON = 1e-6f;
     private static final int BAKE_WORKER_QUEUE_CAPACITY = 16;
 
-    private static final String ALIAS_ATTR_REMOVE_VALUE_AUTO = "cubism.editor-model.attr.remove-value-auto";
-    private static final String ALIAS_SEQ_SET_DOUBLE_AUTO =
-            "cubism.editor-model.mutable-sequence.set-double-value-auto";
-    private static final String ALIAS_SEQ_CURVE_TYPE = "cubism.editor-model.mutable-sequence.curve-type";
-    private static final String ALIAS_SEQ_SET_CURVE_TYPE = "cubism.editor-model.mutable-sequence.set-curve-type";
-    private static final String ALIAS_SEQ_POINT = "cubism.editor-model.mutable-sequence.point";
-    private static final String ALIAS_BEZIER_PT_POS = "cubism.editor-model.bezier-point.pos";
-    private static final String ALIAS_BEZIER_PT_VALUE = "cubism.editor-model.bezier-point.value";
-    private static final String ALIAS_BEZIER_PT_PREV = "cubism.editor-model.bezier-point.prev";
-    private static final String ALIAS_BEZIER_PT_NEXT = "cubism.editor-model.bezier-point.next";
-    private static final String ALIAS_BEZIER_CTRL_POS = "cubism.editor-model.bezier-ctrl-point.pos";
-    private static final String ALIAS_BEZIER_CTRL_VALUE = "cubism.editor-model.bezier-ctrl-point.value";
-    private static final String ALIAS_BEZIER_CTRL_CORNER = "cubism.editor-model.bezier-ctrl-point.corner";
-    private static final String ALIAS_BEZIER_CTRL_SET_POS = "cubism.editor-model.bezier-ctrl-point.set-pos";
-    private static final String ALIAS_BEZIER_CTRL_SET_VALUE = "cubism.editor-model.bezier-ctrl-point.set-value";
-    private static final String ALIAS_BEZIER_CTRL_SET_CORNER = "cubism.editor-model.bezier-ctrl-point.set-corner";
     private static final String ALIAS_LAMBDA_UNDO_CREATE = "cubism.editor-model.lambda-undo.create";
     private static final String ALIAS_UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
 
@@ -672,26 +659,6 @@ public final class NativePhysicsBakeBridge {
         return recorded;
     }
 
-    private static boolean[] buildAlwaysApplyMask(
-            final List<PreSampledInput> inputs, final List<ParameterId> outputParams, final ParamIndex paramIndex) {
-        final boolean[] mask = new boolean[inputs.size()];
-        if (inputs.isEmpty() || outputParams.isEmpty()) {
-            return mask;
-        }
-        final java.util.Set<Object> outputNativeParams =
-                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        for (final ParameterId outputParam : outputParams) {
-            final Object nativeParam = paramIndex.byId.get(outputParam);
-            if (nativeParam != null) {
-                outputNativeParams.add(nativeParam);
-            }
-        }
-        for (int i = 0; i < inputs.size(); i++) {
-            mask[i] = outputNativeParams.contains(inputs.get(i).nativeParam());
-        }
-        return mask;
-    }
-
     private static void applyPreSampledInputs(
             final VerifiedMethodCallSite paramSetValueSite,
             final Object modelKey,
@@ -722,15 +689,6 @@ public final class NativePhysicsBakeBridge {
                 paramSetValueSite.invoke(inputs.get(i).nativeParam(), inputValues[i]);
             }
         }
-    }
-
-    private static boolean containsIndex(final int[] indices, final int target) {
-        for (final int index : indices) {
-            if (index == target) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static PhysicsSettings.PhysicsBakeResult commitSingleUndo(
@@ -1420,7 +1378,7 @@ public final class NativePhysicsBakeBridge {
     private static void restorePlayheads(
             final GeneratedEditorPhysicsCallSites handles, final List<PlayheadSnapshot> snapshots) {
         for (final PlayheadSnapshot snapshot : snapshots) {
-            handles.sceneTimeSetFrame().invoke(snapshot.sceneTime, snapshot.frame);
+            handles.sceneTimeSetFrame().invoke(snapshot.sceneTime(), snapshot.frame());
         }
     }
 
@@ -1432,209 +1390,64 @@ public final class NativePhysicsBakeBridge {
         return text(handles.guidValue().invoke(guidObj), label);
     }
 
-    private static String text(final Object raw, final String label) {
-        if (!(raw instanceof String value)) {
-            throw new IllegalStateException(label + " is unavailable.");
-        }
-        return value;
-    }
-
-    private static int intValue(final Object raw, final String label) {
-        if (!(raw instanceof Number number)) {
-            throw new IllegalStateException(label + " is unavailable.");
-        }
-        return number.intValue();
-    }
-
-    private static float floatValue(final Object raw, final String label) {
-        if (!(raw instanceof Number number)) {
-            throw new IllegalStateException(label + " is unavailable.");
-        }
-        return number.floatValue();
-    }
-
-    private static double doubleValue(final Object raw, final String label) {
-        if (!(raw instanceof Number number)) {
-            throw new IllegalStateException(label + " is unavailable.");
-        }
-        return number.doubleValue();
-    }
-
-    private static boolean flag(final Object raw, final String label) {
-        if (!(raw instanceof Boolean value)) {
-            throw new IllegalStateException(label + " is unavailable.");
-        }
-        return value;
-    }
-
-    private static double positiveOrDefault(final double value, final double fallback) {
-        return Double.isFinite(value) && value > 0.0 ? value : fallback;
-    }
-
-    /** Pre-bound Stage 3 call sites and reusable argument buffers scoped to one Undo commit. */
-    static final class CommitCallSites implements AutoCloseable {
-        final VerifiedMethodCallSite seqSetDoubleAuto;
-        final VerifiedMethodCallSite attrRemoveValueAuto;
-        final VerifiedMethodCallSite bezierPtPos;
-        final VerifiedMethodCallSite bezierPtValue;
-        final VerifiedMethodCallSite seqCurveType;
-        final VerifiedMethodCallSite seqSetCurveType;
-        final VerifiedMethodCallSite seqPoint;
-        final VerifiedMethodCallSite bezierPtPrev;
-        final VerifiedMethodCallSite bezierPtNext;
-        final VerifiedMethodCallSite bezierCtrlPos;
-        final VerifiedMethodCallSite bezierCtrlValue;
-        final VerifiedMethodCallSite bezierCtrlCorner;
-        final VerifiedMethodCallSite bezierCtrlSetPos;
-        final VerifiedMethodCallSite bezierCtrlSetValue;
-        final VerifiedMethodCallSite bezierCtrlSetCorner;
-
-        private final List<VerifiedMethodCallSite> boundSites;
+    /** Pre-bound Stage 3 call sites scoped to one Undo commit. */
+    static final class CommitCallSites extends PhysicsBakeSupport.CommitCallSites {
 
         CommitCallSites(
                 final GeneratedEditorPhysicsCallSites handles,
                 final boolean partialRange,
                 final PhysicsSettings.CurveMode curveMode) {
-            this.seqSetDoubleAuto = handles.mutableSequenceSetDoubleValueAuto();
-            if (partialRange) {
-                this.attrRemoveValueAuto = handles.attrRemoveValueAuto();
-            } else {
-                this.attrRemoveValueAuto = null;
-            }
-            if (partialRange && curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE) {
-                this.bezierPtPos = handles.bezierPointPos();
-                this.bezierPtValue = handles.bezierPointValue();
-                this.seqCurveType = handles.mutableSequenceCurveType();
-                this.seqSetCurveType = handles.mutableSequenceSetCurveType();
-                this.seqPoint = handles.mutableSequencePoint();
-                this.bezierPtPrev = handles.bezierPointPrev();
-                this.bezierPtNext = handles.bezierPointNext();
-                this.bezierCtrlPos = handles.bezierCtrlPointPos();
-                this.bezierCtrlValue = handles.bezierCtrlPointValue();
-                this.bezierCtrlCorner = handles.bezierCtrlPointCorner();
-                this.bezierCtrlSetPos = handles.bezierCtrlPointSetPos();
-                this.bezierCtrlSetValue = handles.bezierCtrlPointSetValue();
-                this.bezierCtrlSetCorner = handles.bezierCtrlPointSetCorner();
-            } else {
-                this.bezierPtPos = null;
-                this.bezierPtValue = null;
-                this.seqCurveType = null;
-                this.seqSetCurveType = null;
-                this.seqPoint = null;
-                this.bezierPtPrev = null;
-                this.bezierPtNext = null;
-                this.bezierCtrlPos = null;
-                this.bezierCtrlValue = null;
-                this.bezierCtrlCorner = null;
-                this.bezierCtrlSetPos = null;
-                this.bezierCtrlSetValue = null;
-                this.bezierCtrlSetCorner = null;
-            }
-            this.boundSites = List.of();
+            super(
+                    handles.mutableSequenceSetDoubleValueAuto(),
+                    partialRange ? handles.attrRemoveValueAuto() : null,
+                    partialRange && curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE
+                            ? handles.bezierPointPos()
+                            : null,
+                    partialRange && curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE
+                            ? handles.bezierPointValue()
+                            : null,
+                    partialRange && curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE
+                            ? handles.mutableSequenceCurveType()
+                            : null,
+                    partialRange && curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE
+                            ? handles.mutableSequenceSetCurveType()
+                            : null,
+                    partialRange && curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE
+                            ? handles.mutableSequencePoint()
+                            : null,
+                    partialRange && curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE
+                            ? handles.bezierPointPrev()
+                            : null,
+                    partialRange && curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE
+                            ? handles.bezierPointNext()
+                            : null,
+                    partialRange && curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE
+                            ? handles.bezierCtrlPointPos()
+                            : null,
+                    partialRange && curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE
+                            ? handles.bezierCtrlPointValue()
+                            : null,
+                    partialRange && curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE
+                            ? handles.bezierCtrlPointCorner()
+                            : null,
+                    partialRange && curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE
+                            ? handles.bezierCtrlPointSetPos()
+                            : null,
+                    partialRange && curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE
+                            ? handles.bezierCtrlPointSetValue()
+                            : null,
+                    partialRange && curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE
+                            ? handles.bezierCtrlPointSetCorner()
+                            : null);
         }
 
         CommitCallSites(
                 final Function<String, VerifiedMethodCallSite> binder,
                 final boolean partialRange,
                 final PhysicsSettings.CurveMode curveMode) {
-            final List<VerifiedMethodCallSite> opened = new ArrayList<>(15);
-            try {
-                this.seqSetDoubleAuto = bindAndTrack(binder, ALIAS_SEQ_SET_DOUBLE_AUTO, opened);
-                if (partialRange) {
-                    this.attrRemoveValueAuto = bindAndTrack(binder, ALIAS_ATTR_REMOVE_VALUE_AUTO, opened);
-                } else {
-                    this.attrRemoveValueAuto = null;
-                }
-                if (partialRange && curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE) {
-                    this.bezierPtPos = bindAndTrack(binder, ALIAS_BEZIER_PT_POS, opened);
-                    this.bezierPtValue = bindAndTrack(binder, ALIAS_BEZIER_PT_VALUE, opened);
-                    this.seqCurveType = bindAndTrack(binder, ALIAS_SEQ_CURVE_TYPE, opened);
-                    this.seqSetCurveType = bindAndTrack(binder, ALIAS_SEQ_SET_CURVE_TYPE, opened);
-                    this.seqPoint = bindAndTrack(binder, ALIAS_SEQ_POINT, opened);
-                    this.bezierPtPrev = bindAndTrack(binder, ALIAS_BEZIER_PT_PREV, opened);
-                    this.bezierPtNext = bindAndTrack(binder, ALIAS_BEZIER_PT_NEXT, opened);
-                    this.bezierCtrlPos = bindAndTrack(binder, ALIAS_BEZIER_CTRL_POS, opened);
-                    this.bezierCtrlValue = bindAndTrack(binder, ALIAS_BEZIER_CTRL_VALUE, opened);
-                    this.bezierCtrlCorner = bindAndTrack(binder, ALIAS_BEZIER_CTRL_CORNER, opened);
-                    this.bezierCtrlSetPos = bindAndTrack(binder, ALIAS_BEZIER_CTRL_SET_POS, opened);
-                    this.bezierCtrlSetValue = bindAndTrack(binder, ALIAS_BEZIER_CTRL_SET_VALUE, opened);
-                    this.bezierCtrlSetCorner = bindAndTrack(binder, ALIAS_BEZIER_CTRL_SET_CORNER, opened);
-                } else {
-                    this.bezierPtPos = null;
-                    this.bezierPtValue = null;
-                    this.seqCurveType = null;
-                    this.seqSetCurveType = null;
-                    this.seqPoint = null;
-                    this.bezierPtPrev = null;
-                    this.bezierPtNext = null;
-                    this.bezierCtrlPos = null;
-                    this.bezierCtrlValue = null;
-                    this.bezierCtrlCorner = null;
-                    this.bezierCtrlSetPos = null;
-                    this.bezierCtrlSetValue = null;
-                    this.bezierCtrlSetCorner = null;
-                }
-                this.boundSites = opened;
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                closeAll(opened, failure);
-                throw failure;
-            }
-        }
-
-        private static VerifiedMethodCallSite bindAndTrack(
-                final Function<String, VerifiedMethodCallSite> binder,
-                final String alias,
-                final List<VerifiedMethodCallSite> opened) {
-            final VerifiedMethodCallSite site = binder.apply(alias);
-            opened.add(site);
-            return site;
-        }
-
-        private static void closeAll(final List<VerifiedMethodCallSite> sites, final Throwable primaryFailure) {
-            Throwable failure = primaryFailure;
-            for (int i = sites.size() - 1; i >= 0; i--) {
-                final VerifiedMethodCallSite site = sites.get(i);
-                if (site == null) {
-                    continue;
-                }
-                try {
-                    site.close();
-                } catch (final Throwable closeFailure) {
-                    FatalErrors.rethrowIfFatal(closeFailure);
-                    if (failure == null) {
-                        failure = closeFailure;
-                    } else {
-                        failure.addSuppressed(closeFailure);
-                    }
-                }
-            }
-            if (primaryFailure == null && failure != null) {
-                if (failure instanceof RuntimeException runtimeException) {
-                    throw runtimeException;
-                }
-                throw new IllegalStateException("Failed to close pre-bound physics bake call sites.", failure);
-            }
-        }
-
-        @Override
-        public void close() {
-            closeAll(boundSites, null);
+            super(binder, partialRange, curveMode);
         }
     }
-
-    private record TargetContext(String animationName, Object fileContent, Object sceneSource, Object trackSource) {}
-
-    private record FloatAttrBinding(Object attr, Object sequence) {}
-
-    private record ParamIndex(
-            Map<ParameterId, Object> byId, Map<String, ParameterId> byGuid, Map<ParameterId, Float> defaultsById) {}
-
-    private record PlayheadSnapshot(Object sceneTime, int frame) {}
-
-    private record SplicedBezierPoint(int frame, Object sourcePoint) {}
-
-    private record PreSampledInput(Object nativeParam, float constantValue, float[] samples) {}
 
     record BakeSnapshot(
             TargetContext target,
