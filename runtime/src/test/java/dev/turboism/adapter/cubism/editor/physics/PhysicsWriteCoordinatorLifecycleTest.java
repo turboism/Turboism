@@ -8,12 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorWriteCoordinator;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
-import dev.turboism.sdk.cubism.event.PhysicsSimulatorLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.nio.charset.StandardCharsets;

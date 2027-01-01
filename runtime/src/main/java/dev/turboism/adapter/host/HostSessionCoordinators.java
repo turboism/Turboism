@@ -130,9 +130,9 @@ final class HostSessionCoordinators {
     private final dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents
             physicsSettingsLifecycleEvents =
                     new dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents();
-    private final dev.turboism.adapter.cubism.editor.physics.PhysicsSimulatorLifecycleEvents
+    private final dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorLifecycleEvents
             physicsSimulatorLifecycleEvents =
-                    new dev.turboism.adapter.cubism.editor.physics.PhysicsSimulatorLifecycleEvents();
+                    new dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorLifecycleEvents();
     private final dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents physicsBakeLifecycleEvents =
             new dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents();
     private final dev.turboism.adapter.cubism.editor.model.ModelTemplateLifecycleEvents modelTemplateLifecycleEvents =
@@ -411,7 +411,8 @@ final class HostSessionCoordinators {
         return physicsSettingsLifecycleEvents;
     }
 
-    dev.turboism.adapter.cubism.editor.physics.PhysicsSimulatorLifecycleEvents physicsSimulatorLifecycleEvents() {
+    dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorLifecycleEvents
+            physicsSimulatorLifecycleEvents() {
         return physicsSimulatorLifecycleEvents;
     }
 

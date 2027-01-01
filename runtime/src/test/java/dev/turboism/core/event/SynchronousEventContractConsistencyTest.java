@@ -124,7 +124,7 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent.BeforeVeto.class);
-        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.PhysicsSimulatorLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.BeforeVeto.class);
@@ -185,7 +185,7 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent.Before.class,
-                dev.turboism.sdk.cubism.event.PhysicsSimulatorLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent.Before.class,
                 PluginLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent.Before.class,
@@ -238,11 +238,11 @@ final class SynchronousEventContractConsistencyTest {
         assertEquals(
                 RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
                 RuntimeEventContractCatalog.deliveryLane(
-                        dev.turboism.sdk.cubism.event.PhysicsSimulatorLifecycleEvent.On.class));
+                        dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent.On.class));
         assertEquals(
                 RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
                 RuntimeEventContractCatalog.deliveryLane(
-                        dev.turboism.sdk.cubism.event.PhysicsSimulatorLifecycleEvent.After.class));
+                        dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent.After.class));
         assertEquals(
                 RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
                 RuntimeEventContractCatalog.deliveryLane(

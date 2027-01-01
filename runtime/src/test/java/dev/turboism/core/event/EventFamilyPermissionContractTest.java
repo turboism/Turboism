@@ -31,7 +31,7 @@ import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
-import dev.turboism.sdk.cubism.event.PhysicsSimulatorLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;

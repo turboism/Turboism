@@ -1,4 +1,4 @@
-package dev.turboism.sdk.cubism.event;
+package dev.turboism.sdk.cubism.modeling;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.event.CancellableEvent;
@@ -12,7 +12,7 @@ import java.util.Optional;
  * <p>Covers app-global physics preset CRUD/import/reset, cursor-tracking binding updates,
  * parameter default resets, scene-blending playlist mutations, random-pose configuration and
  * execution, and Physics Simulator window open/close/configure actions. Model-level
- * {@code CPhysicsSettingsSourceSet} writes remain covered by {@link PhysicsSettingsLifecycleEvent}.</p>
+ * {@code CPhysicsSettingsSourceSet} writes remain covered by {@link dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent}.</p>
  *
  * <p>The family mixes one synchronous veto scope with three observation states.
  * {@link BeforeVeto} is delivered synchronously on the calling thread inside a callback scope

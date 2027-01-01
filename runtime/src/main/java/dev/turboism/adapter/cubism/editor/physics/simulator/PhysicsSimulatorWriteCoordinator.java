@@ -1,7 +1,7 @@
-package dev.turboism.adapter.cubism.editor.physics;
+package dev.turboism.adapter.cubism.editor.physics.simulator;
 
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
-import dev.turboism.sdk.cubism.event.PhysicsSimulatorLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -34,7 +34,7 @@ public final class PhysicsSimulatorWriteCoordinator {
      * @return the result returned by {@code action}
      * @throws IllegalStateException if a {@code BeforeVeto} subscriber cancels the write
      */
-    static <T> T execute(
+    public static <T> T execute(
             final PhysicsSimulatorLifecycleEvents lifecycleEvents,
             final PhysicsSimulatorLifecycleEvent.Operation operation,
             final Optional<String> subjectId,
@@ -55,7 +55,7 @@ public final class PhysicsSimulatorWriteCoordinator {
      * @return the result returned by {@code action}
      * @throws IllegalStateException if a {@code BeforeVeto} subscriber cancels the write
      */
-    static <T> T execute(
+    public static <T> T execute(
             final PhysicsSimulatorLifecycleEvents lifecycleEvents,
             final PhysicsSimulatorLifecycleEvent.Operation operation,
             final Optional<String> subjectId,
@@ -101,7 +101,7 @@ public final class PhysicsSimulatorWriteCoordinator {
      * @param action mutation action executed only if {@code BeforeVeto} admits the write
      * @throws IllegalStateException if a {@code BeforeVeto} subscriber cancels the write
      */
-    static void executeVoid(
+    public static void executeVoid(
             final PhysicsSimulatorLifecycleEvents lifecycleEvents,
             final PhysicsSimulatorLifecycleEvent.Operation operation,
             final Optional<String> subjectId,
@@ -118,7 +118,13 @@ public final class PhysicsSimulatorWriteCoordinator {
                 Boolean::booleanValue);
     }
 
-    static Optional<String> optionalSubject(final String value) {
+    /**
+     * Normalizes an optional subject identifier string, returning empty for null or blank inputs.
+     *
+     * @param value raw subject identifier
+     * @return trimmed non-blank identifier, or empty
+     */
+    public static Optional<String> optionalSubject(final String value) {
         if (value == null) {
             return Optional.empty();
         }

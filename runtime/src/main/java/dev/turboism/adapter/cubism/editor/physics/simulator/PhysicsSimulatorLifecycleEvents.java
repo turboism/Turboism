@@ -1,14 +1,14 @@
-package dev.turboism.adapter.cubism.editor.physics;
+package dev.turboism.adapter.cubism.editor.physics.simulator;
 
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
-import dev.turboism.sdk.cubism.event.PhysicsSimulatorLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Publishes {@link PhysicsSimulatorLifecycleEvent} states for {@link NativePhysicsSimulatorBridge}
- * preset-store, state, and window operations.
+ * Publishes {@link PhysicsSimulatorLifecycleEvent} states for Physics Simulator preset-store,
+ * state, and window operations.
  *
  * <p>When no broker is attached, publication is a no-op so unit-level tests stay usable without a
  * session event bus. Publication failures are contained.</p>

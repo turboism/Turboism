@@ -16,11 +16,13 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorWindowSupport;
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorWriteCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
-import dev.turboism.sdk.cubism.event.PhysicsSimulatorLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
@@ -162,11 +164,6 @@ final class NativePhysicsWindowController {
             "nativePhysicsWindowController.appControllerSingletonField";
     private static final String OPEN_SIMULATOR = hostSymbol("openSimulator");
 
-    private static final String AXIS_X = "X";
-    private static final String AXIS_Y = "Y";
-    private static final String AXIS_X_REVERSED = "X_R";
-    private static final String AXIS_Y_REVERSED = "Y_R";
-    private static final String AXIS_NONE = "NONE";
     private static final int TAB_INDEX_PHYSICS = 0;
     private static final int TAB_INDEX_PLAYLIST = 1;
     private static final int PREVIEW_MODE_A_INDEX = 0;
@@ -1048,43 +1045,15 @@ final class NativePhysicsWindowController {
     }
 
     private static PhysicsSimulatorService.CursorAxis axisOf(final Object rawType) {
-        if (!(rawType instanceof Enum<?> value)) {
-            return PhysicsSimulatorService.CursorAxis.NONE;
-        }
-        return switch (value.name()) {
-            case AXIS_X -> PhysicsSimulatorService.CursorAxis.X;
-            case AXIS_Y -> PhysicsSimulatorService.CursorAxis.Y;
-            case AXIS_X_REVERSED -> PhysicsSimulatorService.CursorAxis.X_REVERSED;
-            case AXIS_Y_REVERSED -> PhysicsSimulatorService.CursorAxis.Y_REVERSED;
-            default -> PhysicsSimulatorService.CursorAxis.NONE;
-        };
+        return PhysicsSimulatorWindowSupport.axisOf(rawType);
     }
 
     private static Object trackCursorType(final ClassLoader loader, final PhysicsSimulatorService.CursorAxis axis) {
-        final String constant =
-                switch (axis) {
-                    case X -> AXIS_X;
-                    case Y -> AXIS_Y;
-                    case X_REVERSED -> AXIS_X_REVERSED;
-                    case Y_REVERSED -> AXIS_Y_REVERSED;
-                    default -> AXIS_NONE;
-                };
-        // Host TrackCursorType enum is resolved reflectively for Enum.valueOf lookup.
-        @SuppressWarnings({"rawtypes", "unchecked"})
-        final Object resolved = Enum.valueOf(
-                (Class<? extends Enum>) type(loader, TRACK_CURSOR_TYPE_CLASS), constant.toUpperCase(Locale.ROOT));
-        return resolved;
+        return PhysicsSimulatorWindowSupport.trackCursorType(type(loader, TRACK_CURSOR_TYPE_CLASS), axis);
     }
 
     private static String guidText(final Object rawGuid) {
-        if (rawGuid == null) {
-            return "";
-        }
-        final Object value = HostHandleBinder.tryInvokeZeroArg(rawGuid, GUID_UUID_GETTER);
-        if (value instanceof String text) {
-            return text;
-        }
-        return rawGuid.toString();
+        return PhysicsSimulatorWindowSupport.guidText(rawGuid, GUID_UUID_GETTER);
     }
 
     static void repaintCanvas(final NativePhysicsSimulatorBridge.HostContext context) {

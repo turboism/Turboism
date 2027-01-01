@@ -89,7 +89,7 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 | `PartOpacityEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_INTERCEPT` (`publishRuntimeCancellableTransform`) |
 | `PhysicsBakeLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `PhysicsSettingsLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
-| `PhysicsSimulatorLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
+| `PhysicsSimulatorLifecycleEvent` | `dev.turboism.sdk.cubism.modeling` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `ProjectDocumentLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`) |
 | `ProjectFileLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_LIFECYCLE_BARRIER` (`publishRuntimeSync` for all 3 phases; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `PsdTextureReplaceLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |

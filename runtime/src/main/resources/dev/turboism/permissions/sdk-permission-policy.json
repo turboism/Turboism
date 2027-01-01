@@ -1805,7 +1805,7 @@
       "eventType": "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.physics-settings.intercept" ]
     }, {
-      "eventType": "dev.turboism.sdk.cubism.event.PhysicsSimulatorLifecycleEvent$BeforeVeto",
+      "eventType": "dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.physics-simulator.intercept" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent$BeforeVeto",
@@ -2140,7 +2140,7 @@
       "eventType": "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
-      "eventType": "dev.turboism.sdk.cubism.event.PhysicsSimulatorLifecycleEvent",
+      "eventType": "dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent",

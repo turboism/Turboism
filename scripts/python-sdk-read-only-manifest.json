@@ -2030,38 +2030,6 @@
     "method": "event",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PhysicsSimulatorLifecycleEvent",
-    "method": "operation",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/event/PhysicsSimulatorLifecycleEvent",
-    "method": "subjectId",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/event/PhysicsSimulatorLifecycleEvent$BeforeVeto",
-    "method": "cancellationReason",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/event/PhysicsSimulatorLifecycleEvent$BeforeVeto",
-    "method": "isCancelled",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/event/PhysicsSimulatorLifecycleEvent$BeforeVeto",
-    "method": "openCallback",
-    "readOnly": false
-  }, {
-    "owner": "dev/turboism/sdk/cubism/event/PhysicsSimulatorLifecycleEvent$BeforeVeto",
-    "method": "operation",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/event/PhysicsSimulatorLifecycleEvent$BeforeVeto",
-    "method": "subjectId",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/event/PhysicsSimulatorLifecycleEvent$BeforeVeto$Callback",
-    "method": "event",
-    "readOnly": true
-  }, {
     "owner": "dev/turboism/sdk/cubism/event/ProjectDocumentLifecycleEvent",
     "method": "operation",
     "readOnly": true
@@ -6176,6 +6144,38 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/modeling/ModelingToolRegistry",
     "method": "isAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/PhysicsSimulatorLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/PhysicsSimulatorLifecycleEvent",
+    "method": "subjectId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/PhysicsSimulatorLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/PhysicsSimulatorLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/PhysicsSimulatorLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/PhysicsSimulatorLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/PhysicsSimulatorLifecycleEvent$BeforeVeto",
+    "method": "subjectId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/PhysicsSimulatorLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
