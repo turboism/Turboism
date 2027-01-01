@@ -44,9 +44,38 @@ class GifFrameEncoderTest {
         final Path raw = temporary.resolve("input with spaces.gif");
         final Path output = temporary.resolve("output with spaces.gif");
         writeRecording(raw, 12, 30, true);
-        GifFrameEncoder.optimize(gifsicle, raw, output, 20_000, 160, 100, 12);
+        final java.util.List<String> optimizeEvents = new java.util.ArrayList<>();
+        GifFrameEncoder.optimize(
+                gifsicle,
+                raw,
+                output,
+                20_000,
+                160,
+                100,
+                12,
+                (phase, completed, total) -> optimizeEvents.add(phase + ":" + completed + "/" + total));
         assertTrue(Files.size(output) <= 20_000);
         assertGif(output, 12, 40, -1, -1);
+        assertTrue(
+                !optimizeEvents.isEmpty() && optimizeEvents.get(0).equals("OPTIMIZING:1/24"),
+                "optimize must report step 1/24 progress: " + optimizeEvents);
+
+        final Path png0 = temporary.resolve("opt1.png");
+        final Path png1 = temporary.resolve("opt2.png");
+        ImageIO.write(new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), "png", png0.toFile());
+        ImageIO.write(new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), "png", png1.toFile());
+        final java.util.List<String> exportEvents = new java.util.ArrayList<>();
+        GifFrameEncoder.exportFromPngFrames(
+                java.util.List.of(png0, png1),
+                20,
+                gifsicle,
+                temporary.resolve("progress-opt.gif"),
+                100_000L,
+                16,
+                16,
+                java.awt.Color.WHITE,
+                (phase, completed, total) -> exportEvents.add(phase + ":" + completed + "/" + total));
+        assertEquals(java.util.List.of("ENCODING:1/2", "ENCODING:2/2", "OPTIMIZING:1/24"), exportEvents);
     }
 
     @Test
@@ -210,6 +239,64 @@ class GifFrameEncoderTest {
                         8,
                         8,
                         java.awt.Color.WHITE));
+    }
+
+    @Test
+    void exportFromPngFramesReportsEncodingProgressWithoutGifsicle() throws Exception {
+        final Path png0 = temporary.resolve("p1.png");
+        final Path png1 = temporary.resolve("p2.png");
+        final Path png2 = temporary.resolve("p3.png");
+        ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB), "png", png0.toFile());
+        ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB), "png", png1.toFile());
+        ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB), "png", png2.toFile());
+
+        final java.util.List<String> events = new java.util.ArrayList<>();
+        GifFrameEncoder.exportFromPngFrames(
+                java.util.List.of(png0, png1, png2),
+                20,
+                "",
+                temporary.resolve("progress.gif"),
+                Long.MAX_VALUE,
+                8,
+                8,
+                java.awt.Color.WHITE,
+                (phase, completed, total) -> events.add(phase + ":" + completed + "/" + total));
+
+        assertEquals(java.util.List.of("ENCODING:1/3", "ENCODING:2/3", "ENCODING:3/3"), events);
+    }
+
+    @Test
+    void exportFromPngFramesPreservesExactMultiFrameOrderAndPixelsAcrossParallelPipeline() throws Exception {
+        final int frameCount = 16;
+        final java.util.List<Path> staged = new java.util.ArrayList<>(frameCount);
+        final java.awt.Color matte = new java.awt.Color(0x18, 0x28, 0x38);
+        for (int index = 0; index < frameCount; index++) {
+            final BufferedImage frame = new BufferedImage(24, 16, BufferedImage.TYPE_INT_ARGB);
+            final int markerColor = 0xFF000000 | (((index * 15) & 0xFF) << 16) | (((index * 9) & 0xFF) << 8) | 0x40;
+            for (int y = 0; y < 16; y++) {
+                for (int x = 0; x < 24; x++) {
+                    frame.setRGB(x, y, x < 12 ? 0x00000000 : markerColor);
+                }
+            }
+            final Path path = temporary.resolve(String.format("gif_frame_%02d.png", index));
+            ImageIO.write(frame, "png", path.toFile());
+            staged.add(path);
+        }
+
+        final Path parallelOut = temporary.resolve("parallel.gif");
+        final Path sequentialOut = temporary.resolve("sequential.gif");
+        GifFrameEncoder.exportFromPngFrames(staged, 25, "", parallelOut, Long.MAX_VALUE, 12, 8, matte);
+        try (var encoder = new GifFrameEncoder(sequentialOut, 25)) {
+            for (Path path : staged) {
+                encoder.append(FrameImageProcessor.prepare(FrameImageProcessor.readPng(path), 12, 8, false, matte));
+            }
+        }
+
+        assertGif(parallelOut, frameCount, 64, 12, 8);
+        assertArrayEquals(
+                Files.readAllBytes(sequentialOut),
+                Files.readAllBytes(parallelOut),
+                "parallel GIF export must match sequential baseline byte-for-byte");
     }
 
     private static String realGifsicle() {

@@ -362,6 +362,21 @@ class VerifiedRecentPreviewPopupHostOperationsTest {
             recentMenu.setPopupMenuVisible(true);
         });
         try {
+            final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+            final AtomicBoolean itemShowing = new AtomicBoolean(false);
+            while (System.nanoTime() < deadline) {
+                java.awt.Toolkit.getDefaultToolkit().sync();
+                SwingUtilities.invokeAndWait(() -> {
+                    if (!recentMenu.isPopupMenuVisible()) {
+                        recentMenu.setPopupMenuVisible(true);
+                    }
+                    itemShowing.set(item.isShowing());
+                });
+                if (itemShowing.get()) {
+                    break;
+                }
+                Thread.sleep(20L);
+            }
             SwingUtilities.invokeAndWait(() -> {
                 for (var listener : item.getMouseListeners()) {
                     listener.mouseEntered(new java.awt.event.MouseEvent(
