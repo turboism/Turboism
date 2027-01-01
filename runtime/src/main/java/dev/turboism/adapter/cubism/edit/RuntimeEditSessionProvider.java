@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.edit;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.sdk.cubism.edit.EditSessionService;
 import dev.turboism.sdk.cubism.id.DocumentId;
 import java.util.Optional;
@@ -23,4 +24,22 @@ public interface RuntimeEditSessionProvider {
      * @return service that resolves the current host binding on each invocation
      */
     EditSessionService editSessions(String pluginId, Supplier<Optional<DocumentId>> activeDocumentId);
+
+    /**
+     * Creates a stable service view for the owning plugin generation so session listener callbacks
+     * are attributed to the exact {@link PluginEventOwnerKey}.
+     *
+     * @param pluginId nonblank owning plugin identity
+     * @param owner owning plugin event generation key, or {@code null} to fall back to
+     *     {@code pluginId}-based owner lookup
+     * @param activeDocumentId supplies the host's active-document identity per call; empty means
+     *     no document is active, so {@code open} fails closed
+     * @return service that resolves the current host binding on each invocation
+     */
+    default EditSessionService editSessions(
+            final String pluginId,
+            final PluginEventOwnerKey owner,
+            final Supplier<Optional<DocumentId>> activeDocumentId) {
+        return editSessions(pluginId, activeDocumentId);
+    }
 }

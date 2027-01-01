@@ -1,11 +1,16 @@
 package dev.turboism.kernel.context;
 
+import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.performance.RuntimePerformanceProbeService;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.permissions.ServiceGateInstaller;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeSnapshot;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.performance.PerformanceProbeService;
 import dev.turboism.sdk.performance.PerformanceSnapshot;
 import dev.turboism.sdk.plugin.DisposableScope;
@@ -15,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
@@ -28,6 +34,8 @@ import java.util.function.Consumer;
  */
 final class CorePluginPermissionScopedServices {
 
+    static final String PERFORMANCE_SAMPLE_OPERATION_ID = "performance.stats.sample.observe";
+
     private CorePluginPermissionScopedServices() {}
 
     /**
@@ -38,17 +46,19 @@ final class CorePluginPermissionScopedServices {
      * @return the permission-checked probe bound to this plugin generation
      */
     static PerformanceProbeService performanceProbe(final CorePluginContext.Dependencies dependencies) {
-        final PerformanceProbeService shared = dependencies
-                .eventBroker()
-                .observationBaseline(PerformanceProbeService.class)
-                .get();
+        final RuntimeEventBroker eventBroker = dependencies.eventBroker();
+        final PerformanceProbeService shared =
+                eventBroker.observationBaseline(PerformanceProbeService.class).get();
         final PermissionChecker permissionChecker = PermissionChecker.from(dependencies.permissions());
         final RuntimePerformanceProbeService owned = shared == null
                 ? new RuntimePerformanceProbeService(
                         dependencies.descriptor().id(), permissionChecker, dependencies.clock())
                 : null;
-        final ScopedPerformanceProbe scoped =
-                ScopedPerformanceProbe.bind(shared == null ? owned : shared, dependencies.disposableScope(), owned);
+        final PluginEventOwnerKey owner = dependencies.eventBus() instanceof PluginEventBus pluginEventBus
+                ? pluginEventBus.owner()
+                : eventBroker.pluginOwner(dependencies.descriptor().id());
+        final ScopedPerformanceProbe scoped = ScopedPerformanceProbe.bind(
+                shared == null ? owned : shared, dependencies.disposableScope(), owned, eventBroker, owner);
         return ServiceGateInstaller.install(
                 PerformanceProbeService.class,
                 scoped,
@@ -108,26 +118,52 @@ final class CorePluginPermissionScopedServices {
      * Scope-bound lifecycle adapter over a {@link PerformanceProbeService} delegate. Permission
      * enforcement is handled externally by {@link ServiceGateInstaller}.
      */
-    private static final class ScopedPerformanceProbe implements PerformanceProbeService, AutoCloseable {
+    static final class ScopedPerformanceProbe implements PerformanceProbeService, AutoCloseable {
+
+        private static final AtomicLong NEXT_REGISTRATION_ID = new AtomicLong();
+
+        private record PerformanceSampleDeliveryEvent(long registrationId, PerformanceSnapshot snapshot)
+                implements EventBus.TurboismEvent {}
 
         private final PerformanceProbeService delegate;
         private final AutoCloseable ownedDelegate;
+        private final RuntimeEventBroker eventBroker;
+        private final PluginEventOwnerKey owner;
         private final Object lifecycle = new Object();
         private final List<OwnedRegistration> registrations = new ArrayList<>();
         private volatile boolean closed;
         private boolean delegateClosed;
 
-        private ScopedPerformanceProbe(final PerformanceProbeService delegate, final AutoCloseable ownedDelegate) {
+        private ScopedPerformanceProbe(
+                final PerformanceProbeService delegate,
+                final AutoCloseable ownedDelegate,
+                final RuntimeEventBroker eventBroker,
+                final PluginEventOwnerKey owner) {
             this.delegate = Objects.requireNonNull(delegate, "delegate");
             this.ownedDelegate = ownedDelegate;
+            this.eventBroker = eventBroker;
+            this.owner = owner;
         }
 
         static ScopedPerformanceProbe bind(
                 final PerformanceProbeService delegate,
                 final DisposableScope scope,
                 final AutoCloseable ownedDelegate) {
+            return bind(delegate, scope, ownedDelegate, null, null);
+        }
+
+        static ScopedPerformanceProbe bind(
+                final PerformanceProbeService delegate,
+                final DisposableScope scope,
+                final AutoCloseable ownedDelegate,
+                final RuntimeEventBroker eventBroker,
+                final PluginEventOwnerKey owner) {
             Objects.requireNonNull(scope, "scope");
-            final ScopedPerformanceProbe service = new ScopedPerformanceProbe(delegate, ownedDelegate);
+            if ((eventBroker == null) != (owner == null)) {
+                throw new IllegalArgumentException("eventBroker and owner must both be provided or both be null");
+            }
+            final ScopedPerformanceProbe service =
+                    new ScopedPerformanceProbe(delegate, ownedDelegate, eventBroker, owner);
             try {
                 scope.register(service);
                 return service;
@@ -158,12 +194,17 @@ final class CorePluginPermissionScopedServices {
         @Override
         public Registration sample(final Duration interval, final Consumer<PerformanceSnapshot> consumer) {
             Objects.requireNonNull(interval, "interval");
-            final OwnedRegistration registration = new OwnedRegistration(Objects.requireNonNull(consumer, "consumer"));
+            final long registrationId = NEXT_REGISTRATION_ID.incrementAndGet();
+            final OwnedRegistration registration =
+                    new OwnedRegistration(registrationId, Objects.requireNonNull(consumer, "consumer"));
             synchronized (lifecycle) {
                 requireOpen();
                 registrations.add(registration);
             }
             try {
+                if (eventBroker != null) {
+                    registration.bindBroker(subscribeDelivery(registrationId, registration));
+                }
                 registration.bind(Objects.requireNonNull(
                         delegate.sample(interval, registration::deliver), "sampling registration"));
                 requireOpen();
@@ -179,6 +220,37 @@ final class CorePluginPermissionScopedServices {
                 }
                 throw FatalErrors.propagate(toThrow);
             }
+        }
+
+        private Registration subscribeDelivery(final long registrationId, final OwnedRegistration registration) {
+            final Consumer<PerformanceSampleDeliveryEvent> listener = event -> {
+                if (event.registrationId() == registrationId) {
+                    registration.dispatch(event.snapshot());
+                }
+            };
+            if (eventBroker.isSynchronousOnly()) {
+                try {
+                    return eventBroker.subscribeInternal(
+                            owner,
+                            PerformanceSampleDeliveryEvent.class,
+                            EventPriority.NORMAL,
+                            PERFORMANCE_SAMPLE_OPERATION_ID,
+                            listener);
+                } catch (IllegalStateException unknownOnFallback) {
+                    return eventBroker.subscribeInternal(
+                            eventBroker.pluginOwner(owner.pluginId()),
+                            PerformanceSampleDeliveryEvent.class,
+                            EventPriority.NORMAL,
+                            PERFORMANCE_SAMPLE_OPERATION_ID,
+                            listener);
+                }
+            }
+            return eventBroker.subscribeInternal(
+                    owner,
+                    PerformanceSampleDeliveryEvent.class,
+                    EventPriority.NORMAL,
+                    PERFORMANCE_SAMPLE_OPERATION_ID,
+                    listener);
         }
 
         @Override
@@ -238,11 +310,14 @@ final class CorePluginPermissionScopedServices {
         }
 
         private final class OwnedRegistration implements Registration {
+            private final long registrationId;
             private Consumer<PerformanceSnapshot> consumer;
             private Registration handle;
+            private Registration brokerHandle;
             private boolean cancelled;
 
-            private OwnedRegistration(final Consumer<PerformanceSnapshot> consumer) {
+            private OwnedRegistration(final long registrationId, final Consumer<PerformanceSnapshot> consumer) {
+                this.registrationId = registrationId;
                 this.consumer = consumer;
             }
 
@@ -256,7 +331,37 @@ final class CorePluginPermissionScopedServices {
                 value.close();
             }
 
+            private void bindBroker(final Registration value) {
+                synchronized (this) {
+                    if (!cancelled) {
+                        brokerHandle = value;
+                        return;
+                    }
+                }
+                value.close();
+            }
+
             private void deliver(final PerformanceSnapshot snapshot) {
+                if (eventBroker != null) {
+                    final boolean active;
+                    synchronized (this) {
+                        active = !cancelled && !closed && consumer != null;
+                    }
+                    if (!active) {
+                        return;
+                    }
+                    try {
+                        eventBroker.publishRuntime(new PerformanceSampleDeliveryEvent(registrationId, snapshot));
+                    } catch (Throwable ignored) {
+                        FatalErrors.rethrowIfFatal(ignored);
+                        // Broker delivery failure must never disrupt the shared sampling thread.
+                    }
+                    return;
+                }
+                dispatch(snapshot);
+            }
+
+            private void dispatch(final PerformanceSnapshot snapshot) {
                 final Consumer<PerformanceSnapshot> admitted;
                 synchronized (this) {
                     admitted = cancelled || closed ? null : consumer;
@@ -268,21 +373,41 @@ final class CorePluginPermissionScopedServices {
 
             @Override
             public void close() {
-                final Registration toClose;
+                final Registration toCloseDelegate;
+                final Registration toCloseBroker;
                 synchronized (this) {
                     if (cancelled) {
                         return;
                     }
                     cancelled = true;
                     consumer = null;
-                    toClose = handle;
+                    toCloseDelegate = handle;
                     handle = null;
+                    toCloseBroker = brokerHandle;
+                    brokerHandle = null;
                 }
                 synchronized (lifecycle) {
                     registrations.remove(this);
                 }
-                if (toClose != null) {
-                    toClose.close();
+                Throwable failure = null;
+                if (toCloseBroker != null) {
+                    try {
+                        toCloseBroker.close();
+                    } catch (Throwable cleanup) {
+                        FatalErrors.rethrowIfFatal(cleanup);
+                        failure = append(failure, cleanup);
+                    }
+                }
+                if (toCloseDelegate != null) {
+                    try {
+                        toCloseDelegate.close();
+                    } catch (Throwable cleanup) {
+                        FatalErrors.rethrowIfFatal(cleanup);
+                        failure = append(failure, cleanup);
+                    }
+                }
+                if (failure != null) {
+                    throw FatalErrors.propagate(failure);
                 }
             }
         }

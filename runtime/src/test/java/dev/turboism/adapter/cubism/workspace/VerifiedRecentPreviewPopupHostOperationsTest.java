@@ -355,29 +355,30 @@ class VerifiedRecentPreviewPopupHostOperationsTest {
         });
         SwingUtilities.invokeAndWait(() -> {});
 
+        final java.util.concurrent.CountDownLatch frameShowing = new java.util.concurrent.CountDownLatch(1);
+        final java.awt.event.HierarchyListener frameShowingListener = event -> {
+            if ((event.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0 && frame.isShowing()) {
+                frameShowing.countDown();
+            }
+        };
         SwingUtilities.invokeAndWait(() -> {
+            frame.addHierarchyListener(frameShowingListener);
             frame.setSize(600, 400);
             frame.setLocation(40, 40);
             frame.setVisible(true);
-            recentMenu.setPopupMenuVisible(true);
+            if (frame.isShowing()) {
+                frameShowing.countDown();
+            }
         });
         try {
-            final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
-            final AtomicBoolean itemShowing = new AtomicBoolean(false);
-            while (System.nanoTime() < deadline) {
-                java.awt.Toolkit.getDefaultToolkit().sync();
-                SwingUtilities.invokeAndWait(() -> {
-                    if (!recentMenu.isPopupMenuVisible()) {
-                        recentMenu.setPopupMenuVisible(true);
-                    }
-                    itemShowing.set(item.isShowing());
-                });
-                if (itemShowing.get()) {
-                    break;
-                }
-                Thread.sleep(20L);
-            }
+            java.awt.Toolkit.getDefaultToolkit().sync();
+            assertTrue(
+                    frameShowing.await(5, java.util.concurrent.TimeUnit.SECONDS),
+                    "host frame must become showing before opening recent menu popup");
+            SwingUtilities.invokeAndWait(() -> recentMenu.getPopupMenu().show(frame, 20, 20));
+            java.awt.Toolkit.getDefaultToolkit().sync();
             SwingUtilities.invokeAndWait(() -> {
+                assertTrue(item.isShowing(), "recent menu item must be showing before dispatching hover event");
                 for (var listener : item.getMouseListeners()) {
                     listener.mouseEntered(new java.awt.event.MouseEvent(
                             item,
@@ -406,7 +407,11 @@ class VerifiedRecentPreviewPopupHostOperationsTest {
             assertNull(popup.activePopupForTest(), "refresh without an active popup must be a no-op");
         } finally {
             registration.close();
-            SwingUtilities.invokeAndWait(frame::dispose);
+            SwingUtilities.invokeAndWait(() -> {
+                recentMenu.getPopupMenu().setVisible(false);
+                frame.removeHierarchyListener(frameShowingListener);
+                frame.dispose();
+            });
         }
     }
 
