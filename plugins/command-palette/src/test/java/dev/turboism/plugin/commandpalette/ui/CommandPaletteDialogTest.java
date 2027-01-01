@@ -820,40 +820,70 @@ class CommandPaletteDialogTest {
         final RecentCommandStore store = new RecentCommandStore(storage, context.logger());
 
         final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        final AtomicInteger relayoutCount = new AtomicInteger();
+        final AtomicReference<java.util.concurrent.CountDownLatch> nextRelayout = new AtomicReference<>();
         try {
+            final java.util.concurrent.CountDownLatch firstBatchRelayout = new java.util.concurrent.CountDownLatch(1);
             SwingUtilities.invokeAndWait(() -> {
                 final CommandPaletteDialog palette =
                         new CommandPaletteDialog(context, store, () -> "Search commands, Enter to run");
                 holder[0] = palette;
+                // Isolate this relayout-coalescing test from spurious X11 focus-loss events between EDT turns;
+                // focus-loss closing is verified separately.
+                for (final var listener : palette.dialog().getWindowFocusListeners()) {
+                    palette.dialog().removeWindowFocusListener(listener);
+                }
                 palette.show();
                 final int packsAfterShow = palette.packCountForTest();
                 assertEquals(1, packsAfterShow, "initial show() should pack exactly once");
+
+                nextRelayout.set(firstBatchRelayout);
+                palette.onRelayoutForTest(() -> {
+                    relayoutCount.incrementAndGet();
+                    final java.util.concurrent.CountDownLatch latch = nextRelayout.get();
+                    if (latch != null) {
+                        latch.countDown();
+                    }
+                });
 
                 // Multiple queries in the same EDT turn that keep visible rows capped at MAX_VISIBLE_ROWS.
                 palette.inputField().setText("I");
                 palette.inputField().setText("It");
                 palette.inputField().setText("Item");
                 palette.inputField().setText("Item Alpha");
+                assertEquals(0, relayoutCount.get(), "relayout must be coalesced off-turn");
                 assertEquals(packsAfterShow, palette.packCountForTest(), "relayout must be coalesced off-turn");
             });
-            // Drain the single coalesced invokeLater relayout.
+            // Await the single coalesced invokeLater relayout via event-driven latch, then drain EDT.
+            assertTrue(firstBatchRelayout.await(5, TimeUnit.SECONDS), "first coalesced relayout should complete");
             SwingUtilities.invokeAndWait(() -> {});
+
+            final java.util.concurrent.CountDownLatch secondBatchRelayout = new java.util.concurrent.CountDownLatch(1);
             SwingUtilities.invokeAndWait(() -> {
                 final CommandPaletteDialog palette = holder[0];
+                assertTrue(palette.isShowing(), "palette should remain showing during relayout coalescing test");
+                assertEquals(1, relayoutCount.get(), "four edits in one EDT turn must coalesce into one relayout");
                 assertEquals(
                         1,
                         palette.packCountForTest(),
                         "unchanged height (capped at MAX_VISIBLE_ROWS) must skip redundant dialog.pack()");
 
+                nextRelayout.set(secondBatchRelayout);
                 // Narrowing to 1 match changes height and triggers a single coalesced pack().
                 palette.inputField().setText("Item Alpha 1");
                 palette.inputField().setText("Item Alpha 19");
+                assertEquals(1, relayoutCount.get(), "height-changing relayout must also coalesce off-turn");
+                assertEquals(1, palette.packCountForTest(), "height-changing pack must not run synchronously");
             });
+            assertTrue(secondBatchRelayout.await(5, TimeUnit.SECONDS), "second coalesced relayout should complete");
             SwingUtilities.invokeAndWait(() -> {});
-            SwingUtilities.invokeAndWait(() -> assertEquals(
-                    2,
-                    holder[0].packCountForTest(),
-                    "multiple height-changing edits in one EDT turn must coalesce into one pack()"));
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(2, relayoutCount.get(), "two height-changing edits in one EDT turn must coalesce");
+                assertEquals(
+                        2,
+                        holder[0].packCountForTest(),
+                        "multiple height-changing edits in one EDT turn must coalesce into one pack()");
+            });
         } finally {
             if (holder[0] != null) {
                 SwingUtilities.invokeAndWait(holder[0]::dispose);
