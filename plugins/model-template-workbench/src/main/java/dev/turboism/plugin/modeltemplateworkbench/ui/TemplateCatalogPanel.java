@@ -146,6 +146,49 @@ public final class TemplateCatalogPanel extends JPanel {
     }
 
     /**
+     * Returns whether a template with the given identifier is currently visible under the active
+     * filter.
+     *
+     * @param templateId template identifier to check
+     * @return {@code true} if visible in the list
+     */
+    public boolean containsVisibleTemplate(final String templateId) {
+        if (templateId == null) {
+            return false;
+        }
+        for (int i = 0; i < listModel.size(); i++) {
+            if (templateId.equals(listModel.get(i).id())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Restores selection to the given template identifier without triggering the selection
+     * listener.
+     *
+     * @param templateId template identifier to restore
+     */
+    public void restoreSelectionSilently(final String templateId) {
+        if (templateId == null) {
+            return;
+        }
+        updatingList = true;
+        try {
+            for (int i = 0; i < listModel.size(); i++) {
+                if (templateId.equals(listModel.get(i).id())) {
+                    templateList.setSelectedIndex(i);
+                    templateList.ensureIndexIsVisible(i);
+                    return;
+                }
+            }
+        } finally {
+            updatingList = false;
+        }
+    }
+
+    /**
      * Sets the active scope filter programmatically.
      *
      * @param filter desired scope filter

@@ -106,6 +106,70 @@ final class TemplateWorkbenchDomainTest {
     }
 
     @Test
+    void mappingStateTracksManualEditsAndForcesReplaceAutoOnClearOrRebind() {
+        final TemplatePreview preview = new TemplatePreview(
+                true,
+                "tpl-2",
+                List.of("TplEyeL", "TplEyeR", "TplMouth"),
+                List.of("TargetEyeL", "TargetEyeR", "TargetMouth", "TargetBrow"),
+                List.of(new ArtMeshMapping("TplEyeL", "TargetEyeL"), new ArtMeshMapping("TplEyeR", "TargetEyeR")),
+                List.of("DeformerHead"),
+                List.of("ParamAngleX"));
+
+        final ArtMeshMappingState state = new ArtMeshMappingState(preview);
+        assertFalse(state.hasManualEdits());
+        assertFalse(state.hasClearedOrReboundAutoMappings());
+        assertFalse(state.hasUnappliedManualEdits());
+
+        // Default table-as-truth ApplyRequest sets replaceAutoMappings = true.
+        final ApplyRequest defaultReq = state.buildApplyRequest(IdMergeMode.OVERWRITE, MergeOptions.defaults());
+        assertTrue(defaultReq.replaceAutoMappings());
+
+        // Additive edit on an unmatched row marks manual/unapplied edits without forcing replaceAuto.
+        state.setMapping("TplMouth", "TargetMouth");
+        assertTrue(state.hasManualEdits());
+        assertTrue(state.hasUnappliedManualEdits());
+        assertFalse(state.hasClearedOrReboundAutoMappings());
+        assertFalse(state.buildApplyRequest(false, IdMergeMode.OVERWRITE, MergeOptions.defaults())
+                .replaceAutoMappings());
+
+        // Clearing an auto-mapping forces replaceAutoMappings = true even if false is requested.
+        state.clearMapping("TplEyeR");
+        assertTrue(state.hasManualEdits());
+        assertTrue(state.hasClearedOrReboundAutoMappings());
+        assertTrue(state.hasUnappliedManualEdits());
+        final ApplyRequest clearedReq = state.buildApplyRequest(false, IdMergeMode.OVERWRITE, MergeOptions.defaults());
+        assertTrue(clearedReq.replaceAutoMappings());
+        assertEquals(
+                List.of(new ArtMeshMapping("TplEyeL", "TargetEyeL"), new ArtMeshMapping("TplMouth", "TargetMouth")),
+                clearedReq.artMeshMappings());
+
+        // Rebinding an auto-mapping also forces replaceAutoMappings = true with no stale pairing.
+        state.setMapping("TplEyeR", "TargetBrow");
+        assertTrue(state.hasClearedOrReboundAutoMappings());
+        final ApplyRequest reboundReq = state.buildApplyRequest(false, IdMergeMode.OVERWRITE, MergeOptions.defaults());
+        assertTrue(reboundReq.replaceAutoMappings());
+        assertEquals(
+                List.of(
+                        new ArtMeshMapping("TplEyeL", "TargetEyeL"),
+                        new ArtMeshMapping("TplEyeR", "TargetBrow"),
+                        new ArtMeshMapping("TplMouth", "TargetMouth")),
+                reboundReq.artMeshMappings());
+
+        // Marking applied clears unapplied flag while keeping divergence facts intact.
+        state.markApplied();
+        assertFalse(state.hasUnappliedManualEdits());
+        assertTrue(state.hasManualEdits());
+        assertTrue(state.hasClearedOrReboundAutoMappings());
+
+        // Resetting restores clean auto state.
+        state.resetToAutoMappings();
+        assertFalse(state.hasManualEdits());
+        assertFalse(state.hasClearedOrReboundAutoMappings());
+        assertFalse(state.hasUnappliedManualEdits());
+    }
+
+    @Test
     void mergeOptionsConfigDefaultsAndCustomConversion() {
         final MergeOptionsConfig defaults = MergeOptionsConfig.defaults();
         assertEquals(IdMergeMode.OVERWRITE, defaults.idMergeMode());
