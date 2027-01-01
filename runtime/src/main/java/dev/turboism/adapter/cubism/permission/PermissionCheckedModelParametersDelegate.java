@@ -220,6 +220,13 @@ final class PermissionCheckedModelParametersDelegate {
                         delegate.id().value(),
                         () -> parameters.removeMany(ids));
             }
+
+            @Override
+            public void applyTransientValues(
+                    final java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> values) {
+                facade.requireModelWrite("model.parameters.applyTransientValues");
+                parameters.applyTransientValues(values);
+            }
         };
     }
 

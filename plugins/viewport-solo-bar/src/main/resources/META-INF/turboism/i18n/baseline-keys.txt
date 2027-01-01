@@ -1,5 +1,11 @@
 plugin.description
 plugin.name
+restPose.action.exit
+restPose.action.toggle
+restPose.chip.active
+restPose.chip.inactive
+restPose.chip.tooltip.active
+restPose.chip.tooltip.inactive
 solo.action.modeDim
 solo.action.modeHide
 solo.action.presetMenu
