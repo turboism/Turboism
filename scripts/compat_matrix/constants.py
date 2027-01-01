@@ -241,6 +241,7 @@ TASK_PLUGIN_ALIASES = {
     "frame-animation-import": "frame-animation-import",
     "geometric-mesh-layout": "geometric-mesh-layout",
     "main-view-ime-lock": "main-view-ime-lock",
+    "model-template-workbench": "model-template-workbench",
     "palette-flyout": "palette-flyout",
     "palette-label-style": "palette-label-style",
     "project-inspector": "project-inspector",

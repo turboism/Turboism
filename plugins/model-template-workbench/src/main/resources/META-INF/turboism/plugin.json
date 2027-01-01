@@ -1,0 +1,60 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.plugin.model-template-workbench",
+  "name": "Model Template Workbench",
+  "version": "0.1.0",
+  "description": "Event-driven non-modal workbench for browsing Cubism model templates, managing local templates, dry-run ArtMesh mapping inspection, merge configuration, and Cubism 5.0 .cmo3 fallback.",
+  "entrypoints": [ "dev.turboism.plugin.modeltemplateworkbench.ModelTemplateWorkbenchPlugin" ],
+  "turboismApi": "[0.70.20,)",
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [ ],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
+  },
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Subscribes to model template, project document, model object, and history lifecycle events to refresh the catalog or invalidate stale previews without polling."
+  }, {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Registers the rebindable Model Template Workbench action discoverable in Command Palette."
+  }, {
+    "id": "turboism.ui.menu.contribute",
+    "scope": "application",
+    "reason": "Contributes the Model Template Workbench entry under the Turboism menu."
+  }, {
+    "id": "turboism.ui.file-chooser.request",
+    "scope": "application",
+    "reason": "Requests user-authorized .cmo3 file grants for importing local templates on Cubism 5.1+ and applying template files directly on Cubism 5.0."
+  }, {
+    "id": "turboism.file.read",
+    "scope": "application",
+    "reason": "Reads user-authorized .cmo3 payloads for local template import without exposing filesystem paths."
+  }, {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Lists native model templates and computes read-only dry-run ArtMesh mapping previews against the active model."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Creates, imports, deletes local model templates, and applies templates to the active model inside a single native Undo group."
+  } ],
+  "capabilities": [ "cubism.editor-commands.execute" ],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "swing"
+  },
+  "lifecycle": {
+    "hotReload": true
+  },
+  "tags": [ "template", "rigging", "artmesh", "mapping", "workflow" ],
+  "category": "modeling"
+}

@@ -5,10 +5,9 @@ import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -119,10 +118,13 @@ public final class PhysicsBakeSupport {
         }
     }
 
-    /** Parameter lookup tables indexed by ID, GUID, and default value. */
+    /** Parameter lookup tables indexed by ID, native ID, GUID, and default value. */
     public static final class ParamIndex {
         /** Native parameter objects by SDK parameter ID. */
         public final Map<ParameterId, Object> byId;
+
+        /** Native parameter ID objects by SDK parameter ID. */
+        public final Map<ParameterId, Object> nativeIdById;
 
         /** SDK parameter IDs by native GUID string. */
         public final Map<String, ParameterId> byGuid;
@@ -134,14 +136,17 @@ public final class PhysicsBakeSupport {
          * Creates a new parameter index.
          *
          * @param byId native parameter objects by SDK parameter ID
+         * @param nativeIdById native parameter ID objects by SDK parameter ID
          * @param byGuid SDK parameter IDs by native GUID string
          * @param defaultsById parameter default float values by SDK parameter ID
          */
         public ParamIndex(
                 final Map<ParameterId, Object> byId,
+                final Map<ParameterId, Object> nativeIdById,
                 final Map<String, ParameterId> byGuid,
                 final Map<ParameterId, Float> defaultsById) {
             this.byId = byId;
+            this.nativeIdById = nativeIdById;
             this.byGuid = byGuid;
             this.defaultsById = defaultsById;
         }
@@ -171,6 +176,207 @@ public final class PhysicsBakeSupport {
      * @param samples per-frame samples, or {@code null} when constant
      */
     public record PreSampledInput(Object nativeParam, float constantValue, float[] samples) {}
+
+    /**
+     * Sparse physics-baked samples aligned by parallel frame and value arrays.
+     *
+     * @param frames stepped scene frame indices
+     * @param values physics output values corresponding to {@code frames}
+     */
+    public record BakedTrackSamples(int[] frames, double[] values) {
+        /**
+         * Validates non-null, equal-length frame and value arrays.
+         *
+         * @param frames stepped scene frame indices
+         * @param values physics output values corresponding to {@code frames}
+         */
+        public BakedTrackSamples {
+            Objects.requireNonNull(frames, "frames");
+            Objects.requireNonNull(values, "values");
+            if (frames.length != values.length) {
+                throw new IllegalArgumentException(
+                        "BakedTrackSamples frame/value length mismatch: " + frames.length + " vs " + values.length);
+            }
+        }
+    }
+
+    /**
+     * Reads a physics output parameter value from {@code outputMap} keyed by native parameter ID,
+     * falling back to {@code paramValueSite} only when absent.
+     *
+     * @param outputMap per-step physics output map
+     * @param nativeParamId native parameter ID key, or {@code null}
+     * @param nativeParam native parameter object fallback, or {@code null}
+     * @param paramValueSite verified parameter value getter call site
+     * @return sampled double output value
+     */
+    public static double readPhysicsOutputValue(
+            final Map<Object, ?> outputMap,
+            final Object nativeParamId,
+            final Object nativeParam,
+            final VerifiedMethodCallSite paramValueSite) {
+        if (nativeParamId != null) {
+            final Object mapped = outputMap.get(nativeParamId);
+            if (mapped instanceof Number number) {
+                return number.doubleValue();
+            }
+        }
+        return nativeParam == null ? 0.0 : doubleValue(paramValueSite.invoke(nativeParam), "physics output value");
+    }
+
+    /**
+     * Splices optimized Bezier points from {@code tempSequence} into {@code targetSequence} within
+     * {@code [fromFrame, toFrame]}, preserving outward boundary handles when out-of-range neighbors exist.
+     *
+     * @param callSites pre-bound Stage 3 commit call sites
+     * @param tempSequence temporary sequence holding optimized curve points
+     * @param targetSequence destination sequence to splice into
+     * @param optimizedPoints native Bezier points returned by {@code tempSequence}
+     * @param fromFrame inclusive start frame of the baked range
+     * @param toFrame inclusive end frame of the baked range
+     * @param hasOutOfRangeBefore whether keyframes exist strictly before {@code fromFrame}
+     * @param hasOutOfRangeAfter whether keyframes exist strictly after {@code toFrame}
+     */
+    public static void spliceOptimizedBezierPoints(
+            final CommitCallSites callSites,
+            final Object tempSequence,
+            final Object targetSequence,
+            final Object[] optimizedPoints,
+            final int fromFrame,
+            final int toFrame,
+            final boolean hasOutOfRangeBefore,
+            final boolean hasOutOfRangeAfter) {
+        final List<SplicedBezierPoint> splicedPoints = new ArrayList<>(optimizedPoints.length);
+        int firstSplicedFrame = Integer.MAX_VALUE;
+        int lastSplicedFrame = Integer.MIN_VALUE;
+        for (final Object point : optimizedPoints) {
+            if (point == null) {
+                continue;
+            }
+            final int frame = intValue(callSites.bezierPtPos.invoke(point), "optimized keyframe frame");
+            if (frame < fromFrame || frame > toFrame) {
+                continue;
+            }
+            final double value = doubleValue(callSites.bezierPtValue.invoke(point), "optimized keyframe value");
+            callSites.seqSetDoubleAuto.invoke(targetSequence, frame, value);
+            if (frame < toFrame) {
+                final Object curveType = callSites.seqCurveType.invoke(tempSequence, frame);
+                if (curveType != null) {
+                    callSites.seqSetCurveType.invoke(targetSequence, frame, curveType);
+                }
+            }
+            firstSplicedFrame = Math.min(firstSplicedFrame, frame);
+            lastSplicedFrame = Math.max(lastSplicedFrame, frame);
+            splicedPoints.add(new SplicedBezierPoint(frame, point));
+        }
+        // Restore fitted Bezier handles in a second pass after all keys and curve types are inserted,
+        // so auto-tangent recalculation does not clobber adjacent handles. At range boundaries with
+        // out-of-range neighbors, copy only the inward-facing handle to preserve neighbor geometry.
+        for (final SplicedBezierPoint spliced : splicedPoints) {
+            final Object targetPoint = callSites.seqPoint.invoke(targetSequence, spliced.frame());
+            if (targetPoint == null) {
+                continue;
+            }
+            final boolean copyPrev = !(spliced.frame() == firstSplicedFrame && hasOutOfRangeBefore);
+            final boolean copyNext = !(spliced.frame() == lastSplicedFrame && hasOutOfRangeAfter);
+            if (copyPrev) {
+                copyBezierHandle(
+                        callSites,
+                        callSites.bezierPtPrev.invoke(spliced.sourcePoint()),
+                        callSites.bezierPtPrev.invoke(targetPoint));
+            }
+            if (copyNext) {
+                copyBezierHandle(
+                        callSites,
+                        callSites.bezierPtNext.invoke(spliced.sourcePoint()),
+                        callSites.bezierPtNext.invoke(targetPoint));
+            }
+        }
+    }
+
+    /**
+     * Copies position, value, and corner flag between two native Bezier control handles.
+     *
+     * @param callSites pre-bound Stage 3 commit call sites
+     * @param sourceCtrlPoint source control handle, or {@code null}
+     * @param targetCtrlPoint target control handle, or {@code null}
+     */
+    public static void copyBezierHandle(
+            final CommitCallSites callSites, final Object sourceCtrlPoint, final Object targetCtrlPoint) {
+        if (sourceCtrlPoint == null || targetCtrlPoint == null) {
+            return;
+        }
+        final float pos = floatValue(callSites.bezierCtrlPos.invoke(sourceCtrlPoint), "bezier handle pos");
+        final double value = doubleValue(callSites.bezierCtrlValue.invoke(sourceCtrlPoint), "bezier handle value");
+        final boolean corner = flag(callSites.bezierCtrlCorner.invoke(sourceCtrlPoint), "bezier handle corner");
+        callSites.bezierCtrlSetPos.invoke(targetCtrlPoint, pos);
+        callSites.bezierCtrlSetValue.invoke(targetCtrlPoint, value);
+        callSites.bezierCtrlSetCorner.invoke(targetCtrlPoint, corner);
+    }
+
+    /**
+     * Verifies that every stepped sample in {@code samples} was persisted to {@code sequence} within
+     * {@code epsilon} and that persisted keyframe counts match {@code samples.frames().length}.
+     *
+     * @param sequenceDoubleValueSite verified mutable sequence double-value getter call site
+     * @param sequence native mutable sequence object
+     * @param samples sparse stepped physics samples
+     * @param persistedFrames frame indices read back from the attribute
+     * @param fromFrame inclusive start frame of the baked range
+     * @param toFrame inclusive end frame of the baked range
+     * @param preservedOutOfRangeFrames out-of-range frames expected to be preserved
+     * @param epsilon maximum allowed numeric tolerance
+     * @return verified sample count
+     */
+    public static int verifyEveryFrameSamples(
+            final VerifiedMethodCallSite sequenceDoubleValueSite,
+            final Object sequence,
+            final BakedTrackSamples samples,
+            final Set<Integer> persistedFrames,
+            final int fromFrame,
+            final int toFrame,
+            final Set<Integer> preservedOutOfRangeFrames,
+            final double epsilon) {
+        final int[] frames = samples.frames();
+        final double[] values = samples.values();
+        for (int i = 0; i < frames.length; i++) {
+            final int frame = frames[i];
+            if (!persistedFrames.contains(frame)) {
+                throw new IllegalStateException(
+                        "Physics bake readback failed: missing persisted keyframe at frame " + frame + ".");
+            }
+            final double actual = doubleValue(sequenceDoubleValueSite.invoke(sequence, frame), "baked keyframe value");
+            if (!Double.isFinite(actual) || Math.abs(actual - values[i]) > epsilon) {
+                throw new IllegalStateException("Physics bake readback value mismatch at frame "
+                        + frame
+                        + ": expected "
+                        + values[i]
+                        + ", actual "
+                        + actual);
+            }
+        }
+        if (preservedOutOfRangeFrames.isEmpty() && persistedFrames.size() != frames.length) {
+            throw new IllegalStateException("Physics bake readback frame count mismatch: expected "
+                    + frames.length
+                    + ", actual "
+                    + persistedFrames.size());
+        }
+        if (!preservedOutOfRangeFrames.isEmpty()) {
+            int inRangePersistedCount = 0;
+            for (final int persistedFrame : persistedFrames) {
+                if (persistedFrame >= fromFrame && persistedFrame <= toFrame) {
+                    inRangePersistedCount++;
+                }
+            }
+            if (inRangePersistedCount != frames.length) {
+                throw new IllegalStateException("Physics bake readback in-range frame count mismatch: expected "
+                        + frames.length
+                        + ", actual "
+                        + inRangePersistedCount);
+            }
+        }
+        return frames.length;
+    }
 
     /**
      * Extracts a required {@link String} value or throws {@link IllegalStateException}.
@@ -251,49 +457,6 @@ public final class PhysicsBakeSupport {
      */
     public static double positiveOrDefault(final double value, final double fallback) {
         return Double.isFinite(value) && value > 0.0 ? value : fallback;
-    }
-
-    /**
-     * Builds a mask flagging pre-sampled input parameters that are also overwritten by physics outputs.
-     *
-     * @param inputs pre-sampled inputs
-     * @param outputParams physics output parameter IDs
-     * @param paramIndex parameter lookup index
-     * @return boolean mask aligned with {@code inputs}
-     */
-    public static boolean[] buildAlwaysApplyMask(
-            final List<PreSampledInput> inputs, final List<ParameterId> outputParams, final ParamIndex paramIndex) {
-        final boolean[] mask = new boolean[inputs.size()];
-        if (inputs.isEmpty() || outputParams.isEmpty()) {
-            return mask;
-        }
-        final Set<Object> outputNativeParams = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (final ParameterId outputParam : outputParams) {
-            final Object nativeParam = paramIndex.byId.get(outputParam);
-            if (nativeParam != null) {
-                outputNativeParams.add(nativeParam);
-            }
-        }
-        for (int i = 0; i < inputs.size(); i++) {
-            mask[i] = outputNativeParams.contains(inputs.get(i).nativeParam());
-        }
-        return mask;
-    }
-
-    /**
-     * Returns {@code true} if {@code target} occurs in {@code indices}.
-     *
-     * @param indices index array
-     * @param target target index
-     * @return whether present
-     */
-    public static boolean containsIndex(final int[] indices, final int target) {
-        for (final int index : indices) {
-            if (index == target) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** Pre-bound Stage 3 call sites scoped to one Undo commit. */

@@ -1063,6 +1063,150 @@ class VerifiedEditorFileCommandOperationsTest {
     }
 
     @Test
+    void importMotionOverlayPreservesAndMergesSceneFadeTimesForMotion3JsonAndMtn() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        RecordingMotionImportIo motionIo = new RecordingMotionImportIo();
+        VerifiedEditorFileCommandOperations ops = host.fileOps("5.3.05", motionIo);
+        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+
+        Path singleSidedFadeInJson = tempDir.resolve("single-sided-fadein.motion3.json");
+        Files.writeString(singleSidedFadeInJson, """
+                {
+                  "Version": 3,
+                  "Meta": { "Duration": 1.2, "Fps": 30.0, "FadeInTime": 0.35 },
+                  "Curves": [
+                    {
+                      "Target": "Parameter",
+                      "Id": "ParamMouthOpenY",
+                      "Segments": [0.0, 0.0, 0, 1.2, 0.8]
+                    }
+                  ]
+                }
+                """);
+
+        Path mtnWithFade = tempDir.resolve("overlay-fade.mtn");
+        Files.writeString(mtnWithFade, """
+                # Live2D Animator Motion Data
+                $fps=30
+                $fadein=400
+                $fadeout=750
+                PARAM_ANGLE_Y=0,10,20
+                """);
+
+        EditorMotionImportOptions overlayOptions = new EditorMotionImportOptions(
+                EditorModelTrackTarget.first(), false, 0.001d, EditorMotionImportOptions.VersionMismatchPolicy.REJECT);
+
+        try {
+            // 1. Non-empty track overlaying single-sided .motion3.json -> preserves existing FadeOutTime & applies
+            // incoming FadeInTime
+            FakeHost.FakeV53MotionExporter.nextExportJson = """
+                    {
+                      "Version": 3,
+                      "Meta": { "Duration": 1.0, "Fps": 30.0, "FadeInTime": 0.1, "FadeOutTime": 0.85 },
+                      "Curves": [
+                        {
+                          "Target": "Parameter",
+                          "Id": "ParamAngleX",
+                          "Segments": [0.0, 0.0, 0, 1.0, 15.0]
+                        }
+                      ]
+                    }
+                    """;
+            FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent = null;
+            motionIo.reset();
+
+            EditorCommandResult nonEmptyJsonResult = ops.importMotion(
+                    resolved(EditorFileCommand.IMPORT_MOTION, singleSidedFadeInJson, Optional.of(overlayOptions)));
+            assertEquals(EditorCommandResult.Status.EXECUTED, nonEmptyJsonResult.status());
+            assertFalse(motionIo.anyCallOnEdt);
+            assertEquals(1, motionIo.temporaryWrites);
+            assertEquals(1, motionIo.discards);
+            assertFalse(motionIo.lastTemporary.toFile().exists());
+            com.fasterxml.jackson.databind.JsonNode nonEmptyJsonMeta = mapper.readTree(
+                            FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent)
+                    .get("Meta");
+            assertEquals(0.35d, nonEmptyJsonMeta.get("FadeInTime").asDouble(), 1e-9);
+            assertEquals(0.85d, nonEmptyJsonMeta.get("FadeOutTime").asDouble(), 1e-9);
+
+            // 2. Empty track WITH existing scene FadeOutTime overlaying single-sided .motion3.json -> must NOT
+            // short-circuit, must emit both FadeInTime and FadeOutTime so native importer never writes -1
+            FakeHost.FakeV53MotionExporter.nextExportJson = """
+                    {
+                      "Version": 3,
+                      "Meta": { "Duration": 0.0, "Fps": 30.0, "FadeOutTime": 0.9 },
+                      "Curves": []
+                    }
+                    """;
+            FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent = null;
+            motionIo.reset();
+
+            EditorCommandResult emptyFadeTrackResult = ops.importMotion(
+                    resolved(EditorFileCommand.IMPORT_MOTION, singleSidedFadeInJson, Optional.of(overlayOptions)));
+            assertEquals(EditorCommandResult.Status.EXECUTED, emptyFadeTrackResult.status());
+            assertFalse(motionIo.anyCallOnEdt);
+            assertEquals(
+                    1,
+                    motionIo.temporaryWrites,
+                    "empty track with configured scene FadeOutTime must merge via temporary file");
+            assertEquals(1, motionIo.discards);
+            assertFalse(motionIo.lastTemporary.toFile().exists());
+            com.fasterxml.jackson.databind.JsonNode emptyFadeMeta = mapper.readTree(
+                            FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent)
+                    .get("Meta");
+            assertEquals(0.35d, emptyFadeMeta.get("FadeInTime").asDouble(), 1e-9);
+            assertEquals(0.9d, emptyFadeMeta.get("FadeOutTime").asDouble(), 1e-9);
+
+            // 3. Non-empty track overlaying .mtn -> normalized MtnMotionNormalizer Meta.FadeInTime/FadeOutTime
+            // preserved
+            FakeHost.FakeV53MotionExporter.nextExportJson = """
+                    {
+                      "Version": 3,
+                      "Meta": { "Duration": 1.0, "Fps": 30.0, "FadeInTime": 0.1, "FadeOutTime": 0.2 },
+                      "Curves": [
+                        {
+                          "Target": "Parameter",
+                          "Id": "ParamAngleX",
+                          "Segments": [0.0, 0.0, 0, 1.0, 15.0]
+                        }
+                      ]
+                    }
+                    """;
+            FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent = null;
+            motionIo.reset();
+
+            EditorCommandResult mtnOverlayResult = ops.importMotion(
+                    resolved(EditorFileCommand.IMPORT_MOTION, mtnWithFade, Optional.of(overlayOptions)));
+            assertEquals(EditorCommandResult.Status.EXECUTED, mtnOverlayResult.status());
+            assertFalse(motionIo.anyCallOnEdt);
+            assertEquals(1, motionIo.temporaryWrites);
+            assertEquals(1, motionIo.discards);
+            assertFalse(motionIo.lastTemporary.toFile().exists());
+            com.fasterxml.jackson.databind.JsonNode mtnMergedRoot =
+                    mapper.readTree(FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent);
+            com.fasterxml.jackson.databind.JsonNode mtnMeta = mtnMergedRoot.get("Meta");
+            assertEquals(0.4d, mtnMeta.get("FadeInTime").asDouble(), 1e-9);
+            assertEquals(0.75d, mtnMeta.get("FadeOutTime").asDouble(), 1e-9);
+            assertEquals(2, mtnMeta.get("CurveCount").asInt());
+
+            // 4. Default empty track (no curves, no user data, no scene fade times) -> zero temp file direct
+            // pass-through
+            FakeHost.FakeV53MotionExporter.nextExportJson =
+                    "{\"Version\":3,\"Meta\":{\"Duration\":0.0,\"Fps\":30.0},\"Curves\":[]}";
+            FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent = null;
+            motionIo.reset();
+
+            EditorCommandResult defaultEmptyResult = ops.importMotion(
+                    resolved(EditorFileCommand.IMPORT_MOTION, singleSidedFadeInJson, Optional.of(overlayOptions)));
+            assertEquals(EditorCommandResult.Status.EXECUTED, defaultEmptyResult.status());
+            assertEquals(0, motionIo.temporaryWrites, "default empty track must stay on zero-temp-file fast path");
+            assertEquals(singleSidedFadeInJson.toFile(), FakeHost.FakeV5304MotionImporter.INSTANCE.lastFile);
+        } finally {
+            FakeHost.FakeV53MotionExporter.nextExportJson = null;
+        }
+    }
+
+    @Test
     void opensCan3FilesAndRejectsUnsupportedExtensions() throws Exception {
         FakeHost host = new FakeHost();
         VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");

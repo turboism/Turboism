@@ -1022,6 +1022,404 @@ final class NativePhysicsBakeBridgeTest {
         assertTrue(partialFailureSites.stream().allMatch(VerifiedMethodCallSite::isClosed));
     }
 
+    @Test
+    void highFpsSceneWith30FpsPhysicsEveryFrameEliminatesSawtoothAndWritesOnlySteppedFrames() {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.startFrame = 0;
+        host.movieInfo.duration = 20;
+        host.movieInfo.fps = 60.0;
+        host.movieInfo.loopMotion = true;
+        host.physicsSet.settingFps = 30.0f;
+        for (int frame = 0; frame < 20; frame++) {
+            host.angleAttr.sequence.points.put(frame, frame * 0.2);
+            // Pre-existing large non-zero stale output curve that previously caused frame-to-frame sawtooth.
+            host.hairAttr.sequence.points.put(frame, 100.0);
+        }
+        // Also seed non-default initial parameter value on simModel to verify pre-Pass-1 default reset.
+        host.simModel.paramSet.parameters.stream()
+                .filter(p -> "ParamHairFront".equals(p.id.value))
+                .findFirst()
+                .orElseThrow()
+                .setValue(77.0f);
+
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+        final var request = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
+                Optional.of(0),
+                Optional.of(19),
+                Set.of(),
+                Set.of(new ParameterId("ParamHairFront")),
+                Optional.empty(),
+                false,
+                PhysicsSettings.CurveMode.EVERY_FRAME,
+                false);
+
+        final PhysicsSettings.PhysicsBakeResult result = NativePhysicsBakeBridge.bake(
+                resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request);
+
+        // 20 frames at 60fps with 30fps physics -> 10 steps per pass -> 20 total steps.
+        assertEquals(20, FakePhysicsControllerCompanion.stepCalls);
+        assertEquals(30.0, result.framesPerSecond(), 1e-6);
+        assertEquals(10, result.keyframeCountsByParameter().get(new ParameterId("ParamHairFront")));
+        assertEquals(10, result.totalKeyframesWritten());
+
+        // Only stepped odd frames [1, 3, 5, ..., 19] are persisted; non-stepped frames are absent.
+        final List<Integer> expectedSteppedFrames = List.of(1, 3, 5, 7, 9, 11, 13, 15, 17, 19);
+        assertEquals(expectedSteppedFrames, new ArrayList<>(host.hairAttr.sequence.points.keySet()));
+
+        double previous = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < expectedSteppedFrames.size(); i++) {
+            final int frame = expectedSteppedFrames.get(i);
+            final double actual = host.hairAttr.sequence.points.get(frame);
+            final float expected = (frame * 0.2f) * 0.5f + (10 + i + 1) * 0.01f;
+            assertEquals(expected, actual, 1e-5);
+            assertTrue(actual > previous, "Stepped physics output must be smooth and monotonic without sawtooth");
+            assertTrue(actual < 10.0, "Stale pre-bake value (100.0) must never leak into baked output");
+            previous = actual;
+        }
+    }
+
+    @Test
+    void highFpsSceneWith30FpsPhysicsOptimalCurveFullAndPartialRange() {
+        // 1. Full-range 60fps/30fps OPTIMAL_CURVE with pre-existing stale output keys.
+        final FakeHost fullHost = new FakeHost();
+        fullHost.movieInfo.startFrame = 0;
+        fullHost.movieInfo.duration = 20;
+        fullHost.movieInfo.fps = 60.0;
+        fullHost.movieInfo.loopMotion = true;
+        fullHost.physicsSet.settingFps = 30.0f;
+        for (int frame = 0; frame < 20; frame++) {
+            fullHost.angleAttr.sequence.points.put(frame, frame * 0.2);
+            fullHost.hairAttr.sequence.points.put(frame, 88.0);
+        }
+        final VerifiedMemberResolver fullResolver =
+                fullHost.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+        final var fullRequest = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
+                Optional.of(0),
+                Optional.of(19),
+                Set.of(),
+                Set.of(new ParameterId("ParamHairFront")),
+                Optional.empty(),
+                false,
+                PhysicsSettings.CurveMode.OPTIMAL_CURVE,
+                false);
+
+        final PhysicsSettings.PhysicsBakeResult fullResult = NativePhysicsBakeBridge.bake(
+                fullResolver, (id, m) -> {}, null, "model-1", fullHost.modelSource, fullHost.model, fullRequest);
+
+        assertEquals(1, fullHost.hairAttr.sequence.optimizeCount);
+        assertEquals(3, fullResult.totalKeyframesWritten());
+        // FakeMutableSequenceCompanion reduces 10 stepped frames [1, 3, ..., 19] -> [1, 11, 19].
+        assertEquals(List.of(1, 11, 19), new ArrayList<>(fullHost.hairAttr.sequence.points.keySet()));
+        assertTrue(fullHost.hairAttr.sequence.points.get(1) < fullHost.hairAttr.sequence.points.get(11));
+        assertTrue(fullHost.hairAttr.sequence.points.get(11) < fullHost.hairAttr.sequence.points.get(19));
+
+        // 2. Partial-range 60fps/30fps OPTIMAL_CURVE preserves out-of-range keys and optimizes sparse stepped keys.
+        final FakeHost partialHost = new FakeHost();
+        partialHost.movieInfo.startFrame = 0;
+        partialHost.movieInfo.duration = 40;
+        partialHost.movieInfo.fps = 60.0;
+        partialHost.movieInfo.loopMotion = true;
+        partialHost.physicsSet.settingFps = 30.0f;
+        for (int frame = 0; frame < 40; frame++) {
+            partialHost.angleAttr.sequence.points.put(frame, frame * 0.1);
+        }
+        partialHost.hairAttr.sequence.points.put(2, 0.25);
+        for (int frame = 10; frame <= 19; frame++) {
+            partialHost.hairAttr.sequence.points.put(frame, 99.0);
+        }
+        partialHost.hairAttr.sequence.points.put(35, -0.75);
+
+        final VerifiedMemberResolver partialResolver =
+                partialHost.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+        final var partialRequest = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
+                Optional.of(10),
+                Optional.of(19),
+                Set.of(),
+                Set.of(new ParameterId("ParamHairFront")),
+                Optional.of(30.0),
+                false,
+                PhysicsSettings.CurveMode.OPTIMAL_CURVE,
+                false);
+
+        final PhysicsSettings.PhysicsBakeResult partialResult = NativePhysicsBakeBridge.bake(
+                partialResolver,
+                (id, m) -> {},
+                null,
+                "model-1",
+                partialHost.modelSource,
+                partialHost.model,
+                partialRequest);
+
+        assertEquals(0, partialHost.hairAttr.sequence.clearCount);
+        assertEquals(1, FakeMutableSequence.detachedInstances.size());
+        assertEquals(1, FakeMutableSequence.detachedInstances.get(0).optimizeCount);
+        assertEquals(3, partialResult.totalKeyframesWritten());
+        assertEquals(0.25, partialHost.hairAttr.sequence.points.get(2));
+        assertEquals(-0.75, partialHost.hairAttr.sequence.points.get(35));
+        // Detached sequence had 5 stepped frames [11, 13, 15, 17, 19], reduced to [11, 15, 19].
+        assertEquals(
+                List.of(11, 15, 19),
+                new ArrayList<>(
+                        FakeMutableSequence.detachedInstances.get(0).points.keySet()));
+        assertTrue(partialHost.hairAttr.sequence.points.containsKey(11));
+        assertTrue(partialHost.hairAttr.sequence.points.containsKey(15));
+        assertTrue(partialHost.hairAttr.sequence.points.containsKey(19));
+        assertFalse(partialHost.hairAttr.sequence.points.containsKey(10));
+        assertFalse(partialHost.hairAttr.sequence.points.containsKey(12));
+        // Boundary outward handles remain untouched at first/last spliced keys when out-of-range neighbors exist.
+        assertEquals(10.5f, partialHost.hairAttr.sequence.getPoint(11).getPrev().getPosF());
+        assertEquals(19.5f, partialHost.hairAttr.sequence.getPoint(19).getNext().getPosF());
+    }
+
+    @Test
+    void veryHighFps120SceneWith30FpsPhysicsEveryFrameFullAndPartialRange() {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.startFrame = 0;
+        host.movieInfo.duration = 16;
+        host.movieInfo.fps = 120.0;
+        host.movieInfo.loopMotion = true;
+        for (int frame = 0; frame < 16; frame++) {
+            host.angleAttr.sequence.points.put(frame, frame * 0.15);
+            host.hairAttr.sequence.points.put(frame, 50.0);
+        }
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+        final var fullRequest = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
+                Optional.of(0),
+                Optional.of(15),
+                Set.of(),
+                Set.of(new ParameterId("ParamHairFront")),
+                Optional.of(30.0),
+                false,
+                PhysicsSettings.CurveMode.EVERY_FRAME,
+                false);
+
+        final PhysicsSettings.PhysicsBakeResult fullResult = NativePhysicsBakeBridge.bake(
+                resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, fullRequest);
+
+        // 16 frames at 120fps / 30fps physics -> stepped every 4th frame: [3, 7, 11, 15].
+        assertEquals(8, FakePhysicsControllerCompanion.stepCalls);
+        assertEquals(4, fullResult.totalKeyframesWritten());
+        assertEquals(List.of(3, 7, 11, 15), new ArrayList<>(host.hairAttr.sequence.points.keySet()));
+        assertTrue(host.hairAttr.sequence.points.get(3) < host.hairAttr.sequence.points.get(7));
+        assertTrue(host.hairAttr.sequence.points.get(7) < host.hairAttr.sequence.points.get(11));
+        assertTrue(host.hairAttr.sequence.points.get(11) < host.hairAttr.sequence.points.get(15));
+
+        // Partial range [4..11] preserves out-of-range keys 3 and 15 and writes only stepped frames [7, 11].
+        final var partialRequest = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
+                Optional.of(4),
+                Optional.of(11),
+                Set.of(),
+                Set.of(new ParameterId("ParamHairFront")),
+                Optional.of(30.0),
+                false,
+                PhysicsSettings.CurveMode.EVERY_FRAME,
+                false);
+        final double preserved3 = host.hairAttr.sequence.points.get(3);
+        final double preserved15 = host.hairAttr.sequence.points.get(15);
+
+        final PhysicsSettings.PhysicsBakeResult partialResult = NativePhysicsBakeBridge.bake(
+                resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, partialRequest);
+
+        assertEquals(2, partialResult.totalKeyframesWritten());
+        assertEquals(preserved3, host.hairAttr.sequence.points.get(3));
+        assertEquals(preserved15, host.hairAttr.sequence.points.get(15));
+        assertTrue(host.hairAttr.sequence.points.containsKey(7));
+        assertTrue(host.hairAttr.sequence.points.containsKey(11));
+        assertEquals(4, host.hairAttr.sequence.points.size());
+    }
+
+    @Test
+    void higherPhysicsFps30SceneWith60PhysicsSubstepsEveryFrame() {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.startFrame = 0;
+        host.movieInfo.duration = 10;
+        host.movieInfo.fps = 30.0;
+        host.movieInfo.loopMotion = true;
+        host.physicsSet.settingFps = 60.0f;
+        for (int frame = 0; frame < 10; frame++) {
+            host.angleAttr.sequence.points.put(frame, frame * 0.5);
+            host.hairAttr.sequence.points.put(frame, 42.0);
+        }
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+        final var request = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
+                Optional.of(0),
+                Optional.of(9),
+                Set.of(),
+                Set.of(new ParameterId("ParamHairFront")),
+                Optional.empty(),
+                false,
+                PhysicsSettings.CurveMode.EVERY_FRAME,
+                false);
+
+        final PhysicsSettings.PhysicsBakeResult result = NativePhysicsBakeBridge.bake(
+                resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request);
+
+        // 10 scene frames * 2 physics substeps per frame * 2 passes = 40 steps.
+        assertEquals(40, FakePhysicsControllerCompanion.stepCalls);
+        assertEquals(60.0, result.framesPerSecond(), 1e-6);
+        assertEquals(10, result.totalKeyframesWritten());
+        // Pass 1 ran 20 ticks; Pass 2 frame i runs 2 substeps ending at tick (20 + (i + 1) * 2).
+        for (int frame = 0; frame < 10; frame++) {
+            final float expected = (frame * 0.5f) * 0.5f + (20 + (frame + 1) * 2) * 0.01f;
+            assertEquals(expected, host.hairAttr.sequence.points.get(frame), 1e-5);
+        }
+    }
+
+    @Test
+    void singleFrameHighFpsPartialBakeWithoutPhysicsStepFallsBackSafely() {
+        // Case 1: Looping 1-frame partial bake at 60fps/30fps -> 0 steps in both Pass 1 and Pass 2.
+        // Falls back to default value at fromFrame (10) in both EVERY_FRAME and OPTIMAL_CURVE.
+        for (final PhysicsSettings.CurveMode mode : PhysicsSettings.CurveMode.values()) {
+            final FakeHost host = new FakeHost();
+            host.movieInfo.startFrame = 0;
+            host.movieInfo.duration = 30;
+            host.movieInfo.fps = 60.0;
+            host.movieInfo.loopMotion = true;
+            host.hairAttr.sequence.points.put(2, 0.25);
+            host.hairAttr.sequence.points.put(10, 88.0);
+            host.hairAttr.sequence.points.put(25, -0.75);
+            final VerifiedMemberResolver resolver =
+                    host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+            final var request = new PhysicsSettings.PhysicsBakeRequest(
+                    new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
+                    Optional.of(10),
+                    Optional.of(10),
+                    Set.of(),
+                    Set.of(new ParameterId("ParamHairFront")),
+                    Optional.of(30.0),
+                    false,
+                    mode,
+                    false);
+
+            final PhysicsSettings.PhysicsBakeResult result = NativePhysicsBakeBridge.bake(
+                    resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request);
+
+            assertEquals(0, FakePhysicsControllerCompanion.stepCalls);
+            assertEquals(1, result.totalKeyframesWritten());
+            assertEquals(0.25, host.hairAttr.sequence.points.get(2));
+            assertEquals(-0.75, host.hairAttr.sequence.points.get(25));
+            assertEquals(0.0, host.hairAttr.sequence.points.get(10), 1e-6);
+            assertEquals(3, host.hairAttr.sequence.points.size());
+        }
+
+        // Case 2: Non-looping 1-frame partial bake at 60fps/30fps -> Pass 1 settles 50 steps, Pass 2 has 0 steps.
+        // Falls back to settled Pass 1 value at fromFrame (10) even when step only writes outputMap.
+        final FakeHost settledHost = new FakeHost();
+        FakePhysicsControllerCompanion.writeToParameterValue = false;
+        settledHost.movieInfo.startFrame = 0;
+        settledHost.movieInfo.duration = 30;
+        settledHost.movieInfo.fps = 60.0;
+        settledHost.movieInfo.loopMotion = false;
+        settledHost.angleAttr.sequence.points.put(10, 2.0);
+        settledHost.hairAttr.sequence.points.put(2, 0.25);
+        settledHost.hairAttr.sequence.points.put(10, 88.0);
+        settledHost.hairAttr.sequence.points.put(25, -0.75);
+        final VerifiedMemberResolver settledResolver =
+                settledHost.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+        final var settledRequest = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
+                Optional.of(10),
+                Optional.of(10),
+                Set.of(),
+                Set.of(new ParameterId("ParamHairFront")),
+                Optional.of(30.0),
+                false,
+                PhysicsSettings.CurveMode.EVERY_FRAME,
+                false);
+
+        final PhysicsSettings.PhysicsBakeResult settledResult = NativePhysicsBakeBridge.bake(
+                settledResolver,
+                (id, m) -> {},
+                null,
+                "model-1",
+                settledHost.modelSource,
+                settledHost.model,
+                settledRequest);
+
+        // Pass 1 = 101 frames at 60fps -> 50 steps; Pass 2 = 1 frame -> 0 steps.
+        assertEquals(50, FakePhysicsControllerCompanion.stepCalls);
+        assertEquals(1, settledResult.totalKeyframesWritten());
+        final float expectedSettled = 2.0f * 0.5f + 50 * 0.01f;
+        assertEquals(expectedSettled, settledHost.hairAttr.sequence.points.get(10), 1e-5);
+        assertEquals(0.25, settledHost.hairAttr.sequence.points.get(2));
+        assertEquals(-0.75, settledHost.hairAttr.sequence.points.get(25));
+    }
+
+    @Test
+    void readsPhysicsOutputsFromOutputMapWithoutParameterValueWritebackAndFallsBackWhenUnmapped() {
+        // 1. step() writes ONLY to outputMap (never to CParameter.value).
+        final FakeHost outputMapOnlyHost = new FakeHost();
+        FakePhysicsControllerCompanion.writeToParameterValue = false;
+        outputMapOnlyHost.movieInfo.startFrame = 0;
+        outputMapOnlyHost.movieInfo.duration = 12;
+        outputMapOnlyHost.movieInfo.fps = 60.0;
+        outputMapOnlyHost.movieInfo.loopMotion = true;
+        for (int frame = 0; frame < 12; frame++) {
+            outputMapOnlyHost.angleAttr.sequence.points.put(frame, frame * 0.25);
+            outputMapOnlyHost.hairAttr.sequence.points.put(frame, 66.0);
+        }
+        final VerifiedMemberResolver resolver1 =
+                outputMapOnlyHost.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+        final var request = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
+                Optional.of(0),
+                Optional.of(11),
+                Set.of(),
+                Set.of(new ParameterId("ParamHairFront")),
+                Optional.of(30.0),
+                false,
+                PhysicsSettings.CurveMode.EVERY_FRAME,
+                false);
+
+        final PhysicsSettings.PhysicsBakeResult result1 = NativePhysicsBakeBridge.bake(
+                resolver1,
+                (id, m) -> {},
+                null,
+                "model-1",
+                outputMapOnlyHost.modelSource,
+                outputMapOnlyHost.model,
+                request);
+
+        assertEquals(6, result1.totalKeyframesWritten());
+        final List<Integer> stepped = List.of(1, 3, 5, 7, 9, 11);
+        assertEquals(stepped, new ArrayList<>(outputMapOnlyHost.hairAttr.sequence.points.keySet()));
+        for (int i = 0; i < stepped.size(); i++) {
+            final int frame = stepped.get(i);
+            final float expected = (frame * 0.25f) * 0.5f + (6 + i + 1) * 0.01f;
+            assertEquals(expected, outputMapOnlyHost.hairAttr.sequence.points.get(frame), 1e-5);
+        }
+
+        // 2. Defensive fallback: step() omits outputMap entry and only updates CParameter.value.
+        final FakeHost fallbackHost = new FakeHost();
+        FakePhysicsControllerCompanion.writeToOutputMap = false;
+        fallbackHost.movieInfo.startFrame = 0;
+        fallbackHost.movieInfo.duration = 12;
+        fallbackHost.movieInfo.fps = 60.0;
+        fallbackHost.movieInfo.loopMotion = true;
+        for (int frame = 0; frame < 12; frame++) {
+            fallbackHost.angleAttr.sequence.points.put(frame, frame * 0.25);
+        }
+        final VerifiedMemberResolver resolver2 =
+                fallbackHost.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+
+        final PhysicsSettings.PhysicsBakeResult result2 = NativePhysicsBakeBridge.bake(
+                resolver2, (id, m) -> {}, null, "model-1", fallbackHost.modelSource, fallbackHost.model, request);
+
+        assertEquals(6, result2.totalKeyframesWritten());
+        assertEquals(stepped, new ArrayList<>(fallbackHost.hairAttr.sequence.points.keySet()));
+        for (int i = 0; i < stepped.size(); i++) {
+            final int frame = stepped.get(i);
+            final float expected = (frame * 0.25f) * 0.5f + (6 + i + 1) * 0.01f;
+            assertEquals(expected, fallbackHost.hairAttr.sequence.points.get(frame), 1e-5);
+        }
+    }
+
     private static PhysicsSettings.PhysicsBakeRequest defaultRequest(
             final boolean includeBreath, final PhysicsSettings.CurveMode mode, final boolean backup) {
         return new PhysicsSettings.PhysicsBakeRequest(
@@ -1087,9 +1485,12 @@ final class NativePhysicsBakeBridgeTest {
         public static final FakePhysicsControllerCompanion INSTANCE = new FakePhysicsControllerCompanion();
         static int stepCalls;
         static boolean failOnStep;
+        static boolean writeToOutputMap = true;
+        static boolean writeToParameterValue = true;
         static final AtomicBoolean steppedOnEdt = new AtomicBoolean(false);
         static volatile Runnable onStep;
 
+        @SuppressWarnings("unchecked")
         public void step(
                 final FakePhysicsEngine engine,
                 final FakePhysicsSettingsSet settingsSet,
@@ -1114,10 +1515,17 @@ final class NativePhysicsBakeBridgeTest {
             stepCalls++;
             engine.ticks++;
             final float drive = paramSet.valueOf("ParamAngleX");
+            final Map<Object, Object> outputs = (Map<Object, Object>) outputMap;
             for (final FakeParameter param : paramSet.parameters) {
                 final String id = param.id.value;
                 if ("ParamHairFront".equals(id) || "ParamRibbon".equals(id) || "ParamBreath".equals(id)) {
-                    param.setValue(drive * 0.5f + engine.ticks * 0.01f);
+                    final float value = drive * 0.5f + engine.ticks * 0.01f;
+                    if (writeToOutputMap && outputs != null) {
+                        outputs.put(param.id, value);
+                    }
+                    if (writeToParameterValue) {
+                        param.setValue(value);
+                    }
                 }
             }
         }
@@ -1839,6 +2247,7 @@ final class NativePhysicsBakeBridgeTest {
 
     public static final class FakePhysicsSettingsSet {
         final List<FakePhysicsGroup> sources;
+        float settingFps = 30.0f;
 
         FakePhysicsSettingsSet(final List<FakePhysicsGroup> sources) {
             this.sources = sources;
@@ -1857,7 +2266,7 @@ final class NativePhysicsBakeBridgeTest {
         }
 
         public float getSettingFps() {
-            return 30.0f;
+            return settingFps;
         }
     }
 
@@ -1891,12 +2300,15 @@ final class NativePhysicsBakeBridgeTest {
         final FakeAnimation animation;
         final FakeAnimationFileContent fileContent;
         final FakeModel simModel;
+        final FakePhysicsSettingsSet physicsSet;
         final FakeModelSource modelSource;
         final Object model = new Object();
 
         FakeHost() {
             FakePhysicsControllerCompanion.stepCalls = 0;
             FakePhysicsControllerCompanion.failOnStep = false;
+            FakePhysicsControllerCompanion.writeToOutputMap = true;
+            FakePhysicsControllerCompanion.writeToParameterValue = true;
             FakePhysicsControllerCompanion.steppedOnEdt.set(false);
             FakePhysicsControllerCompanion.onStep = null;
             FakeMutableSequence.detachedInstances.clear();
@@ -1919,7 +2331,7 @@ final class NativePhysicsBakeBridgeTest {
                     new FakeParameter("ParamRibbon", "pg-ribbon", 0f),
                     new FakeParameter("ParamBreath", "pg-breath", 0.5f)));
             this.simModel = new FakeModel(paramSet);
-            final FakePhysicsSettingsSet physicsSet = new FakePhysicsSettingsSet(List.of(
+            this.physicsSet = new FakePhysicsSettingsSet(List.of(
                     new FakePhysicsGroup(
                             "GroupHair",
                             "Hair",
