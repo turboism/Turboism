@@ -224,7 +224,10 @@ final class ProjectedTrack
                                 "Turboism: Set Track Text Style",
                                 () -> {
                                     applyTextStyleToLayer(core, textLayer, style);
-                                    core.handles().trackCurve().trackSourceSetDirty().invoke(trackSource);
+                                    core.handles()
+                                            .trackCurve()
+                                            .trackSourceSetDirty()
+                                            .invoke(trackSource);
                                 },
                                 () -> matchesTextStyle(core, textLayer, style));
                         return null;
@@ -567,7 +570,10 @@ final class ProjectedTrack
                     () -> {
                         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                         final Point2 previous = core.point2Value(
-                                core.handles().trackCurve().trackSourceOriginPoint().invoke(trackSource),
+                                core.handles()
+                                        .trackCurve()
+                                        .trackSourceOriginPoint()
+                                        .invoke(trackSource),
                                 "Editor animation track origin point");
                         core.writeWithLambdaUndo(
                                 sceneDocument,
@@ -791,8 +797,10 @@ final class ProjectedTrack
     }
 
     Optional<String> resolveSceneGuidOnEdt() {
-        if (core.timelineEvents() == dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents.NO_OP
-                && core.bakeEvents() == dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents.NO_OP) {
+        if (core.timelineEvents()
+                        == dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents.NO_OP
+                && core.bakeEvents()
+                        == dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents.NO_OP) {
             return Optional.empty();
         }
         return Optional.of(core.guidValue(
@@ -804,7 +812,8 @@ final class ProjectedTrack
             final OptionalInt startFrame,
             final OptionalInt endFrame,
             final Supplier<T> action) {
-        if (core.timelineEvents() == dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents.NO_OP) {
+        if (core.timelineEvents()
+                == dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents.NO_OP) {
             return action.get();
         }
         return core.timelineEvents()

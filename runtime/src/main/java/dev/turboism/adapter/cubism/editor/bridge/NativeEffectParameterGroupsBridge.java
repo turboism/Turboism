@@ -145,11 +145,13 @@ public final class NativeEffectParameterGroupsBridge {
                                                 effectGroups,
                                                 () -> NativeExtensionBridgeSupport.withHandles(
                                                         resolver,
-                                                        h -> h.effectParameterGroupsUpdate().invoke(effectGroups))))
+                                                        h -> h.effectParameterGroupsUpdate()
+                                                                .invoke(effectGroups))))
                                         .mutate(() -> {
                                             NativeExtensionBridgeSupport.withHandles(
                                                     resolver,
-                                                    h -> h.effectParameterGroupsClear().invoke(effectGroups, eyeBlinkType));
+                                                    h -> h.effectParameterGroupsClear()
+                                                            .invoke(effectGroups, eyeBlinkType));
                                             if (!eyeBlinkGuids.isEmpty()) {
                                                 NativeExtensionBridgeSupport.withHandles(
                                                         resolver,
@@ -158,7 +160,8 @@ public final class NativeEffectParameterGroupsBridge {
                                             }
                                             NativeExtensionBridgeSupport.withHandles(
                                                     resolver,
-                                                    h -> h.effectParameterGroupsClear().invoke(effectGroups, lipSyncType));
+                                                    h -> h.effectParameterGroupsClear()
+                                                            .invoke(effectGroups, lipSyncType));
                                             if (!lipSyncGuids.isEmpty()) {
                                                 NativeExtensionBridgeSupport.withHandles(
                                                         resolver,
@@ -167,12 +170,14 @@ public final class NativeEffectParameterGroupsBridge {
                                             }
                                             NativeExtensionBridgeSupport.withHandles(
                                                     resolver,
-                                                    h -> h.effectParameterGroupsUpdate().invoke(effectGroups));
+                                                    h -> h.effectParameterGroupsUpdate()
+                                                            .invoke(effectGroups));
                                         })
                                         .verifyApplied(() -> {
                                             final EffectParameterGroups readback =
                                                     readOnEdt(resolver, modelSource, model);
-                                            return readback.eyeBlinkParameterIds().equals(spec.eyeBlinkParameterIds())
+                                            return readback.eyeBlinkParameterIds()
+                                                            .equals(spec.eyeBlinkParameterIds())
                                                     && readback.lipSyncParameterIds()
                                                             .equals(spec.lipSyncParameterIds());
                                         })

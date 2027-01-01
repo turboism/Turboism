@@ -32,7 +32,13 @@ public final class AnimationBakeLifecycleEvents {
         /** Zero-count metrics. */
         public static final BakeMetrics ZERO = new BakeMetrics(0, 0, 0);
 
-        /** Validates non-negative counts. */
+        /**
+         * Validates non-negative bake metrics counts.
+         *
+         * @param bakedParameterCount number of parameters baked or updated ({@code >= 0})
+         * @param totalKeyframesWritten total keyframes written ({@code >= 0})
+         * @param createdSceneCount number of scenes created ({@code >= 0})
+         */
         public BakeMetrics {
             if (bakedParameterCount < 0) {
                 throw new IllegalArgumentException("bakedParameterCount must be >= 0: " + bakedParameterCount);
@@ -98,8 +104,8 @@ public final class AnimationBakeLifecycleEvents {
         final Optional<String> resolvedTrack = trackGuid == null ? Optional.empty() : trackGuid;
         final Optional<String> resolvedAudio = audioSourceId == null ? Optional.empty() : audioSourceId;
 
-        final Optional<String> vetoReason =
-                checkBeforeVetoAndPublishBefore(kind, mode, resolvedTarget, resolvedScene, resolvedTrack, resolvedAudio);
+        final Optional<String> vetoReason = checkBeforeVetoAndPublishBefore(
+                kind, mode, resolvedTarget, resolvedScene, resolvedTrack, resolvedAudio);
         if (vetoReason.isPresent()) {
             throw new AnimationBakeVetoedException(kind, vetoReason.get());
         }

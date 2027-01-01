@@ -1,15 +1,13 @@
 package dev.turboism.adapter.cubism.editor.timeline;
-import dev.turboism.sdk.cubism.model.AnimationAttribute;
-import dev.turboism.sdk.cubism.model.AnimationCurveType;
-import dev.turboism.sdk.cubism.model.AnimationTrack;
-import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValues.KeyData;
 
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValues.*;
+import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValues.KeyData;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.timeline.EditorTimelinePointSupport.TimelineTransactionIndex;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
@@ -17,9 +15,11 @@ import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlanRequest;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
 import dev.turboism.sdk.cubism.model.AnimationCurveTools;
+import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationPasteKeyEntry;
 import dev.turboism.sdk.cubism.model.AnimationTimelineEditException;
+import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
@@ -575,7 +575,8 @@ final class ProjectedScenePasteSupport {
                 final int frame,
                 final AnimationBezierHandle inHandle,
                 final AnimationBezierHandle outHandle) {
-            final Object point = core.handles().trackCurve().mutableSequencePoint().invoke(sequence, frame);
+            final Object point =
+                    core.handles().trackCurve().mutableSequencePoint().invoke(sequence, frame);
             if (point == null) {
                 throw new IllegalStateException("Keyframe disappeared before bezier handle write at frame " + frame);
             }
@@ -680,7 +681,8 @@ final class ProjectedScenePasteSupport {
                         }
                     }
                 }
-                collectLiveTracks(track.children(), trackByGuid, attrByGuid, paramAttrByTrackAndParamId, attrOwnerByGuid);
+                collectLiveTracks(
+                        track.children(), trackByGuid, attrByGuid, paramAttrByTrackAndParamId, attrOwnerByGuid);
             }
         }
 
@@ -689,7 +691,8 @@ final class ProjectedScenePasteSupport {
                     || !core.handles().sceneMovie().hasMovieInfoBezierRestricted()) {
                 return false;
             }
-            final Object info = core.handles().sceneMovie().sceneSourceMovieInfo().invoke(scene.sceneSource);
+            final Object info =
+                    core.handles().sceneMovie().sceneSourceMovieInfo().invoke(scene.sceneSource);
             if (info == null) {
                 return false;
             }

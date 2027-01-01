@@ -1,14 +1,14 @@
 package dev.turboism.adapter.cubism.editor.timeline;
-import dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineVetoedException;
-import dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents;
-import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeVetoedException;
-import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeVetoedException;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineVetoedException;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
@@ -505,8 +505,8 @@ final class AnimationTimelineAndBakeLifecycleEventsTest {
 
         final List<String> violations = new ArrayList<>();
         try (Stream<Path> walk = Files.walk(classesRoot)) {
-            final List<Path> classFiles = walk.filter(path -> path.toString().endsWith(".class"))
-                    .toList();
+            final List<Path> classFiles =
+                    walk.filter(path -> path.toString().endsWith(".class")).toList();
             for (final Path classFile : classFiles) {
                 final ClassReader reader = new ClassReader(Files.readAllBytes(classFile));
                 final String currentClassName = reader.getClassName();

@@ -211,8 +211,7 @@ final class HostSessionCoordinators {
                     animationTimelineLifecycleEvents::attachEventBroker,
                     animationTimelineLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
-                    animationBakeLifecycleEvents::attachEventBroker,
-                    animationBakeLifecycleEvents::detachEventBroker),
+                    animationBakeLifecycleEvents::attachEventBroker, animationBakeLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     animationParameterBookmarkLifecycleEvents::attachEventBroker,
                     animationParameterBookmarkLifecycleEvents::detachEventBroker),

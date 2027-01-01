@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.editor.ow;
-import dev.turboism.adapter.cubism.editor.transaction.NativeMotionSyncLifecycleSupport;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.adapter.cubism.editor.transaction.NativeMotionSyncLifecycleSupport;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorMotionSyncReadSelectorContract;
@@ -119,26 +119,12 @@ public final class NativeMotionSyncBridge {
             final Object modelSource,
             final Object model,
             final MotionSyncSettings.DocumentSpec spec) {
-        return replace(resolver, modelGuard, authoringRuntime, identity, modelSource, model, spec, null);
-    }
-
-    /**
-     * Replaces the MotionSync settings document with four-phase {@link AnimationBakeLifecycleEvent} guarding.
-     */
-    public static MotionSyncSettings replace(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object modelSource,
-            final Object model,
-            final MotionSyncSettings.DocumentSpec spec,
-            final AnimationBakeLifecycleEvents bakeLifecycleEvents) {
         Objects.requireNonNull(spec, "spec");
         if (authoringRuntime == null) {
             throw new UnsupportedOperationException(
                     "MotionSync settings writing requires a verified authoring transaction runtime.");
         }
+        final AnimationBakeLifecycleEvents bakeLifecycleEvents = NativeMotionSyncLifecycleSupport.currentEvents();
         return EditorHostThread.dispatch(WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
             try (GeneratedOwMotionSyncCallSites handles = GeneratedOwMotionSyncCallSites.bind(resolver)) {
@@ -157,11 +143,13 @@ public final class NativeMotionSyncBridge {
                             .apply(EditorAuthoringWrite.of(OPERATION_ID, ACTION_NAME)
                                     .subject(subjectId)
                                     .refusalLabel(REFUSAL_LABEL)
-                                    .admit((edit, transactionLabel) -> authoringRuntime.admitSimpleUndo(
-                                            edit, transactionLabel, settingSet, () -> {
+                                    .admit((edit, transactionLabel) ->
+                                            authoringRuntime.admitSimpleUndo(edit, transactionLabel, settingSet, () -> {
                                                 try (GeneratedOwMotionSyncCallSites undoHandles =
                                                         GeneratedOwMotionSyncCallSites.bind(resolver)) {
-                                                    undoHandles.setUpdateModified().invoke(settingSet);
+                                                    undoHandles
+                                                            .setUpdateModified()
+                                                            .invoke(settingSet);
                                                 }
                                             }))
                                     .mutate(() -> {
@@ -186,6 +174,15 @@ public final class NativeMotionSyncBridge {
 
     /**
      * Runs a synchronous MotionSync bake from a background thread and optionally commits keyframes on the EDT.
+     *
+     * @param resolver verified member resolver for the active Cubism host
+     * @param modelGuard guard verifying the target model is still active
+     * @param identity logical model identity string
+     * @param modelSource native model source object
+     * @param model native model object
+     * @param sdkModel SDK model handle used when committing animation keyframes
+     * @param request MotionSync bake request parameters
+     * @return completed {@link MotionSyncSettings.BakeResult}
      */
     public static MotionSyncSettings.BakeResult bake(
             final VerifiedMemberResolver resolver,
@@ -195,26 +192,12 @@ public final class NativeMotionSyncBridge {
             final Object model,
             final CubismModel sdkModel,
             final MotionSyncSettings.BakeRequest request) {
-        return bake(resolver, modelGuard, identity, modelSource, model, sdkModel, request, null);
-    }
-
-    /**
-     * Runs a synchronous MotionSync bake with four-phase {@link AnimationBakeLifecycleEvent} guarding.
-     */
-    public static MotionSyncSettings.BakeResult bake(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final String identity,
-            final Object modelSource,
-            final Object model,
-            final CubismModel sdkModel,
-            final MotionSyncSettings.BakeRequest request,
-            final AnimationBakeLifecycleEvents bakeLifecycleEvents) {
         validateBakeRequest(request);
         if (EditorHostThread.isCurrent()) {
             throw new IllegalStateException(
                     "Synchronous bakeMotionSync cannot be invoked on the Swing EDT; use bakeMotionSyncAsync instead.");
         }
+        final AnimationBakeLifecycleEvents bakeLifecycleEvents = NativeMotionSyncLifecycleSupport.currentEvents();
         return NativeMotionSyncLifecycleSupport.executeSyncBake(bakeLifecycleEvents, identity, request, () -> {
             final BakeSnapshot snapshot = EditorHostThread.dispatch(
                     BAKE_LABEL,
@@ -247,6 +230,15 @@ public final class NativeMotionSyncBridge {
 
     /**
      * Strictly event-driven asynchronous MotionSync bake for EDT or background callers.
+     *
+     * @param resolver verified member resolver for the active Cubism host
+     * @param modelGuard guard verifying the target model is still active
+     * @param identity logical model identity string
+     * @param modelSource native model source object
+     * @param model native model object
+     * @param sdkModel SDK model handle used when committing animation keyframes
+     * @param request MotionSync bake request parameters
+     * @return future completing with the {@link MotionSyncSettings.BakeResult}
      */
     public static CompletableFuture<MotionSyncSettings.BakeResult> bakeAsync(
             final VerifiedMemberResolver resolver,
@@ -257,29 +249,21 @@ public final class NativeMotionSyncBridge {
             final CubismModel sdkModel,
             final MotionSyncSettings.BakeRequest request) {
         return bakeAsync(
-                resolver, modelGuard, identity, modelSource, model, sdkModel, request, defaultBakeWorkerExecutor(), null);
-    }
-
-    /** Strictly event-driven asynchronous MotionSync bake with four-phase lifecycle guarding. */
-    public static CompletableFuture<MotionSyncSettings.BakeResult> bakeAsync(
-            final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard, final String identity,
-            final Object modelSource, final Object model, final CubismModel sdkModel,
-            final MotionSyncSettings.BakeRequest request, final AnimationBakeLifecycleEvents bakeLifecycleEvents) {
-        return bakeAsync(resolver, modelGuard, identity, modelSource, model, sdkModel, request,
-                defaultBakeWorkerExecutor(), bakeLifecycleEvents);
-    }
-
-    /** Strictly event-driven asynchronous MotionSync bake using a caller-provided worker executor. */
-    public static CompletableFuture<MotionSyncSettings.BakeResult> bakeAsync(
-            final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard, final String identity,
-            final Object modelSource, final Object model, final CubismModel sdkModel,
-            final MotionSyncSettings.BakeRequest request, final Executor workerExecutor) {
-        return bakeAsync(resolver, modelGuard, identity, modelSource, model, sdkModel, request, workerExecutor, null);
+                resolver, modelGuard, identity, modelSource, model, sdkModel, request, defaultBakeWorkerExecutor());
     }
 
     /**
-     * Strictly event-driven asynchronous MotionSync bake using a caller-provided worker executor
-     * and four-phase {@link AnimationBakeLifecycleEvent} guarding.
+     * Strictly event-driven asynchronous MotionSync bake using a caller-provided worker executor.
+     *
+     * @param resolver verified member resolver for the active Cubism host
+     * @param modelGuard guard verifying the target model is still active
+     * @param identity logical model identity string
+     * @param modelSource native model source object
+     * @param model native model object
+     * @param sdkModel SDK model handle used when committing animation keyframes
+     * @param request MotionSync bake request parameters
+     * @param workerExecutor executor lane for stage-2 audio analysis
+     * @return future completing with the {@link MotionSyncSettings.BakeResult}
      */
     public static CompletableFuture<MotionSyncSettings.BakeResult> bakeAsync(
             final VerifiedMemberResolver resolver,
@@ -289,10 +273,10 @@ public final class NativeMotionSyncBridge {
             final Object model,
             final CubismModel sdkModel,
             final MotionSyncSettings.BakeRequest request,
-            final Executor workerExecutor,
-            final AnimationBakeLifecycleEvents bakeLifecycleEvents) {
+            final Executor workerExecutor) {
         validateBakeRequest(request);
         Objects.requireNonNull(workerExecutor, "workerExecutor");
+        final AnimationBakeLifecycleEvents bakeLifecycleEvents = NativeMotionSyncLifecycleSupport.currentEvents();
         return NativeMotionSyncLifecycleSupport.runAsyncPipeline(
                 bakeLifecycleEvents,
                 AnimationBakeLifecycleEvent.Kind.MOTION_SYNC_MODEL,
@@ -484,6 +468,16 @@ public final class NativeMotionSyncBridge {
 
     /**
      * Strictly event-driven asynchronous track-level MotionSync bake.
+     *
+     * @param resolver verified member resolver for the active Cubism host
+     * @param modelGuard guard verifying the target model is still active
+     * @param identity logical model identity string
+     * @param model native model object
+     * @param sceneSource native {@code CSceneSource} instance
+     * @param trackGuid native track GUID object
+     * @param track SDK animation track handle
+     * @param request track-level MotionSync bake request parameters
+     * @return future completing with the {@link MotionSyncSettings.BakeResult}
      */
     public static CompletableFuture<MotionSyncSettings.BakeResult> bakeTrackAsync(
             final VerifiedMemberResolver resolver,
@@ -503,33 +497,22 @@ public final class NativeMotionSyncBridge {
                 trackGuid,
                 track,
                 request,
-                defaultBakeWorkerExecutor(),
-                Optional.empty(),
-                null);
-    }
-
-    /** Strictly event-driven asynchronous track-level MotionSync bake with four-phase lifecycle guarding. */
-    public static CompletableFuture<MotionSyncSettings.BakeResult> bakeTrackAsync(
-            final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard, final String identity,
-            final Object model, final Object sceneSource, final Object trackGuid, final AnimationTrack track,
-            final MotionSyncSettings.TrackBakeRequest request, final Optional<String> sceneGuid,
-            final AnimationBakeLifecycleEvents bakeLifecycleEvents) {
-        return bakeTrackAsync(resolver, modelGuard, identity, model, sceneSource, trackGuid, track, request,
-                defaultBakeWorkerExecutor(), sceneGuid, bakeLifecycleEvents);
-    }
-
-    /** Strictly event-driven asynchronous track-level MotionSync bake using a caller-provided worker executor. */
-    public static CompletableFuture<MotionSyncSettings.BakeResult> bakeTrackAsync(
-            final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard, final String identity,
-            final Object model, final Object sceneSource, final Object trackGuid, final AnimationTrack track,
-            final MotionSyncSettings.TrackBakeRequest request, final Executor workerExecutor) {
-        return bakeTrackAsync(resolver, modelGuard, identity, model, sceneSource, trackGuid, track, request,
-                workerExecutor, Optional.empty(), null);
+                defaultBakeWorkerExecutor());
     }
 
     /**
-     * Strictly event-driven asynchronous track-level MotionSync bake using a caller-provided worker
-     * executor and four-phase {@link AnimationBakeLifecycleEvent} guarding.
+     * Strictly event-driven asynchronous track-level MotionSync bake using a caller-provided worker executor.
+     *
+     * @param resolver verified member resolver for the active Cubism host
+     * @param modelGuard guard verifying the target model is still active
+     * @param identity logical model identity string
+     * @param model native model object
+     * @param sceneSource native {@code CSceneSource} instance
+     * @param trackGuid native track GUID object
+     * @param track SDK animation track handle
+     * @param request track-level MotionSync bake request parameters
+     * @param workerExecutor executor lane for stage-2 audio analysis
+     * @return future completing with the {@link MotionSyncSettings.BakeResult}
      */
     public static CompletableFuture<MotionSyncSettings.BakeResult> bakeTrackAsync(
             final VerifiedMemberResolver resolver,
@@ -540,13 +523,13 @@ public final class NativeMotionSyncBridge {
             final Object trackGuid,
             final AnimationTrack track,
             final MotionSyncSettings.TrackBakeRequest request,
-            final Executor workerExecutor,
-            final Optional<String> sceneGuid,
-            final AnimationBakeLifecycleEvents bakeLifecycleEvents) {
+            final Executor workerExecutor) {
         validateTrackBakeRequest(request);
         Objects.requireNonNull(track, "track");
         Objects.requireNonNull(workerExecutor, "workerExecutor");
         final String trackId = track.guid();
+        final AnimationBakeLifecycleEvents bakeLifecycleEvents = NativeMotionSyncLifecycleSupport.currentEvents();
+        final Optional<String> sceneGuid = NativeMotionSyncLifecycleSupport.currentSceneGuid();
         return NativeMotionSyncLifecycleSupport.runAsyncPipeline(
                 bakeLifecycleEvents,
                 AnimationBakeLifecycleEvent.Kind.MOTION_SYNC_TRACK,

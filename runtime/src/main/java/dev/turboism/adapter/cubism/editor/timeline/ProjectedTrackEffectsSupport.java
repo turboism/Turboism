@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.editor.timeline;
-import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValues.*;
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSupport.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
@@ -24,7 +24,6 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
 
 /** Eye-blink, lip-sync, form-edit, and scene-track effect helpers for {@link ProjectedTrack}. */
 final class ProjectedTrackEffectsSupport {
@@ -167,7 +166,10 @@ final class ProjectedTrackEffectsSupport {
                                 nativeEffect,
                                 "Turboism: Set EyeBlink Effect",
                                 () -> {
-                                    core.handles().trackCurve().effectSetActive().invoke(nativeEffect, effect.active());
+                                    core.handles()
+                                            .trackCurve()
+                                            .effectSetActive()
+                                            .invoke(nativeEffect, effect.active());
                                     core.handles()
                                             .trackCurve()
                                             .effectEyeBlinkSetName()
@@ -283,7 +285,10 @@ final class ProjectedTrackEffectsSupport {
                                 nativeEffect,
                                 "Turboism: Set LipSync Effect",
                                 () -> {
-                                    core.handles().trackCurve().effectSetActive().invoke(nativeEffect, effect.active());
+                                    core.handles()
+                                            .trackCurve()
+                                            .effectSetActive()
+                                            .invoke(nativeEffect, effect.active());
                                     core.handles()
                                             .trackCurve()
                                             .effectLipSyncSetName()

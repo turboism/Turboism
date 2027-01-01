@@ -1,12 +1,12 @@
 package dev.turboism.sdk.cubism.event;
-import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
-import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.edit.CancelSource;
 import dev.turboism.sdk.cubism.id.DocumentId;
 import dev.turboism.sdk.cubism.id.RawImageId;

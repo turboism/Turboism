@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncBridge;
+import dev.turboism.adapter.cubism.editor.transaction.NativeMotionSyncLifecycleSupport;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -244,17 +245,18 @@ final class ProjectedTrackMotionSyncSupport {
             core.requireCurrent();
             return new TrackBakeContext(trackGuidObject(track), track.resolveSceneGuidOnEdt());
         });
-        return NativeMotionSyncBridge.bakeTrackAsync(
-                core.resolver,
-                core.modelGuard(),
-                core.identity(),
-                core.model(),
-                track.sceneSource,
-                ctx.trackGuid(),
-                track,
-                request,
+        return NativeMotionSyncLifecycleSupport.withBakeContext(
+                core.bakeEvents(),
                 ctx.sceneGuid(),
-                core.bakeEvents());
+                () -> NativeMotionSyncBridge.bakeTrackAsync(
+                        core.resolver,
+                        core.modelGuard(),
+                        core.identity(),
+                        core.model(),
+                        track.sceneSource,
+                        ctx.trackGuid(),
+                        track,
+                        request));
     }
 
     static int commitMotionSyncBake(

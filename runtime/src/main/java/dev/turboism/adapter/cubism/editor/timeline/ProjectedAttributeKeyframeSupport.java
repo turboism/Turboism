@@ -206,7 +206,10 @@ final class ProjectedAttributeKeyframeSupport {
                     try {
                         for (long frame = fromFrame; frame <= toFrame; frame += stepFrames) {
                             core.handles().sceneMovie().sceneTimeSetFrame().invoke(time, (int) frame);
-                            core.handles().trackCurve().trackInstanceUpdate().invoke(rootTrack, viewContext, time, flags);
+                            core.handles()
+                                    .trackCurve()
+                                    .trackInstanceUpdate()
+                                    .invoke(rootTrack, viewContext, time, flags);
                             samples.add(new BakedSample((int) frame, evaluatedParameterValue(parameterSet)));
                         }
                     } finally {
@@ -592,16 +595,18 @@ final class ProjectedAttributeKeyframeSupport {
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final String inKey = fadeOptionKey("cubism.editor-model.attr.option-key-fade-in-msec");
             final String outKey = fadeOptionKey("cubism.editor-model.attr.option-key-fade-out-msec");
-            attr.runAttrWrite(AnimationTimelineLifecycleEvent.Operation.SET_ATTRIBUTE_FADE_MILLIS, () -> core.write(
-                    sceneDocument,
-                    attribute,
-                    "Turboism: Set Attribute Fade",
-                    attributeMutation(() -> {
-                        writeFadeOptionOnEdt(inKey, fadeInMillis);
-                        writeFadeOptionOnEdt(outKey, fadeOutMillis);
-                    }),
-                    () -> fadeInMillis.equals(readFadeOptionOnEdt(inKey))
-                            && fadeOutMillis.equals(readFadeOptionOnEdt(outKey))));
+            attr.runAttrWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SET_ATTRIBUTE_FADE_MILLIS,
+                    () -> core.write(
+                            sceneDocument,
+                            attribute,
+                            "Turboism: Set Attribute Fade",
+                            attributeMutation(() -> {
+                                writeFadeOptionOnEdt(inKey, fadeInMillis);
+                                writeFadeOptionOnEdt(outKey, fadeOutMillis);
+                            }),
+                            () -> fadeInMillis.equals(readFadeOptionOnEdt(inKey))
+                                    && fadeOutMillis.equals(readFadeOptionOnEdt(outKey))));
             return null;
         });
     }
@@ -613,12 +618,14 @@ final class ProjectedAttributeKeyframeSupport {
             requireWritableAttribute();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final String inKey = fadeOptionKey("cubism.editor-model.attr.option-key-fade-in-msec");
-            attr.runAttrWrite(AnimationTimelineLifecycleEvent.Operation.SET_ATTRIBUTE_FADE_IN_MILLIS, () -> core.write(
-                    sceneDocument,
-                    attribute,
-                    "Turboism: Set Attribute Fade-In",
-                    attributeMutation(() -> writeFadeOptionOnEdt(inKey, fadeInMillis)),
-                    () -> fadeInMillis.equals(readFadeOptionOnEdt(inKey))));
+            attr.runAttrWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SET_ATTRIBUTE_FADE_IN_MILLIS,
+                    () -> core.write(
+                            sceneDocument,
+                            attribute,
+                            "Turboism: Set Attribute Fade-In",
+                            attributeMutation(() -> writeFadeOptionOnEdt(inKey, fadeInMillis)),
+                            () -> fadeInMillis.equals(readFadeOptionOnEdt(inKey))));
             return null;
         });
     }
@@ -742,7 +749,10 @@ final class ProjectedAttributeKeyframeSupport {
                                             "Keyframe disappeared before point corner write at frame " + frame);
                                 }
                                 core.handles().pointCurve().ptTnsSetCorner().invoke(point, corner);
-                                core.handles().pointCurve().xyTnsSequenceSetDirty().invoke(sequence);
+                                core.handles()
+                                        .pointCurve()
+                                        .xyTnsSequenceSetDirty()
+                                        .invoke(sequence);
                             }),
                             () -> matchesPointCorner(sequence, frame, corner));
                     return null;

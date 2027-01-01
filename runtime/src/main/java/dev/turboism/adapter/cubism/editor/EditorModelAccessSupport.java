@@ -24,12 +24,13 @@ import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.texture.EditorPsdSnapshotAccess;
 import dev.turboism.adapter.cubism.editor.texture.EditorTextureAccess;
 import dev.turboism.adapter.cubism.editor.texture.GeneratedEditorTextureCallSites;
-import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.adapter.cubism.editor.transaction.NativeMotionSyncLifecycleSupport;
 import dev.turboism.adapter.cubism.editor.transaction.VerifiedEditorAuthoringTransactionHost;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorEffectParameterGroupsReadSelectorContract;
@@ -455,15 +456,16 @@ abstract class EditorModelAccessSupport {
                 throw new UnsupportedOperationException(
                         "MotionSync settings writing is unavailable on Cubism " + resolver.cubismVersion() + ".");
             }
-            return NativeMotionSyncBridge.replace(
-                    resolver,
-                    EditorModelAccessSupport.this::requireCurrent,
-                    physicsAuthoringRuntime,
-                    identity,
-                    source,
-                    model,
-                    spec,
-                    animationBakeLifecycleEvents);
+            return NativeMotionSyncLifecycleSupport.withBakeEvents(
+                    animationBakeLifecycleEvents,
+                    () -> NativeMotionSyncBridge.replace(
+                            resolver,
+                            EditorModelAccessSupport.this::requireCurrent,
+                            physicsAuthoringRuntime,
+                            identity,
+                            source,
+                            model,
+                            spec));
         }
 
         @Override
@@ -476,15 +478,16 @@ abstract class EditorModelAccessSupport {
                 throw new UnsupportedOperationException(
                         "MotionSync baking is unavailable on Cubism " + resolver.cubismVersion() + ".");
             }
-            return NativeMotionSyncBridge.bake(
-                    resolver,
-                    EditorModelAccessSupport.this::requireCurrent,
-                    identity,
-                    source,
-                    model,
-                    this,
-                    request,
-                    animationBakeLifecycleEvents);
+            return NativeMotionSyncLifecycleSupport.withBakeEvents(
+                    animationBakeLifecycleEvents,
+                    () -> NativeMotionSyncBridge.bake(
+                            resolver,
+                            EditorModelAccessSupport.this::requireCurrent,
+                            identity,
+                            source,
+                            model,
+                            this,
+                            request));
         }
 
         @Override
@@ -497,15 +500,16 @@ abstract class EditorModelAccessSupport {
                 throw new UnsupportedOperationException(
                         "MotionSync baking is unavailable on Cubism " + resolver.cubismVersion() + ".");
             }
-            return NativeMotionSyncBridge.bakeAsync(
-                    resolver,
-                    EditorModelAccessSupport.this::requireCurrent,
-                    identity,
-                    source,
-                    model,
-                    this,
-                    request,
-                    animationBakeLifecycleEvents);
+            return NativeMotionSyncLifecycleSupport.withBakeEvents(
+                    animationBakeLifecycleEvents,
+                    () -> NativeMotionSyncBridge.bakeAsync(
+                            resolver,
+                            EditorModelAccessSupport.this::requireCurrent,
+                            identity,
+                            source,
+                            model,
+                            this,
+                            request));
         }
 
         @Override

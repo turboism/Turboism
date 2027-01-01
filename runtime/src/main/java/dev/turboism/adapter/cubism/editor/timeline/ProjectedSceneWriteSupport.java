@@ -1,23 +1,23 @@
 package dev.turboism.adapter.cubism.editor.timeline;
-import dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents;
-import dev.turboism.sdk.cubism.model.AnimationScene;
-import dev.turboism.sdk.cubism.model.AnimationTargetVersion;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.BiFunction;
 
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValues.*;
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSupport.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents;
 import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
+import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationTargetVersion;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.BiFunction;
 
 /**
  * Lifecycle-guarded track-list, freeze, and dimension write helpers extracted from
@@ -72,10 +72,7 @@ final class ProjectedSceneWriteSupport {
                     OptionalInt.of(frame),
                     () -> {
                         for (Object instance : scene.sceneInstances()) {
-                            core.handles()
-                                    .sceneMovie()
-                                    .sceneTimeSetFrame()
-                                    .invoke(scene.currentTime(instance), frame);
+                            core.handles().sceneMovie().sceneTimeSetFrame().invoke(scene.currentTime(instance), frame);
                         }
                         scene.repaint(core.sceneDocument(scene.fileContent, scene.sceneSource));
                         return null;
@@ -103,10 +100,7 @@ final class ProjectedSceneWriteSupport {
                                 .sceneMovie()
                                 .sceneDocumentAnimation()
                                 .invoke(sceneDocument);
-                        core.handles()
-                                .sceneMovie()
-                                .animationSetCurrentScene()
-                                .invoke(animation, scene.sceneSource);
+                        core.handles().sceneMovie().animationSetCurrentScene().invoke(animation, scene.sceneSource);
                         scene.repaint(sceneDocument);
                         return null;
                     });
@@ -159,7 +153,10 @@ final class ProjectedSceneWriteSupport {
                     () -> {
                         final Object sceneDocument = core.sceneDocument(scene.fileContent, scene.sceneSource);
                         final boolean previous = core.flag(
-                                core.handles().sceneMovie().sceneSourceFreezeMode().invoke(scene.sceneSource),
+                                core.handles()
+                                        .sceneMovie()
+                                        .sceneSourceFreezeMode()
+                                        .invoke(scene.sceneSource),
                                 "Editor animation scene freeze mode");
                         core.writeWithLambdaUndo(
                                 sceneDocument,
@@ -202,7 +199,10 @@ final class ProjectedSceneWriteSupport {
                     () -> {
                         final Object sceneDocument = core.sceneDocument(scene.fileContent, scene.sceneSource);
                         final int previous = core.intValue(
-                                core.handles().sceneMovie().sceneSourceFreezePos().invoke(scene.sceneSource),
+                                core.handles()
+                                        .sceneMovie()
+                                        .sceneSourceFreezePos()
+                                        .invoke(scene.sceneSource),
                                 "Editor animation scene freeze position");
                         core.writeWithLambdaUndo(
                                 sceneDocument,
@@ -494,7 +494,10 @@ final class ProjectedSceneWriteSupport {
                 core.requireCurrent();
                 final Object hostSceneDoc = core.anySceneDocument(fileContent);
                 final boolean previous = core.flag(
-                        core.handles().trackCurve().animationSmoothCurveLegacyMode().invoke(animation),
+                        core.handles()
+                                .trackCurve()
+                                .animationSmoothCurveLegacyMode()
+                                .invoke(animation),
                         "Editor animation smooth curve legacy mode");
                 core.timelineEvents()
                         .execute(
@@ -609,10 +612,18 @@ final class ProjectedSceneWriteSupport {
                                             .animation()
                                             .sceneSourceDeepCopy()
                                             .invoke(sourceScene, new Object[] {null});
-                                    final Object freshGuid =
-                                            core.handles().animation().newSceneGuidCreate().construct();
-                                    core.handles().animation().sceneSourceSetGuid().invoke(copy, freshGuid);
-                                    core.handles().animation().sceneSourceSetSceneName().invoke(copy, newName);
+                                    final Object freshGuid = core.handles()
+                                            .animation()
+                                            .newSceneGuidCreate()
+                                            .construct();
+                                    core.handles()
+                                            .animation()
+                                            .sceneSourceSetGuid()
+                                            .invoke(copy, freshGuid);
+                                    core.handles()
+                                            .animation()
+                                            .sceneSourceSetSceneName()
+                                            .invoke(copy, newName);
                                     core.writeWithLambdaUndo(
                                             hostSceneDoc,
                                             fileContent,
@@ -638,7 +649,8 @@ final class ProjectedSceneWriteSupport {
             });
         }
 
-        void reorderScene(final Object fileContent, final Object animation, final String sceneGuid, final int targetIndex) {
+        void reorderScene(
+                final Object fileContent, final Object animation, final String sceneGuid, final int targetIndex) {
             if (sceneGuid == null || sceneGuid.isBlank()) {
                 throw new IllegalArgumentException("sceneGuid must be non-blank");
             }
@@ -656,7 +668,10 @@ final class ProjectedSceneWriteSupport {
                         "Editor animation raw scenes");
                 final List<Object> sceneDocs = EditorAnimationTimelineAccess.rawMutableList(
                         core,
-                        core.handles().animation().animationFileContentSceneDocs().invoke(fileContent),
+                        core.handles()
+                                .animation()
+                                .animationFileContentSceneDocs()
+                                .invoke(fileContent),
                         "Editor animation scene documents");
                 final int oldIndex = rawScenes.indexOf(sourceScene);
                 if (oldIndex < 0) {
@@ -791,8 +806,8 @@ final class ProjectedSceneWriteSupport {
         }
 
         private Object findSceneByGuid(final Object animation, final String sceneGuid) {
-            for (Object candidate :
-                    core.list(core.handles().animation().animationScenes().invoke(animation), "Editor animation scenes")) {
+            for (Object candidate : core.list(
+                    core.handles().animation().animationScenes().invoke(animation), "Editor animation scenes")) {
                 final String candidateGuid = core.guidValue(
                         core.handles().animation().sceneSourceGuid().invoke(candidate), "Editor animation scene guid");
                 if (sceneGuid.equals(candidateGuid)) {
@@ -806,7 +821,8 @@ final class ProjectedSceneWriteSupport {
             for (Object candidate : core.list(
                     core.handles().animation().animationFileContentSceneDocs().invoke(fileContent),
                     "Editor animation scene documents")) {
-                if (candidate != deletedSceneDoc && core.handles().animation().sceneDocumentClass().isInstance(candidate)) {
+                if (candidate != deletedSceneDoc
+                        && core.handles().animation().sceneDocumentClass().isInstance(candidate)) {
                     return candidate;
                 }
             }

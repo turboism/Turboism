@@ -4,8 +4,8 @@ import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.EditorRawImagePsdReimportAccess;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
-import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract;
@@ -778,8 +778,8 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
     private final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter;
     volatile PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents = new PsdTextureReplaceLifecycleEvents();
     volatile java.util.function.Supplier<String> psdModelIdentitySupplier;
-    private final Supplier<dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents>
-            animationResourceLifecycleEventsSupplier;
+    private final Supplier<AnimationResourceLifecycleEvents> animationResourceLifecycleEventsSupplier;
+    private volatile AnimationBakeLifecycleEvents animationBakeLifecycleEvents = AnimationBakeLifecycleEvents.NO_OP;
 
     VerifiedTypedEditorCommandOperations(final VerifiedMemberResolver resolver) {
         this(resolver, resolver);
@@ -1066,7 +1066,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         state.bindTextureAtlasLifecycleEvents(events);
     }
 
-    private volatile AnimationBakeLifecycleEvents animationBakeLifecycleEvents = AnimationBakeLifecycleEvents.NO_OP;
     void bindAnimationBakeLifecycleEvents(final AnimationBakeLifecycleEvents events) {
         this.animationBakeLifecycleEvents = Objects.requireNonNull(events, "events");
     }
@@ -1178,7 +1177,8 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         return fileOps().exportCollectedAnimationOffEdt(command, staging);
     }
 
-    EditorCommandResult executeCreateSceneFromSounds(final java.util.List<File> soundFiles, final Optional<String> targetModelName) {
+    EditorCommandResult executeCreateSceneFromSounds(
+            final java.util.List<File> soundFiles, final Optional<String> targetModelName) {
         return VerifiedAnimationCommandExecutor.withCreateSceneFromSoundsHook(
                 animationBakeLifecycleEvents, () -> fileOps().createSceneFromSounds(soundFiles, targetModelName));
     }

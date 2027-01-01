@@ -1,17 +1,17 @@
 package dev.turboism.adapter.cubism.editor.timeline;
-import dev.turboism.core.event.DeferredSemanticLifecycleScope;
-import dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent;
-import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
-import dev.turboism.sdk.cubism.model.AnimationParameterGroup;
-import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
 import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
+import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
+import dev.turboism.sdk.cubism.model.AnimationParameterGroup;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import java.util.ArrayList;
@@ -95,10 +95,7 @@ final class ProjectedTrackWriteSupport {
         core.requireWriteAuthorization();
         core.requireCurrent();
         return track.runTrackWrite(
-                AnimationTimelineLifecycleEvent.Operation.SET_TRACK_PARAMETER_KEYFRAMES,
-                startFrame,
-                endFrame,
-                () -> {
+                AnimationTimelineLifecycleEvent.Operation.SET_TRACK_PARAMETER_KEYFRAMES, startFrame, endFrame, () -> {
                     final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
                     final AnimationBakingBridge.SessionToken token = AnimationBakingBridge.enterBakeSession(
                             track.trackSource, AnimationBakingBridge.BakeKind.SCENE_BAKE);
@@ -106,7 +103,9 @@ final class ProjectedTrackWriteSupport {
                         final Map<ParameterId, ProjectedAttribute> attrsByParam = new LinkedHashMap<>();
                         for (final AnimationAttribute attr : track.attributes) {
                             if (attr instanceof ProjectedAttribute projected) {
-                                projected.parameterId().ifPresent(paramId -> attrsByParam.putIfAbsent(paramId, projected));
+                                projected
+                                        .parameterId()
+                                        .ifPresent(paramId -> attrsByParam.putIfAbsent(paramId, projected));
                             }
                         }
 
@@ -293,8 +292,7 @@ final class ProjectedTrackWriteSupport {
         }
         final List<Object> sourceEffectAttrs = clearSourceEffect
                 ? core.objectArray(
-                        tc.effectAttrs().invoke(nativeEffect),
-                        "Editor animation " + effectName + " effect attributes")
+                        tc.effectAttrs().invoke(nativeEffect), "Editor animation " + effectName + " effect attributes")
                 : List.of();
         final List<Object> undoTargets = new ArrayList<>();
         final IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
@@ -382,7 +380,8 @@ final class ProjectedTrackWriteSupport {
                 final EditorTimelineAccessCore core = track.core;
                 core.requireCurrent();
                 final GeneratedTimelineTrackCurveCallSites tc = core.handles().trackCurve();
-                final GeneratedTimelineParameterGroupCallSites pg = core.handles().parameterGroup();
+                final GeneratedTimelineParameterGroupCallSites pg =
+                        core.handles().parameterGroup();
                 final Object effectManager = tc.trackSourceEffectManager().invoke(track.trackSource);
                 if (effectManager == null) {
                     return List.of();
@@ -440,7 +439,8 @@ final class ProjectedTrackWriteSupport {
                 final EditorTimelineAccessCore core = track.core;
                 core.requireCurrent();
                 final GeneratedTimelineTrackCurveCallSites tc = core.handles().trackCurve();
-                final GeneratedTimelineParameterGroupCallSites pg = core.handles().parameterGroup();
+                final GeneratedTimelineParameterGroupCallSites pg =
+                        core.handles().parameterGroup();
                 final Object visualEffect = tc.trackSourceVisualEffect().invoke(track.trackSource);
                 if (visualEffect == null || !pg.effectVisualDefaultClass().isInstance(visualEffect)) {
                     return Optional.empty();
@@ -450,7 +450,10 @@ final class ProjectedTrackWriteSupport {
                     return Optional.empty();
                 }
                 final String effectId = core.text(
-                        core.handles().sceneMovie().idValue().invoke(tc.effectId().invoke(visualEffect)),
+                        core.handles()
+                                .sceneMovie()
+                                .idValue()
+                                .invoke(tc.effectId().invoke(visualEffect)),
                         "Editor animation visual-default effect id");
                 return Optional.of(projectFrameStepAttribute(core, rawAttr, effectId, track));
             });
@@ -463,14 +466,16 @@ final class ProjectedTrackWriteSupport {
                 core.requireCurrent();
                 final Object replacement = attribute == null ? null : unwrapIntegerAttribute(core, attribute);
                 final GeneratedTimelineTrackCurveCallSites tc = core.handles().trackCurve();
-                final GeneratedTimelineParameterGroupCallSites pg = core.handles().parameterGroup();
+                final GeneratedTimelineParameterGroupCallSites pg =
+                        core.handles().parameterGroup();
                 final Object visualEffect = tc.trackSourceVisualEffect().invoke(track.trackSource);
                 if (visualEffect == null || !pg.effectVisualDefaultClass().isInstance(visualEffect)) {
                     throw new UnsupportedOperationException(
                             "Track does not have a CMvEffect_VisualDefault effect: " + track.guid);
                 }
                 final AnimationParameterGroupLifecycleEvents events = track.projector.parameterGroupLifecycleEvents();
-                final Optional<String> trackGuidOpt = AnimationParameterGroupLifecycleEvents.nonBlankOptional(track.guid);
+                final Optional<String> trackGuidOpt =
+                        AnimationParameterGroupLifecycleEvents.nonBlankOptional(track.guid);
                 final Optional<String> groupIdOpt = Optional.empty();
                 final AnimationParameterGroupLifecycleEvent.Operation op =
                         AnimationParameterGroupLifecycleEvent.Operation.SET_VISUAL_FRAME_STEP_ATTRIBUTE;
@@ -488,7 +493,9 @@ final class ProjectedTrackWriteSupport {
                                 "Turboism: Set Visual Track Frame Step",
                                 () -> pg.effectVisualDefaultSetAttrFrameStep().invoke(visualEffect, replacement),
                                 () -> pg.effectVisualDefaultAttrFrameStep().invoke(visualEffect) == replacement,
-                                events == null ? null : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
+                                events == null
+                                        ? null
+                                        : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
                         if (events != null) {
                             events.on(op, trackGuidOpt, groupIdOpt);
                         }
@@ -509,7 +516,15 @@ final class ProjectedTrackWriteSupport {
                 final String effectId,
                 final ProjectedTrack track) {
             return EditorAnimationTimelineAccess.projectAttribute(
-                    core, rawAttr, effectId, false, false, track.trackSource, track.sceneSource, track.fileContent, false);
+                    core,
+                    rawAttr,
+                    effectId,
+                    false,
+                    false,
+                    track.trackSource,
+                    track.sceneSource,
+                    track.fileContent,
+                    false);
         }
 
         static Object unwrapIntegerAttribute(final EditorTimelineAccessCore core, final AnimationAttribute attribute) {

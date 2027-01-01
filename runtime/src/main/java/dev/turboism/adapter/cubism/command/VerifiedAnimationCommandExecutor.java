@@ -91,10 +91,8 @@ final class VerifiedAnimationCommandExecutor implements VerifiedParameterizedCom
     }
 
     static EditorCommandResult withCreateSceneFromSoundsHook(
-            final AnimationBakeLifecycleEvents events,
-            final java.util.function.Supplier<EditorCommandResult> action) {
-        return VerifiedCreateSceneFromSoundsExecutor.withBakeLifecycleHook(
-                createSceneFromSoundsHook(events), action);
+            final AnimationBakeLifecycleEvents events, final java.util.function.Supplier<EditorCommandResult> action) {
+        return VerifiedCreateSceneFromSoundsExecutor.withBakeLifecycleHook(createSceneFromSoundsHook(events), action);
     }
 
     static VerifiedCreateSceneFromSoundsExecutor.BakeLifecycleHook createSceneFromSoundsHook(

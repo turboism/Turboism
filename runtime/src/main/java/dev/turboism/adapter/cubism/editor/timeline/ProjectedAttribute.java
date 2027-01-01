@@ -177,7 +177,8 @@ final class ProjectedAttribute implements AnimationAttribute, DeferredSemanticLi
 
     <T> T runAttrWrite(
             final Operation operation, final OptionalInt frame, final OptionalInt count, final Supplier<T> action) {
-        if (core.timelineEvents() == dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents.NO_OP) {
+        if (core.timelineEvents()
+                == dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents.NO_OP) {
             return action.get();
         }
         final Optional<String> sceneGuid = Optional.of(core.guidValue(
@@ -202,16 +203,21 @@ final class ProjectedAttribute implements AnimationAttribute, DeferredSemanticLi
         core.requireWriteAuthorization();
         EditorHostThread.dispatch("Cubism animation attribute active write", () -> {
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            runAttrWrite(Operation.SET_ATTRIBUTE_ACTIVE, () -> core.write(
-                    sceneDocument,
-                    attribute,
-                    "Turboism: Set Animation Attribute Active",
-                    attributeMutation(
-                            () -> core.handles().trackCurve().attrSetActive().invoke(attribute, active)),
-                    () -> core.flag(
-                                    core.handles().trackCurve().attrActive().invoke(attribute),
-                                    "Editor animation attribute active")
-                            == active));
+            runAttrWrite(
+                    Operation.SET_ATTRIBUTE_ACTIVE,
+                    () -> core.write(
+                            sceneDocument,
+                            attribute,
+                            "Turboism: Set Animation Attribute Active",
+                            attributeMutation(() ->
+                                    core.handles().trackCurve().attrSetActive().invoke(attribute, active)),
+                            () -> core.flag(
+                                            core.handles()
+                                                    .trackCurve()
+                                                    .attrActive()
+                                                    .invoke(attribute),
+                                            "Editor animation attribute active")
+                                    == active));
             return null;
         });
     }
@@ -371,31 +377,32 @@ final class ProjectedAttribute implements AnimationAttribute, DeferredSemanticLi
             return 0;
         }
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        return runAttrWrite(Operation.SET_KEYFRAMES, OptionalInt.empty(), OptionalInt.of(keyframesByFrame.size()), () -> {
-            core.writeWithLoopAssist(
-                    sceneDocument,
-                    sceneSource,
-                    attribute,
-                    "Turboism: Set Animation Keyframes",
-                    attributeMutation(() -> {
-                        for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
-                            core.handles()
-                                    .trackCurve()
-                                    .attrSetValueAuto()
-                                    .invoke(attribute, entry.getKey(), entry.getValue());
-                        }
-                    }),
-                    () -> {
-                        final Set<Integer> actualFrameSet = new HashSet<>(core.keyframeFrames(attribute));
-                        for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
-                            if (!matchesScalarKeyframe(actualFrameSet, entry.getKey(), entry.getValue())) {
-                                return false;
-                            }
-                        }
-                        return true;
-                    });
-            return keyframesByFrame.size();
-        });
+        return runAttrWrite(
+                Operation.SET_KEYFRAMES, OptionalInt.empty(), OptionalInt.of(keyframesByFrame.size()), () -> {
+                    core.writeWithLoopAssist(
+                            sceneDocument,
+                            sceneSource,
+                            attribute,
+                            "Turboism: Set Animation Keyframes",
+                            attributeMutation(() -> {
+                                for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
+                                    core.handles()
+                                            .trackCurve()
+                                            .attrSetValueAuto()
+                                            .invoke(attribute, entry.getKey(), entry.getValue());
+                                }
+                            }),
+                            () -> {
+                                final Set<Integer> actualFrameSet = new HashSet<>(core.keyframeFrames(attribute));
+                                for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
+                                    if (!matchesScalarKeyframe(actualFrameSet, entry.getKey(), entry.getValue())) {
+                                        return false;
+                                    }
+                                }
+                                return true;
+                            });
+                    return keyframesByFrame.size();
+                });
     }
 
     Object nativeAttribute() {
@@ -490,8 +497,8 @@ final class ProjectedAttribute implements AnimationAttribute, DeferredSemanticLi
                     sceneSource,
                     attribute,
                     "Turboism: Set Animation Keyframe",
-                    attributeMutation(
-                            () -> core.handles().trackCurve().attrPtSetValueAuto().invoke(attribute, frame, x, y)),
+                    attributeMutation(() ->
+                            core.handles().trackCurve().attrPtSetValueAuto().invoke(attribute, frame, x, y)),
                     () -> matchesPointKeyframe(frame, x, y));
             return null;
         });
@@ -559,8 +566,8 @@ final class ProjectedAttribute implements AnimationAttribute, DeferredSemanticLi
                     sceneSource,
                     attribute,
                     "Turboism: Remove Animation Keyframe",
-                    attributeMutation(
-                            () -> core.handles().trackCurve().attrRemoveValueAuto().invoke(attribute, frame)),
+                    attributeMutation(() ->
+                            core.handles().trackCurve().attrRemoveValueAuto().invoke(attribute, frame)),
                     () -> !core.keyframeFrames(attribute).contains(frame));
             return null;
         });
@@ -742,8 +749,10 @@ final class ProjectedAttribute implements AnimationAttribute, DeferredSemanticLi
                     attribute,
                     "Turboism: Set Animation Bezier Handles",
                     attributeMutation(() -> {
-                        final Object point =
-                                core.handles().trackCurve().mutableSequencePoint().invoke(sequence, frame);
+                        final Object point = core.handles()
+                                .trackCurve()
+                                .mutableSequencePoint()
+                                .invoke(sequence, frame);
                         if (point == null) {
                             throw new IllegalStateException(
                                     "Keyframe disappeared before bezier handle write at frame " + frame);
@@ -754,12 +763,18 @@ final class ProjectedAttribute implements AnimationAttribute, DeferredSemanticLi
                                 "Editor animation bezier point is invalid.");
                         if (inHandle != null) {
                             restoreHandle(
-                                    core.handles().trackCurve().bezierPointPrev().invoke(point),
+                                    core.handles()
+                                            .trackCurve()
+                                            .bezierPointPrev()
+                                            .invoke(point),
                                     new HandleData(inHandle.frame(), inHandle.value(), inHandle.corner()));
                         }
                         if (outHandle != null) {
                             restoreHandle(
-                                    core.handles().trackCurve().bezierPointNext().invoke(point),
+                                    core.handles()
+                                            .trackCurve()
+                                            .bezierPointNext()
+                                            .invoke(point),
                                     new HandleData(outHandle.frame(), outHandle.value(), outHandle.corner()));
                         }
                         core.handles().trackCurve().mutableSequenceForceUpdate().invoke(sequence);
@@ -801,8 +816,10 @@ final class ProjectedAttribute implements AnimationAttribute, DeferredSemanticLi
                     attribute,
                     "Turboism: Set Animation Bezier Smooth-Handle Lock",
                     attributeMutation(() -> {
-                        final Object point =
-                                core.handles().trackCurve().mutableSequencePoint().invoke(sequence, frame);
+                        final Object point = core.handles()
+                                .trackCurve()
+                                .mutableSequencePoint()
+                                .invoke(sequence, frame);
                         if (point == null) {
                             throw new IllegalStateException(
                                     "Keyframe disappeared before bezier smooth-handle lock write at frame " + frame);

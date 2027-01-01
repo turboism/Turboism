@@ -524,7 +524,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
                 () -> core.handles()
                         .sceneMovie()
                         .movieInfoSetBackground()
-                        .invoke(movieInfo(), core.hostColor(background)),
+                        .invoke(movieInfo(), TimelineProjectionValues.hostColor(core.handles(), background)),
                 () -> TimelineProjectionValues.sameColor(
                         core.colorValue(
                                 core.handles()

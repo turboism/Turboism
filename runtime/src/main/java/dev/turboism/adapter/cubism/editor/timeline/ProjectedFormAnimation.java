@@ -261,7 +261,10 @@ final class ProjectedFormAnimation implements AnimationFormAnimation, DeferredSe
                                                 .trackCurve()
                                                 .formAnimationSetResetKeyframe()
                                                 .invoke(formAnimationSet, paramGuid, frame, isLocal);
-                                        core.handles().trackCurve().formSetUpdated().invoke(form);
+                                        core.handles()
+                                                .trackCurve()
+                                                .formSetUpdated()
+                                                .invoke(form);
                                     }
                                     createdForm[0] = form;
                                     core.handles()
@@ -290,10 +293,14 @@ final class ProjectedFormAnimation implements AnimationFormAnimation, DeferredSe
                                             findTargetForm(objectGuid, scope, frame), expectedOriginal.orElseThrow());
                                 });
                         final Object entry = findKeyframeEntry(objectGuid, scope, frame);
-                        final Object targetForm =
-                                core.handles().trackCurve().formFrameTargetForm().invoke(entry);
-                        final Object originalForm =
-                                core.handles().trackCurve().formFrameOriginalForm().invoke(entry);
+                        final Object targetForm = core.handles()
+                                .trackCurve()
+                                .formFrameTargetForm()
+                                .invoke(entry);
+                        final Object originalForm = core.handles()
+                                .trackCurve()
+                                .formFrameOriginalForm()
+                                .invoke(entry);
                         return projectKeyframe(frame, targetForm != null ? targetForm : createdForm[0], originalForm);
                     });
         });
@@ -403,13 +410,21 @@ final class ProjectedFormAnimation implements AnimationFormAnimation, DeferredSe
                                         core.handles()
                                                 .trackCurve()
                                                 .drawableFormSetDrawOrder()
-                                                .invoke(targetForm, patch.drawOrder().orElseThrow());
+                                                .invoke(
+                                                        targetForm,
+                                                        patch.drawOrder().orElseThrow());
                                     }
                                     if (patch.opacity().isPresent()) {
                                         (isDrawable
-                                                        ? core.handles().trackCurve().drawableFormSetOpacity()
-                                                        : core.handles().trackCurve().deformerFormSetOpacity())
-                                                .invoke(targetForm, patch.opacity().orElseThrow());
+                                                        ? core.handles()
+                                                                .trackCurve()
+                                                                .drawableFormSetOpacity()
+                                                        : core.handles()
+                                                                .trackCurve()
+                                                                .deformerFormSetOpacity())
+                                                .invoke(
+                                                        targetForm,
+                                                        patch.opacity().orElseThrow());
                                     }
                                     if (patch.multiplyColor().isPresent()) {
                                         writeFloatColor(
@@ -438,11 +453,13 @@ final class ProjectedFormAnimation implements AnimationFormAnimation, DeferredSe
                                                 "screenColor");
                                     }
                                     if (patch.rotation().isPresent()) {
-                                        writeRotationForm(targetForm, patch.rotation().orElseThrow());
+                                        writeRotationForm(
+                                                targetForm, patch.rotation().orElseThrow());
                                     }
                                     if (patch.artPathPoints().isPresent()) {
                                         writeArtPathPoints(
-                                                nativeArtPathPoints, patch.artPathPoints().orElseThrow());
+                                                nativeArtPathPoints,
+                                                patch.artPathPoints().orElseThrow());
                                     }
                                     core.handles().trackCurve().formSetUpdated().invoke(targetForm);
                                     core.handles()
@@ -552,7 +569,8 @@ final class ProjectedFormAnimation implements AnimationFormAnimation, DeferredSe
             final String objectGuid,
             final int frame,
             final Supplier<T> action) {
-        if (core.timelineEvents() == dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents.NO_OP) {
+        if (core.timelineEvents()
+                == dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents.NO_OP) {
             return action.get();
         }
         final Optional<String> sceneGuid = Optional.of(core.guidValue(

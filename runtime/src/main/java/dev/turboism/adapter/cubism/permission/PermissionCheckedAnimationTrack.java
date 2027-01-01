@@ -143,7 +143,9 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setUserDataEvent");
         facade.runVetoGuardedSemanticConfirmed(
                 delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setUserDataEvent(frame, value));
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.setUserDataEvent(frame, value));
     }
 
     @Override
@@ -151,15 +153,16 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.removeUserDataEvent");
         facade.runVetoGuardedSemanticConfirmed(
                 delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.removeUserDataEvent(frame));
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.removeUserDataEvent(frame));
     }
 
     @Override
     public void setName(final String name) {
         facade.requireModelWrite("model.animationTrack.setName");
         facade.runVetoGuardedSemanticConfirmed(
-                delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setName(name));
+                delegate, CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setName(name));
     }
 
     @Override
@@ -167,15 +170,16 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setStartFrame");
         facade.runVetoGuardedSemanticConfirmed(
                 delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setStartFrame(startFrame));
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.setStartFrame(startFrame));
     }
 
     @Override
     public void shiftBy(final int deltaFrames) {
         facade.requireModelWrite("model.animationTrack.shiftBy");
         facade.runVetoGuardedSemanticConfirmed(
-                delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.shiftBy(deltaFrames));
+                delegate, CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.shiftBy(deltaFrames));
     }
 
     @Override
@@ -193,7 +197,9 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.shiftStartFrame");
         facade.runVetoGuardedSemanticConfirmed(
                 delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.shiftStartFrame(newStartFrame));
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.shiftStartFrame(newStartFrame));
     }
 
     @Override
@@ -220,8 +226,7 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
     public void setVisible(final boolean visible) {
         facade.requireModelWrite("model.animationTrack.setVisible");
         facade.runVetoGuardedSemanticConfirmed(
-                delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setVisible(visible));
+                delegate, CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setVisible(visible));
     }
 
     @Override
@@ -229,31 +234,30 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setEditable");
         facade.runVetoGuardedSemanticConfirmed(
                 delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setEditable(editable));
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.setEditable(editable));
     }
 
     @Override
     public void setMuted(final boolean muted) {
         facade.requireModelWrite("model.animationTrack.setMuted");
         facade.runVetoGuardedSemanticConfirmed(
-                delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setMuted(muted));
+                delegate, CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setMuted(muted));
     }
 
     @Override
     public void setRepeat(final boolean repeat) {
         facade.requireModelWrite("model.animationTrack.setRepeat");
         facade.runVetoGuardedSemanticConfirmed(
-                delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setRepeat(repeat));
+                delegate, CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setRepeat(repeat));
     }
 
     @Override
     public void setGuide(final boolean guide) {
         facade.requireModelWrite("model.animationTrack.setGuide");
         facade.runVetoGuardedSemanticConfirmed(
-                delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setGuide(guide));
+                delegate, CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setGuide(guide));
     }
 
     @Override
@@ -267,7 +271,9 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setSoloSwitch");
         facade.runVetoGuardedSemanticConfirmed(
                 delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setSoloSwitch(soloSwitch));
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.setSoloSwitch(soloSwitch));
     }
 
     @Override
@@ -303,15 +309,16 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setOriginPoint");
         facade.runVetoGuardedSemanticConfirmed(
                 delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setOriginPoint(originPoint));
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.setOriginPoint(originPoint));
     }
 
     @Override
     public AnimationTrack addChildGroup(final String name) {
         facade.requireModelWrite("model.animationTrack.addChildGroup");
         final AnimationTrack added = facade.runVetoGuardedSemantic(
-                delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.addChildGroup(name));
+                delegate, CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.addChildGroup(name));
         return new PermissionCheckedAnimationTrack(facade, added);
     }
 
@@ -320,7 +327,9 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.addChildTrack");
         final AnimationTrack added = facade.runVetoGuardedSemantic(
                 delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.addChildTrack(kind, name));
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.addChildTrack(kind, name));
         return new PermissionCheckedAnimationTrack(facade, added);
     }
 
@@ -347,8 +356,7 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setTextStyle");
         Objects.requireNonNull(style, "style");
         facade.runVetoGuardedSemanticConfirmed(
-                delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setTextStyle(style));
+                delegate, CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setTextStyle(style));
     }
 
     @Override
@@ -398,7 +406,9 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.removeChild");
         facade.runVetoGuardedSemanticConfirmed(
                 delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.removeChild(childTrackGuid));
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.removeChild(childTrackGuid));
     }
 
     @Override
@@ -424,7 +434,9 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setEyeBlinkEffect");
         facade.runVetoGuardedSemanticConfirmed(
                 delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setEyeBlinkEffect(effect));
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.setEyeBlinkEffect(effect));
     }
 
     @Override
@@ -438,7 +450,9 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setLipSyncEffect");
         facade.runVetoGuardedSemanticConfirmed(
                 delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setLipSyncEffect(effect));
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.setLipSyncEffect(effect));
     }
 
     @Override
@@ -497,8 +511,7 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
     public EffectParameterBakeResult bakeLipSyncToParameters() {
         facade.requireModelWrite("model.animationTrack.bakeLipSyncToParameters");
         return facade.runVetoGuardedSemantic(
-                delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), delegate::bakeLipSyncToParameters);
+                delegate, CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), delegate::bakeLipSyncToParameters);
     }
 
     @Override
@@ -515,8 +528,7 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
     public EffectParameterBakeResult bakeEyeBlinkToParameters() {
         facade.requireModelWrite("model.animationTrack.bakeEyeBlinkToParameters");
         return facade.runVetoGuardedSemantic(
-                delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), delegate::bakeEyeBlinkToParameters);
+                delegate, CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), delegate::bakeEyeBlinkToParameters);
     }
 
     @Override
@@ -530,7 +542,9 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setFormEditEffect");
         facade.runVetoGuardedSemanticConfirmed(
                 delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setFormEditEffect(effect));
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.setFormEditEffect(effect));
     }
 
     @Override
@@ -554,7 +568,9 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setTimeRemapped");
         facade.runVetoGuardedSemanticConfirmed(
                 delegate,
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setTimeRemapped(enabled));
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.setTimeRemapped(enabled));
     }
 
     @Override
@@ -601,7 +617,9 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         final MotionSyncSettings.TrackBakeRequest checked = Objects.requireNonNull(request, "request");
         return facade.runVetoGuardedSemanticAsync(
                 delegate,
-                CubismOperation.BAKE_MOTION_SYNC, delegate.guid(), () -> delegate.bakeMotionSyncAsync(checked));
+                CubismOperation.BAKE_MOTION_SYNC,
+                delegate.guid(),
+                () -> delegate.bakeMotionSyncAsync(checked));
     }
 
     @Override
@@ -612,7 +630,9 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         final MotionSyncSettings.TrackBakeRequest bakeRequest = resolveUserFileTrackBakeRequest(request);
         return facade.runVetoGuardedSemanticAsync(
                 delegate,
-                CubismOperation.BAKE_MOTION_SYNC, delegate.guid(), () -> delegate.bakeMotionSyncAsync(bakeRequest));
+                CubismOperation.BAKE_MOTION_SYNC,
+                delegate.guid(),
+                () -> delegate.bakeMotionSyncAsync(bakeRequest));
     }
 
     private MotionSyncSettings.TrackBakeRequest resolveUserFileTrackBakeRequest(

@@ -729,7 +729,11 @@ public final class VerifiedEditorCommandAdapter
                 MeshEditLifecycleEvent.Operation operation, String commandId, Supplier<EditorCommandResult> action);
     }
 
-    /** Binds the session {@link MeshEditCommandLifecycle} interceptor. */
+    /**
+     * Binds the session {@link MeshEditCommandLifecycle} interceptor.
+     *
+     * @param lifecycle the session mesh-edit command lifecycle interceptor
+     */
     public void bindMeshEditCommandLifecycle(final MeshEditCommandLifecycle lifecycle) {
         state.bindMeshEditCommandLifecycle(lifecycle);
     }
@@ -737,32 +741,58 @@ public final class VerifiedEditorCommandAdapter
     /** Delegate for starting the external-application WebSocket server from parameterized commands. */
     @FunctionalInterface
     public interface ExternalAppStartDelegate {
-        /** Starts the external-application WebSocket server with {@code config}. */
+        /**
+         * Starts the external-application WebSocket server with {@code config}.
+         *
+         * @param config the requested external-application WebSocket server configuration
+         * @return the external-application operation result
+         */
         ExternalAppOperationResult start(ExternalAppLinkConfig config);
     }
 
-    /** Binds the session {@link ExternalAppStartDelegate}. */
+    /**
+     * Binds the session {@link ExternalAppStartDelegate}.
+     *
+     * @param delegate the session external-app start delegate
+     */
     public void bindExternalAppStartDelegate(final ExternalAppStartDelegate delegate) {
         state.bindExternalAppStartDelegate(delegate);
     }
 
-    /** Binds the session {@link ParameterStructureLifecycleEvents} publisher. */
+    /**
+     * Binds the session {@link ParameterStructureLifecycleEvents} publisher.
+     *
+     * @param events the session parameter-structure lifecycle publisher
+     */
     public void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
         bindParameterStructureLifecycleEvents(events, null);
     }
 
-    /** Binds the session {@link ParameterStructureLifecycleEvents} publisher and model-identity supplier. */
+    /**
+     * Binds the session {@link ParameterStructureLifecycleEvents} publisher and model-identity supplier.
+     *
+     * @param events the session parameter-structure lifecycle publisher
+     * @param modelIdentitySupplier optional supplier returning the canonical model identity
+     */
     public void bindParameterStructureLifecycleEvents(
             final ParameterStructureLifecycleEvents events, final Supplier<String> modelIdentitySupplier) {
         state.bindParameterStructureLifecycleEvents(events, modelIdentitySupplier);
     }
 
-    /** Binds the session {@link TextureAtlasLifecycleEvents} publisher. */
+    /**
+     * Binds the session {@link TextureAtlasLifecycleEvents} publisher.
+     *
+     * @param events the session texture-atlas lifecycle publisher
+     */
     public void bindTextureAtlasLifecycleEvents(final TextureAtlasLifecycleEvents events) {
         state.bindTextureAtlasLifecycleEvents(events);
     }
 
-    /** Binds the session {@link AnimationBakeLifecycleEvents} publisher. */
+    /**
+     * Binds the session {@link AnimationBakeLifecycleEvents} publisher.
+     *
+     * @param events the session animation-bake lifecycle publisher
+     */
     public void bindAnimationBakeLifecycleEvents(final AnimationBakeLifecycleEvents events) {
         state.bindAnimationBakeLifecycleEvents(events);
     }
@@ -772,7 +802,7 @@ public final class VerifiedEditorCommandAdapter
         Objects.requireNonNull(command, "command");
         if (!supported.contains(command)) return result(command, EditorCommandResult.Status.UNSUPPORTED_VERSION);
         try {
-            return onEdt(() -> invoke(command));
+            return onEdt(() -> VerifiedParameterizedCommandExecutor.MenuSupport.invoke(requireCallSites(), command));
         } catch (RuntimeException exception) {
             return result(command, EditorCommandResult.Status.FAILED);
         }
@@ -966,10 +996,6 @@ public final class VerifiedEditorCommandAdapter
         return resolver == null
                 ? Set.of()
                 : VerifiedParameterizedCommandExecutor.MenuSupport.available(requireCallSites(), supported);
-    }
-
-    private EditorCommandResult invoke(final EditorCommand command) {
-        return VerifiedParameterizedCommandExecutor.MenuSupport.invoke(requireCallSites(), command);
     }
 
     private static EditorCommandResult result(final EditorCommand command, final EditorCommandResult.Status status) {

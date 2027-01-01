@@ -230,7 +230,14 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
     private volatile BakeLifecycleHook bakeLifecycleHook = BakeLifecycleHook.NO_OP;
     private static final ThreadLocal<BakeLifecycleHook> SCOPED_BAKE_HOOK = new ThreadLocal<>();
 
-    /** Runs {@code action} with {@code hook} bound as the active bake lifecycle hook on the current thread. */
+    /**
+     * Runs {@code action} with {@code hook} bound as the active bake lifecycle hook on the current thread.
+     *
+     * @param <T> result type returned by {@code action}
+     * @param hook bake lifecycle hook to bind for the duration of {@code action} (falls back to {@link BakeLifecycleHook#NO_OP} when {@code null})
+     * @param action action to execute while {@code hook} is bound
+     * @return result returned by {@code action}
+     */
     public static <T> T withBakeLifecycleHook(final BakeLifecycleHook hook, final Supplier<T> action) {
         final BakeLifecycleHook previous = SCOPED_BAKE_HOOK.get();
         SCOPED_BAKE_HOOK.set(hook == null ? BakeLifecycleHook.NO_OP : hook);
@@ -273,8 +280,24 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
                     final boolean succeeded) {}
         };
 
+        /**
+         * Runs the synchronous {@code BeforeVeto} check and, when allowed, publishes the {@code Before} phase.
+         *
+         * @param targetId logical bake target identifier
+         * @param audioSourceId optional audio source identifier for the bake
+         * @return non-empty veto reason when cancelled, or {@link Optional#empty()} when allowed
+         */
         Optional<String> checkBeforeVetoAndPublishBefore(String targetId, Optional<String> audioSourceId);
 
+        /**
+         * Publishes the {@code On} phase after the bake commits successfully.
+         *
+         * @param targetId logical bake target identifier
+         * @param audioSourceId optional audio source identifier for the bake
+         * @param bakedParameterCount number of parameters baked
+         * @param totalKeyframesWritten total keyframes written
+         * @param createdSceneCount number of scenes created
+         */
         void publishOn(
                 String targetId,
                 Optional<String> audioSourceId,
@@ -282,6 +305,16 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
                 int totalKeyframesWritten,
                 int createdSceneCount);
 
+        /**
+         * Publishes the terminal {@code After} phase once the bake finishes or fails.
+         *
+         * @param targetId logical bake target identifier
+         * @param audioSourceId optional audio source identifier for the bake
+         * @param bakedParameterCount number of parameters baked
+         * @param totalKeyframesWritten total keyframes written
+         * @param createdSceneCount number of scenes created
+         * @param succeeded whether the bake committed successfully
+         */
         void publishAfter(
                 String targetId,
                 Optional<String> audioSourceId,
@@ -348,6 +381,16 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
         return execute(soundFiles, targetModelName, scoped != null ? scoped : bakeLifecycleHook);
     }
 
+    /**
+     * Creates one scene per audio file with model and audio tracks, optional headless lip-sync
+     * keyframe baking, and a single atomic {@code GroupUndo} transaction, using the supplied
+     * {@link BakeLifecycleHook}.
+     *
+     * @param soundFiles ordered non-empty list of audio files to turn into scenes
+     * @param targetModelName optional model track name to copy and bind into each created scene
+     * @param hook lifecycle hook invoked for {@code BeforeVeto}/{@code Before}/{@code On}/{@code After} phases
+     * @return command execution result describing success, rejection, unavailability, invalid state, or failure
+     */
     public EditorCommandResult execute(
             final List<File> soundFiles, final Optional<String> targetModelName, final BakeLifecycleHook hook) {
         final BakeLifecycleHook activeHook = hook == null ? BakeLifecycleHook.NO_OP : hook;
@@ -566,8 +609,7 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
             totalKeyframesMetric = totalBakedKeyframes;
             createdScenesMetric = immutableBuiltScenes.size();
             succeeded = true;
-            bakeHook.publishOn(
-                    targetId, audioSourceId, bakedParamsMetric, totalKeyframesMetric, createdScenesMetric);
+            bakeHook.publishOn(targetId, audioSourceId, bakedParamsMetric, totalKeyframesMetric, createdScenesMetric);
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, commandId);
         } catch (RuntimeException failure) {
             rollbackAddedSceneDocs(sites, content, existingSceneDocs);

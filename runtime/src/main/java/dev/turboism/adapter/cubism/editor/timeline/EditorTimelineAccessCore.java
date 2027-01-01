@@ -154,8 +154,13 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         return this;
     }
 
-    AnimationTimelineLifecycleEvents timelineEvents() { return timelineLifecycleEvents; }
-    AnimationBakeLifecycleEvents bakeEvents() { return bakeLifecycleEvents; }
+    AnimationTimelineLifecycleEvents timelineEvents() {
+        return timelineLifecycleEvents;
+    }
+
+    AnimationBakeLifecycleEvents bakeEvents() {
+        return bakeLifecycleEvents;
+    }
 
     private boolean isLoopMotionEditAssistEnabled(final Object sceneSource) {
         return sceneSource != null
@@ -1028,10 +1033,6 @@ final class EditorTimelineAccessCore implements AutoCloseable {
 
     Color colorValue(final Object rawColor, final String label) {
         return TimelineProjectionValues.colorValue(handles(), rawColor, label);
-    }
-
-    Object hostColor(final Color color) {
-        return TimelineProjectionValues.hostColor(handles(), color);
     }
 
     String guidValue(final Object rawGuid, final String label) {
