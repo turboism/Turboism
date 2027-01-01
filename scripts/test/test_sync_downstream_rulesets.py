@@ -13,6 +13,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 import threading
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -38,6 +39,7 @@ class MockGitHubState:
             "turboism/turboism-plugin-directory": {},
         }
         self.private_free_repos = {"turboism/cubism-host-artifacts"}
+        self.check_runs: dict[str, dict[str, list[dict[str, Any]]]] = {}
         self.requests: list[tuple[str, str]] = []
 
     def is_branch_protected(self, repo: str) -> bool:
@@ -69,7 +71,8 @@ def start_mock_server(state: MockGitHubState) -> tuple[http.server.ThreadingHTTP
 
         def do_GET(self) -> None:
             state.requests.append(("GET", self.path))
-            parts = self.path.strip("/").split("/")
+            path_only = self.path.split("?", 1)[0]
+            parts = path_only.strip("/").split("/")
             if len(parts) < 4 or parts[0] != "repos":
                 self._send_json(404, {"message": "Not Found"})
                 return
@@ -78,6 +81,12 @@ def start_mock_server(state: MockGitHubState) -> tuple[http.server.ThreadingHTTP
 
             if rest == ["branches", "main"]:
                 self._send_json(200, {"name": "main", "protected": state.is_branch_protected(repo)})
+                return
+
+            if len(rest) == 3 and rest[0] == "commits" and rest[2] == "check-runs":
+                ref = rest[1]
+                runs = state.check_runs.get(repo, {}).get(ref, [])
+                self._send_json(200, {"total_count": len(runs), "check_runs": runs})
                 return
 
             if rest == ["rulesets"]:
@@ -400,6 +409,24 @@ class MainRulesetGovernanceTest(unittest.TestCase):
         stored["id"] = 26441981
         stored["current_user_can_bypass"] = "never"
         self.state.rulesets["turboism/Turboism"] = {26441981: stored}
+        self.state.check_runs["turboism/Turboism"] = {
+            "main": [
+                {
+                    "id": 1001,
+                    "name": "devCheck",
+                    "status": "completed",
+                    "conclusion": "success",
+                    "app": {"id": 15368},
+                },
+                {
+                    "id": 1002,
+                    "name": "scan reachable history",
+                    "status": "completed",
+                    "conclusion": "success",
+                    "app": {"id": 15368},
+                },
+            ]
+        }
 
     def tearDown(self) -> None:
         self.server.shutdown()
@@ -534,6 +561,187 @@ class MainRulesetGovernanceTest(unittest.TestCase):
                 rule["parameters"]["max_entries_to_merge"] = 2
         with self.assertRaisesRegex(sdr.RulesetSyncError, "max_entries_to_merge"):
             sdr.validate_config(bad_batch)
+
+    def _drop_live_merge_queue(self) -> None:
+        live = self.state.rulesets["turboism/Turboism"][26441981]
+        live["rules"] = [r for r in live["rules"] if r["type"] != "merge_queue"]
+
+    def test_apply_main_preflight_passes_when_main_checks_green_and_prints_audit_hint(self) -> None:
+        self._drop_live_merge_queue()
+        # Include an older failed run superseded by a newer successful re-run.
+        self.state.check_runs["turboism/Turboism"]["main"] = [
+            {
+                "id": 900,
+                "name": "devCheck",
+                "status": "completed",
+                "conclusion": "failure",
+                "app": {"id": 15368},
+            },
+            {
+                "id": 1001,
+                "name": "devCheck",
+                "status": "completed",
+                "conclusion": "success",
+                "app": {"id": 15368},
+            },
+            {
+                "id": 1002,
+                "name": "scan reachable history",
+                "status": "completed",
+                "conclusion": "success",
+                "app": {"id": 15368},
+            },
+        ]
+        fake_token = "ghp_" + "G" * 36
+        self.state.requests.clear()
+        code, stdout, stderr = invoke_cli(
+            ["--main", "--mode", "apply", "--api-base", self.api_base],
+            env_overrides={"GITHUB_TOKEN": fake_token},
+        )
+        self.assertEqual(code, 0, stderr)
+        self.assertIn("[UPDATED] turboism/Turboism (ruleset_id=26441981)", stdout)
+        self.assertIn("scripts/sync_downstream_rulesets.py --main --mode audit", stdout)
+        self.assertIn(("PUT", "/repos/turboism/Turboism/rulesets/26441981"), self.state.requests)
+
+    def test_apply_main_preflight_blocks_when_required_check_failed(self) -> None:
+        self._drop_live_merge_queue()
+        self.state.check_runs["turboism/Turboism"]["main"] = [
+            {
+                "id": 2001,
+                "name": "devCheck",
+                "status": "completed",
+                "conclusion": "failure",
+                "app": {"id": 15368},
+            },
+            {
+                "id": 2002,
+                "name": "scan reachable history",
+                "status": "completed",
+                "conclusion": "success",
+                "app": {"id": 15368},
+            },
+        ]
+        fake_token = "ghp_" + "R" * 36
+        self.state.requests.clear()
+        code, _stdout, stderr = invoke_cli(
+            ["--main", "--mode", "apply", "--api-base", self.api_base],
+            env_overrides={"GITHUB_TOKEN": fake_token},
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("devCheck", stderr)
+        self.assertIn("failure", stderr)
+        self.assertIn("--skip-main-status-check", stderr)
+        write_calls = [req for req in self.state.requests if req[0] in ("POST", "PUT")]
+        self.assertEqual(write_calls, [])
+
+    def test_apply_main_preflight_blocks_when_required_check_in_progress_or_missing(self) -> None:
+        self._drop_live_merge_queue()
+        self.state.check_runs["turboism/Turboism"]["main"] = [
+            {
+                "id": 3001,
+                "name": "devCheck",
+                "status": "in_progress",
+                "conclusion": None,
+                "app": {"id": 15368},
+            }
+        ]
+        fake_token = "ghp_" + "P" * 36
+        self.state.requests.clear()
+        code, _stdout, stderr = invoke_cli(
+            ["--main", "--mode", "apply", "--api-base", self.api_base],
+            env_overrides={"GITHUB_TOKEN": fake_token},
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("devCheck", stderr)
+        self.assertIn("in_progress", stderr)
+        self.assertIn("scan reachable history", stderr)
+        write_calls = [req for req in self.state.requests if req[0] in ("POST", "PUT")]
+        self.assertEqual(write_calls, [])
+
+    def test_apply_main_skip_main_status_check_override_allows_emergency_recovery(self) -> None:
+        self._drop_live_merge_queue()
+        self.state.check_runs["turboism/Turboism"]["main"] = [
+            {
+                "id": 4001,
+                "name": "devCheck",
+                "status": "completed",
+                "conclusion": "failure",
+                "app": {"id": 15368},
+            }
+        ]
+        fake_token = "ghp_" + "E" * 36
+        self.state.requests.clear()
+        code, stdout, stderr = invoke_cli(
+            [
+                "--main",
+                "--mode",
+                "apply",
+                "--skip-main-status-check",
+                "--api-base",
+                self.api_base,
+                "--json",
+            ],
+            env_overrides={"GITHUB_TOKEN": fake_token},
+        )
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(json.loads(stdout)["results"][0]["status"], "UPDATED")
+        self.assertIn(("PUT", "/repos/turboism/Turboism/rulesets/26441981"), self.state.requests)
+
+    def test_audit_drift_writes_github_step_summary_with_ordered_remediation_steps(self) -> None:
+        self._drop_live_merge_queue()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            summary_file = Path(tmp_dir) / "step-summary.md"
+            code, _stdout, _stderr = invoke_cli(
+                [
+                    "--main",
+                    "--mode",
+                    "audit",
+                    "--github-step-summary",
+                    "--api-base",
+                    self.api_base,
+                ],
+                env_overrides={
+                    "GITHUB_TOKEN": None,
+                    "GH_TOKEN": None,
+                    "GITHUB_STEP_SUMMARY": str(summary_file),
+                },
+            )
+            self.assertEqual(code, 1)
+            summary_text = summary_file.read_text(encoding="utf-8")
+            self.assertIn("rules.merge_queue: missing", summary_text)
+            step1 = summary_text.index(
+                "1. Confirm `main` is green (`devCheck` and `scan reachable history`)"
+            )
+            step2 = summary_text.index(
+                "2. Run `python3 scripts/sync_downstream_rulesets.py --main --mode audit`"
+            )
+            step3 = summary_text.index("3. Reconcile `protect-main` (ID `26441981`)")
+            step4 = summary_text.index(
+                "4. Re-run `python3 scripts/sync_downstream_rulesets.py --main --mode audit`"
+            )
+            self.assertTrue(step1 < step2 < step3 < step4)
+            self.assertIn(
+                'GITHUB_TOKEN="<admin-token>" python3 scripts/sync_downstream_rulesets.py --main --mode apply',
+                summary_text,
+            )
+
+    def test_print_remediation_summary_offline_writes_github_step_summary_without_network(
+        self,
+    ) -> None:
+        self.state.requests.clear()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            summary_file = Path(tmp_dir) / "pr-summary.md"
+            code, stdout, stderr = invoke_cli(
+                ["--main", "--print-remediation-summary", "--github-step-summary"],
+                env_overrides={"GITHUB_STEP_SUMMARY": str(summary_file)},
+            )
+            self.assertEqual(code, 0, stderr)
+            self.assertEqual(self.state.requests, [])
+            summary_text = summary_file.read_text(encoding="utf-8")
+            self.assertEqual(stdout.strip(), summary_text.strip())
+            self.assertIn("tooling/rulesets/main-ruleset.json", summary_text)
+            self.assertIn("1. Confirm `main` is green", summary_text)
+            self.assertIn("workflow_dispatch", summary_text)
 
 
 if __name__ == "__main__":

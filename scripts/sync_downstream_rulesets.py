@@ -485,11 +485,91 @@ def audit_managed_repo(
     }
 
 
+def _has_merge_queue_rule(desired: dict[str, Any]) -> bool:
+    return any(
+        isinstance(rule, dict) and rule.get("type") == "merge_queue"
+        for rule in desired.get("rules") or []
+    )
+
+
+def _extract_required_status_checks(desired: dict[str, Any]) -> list[dict[str, Any]]:
+    for rule in desired.get("rules") or []:
+        if isinstance(rule, dict) and rule.get("type") == "required_status_checks":
+            checks = (rule.get("parameters") or {}).get("required_status_checks") or []
+            return [c for c in checks if isinstance(c, dict) and c.get("context")]
+    return []
+
+
+def verify_branch_required_checks_green(
+    client: GitHubApiClient, repo: str, branch: str, desired: dict[str, Any]
+) -> None:
+    """Verify all required status checks on `branch` HEAD completed with success."""
+    required_checks = _extract_required_status_checks(desired)
+    if not required_checks:
+        return
+
+    status, body = client.request("GET", f"/repos/{repo}/commits/{branch}/check-runs?per_page=100")
+    if status != 200 or not isinstance(body, dict) or not isinstance(body.get("check_runs"), list):
+        raise RulesetSyncError(
+            f"failed to inspect required status checks on {repo}@{branch}: "
+            f"HTTP {status} ({_api_error_message(body)}); refusing to apply merge_queue "
+            f"(fail closed)"
+        )
+
+    check_runs = [run for run in body["check_runs"] if isinstance(run, dict)]
+    problems: list[str] = []
+    for req in required_checks:
+        context = str(req["context"])
+        expected_integration = req.get("integration_id")
+        matching: list[dict[str, Any]] = []
+        for run in check_runs:
+            if run.get("name") != context:
+                continue
+            app = run.get("app")
+            if (
+                isinstance(expected_integration, int)
+                and isinstance(app, dict)
+                and isinstance(app.get("id"), int)
+                and app["id"] != expected_integration
+            ):
+                continue
+            matching.append(run)
+
+        if not matching:
+            problems.append(f"{context}: missing on {branch} HEAD")
+            continue
+
+        latest = max(
+            enumerate(matching),
+            key=lambda pair: (
+                pair[1]["id"] if _is_int(pair[1].get("id")) else -1,
+                pair[0],
+            ),
+        )[1]
+        run_status = latest.get("status")
+        conclusion = latest.get("conclusion")
+        if run_status != "completed" or conclusion != "success":
+            problems.append(f"{context}: status={run_status!r}, conclusion={conclusion!r}")
+
+    if problems:
+        details = "; ".join(problems)
+        raise RulesetSyncError(
+            f"refusing to apply merge_queue on {repo} while {branch} required status checks "
+            f"are not green ({details}); wait for {branch} to pass or pass "
+            f"--skip-main-status-check for emergency recovery (fail closed)"
+        )
+
+
 def apply_managed_repo(
-    client: GitHubApiClient, baseline: dict[str, Any], repo_entry: dict[str, Any]
+    client: GitHubApiClient,
+    baseline: dict[str, Any],
+    repo_entry: dict[str, Any],
+    *,
+    skip_main_status_check: bool = False,
 ) -> dict[str, Any]:
     """Idempotently create or update `protect-main` on a managed repository."""
     repo = repo_entry["repository"]
+    branch = repo_entry.get("default_branch", "main")
     desired = build_desired_ruleset_payload(baseline, repo_entry)
 
     rs_status, existing, rs_body = _find_ruleset_by_name(client, repo, desired["name"])
@@ -499,6 +579,8 @@ def apply_managed_repo(
         )
 
     if existing is None:
+        if _has_merge_queue_rule(desired) and not skip_main_status_check:
+            verify_branch_required_checks_green(client, repo, branch, desired)
         create_status, created = client.request("POST", f"/repos/{repo}/rulesets", payload=desired)
         if create_status not in (200, 201) or not isinstance(created, dict):
             raise RulesetSyncError(
@@ -524,6 +606,9 @@ def apply_managed_repo(
             "diffs": [],
             "direct_main_push_workflows": repo_entry.get("direct_main_push_workflows", []),
         }
+
+    if _has_merge_queue_rule(desired) and not skip_main_status_check:
+        verify_branch_required_checks_green(client, repo, branch, desired)
 
     ruleset_id = existing.get("id")
     update_status, updated = client.request(
@@ -578,7 +663,7 @@ def evaluate_exception_repo(
     }
 
 
-def format_human_report(mode: str, results: list[dict[str, Any]]) -> str:
+def format_human_report(mode: str, results: list[dict[str, Any]], *, is_main: bool = False) -> str:
     """Render a concise human-readable audit or apply summary."""
     lines = [f"downstream-rulesets ({mode}):"]
     for item in results:
@@ -610,7 +695,111 @@ def format_human_report(mode: str, results: list[dict[str, Any]]) -> str:
             lines.append("    - Upgrade & onboarding steps:")
             for step in item.get("upgrade_onboarding_steps") or []:
                 lines.append(f"      * {step}")
+    if mode == "apply" and any(
+        item["category"] == "managed" and item["status"] in ("CREATED", "UPDATED")
+        for item in results
+    ):
+        main_flag = "--main " if is_main else ""
+        lines.append(
+            f"  Next step: verify sync with "
+            f"`python3 scripts/sync_downstream_rulesets.py {main_flag}--mode audit`"
+        )
     return "\n".join(lines)
+
+
+def render_remediation_summary(
+    config: dict[str, Any],
+    *,
+    is_main: bool,
+    drifted_results: list[dict[str, Any]] | None = None,
+) -> str:
+    """Render Markdown remediation summary for GITHUB_STEP_SUMMARY."""
+    baseline = config["baseline"]
+    ruleset_name = baseline["ruleset_name"]
+    managed = config["managed_repositories"]
+    primary_entry = managed[0]
+    primary_repo = primary_entry["repository"]
+    ruleset_id = primary_entry.get("expected_ruleset_id") or baseline.get("source_ruleset_id")
+    required_checks = [
+        f"`{c['context']}`" for c in _extract_required_status_checks(baseline) if c.get("context")
+    ]
+    checks_text = " and ".join(required_checks) if required_checks else "all required status checks"
+    main_flag = "--main " if is_main else ""
+    config_rel = (
+        "tooling/rulesets/main-ruleset.json"
+        if is_main
+        else "tooling/rulesets/downstream-rulesets.json"
+    )
+    id_label = f" (ID `{ruleset_id}`)" if ruleset_id is not None else ""
+    sync_label = (
+        f"[IN_SYNC] {primary_repo} (ruleset_id={ruleset_id})"
+        if ruleset_id is not None
+        else f"[IN_SYNC] {primary_repo}"
+    )
+
+    lines: list[str] = []
+    if drifted_results is not None:
+        lines.append(f"## Repository Ruleset Drift Detected (`{ruleset_name}`)")
+        lines.append("")
+        lines.append(
+            f"Live ruleset configuration drifted from declarative baseline `{config_rel}`:"
+        )
+        lines.append("")
+        for item in drifted_results:
+            rs_id = item.get("ruleset_id")
+            suffix = f" (ruleset_id=`{rs_id}`)" if rs_id is not None else ""
+            lines.append(f"- **`{item['repository']}`**{suffix}")
+            for diff in item.get("diffs") or []:
+                lines.append(f"  - `{diff}`")
+    else:
+        lines.append(f"## Manual Admin Sync Reminder (`{config_rel}` modified)")
+        lines.append("")
+        lines.append(
+            f"This pull request modifies `{config_rel}`. Because CI enforces a "
+            "zero-standing-admin-credentials policy and runs read-only audits only, "
+            f"a repository administrator must reconcile live `{ruleset_name}`{id_label} "
+            "after this PR merges."
+        )
+
+    lines.extend(
+        [
+            "",
+            "### Admin Reconciliation Checklist (`docs/architecture/ARCHITECTURE_GOVERNANCE.md`)",
+            "",
+            f"1. Confirm `main` is green ({checks_text}) before enabling or updating "
+            "`merge_queue`, so queued PRs are not evicted due to a pre-existing failure on `main`.",
+            f"2. Run `python3 scripts/sync_downstream_rulesets.py {main_flag}--mode audit` "
+            f"locally to inspect the reported diff against `{config_rel}`.",
+            f"3. Reconcile `{ruleset_name}`{id_label} idempotently with an explicit temporary "
+            "repository-admin token:",
+            "   ```sh",
+            f'   GITHUB_TOKEN="<admin-token>" python3 scripts/sync_downstream_rulesets.py '
+            f"{main_flag}--mode apply",
+            "   ```",
+            f"4. Re-run `python3 scripts/sync_downstream_rulesets.py {main_flag}--mode audit` "
+            "(and optionally trigger `.github/workflows/audit-rulesets.yml` via "
+            f"`workflow_dispatch`) to verify `{sync_label}` with exit code `0`.",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def append_github_step_summary(markdown: str) -> bool:
+    """Append Markdown content to GITHUB_STEP_SUMMARY when running in GitHub Actions."""
+    summary_path = (os.environ.get("GITHUB_STEP_SUMMARY") or "").strip()
+    if not summary_path:
+        return False
+    try:
+        with Path(summary_path).open("a", encoding="utf-8") as handle:
+            handle.write(markdown)
+            if not markdown.endswith("\n"):
+                handle.write("\n")
+    except OSError as exc:
+        raise RulesetSyncError(
+            f"failed to write GITHUB_STEP_SUMMARY ({summary_path}): {exc}"
+        ) from exc
+    return True
 
 
 def run(argv: list[str] | None = None) -> int:
@@ -657,6 +846,27 @@ def run(argv: list[str] | None = None) -> int:
         help="Validate declarative config offline and exit without network requests.",
     )
     parser.add_argument(
+        "--skip-main-status-check",
+        action="store_true",
+        help=(
+            "Emergency override: bypass the preflight check requiring default-branch "
+            "required status checks to be green before applying merge_queue."
+        ),
+    )
+    parser.add_argument(
+        "--github-step-summary",
+        action="store_true",
+        help="Append Markdown drift/remediation guidance to GITHUB_STEP_SUMMARY when set.",
+    )
+    parser.add_argument(
+        "--print-remediation-summary",
+        action="store_true",
+        help=(
+            "Offline mode: validate config and output the manual admin reconciliation "
+            "checklist (also appending to GITHUB_STEP_SUMMARY when --github-step-summary is set)."
+        ),
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         dest="json_output",
@@ -671,6 +881,12 @@ def run(argv: list[str] | None = None) -> int:
             MAIN_RULESET_CONFIG_PATH if args.main else (args.config or DEFAULT_CONFIG_PATH)
         )
         config = load_config(config_path)
+        if args.print_remediation_summary:
+            markdown = render_remediation_summary(config, is_main=args.main)
+            if args.github_step_summary:
+                append_github_step_summary(markdown)
+            print(markdown)
+            return 0
         if args.validate_config:
             summary = {
                 "config": str(config_path),
@@ -717,7 +933,14 @@ def run(argv: list[str] | None = None) -> int:
             if args.mode == "audit":
                 results.append(audit_managed_repo(client, baseline, entry))
             else:
-                results.append(apply_managed_repo(client, baseline, entry))
+                results.append(
+                    apply_managed_repo(
+                        client,
+                        baseline,
+                        entry,
+                        skip_main_status_check=args.skip_main_status_check,
+                    )
+                )
 
         for entry in config.get("exceptions", []):
             if selected and entry["repository"] not in selected:
@@ -727,11 +950,18 @@ def run(argv: list[str] | None = None) -> int:
         if args.json_output:
             print(json.dumps({"mode": args.mode, "results": results}, indent=2))
         else:
-            print(format_human_report(args.mode, results))
+            print(format_human_report(args.mode, results, is_main=args.main))
 
-        if args.mode == "audit" and any(
-            item["category"] == "managed" and item["status"] != "IN_SYNC" for item in results
-        ):
+        drifted = [
+            item
+            for item in results
+            if item["category"] == "managed" and item["status"] != "IN_SYNC"
+        ]
+        if args.mode == "audit" and drifted:
+            if args.github_step_summary:
+                append_github_step_summary(
+                    render_remediation_summary(config, is_main=args.main, drifted_results=drifted)
+                )
             return 1
         return 0
     except RulesetSyncError as exc:
