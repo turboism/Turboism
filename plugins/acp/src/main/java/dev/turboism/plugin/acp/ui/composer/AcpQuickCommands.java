@@ -10,10 +10,15 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -23,6 +28,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
@@ -38,6 +44,18 @@ public final class AcpQuickCommands {
     public static final String BACK_BUTTON_NAME = "turboism-acp.quick-commands.back";
     /** Swing component name for the quick-commands page container. */
     public static final String VIEW_NAME = "turboism-acp.quick-commands.page";
+    /** Swing component name for the quick-commands add button. */
+    public static final String ADD_BUTTON_NAME = "turboism-acp.quick-commands.add";
+    /** Swing component name for the quick-commands edit cancel button. */
+    public static final String CANCEL_BUTTON_NAME = "turboism-acp.quick-commands.cancel";
+    /** Swing component name for the quick-commands edit save button. */
+    public static final String SAVE_BUTTON_NAME = "turboism-acp.quick-commands.save";
+    /** Swing component name for the quick-commands edit name field. */
+    public static final String NAME_FIELD_NAME = "turboism-acp.quick-commands.name";
+    /** Swing component name for the quick-commands edit prompt body field. */
+    public static final String BODY_FIELD_NAME = "turboism-acp.quick-commands.body";
+    /** Swing component name for the quick-commands empty-list guidance label. */
+    public static final String EMPTY_STATE_LABEL_NAME = "turboism-acp.quick-commands.empty";
     /** Localization key for the insert-prompt action label. */
     public static final String INSERT = "quick.insert";
 
@@ -54,6 +72,8 @@ public final class AcpQuickCommands {
     private static final String INVALID = "quick.invalid";
     private static final String SEARCH_PLACEHOLDER = "quick.search.placeholder";
     private static final String SEARCH_EMPTY = "quick.search.empty";
+    private static final String LIST_EMPTY = "quick.empty";
+    private static final String ESCAPE_ACTION_KEY = "turboism-acp.quick-commands.escape";
     private static final String FAILED = "status.settings-save-failed";
     private static final String EMPTY = "";
     private static final String DISABLE_HTML = "html.disable";
@@ -89,6 +109,7 @@ public final class AcpQuickCommands {
     private final Consumer<String> insert;
     private final Runnable onCatalogChanged;
     private final Runnable onBack;
+    private final BooleanSupplier confirmDiscard;
     private final Font messageFont;
     private final JPanel shell = new JPanel(new BorderLayout()) {
         @Override
@@ -102,6 +123,11 @@ public final class AcpQuickCommands {
     private JTextField searchField;
     private List<AcpQuickCommand> commands;
     private String searchQuery = EMPTY;
+    private boolean editing;
+    private JTextField editNameField;
+    private JTextArea editBodyArea;
+    private String editOriginalTitle = EMPTY;
+    private String editOriginalBody = EMPTY;
 
     /**
      * Creates and populates a quick-commands management view.
@@ -113,6 +139,7 @@ public final class AcpQuickCommands {
      * @param insert callback inserting a prompt into the composer
      * @param onCatalogChanged callback invoked after command catalog mutations
      * @param onBack callback invoked when navigating back to the chat view
+     * @param confirmDiscard callback confirming whether unsaved edits may be discarded
      * @return initialized quick-commands view
      */
     public static AcpQuickCommands create(
@@ -122,11 +149,25 @@ public final class AcpQuickCommands {
             final Function<String, String> send,
             final Consumer<String> insert,
             final Runnable onCatalogChanged,
-            final Runnable onBack) {
-        final AcpQuickCommands view =
-                new AcpQuickCommands(language, settings, messageFont, send, insert, onCatalogChanged, onBack);
+            final Runnable onBack,
+            final BooleanSupplier confirmDiscard) {
+        final AcpQuickCommands view = new AcpQuickCommands(
+                language, settings, messageFont, send, insert, onCatalogChanged, onBack, confirmDiscard);
         view.list();
         return view;
+    }
+
+    /**
+     * Returns whether the quick-command editor currently has unsaved modifications.
+     *
+     * @return {@code true} when editing and the stripped title or prompt differs from its initial value
+     */
+    public boolean hasUnsavedEdits() {
+        if (!editing || editNameField == null || editBodyArea == null) {
+            return false;
+        }
+        return !editNameField.getText().strip().equals(editOriginalTitle.strip())
+                || !editBodyArea.getText().strip().equals(editOriginalBody.strip());
     }
 
     /**
@@ -152,19 +193,65 @@ public final class AcpQuickCommands {
             final Function<String, String> send,
             final Consumer<String> insert,
             final Runnable onCatalogChanged,
-            final Runnable onBack) {
+            final Runnable onBack,
+            final BooleanSupplier confirmDiscard) {
         this.language = language;
         this.settings = settings;
         this.send = send;
         this.insert = insert;
         this.onCatalogChanged = onCatalogChanged;
         this.onBack = onBack;
+        this.confirmDiscard = Objects.requireNonNull(confirmDiscard, "confirmDiscard");
         this.messageFont = messageFont;
         commands = settings.quickCommands();
         shell.setName(VIEW_NAME);
         shell.add(header(), BorderLayout.NORTH);
         page.setBorder(BorderFactory.createEmptyBorder(FLUSH, PADDING, GAP, PADDING));
         shell.add(page, BorderLayout.CENTER);
+        bindEscapeShortcut();
+    }
+
+    private void bindEscapeShortcut() {
+        shell.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), ESCAPE_ACTION_KEY);
+        shell.getActionMap().put(ESCAPE_ACTION_KEY, new AbstractAction() {
+            @Override
+            public void actionPerformed(final ActionEvent event) {
+                handleEscape();
+            }
+        });
+    }
+
+    private void handleEscape() {
+        if (editing) {
+            requestCancelEdit();
+        } else {
+            onBack.run();
+        }
+    }
+
+    private void requestBack() {
+        if (hasUnsavedEdits() && !confirmDiscard.getAsBoolean()) {
+            return;
+        }
+        clearEditState();
+        onBack.run();
+    }
+
+    private void requestCancelEdit() {
+        if (hasUnsavedEdits() && !confirmDiscard.getAsBoolean()) {
+            return;
+        }
+        list();
+        focusSearch();
+    }
+
+    private void clearEditState() {
+        editing = false;
+        editNameField = null;
+        editBodyArea = null;
+        editOriginalTitle = EMPTY;
+        editOriginalBody = EMPTY;
     }
 
     private JPanel header() {
@@ -176,13 +263,14 @@ public final class AcpQuickCommands {
         heading.setFont(heading.getFont().deriveFont(Font.BOLD));
         final JButton back = button(BACK, false);
         back.setName(BACK_BUTTON_NAME);
-        back.addActionListener(event -> onBack.run());
+        back.addActionListener(event -> requestBack());
         header.add(heading, BorderLayout.CENTER);
         header.add(back, BorderLayout.EAST);
         return header;
     }
 
     private void list() {
+        clearEditState();
         final String placeholder = language.text(SEARCH_PLACEHOLDER);
         searchField = new AcpComposerPanel.PromptSearchField(placeholder);
         searchField.setName(SEARCH_FIELD_NAME);
@@ -220,6 +308,7 @@ public final class AcpQuickCommands {
         container.add(listScroll, BorderLayout.CENTER);
 
         final JButton add = button(ADD, true);
+        add.setName(ADD_BUTTON_NAME);
         add.addActionListener(event -> edit(commands.size()));
         page(container, actions(add));
     }
@@ -288,8 +377,9 @@ public final class AcpQuickCommands {
             card.add(textScroll(preview), BorderLayout.CENTER);
             rows.add(card);
         }
-        if (visibleCount == 0 && !query.isEmpty()) {
-            final JLabel empty = new JLabel(language.text(SEARCH_EMPTY));
+        if (visibleCount == 0) {
+            final JLabel empty = new JLabel(language.text(query.isEmpty() ? LIST_EMPTY : SEARCH_EMPTY));
+            if (query.isEmpty()) empty.setName(EMPTY_STATE_LABEL_NAME);
             empty.putClientProperty(DISABLE_HTML, true);
             empty.setForeground(AcpChatTheme.secondaryInk());
             empty.setBorder(BorderFactory.createEmptyBorder(PADDING, PADDING, PADDING, PADDING));
@@ -302,8 +392,15 @@ public final class AcpQuickCommands {
         final String originalTitle = adding ? EMPTY : commands.get(position).label(language);
         final String originalBody = adding ? EMPTY : commands.get(position).body(language);
         final JTextField name = new JTextField(originalTitle);
+        name.setName(NAME_FIELD_NAME);
         AcpThemeControls.styleTextField(name);
         final JTextArea body = area(originalBody);
+        body.setName(BODY_FIELD_NAME);
+        editing = true;
+        editNameField = name;
+        editBodyArea = body;
+        editOriginalTitle = originalTitle;
+        editOriginalBody = originalBody;
         final JPanel form =
                 new dev.turboism.plugin.acp.ui.theme.AcpUiPrimitives.PaperPanel(new BorderLayout(GAP, PADDING));
         form.setBorder(BorderFactory.createEmptyBorder(PADDING, PADDING, PADDING, PADDING));
@@ -319,8 +416,10 @@ public final class AcpQuickCommands {
         composer.add(textScroll(body), BorderLayout.CENTER);
         form.add(composer, BorderLayout.CENTER);
         final JButton cancel = button(CANCEL, false);
-        cancel.addActionListener(event -> list());
+        cancel.setName(CANCEL_BUTTON_NAME);
+        cancel.addActionListener(event -> requestCancelEdit());
         final JButton save = button(SAVE, true);
+        save.setName(SAVE_BUTTON_NAME);
         save.addActionListener(event -> {
             if (name.getText().isBlank() || body.getText().isBlank()) {
                 status.setText(language.text(INVALID));

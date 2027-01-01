@@ -182,6 +182,7 @@ quick.add
 quick.back
 quick.confirm
 quick.edit
+quick.empty
 quick.insert
 quick.invalid
 quick.model
@@ -207,6 +208,10 @@ quick.texture.body
 quick.title
 quick.unavailable
 quick.unavailable-busy-attachments
+quick.unsaved.discard
+quick.unsaved.keep-editing
+quick.unsaved.message
+quick.unsaved.title
 section.agent
 section.instructions
 section.session-options

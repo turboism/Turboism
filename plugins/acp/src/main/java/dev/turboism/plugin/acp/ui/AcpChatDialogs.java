@@ -556,6 +556,24 @@ final class AcpChatDialogs {
         return choice == 0;
     }
 
+    boolean confirmDiscardQuickCommandChanges() {
+        final String title = window.localization.text("quick.unsaved.title");
+        final String message = window.localization.text("quick.unsaved.message");
+        final String discardLabel = window.localization.text("quick.unsaved.discard");
+        final String keepEditingLabel = window.localization.text("quick.unsaved.keep-editing");
+        final Object[] options = {discardLabel, keepEditingLabel};
+        final int choice = JOptionPane.showOptionDialog(
+                window.agentFrame,
+                message,
+                title,
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE,
+                null,
+                options,
+                keepEditingLabel);
+        return choice == 0;
+    }
+
     void offerAuthMethods() {
         if (window.authMethods.isEmpty()) return;
         if (window.authMethods.size() == 1) {

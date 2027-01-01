@@ -131,8 +131,9 @@ final class AcpComposerInputController {
                 this::runQuickCommandFailureKey,
                 this::insertQuickCommand,
                 this::refreshCommands,
-                window::showAgentWorkspace);
-        window.showQuickCommandsPage(view.component());
+                window::showAgentWorkspace,
+                window::confirmDiscardQuickCommandChanges);
+        window.showQuickCommandsPage(view.component(), view::hasUnsavedEdits);
         view.focusSearch();
     }
 
