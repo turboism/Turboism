@@ -65706,6 +65706,74 @@
                 "return_annotation": "None"
               }
             ],
+            "shift_by": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "delta_frames"
+                  }
+                ],
+                "return_annotation": "None"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "delta_frames"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_children"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "shift_start_frame": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "new_start_frame"
+                  }
+                ],
+                "return_annotation": "None"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "new_start_frame"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_children"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "solo_or_visible": [
               {
                 "is_async": false,
