@@ -1709,8 +1709,8 @@ final class NativeDeformerLifecycleBridgeTest {
 
         // 1. restoreOriginalShape: single refresh on success, zero refresh when admit fails.
         final OriginalShapeFixture restoreFixture = new OriginalShapeFixture();
-        restoreFixture.deformer.originalShape = new FakeWarpOriginalShape(
-                FakeCreationMethod.MANUAL, true, ts, true, 2, 2, new float[] {0.0f, 0.0f});
+        restoreFixture.deformer.originalShape =
+                new FakeWarpOriginalShape(FakeCreationMethod.MANUAL, true, ts, true, 2, 2, new float[] {0.0f, 0.0f});
         NativeDeformerLifecycleBridge.restoreOriginalShape(
                 restoreFixture.editorResolver,
                 restoreFixture.lifecycleResolver,
@@ -1726,8 +1726,8 @@ final class NativeDeformerLifecycleBridgeTest {
         assertEquals(1, restoreFixture.modelSource.updateInstancesCalls.get());
 
         final OriginalShapeFixture restoreFailFixture = new OriginalShapeFixture();
-        restoreFailFixture.deformer.originalShape = new FakeWarpOriginalShape(
-                FakeCreationMethod.MANUAL, true, ts, true, 2, 2, new float[] {0.0f, 0.0f});
+        restoreFailFixture.deformer.originalShape =
+                new FakeWarpOriginalShape(FakeCreationMethod.MANUAL, true, ts, true, 2, 2, new float[] {0.0f, 0.0f});
         FakeOriginalShapeHelper.INSTANCE.failNext.set(true);
         assertThrows(
                 RuntimeException.class,
@@ -1779,8 +1779,8 @@ final class NativeDeformerLifecycleBridgeTest {
 
         // 3. deleteOriginalShape: single refresh on success, zero refresh when admit fails.
         final OriginalShapeFixture deleteFixture = new OriginalShapeFixture();
-        deleteFixture.deformer.originalShape = new FakeWarpOriginalShape(
-                FakeCreationMethod.MANUAL, true, ts, true, 2, 2, new float[] {0.0f, 0.0f});
+        deleteFixture.deformer.originalShape =
+                new FakeWarpOriginalShape(FakeCreationMethod.MANUAL, true, ts, true, 2, 2, new float[] {0.0f, 0.0f});
         NativeDeformerLifecycleBridge.deleteOriginalShape(
                 deleteFixture.editorResolver,
                 deleteFixture.lifecycleResolver,
@@ -1796,8 +1796,8 @@ final class NativeDeformerLifecycleBridgeTest {
         assertEquals(1, deleteFixture.modelSource.updateInstancesCalls.get());
 
         final OriginalShapeFixture deleteFailFixture = new OriginalShapeFixture();
-        deleteFailFixture.deformer.originalShape = new FakeWarpOriginalShape(
-                FakeCreationMethod.MANUAL, true, ts, true, 2, 2, new float[] {0.0f, 0.0f});
+        deleteFailFixture.deformer.originalShape =
+                new FakeWarpOriginalShape(FakeCreationMethod.MANUAL, true, ts, true, 2, 2, new float[] {0.0f, 0.0f});
         FakeOriginalShapeHelper.INSTANCE.failNext.set(true);
         assertThrows(
                 RuntimeException.class,
@@ -2552,8 +2552,7 @@ final class NativeDeformerLifecycleBridgeTest {
         public FakeAutoCreateCreator(
                 final FakeLifecycleModel model, final Object completePack, final Object editMode) {}
 
-        public void execute(
-                final Map<?, ?> assignments, final Map<Object, Object> createdBySlot, final FakeEdit edit) {
+        public void execute(final Map<?, ?> assignments, final Map<Object, Object> createdBySlot, final FakeEdit edit) {
             if (FAIL_NEXT.getAndSet(false)) {
                 throw new IllegalStateException("Simulated autoCreate failure");
             }
@@ -2694,10 +2693,7 @@ final class NativeDeformerLifecycleBridgeTest {
                             "getSource",
                             "()" + drawableDesc),
                     EditorTestFixtures.method(
-                            "cubism.editor-model.art-mesh-source.guid",
-                            FakeObject.class,
-                            "getGuid",
-                            "()" + guidDesc),
+                            "cubism.editor-model.art-mesh-source.guid", FakeObject.class, "getGuid", "()" + guidDesc),
                     EditorTestFixtures.method(
                             "cubism.editor-model.parameter-controllable-source.id",
                             FakeObject.class,
@@ -2705,10 +2701,8 @@ final class NativeDeformerLifecycleBridgeTest {
                             "()" + idDesc),
                     EditorTestFixtures.method(
                             "cubism.editor-model.id.value", FakeId.class, "getValue", "()Ljava/lang/String;"),
-                    EditorTestFixtures.method(
-                            "cubism.editor-model.warp-source.row", FakeWarp.class, "getRow", "()I"),
-                    EditorTestFixtures.method(
-                            "cubism.editor-model.warp-source.col", FakeWarp.class, "getCol", "()I"),
+                    EditorTestFixtures.method("cubism.editor-model.warp-source.row", FakeWarp.class, "getRow", "()I"),
+                    EditorTestFixtures.method("cubism.editor-model.warp-source.col", FakeWarp.class, "getCol", "()I"),
                     EditorTestFixtures.method(
                             "cubism.editor-model.model.parameter-set",
                             FakeLifecycleModel.class,
@@ -2753,7 +2747,8 @@ final class NativeDeformerLifecycleBridgeTest {
             final String stubInternal = EditorTestFixtures.internal(FakeLifecycleStub.class);
             final List<StaticSelector> lifecycleSelectors = new ArrayList<>(List.of(
                     // Auto-create
-                    StaticSelector.classSelector("cubism.deformer-lifecycle.auto-create.creator.class", creatorInternal),
+                    StaticSelector.classSelector(
+                            "cubism.deformer-lifecycle.auto-create.creator.class", creatorInternal),
                     StaticSelector.constructor(
                             "cubism.deformer-lifecycle.auto-create.creator.init",
                             creatorInternal,
