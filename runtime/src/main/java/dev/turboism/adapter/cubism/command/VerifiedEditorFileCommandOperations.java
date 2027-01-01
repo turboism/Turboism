@@ -265,6 +265,10 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
             "cubism.editor-command.file.media.sound-track-entry.parent-scene-track";
     static final String MEDIA_SOUND_TRACK_ENTRY_EFFECTIVE_START_FRAME =
             "cubism.editor-command.file.media.sound-track-entry.effective-start-frame";
+    static final String MEDIA_SOUND_TRACK_ENTRY_CLIPPED_START_FRAME =
+            "cubism.editor-command.file.media.sound-track-entry.clipped-start-frame";
+    static final String MEDIA_SOUND_TRACK_ENTRY_CLIPPED_END_FRAME =
+            "cubism.editor-command.file.media.sound-track-entry.clipped-end-frame";
     static final int FILTER_COMPLEX_SCRIPT_THRESHOLD =
             VerifiedMediaExportCommandExecutor.FILTER_COMPLEX_SCRIPT_THRESHOLD;
     static final String SCENE_MOVIE_INFO = "cubism.editor-command.file.scene.movie-info";
@@ -703,6 +707,8 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
     record VideoAudioTrackSnapshot(
             Path sourceFile,
             int startFrame,
+            int clippedStartFrame,
+            int clippedEndFrame,
             int internalOffsetFrames,
             int durationFrames,
             boolean repeat,
@@ -710,16 +716,6 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
             List<VolumeEnvelopePoint> volumeEnvelope) {
         VideoAudioTrackSnapshot {
             volumeEnvelope = volumeEnvelope == null ? List.of() : List.copyOf(volumeEnvelope);
-        }
-
-        VideoAudioTrackSnapshot(
-                final Path sourceFile,
-                final int startFrame,
-                final int internalOffsetFrames,
-                final int durationFrames,
-                final boolean repeat,
-                final double volumeDb) {
-            this(sourceFile, startFrame, internalOffsetFrames, durationFrames, repeat, volumeDb, List.of());
         }
     }
 

@@ -12171,6 +12171,186 @@
           "id": "cubism.mapping.editor_file_commands.csfs_movie_sound_level_get_level01"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.media.sound-track-entry.clipped-start-frame",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/C",
+        "memberName": "h",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.editor_file_commands.media_sound_track_entry_clipped_start_frame_c"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.media.sound-track-entry.clipped-end-frame",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/C",
+        "memberName": "i",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.editor_file_commands.media_sound_track_entry_clipped_end_frame_c"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.media.sound-track-entry.clipped-start-frame",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/D",
+        "memberName": "h",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.02,5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.editor_file_commands.media_sound_track_entry_clipped_start_frame_d"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.media.sound-track-entry.clipped-end-frame",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/D",
+        "memberName": "i",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.02,5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.editor_file_commands.media_sound_track_entry_clipped_end_frame_d"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.media.sound-track-entry.clipped-start-frame",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/F",
+        "memberName": "h",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.editor_file_commands.media_sound_track_entry_clipped_start_frame_f"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.media.sound-track-entry.clipped-end-frame",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/F",
+        "memberName": "i",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.editor_file_commands.media_sound_track_entry_clipped_end_frame_f"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -12449,7 +12629,9 @@
         401,
         402,
         403,
-        404
+        404,
+        405,
+        406
       ]
     },
     {
@@ -12736,7 +12918,9 @@
         401,
         402,
         403,
-        404
+        404,
+        405,
+        406
       ]
     },
     {
@@ -13023,7 +13207,9 @@
         401,
         402,
         403,
-        404
+        404,
+        405,
+        406
       ]
     },
     {
@@ -13310,7 +13496,9 @@
         401,
         402,
         403,
-        404
+        404,
+        405,
+        406
       ]
     },
     {
@@ -13598,7 +13786,9 @@
         401,
         402,
         403,
-        404
+        404,
+        407,
+        408
       ]
     },
     {
@@ -13886,7 +14076,9 @@
         401,
         402,
         403,
-        404
+        404,
+        409,
+        410
       ]
     },
     {
@@ -14176,7 +14368,9 @@
         401,
         402,
         403,
-        404
+        404,
+        407,
+        408
       ]
     },
     {
@@ -14470,7 +14664,9 @@
         401,
         402,
         403,
-        404
+        404,
+        407,
+        408
       ]
     }
   ],

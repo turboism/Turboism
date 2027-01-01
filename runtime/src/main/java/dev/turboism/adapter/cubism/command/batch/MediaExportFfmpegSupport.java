@@ -58,7 +58,9 @@ public final class MediaExportFfmpegSupport {
      * Audio track parameters used to build an FFmpeg audio filter graph.
      *
      * @param sourceFile audio source file path
-     * @param startFrame scene start frame of the audio clip
+     * @param startFrame unclipped scene start frame of the audio clip
+     * @param clippedStartFrame inclusive effective clipped start frame
+     * @param clippedEndFrame inclusive effective clipped end frame
      * @param internalOffsetFrames clip internal start offset in frames
      * @param durationFrames clip duration in frames
      * @param repeat whether the clip loops
@@ -68,6 +70,8 @@ public final class MediaExportFfmpegSupport {
     public record AudioTrackSpec(
             Path sourceFile,
             int startFrame,
+            int clippedStartFrame,
+            int clippedEndFrame,
             int internalOffsetFrames,
             int durationFrames,
             boolean repeat,
@@ -77,7 +81,9 @@ public final class MediaExportFfmpegSupport {
          * Defensively copies {@code volumeEnvelope}.
          *
          * @param sourceFile audio source file path
-         * @param startFrame scene start frame of the audio clip
+         * @param startFrame unclipped scene start frame of the audio clip
+         * @param clippedStartFrame inclusive effective clipped start frame
+         * @param clippedEndFrame inclusive effective clipped end frame
          * @param internalOffsetFrames clip internal start offset in frames
          * @param durationFrames clip duration in frames
          * @param repeat whether the clip loops
@@ -87,6 +93,51 @@ public final class MediaExportFfmpegSupport {
         public AudioTrackSpec {
             volumeEnvelope = volumeEnvelope == null ? List.of() : List.copyOf(volumeEnvelope);
         }
+
+        /**
+         * Creates an unclipped {@code AudioTrackSpec} spanning from {@code startFrame}.
+         *
+         * @param sourceFile audio source file path
+         * @param startFrame scene start frame of the audio clip
+         * @param internalOffsetFrames clip internal start offset in frames
+         * @param durationFrames clip duration in frames
+         * @param repeat whether the clip loops
+         * @param volumeDb constant volume in decibels
+         * @param volumeEnvelope piecewise-linear volume envelope breakpoints
+         */
+        public AudioTrackSpec(
+                final Path sourceFile,
+                final int startFrame,
+                final int internalOffsetFrames,
+                final int durationFrames,
+                final boolean repeat,
+                final double volumeDb,
+                final List<VolumePoint> volumeEnvelope) {
+            this(
+                    sourceFile,
+                    startFrame,
+                    startFrame,
+                    defaultClippedEndFrame(startFrame, durationFrames, repeat),
+                    internalOffsetFrames,
+                    durationFrames,
+                    repeat,
+                    volumeDb,
+                    volumeEnvelope);
+        }
+    }
+
+    /**
+     * Computes the default inclusive end frame for an unclipped audio track.
+     *
+     * @param startFrame unclipped scene start frame
+     * @param durationFrames clip duration in frames
+     * @param repeat whether the clip loops
+     * @return inclusive end frame, or {@link Integer#MAX_VALUE} when repeating
+     */
+    public static int defaultClippedEndFrame(final int startFrame, final int durationFrames, final boolean repeat) {
+        return repeat
+                ? Integer.MAX_VALUE
+                : (int) Math.min(Integer.MAX_VALUE, (long) startFrame + Math.max(1, durationFrames) - 1L);
     }
 
     private static boolean isSameFps(final double sceneFps, final double outputFps) {
@@ -262,43 +313,50 @@ public final class MediaExportFfmpegSupport {
             final double outputDurationSec) {
         final String totalDurationFormatted = formatSeconds(outputDurationSec);
         final StringBuilder graph = new StringBuilder();
+        final int exportEndFrame = exportStartFrame + Math.max(1, totalFrames) - 1;
         for (int i = 0; i < audioTracks.size(); i++) {
             final AudioTrackSpec track = audioTracks.get(i);
             final int inputIdx = i + 1;
             final int offsetFrames = Math.max(0, track.internalOffsetFrames());
             final int clipFrames = Math.max(1, track.durationFrames());
-            final int relStartFrames = track.startFrame() - exportStartFrame;
+            final int windowStartFrame = Math.max(track.startFrame(), track.clippedStartFrame());
+            final int activeStartFrame = Math.max(exportStartFrame, windowStartFrame);
+            final int maxEndFrame = track.repeat()
+                    ? track.clippedEndFrame()
+                    : (int) Math.min(
+                            track.clippedEndFrame(),
+                            Math.min(Integer.MAX_VALUE, (long) track.startFrame() + clipFrames - 1L));
+            final int activeEndFrame = Math.min(exportEndFrame, maxEndFrame);
+            final int relStartFrames = Math.max(0, activeStartFrame - exportStartFrame);
             final long delayMs = relStartFrames > 0 ? Math.round((relStartFrames / fps) * MILLIS_PER_SECOND) : 0L;
+            final int preRollFrames = Math.max(0, activeStartFrame - track.startFrame());
+            final int playFrames = Math.max(1, activeEndFrame - activeStartFrame + 1);
 
             graph.append('[').append(inputIdx).append(":a]");
             if (track.repeat()) {
                 final double offsetSec = offsetFrames / fps;
                 final double clipSec = clipFrames / fps;
+                final double playSec = playFrames / fps;
                 graph.append("atrim=start=")
                         .append(formatSeconds(offsetSec))
                         .append(":duration=")
                         .append(formatSeconds(clipSec))
                         .append(",asetpts=PTS-STARTPTS,aloop=loop=-1:size=")
                         .append(ALOOP_MAX_SIZE_SAMPLES);
-                if (relStartFrames >= 0) {
-                    final double playSec = Math.max(1, totalFrames - relStartFrames) / fps;
-                    graph.append(",atrim=duration=")
-                            .append(formatSeconds(playSec))
-                            .append(",asetpts=PTS-STARTPTS");
-                } else {
-                    final int preRollFrames = Math.floorMod(-relStartFrames, clipFrames);
-                    final double preRollSec = preRollFrames / fps;
+                final int loopPreRollFrames = preRollFrames > 0 ? Math.floorMod(preRollFrames, clipFrames) : 0;
+                if (loopPreRollFrames > 0) {
+                    final double preRollSec = loopPreRollFrames / fps;
                     graph.append(",atrim=start=")
                             .append(formatSeconds(preRollSec))
                             .append(":duration=")
-                            .append(totalDurationFormatted)
+                            .append(formatSeconds(playSec))
+                            .append(",asetpts=PTS-STARTPTS");
+                } else {
+                    graph.append(",atrim=duration=")
+                            .append(formatSeconds(playSec))
                             .append(",asetpts=PTS-STARTPTS");
                 }
             } else {
-                final int preRollFrames = Math.max(0, -relStartFrames);
-                final int remainingClipFrames = Math.max(1, clipFrames - preRollFrames);
-                final int remainingWindowFrames = Math.max(1, totalFrames - Math.max(0, relStartFrames));
-                final int playFrames = Math.min(remainingClipFrames, remainingWindowFrames);
                 final double trimStartSec = (offsetFrames + preRollFrames) / fps;
                 final double trimDurationSec = playFrames / fps;
                 graph.append("atrim=start=")
