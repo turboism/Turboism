@@ -392,6 +392,7 @@ class HistoryPanelI18nTest {
                 HistoryVocabulary.encodeBoolean(false),
                 HistoryVocabulary.encodeValueToken("PRESENT"),
                 HistoryVocabulary.encodeValueToken("UNKNOWN"),
+                HistoryVocabulary.encodeValueToken("UNSET"),
                 HistoryVocabulary.encodeValueToken("IMAGE_SIZE", "128", "64"),
                 HistoryVocabulary.encodeValueToken("ITEM_COUNT", "3"),
                 HistoryVocabulary.encodeValueToken("ENTRY_COUNT", "5"),

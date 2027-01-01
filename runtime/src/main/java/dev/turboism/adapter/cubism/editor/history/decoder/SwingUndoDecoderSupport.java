@@ -83,11 +83,27 @@ final class SwingUndoDecoderSupport {
         }
     }
 
+    record FieldReadResult(boolean readable, Object value) {
+        static final FieldReadResult FAILED = new FieldReadResult(false, null);
+
+        static FieldReadResult ok(final Object value) {
+            return new FieldReadResult(true, value);
+        }
+    }
+
     static Optional<Object> readField(final VerifiedMemberResolver resolver, final String alias, final Object target) {
-        if (target == null || !resolver.hasAlias(alias)) {
+        if (resolver == null || target == null || !resolver.hasAlias(alias)) {
             return Optional.empty();
         }
         return readFieldValue(resolver, alias, target, false);
+    }
+
+    static FieldReadResult readFieldNullable(
+            final VerifiedMemberResolver resolver, final String alias, final Object target) {
+        if (resolver == null || target == null || !resolver.hasAlias(alias)) {
+            return FieldReadResult.FAILED;
+        }
+        return readFieldResult(resolver, alias, target, false);
     }
 
     static Optional<Object> readStaticField(final VerifiedMemberResolver resolver, final String alias) {
@@ -99,14 +115,21 @@ final class SwingUndoDecoderSupport {
 
     private static Optional<Object> readFieldValue(
             final VerifiedMemberResolver resolver, final String alias, final Object target, final boolean isStatic) {
+        final FieldReadResult result = readFieldResult(resolver, alias, target, isStatic);
+        return result.readable() ? Optional.ofNullable(result.value()) : Optional.empty();
+    }
+
+    private static FieldReadResult readFieldResult(
+            final VerifiedMemberResolver resolver, final String alias, final Object target, final boolean isStatic) {
         try {
-            return Optional.ofNullable(HistoryDecoderRuntime.withHandles(resolver, handles -> {
+            final Object value = HistoryDecoderRuntime.withHandles(resolver, handles -> {
                 final var field = isStatic ? handles.catalogStaticField(alias) : handles.catalogField(alias);
                 return isStatic ? field.readStatic() : field.read(target);
-            }));
+            });
+            return FieldReadResult.ok(value);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            return Optional.empty();
+            return FieldReadResult.FAILED;
         }
     }
 
