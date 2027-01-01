@@ -13,6 +13,12 @@ import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
+import dev.turboism.sdk.cubism.command.EditorCommand;
+import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.command.EditorFileCommand;
+import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
+import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -25,6 +31,16 @@ import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.StatusNotification;
+import dev.turboism.sdk.ui.UserFileAccessService;
+import dev.turboism.sdk.ui.UserFileHandle;
+import dev.turboism.sdk.ui.UserFileHandleState;
+import dev.turboism.sdk.ui.UserFileLifetime;
+import dev.turboism.sdk.ui.UserFileMode;
+import dev.turboism.sdk.ui.UserFileReadResult;
+import dev.turboism.sdk.ui.UserFileRequest;
+import dev.turboism.sdk.ui.UserFileRequestResult;
+import dev.turboism.sdk.ui.UserFileRequestStatus;
+import dev.turboism.sdk.ui.UserFileWriteResult;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.context.ContextMenuSelection;
 import dev.turboism.test.action.RecordingActionRegistry;
@@ -34,8 +50,12 @@ import dev.turboism.test.ui.RecordingContextMenuRegistry;
 import dev.turboism.test.ui.RecordingUiHost;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 class ParameterPluginTest {
@@ -59,14 +79,27 @@ class ParameterPluginTest {
                         .map(ActionRegistry.Action::id)
                         .toList());
         assertEquals(
-                List.of("Parameter Tools/Invert Bindings", "Parameter Tools/Transfer Bindings"),
+                List.of(
+                        "Parameter Tools/Invert Bindings",
+                        "Parameter Tools/Transfer Bindings",
+                        "Parameter Tools/Export Parameters CSV",
+                        "Parameter Tools/Import Parameters CSV"),
                 context.menus().contributions().stream()
                         .map(MenuRegistry.MenuContribution::menuPath)
                         .toList());
         context.actions().execute("parameter.csv.export");
+        assertNotNull(context.uiHost().lastFormRequest(), "native export must open options form dialog");
+        context.uiHost()
+                .lastFormListener()
+                .onResult(true, "accept", Map.of("encoding", "UTF-8", "exportMode", "Standard (keep GUIDs)"));
+        assertEquals(1, context.editorCommands().requests().size());
+        assertEquals(
+                EditorFileCommand.CSV_EXPORT_MODEL_IDS_PARAMETER,
+                context.editorCommands().requests().get(0).command());
+        assertTrue(context.userFiles().lastHandleClosed(), "export handle must be closed after execution");
         assertEquals(
                 List.of(new StatusNotification(
-                        "parameter.csv.export.completed", "INFO", "Exported 2 parameter(s) to CSV.")),
+                        "parameter.csv.export.completed", "INFO", "Exported 2 parameter(s) and 0 group(s) to CSV.")),
                 context.uiHost().notifications());
         assertEquals(
                 List.of(
@@ -295,6 +328,8 @@ class ParameterPluginTest {
         private final RecordingMenuRegistry menus = new RecordingMenuRegistry();
         private final RecordingUiHost uiHost = new RecordingUiHost();
         private final RecordingContextMenuRegistry contextMenu = new RecordingContextMenuRegistry();
+        private final FakeUserFileAccessService userFiles = new FakeUserFileAccessService();
+        private final FakeEditorCommandService editorCommands = new FakeEditorCommandService();
         private final PluginLogger logger;
         private final FixedCubismFacade cubism = new FixedCubismFacade();
 
@@ -338,12 +373,135 @@ class ParameterPluginTest {
         }
 
         @Override
+        public FakeUserFileAccessService userFiles() {
+            return userFiles;
+        }
+
+        FakeEditorCommandService editorCommands() {
+            return editorCommands;
+        }
+
+        @Override
         public dev.turboism.sdk.plugin.PluginServiceDirectory services() {
             return dev.turboism.sdk.plugin.PluginServices.builder()
                     .supply(dev.turboism.sdk.ui.context.ContextMenuRegistry.class, () -> this.contextMenu())
                     .supply(dev.turboism.sdk.ui.UiHostCapabilityService.class, () -> this.uiHost())
+                    .supply(UserFileAccessService.class, () -> this.userFiles)
+                    .supply(EditorCommandService.class, () -> this.editorCommands)
                     .fallback(dev.turboism.sdk.plugin.PluginServices.of(this))
                     .build();
+        }
+    }
+
+    private static final class FakeUserFileAccessService implements UserFileAccessService {
+        private final AtomicBoolean lastHandleClosed = new AtomicBoolean();
+
+        boolean lastHandleClosed() {
+            return lastHandleClosed.get();
+        }
+
+        @Override
+        public boolean isAvailable() {
+            return true;
+        }
+
+        @Override
+        public CompletionStage<UserFileRequestResult> request(final UserFileRequest request) {
+            lastHandleClosed.set(false);
+            final UserFileHandle handle = new UserFileHandle() {
+                @Override
+                public String id() {
+                    return "handle-1";
+                }
+
+                @Override
+                public String displayName() {
+                    return "parameters.csv";
+                }
+
+                @Override
+                public UserFileMode mode() {
+                    return request.mode();
+                }
+
+                @Override
+                public UserFileLifetime lifetime() {
+                    return request.lifetime();
+                }
+
+                @Override
+                public UserFileHandleState state() {
+                    return lastHandleClosed.get() ? UserFileHandleState.CLOSED : UserFileHandleState.ACTIVE;
+                }
+
+                @Override
+                public void revoke() {
+                    lastHandleClosed.set(true);
+                }
+
+                @Override
+                public void close() {
+                    lastHandleClosed.set(true);
+                }
+            };
+            return CompletableFuture.completedFuture(
+                    new UserFileRequestResult(UserFileRequestStatus.GRANTED, Optional.of(handle), Optional.empty()));
+        }
+
+        @Override
+        public CompletionStage<UserFileReadResult<String>> readUtf8(final UserFileHandle handle, final int maxBytes) {
+            return CompletableFuture.completedFuture(
+                    new UserFileReadResult<>(Optional.of(""), Optional.empty(), false));
+        }
+
+        @Override
+        public CompletionStage<UserFileReadResult<byte[]>> readBytes(final UserFileHandle handle, final int maxBytes) {
+            return CompletableFuture.completedFuture(
+                    new UserFileReadResult<>(Optional.of(new byte[0]), Optional.empty(), false));
+        }
+
+        @Override
+        public CompletionStage<UserFileWriteResult> writeUtf8Atomic(final UserFileHandle handle, final String content) {
+            return CompletableFuture.completedFuture(new UserFileWriteResult(true, Optional.empty()));
+        }
+
+        @Override
+        public CompletionStage<UserFileWriteResult> writeBytesAtomic(final UserFileHandle handle, final byte[] bytes) {
+            return CompletableFuture.completedFuture(new UserFileWriteResult(true, Optional.empty()));
+        }
+    }
+
+    private static final class FakeEditorCommandService implements EditorCommandService {
+        private final List<EditorFileCommandRequest> requests = new ArrayList<>();
+
+        List<EditorFileCommandRequest> requests() {
+            return List.copyOf(requests);
+        }
+
+        @Override
+        public boolean isAvailable() {
+            return true;
+        }
+
+        @Override
+        public Set<EditorCommand> available() {
+            return Set.of();
+        }
+
+        @Override
+        public EditorCommandResult execute(final EditorCommand command) {
+            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.id());
+        }
+
+        @Override
+        public EditorCommandResult execute(final EditorFileCommandRequest request) {
+            requests.add(request);
+            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+        }
+
+        @Override
+        public EditorCommandResult execute(final EditorParameterizedRequest request) {
+            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         }
     }
 
