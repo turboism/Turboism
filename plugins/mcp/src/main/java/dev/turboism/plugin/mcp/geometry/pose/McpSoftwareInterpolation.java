@@ -4,6 +4,8 @@ import dev.turboism.plugin.mcp.geometry.eval.McpCompiledGridEvaluator;
 import dev.turboism.plugin.mcp.geometry.eval.McpCompiledGridEvaluator.AxisSample;
 import dev.turboism.plugin.mcp.geometry.eval.McpCompiledGridEvaluator.AxisWeight;
 import dev.turboism.plugin.mcp.geometry.eval.McpCompiledGridEvaluator.FloatTupleKey;
+import dev.turboism.plugin.mcp.geometry.eval.McpGridAxisSamplingAndContraction;
+import dev.turboism.plugin.mcp.geometry.eval.McpGridAxisSamplingAndContraction.PointGridNavigator;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.ParameterInterpolation;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -16,7 +18,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.TreeSet;
 
 /**
  * Modular keyform interpolation, extended interpolation ({@code LINEAR}, {@code ELLIPSE},
@@ -123,64 +124,7 @@ public final class McpSoftwareInterpolation {
     /** Computes 1D axis interpolation weights / elliptical parameters for {@code value}. */
     static AxisSample sampleAxis(
             final List<Float> keys, final float value, final ParameterInterpolation interpolation) {
-        if (keys == null || keys.isEmpty()) {
-            return AxisSample.weighted(List.of(new AxisWeight(0.0F, 1.0)));
-        }
-        final TreeSet<Float> sorted = new TreeSet<>();
-        for (Float k : keys) {
-            if (k != null && Float.isFinite(k)) {
-                sorted.add(normalizeZero(k));
-            }
-        }
-        if (sorted.isEmpty()) {
-            return AxisSample.weighted(List.of(new AxisWeight(0.0F, 1.0)));
-        }
-        final List<Float> ordered = new ArrayList<>(sorted);
-        final float first = ordered.get(0);
-        final float last = ordered.get(ordered.size() - 1);
-        if (ordered.size() == 1 || value <= first + KEY_EPSILON) {
-            return AxisSample.weighted(List.of(new AxisWeight(first, 1.0)));
-        }
-        if (value >= last - KEY_EPSILON) {
-            return AxisSample.weighted(List.of(new AxisWeight(last, 1.0)));
-        }
-
-        int seg = ordered.size() - 2;
-        for (int i = 0; i < ordered.size() - 1; i++) {
-            if (value >= ordered.get(i) && value <= ordered.get(i + 1)) {
-                seg = i;
-                break;
-            }
-        }
-        final float lo = ordered.get(seg);
-        final float hi = ordered.get(seg + 1);
-        final double span = (double) hi - (double) lo;
-        if (span <= KEY_EPSILON) {
-            return AxisSample.weighted(List.of(new AxisWeight(lo, 1.0)));
-        }
-        final double t = Math.max(0.0, Math.min(1.0, ((double) value - (double) lo) / span));
-        if (t <= KEY_EPSILON) {
-            return AxisSample.weighted(List.of(new AxisWeight(lo, 1.0)));
-        }
-        if (t >= 1.0 - KEY_EPSILON) {
-            return AxisSample.weighted(List.of(new AxisWeight(hi, 1.0)));
-        }
-
-        if (interpolation != null) {
-            final ParameterInterpolation.Method method = interpolation.method();
-            if (method == ParameterInterpolation.Method.SNS_CURVE) {
-                return AxisSample.weighted(snsCurveWeights(ordered, seg, t, interpolation.insertPointCount()));
-            }
-            if (method == ParameterInterpolation.Method.ELLIPSE) {
-                final double rawAngle = Math.toRadians(span * interpolation.angleScale());
-                final double absAngle = Math.abs(rawAngle);
-                if (absAngle >= MIN_ELLIPSE_ANGLE_RAD) {
-                    final double clamped = Math.copySign(Math.min(absAngle, MAX_ELLIPSE_ANGLE_RAD), rawAngle);
-                    return AxisSample.ellipse(lo, hi, t, clamped, interpolation.insertPointCount());
-                }
-            }
-        }
-        return AxisSample.weighted(List.of(new AxisWeight(lo, 1.0 - t), new AxisWeight(hi, t)));
+        return McpGridAxisSamplingAndContraction.sampleSortedAxis(sortAndDeduplicateKeys(keys), value, interpolation);
     }
 
     /**
@@ -288,93 +232,21 @@ public final class McpSoftwareInterpolation {
             }
             return out;
         }
-        return contractPointGrid(0, samples, new Float[dim], cellToForm, formByGuid, pointsExtractor);
-    }
+        final Float[] tuple = new Float[dim];
+        final PointGridNavigator<F> navigator = new PointGridNavigator<>() {
+            @Override
+            public int step(final int axisIndex, final int state, final float key) {
+                tuple[axisIndex] = key;
+                return 0;
+            }
 
-    private static <F> float[] contractPointGrid(
-            final int axisIndex,
-            final AxisSample[] samples,
-            final Float[] tuple,
-            final Map<List<Float>, String> cellToForm,
-            final Map<String, F> formByGuid,
-            final java.util.function.Function<F, List<Point2>> pointsExtractor) {
-        if (axisIndex == samples.length) {
-            final String formGuid = cellToForm.get(List.of(tuple));
-            if (formGuid == null) {
-                return null;
+            @Override
+            public F leaf(final int state) {
+                final String formGuid = cellToForm.get(List.of(tuple));
+                return formGuid == null ? null : formByGuid.get(formGuid);
             }
-            final F form = formByGuid.get(formGuid);
-            if (form == null) {
-                return null;
-            }
-            final List<Point2> pts = pointsExtractor.apply(form);
-            final float[] arr = new float[pts.size() * 2];
-            for (int i = 0; i < pts.size(); i++) {
-                final Point2 p = pts.get(i);
-                arr[i * 2] = p.x();
-                arr[i * 2 + 1] = p.y();
-            }
-            return arr;
-        }
-        final AxisSample sample = samples[axisIndex];
-        if (sample.ellipseActive()) {
-            tuple[axisIndex] = sample.lowKey();
-            final float[] lowPts =
-                    contractPointGrid(axisIndex + 1, samples, tuple, cellToForm, formByGuid, pointsExtractor);
-            tuple[axisIndex] = sample.highKey();
-            final float[] highPts =
-                    contractPointGrid(axisIndex + 1, samples, tuple, cellToForm, formByGuid, pointsExtractor);
-            if (lowPts == null) {
-                return highPts;
-            }
-            if (highPts == null) {
-                return lowPts;
-            }
-            final int len = Math.min(lowPts.length, highPts.length);
-            final float[] out = new float[len];
-            final double[] xy = new double[2];
-            for (int i = 0; i + 1 < len; i += 2) {
-                interpolateEllipsePoint(
-                        lowPts[i],
-                        lowPts[i + 1],
-                        highPts[i],
-                        highPts[i + 1],
-                        sample.deltaThetaRad(),
-                        sample.t(),
-                        sample.insertPointCount(),
-                        xy);
-                out[i] = (float) xy[0];
-                out[i + 1] = (float) xy[1];
-            }
-            return out;
-        }
-        double[] acc = null;
-        double totalWeight = 0.0;
-        for (AxisWeight aw : sample.weights()) {
-            tuple[axisIndex] = aw.key();
-            final float[] sub =
-                    contractPointGrid(axisIndex + 1, samples, tuple, cellToForm, formByGuid, pointsExtractor);
-            if (sub == null) {
-                continue;
-            }
-            if (acc == null) {
-                acc = new double[sub.length];
-            }
-            final double w = aw.weight();
-            for (int i = 0; i < acc.length && i < sub.length; i++) {
-                acc[i] += w * sub[i];
-            }
-            totalWeight += w;
-        }
-        if (acc == null || Math.abs(totalWeight) <= WEIGHT_EPSILON) {
-            return null;
-        }
-        final double inv = Math.abs(totalWeight - 1.0) <= WEIGHT_EPSILON ? 1.0 : 1.0 / totalWeight;
-        final float[] out = new float[acc.length];
-        for (int i = 0; i < acc.length; i++) {
-            out[i] = (float) (acc[i] * inv);
-        }
-        return out;
+        };
+        return McpGridAxisSamplingAndContraction.contractPointGrid(samples, navigator, pointsExtractor);
     }
 
     private static <F> List<WeightedForm<F>> collectWeightedForms(
