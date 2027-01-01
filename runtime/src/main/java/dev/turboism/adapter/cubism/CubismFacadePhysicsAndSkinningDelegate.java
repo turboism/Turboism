@@ -435,9 +435,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
 
             @Override
             public SimulationResult simulate(final SimulationRequest request) {
-                requirePhysicsWrite(PHYSICS_SIMULATE);
-                if (!facade.source.isHostPresent()) return unavailable.simulate(request);
                 if (request != null && request.applyToLiveOutputs()) {
+                    requirePhysicsWrite(PHYSICS_SIMULATE);
+                    if (!facade.source.isHostPresent()) return unavailable.simulate(request);
                     return CubismFacadeAdapters.runVetoGuardedSemantic(
                             facade,
                             live,
@@ -446,6 +446,8 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                             () -> live.simulate(request),
                             result -> result != null && result.available());
                 }
+                facade.requireModelRead(PHYSICS_SIMULATE);
+                if (!facade.source.isHostPresent()) return unavailable.simulate(request);
                 return live.simulate(request);
             }
 

@@ -602,9 +602,58 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     }
 
     @Override
+    public ParameterControllers.PreviewBakeResult bakeParameterControllers() {
+        facade.requireModelWrite("model.animationScene.bakeParameterControllers");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.BAKE_PARAMETER_CONTROLLERS, delegate.guid(), delegate::bakeParameterControllers);
+    }
+
+    @Override
+    public ParameterControllers.PreviewBakeResult bakeParameterControllers(
+            final java.util.Collection<String> headControllerGuids) {
+        facade.requireModelWrite("model.animationScene.bakeParameterControllers");
+        final java.util.Collection<String> checked = Objects.requireNonNull(headControllerGuids, "headControllerGuids");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.BAKE_PARAMETER_CONTROLLERS,
+                delegate.guid(),
+                () -> delegate.bakeParameterControllers(checked));
+    }
+
+    @Override
+    @Deprecated
     public ParameterControllers.PreviewBakeResult previewBakeParameterControllers() {
         facade.requireModelWrite("model.animationScene.previewBakeParameterControllers");
         return facade.runSemanticWithOutcome(
                 CubismOperation.BAKE_PARAMETER_CONTROLLERS, delegate.guid(), delegate::previewBakeParameterControllers);
+    }
+
+    @Override
+    public boolean hasParameterControllerPreviewCacheForFrame(final int frame) {
+        facade.requireModelRead("model.animationScene.hasParameterControllerPreviewCacheForFrame");
+        return delegate.hasParameterControllerPreviewCacheForFrame(frame);
+    }
+
+    @Override
+    public int countParameterControllerPreviewCachedFrames(final int startFrame, final int endFrame) {
+        facade.requireModelRead("model.animationScene.countParameterControllerPreviewCachedFrames");
+        return delegate.countParameterControllerPreviewCachedFrames(startFrame, endFrame);
+    }
+
+    @Override
+    public boolean refreshParameterControllerPreviewCache() {
+        facade.requireModelWrite("model.animationScene.refreshParameterControllerPreviewCache");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                delegate.guid(),
+                delegate::refreshParameterControllerPreviewCache);
+    }
+
+    @Override
+    public void clearParameterControllerPreviewCache() {
+        facade.requireModelWrite("model.animationScene.clearParameterControllerPreviewCache");
+        facade.runSemanticConfirmed(
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                delegate.guid(),
+                delegate::clearParameterControllerPreviewCache);
     }
 }

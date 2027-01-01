@@ -23,6 +23,7 @@ import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.test.Stubs;
 import dev.turboism.testkit.RecordingHostSnapshotSource;
@@ -936,6 +937,34 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
         }
     }
 
+    @Test
+    void simulateRequiresModelReadForDryRunAndModelWriteForLiveOutputs() {
+        final EditorObjectLifecycleCoordinator objectLifecycle = new EditorObjectLifecycleCoordinator();
+        final RecordingPhysicsSimulator stub = new RecordingPhysicsSimulator();
+        final PhysicsSimulatorService.SimulationRequest dryRunReq =
+                new PhysicsSimulatorService.SimulationRequest(List.of("Group1"), 16, 1.0F, false);
+        final PhysicsSimulatorService.SimulationRequest liveReq =
+                new PhysicsSimulatorService.SimulationRequest(List.of("Group1"), 16, 1.0F, true);
+
+        final PhysicsSimulatorService noPerms =
+                buildFacade(objectLifecycle, stub, List.of()).physicsSimulator();
+        assertThrows(CubismPermissionException.class, () -> noPerms.simulate(dryRunReq));
+        assertThrows(CubismPermissionException.class, () -> noPerms.simulate(null));
+        assertThrows(CubismPermissionException.class, () -> noPerms.simulate(liveReq));
+
+        final PhysicsSimulatorService readOnly = buildFacade(
+                        objectLifecycle, stub, List.of(Stubs.permission(CubismFacadeImpl.MODEL_READ_PERMISSION)))
+                .physicsSimulator();
+        assertTrue(readOnly.simulate(dryRunReq).available());
+        assertTrue(readOnly.simulate(null).available());
+        assertThrows(CubismPermissionException.class, () -> readOnly.simulate(liveReq));
+
+        final PhysicsSimulatorService readWrite =
+                buildFacade(objectLifecycle, stub).physicsSimulator();
+        assertTrue(readWrite.simulate(dryRunReq).available());
+        assertTrue(readWrite.simulate(liveReq).available());
+    }
+
     private static void assertConfirmedWrite(
             final List<CubismOperationLifecycleEvent> events,
             final AtomicReference<CountDownLatch> afterLatch,
@@ -999,6 +1028,18 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
 
     private static CubismFacadeImpl buildFacade(
             final EditorObjectLifecycleCoordinator objectLifecycle, final PhysicsSimulatorService physicsDelegate) {
+        return buildFacade(
+                objectLifecycle,
+                physicsDelegate,
+                List.of(
+                        Stubs.permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                        Stubs.permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)));
+    }
+
+    private static CubismFacadeImpl buildFacade(
+            final EditorObjectLifecycleCoordinator objectLifecycle,
+            final PhysicsSimulatorService physicsDelegate,
+            final List<PluginPermission> permissions) {
         final CubismEditorBridgePort unavailablePort = CubismEditorBridgePort.unavailable();
         final CubismEditorBridgePort port = (CubismEditorBridgePort) Proxy.newProxyInstance(
                 CubismEditorBridgePort.class.getClassLoader(),
@@ -1009,9 +1050,6 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
                     }
                     return method.invoke(unavailablePort, args);
                 });
-        final List<PluginPermission> permissions = List.of(
-                Stubs.permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
-                Stubs.permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION));
         return CubismFacadeImpl.builder(
                         RecordingHostSnapshotSource.builder().hostPresent(true).build(),
                         new CubismPermissionGate("plugin.physics.test", permissions, ignored -> {}, Clock.systemUTC()))
