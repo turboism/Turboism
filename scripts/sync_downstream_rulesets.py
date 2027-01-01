@@ -749,7 +749,9 @@ def render_remediation_summary(
         )
     primary_entry = managed[0]
     primary_repo = primary_entry["repository"]
-    ruleset_id = primary_entry.get("expected_ruleset_id") or baseline.get("source_ruleset_id")
+    ruleset_id = primary_entry.get("expected_ruleset_id") or (
+        baseline.get("source_ruleset_id") if is_main else None
+    )
     required_checks = [
         f"`{c['context']}`" for c in _extract_required_status_checks(baseline) if c.get("context")
     ]
@@ -760,6 +762,10 @@ def render_remediation_summary(
         f"[IN_SYNC] {primary_repo} (ruleset_id={ruleset_id})"
         if ruleset_id is not None
         else f"[IN_SYNC] {primary_repo}"
+    )
+    has_merge_queue = any(
+        isinstance(rule, dict) and rule.get("type") == "merge_queue"
+        for rule in (baseline.get("rules") or [])
     )
 
     lines: list[str] = []
@@ -776,6 +782,12 @@ def render_remediation_summary(
             lines.append(f"- **`{item['repository']}`**{suffix}")
             for diff in item.get("diffs") or []:
                 lines.append(f"  - `{diff}`")
+            direct_workflows = item.get("direct_main_push_workflows") or []
+            if direct_workflows:
+                lines.append(
+                    "  - Direct-to-main workflows present: "
+                    + ", ".join(f"`{wf}`" for wf in direct_workflows)
+                )
     else:
         lines.append(f"## Manual Admin Sync Reminder (`{config_rel}` modified)")
         lines.append("")
@@ -786,13 +798,24 @@ def render_remediation_summary(
             "after this PR merges."
         )
 
+    step1_text = (
+        f"1. Confirm `main` is green ({checks_text}) before enabling or updating "
+        "`merge_queue`, so queued PRs are not evicted due to a pre-existing failure on `main`."
+        if has_merge_queue
+        else f"1. Confirm `main` is green ({checks_text}) before enabling or updating "
+        "`required_status_checks`."
+    )
+    checklist_doc = (
+        "docs/architecture/ARCHITECTURE_GOVERNANCE.md"
+        if is_main
+        else "docs/architecture/DOWNSTREAM_RULESETS.md"
+    )
     lines.extend(
         [
             "",
-            "### Admin Reconciliation Checklist (`docs/architecture/ARCHITECTURE_GOVERNANCE.md`)",
+            f"### Admin Reconciliation Checklist (`{checklist_doc}`)",
             "",
-            f"1. Confirm `main` is green ({checks_text}) before enabling or updating "
-            "`merge_queue`, so queued PRs are not evicted due to a pre-existing failure on `main`.",
+            step1_text,
             f"2. Run `python3 scripts/sync_downstream_rulesets.py {main_flag}--mode audit` "
             f"locally to inspect the reported diff against `{config_rel}`.",
             f"3. Reconcile `{ruleset_name}`{id_label} idempotently with an explicit temporary "
@@ -807,6 +830,33 @@ def render_remediation_summary(
             "",
         ]
     )
+    return "\n".join(lines)
+
+
+def render_exception_summary(exception_results: list[dict[str, Any]]) -> str:
+    """Render Markdown governance status for known exception repositories."""
+    lines = ["## Known Exception Repositories", ""]
+    for item in exception_results:
+        repo = item["repository"]
+        status = item["status"]
+        reason = item.get("reason", "unknown")
+        http_status = item.get("observed_http_status")
+        http_label = f"HTTP `{http_status}`" if http_status is not None else "unprobed"
+        lines.append(
+            f"- **`{repo}`** (`{status}`, reason: `{reason}`, rulesets probe: {http_label})"
+        )
+        if item.get("summary"):
+            lines.append(f"  - {item['summary']}")
+        if item.get("ready_to_onboard"):
+            lines.append(
+                "  - **Plan upgrade detected**: Rulesets API returned HTTP `200`; ready to move "
+                "into `managed_repositories` in `tooling/rulesets/downstream-rulesets.json`."
+            )
+        else:
+            lines.append(
+                "  - Plan upgrade probe: `ready_to_onboard=false` (remains under local hook governance)."
+            )
+    lines.append("")
     return "\n".join(lines)
 
 
@@ -982,12 +1032,19 @@ def run(argv: list[str] | None = None) -> int:
             for item in results
             if item["category"] == "managed" and item["status"] != "IN_SYNC"
         ]
-        if args.mode == "audit" and drifted:
+        exceptions = [item for item in results if item["category"] == "exception"]
+        if args.mode == "audit":
             if args.github_step_summary:
-                append_github_step_summary(
-                    render_remediation_summary(config, is_main=args.main, drifted_results=drifted)
-                )
-            return 1
+                if drifted:
+                    append_github_step_summary(
+                        render_remediation_summary(
+                            config, is_main=args.main, drifted_results=drifted
+                        )
+                    )
+                if exceptions:
+                    append_github_step_summary(render_exception_summary(exceptions))
+            if drifted:
+                return 1
         return 0
     except RulesetSyncError as exc:
         print(f"downstream-rulesets: error: {redact(str(exc))}", file=sys.stderr)
