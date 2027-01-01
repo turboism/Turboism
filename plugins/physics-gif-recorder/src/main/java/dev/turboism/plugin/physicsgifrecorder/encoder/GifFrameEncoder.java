@@ -227,18 +227,18 @@ public final class GifFrameEncoder implements AutoCloseable {
             throws IOException, InterruptedException {
         final int total = pngFrames.size();
         try (var encoder = new GifFrameEncoder(destination, fps)) {
-            for (int index = 0; index < total; index++) {
-                if (Thread.currentThread().isInterrupted()) {
-                    throw new InterruptedException();
-                }
-                final BufferedImage decoded = FrameImageProcessor.readPng(pngFrames.get(index));
-                final BufferedImage flattened =
-                        FrameImageProcessor.prepare(decoded, targetWidth, targetHeight, false, backgroundColor);
-                encoder.append(flattened);
-                if (progress != null) {
-                    progress.onProgress(ExportProgressListener.Phase.ENCODING, index + 1, total);
-                }
-            }
+            OrderedParallelFramePipeline.processInOrder(
+                    pngFrames,
+                    (index, framePath) -> {
+                        final BufferedImage decoded = FrameImageProcessor.readPng(framePath);
+                        return FrameImageProcessor.prepare(decoded, targetWidth, targetHeight, false, backgroundColor);
+                    },
+                    (index, flattened) -> {
+                        encoder.append(flattened);
+                        if (progress != null) {
+                            progress.onProgress(ExportProgressListener.Phase.ENCODING, index + 1, total);
+                        }
+                    });
         }
     }
 

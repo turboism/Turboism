@@ -26,10 +26,7 @@ public final class PhysicsAuthoringRuntime {
             EditorRefreshRequirement.CANVAS,
             EditorRefreshRequirement.MARK_DIRTY);
 
-    private static final String ALIAS_SIMPLE_UNDO_CREATE = "cubism.editor-model.simple-undo.create";
-    private static final String ALIAS_UNDO_ADD = "cubism.editor-model.undo.add";
     private static final String ALIAS_UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
-    private static final String ALIAS_UNDO_ADD_LISTENER = "cubism.editor-model.undo.add-listener";
 
     private final EditorAuthoringWriter authoringWriter;
     private final VerifiedMemberResolver resolver;

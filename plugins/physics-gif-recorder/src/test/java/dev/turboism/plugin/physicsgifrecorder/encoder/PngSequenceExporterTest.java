@@ -92,12 +92,14 @@ public class PngSequenceExporterTest {
     @Test
     void exportReportsFrameEncodingProgress() throws Exception {
         final Path outputDir = tempDir.resolve("png-seq-progress");
-        final java.util.List<String> events = new java.util.ArrayList<>();
+        final Path scaledOutputDir = tempDir.resolve("png-seq-progress-scaled");
+        final java.util.List<String> directCopyEvents = new java.util.ArrayList<>();
+        final java.util.List<String> parallelEvents = new java.util.ArrayList<>();
         try (var staging = new FrameStagingDirectory(NoopPluginLogger.INSTANCE)) {
             staging.append(toPreviewFrame(gradientRgbaFrame(8, 8, 0)));
             staging.append(toPreviewFrame(gradientRgbaFrame(8, 8, 10)));
             staging.append(toPreviewFrame(gradientRgbaFrame(8, 8, 20)));
-            final int exported = PngSequenceExporter.export(
+            final int exportedDirect = PngSequenceExporter.export(
                     staging.frames(),
                     outputDir,
                     8,
@@ -106,10 +108,66 @@ public class PngSequenceExporterTest {
                     8,
                     true,
                     Color.WHITE,
-                    (phase, completed, total) -> events.add(phase + ":" + completed + "/" + total));
-            assertEquals(3, exported);
+                    (phase, completed, total) -> directCopyEvents.add(phase + ":" + completed + "/" + total));
+            assertEquals(3, exportedDirect);
+            final int exportedParallel = PngSequenceExporter.export(
+                    staging.frames(),
+                    scaledOutputDir,
+                    8,
+                    8,
+                    4,
+                    4,
+                    false,
+                    Color.WHITE,
+                    (phase, completed, total) -> parallelEvents.add(phase + ":" + completed + "/" + total));
+            assertEquals(3, exportedParallel);
         }
-        assertEquals(List.of("ENCODING:1/3", "ENCODING:2/3", "ENCODING:3/3"), events);
+        assertEquals(List.of("ENCODING:1/3", "ENCODING:2/3", "ENCODING:3/3"), directCopyEvents);
+        assertEquals(List.of("ENCODING:1/3", "ENCODING:2/3", "ENCODING:3/3"), parallelEvents);
+    }
+
+    @Test
+    void parallelNonDirectCopyMatchesSequentialPreparedPixelsInExactFrameOrder() throws Exception {
+        final int frameCount = 16;
+        final Color matte = new Color(0x20, 0x40, 0x60);
+        final Path outputScaledTransparent = tempDir.resolve("seq-scaled-transparent");
+        final Path outputFlattened = tempDir.resolve("seq-flattened");
+        try (var staging = new FrameStagingDirectory(NoopPluginLogger.INSTANCE)) {
+            for (int index = 0; index < frameCount; index++) {
+                staging.append(toPreviewFrame(gradientRgbaFrame(32, 24, index * 13)));
+            }
+            final List<Path> staged = staging.frames();
+            assertEquals(
+                    frameCount,
+                    PngSequenceExporter.export(staged, outputScaledTransparent, 32, 24, 16, 12, true, matte));
+            assertEquals(frameCount, PngSequenceExporter.export(staged, outputFlattened, 32, 24, 16, 12, false, matte));
+
+            for (int index = 0; index < frameCount; index++) {
+                final String fileName = String.format("physics_%04d.png", index + 1);
+                final BufferedImage decodedSource = FrameImageProcessor.readPng(staged.get(index));
+
+                final BufferedImage expectedTransparent =
+                        FrameImageProcessor.prepare(decodedSource, 16, 12, true, matte);
+                final BufferedImage actualTransparent =
+                        ImageIO.read(outputScaledTransparent.resolve(fileName).toFile());
+                assertPixelsBitExact(expectedTransparent, actualTransparent);
+
+                final BufferedImage expectedFlat = FrameImageProcessor.prepare(decodedSource, 16, 12, false, matte);
+                final BufferedImage actualFlat =
+                        ImageIO.read(outputFlattened.resolve(fileName).toFile());
+                assertEquals(16, actualFlat.getWidth());
+                assertEquals(12, actualFlat.getHeight());
+                assertFalse(actualFlat.getColorModel().hasAlpha());
+                for (int y = 0; y < 12; y++) {
+                    for (int x = 0; x < 16; x++) {
+                        assertEquals(
+                                expectedFlat.getRGB(x, y),
+                                actualFlat.getRGB(x, y),
+                                "flattened pixel mismatch at frame " + index + " (" + x + "," + y + ")");
+                    }
+                }
+            }
+        }
     }
 
     public static BufferedImage gradientRgbaFrame(final int width, final int height, final int seed) {

@@ -35,63 +35,6 @@ public final class NativeRotate3DBridge {
     private static final String REMOVE_ACTION_NAME = "Turboism: Remove 3D Rotation";
     private static final String REMOVE_REFUSAL_LABEL = "Rotate3D.removeBinding";
 
-    private static final String ALIAS_ALL_DEFORMERS = "cubism.editor-model.model-source.all-deformers";
-    private static final String ALIAS_ALL_ART_MESHES = "cubism.editor-model.model-source.all-art-meshes";
-    private static final String ALIAS_ALL_ART_PATHS = "cubism.editor-model.model-source.all-art-paths";
-    private static final String ALIAS_ROTATION_SOURCE_CLASS = "cubism.editor-model.rotation-source.class";
-    private static final String ALIAS_ART_MESH_SOURCE_CLASS = "cubism.editor-model.art-mesh-source.class";
-    private static final String ALIAS_ART_PATH_SOURCE_CLASS = "cubism.editor-model.art-path-source.class";
-
-    private static final String ALIAS_EXT_CLASS = "cubism.editor-model.rotate-3d-extension.class";
-    private static final String ALIAS_EXT_CREATE = "cubism.editor-model.rotate-3d-extension.create";
-    private static final String ALIAS_EXT_CAMERA_X = "cubism.editor-model.rotate-3d-extension.camera-x";
-    private static final String ALIAS_EXT_SET_CAMERA_X = "cubism.editor-model.rotate-3d-extension.set-camera-x";
-    private static final String ALIAS_EXT_CAMERA_Y = "cubism.editor-model.rotate-3d-extension.camera-y";
-    private static final String ALIAS_EXT_SET_CAMERA_Y = "cubism.editor-model.rotate-3d-extension.set-camera-y";
-    private static final String ALIAS_EXT_CENTER_X = "cubism.editor-model.rotate-3d-extension.center-x";
-    private static final String ALIAS_EXT_SET_CENTER_X = "cubism.editor-model.rotate-3d-extension.set-center-x";
-    private static final String ALIAS_EXT_CENTER_Y = "cubism.editor-model.rotate-3d-extension.center-y";
-    private static final String ALIAS_EXT_SET_CENTER_Y = "cubism.editor-model.rotate-3d-extension.set-center-y";
-    private static final String ALIAS_EXT_RANGE_X = "cubism.editor-model.rotate-3d-extension.rotation-range-x";
-    private static final String ALIAS_EXT_SET_RANGE_X = "cubism.editor-model.rotate-3d-extension.set-rotation-range-x";
-    private static final String ALIAS_EXT_RANGE_Y = "cubism.editor-model.rotate-3d-extension.rotation-range-y";
-    private static final String ALIAS_EXT_SET_RANGE_Y = "cubism.editor-model.rotate-3d-extension.set-rotation-range-y";
-    private static final String ALIAS_EXT_SYMMETRY_X = "cubism.editor-model.rotate-3d-extension.symmetry-x";
-    private static final String ALIAS_EXT_SET_SYMMETRY_X = "cubism.editor-model.rotate-3d-extension.set-symmetry-x";
-    private static final String ALIAS_EXT_SYMMETRY_Y = "cubism.editor-model.rotate-3d-extension.symmetry-y";
-    private static final String ALIAS_EXT_SET_SYMMETRY_Y = "cubism.editor-model.rotate-3d-extension.set-symmetry-y";
-    private static final String ALIAS_EXT_Z_OFFSET = "cubism.editor-model.rotate-3d-extension.z-offset";
-    private static final String ALIAS_EXT_SET_Z_OFFSET = "cubism.editor-model.rotate-3d-extension.set-z-offset";
-    private static final String ALIAS_EXT_PERSPECTIVE = "cubism.editor-model.rotate-3d-extension.perspective";
-    private static final String ALIAS_EXT_SET_PERSPECTIVE = "cubism.editor-model.rotate-3d-extension.set-perspective";
-    private static final String ALIAS_EXT_METHOD = "cubism.editor-model.rotate-3d-extension.rotation-method";
-    private static final String ALIAS_EXT_SET_METHOD = "cubism.editor-model.rotate-3d-extension.set-rotation-method";
-    private static final String ALIAS_EXT_PARAM_0 = "cubism.editor-model.rotate-3d-extension.mapped-parameter-guid-0";
-    private static final String ALIAS_EXT_SET_PARAM_0 =
-            "cubism.editor-model.rotate-3d-extension.set-mapped-parameter-guid-0";
-    private static final String ALIAS_EXT_PARAM_1 = "cubism.editor-model.rotate-3d-extension.mapped-parameter-guid-1";
-    private static final String ALIAS_EXT_SET_PARAM_1 =
-            "cubism.editor-model.rotate-3d-extension.set-mapped-parameter-guid-1";
-    private static final String ALIAS_EXT_DEPTH = "cubism.editor-model.rotate-3d-extension.depth-estimation-enabled";
-    private static final String ALIAS_EXT_SET_DEPTH =
-            "cubism.editor-model.rotate-3d-extension.set-depth-estimation-enabled";
-    private static final String ALIAS_EXT_FILTER = "cubism.editor-model.rotate-3d-extension.keyform-filter-kind";
-    private static final String ALIAS_EXT_SET_FILTER =
-            "cubism.editor-model.rotate-3d-extension.set-keyform-filter-kind";
-    private static final String ALIAS_EXT_UPDATE_KEYFORMS = "cubism.editor-model.rotate-3d-extension.update-keyforms";
-    private static final String ALIAS_EXT_RESET_DEPTH = "cubism.editor-model.rotate-3d-extension.reset-depth-buffer";
-
-    private static final String ALIAS_METHOD_CLASS = "cubism.editor-model.rotate-3d-method.class";
-    private static final String ALIAS_METHOD_XY = "cubism.editor-model.rotate-3d-method.xy-order";
-    private static final String ALIAS_METHOD_YX = "cubism.editor-model.rotate-3d-method.yx-order";
-    private static final String ALIAS_METHOD_ARBITRARY = "cubism.editor-model.rotate-3d-method.arbitrary-axis";
-
-    private static final String ALIAS_FILTER_CLASS = "cubism.editor-model.rotate-3d-keyform-filter.class";
-    private static final String ALIAS_FILTER_ALL = "cubism.editor-model.rotate-3d-keyform-filter.all-keyforms";
-    private static final String ALIAS_FILTER_X = "cubism.editor-model.rotate-3d-keyform-filter.x-direction";
-    private static final String ALIAS_FILTER_Y = "cubism.editor-model.rotate-3d-keyform-filter.y-direction";
-    private static final String ALIAS_FILTER_CORNERS = "cubism.editor-model.rotate-3d-keyform-filter.corners";
-
     private NativeRotate3DBridge() {}
 
     /**

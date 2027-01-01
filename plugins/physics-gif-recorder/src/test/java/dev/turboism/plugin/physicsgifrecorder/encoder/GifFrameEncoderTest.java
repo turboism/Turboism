@@ -265,6 +265,40 @@ class GifFrameEncoderTest {
         assertEquals(java.util.List.of("ENCODING:1/3", "ENCODING:2/3", "ENCODING:3/3"), events);
     }
 
+    @Test
+    void exportFromPngFramesPreservesExactMultiFrameOrderAndPixelsAcrossParallelPipeline() throws Exception {
+        final int frameCount = 16;
+        final java.util.List<Path> staged = new java.util.ArrayList<>(frameCount);
+        final java.awt.Color matte = new java.awt.Color(0x18, 0x28, 0x38);
+        for (int index = 0; index < frameCount; index++) {
+            final BufferedImage frame = new BufferedImage(24, 16, BufferedImage.TYPE_INT_ARGB);
+            final int markerColor = 0xFF000000 | (((index * 15) & 0xFF) << 16) | (((index * 9) & 0xFF) << 8) | 0x40;
+            for (int y = 0; y < 16; y++) {
+                for (int x = 0; x < 24; x++) {
+                    frame.setRGB(x, y, x < 12 ? 0x00000000 : markerColor);
+                }
+            }
+            final Path path = temporary.resolve(String.format("gif_frame_%02d.png", index));
+            ImageIO.write(frame, "png", path.toFile());
+            staged.add(path);
+        }
+
+        final Path parallelOut = temporary.resolve("parallel.gif");
+        final Path sequentialOut = temporary.resolve("sequential.gif");
+        GifFrameEncoder.exportFromPngFrames(staged, 25, "", parallelOut, Long.MAX_VALUE, 12, 8, matte);
+        try (var encoder = new GifFrameEncoder(sequentialOut, 25)) {
+            for (Path path : staged) {
+                encoder.append(FrameImageProcessor.prepare(FrameImageProcessor.readPng(path), 12, 8, false, matte));
+            }
+        }
+
+        assertGif(parallelOut, frameCount, 64, 12, 8);
+        assertArrayEquals(
+                Files.readAllBytes(sequentialOut),
+                Files.readAllBytes(parallelOut),
+                "parallel GIF export must match sequential baseline byte-for-byte");
+    }
+
     private static String realGifsicle() {
         final String executable = System.getenv("TURBOISM_TEST_GIFSICLE");
         org.junit.jupiter.api.Assumptions.assumeTrue(
