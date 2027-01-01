@@ -10,9 +10,12 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
+import java.awt.Toolkit;
 import java.awt.Window;
+import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javax.swing.JButton;
@@ -80,11 +83,24 @@ class TurboismProgressDialogTest {
         JFrame[] editor = new JFrame[1];
         var progress = new TurboismProgressDialog("Shared progress test", "Preparing");
         try {
+            final CountDownLatch activated = new CountDownLatch(1);
             SwingUtilities.invokeAndWait(() -> {
                 editor[0] = new JFrame("Live2D Cubism Editor - progress test");
+                editor[0].addWindowListener(new WindowAdapter() {
+                    @Override
+                    public void windowActivated(final WindowEvent event) {
+                        activated.countDown();
+                    }
+                });
                 editor[0].setBounds(editorBounds);
                 editor[0].setVisible(true);
+                if (editor[0].isActive()) {
+                    activated.countDown();
+                }
             });
+            Toolkit.getDefaultToolkit().sync();
+            activated.await(PLACEMENT_SETTLE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+            SwingUtilities.invokeAndWait(() -> {});
             progress.show();
             final Rectangle dialogBounds = progressDialogBounds();
             assumeTrue(

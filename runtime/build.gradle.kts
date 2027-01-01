@@ -843,9 +843,7 @@ tasks.named<Test>("test") {
     val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
     systemProperty("turboism.expectedFrameworkVersion", buildMetadata.getValue("version"))
     systemProperty("junit.jupiter.execution.timeout.default", runtimeTestDefaultMethodTimeout)
-    // Display-using Swing tests share the single X11/Xvfb server; parallel JVMs within one task
-    // race on window focus and popup visibility.
-    maxParallelForks = 1
+    maxParallelForks = runtimeTestParallelForks
     // Host-structure AST inspection and 128 MiB user-file tests exceed Gradle's 512 MiB default
     // heap.
     maxHeapSize = "2g"
@@ -917,9 +915,7 @@ val admissionUnitTests by
             rootProject.file("docs/ko/README.md"),
         )
         useJUnitPlatform()
-        // Admission unit tests include real Swing/Xvfb adapter tests that require exclusive
-        // ownership of the X11 display.
-        maxParallelForks = 1
+        maxParallelForks = runtimeTestParallelForks
         // Host-structure AST inspection and CanonicalRgbaImage large-image tests exceed Gradle's
         // 512 MiB default heap.
         maxHeapSize = "2g"

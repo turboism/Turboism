@@ -17,6 +17,7 @@ import dev.turboism.sdk.cubism.recentfile.RecentFileId;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureRequest;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureResult;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureTargetUnavailableException;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
@@ -37,6 +38,7 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 class ScreenshotCaptureHostOperationsTest {
 
     @Test

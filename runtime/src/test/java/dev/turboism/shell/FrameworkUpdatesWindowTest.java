@@ -18,6 +18,7 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.test.plugin.FakePluginContext;
 import dev.turboism.test.ui.SwingSync;
+import dev.turboism.test.ui.SwingUiTest;
 import java.io.InputStreamReader;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** UI orchestration with injected services; signed catalog/JAR integration is tested separately. */
+@SwingUiTest
 class FrameworkUpdatesWindowTest {
     @TempDir
     Path home;
@@ -1466,11 +1468,12 @@ class FrameworkUpdatesWindowTest {
                 final int index = row;
                 assertFalse(edt(() -> f.window.tableModel().isCellEditable(index, 0)));
                 assertEquals(false, edt(() -> f.window.tableModel().getValueAt(index, 0)));
-                final var renderer = edt(() -> f.window
+                final boolean rendererEnabled = edt(() -> f.window
                         .pluginTable()
                         .getCellRenderer(index, 0)
-                        .getTableCellRendererComponent(f.window.pluginTable(), false, false, false, index, 0));
-                assertFalse(renderer.isEnabled());
+                        .getTableCellRendererComponent(f.window.pluginTable(), false, false, false, index, 0)
+                        .isEnabled());
+                assertFalse(rendererEnabled);
             }
             assertEquals(1, edt(() -> f.window.tableModel().selectedCount()));
 

@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.inputpath;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.DefaultKeyboardFocusManager;
@@ -29,6 +30,7 @@ import org.objectweb.asm.MethodVisitor;
  * fields, so a headless JComponent subclass can drive every decision branch
  * including activation transitions via an isolated focus manager without a native peer.
  */
+@SwingUiTest
 public class InputPathElisionBridgeTest {
 
     private static final String WIDGET = "com/live2d/ui/CWidget";

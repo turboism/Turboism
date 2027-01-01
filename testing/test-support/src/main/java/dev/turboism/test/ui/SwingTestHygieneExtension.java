@@ -7,12 +7,13 @@ import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 
 /**
- * Global JUnit 5 extension that cleans up leaked Swing/AWT windows and global keyboard focus state
- * after every test method.
+ * Opt-in JUnit 5 extension that cleans up leaked Swing/AWT windows and global keyboard focus state
+ * after each test method.
  *
- * <p>Registered via {@code META-INF/services/org.junit.jupiter.api.extension.Extension} and enabled
- * automatically when {@code junit.jupiter.extensions.autodetection.enabled=true}. In headless
- * environments, cleanup is a no-op.
+ * <p>Enable on individual Swing UI test classes or methods via {@link SwingUiTest} or {@code
+ * @ExtendWith(SwingTestHygieneExtension.class)}. Keeping registration opt-in avoids disposing
+ * windows created in {@code @BeforeAll} and shared across test methods in unrelated suites. In
+ * headless environments, cleanup is a no-op.
  */
 public final class SwingTestHygieneExtension implements AfterEachCallback {
 
