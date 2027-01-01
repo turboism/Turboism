@@ -48,6 +48,7 @@ import dev.turboism.sdk.cubism.model.Rotate3D;
 import dev.turboism.sdk.cubism.model.Rotate3DBinding;
 import dev.turboism.sdk.ui.UserFileHandle;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -529,14 +530,84 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
             }
 
             @Override
-            public PreviewBakeResult previewBake() {
+            public PreviewBakeResult bake() {
                 requireAuthorization(
                         EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
                         EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
                         EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
-                        "Parameter Controller preview bake");
-                return parameterControllerBridge.previewBake(
+                        "Parameter Controller bake");
+                return parameterControllerBridge.bake(
                         modelGuard, authoringCoordinator, physicsAuthoringRuntime, identity, source, model);
+            }
+
+            @Override
+            public PreviewBakeResult bake(final Collection<String> headControllerGuids) {
+                Objects.requireNonNull(headControllerGuids, "headControllerGuids");
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller bake");
+                return parameterControllerBridge.bake(
+                        modelGuard,
+                        authoringCoordinator,
+                        physicsAuthoringRuntime,
+                        identity,
+                        source,
+                        model,
+                        headControllerGuids);
+            }
+
+            @Override
+            @Deprecated
+            public PreviewBakeResult previewBake() {
+                return bake();
+            }
+
+            @Override
+            public boolean hasPreviewCacheForFrame(final int frame) {
+                requireAuthorization(
+                        EditorParameterControllerReadSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller preview cache read");
+                modelGuard.requireCurrent(identity, model);
+                final boolean cached = parameterControllerBridge.hasPreviewCacheForFrame(source, frame);
+                modelGuard.requireCurrent(identity, model);
+                return cached;
+            }
+
+            @Override
+            public int countPreviewCachedFrames(final int startFrame, final int endFrame) {
+                requireAuthorization(
+                        EditorParameterControllerReadSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller preview cache read");
+                modelGuard.requireCurrent(identity, model);
+                final int count = parameterControllerBridge.countPreviewCachedFrames(source, startFrame, endFrame);
+                modelGuard.requireCurrent(identity, model);
+                return count;
+            }
+
+            @Override
+            public boolean refreshPreviewCache() {
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller preview cache refresh");
+                return parameterControllerBridge.refreshPreviewCache(modelGuard, identity, source, model);
+            }
+
+            @Override
+            public void clearPreviewCache() {
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller preview cache invalidation");
+                parameterControllerBridge.clearPreviewCache(modelGuard, identity, source, model);
             }
         };
     }
