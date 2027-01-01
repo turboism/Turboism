@@ -84779,6 +84779,21 @@
                 "return_annotation": "list[Parameter]"
               }
             ],
+            "apply_transient_values": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "dict[_sdk_cubism_id.ParameterId, float]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "values"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "copy": [
               {
                 "is_async": false,
