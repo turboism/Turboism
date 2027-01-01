@@ -5559,7 +5559,11 @@
         "kind": "runSemantic",
         "operation": "SET_DEFORMER_VISIBLE",
         "subject": "id().value()",
-        "state": "delegate::visible"
+        "state": "delegate::visible",
+        "lifecycle": {
+          "coordinator": "editorObjectLifecycle().deformer()",
+          "method": "setVisible"
+        }
       }
     }, {
       "method": "locked",
@@ -5575,7 +5579,11 @@
         "kind": "runSemantic",
         "operation": "SET_DEFORMER_LOCKED",
         "subject": "id().value()",
-        "state": "delegate::locked"
+        "state": "delegate::locked",
+        "lifecycle": {
+          "coordinator": "editorObjectLifecycle().deformer()",
+          "method": "setLocked"
+        }
       }
     }, {
       "method": "visibleInHierarchy",
@@ -5601,7 +5609,11 @@
         "kind": "runSemantic",
         "operation": "SET_DEFORMER_OPACITY",
         "subject": "id().value()",
-        "state": "delegate::getOpacity"
+        "state": "delegate::getOpacity",
+        "lifecycle": {
+          "coordinator": "editorObjectLifecycle().deformer()",
+          "method": "setOpacity"
+        }
       }
     }, {
       "method": "multiplyColor",
@@ -5864,7 +5876,11 @@
         "kind": "runSemantic",
         "operation": "SET_DRAWABLE_VISIBLE",
         "subject": "id().value()",
-        "state": "delegate::visible"
+        "state": "delegate::visible",
+        "lifecycle": {
+          "coordinator": "editorObjectLifecycle().drawable()",
+          "method": "setVisible"
+        }
       }
     }, {
       "method": "locked",
@@ -5880,7 +5896,11 @@
         "kind": "runSemantic",
         "operation": "SET_DRAWABLE_LOCKED",
         "subject": "id().value()",
-        "state": "delegate::locked"
+        "state": "delegate::locked",
+        "lifecycle": {
+          "coordinator": "editorObjectLifecycle().drawable()",
+          "method": "setLocked"
+        }
       }
     }, {
       "method": "meshLocked",
@@ -5992,7 +6012,11 @@
         "kind": "runSemantic",
         "operation": "SET_DRAWABLE_OPACITY",
         "subject": "id().value()",
-        "state": "delegate::getOpacity"
+        "state": "delegate::getOpacity",
+        "lifecycle": {
+          "coordinator": "editorObjectLifecycle().drawable()",
+          "method": "setOpacity"
+        }
       }
     }, {
       "method": "setId",
@@ -6162,7 +6186,11 @@
         "kind": "runSemantic",
         "operation": "REPLACE_DRAWABLE_GEOMETRY",
         "subject": "id().value()",
-        "state": "delegate::geometry"
+        "state": "delegate::geometry",
+        "lifecycle": {
+          "coordinator": "editorObjectLifecycle().drawable()",
+          "method": "replaceGeometry"
+        }
       }
     }, {
       "method": "autoGenerateMesh",
@@ -6658,7 +6686,13 @@
         "kind": "runSemantic",
         "operation": "RESET_PARAMETER_TO_DEFAULT",
         "subject": "id().value()",
-        "state": "delegate::getValue"
+        "state": "delegate::getValue",
+        "lifecycle": {
+          "coordinator": "parameterLifecycle()",
+          "method": "setValue",
+          "valueExpr": "delegate.getDefaultValue()",
+          "delegateMethod": "setValue"
+        }
       }
     }, {
       "method": "setValue",
@@ -6669,7 +6703,11 @@
         "kind": "runSemantic",
         "operation": "SET_PARAMETER_VALUE",
         "subject": "id().value()",
-        "state": "delegate::getValue"
+        "state": "delegate::getValue",
+        "lifecycle": {
+          "coordinator": "parameterLifecycle()",
+          "method": "setValue"
+        }
       }
     }, {
       "method": "updateDefinition",
@@ -7009,7 +7047,11 @@
       "semantic": {
         "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "SET_PART_NAME",
-        "subject": "id().value()"
+        "subject": "id().value()",
+        "lifecycle": {
+          "coordinator": "partLifecycle()",
+          "method": "setName"
+        }
       }
     }, {
       "method": "setId",
@@ -7203,7 +7245,11 @@
         "kind": "runSemantic",
         "operation": "SET_PART_OPACITY",
         "subject": "id().value()",
-        "state": "delegate::getOpacity"
+        "state": "delegate::getOpacity",
+        "lifecycle": {
+          "coordinator": "partLifecycle()",
+          "method": "setOpacity"
+        }
       }
     }, {
       "method": "useOffscreen",
@@ -7355,7 +7401,11 @@
         "kind": "runSemantic",
         "operation": "SET_ROTATION_DEFORMER_BASE_ANGLE",
         "subject": "id().value()",
-        "state": "rotation::baseAngle"
+        "state": "rotation::baseAngle",
+        "lifecycle": {
+          "coordinator": "editorObjectLifecycle().deformer()",
+          "method": "setBaseAngle"
+        }
       }
     }, {
       "method": "form",
@@ -7371,7 +7421,11 @@
         "kind": "runSemantic",
         "operation": "REPLACE_ROTATION_DEFORMER_FORM",
         "subject": "id().value()",
-        "state": "rotation::form"
+        "state": "rotation::form",
+        "lifecycle": {
+          "coordinator": "editorObjectLifecycle().deformer()",
+          "method": "replaceForm"
+        }
       }
     }, {
       "method": "authoringSnapshot",
@@ -7471,7 +7525,11 @@
         "kind": "runSemantic",
         "operation": "REPLACE_WARP_DEFORMER_GRID",
         "subject": "id().value()",
-        "state": "warp::grid"
+        "state": "warp::grid",
+        "lifecycle": {
+          "coordinator": "editorObjectLifecycle().deformer()",
+          "method": "replaceGrid"
+        }
       }
     }, {
       "method": "authoringSnapshot",

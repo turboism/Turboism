@@ -65,14 +65,17 @@ class _SigReader:
         self.pos = 0
 
     def peek(self) -> str:
+        """Return the current signature character without advancing the cursor."""
         return self.text[self.pos] if self.pos < len(self.text) else ""
 
     def consume(self, expected: str) -> None:
+        """Consume ``expected`` at the cursor or raise ``ValueError``."""
         if self.peek() != expected:
             raise ValueError(f"Expected '{expected}' at {self.pos} in {self.text!r}")
         self.pos += 1
 
     def parse_type(self) -> str:
+        """Parse one JVM type signature or descriptor into Java type syntax."""
         ch = self.peek()
         if ch in PRIMITIVE_NAMES:
             self.pos += 1
@@ -91,6 +94,7 @@ class _SigReader:
         raise ValueError(f"Unexpected signature char '{ch}' at {self.pos} in {self.text!r}")
 
     def parse_class_type(self) -> str:
+        """Parse a JVM class type signature (``L...;``) including nested types and type arguments."""
         self.consume("L")
         parts: list[str] = []
         while True:
@@ -110,6 +114,7 @@ class _SigReader:
         return ".".join(parts)
 
     def parse_type_args(self) -> list[str]:
+        """Parse a generic type argument list (``<...>``) into Java type argument strings."""
         self.consume("<")
         args: list[str] = []
         while self.peek() != ">":
@@ -129,6 +134,7 @@ class _SigReader:
         return args
 
     def parse_method(self) -> tuple[str, list[str], str, list[str]]:
+        """Parse a JVM method signature into ``(type_params, param_types, return_type, throws)``."""
         type_params = ""
         if self.peek() == "<":
             type_params = self.parse_formal_type_params()
@@ -145,6 +151,7 @@ class _SigReader:
         return type_params, params, ret, throws_list
 
     def parse_formal_type_params(self) -> str:
+        """Parse formal method type parameters (``<T:Bound>``) into a Java type-parameter prefix."""
         self.consume("<")
         params: list[str] = []
         while self.peek() != ">":
@@ -321,7 +328,18 @@ def _render_method(
     kind = semantic["kind"]
     op_enum = f"CubismOperation.{semantic['operation']}"
     subj_expr = _normalize_subject_expr(semantic["subject"], target_field)
-    lambda_expr = f"() -> {delegate_call}"
+    lifecycle = semantic.get("lifecycle")
+    if lifecycle:
+        coordinator = lifecycle["coordinator"]
+        lc_method = lifecycle["method"]
+        value_expr = lifecycle["valueExpr"] if "valueExpr" in lifecycle else effective_args[0]
+        delegate_method = lifecycle.get("delegateMethod", method_info.name)
+        lambda_expr = (
+            f"() -> facade.{coordinator}.{lc_method}(this, {value_expr}, "
+            f"{target_field}::{delegate_method})"
+        )
+    else:
+        lambda_expr = f"() -> {delegate_call}"
 
     if kind == "runSemanticConfirmed":
         sem_call = f"facade.runSemanticConfirmed({op_enum}, {subj_expr}, {lambda_expr})"
@@ -528,6 +546,7 @@ def _render_class_body(
 
 
 def generate_wrappers(sdk_classes_dir: Path, policy_path: Path, out_dir: Path) -> int:
+    """Generate all standalone ``PermissionChecked*.java`` wrapper files from policy and bytecode."""
     items, _, _ = bp.load_parsed_classes(sdk_classes_dir, "dev/turboism/sdk/")
     parsed_classes = {pc.info.name: pc.info for pc in items}
     policy = json.loads(policy_path.read_text(encoding="utf-8"))
@@ -597,6 +616,7 @@ def generate_wrappers(sdk_classes_dir: Path, policy_path: Path, out_dir: Path) -
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for build-time Cubism entity permission wrapper generation."""
     parser = argparse.ArgumentParser(
         description="Generate zero-reflection Cubism entity permission wrappers."
     )
