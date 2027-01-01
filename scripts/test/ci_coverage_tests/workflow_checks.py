@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-import json
 import re
 import textwrap
 from pathlib import Path
@@ -18,7 +17,6 @@ from ci_coverage_tests.manifest_and_parser import (
     FORBIDDEN_BROAD_CHANNEL_PATHS,
     FORMAL_RELEASE_GATE,
     HISTORY_BOUNDARY_WORKFLOWS,
-    MAIN_RULESET_CONFIG,
     MAIN_SAFE_CONCURRENCY_WORKFLOWS,
     NON_PR_EVENT_CONDITION,
     ORDINARY_GATES,
