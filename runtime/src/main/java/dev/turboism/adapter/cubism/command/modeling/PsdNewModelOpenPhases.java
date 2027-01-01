@@ -28,6 +28,17 @@ public final class PsdNewModelOpenPhases {
 
     /**
      * Executes the three-phase {@code .psd} new-model open flow with bounded Swing EDT handoffs.
+     *
+     * @param <P> prepared off-EDT PSD payload type
+     * @param commandId identifier of the invoked editor command
+     * @param allowFallbackOpen whether to invoke native fallback open when off-EDT preparation fails
+     * @param requireResolvable validates that required host bindings resolve before execution
+     * @param appSupplier supplies the active host application instance on the EDT
+     * @param usePointAdmitted reports whether the runtime admits the PSD open use point
+     * @param prepareOffEdt parses and prepares PSD data on the calling worker thread
+     * @param commitOnEdt commits the prepared payload into a new modeling document on the EDT
+     * @param fallbackOpenOnEdt invokes native host open on the EDT when fallback is permitted
+     * @return command result describing completion, rejection, invalid state, or failure
      */
     public static <P> EditorCommandResult execute(
             final String commandId,
