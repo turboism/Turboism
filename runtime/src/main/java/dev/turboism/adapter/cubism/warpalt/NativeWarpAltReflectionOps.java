@@ -365,7 +365,7 @@ final class NativeWarpAltReflectionOps {
 
     private static List<BaseRefCtor> resolveBaseRefCtors(final Class<?> warpRefType) {
         final List<BaseRefCtor> entries = new ArrayList<>();
-        for (final Constructor<?> ctor : warpRefType.getConstructors()) {
+        for (final Constructor<?> ctor : HostHandleBinder.publicConstructors(warpRefType)) {
             final Class<?>[] params = ctor.getParameterTypes();
             if (params.length == 3 && params[1] == int.class && !params[0].isPrimitive() && !params[2].isPrimitive()) {
                 try {

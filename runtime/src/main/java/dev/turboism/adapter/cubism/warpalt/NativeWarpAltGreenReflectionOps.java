@@ -195,7 +195,7 @@ final class NativeWarpAltGreenReflectionOps {
             flagGetter = null;
         }
         final List<BezierRefCtor> ctors = new ArrayList<>();
-        for (final Constructor<?> ctor : refType.getConstructors()) {
+        for (final Constructor<?> ctor : HostHandleBinder.publicConstructors(refType)) {
             final Class<?>[] params = ctor.getParameterTypes();
             if (params.length == 7
                     && !params[0].isPrimitive()
