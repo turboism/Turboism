@@ -64,12 +64,14 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 - `cubism.model.read`: Reads active modeling-view solo state and display-control availability.
 - `cubism.model.write`: Updates modeling-view solo activation, target object set, mask color, and display controls.
+- `ui.status.notify`: Shows status bar feedback when solo actions are invoked without a selection or fail.
 - `ui.toolbar.main.contribute`: Mounts the declarative viewport solo strip above the modeling canvas.
 
 ## Permissions
 
 - `turboism.action.register` (`application`): Register global solo toggle, target update, and Dim/Hide preset actions and shortcuts.
 - `turboism.ui.toolbar.main.contribute` (`application`): Mount the declarative viewport solo strip above the modeling canvas.
+- `turboism.ui.status.notify` (`application`): Show status bar feedback when solo actions are invoked without a selection or fail.
 - `turboism.cubism.model.read` (`application`): Read active modeling-view solo state and display-control availability.
 - `turboism.cubism.model.write` (`application`): Update modeling-view solo activation, target object set, mask color, and display controls.
 - `turboism.cubism.selection.observe` (`application`): Observe selection changes and read selected model object IDs when entering or updating solo mode.

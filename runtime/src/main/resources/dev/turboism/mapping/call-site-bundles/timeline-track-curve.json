@@ -1218,6 +1218,36 @@
       "alias": "cubism.editor-model.track-motion-exportable.key-param",
       "kind": "method",
       "optional": true
+    },
+    "timelineTrackShiftUtilsInstance": {
+      "alias": "cubism.editor-model.timeline-track-shift-utils.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "timelineTrackShiftUtilsShiftTrack": {
+      "alias": "cubism.editor-model.timeline-track-shift-utils.shift-track",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceHandler": {
+      "alias": "cubism.editor-model.track-source.handler",
+      "kind": "method",
+      "optional": true
+    },
+    "trackHandlerCreateSequenceUndo": {
+      "alias": "cubism.editor-model.track-handler.create-sequence-undo",
+      "kind": "method",
+      "optional": true
+    },
+    "trackHandlerCreateBasicDataUndo": {
+      "alias": "cubism.editor-model.track-handler.create-basic-data-undo",
+      "kind": "method",
+      "optional": true
+    },
+    "trackGroupLinkValidChildren": {
+      "alias": "cubism.editor-model.track-group.link-valid-children",
+      "kind": "method",
+      "optional": true
     }
   }
 }
