@@ -1,9 +1,7 @@
-package dev.turboism.adapter.cubism.editor.object;
+package dev.turboism.adapter.cubism.editor.object.rename;
 
-import dev.turboism.adapter.cubism.editor.object.rename.EditorObjectBatchRenameAccess;
-import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
-import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException;
-import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.object.EditorModelObjectLifecycleSupport;
+import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
@@ -17,9 +15,11 @@ import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.rename.ObjectRename;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Coordinates pre-transaction atomic veto checks and post-admission lifecycle publication for
@@ -28,6 +28,104 @@ import java.util.function.Consumer;
 public final class EditorModelObjectBatchRenameLifecycleSupport {
 
     private EditorModelObjectBatchRenameLifecycleSupport() {}
+
+    /**
+     * Port bridging {@link ModelObjectLifecycleEvent} rename lifecycle publication without coupling
+     * {@code editor.object.rename} directly to {@code adapter.cubism.model}.
+     */
+    public interface ModelObjectRenamePort {
+        /**
+         * Returns whether a model-object lifecycle scope is already active on the current thread.
+         *
+         * @return {@code true} if already active on the current thread
+         */
+        boolean isActiveOnCurrentThread();
+
+        /**
+         * Runs synchronous {@link ModelObjectLifecycleEvent.BeforeVeto} for a rename target.
+         *
+         * @param kind model object kind
+         * @param target target object reference
+         * @param effectiveName effective replacement name
+         * @return optional cancellation reason
+         */
+        Optional<String> vetoRename(ModelObjectKind kind, ModelObjectReference target, Optional<String> effectiveName);
+
+        /**
+         * Publishes {@link ModelObjectLifecycleEvent.Before} for a rename target.
+         *
+         * @param kind model object kind
+         * @param target target object reference
+         * @param effectiveName effective replacement name
+         */
+        void beforeRename(ModelObjectKind kind, ModelObjectReference target, Optional<String> effectiveName);
+
+        /**
+         * Publishes {@link ModelObjectLifecycleEvent.On} for a rename target.
+         *
+         * @param kind model object kind
+         * @param target target object reference
+         * @param effectiveName effective replacement name
+         */
+        void onRename(ModelObjectKind kind, ModelObjectReference target, Optional<String> effectiveName);
+
+        /**
+         * Publishes {@link ModelObjectLifecycleEvent.After} for a rename target.
+         *
+         * @param kind model object kind
+         * @param target target object reference
+         * @param succeeded whether the host batch write succeeded
+         * @param detail effective name on success or failure summary on failure
+         */
+        void afterRename(ModelObjectKind kind, ModelObjectReference target, boolean succeeded, Optional<String> detail);
+
+        /**
+         * Runs the host batch action inside the active model-object lifecycle scope.
+         *
+         * @param action host batch write action
+         */
+        void runWithinActiveScope(Runnable action);
+    }
+
+    /**
+     * Port bridging {@link ParameterStructureLifecycleEvent} parameter-rename publication without
+     * coupling {@code editor.object.rename} directly to {@code editor.parameter}.
+     */
+    public interface ParameterRenamePort {
+        /**
+         * Runs synchronous {@link ParameterStructureLifecycleEvent.BeforeVeto} for a parameter
+         * rename and throws the domain veto exception if cancelled.
+         *
+         * @param modelIdentity logical model identity
+         * @param parameterId target parameter ID
+         */
+        void vetoOrThrow(String modelIdentity, ParameterId parameterId);
+
+        /**
+         * Publishes {@link ParameterStructureLifecycleEvent.Before} for a parameter rename.
+         *
+         * @param modelIdentity logical model identity
+         * @param parameterId target parameter ID
+         */
+        void beforeRename(String modelIdentity, ParameterId parameterId);
+
+        /**
+         * Publishes {@link ParameterStructureLifecycleEvent.On} for a parameter rename.
+         *
+         * @param modelIdentity logical model identity
+         * @param parameterId target parameter ID
+         */
+        void onRename(String modelIdentity, ParameterId parameterId);
+
+        /**
+         * Publishes {@link ParameterStructureLifecycleEvent.After} for a parameter rename.
+         *
+         * @param modelIdentity logical model identity
+         * @param parameterId target parameter ID
+         * @param succeeded whether the host batch write succeeded
+         */
+        void afterRename(String modelIdentity, ParameterId parameterId, boolean succeeded);
+    }
 
     /**
      * One resolved rename item in a heterogeneous batch along with its concrete model-object kind
@@ -54,6 +152,78 @@ public final class EditorModelObjectBatchRenameLifecycleSupport {
     }
 
     /**
+     * Resolves SDK {@link ObjectRename} entries against live model object maps into
+     * {@link BatchRenameItem} descriptors with concrete {@link ModelObjectKind} metadata.
+     *
+     * @param batch validated rename batch
+     * @param partsById part sources keyed by part ID
+     * @param deformersById deformer references keyed by deformer ID
+     * @param artMeshesById art-mesh references keyed by art-mesh ID
+     * @param parameterSourcesById parameter sources keyed by parameter ID
+     * @param unavailableFactory exception factory for missing targets
+     * @return resolved batch rename items in batch order
+     */
+    public static List<BatchRenameItem> resolveBatchItems(
+            final List<ObjectRename> batch,
+            final Map<String, Object> partsById,
+            final Map<String, EditorObjectReadCore.DeformerRef> deformersById,
+            final Map<String, EditorObjectReadCore.ObjectRef> artMeshesById,
+            final Map<String, Object> parameterSourcesById,
+            final Function<String, RuntimeException> unavailableFactory) {
+        final ArrayList<BatchRenameItem> items = new ArrayList<>(batch.size());
+        for (final ObjectRename rename : batch) {
+            final Object targetSource;
+            final ModelObjectKind modelObjectKind;
+            switch (rename.kind()) {
+                case PART -> {
+                    final Object partSource = partsById.get(rename.objectId());
+                    if (partSource == null) {
+                        throw unavailableFactory.apply("Rename target Part is outside the active model.");
+                    }
+                    targetSource = partSource;
+                    modelObjectKind = ModelObjectKind.PART;
+                }
+                case DEFORMER -> {
+                    final EditorObjectReadCore.DeformerRef ref = deformersById.get(rename.objectId());
+                    if (ref == null) {
+                        throw unavailableFactory.apply("Rename target Deformer is outside the active model.");
+                    }
+                    targetSource = ref.source();
+                    modelObjectKind = ref.kind() == EditorObjectReadCore.Kind.ROTATION
+                            ? ModelObjectKind.ROTATION_DEFORMER
+                            : ModelObjectKind.WARP_DEFORMER;
+                }
+                case ART_MESH -> {
+                    final EditorObjectReadCore.ObjectRef ref = artMeshesById.get(rename.objectId());
+                    if (ref == null) {
+                        throw unavailableFactory.apply("Rename target ArtMesh is outside the active model.");
+                    }
+                    targetSource = ref.source();
+                    modelObjectKind = ModelObjectKind.ART_MESH;
+                }
+                case PARAMETER -> {
+                    final Object paramSource = parameterSourcesById.get(rename.objectId());
+                    if (paramSource == null) {
+                        throw unavailableFactory.apply("Rename target Parameter is outside the active model.");
+                    }
+                    targetSource = paramSource;
+                    modelObjectKind = null;
+                }
+                default -> throw unavailableFactory.apply("Unsupported rename target kind: " + rename.kind());
+            }
+            final EditorObjectBatchRenameAccess.ObjectRenameTarget target =
+                    new EditorObjectBatchRenameAccess.ObjectRenameTarget(
+                            rename.kind(),
+                            rename.objectId(),
+                            targetSource,
+                            rename.expectedName(),
+                            rename.replacementName());
+            items.add(new BatchRenameItem(target, modelObjectKind));
+        }
+        return items;
+    }
+
+    /**
      * Executes a heterogeneous multi-object rename batch with synchronous pre-transaction veto
      * checks across {@link PartNameEvent.Before}, {@link ModelObjectLifecycleEvent.BeforeVeto},
      * and {@link ParameterStructureLifecycleEvent.BeforeVeto}.
@@ -65,16 +235,16 @@ public final class EditorModelObjectBatchRenameLifecycleSupport {
      * {@link ModelObjectLifecycleEvent.BeforeVeto}, the host write batch, and all subsequent
      * {@code Before}/{@code On}/{@code After} observations.</p>
      *
-     * @param modelEvents model-object lifecycle event publisher, or {@code null}
-     * @param parameterEvents parameter-structure lifecycle event publisher, or {@code null}
+     * @param modelEvents model-object lifecycle rename port, or {@code null}
+     * @param parameterEvents parameter-structure lifecycle rename port, or {@code null}
      * @param eventBroker active runtime event broker for {@link PartNameEvent}, or {@code null}
      * @param modelIdentity logical model identity for parameter lifecycle events
      * @param items resolved rename items in batch order
      * @param action host batch write consumer receiving the final effective rename targets
      */
     public static void runHeterogeneousRenameBatch(
-            final ModelObjectLifecycleEvents modelEvents,
-            final ParameterStructureLifecycleEvents parameterEvents,
+            final ModelObjectRenamePort modelEvents,
+            final ParameterRenamePort parameterEvents,
             final RuntimeEventBroker eventBroker,
             final String modelIdentity,
             final List<BatchRenameItem> items,
@@ -131,24 +301,13 @@ public final class EditorModelObjectBatchRenameLifecycleSupport {
 
             if (raw.kind() == ObjectRename.Kind.PARAMETER) {
                 if (parameterEvents != null) {
-                    final Optional<String> vetoReason = parameterEvents.veto(
-                            ParameterStructureLifecycleEvent.Operation.RENAME_PARAMETER,
-                            modelIdentity,
-                            List.of(new ParameterId(raw.id())),
-                            Optional.empty(),
-                            Optional.empty());
-                    if (vetoReason.isPresent()) {
-                        throw new ParameterStructureVetoedException("Rename parameter", vetoReason.orElseThrow());
-                    }
+                    parameterEvents.vetoOrThrow(modelIdentity, new ParameterId(raw.id()));
                 }
             } else if (emitModelLifecycle) {
                 final ModelObjectReference targetRef = new ModelObjectReference(item.modelObjectKind(), raw.id());
-                final Optional<String> vetoReason = modelEvents.veto(
-                        ModelObjectLifecycleEvent.Operation.RENAME,
+                final Optional<String> vetoReason = modelEvents.vetoRename(
                         item.modelObjectKind(),
-                        Optional.of(targetRef),
-                        Optional.empty(),
-                        Optional.empty(),
+                        targetRef,
                         EditorModelObjectLifecycleSupport.nonBlankName(effectiveName));
                 if (vetoReason.isPresent()) {
                     throw EditorModelObjectLifecycleSupport.vetoed("Rename model object", vetoReason.orElseThrow());
@@ -170,20 +329,12 @@ public final class EditorModelObjectBatchRenameLifecycleSupport {
                 final EditorObjectBatchRenameAccess.ObjectRenameTarget target = item.target();
                 if (target.kind() == ObjectRename.Kind.PARAMETER) {
                     if (parameterEvents != null) {
-                        parameterEvents.before(
-                                ParameterStructureLifecycleEvent.Operation.RENAME_PARAMETER,
-                                modelIdentity,
-                                List.of(new ParameterId(target.id())),
-                                Optional.empty(),
-                                Optional.empty());
+                        parameterEvents.beforeRename(modelIdentity, new ParameterId(target.id()));
                     }
                 } else if (emitModelLifecycle) {
-                    modelEvents.before(
-                            ModelObjectLifecycleEvent.Operation.RENAME,
+                    modelEvents.beforeRename(
                             item.modelObjectKind(),
-                            Optional.of(new ModelObjectReference(item.modelObjectKind(), target.id())),
-                            Optional.empty(),
-                            Optional.empty(),
+                            new ModelObjectReference(item.modelObjectKind(), target.id()),
                             EditorModelObjectLifecycleSupport.nonBlankName(target.replacementName()));
                 }
             }
@@ -207,21 +358,13 @@ public final class EditorModelObjectBatchRenameLifecycleSupport {
                     final EditorObjectBatchRenameAccess.ObjectRenameTarget target = item.target();
                     if (target.kind() == ObjectRename.Kind.PARAMETER) {
                         if (parameterEvents != null) {
-                            parameterEvents.on(
-                                    ParameterStructureLifecycleEvent.Operation.RENAME_PARAMETER,
-                                    modelIdentity,
-                                    List.of(new ParameterId(target.id())),
-                                    Optional.empty(),
-                                    Optional.empty());
+                            parameterEvents.onRename(modelIdentity, new ParameterId(target.id()));
                         }
                     } else {
                         if (emitModelLifecycle) {
-                            modelEvents.on(
-                                    ModelObjectLifecycleEvent.Operation.RENAME,
+                            modelEvents.onRename(
                                     item.modelObjectKind(),
-                                    Optional.of(new ModelObjectReference(item.modelObjectKind(), target.id())),
-                                    Optional.empty(),
-                                    Optional.empty(),
+                                    new ModelObjectReference(item.modelObjectKind(), target.id()),
                                     EditorModelObjectLifecycleSupport.nonBlankName(target.replacementName()));
                         }
                         if (target.kind() == ObjectRename.Kind.PART && (partOnObserved || partAfterObserved)) {
@@ -247,21 +390,12 @@ public final class EditorModelObjectBatchRenameLifecycleSupport {
                     final EditorObjectBatchRenameAccess.ObjectRenameTarget target = item.target();
                     if (target.kind() == ObjectRename.Kind.PARAMETER) {
                         if (parameterEvents != null) {
-                            parameterEvents.after(
-                                    ParameterStructureLifecycleEvent.Operation.RENAME_PARAMETER,
-                                    modelIdentity,
-                                    List.of(new ParameterId(target.id())),
-                                    Optional.empty(),
-                                    Optional.empty(),
-                                    succeeded);
+                            parameterEvents.afterRename(modelIdentity, new ParameterId(target.id()), succeeded);
                         }
                     } else if (emitModelLifecycle) {
-                        modelEvents.after(
-                                ModelObjectLifecycleEvent.Operation.RENAME,
+                        modelEvents.afterRename(
                                 item.modelObjectKind(),
-                                Optional.of(new ModelObjectReference(item.modelObjectKind(), target.id())),
-                                Optional.empty(),
-                                Optional.empty(),
+                                new ModelObjectReference(item.modelObjectKind(), target.id()),
                                 succeeded,
                                 succeeded
                                         ? EditorModelObjectLifecycleSupport.nonBlankName(target.replacementName())

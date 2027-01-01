@@ -325,4 +325,103 @@ final class EditorDeformerAndGlueCollections {
             return Optional.of(owner.resolver.cubismVersion());
         }
     }
+
+    static void setDeformerId(
+            final EditorDeformerAndGlueReadViews owner,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final DeformerRef value,
+            final DeformerId id) {
+        final ModelObjectKind kind =
+                value.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
+        EditorModelObjectLifecycleSupport.runSetId(
+                owner.modelObjectLifecycleEvents,
+                kind,
+                new ModelObjectReference(kind, value.id()),
+                id != null ? id.value() : null,
+                () -> owner.inspector.setDeformerId(identity, modelSource, model, value, id));
+    }
+
+    static void setDeformerTarget(
+            final EditorDeformerAndGlueReadViews owner,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final DeformerRef value,
+            final Optional<DeformerId> target) {
+        final Optional<DeformerId> checked = Objects.requireNonNull(target, "target");
+        final ModelObjectKind kind =
+                value.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
+        final Optional<ModelObjectReference> parentRef =
+                resolveTargetDeformerRef(owner.core, identity, modelSource, model, checked);
+        EditorModelObjectLifecycleSupport.runReparent(
+                owner.modelObjectLifecycleEvents,
+                kind,
+                new ModelObjectReference(kind, value.id()),
+                parentRef,
+                () -> owner.inspector.setDeformerTarget(identity, modelSource, model, value, checked));
+    }
+
+    static void setGlueId(
+            final EditorDeformerAndGlueReadViews owner,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final GlueRef value,
+            final GlueId id) {
+        EditorModelObjectLifecycleSupport.runSetId(
+                owner.modelObjectLifecycleEvents,
+                ModelObjectKind.GLUE,
+                new ModelObjectReference(ModelObjectKind.GLUE, value.id()),
+                id != null ? id.value() : null,
+                () -> owner.inspector.setGlueId(identity, modelSource, model, value, id));
+    }
+
+    static void applyDeformerToChildren(
+            final EditorDeformerAndGlueReadViews owner,
+            final String identity,
+            final Object source,
+            final Object model,
+            final dev.turboism.sdk.cubism.model.Deformer deformer) {
+        Objects.requireNonNull(deformer, "deformer");
+        final Object nodeSource = EditorNativeSources.nativeSourceOf(deformer, "Deformer");
+        owner.core.requireCurrentDeformerSource(identity, source, model, nodeSource);
+        final EditorObjectHierarchyEditAccess hierarchyEditAccess = owner.requireHierarchyEditAccess();
+        final ModelObjectKind kind = EditorModelObjectLifecycleSupport.deformerKind(deformer);
+        EditorModelObjectLifecycleSupport.runDeleteAndReflect(
+                owner.modelObjectLifecycleEvents,
+                kind,
+                EditorModelObjectLifecycleSupport.objectRef(
+                        deformer, kind, () -> deformer.id().value()),
+                () -> {
+                    hierarchyEditAccess.applyToChildren(
+                            identity,
+                            source,
+                            model,
+                            nodeSource,
+                            () -> owner.core.requireCurrentDeformerSource(identity, source, model, nodeSource));
+                    return null;
+                });
+    }
+
+    private static Optional<ModelObjectReference> resolveTargetDeformerRef(
+            final EditorObjectReadCore core,
+            final String currentIdentity,
+            final Object currentModelSource,
+            final Object currentModel,
+            final Optional<DeformerId> target) {
+        if (target.isEmpty()) {
+            return Optional.empty();
+        }
+        final DeformerId targetId = target.get();
+        final ModelObjectKind parentKind = core.deformerRefs(currentIdentity, currentModelSource, currentModel).stream()
+                .filter(candidate -> candidate.id().equals(targetId.value()))
+                .findFirst()
+                .map(candidate -> candidate.kind() == Kind.ROTATION
+                        ? ModelObjectKind.ROTATION_DEFORMER
+                        : ModelObjectKind.WARP_DEFORMER)
+                .orElse(ModelObjectKind.WARP_DEFORMER);
+        return Optional.of(new ModelObjectReference(parentKind, targetId.value()));
+    }
 }

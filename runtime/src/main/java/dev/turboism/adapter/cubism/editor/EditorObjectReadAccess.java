@@ -611,58 +611,18 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             }
         }
 
-        final ArrayList<EditorModelObjectBatchRenameLifecycleSupport.BatchRenameItem> items =
-                new ArrayList<>(batch.size());
-        for (dev.turboism.sdk.cubism.model.rename.ObjectRename rename : batch) {
-            final Object targetSource;
-            final ModelObjectKind modelObjectKind;
-            switch (rename.kind()) {
-                case PART -> {
-                    final Object partSource = partsById.get(rename.objectId());
-                    if (partSource == null) {
-                        throw unavailable("Rename target Part is outside the active model.");
-                    }
-                    targetSource = partSource;
-                    modelObjectKind = ModelObjectKind.PART;
-                }
-                case DEFORMER -> {
-                    final EditorObjectReadCore.DeformerRef ref = deformersById.get(rename.objectId());
-                    if (ref == null) {
-                        throw unavailable("Rename target Deformer is outside the active model.");
-                    }
-                    targetSource = ref.source();
-                    modelObjectKind = ref.kind() == Kind.ROTATION
-                            ? ModelObjectKind.ROTATION_DEFORMER
-                            : ModelObjectKind.WARP_DEFORMER;
-                }
-                case ART_MESH -> {
-                    final EditorObjectReadCore.ObjectRef ref = artMeshesById.get(rename.objectId());
-                    if (ref == null) {
-                        throw unavailable("Rename target ArtMesh is outside the active model.");
-                    }
-                    targetSource = ref.source();
-                    modelObjectKind = ModelObjectKind.ART_MESH;
-                }
-                case PARAMETER -> {
-                    final Object paramSource = parameterSourcesById.get(rename.objectId());
-                    if (paramSource == null) {
-                        throw unavailable("Rename target Parameter is outside the active model.");
-                    }
-                    targetSource = paramSource;
-                    modelObjectKind = null;
-                }
-                default -> throw unavailable("Unsupported rename target kind: " + rename.kind());
-            }
-            final EditorObjectBatchRenameAccess.ObjectRenameTarget target =
-                    new EditorObjectBatchRenameAccess.ObjectRenameTarget(
-                            rename.kind(),
-                            rename.objectId(),
-                            targetSource,
-                            rename.expectedName(),
-                            rename.replacementName());
-            items.add(new EditorModelObjectBatchRenameLifecycleSupport.BatchRenameItem(target, modelObjectKind));
-        }
-        EditorModelObjectBatchRenameLifecycleSupport.runHeterogeneousRenameBatch(
+        final List<
+                        dev.turboism.adapter.cubism.editor.object.rename.EditorModelObjectBatchRenameLifecycleSupport
+                                .BatchRenameItem>
+                items = dev.turboism.adapter.cubism.editor.object.rename.EditorModelObjectBatchRenameLifecycleSupport
+                        .resolveBatchItems(
+                                batch,
+                                partsById,
+                                deformersById,
+                                artMeshesById,
+                                parameterSourcesById,
+                                EditorObjectReadCore::unavailable);
+        ModelObjectLifecyclePortAdapter.runHeterogeneousRenameBatch(
                 modelObjectLifecycleEvents,
                 parameterStructureLifecycleEvents,
                 eventBrokerSupplier.get(),

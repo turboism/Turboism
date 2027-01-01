@@ -966,7 +966,14 @@ public final class EditorModelObjectLifecycleSupport {
         });
     }
 
-    static ModelObjectOperationException vetoed(final String operation, final String reason) {
+    /**
+     * Builds a conflict {@link ModelObjectOperationException} for a vetoed lifecycle operation.
+     *
+     * @param operation human-readable operation label
+     * @param reason cancellation reason supplied by the veto subscriber
+     * @return conflict exception describing the veto
+     */
+    public static ModelObjectOperationException vetoed(final String operation, final String reason) {
         return new ModelObjectOperationException(
                 ModelObjectOperationException.Code.CONFLICT, operation + " was vetoed: " + reason);
     }

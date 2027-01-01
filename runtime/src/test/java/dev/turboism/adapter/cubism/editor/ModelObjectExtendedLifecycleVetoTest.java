@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.editor.object.EditorModelObjectBatchRenameLifecycleSupport;
 import dev.turboism.adapter.cubism.editor.object.EditorModelObjectLifecycleSupport;
+import dev.turboism.adapter.cubism.editor.object.rename.EditorModelObjectBatchRenameLifecycleSupport;
 import dev.turboism.adapter.cubism.editor.object.rename.EditorObjectBatchRenameAccess;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException;
@@ -346,7 +346,7 @@ final class ModelObjectExtendedLifecycleVetoTest {
             vetoPart.set(true);
             assertThrows(
                     ModelObjectOperationException.class,
-                    () -> EditorModelObjectBatchRenameLifecycleSupport.runHeterogeneousRenameBatch(
+                    () -> ModelObjectLifecyclePortAdapter.runHeterogeneousRenameBatch(
                             modelEvents,
                             parameterEvents,
                             broker,
@@ -368,7 +368,7 @@ final class ModelObjectExtendedLifecycleVetoTest {
             vetoModelObject.set(true);
             assertThrows(
                     ModelObjectOperationException.class,
-                    () -> EditorModelObjectBatchRenameLifecycleSupport.runHeterogeneousRenameBatch(
+                    () -> ModelObjectLifecyclePortAdapter.runHeterogeneousRenameBatch(
                             modelEvents,
                             parameterEvents,
                             broker,
@@ -387,7 +387,7 @@ final class ModelObjectExtendedLifecycleVetoTest {
             vetoParameter.set(true);
             assertThrows(
                     ParameterStructureVetoedException.class,
-                    () -> EditorModelObjectBatchRenameLifecycleSupport.runHeterogeneousRenameBatch(
+                    () -> ModelObjectLifecyclePortAdapter.runHeterogeneousRenameBatch(
                             modelEvents,
                             parameterEvents,
                             broker,
@@ -406,7 +406,7 @@ final class ModelObjectExtendedLifecycleVetoTest {
             rewritePartName.set("RewrittenPart");
             final AtomicReference<List<EditorObjectBatchRenameAccess.ObjectRenameTarget>> capturedTargets =
                     new AtomicReference<>();
-            EditorModelObjectBatchRenameLifecycleSupport.runHeterogeneousRenameBatch(
+            ModelObjectLifecyclePortAdapter.runHeterogeneousRenameBatch(
                     modelEvents, parameterEvents, broker, "Model1", items, targets -> {
                         hostTransactions.incrementAndGet();
                         capturedTargets.set(targets);
