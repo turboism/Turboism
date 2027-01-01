@@ -119,6 +119,7 @@ final class TypedConfigDocumentStore {
         if (bytes.length > MAX_DOCUMENT_BYTES) {
             throw new IOException("typed config document exceeds size limit");
         }
+        final long writeStartedAtMillis = System.currentTimeMillis();
         try {
             writeFileAtomic(target, bytes);
         } catch (IOException | RuntimeException failure) {
@@ -130,7 +131,9 @@ final class TypedConfigDocumentStore {
                     Files.readAttributes(target, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (attributes.isRegularFile() && attributes.size() == bytes.length) {
                 documentCache.put(
-                        relativePath, new CachedDocument(ConfigFileFingerprint.observe(attributes), document));
+                        relativePath,
+                        new CachedDocument(
+                                ConfigFileFingerprint.observeAt(attributes, writeStartedAtMillis), document));
             } else {
                 documentCache.remove(relativePath);
             }
