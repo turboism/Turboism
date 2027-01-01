@@ -4,7 +4,6 @@ import dev.turboism.plugin.animationcurvetools.domain.TimelineIssueFormatter;
 import dev.turboism.plugin.animationcurvetools.ui.ParameterBookmarkFormatters.BookmarkItem;
 import dev.turboism.plugin.animationcurvetools.ui.ParameterBookmarkFormatters.CarrierTrackItem;
 import dev.turboism.plugin.animationcurvetools.ui.ParameterBookmarkFormatters.ConflictPolicyRenderer;
-import dev.turboism.plugin.animationcurvetools.ui.ParameterBookmarkFormatters.ParameterIdRenderer;
 import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
 import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy;
 import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkCopyRequest;
@@ -14,18 +13,12 @@ import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.Param
 import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkSnapshot;
 import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkTrackSnapshot;
 import dev.turboism.sdk.cubism.id.ParameterId;
-import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationScene;
-import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
 import java.awt.GridLayout;
-import java.awt.Insets;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -96,6 +89,9 @@ public final class ParameterBookmarkPanel extends JPanel {
     private transient boolean sceneAvailable = true;
     private transient boolean serviceUnavailable;
     private transient boolean updatingUi;
+    private transient boolean titleDirty;
+    private transient String lastSyncedTitle = "";
+    private transient boolean syncingTitle;
 
     /**
      * Creates the Parameter Bookmarks management tab.
@@ -150,6 +146,7 @@ public final class ParameterBookmarkPanel extends JPanel {
         if (resetSelection) {
             searchField.setText("");
             resultArea.setText("");
+            setTitleFieldSynced("");
         }
         reloadSnapshot(resetSelection);
     }
@@ -238,6 +235,7 @@ public final class ParameterBookmarkPanel extends JPanel {
                     text.apply("tab.bookmarks.status.created"),
                     created.title(),
                     String.valueOf(created.paramIds().size()));
+            setTitleFieldSynced(created.title());
             onSceneMutated.run();
             showStatus(TurboismThemeTokens.successForeground(), msg);
             return created;
@@ -277,6 +275,7 @@ public final class ParameterBookmarkPanel extends JPanel {
                             bookmark.snapshot().index(),
                             newTitle);
             final String msg = MessageFormat.format(text.apply("tab.bookmarks.status.renamed"), newTitle);
+            setTitleFieldSynced(newTitle);
             onSceneMutated.run();
             showStatus(TurboismThemeTokens.successForeground(), msg);
             return updated;
@@ -434,6 +433,28 @@ public final class ParameterBookmarkPanel extends JPanel {
     }
 
     /**
+     * Selects target carrier tracks by GUID for cross-track bookmark copy.
+     *
+     * @param targetTrackGuids target carrier track GUIDs to select
+     */
+    public void selectTargetTrackGuids(final List<String> targetTrackGuids) {
+        final Set<String> wanted = targetTrackGuids != null ? Set.copyOf(targetTrackGuids) : Set.of();
+        final List<Integer> indices = new ArrayList<>();
+        for (int i = 0; i < targetTrackModel.getSize(); i++) {
+            if (wanted.contains(targetTrackModel.getElementAt(i).trackGuid())) {
+                indices.add(i);
+            }
+        }
+        if (indices.isEmpty()) {
+            targetTrackList.clearSelection();
+        } else {
+            targetTrackList.setSelectedIndices(
+                    indices.stream().mapToInt(Integer::intValue).toArray());
+        }
+        updateActionButtons();
+    }
+
+    /**
      * Copies bookmarks from the selected source carrier track to all selected target carrier tracks
      * without opening native Cubism modal dialogs.
      *
@@ -521,6 +542,10 @@ public final class ParameterBookmarkPanel extends JPanel {
         return conflictPolicyCombo;
     }
 
+    JButton copyLabelsButtonForTest() {
+        return copyLabelsButton;
+    }
+
     private void buildLayout() {
         // Left: Carrier tracks + reorder
         final JPanel leftPanel = new JPanel(new BorderLayout(4, 4));
@@ -557,84 +582,14 @@ public final class ParameterBookmarkPanel extends JPanel {
 
         // Right: Inline editor + Cross-track batch copy
         final JPanel rightPanel = new JPanel(new BorderLayout(4, 6));
-
-        final JPanel editorPanel = new JPanel(new GridBagLayout());
-        editorPanel.setBorder(BorderFactory.createTitledBorder(text.apply("tab.bookmarks.editor.title")));
-        final GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(3, 4, 3, 4);
-        gbc.anchor = GridBagConstraints.WEST;
-
-        gbc.gridx = 0;
-        gbc.gridy = 0;
-        editorPanel.add(new JLabel(text.apply("tab.bookmarks.editor.titleLabel")), gbc);
-
-        gbc.gridx = 1;
-        gbc.weightx = 1.0;
-        gbc.fill = GridBagConstraints.HORIZONTAL;
-        editorPanel.add(titleField, gbc);
-
-        gbc.gridx = 0;
-        gbc.gridy = 1;
-        gbc.gridwidth = 2;
-        gbc.weightx = 1.0;
-        gbc.weighty = 1.0;
-        gbc.fill = GridBagConstraints.BOTH;
-        parameterList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-        parameterList.setCellRenderer(new ParameterIdRenderer());
-        final JScrollPane paramScroll = new JScrollPane(parameterList);
-        paramScroll.setPreferredSize(new Dimension(260, 100));
-        paramScroll.setBorder(BorderFactory.createTitledBorder(text.apply("tab.bookmarks.editor.paramsLabel")));
-        editorPanel.add(paramScroll, gbc);
-
-        gbc.gridy = 2;
-        gbc.weighty = 0.0;
-        gbc.fill = GridBagConstraints.HORIZONTAL;
-        final JPanel editorButtons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        editorButtons.add(createLabelButton);
-        editorButtons.add(renameLabelButton);
-        editorButtons.add(updateParamsButton);
-        editorPanel.add(editorButtons, gbc);
-
-        final JPanel copyPanel = new JPanel(new GridBagLayout());
-        copyPanel.setBorder(BorderFactory.createTitledBorder(text.apply("tab.bookmarks.copy.title")));
-        final GridBagConstraints cg = new GridBagConstraints();
-        cg.insets = new Insets(3, 4, 3, 4);
-        cg.anchor = GridBagConstraints.WEST;
-
-        cg.gridx = 0;
-        cg.gridy = 0;
-        cg.gridwidth = 2;
-        copyPanel.add(copySelectedOnlyCheckbox, cg);
-
-        cg.gridy = 1;
-        cg.gridwidth = 1;
-        copyPanel.add(new JLabel(text.apply("tab.bookmarks.copy.policyLabel")), cg);
-
-        cg.gridx = 1;
-        cg.weightx = 1.0;
-        cg.fill = GridBagConstraints.HORIZONTAL;
-        copyPanel.add(conflictPolicyCombo, cg);
-
-        cg.gridx = 0;
-        cg.gridy = 2;
-        cg.gridwidth = 2;
-        cg.weightx = 1.0;
-        cg.weighty = 1.0;
-        cg.fill = GridBagConstraints.BOTH;
-        targetTrackList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-        final JScrollPane targetScroll = new JScrollPane(targetTrackList);
-        targetScroll.setPreferredSize(new Dimension(260, 72));
-        targetScroll.setBorder(BorderFactory.createTitledBorder(text.apply("tab.bookmarks.copy.targetsLabel")));
-        copyPanel.add(targetScroll, cg);
-
-        cg.gridy = 3;
-        cg.weighty = 0.0;
-        cg.fill = GridBagConstraints.NONE;
-        cg.anchor = GridBagConstraints.EAST;
-        copyPanel.add(copyLabelsButton, cg);
-
-        rightPanel.add(editorPanel, BorderLayout.CENTER);
-        rightPanel.add(copyPanel, BorderLayout.SOUTH);
+        rightPanel.add(
+                ParameterBookmarkFormatters.buildEditorPanel(
+                        text, titleField, parameterList, createLabelButton, renameLabelButton, updateParamsButton),
+                BorderLayout.CENTER);
+        rightPanel.add(
+                ParameterBookmarkFormatters.buildCopyPanel(
+                        text, copySelectedOnlyCheckbox, conflictPolicyCombo, targetTrackList, copyLabelsButton),
+                BorderLayout.SOUTH);
 
         final JSplitPane leftCenterSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftPanel, centerPanel);
         leftCenterSplit.setResizeWeight(0.40);
@@ -664,7 +619,7 @@ public final class ParameterBookmarkPanel extends JPanel {
             if (!e.getValueIsAdjusting() && !updatingUi) {
                 populateBookmarksForSelectedTrack(true);
                 populateParametersForSelectedTrack();
-                populateTargetTracks();
+                populateTargetTracks(false);
                 updateActionButtons();
             }
         });
@@ -674,10 +629,26 @@ public final class ParameterBookmarkPanel extends JPanel {
                 updateActionButtons();
             }
         });
+        targetTrackList.addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting() && !updatingUi) {
+                updateActionButtons();
+            }
+        });
+        copySelectedOnlyCheckbox.addActionListener(e -> {
+            if (!updatingUi) {
+                updateActionButtons();
+            }
+        });
         AbstractCurveToolPanel.addDocumentListener(searchField, () -> {
             if (!updatingUi) {
                 populateBookmarksForSelectedTrack(false);
                 updateActionButtons();
+            }
+        });
+        AbstractCurveToolPanel.addDocumentListener(titleField, () -> {
+            if (!syncingTitle) {
+                final String current = titleField.getText();
+                titleDirty = !current.isBlank() && !current.equals(lastSyncedTitle);
             }
         });
         moveTrackUpButton.addActionListener(e -> moveSelectedCarrierTrackNow(-1));
@@ -737,7 +708,7 @@ public final class ParameterBookmarkPanel extends JPanel {
 
         populateBookmarksForSelectedTrack(resetSelection);
         populateParametersForSelectedTrack();
-        populateTargetTracks();
+        populateTargetTracks(resetSelection);
         updateActionButtons();
         if (resetSelection) {
             if (carrierTrackModel.isEmpty()) {
@@ -801,21 +772,8 @@ public final class ParameterBookmarkPanel extends JPanel {
     }
 
     private void populateParametersForSelectedTrack() {
-        final CarrierTrackItem selectedTrack = carrierTrackList.getSelectedValue();
-        final Set<ParameterId> params = new LinkedHashSet<>();
-        if (selectedTrack != null) {
-            final Optional<AnimationTrack> hostTrack =
-                    ParameterBookmarkFormatters.findTrackByGuid(scene.tracks(), selectedTrack.trackGuid());
-            hostTrack.ifPresent(track -> {
-                for (final AnimationAttribute attr : track.attributes()) {
-                    attr.parameterId().ifPresent(params::add);
-                }
-            });
-            for (final ParameterBookmarkSnapshot label :
-                    selectedTrack.snapshot().labels()) {
-                params.addAll(label.paramIds());
-            }
-        }
+        final Set<ParameterId> params =
+                ParameterBookmarkFormatters.collectTrackParameters(scene, carrierTrackList.getSelectedValue());
         updatingUi = true;
         try {
             parameterModel.clear();
@@ -833,24 +791,33 @@ public final class ParameterBookmarkPanel extends JPanel {
         if (selected == null) {
             return;
         }
-        titleField.setText(selected.snapshot().title());
-        final Set<ParameterId> pinned = new LinkedHashSet<>(selected.snapshot().paramIds());
-        final List<Integer> indices = new ArrayList<>();
-        for (int i = 0; i < parameterModel.getSize(); i++) {
-            if (pinned.contains(parameterModel.getElementAt(i))) {
-                indices.add(i);
-            }
+        if (!titleDirty) {
+            setTitleFieldSynced(selected.snapshot().title());
         }
-        parameterList.setSelectedIndices(
-                indices.stream().mapToInt(Integer::intValue).toArray());
+        parameterList.setSelectedIndices(ParameterBookmarkFormatters.matchingParameterIndices(
+                parameterModel, selected.snapshot().paramIds()));
     }
 
-    private void populateTargetTracks() {
+    private void setTitleFieldSynced(final String title) {
+        final String safeTitle = title != null ? title : "";
+        syncingTitle = true;
+        try {
+            titleField.setText(safeTitle);
+            lastSyncedTitle = safeTitle;
+            titleDirty = false;
+        } finally {
+            syncingTitle = false;
+        }
+    }
+
+    private void populateTargetTracks(final boolean resetSelection) {
         final CarrierTrackItem sourceTrack = carrierTrackList.getSelectedValue();
         final String sourceGuid = sourceTrack != null ? sourceTrack.trackGuid() : null;
         final Set<String> previouslySelected = new LinkedHashSet<>();
-        for (final CarrierTrackItem item : targetTrackList.getSelectedValuesList()) {
-            previouslySelected.add(item.trackGuid());
+        if (!resetSelection) {
+            for (final CarrierTrackItem item : targetTrackList.getSelectedValuesList()) {
+                previouslySelected.add(item.trackGuid());
+            }
         }
         updatingUi = true;
         try {
@@ -870,8 +837,8 @@ public final class ParameterBookmarkPanel extends JPanel {
             if (!restoreIndices.isEmpty()) {
                 targetTrackList.setSelectedIndices(
                         restoreIndices.stream().mapToInt(Integer::intValue).toArray());
-            } else if (!targetTrackModel.isEmpty()) {
-                targetTrackList.setSelectionInterval(0, targetTrackModel.getSize() - 1);
+            } else {
+                targetTrackList.clearSelection();
             }
         } finally {
             updatingUi = false;
@@ -906,7 +873,9 @@ public final class ParameterBookmarkPanel extends JPanel {
                 && !filterActive
                 && selectedBookmark.snapshot().index() < totalLabelsOnTrack - 1);
 
-        copyLabelsButton.setEnabled(canWrite && hasTrack && !targetTrackModel.isEmpty());
+        final boolean hasTargetSelection = !targetTrackList.isSelectionEmpty();
+        final boolean hasCopySource = !copySelectedOnlyCheckbox.isSelected() || hasBookmark;
+        copyLabelsButton.setEnabled(canWrite && hasTrack && hasTargetSelection && hasCopySource);
     }
 
     private Optional<AnimationParameterBookmarkService> resolveAvailableService() {

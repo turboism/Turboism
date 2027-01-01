@@ -7,18 +7,38 @@ import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.Param
 import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkSnapshot;
 import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkTrackSnapshot;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.AnimationAttribute;
+import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import java.awt.Component;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.text.MessageFormat;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
+import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
+import javax.swing.DefaultListModel;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextField;
+import javax.swing.ListSelectionModel;
 
 /**
  * Package-private formatting, filtering, lookup, and cell-renderer helpers shared by
@@ -57,6 +77,126 @@ final class ParameterBookmarkFormatters {
             }
         }
         return Optional.empty();
+    }
+
+    static Set<ParameterId> collectTrackParameters(final AnimationScene scene, final CarrierTrackItem selectedTrack) {
+        final Set<ParameterId> params = new LinkedHashSet<>();
+        if (selectedTrack == null) {
+            return params;
+        }
+        findTrackByGuid(scene.tracks(), selectedTrack.trackGuid()).ifPresent(track -> {
+            for (final AnimationAttribute attr : track.attributes()) {
+                attr.parameterId().ifPresent(params::add);
+            }
+        });
+        for (final ParameterBookmarkSnapshot label : selectedTrack.snapshot().labels()) {
+            params.addAll(label.paramIds());
+        }
+        return params;
+    }
+
+    static int[] matchingParameterIndices(
+            final DefaultListModel<ParameterId> parameterModel, final List<ParameterId> paramIds) {
+        final Set<ParameterId> pinned = new LinkedHashSet<>(paramIds);
+        final List<Integer> indices = new ArrayList<>();
+        for (int i = 0; i < parameterModel.getSize(); i++) {
+            if (pinned.contains(parameterModel.getElementAt(i))) {
+                indices.add(i);
+            }
+        }
+        return indices.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    static JPanel buildEditorPanel(
+            final Function<String, String> text,
+            final JTextField titleField,
+            final JList<ParameterId> parameterList,
+            final JButton createLabelButton,
+            final JButton renameLabelButton,
+            final JButton updateParamsButton) {
+        final JPanel editorPanel = new JPanel(new GridBagLayout());
+        editorPanel.setBorder(BorderFactory.createTitledBorder(text.apply("tab.bookmarks.editor.title")));
+        final GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(3, 4, 3, 4);
+        gbc.anchor = GridBagConstraints.WEST;
+
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        editorPanel.add(new JLabel(text.apply("tab.bookmarks.editor.titleLabel")), gbc);
+
+        gbc.gridx = 1;
+        gbc.weightx = 1.0;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        editorPanel.add(titleField, gbc);
+
+        gbc.gridx = 0;
+        gbc.gridy = 1;
+        gbc.gridwidth = 2;
+        gbc.weightx = 1.0;
+        gbc.weighty = 1.0;
+        gbc.fill = GridBagConstraints.BOTH;
+        parameterList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+        parameterList.setCellRenderer(new ParameterIdRenderer());
+        final JScrollPane paramScroll = new JScrollPane(parameterList);
+        paramScroll.setPreferredSize(new Dimension(260, 100));
+        paramScroll.setBorder(BorderFactory.createTitledBorder(text.apply("tab.bookmarks.editor.paramsLabel")));
+        editorPanel.add(paramScroll, gbc);
+
+        gbc.gridy = 2;
+        gbc.weighty = 0.0;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        final JPanel editorButtons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        editorButtons.add(createLabelButton);
+        editorButtons.add(renameLabelButton);
+        editorButtons.add(updateParamsButton);
+        editorPanel.add(editorButtons, gbc);
+        return editorPanel;
+    }
+
+    static JPanel buildCopyPanel(
+            final Function<String, String> text,
+            final JCheckBox copySelectedOnlyCheckbox,
+            final JComboBox<ParameterBookmarkConflictPolicy> conflictPolicyCombo,
+            final JList<CarrierTrackItem> targetTrackList,
+            final JButton copyLabelsButton) {
+        final JPanel copyPanel = new JPanel(new GridBagLayout());
+        copyPanel.setBorder(BorderFactory.createTitledBorder(text.apply("tab.bookmarks.copy.title")));
+        final GridBagConstraints cg = new GridBagConstraints();
+        cg.insets = new Insets(3, 4, 3, 4);
+        cg.anchor = GridBagConstraints.WEST;
+
+        cg.gridx = 0;
+        cg.gridy = 0;
+        cg.gridwidth = 2;
+        copyPanel.add(copySelectedOnlyCheckbox, cg);
+
+        cg.gridy = 1;
+        cg.gridwidth = 1;
+        copyPanel.add(new JLabel(text.apply("tab.bookmarks.copy.policyLabel")), cg);
+
+        cg.gridx = 1;
+        cg.weightx = 1.0;
+        cg.fill = GridBagConstraints.HORIZONTAL;
+        copyPanel.add(conflictPolicyCombo, cg);
+
+        cg.gridx = 0;
+        cg.gridy = 2;
+        cg.gridwidth = 2;
+        cg.weightx = 1.0;
+        cg.weighty = 1.0;
+        cg.fill = GridBagConstraints.BOTH;
+        targetTrackList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+        final JScrollPane targetScroll = new JScrollPane(targetTrackList);
+        targetScroll.setPreferredSize(new Dimension(260, 72));
+        targetScroll.setBorder(BorderFactory.createTitledBorder(text.apply("tab.bookmarks.copy.targetsLabel")));
+        copyPanel.add(targetScroll, cg);
+
+        cg.gridy = 3;
+        cg.weighty = 0.0;
+        cg.fill = GridBagConstraints.NONE;
+        cg.anchor = GridBagConstraints.EAST;
+        copyPanel.add(copyLabelsButton, cg);
+        return copyPanel;
     }
 
     static String formatCopyResult(

@@ -20,6 +20,7 @@ import java.awt.Insets;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -250,19 +251,21 @@ public final class EffectBakePanel extends JPanel {
             showStatus(TurboismThemeTokens.successForeground(), statusSummary, detailSummary);
             return result;
         } catch (IllegalStateException ex) {
-            final String detail = ex.getMessage() != null && !ex.getMessage().isBlank()
-                    ? ex.getMessage()
-                    : MessageFormat.format(
-                            text.apply("tab.effectBake.error.effectMissing"),
-                            effectName,
-                            selected.track().name());
-            showStatus(
-                    TurboismThemeTokens.warningForeground(),
-                    MessageFormat.format(
-                            text.apply("tab.effectBake.error.effectMissing"),
-                            effectName,
-                            selected.track().name()),
-                    detail);
+            if (isEffectMissingException(selected.track(), lipSync, ex)) {
+                final String missingSummary = MessageFormat.format(
+                        text.apply("tab.effectBake.error.effectMissing"),
+                        effectName,
+                        selected.track().name());
+                final String detail =
+                        ex.getMessage() != null && !ex.getMessage().isBlank() ? ex.getMessage() : missingSummary;
+                showStatus(TurboismThemeTokens.warningForeground(), missingSummary, detail);
+            } else {
+                final String message =
+                        ex.getMessage() != null && !ex.getMessage().isBlank()
+                                ? ex.getMessage()
+                                : ex.getClass().getSimpleName();
+                showStatus(TurboismThemeTokens.errorForeground(), message);
+            }
             return null;
         } catch (UnsupportedOperationException ex) {
             writeUnsupported = true;
@@ -277,6 +280,31 @@ public final class EffectBakePanel extends JPanel {
                     ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
             showStatus(TurboismThemeTokens.errorForeground(), message);
             return null;
+        }
+    }
+
+    private boolean isEffectMissingException(
+            final AnimationTrack track, final boolean lipSync, final IllegalStateException ex) {
+        final String msg = ex.getMessage() != null ? ex.getMessage().toLowerCase(Locale.ROOT) : "";
+        if (msg.contains("closed")
+                || msg.contains("disposed")
+                || msg.contains("stale")
+                || msg.contains("expired")
+                || msg.contains("generation")) {
+            return false;
+        }
+        if (msg.contains("no lipsync")
+                || msg.contains("no eyeblink")
+                || msg.contains("effect not present")
+                || msg.contains("missing effect")
+                || msg.contains("not configured")) {
+            return true;
+        }
+        try {
+            final Optional<?> effect = lipSync ? track.lipSyncEffect() : track.eyeBlinkEffect();
+            return effect == null || effect.isEmpty();
+        } catch (RuntimeException ignored) {
+            return false;
         }
     }
 

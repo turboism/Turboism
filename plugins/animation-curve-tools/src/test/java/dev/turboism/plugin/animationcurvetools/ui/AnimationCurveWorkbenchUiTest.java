@@ -385,6 +385,7 @@ final class AnimationCurveWorkbenchUiTest {
                             case "empty" ->
                                 new AnimationTrack.EffectParameterBakeResult(List.of(), Map.of(), (Boolean) a[0]);
                             case "missing" -> throw new IllegalStateException("LipSync effect not present");
+                            case "sceneClosed" -> throw new IllegalStateException("Active scene has been closed");
                             case "unsupported" -> throw new UnsupportedOperationException("Host bake unsupported");
                             default ->
                                 new AnimationTrack.EffectParameterBakeResult(
@@ -446,12 +447,20 @@ final class AnimationCurveWorkbenchUiTest {
             assertEquals(2, mutatedCount.get());
             assertTrue(panel.resultText().contains("not modified"));
 
-            // 4. Missing effect -> IllegalStateException handled gracefully
+            // 4. Missing effect -> IllegalStateException routed to effectMissing warning
             lipSyncBehavior.set("missing");
             assertNull(panel.bakeLipSyncNow());
+            assertTrue(panel.statusText().contains("not configured"));
             assertTrue(panel.resultText().contains("LipSync effect not present"));
 
-            // 5. Unsupported host -> disables bake buttons
+            // 5. Non-effect-missing IllegalStateException (e.g. closed scene) -> shows real message, not effectMissing
+            lipSyncBehavior.set("sceneClosed");
+            assertNull(panel.bakeLipSyncNow());
+            assertFalse(panel.statusText().contains("not configured"));
+            assertTrue(panel.statusText().contains("Active scene has been closed"));
+            assertTrue(panel.resultText().contains("Active scene has been closed"));
+
+            // 6. Unsupported host -> disables bake buttons
             lipSyncBehavior.set("unsupported");
             assertNull(panel.bakeLipSyncNow());
             assertFalse(panel.isBakeLipSyncEnabled());
@@ -583,6 +592,22 @@ final class AnimationCurveWorkbenchUiTest {
             assertEquals(2, panel.carrierTrackListForTest().getModel().getSize());
             assertEquals(2, panel.bookmarkListForTest().getModel().getSize());
 
+            // Target carrier tracks must NOT be preselected by default (prevents accidental bulk copy)
+            assertEquals(0, panel.targetTrackListForTest().getSelectedIndices().length);
+            assertFalse(panel.copyLabelsButtonForTest().isEnabled());
+            assertNull(panel.copyBookmarksNow());
+            assertEquals(bundle.getProperty("tab.bookmarks.error.noTargetTracks"), panel.statusText());
+
+            // Selecting a saved bookmark syncs titleField when clean, but preserves unsaved user edits
+            assertEquals("Head Pose", panel.titleFieldForTest().getText());
+            panel.bookmarkListForTest().setSelectedIndex(1);
+            assertEquals("Mouth Rig", panel.titleFieldForTest().getText());
+            panel.titleFieldForTest().setText("Unsaved Draft Title");
+            panel.bookmarkListForTest().setSelectedIndex(0);
+            assertEquals("Unsaved Draft Title", panel.titleFieldForTest().getText());
+            panel.rebindScene(scene, false);
+            assertEquals("Unsaved Draft Title", panel.titleFieldForTest().getText());
+
             // Keyword filter by parameter ID
             panel.searchFieldForTest().setText("ParamAngleY");
             assertEquals(1, panel.bookmarkListForTest().getModel().getSize());
@@ -591,6 +616,7 @@ final class AnimationCurveWorkbenchUiTest {
                     .getElementAt(0)
                     .toString()
                     .contains("Mouth Rig"));
+            assertEquals("Unsaved Draft Title", panel.titleFieldForTest().getText());
             panel.searchFieldForTest().setText("");
             assertEquals(2, panel.bookmarkListForTest().getModel().getSize());
 
@@ -599,13 +625,22 @@ final class AnimationCurveWorkbenchUiTest {
             panel.titleFieldForTest().setText("New Group");
             panel.parameterListForTest().setSelectedIndices(new int[] {0, 1});
             assertNotNull(panel.createBookmarkNow());
+            // Saving clears dirty state so subsequent bookmark selection syncs titleField again
+            panel.bookmarkListForTest().setSelectedIndex(1);
+            assertEquals("Mouth Rig", panel.titleFieldForTest().getText());
+            panel.bookmarkListForTest().setSelectedIndex(0);
+            assertEquals("Head Pose", panel.titleFieldForTest().getText());
+            panel.titleFieldForTest().setText("New Group");
+            panel.parameterListForTest().setSelectedIndices(new int[] {0, 1});
             assertNotNull(panel.renameSelectedBookmarkNow());
             assertNotNull(panel.updateSelectedParametersNow());
             assertNotNull(panel.moveSelectedBookmarkNow(1));
             assertNotNull(panel.moveSelectedCarrierTrackNow(1));
             assertNotNull(panel.deleteSelectedBookmarkNow());
 
-            // Cross-track copy with selected subset and OVERWRITE_SAME_TITLE policy
+            // Cross-track copy requires explicit target track selection
+            panel.targetTrackListForTest().setSelectedIndices(new int[] {0});
+            assertTrue(panel.copyLabelsButtonForTest().isEnabled());
             panel.copySelectedOnlyCheckboxForTest().setSelected(true);
             panel.bookmarkListForTest().setSelectedIndices(new int[] {0});
             panel.conflictPolicyComboForTest().setSelectedItem(ParameterBookmarkConflictPolicy.OVERWRITE_SAME_TITLE);

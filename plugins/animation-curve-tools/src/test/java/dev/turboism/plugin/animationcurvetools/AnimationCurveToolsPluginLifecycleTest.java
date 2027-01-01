@@ -277,6 +277,8 @@ final class AnimationCurveToolsPluginLifecycleTest {
             dialog.validate();
             assertEquals(AnimationCurveWorkbenchDialog.TAB_PARAMETER_BOOKMARKS, dialog.selectedTabIndex());
             assertTrue(dialog.parameterBookmarkPanel().isWriteEnabled());
+            assertNull(dialog.parameterBookmarkPanel().copyBookmarksNow());
+            dialog.parameterBookmarkPanel().selectTargetTrackGuids(List.of("scene-1-track-2"));
             final ParameterBookmarkCopyResult copyRes =
                     dialog.parameterBookmarkPanel().copyBookmarksNow();
             assertNotNull(copyRes);
