@@ -44,9 +44,38 @@ class GifFrameEncoderTest {
         final Path raw = temporary.resolve("input with spaces.gif");
         final Path output = temporary.resolve("output with spaces.gif");
         writeRecording(raw, 12, 30, true);
-        GifFrameEncoder.optimize(gifsicle, raw, output, 20_000, 160, 100, 12);
+        final java.util.List<String> optimizeEvents = new java.util.ArrayList<>();
+        GifFrameEncoder.optimize(
+                gifsicle,
+                raw,
+                output,
+                20_000,
+                160,
+                100,
+                12,
+                (phase, completed, total) -> optimizeEvents.add(phase + ":" + completed + "/" + total));
         assertTrue(Files.size(output) <= 20_000);
         assertGif(output, 12, 40, -1, -1);
+        assertTrue(
+                !optimizeEvents.isEmpty() && optimizeEvents.get(0).equals("OPTIMIZING:1/24"),
+                "optimize must report step 1/24 progress: " + optimizeEvents);
+
+        final Path png0 = temporary.resolve("opt1.png");
+        final Path png1 = temporary.resolve("opt2.png");
+        ImageIO.write(new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), "png", png0.toFile());
+        ImageIO.write(new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), "png", png1.toFile());
+        final java.util.List<String> exportEvents = new java.util.ArrayList<>();
+        GifFrameEncoder.exportFromPngFrames(
+                java.util.List.of(png0, png1),
+                20,
+                gifsicle,
+                temporary.resolve("progress-opt.gif"),
+                100_000L,
+                16,
+                16,
+                java.awt.Color.WHITE,
+                (phase, completed, total) -> exportEvents.add(phase + ":" + completed + "/" + total));
+        assertEquals(java.util.List.of("ENCODING:1/2", "ENCODING:2/2", "OPTIMIZING:1/24"), exportEvents);
     }
 
     @Test
@@ -234,29 +263,6 @@ class GifFrameEncoderTest {
                 (phase, completed, total) -> events.add(phase + ":" + completed + "/" + total));
 
         assertEquals(java.util.List.of("ENCODING:1/3", "ENCODING:2/3", "ENCODING:3/3"), events);
-    }
-
-    @Test
-    void exportFromPngFramesReportsEncodingAndOptimizationStepProgressWithRealGifsicle() throws Exception {
-        final String gifsicle = realGifsicle();
-        final Path png0 = temporary.resolve("opt1.png");
-        final Path png1 = temporary.resolve("opt2.png");
-        ImageIO.write(new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), "png", png0.toFile());
-        ImageIO.write(new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), "png", png1.toFile());
-
-        final java.util.List<String> events = new java.util.ArrayList<>();
-        GifFrameEncoder.exportFromPngFrames(
-                java.util.List.of(png0, png1),
-                20,
-                gifsicle,
-                temporary.resolve("progress-opt.gif"),
-                100_000L,
-                16,
-                16,
-                java.awt.Color.WHITE,
-                (phase, completed, total) -> events.add(phase + ":" + completed + "/" + total));
-
-        assertEquals(java.util.List.of("ENCODING:1/2", "ENCODING:2/2", "OPTIMIZING:1/24"), events);
     }
 
     private static String realGifsicle() {
