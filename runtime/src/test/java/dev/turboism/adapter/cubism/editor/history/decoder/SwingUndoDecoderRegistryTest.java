@@ -2945,14 +2945,17 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(
                 Optional.of("OpacityNew"),
                 movieAttrResult.detail().targets().get(0).displayName());
+        final String unknownToken = HistoryVocabulary.encodeValueToken("UNKNOWN");
         assertEquals(
-                Optional.of("OpacityOld"),
+                Optional.of(
+                        HistoryVocabulary.encodeValueToken("MV_ATTR_SUMMARY", "OpacityOld", "Attr_41", unknownToken)),
                 movieAttrResult.detail().changes().get(0).before());
         assertEquals(
-                Optional.of("OpacityNew"),
+                Optional.of(
+                        HistoryVocabulary.encodeValueToken("MV_ATTR_SUMMARY", "OpacityNew", "Attr_42", unknownToken)),
                 movieAttrResult.detail().changes().get(0).after());
 
-        // formatAttrValue falls back to unwrapped AttrID.id when MOVIE_ATTR_NAME_ALIAS is blank
+        // formatAttrValue still delegates to MV_ATTR_SUMMARY when MOVIE_ATTR_NAME_ALIAS is blank
         final Object unnamedAttrBefore = instantiateBean(
                 mvAttrType,
                 Map.of(
@@ -2981,10 +2984,12 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(
                 Optional.empty(), unnamedAttrResult.detail().targets().get(0).displayName());
         assertEquals(
-                Optional.of("AttrFallback_1"),
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "MV_ATTR_SUMMARY", unknownToken, "AttrFallback_1", unknownToken)),
                 unnamedAttrResult.detail().changes().get(0).before());
         assertEquals(
-                Optional.of("AttrFallback_2"),
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "MV_ATTR_SUMMARY", unknownToken, "AttrFallback_2", unknownToken)),
                 unnamedAttrResult.detail().changes().get(0).after());
 
         // 3) SwingPhysicsUndoDecoder: CPhysicsSettingsGuid & non-Collection group with throwing toString()
@@ -4916,6 +4921,241 @@ final class SwingUndoDecoderRegistryTest {
         final Object cycleHost = customCycleType.getDeclaredConstructor().newInstance();
         setField(cycleHost, "f_getSelf", cycleHost);
         assertEquals(Optional.empty(), SwingUndoDecoderSupport.formatValue(customResolver, cycleHost));
+    }
+
+    @Test
+    void movieAttrEditFormatsMvAttrSubclassesAndDegradesWithoutSummary() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        final StaticSelector editClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_CLASS_ALIAS);
+        final StaticSelector targetSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_TARGET_ALIAS);
+        final StaticSelector beforeSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_BEFORE_ALIAS);
+        final StaticSelector afterSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_AFTER_ALIAS);
+        final StaticSelector attrIdSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr.id");
+        final StaticSelector attrNameSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr.name");
+        final StaticSelector attrKeysSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr.key-frames");
+
+        final StaticSelector fMinSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-min");
+        final StaticSelector fMaxSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-max");
+        final StaticSelector fKeysSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.key-frames");
+
+        final StaticSelector ptMinXSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-pt.cur-min-x");
+        final StaticSelector ptMaxXSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-pt.cur-max-x");
+        final StaticSelector ptMinYSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-pt.cur-min-y");
+        final StaticSelector ptMaxYSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-pt.cur-max-y");
+        final StaticSelector ptKeysSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-pt.key-frames");
+
+        final Class<?> attrIdType = defineThrowingToStringHostIdSubclass(
+                loader, resolver, internalFromDescriptor(returnDescriptor(attrIdSel.descriptor())));
+        defineThrowingToStringBeanImplementingWithGetters(
+                loader,
+                attrIdSel.ownerInternalName(),
+                new String[] {},
+                Map.of(
+                        attrIdSel.memberName(),
+                        attrIdSel.descriptor(),
+                        attrNameSel.memberName(),
+                        attrNameSel.descriptor(),
+                        attrKeysSel.memberName(),
+                        attrKeysSel.descriptor()));
+
+        final Class<?> mvAttrFType = defineSubclassBeanWithGetters(
+                loader,
+                fMinSel.ownerInternalName(),
+                attrIdSel.ownerInternalName(),
+                Map.of(
+                        fMinSel.memberName(),
+                        fMinSel.descriptor(),
+                        fMaxSel.memberName(),
+                        fMaxSel.descriptor(),
+                        fKeysSel.memberName(),
+                        fKeysSel.descriptor()));
+
+        final Class<?> mvAttrPtType = defineSubclassBeanWithGetters(
+                loader,
+                ptMinXSel.ownerInternalName(),
+                attrIdSel.ownerInternalName(),
+                Map.of(
+                        ptMinXSel.memberName(),
+                        ptMinXSel.descriptor(),
+                        ptMaxXSel.memberName(),
+                        ptMaxXSel.descriptor(),
+                        ptMinYSel.memberName(),
+                        ptMinYSel.descriptor(),
+                        ptMaxYSel.memberName(),
+                        ptMaxYSel.descriptor(),
+                        ptKeysSel.memberName(),
+                        ptKeysSel.descriptor()));
+
+        final Class<?> genericAttrType =
+                defineSubclassBean(loader, "dev/turboism/test/GenericMovieAttrStub", attrIdSel.ownerInternalName());
+
+        final Class<?> editClass = defineUndoEditWithFields(
+                loader, editClassSel.ownerInternalName(), "Edit Movie Attr", List.of(targetSel, beforeSel, afterSel));
+
+        // 1) MvAttrF: numeric range and keyframe count differ even though name/id are unchanged
+        final Object fBefore = mvAttrFType.getDeclaredConstructor().newInstance();
+        setDeclaredFieldInHierarchy(
+                fBefore, "f_" + attrIdSel.memberName(), instantiateHostId(attrIdType, resolver, "Attr_Opacity"));
+        setDeclaredFieldInHierarchy(fBefore, "f_" + attrNameSel.memberName(), "Opacity");
+        setDeclaredFieldInHierarchy(fBefore, "f_" + fMinSel.memberName(), 0.25d);
+        setDeclaredFieldInHierarchy(fBefore, "f_" + fMaxSel.memberName(), 0.75d);
+        setDeclaredFieldInHierarchy(fBefore, "f_" + fKeysSel.memberName(), new int[] {0, 20});
+
+        final Object fAfter = mvAttrFType.getDeclaredConstructor().newInstance();
+        setDeclaredFieldInHierarchy(
+                fAfter, "f_" + attrIdSel.memberName(), instantiateHostId(attrIdType, resolver, "Attr_Opacity"));
+        setDeclaredFieldInHierarchy(fAfter, "f_" + attrNameSel.memberName(), "Opacity");
+        setDeclaredFieldInHierarchy(fAfter, "f_" + fMinSel.memberName(), 0.5d);
+        setDeclaredFieldInHierarchy(fAfter, "f_" + fMaxSel.memberName(), 1.0d);
+        setDeclaredFieldInHierarchy(fAfter, "f_" + fKeysSel.memberName(), new int[] {0, 10, 20});
+
+        final Object fEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(fEdit, targetSel.memberName(), fAfter);
+        setField(fEdit, beforeSel.memberName(), fBefore);
+        setField(fEdit, afterSel.memberName(), fAfter);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult fResult = registry.decode(resolver, fEdit);
+        assertTrue(fResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fResult.detail().detailLevel());
+        assertFalse(fResult.lazyPostStatePending());
+        assertEquals(Optional.empty(), fResult.detail().degradationCode());
+        assertEquals("MOVIE_ATTR", fResult.detail().targets().get(0).type());
+        assertEquals(
+                Optional.of("Attr_Opacity"), fResult.detail().targets().get(0).id());
+        assertEquals(Optional.of("Opacity"), fResult.detail().targets().get(0).displayName());
+        assertEquals(
+                Optional.of("0.25..0.75 [2]"), fResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("0.5..1.0 [3]"), fResult.detail().changes().get(0).after());
+
+        // 2) MvAttrPt: 2D coordinate range and keyframe count
+        final Object ptBefore = mvAttrPtType.getDeclaredConstructor().newInstance();
+        setDeclaredFieldInHierarchy(
+                ptBefore, "f_" + attrIdSel.memberName(), instantiateHostId(attrIdType, resolver, "Attr_Pos"));
+        setDeclaredFieldInHierarchy(ptBefore, "f_" + attrNameSel.memberName(), "Position");
+        setDeclaredFieldInHierarchy(ptBefore, "f_" + ptMinXSel.memberName(), 0.0d);
+        setDeclaredFieldInHierarchy(ptBefore, "f_" + ptMaxXSel.memberName(), 10.0d);
+        setDeclaredFieldInHierarchy(ptBefore, "f_" + ptMinYSel.memberName(), 5.0d);
+        setDeclaredFieldInHierarchy(ptBefore, "f_" + ptMaxYSel.memberName(), 5.0d);
+        setDeclaredFieldInHierarchy(ptBefore, "f_" + ptKeysSel.memberName(), new int[] {0, 30});
+
+        final Object ptAfter = mvAttrPtType.getDeclaredConstructor().newInstance();
+        setDeclaredFieldInHierarchy(
+                ptAfter, "f_" + attrIdSel.memberName(), instantiateHostId(attrIdType, resolver, "Attr_Pos"));
+        setDeclaredFieldInHierarchy(ptAfter, "f_" + attrNameSel.memberName(), "Position");
+        setDeclaredFieldInHierarchy(ptAfter, "f_" + ptMinXSel.memberName(), 2.0d);
+        setDeclaredFieldInHierarchy(ptAfter, "f_" + ptMaxXSel.memberName(), 12.0d);
+        setDeclaredFieldInHierarchy(ptAfter, "f_" + ptMinYSel.memberName(), 5.0d);
+        setDeclaredFieldInHierarchy(ptAfter, "f_" + ptMaxYSel.memberName(), 8.0d);
+        setDeclaredFieldInHierarchy(ptAfter, "f_" + ptKeysSel.memberName(), new int[] {0, 15, 30});
+
+        final Object ptEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(ptEdit, targetSel.memberName(), ptAfter);
+        setField(ptEdit, beforeSel.memberName(), ptBefore);
+        setField(ptEdit, afterSel.memberName(), ptAfter);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult ptResult = registry.decode(resolver, ptEdit);
+        assertTrue(ptResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, ptResult.detail().detailLevel());
+        assertFalse(ptResult.lazyPostStatePending());
+        assertEquals(Optional.empty(), ptResult.detail().degradationCode());
+        assertEquals(Optional.of("Attr_Pos"), ptResult.detail().targets().get(0).id());
+        assertEquals(Optional.of("Position"), ptResult.detail().targets().get(0).displayName());
+        assertEquals(
+                Optional.of("(0.0..10.0,5.0) [2]"),
+                ptResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("(2.0..12.0,5.0..8.0) [3]"),
+                ptResult.detail().changes().get(0).after());
+
+        // 3) Generic IMvAttr: MV_ATTR_SUMMARY captures keyframe count delta
+        final Object genBefore = genericAttrType.getDeclaredConstructor().newInstance();
+        setDeclaredFieldInHierarchy(
+                genBefore, "f_" + attrIdSel.memberName(), instantiateHostId(attrIdType, resolver, "Attr_Vis"));
+        setDeclaredFieldInHierarchy(genBefore, "f_" + attrNameSel.memberName(), "Visible");
+        setDeclaredFieldInHierarchy(genBefore, "f_" + attrKeysSel.memberName(), new int[] {0});
+
+        final Object genAfter = genericAttrType.getDeclaredConstructor().newInstance();
+        setDeclaredFieldInHierarchy(
+                genAfter, "f_" + attrIdSel.memberName(), instantiateHostId(attrIdType, resolver, "Attr_Vis"));
+        setDeclaredFieldInHierarchy(genAfter, "f_" + attrNameSel.memberName(), "Visible");
+        setDeclaredFieldInHierarchy(genAfter, "f_" + attrKeysSel.memberName(), new int[] {0, 15, 30});
+
+        final Object genEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(genEdit, targetSel.memberName(), genAfter);
+        setField(genEdit, beforeSel.memberName(), genBefore);
+        setField(genEdit, afterSel.memberName(), genAfter);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult genResult = registry.decode(resolver, genEdit);
+        assertTrue(genResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, genResult.detail().detailLevel());
+        assertFalse(genResult.lazyPostStatePending());
+        assertEquals(Optional.empty(), genResult.detail().degradationCode());
+        assertEquals(
+                Optional.of("Attr_Vis"), genResult.detail().targets().get(0).id());
+        assertEquals(Optional.of("Visible"), genResult.detail().targets().get(0).displayName());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MV_ATTR_SUMMARY", "Visible", "Attr_Vis", "1")),
+                genResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MV_ATTR_SUMMARY", "Visible", "Attr_Vis", "3")),
+                genResult.detail().changes().get(0).after());
+
+        // 4) Edge case: MvAttrF without finite range and 0 keyframes degrades to PARTIAL instead of false FULL
+        final Object emptyFBefore = mvAttrFType.getDeclaredConstructor().newInstance();
+        setDeclaredFieldInHierarchy(
+                emptyFBefore, "f_" + attrIdSel.memberName(), instantiateHostId(attrIdType, resolver, "Attr_Empty"));
+        setDeclaredFieldInHierarchy(emptyFBefore, "f_" + attrNameSel.memberName(), "EmptyAttr");
+        setDeclaredFieldInHierarchy(emptyFBefore, "f_" + fMinSel.memberName(), Double.NaN);
+        setDeclaredFieldInHierarchy(emptyFBefore, "f_" + fMaxSel.memberName(), Double.NaN);
+        setDeclaredFieldInHierarchy(emptyFBefore, "f_" + fKeysSel.memberName(), new int[0]);
+
+        final Object emptyFAfter = mvAttrFType.getDeclaredConstructor().newInstance();
+        setDeclaredFieldInHierarchy(
+                emptyFAfter, "f_" + attrIdSel.memberName(), instantiateHostId(attrIdType, resolver, "Attr_Empty"));
+        setDeclaredFieldInHierarchy(emptyFAfter, "f_" + attrNameSel.memberName(), "EmptyAttr");
+        setDeclaredFieldInHierarchy(emptyFAfter, "f_" + fMinSel.memberName(), Double.NaN);
+        setDeclaredFieldInHierarchy(emptyFAfter, "f_" + fMaxSel.memberName(), Double.NaN);
+        setDeclaredFieldInHierarchy(emptyFAfter, "f_" + fKeysSel.memberName(), new int[0]);
+
+        final Object emptyFEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(emptyFEdit, targetSel.memberName(), emptyFAfter);
+        setField(emptyFEdit, beforeSel.memberName(), emptyFBefore);
+        setField(emptyFEdit, afterSel.memberName(), emptyFAfter);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult emptyFResult = registry.decode(resolver, emptyFEdit);
+        assertTrue(emptyFResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, emptyFResult.detail().detailLevel());
+        assertFalse(emptyFResult.lazyPostStatePending());
+        assertEquals(
+                Optional.of("history.swing.movie.attr-partial"),
+                emptyFResult.detail().degradationCode());
+        assertEquals(
+                Optional.of("Attr_Empty"),
+                emptyFResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("EmptyAttr"), emptyFResult.detail().targets().get(0).displayName());
+        assertEquals(
+                Optional.of("EmptyAttr"), emptyFResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("EmptyAttr"), emptyFResult.detail().changes().get(0).after());
     }
 
     private static Class<?> defineInterfaceWithMethods(

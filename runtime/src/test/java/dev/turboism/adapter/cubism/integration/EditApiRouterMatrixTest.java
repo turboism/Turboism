@@ -348,6 +348,42 @@ class EditApiRouterMatrixTest {
     }
 
     @Test
+    void deleteObjectParsesReflectMotionOnChildrenWithFalseDefault() throws Exception {
+        begin(socketA);
+        final FakeEditEngine.FakeSession session = service.sessions.get(0);
+
+        assertTrue(
+                response(socketA, "DeleteObject", "{\"ModelUID\":\"" + EditFixtures.MODEL_UID + "\",\"Id\":\"mesh-1\"}")
+                        .get("Result")
+                        .asBoolean());
+        final var defaultReq = (dev.turboism.sdk.cubism.edit.PartObjectOps.DeleteObject) session.parts.lastRequest;
+        assertEquals("mesh-1", defaultReq.object().id());
+        assertFalse(defaultReq.reflectMotionOnChildren(), "omitted ReflectMotionOnChildren must default to false");
+
+        assertTrue(response(
+                        socketA,
+                        "DeleteObject",
+                        "{\"ModelUID\":\"" + EditFixtures.MODEL_UID
+                                + "\",\"Id\":\"mesh-1\",\"ReflectMotionOnChildren\":false}")
+                .get("Result")
+                .asBoolean());
+        final var falseReq = (dev.turboism.sdk.cubism.edit.PartObjectOps.DeleteObject) session.parts.lastRequest;
+        assertEquals("mesh-1", falseReq.object().id());
+        assertFalse(falseReq.reflectMotionOnChildren(), "explicit ReflectMotionOnChildren=false must map to false");
+
+        assertTrue(response(
+                        socketA,
+                        "DeleteObject",
+                        "{\"ModelUID\":\"" + EditFixtures.MODEL_UID
+                                + "\",\"Id\":\"mesh-1\",\"ReflectMotionOnChildren\":true}")
+                .get("Result")
+                .asBoolean());
+        final var trueReq = (dev.turboism.sdk.cubism.edit.PartObjectOps.DeleteObject) session.parts.lastRequest;
+        assertEquals("mesh-1", trueReq.object().id());
+        assertTrue(trueReq.reflectMotionOnChildren(), "explicit ReflectMotionOnChildren=true must map to true");
+    }
+
+    @Test
     void readsInsideASessionUseTheOwnedSession() throws Exception {
         begin(socketA);
         response(socketA, "GetParameterStructure", modelData());

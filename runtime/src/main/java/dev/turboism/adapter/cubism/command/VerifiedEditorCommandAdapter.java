@@ -972,7 +972,7 @@ public final class VerifiedEditorCommandAdapter
             if (operations == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
             }
-            return onEdt(() -> operations.executeCreateSceneFromSounds(soundFiles, targetModelName));
+            return operations.executeCreateSceneFromSounds(soundFiles, targetModelName);
         } catch (RuntimeException exception) {
             reportFailure(commandId, exception);
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);

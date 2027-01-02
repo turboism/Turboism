@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
+import dev.turboism.adapter.cubism.command.export.FourPhaseLifecycleSupport;
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.plugin.Registration;
 import java.io.File;
@@ -24,9 +24,18 @@ import java.util.function.Supplier;
  */
 public final class ExportLifecycleCoordinator implements AutoCloseable {
 
-    private static final ThreadLocal<Integer> ACTIVE_DEPTH = ThreadLocal.withInitial(() -> 0);
+    private static final FourPhaseLifecycleSupport.ActiveScope ACTIVE_SCOPE =
+            new FourPhaseLifecycleSupport.ActiveScope();
 
-    private volatile RuntimeEventBroker eventBroker;
+    private final FourPhaseLifecycleSupport<ExportLifecycleEvent.Descriptor, ExportLifecycleEvent.BeforeVeto>
+            lifecycle = new FourPhaseLifecycleSupport<>(
+                    ACTIVE_SCOPE,
+                    true,
+                    ExportLifecycleEvent.BeforeVeto.class,
+                    ExportLifecycleCoordinator::openBeforeVetoCallback,
+                    ExportLifecycleEvent.Before::new,
+                    ExportLifecycleEvent.On::new,
+                    ExportLifecycleEvent.After::new);
     private final AtomicReference<InternalRuntimeExportArchiveHook> internalArchiveHook = new AtomicReference<>();
 
     /**
@@ -133,7 +142,7 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
      * @param broker runtime event broker
      */
     public ExportLifecycleCoordinator(final RuntimeEventBroker broker) {
-        this.eventBroker = Objects.requireNonNull(broker, "broker");
+        lifecycle.attachEventBroker(broker);
     }
 
     /**
@@ -142,14 +151,14 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
      * @param broker runtime event broker
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        this.eventBroker = Objects.requireNonNull(broker, "broker");
+        lifecycle.attachEventBroker(broker);
     }
 
     /** Releases the session event broker and any bound internal archive export hook. */
     @Override
     public void close() {
         internalArchiveHook.set(null);
-        eventBroker = null;
+        lifecycle.close();
     }
 
     /**
@@ -164,17 +173,7 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
      * @return invocation handle tracking veto and settlement state
      */
     public Invocation begin(final ExportLifecycleEvent.Descriptor descriptor) {
-        final ExportLifecycleEvent.Descriptor checked = Objects.requireNonNull(descriptor, "descriptor");
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return new Invocation(checked, Optional.empty(), true);
-        }
-        final Optional<String> veto = publishBeforeVeto(broker, checked);
-        if (veto.isPresent()) {
-            return new Invocation(checked, veto, false);
-        }
-        publishBeforeSafely(broker, checked);
-        return new Invocation(checked, Optional.empty(), true);
+        return new Invocation(lifecycle.begin(descriptor));
     }
 
     /**
@@ -191,16 +190,7 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
      * @return invocation handle tracking veto, activation, and settlement state
      */
     public Invocation beginDeferred(final ExportLifecycleEvent.Descriptor descriptor) {
-        final ExportLifecycleEvent.Descriptor checked = Objects.requireNonNull(descriptor, "descriptor");
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return new Invocation(checked, Optional.empty(), false);
-        }
-        final Optional<String> veto = publishBeforeVeto(broker, checked);
-        if (veto.isPresent()) {
-            return new Invocation(checked, veto, false);
-        }
-        return new Invocation(checked, Optional.empty(), false);
+        return new Invocation(lifecycle.beginDeferred(descriptor));
     }
 
     /**
@@ -214,17 +204,7 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
      * @return {@code true} if this call transitioned the invocation to the activated state
      */
     public boolean activateBefore(final Invocation invocation) {
-        if (invocation == null
-                || invocation.isCancelled()
-                || invocation.isSettled()
-                || !invocation.tryMarkBeforePublished()) {
-            return false;
-        }
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker != null) {
-            publishBeforeSafely(broker, invocation.descriptor());
-        }
-        return true;
+        return lifecycle.activateBefore(invocation == null ? null : invocation.state);
     }
 
     /**
@@ -255,39 +235,11 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
             final boolean succeeded,
             final Optional<String> failureSummary,
             final Optional<String> resolvedTargetName) {
-        if (invocation == null
-                || invocation.isCancelled()
-                || !invocation.isBeforePublished()
-                || !invocation.tryMarkSettled()) {
-            return;
-        }
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        final ExportLifecycleEvent.Descriptor base = invocation.descriptor();
-        final Optional<String> effectiveTarget = base.targetName().isPresent()
-                ? base.targetName()
-                : resolvedTargetName.flatMap(ExportLifecycleCoordinator::sanitizeTargetName);
-        final ExportLifecycleEvent.Descriptor settledDescriptor = effectiveTarget.equals(base.targetName())
-                ? base
-                : new ExportLifecycleEvent.Descriptor(
-                        base.kind(),
-                        base.origin(),
-                        base.documentId(),
-                        base.modelId(),
-                        effectiveTarget,
-                        base.commandId());
-        final Optional<String> normalizedFailure = succeeded ? Optional.empty() : normalizeOptionalText(failureSummary);
-        try {
-            if (succeeded) {
-                broker.publishRuntime(new ExportLifecycleEvent.On(settledDescriptor));
-            }
-            broker.publishRuntime(new ExportLifecycleEvent.After(settledDescriptor, succeeded, normalizedFailure));
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            // Event publication failures must never alter the host export outcome.
-        }
+        lifecycle.complete(
+                invocation == null ? null : invocation.state,
+                succeeded,
+                failureSummary,
+                base -> resolveSettledDescriptor(base, resolvedTargetName));
     }
 
     /**
@@ -296,12 +248,7 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
      * @return {@code true} when an outer export entry point already owns lifecycle publication
      */
     public boolean isActiveOnCurrentThread() {
-        final Integer depth = ACTIVE_DEPTH.get();
-        final boolean active = depth != null && depth > 0;
-        if (!active) {
-            ACTIVE_DEPTH.remove();
-        }
-        return active;
+        return lifecycle.isActiveOnCurrentThread();
     }
 
     /**
@@ -314,19 +261,7 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
      * @return result of {@code action}
      */
     public <T> T runWithinActiveScope(final Supplier<T> action) {
-        Objects.requireNonNull(action, "action");
-        final int next = ACTIVE_DEPTH.get() + 1;
-        ACTIVE_DEPTH.set(next);
-        try {
-            return action.get();
-        } finally {
-            final int remaining = ACTIVE_DEPTH.get() - 1;
-            if (remaining <= 0) {
-                ACTIVE_DEPTH.remove();
-            } else {
-                ACTIVE_DEPTH.set(remaining);
-            }
-        }
+        return lifecycle.runWithinActiveScope(action);
     }
 
     /**
@@ -336,11 +271,7 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
      * @return sanitized base file name, or empty when absent or blank
      */
     public static Optional<String> sanitizeTargetName(final Path path) {
-        if (path == null) {
-            return Optional.empty();
-        }
-        final Path fileName = path.getFileName();
-        return fileName == null ? Optional.empty() : sanitizeTargetName(fileName.toString());
+        return FourPhaseLifecycleSupport.sanitizeFileName(path);
     }
 
     /**
@@ -350,10 +281,7 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
      * @return sanitized base file name, or empty when absent or blank
      */
     public static Optional<String> sanitizeTargetName(final File file) {
-        if (file == null) {
-            return Optional.empty();
-        }
-        return sanitizeTargetName(file.getName());
+        return FourPhaseLifecycleSupport.sanitizeFileName(file);
     }
 
     /**
@@ -363,12 +291,7 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
      * @return sanitized base file name, or empty when null or blank
      */
     public static Optional<String> sanitizeTargetName(final String rawName) {
-        if (rawName == null || rawName.isBlank()) {
-            return Optional.empty();
-        }
-        final int slash = Math.max(rawName.lastIndexOf('/'), rawName.lastIndexOf('\\'));
-        final String base = (slash >= 0 ? rawName.substring(slash + 1) : rawName).trim();
-        return base.isEmpty() ? Optional.empty() : Optional.of(base);
+        return FourPhaseLifecycleSupport.sanitizeFileName(rawName);
     }
 
     /**
@@ -378,11 +301,7 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
      * @return trimmed non-blank optional text, or empty
      */
     public static Optional<String> normalizeOptionalText(final Optional<String> value) {
-        if (value == null || value.isEmpty()) {
-            return Optional.empty();
-        }
-        final String text = value.get().trim();
-        return text.isEmpty() ? Optional.empty() : Optional.of(text);
+        return FourPhaseLifecycleSupport.normalizeOptionalText(value);
     }
 
     /**
@@ -392,55 +311,38 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
      * @return trimmed non-blank optional text, or empty
      */
     public static Optional<String> optionalText(final String value) {
-        if (value == null || value.isBlank()) {
-            return Optional.empty();
-        }
-        return Optional.of(value.trim());
+        return FourPhaseLifecycleSupport.optionalText(value);
     }
 
-    private static Optional<String> publishBeforeVeto(
-            final RuntimeEventBroker broker, final ExportLifecycleEvent.Descriptor descriptor) {
-        return broker.publishRuntimeCancellableScoped(ExportLifecycleEvent.BeforeVeto.class, () -> {
-            final ExportLifecycleEvent.BeforeVeto.Callback callback =
-                    ExportLifecycleEvent.BeforeVeto.openCallback(descriptor);
-            return new RuntimeEventBroker.CancellableCallback() {
-                @Override
-                public ExportLifecycleEvent.BeforeVeto event() {
-                    return callback.event();
-                }
-
-                @Override
-                public void close() {
-                    callback.close();
-                }
-            };
-        });
+    private static ExportLifecycleEvent.Descriptor resolveSettledDescriptor(
+            final ExportLifecycleEvent.Descriptor base, final Optional<String> resolvedTargetName) {
+        final Optional<String> effectiveTarget = base.targetName().isPresent()
+                ? base.targetName()
+                : resolvedTargetName.flatMap(FourPhaseLifecycleSupport::sanitizeFileName);
+        return effectiveTarget.equals(base.targetName())
+                ? base
+                : new ExportLifecycleEvent.Descriptor(
+                        base.kind(),
+                        base.origin(),
+                        base.documentId(),
+                        base.modelId(),
+                        effectiveTarget,
+                        base.commandId());
     }
 
-    private static void publishBeforeSafely(
-            final RuntimeEventBroker broker, final ExportLifecycleEvent.Descriptor descriptor) {
-        try {
-            broker.publishRuntimeSync(new ExportLifecycleEvent.Before(descriptor));
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            // Observational Before failures must not abort a permitted export.
-        }
+    private static RuntimeEventBroker.CancellableCallback openBeforeVetoCallback(
+            final ExportLifecycleEvent.Descriptor descriptor) {
+        final ExportLifecycleEvent.BeforeVeto.Callback callback =
+                ExportLifecycleEvent.BeforeVeto.openCallback(descriptor);
+        return FourPhaseLifecycleSupport.cancellableCallback(callback::event, callback::close);
     }
 
     /** Correlation handle for one export lifecycle invocation. */
     public static final class Invocation {
-        private final ExportLifecycleEvent.Descriptor descriptor;
-        private final Optional<String> cancellationReason;
-        private final AtomicBoolean beforePublished;
-        private final AtomicBoolean settled = new AtomicBoolean();
+        private final FourPhaseLifecycleSupport.InvocationState<ExportLifecycleEvent.Descriptor> state;
 
-        private Invocation(
-                final ExportLifecycleEvent.Descriptor descriptor,
-                final Optional<String> cancellationReason,
-                final boolean beforePublished) {
-            this.descriptor = Objects.requireNonNull(descriptor, "descriptor");
-            this.cancellationReason = Objects.requireNonNull(cancellationReason, "cancellationReason");
-            this.beforePublished = new AtomicBoolean(beforePublished);
+        private Invocation(final FourPhaseLifecycleSupport.InvocationState<ExportLifecycleEvent.Descriptor> state) {
+            this.state = Objects.requireNonNull(state, "state");
         }
 
         /**
@@ -449,7 +351,7 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
          * @return immutable export descriptor
          */
         public ExportLifecycleEvent.Descriptor descriptor() {
-            return descriptor;
+            return state.descriptor();
         }
 
         /**
@@ -458,7 +360,7 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
          * @return {@code true} when cancelled by a {@code BeforeVeto} subscriber
          */
         public boolean isCancelled() {
-            return cancellationReason.isPresent();
+            return state.isCancelled();
         }
 
         /**
@@ -467,7 +369,7 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
          * @return {@code true} when {@code Before} was published eagerly or via {@link #activateBefore}
          */
         public boolean isBeforePublished() {
-            return beforePublished.get();
+            return state.isBeforePublished();
         }
 
         /**
@@ -476,19 +378,7 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
          * @return optional cancellation reason
          */
         public Optional<String> cancellationReason() {
-            return cancellationReason;
-        }
-
-        private boolean isSettled() {
-            return settled.get();
-        }
-
-        private boolean tryMarkBeforePublished() {
-            return beforePublished.compareAndSet(false, true);
-        }
-
-        private boolean tryMarkSettled() {
-            return settled.compareAndSet(false, true);
+            return state.cancellationReason();
         }
     }
 }

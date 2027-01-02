@@ -469,12 +469,21 @@ class PluginCliAndWheelPart4Test(_PluginCliAndWheelBase):
             self.assertIn("workflow_dispatch:", sync_wf_text)
             self.assertNotIn("schedule:", sync_wf_text)
             self.assertRegex(sync_wf_text, r"(?m)^permissions:\n  contents: read\n\n")
-            self.assertIn('event_type="upstream-python-ast-rules-updated"', sync_wf_text)
-            self.assertRegex(sync_wf_text, r"actions/create-github-app-token@[0-9a-f]{40}\b")
-            self.assertIn("PERMISSION_SYNC_APP_ID", sync_wf_text)
-            self.assertIn("PERMISSION_SYNC_APP_PRIVATE_KEY", sync_wf_text)
-            self.assertIn("GH_TOKEN: ${{ steps.app_token.outputs.token }}", sync_wf_text)
+            self.assertIn(
+                "uses: ./.github/workflows/reusable-cross-repo-dispatch.yml", sync_wf_text
+            )
+            self.assertIn("event_type: upstream-python-ast-rules-updated", sync_wf_text)
+            self.assertIn("secrets: inherit", sync_wf_text)
             self.assertNotIn("PLUGIN_DIRECTORY_DISPATCH_TOKEN", sync_wf_text)
+
+            reusable_wf = ROOT / ".github" / "workflows" / "reusable-cross-repo-dispatch.yml"
+            self.assertTrue(reusable_wf.is_file(), "Missing reusable-cross-repo-dispatch.yml")
+            reusable_wf_text = reusable_wf.read_text(encoding="utf-8")
+            self.assertRegex(reusable_wf_text, r"actions/create-github-app-token@[0-9a-f]{40}\b")
+            self.assertIn("PERMISSION_SYNC_APP_ID", reusable_wf_text)
+            self.assertIn("PERMISSION_SYNC_APP_PRIVATE_KEY", reusable_wf_text)
+            self.assertIn("GH_TOKEN: ${{ steps.app_token.outputs.token }}", reusable_wf_text)
+            self.assertNotIn("PLUGIN_DIRECTORY_DISPATCH_TOKEN", reusable_wf_text)
 
             runtime_sets: dict[str, set[str]] = {}
             for runtime_file in sorted(

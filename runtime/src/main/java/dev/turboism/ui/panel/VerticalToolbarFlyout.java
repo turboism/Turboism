@@ -209,12 +209,15 @@ final class VerticalToolbarFlyout {
                 relayoutFloatingWindows();
             } else {
                 final Dimension size = clampSize(button, preferredSize);
-                dialog.setSize(size);
                 positionBesideAnchor(dialog, anchor, size, Integer.MIN_VALUE);
             }
             frameRoot.revalidate();
             frameRoot.repaint();
             dialog.setVisible(true);
+            if (dock != null && savedBounds.isEmpty()) {
+                // Reapplies stacked bounds after mapping so X11 window managers do not snap new dialogs to (0, 0).
+                relayoutFloatingWindows();
+            }
             dialog.toFront();
             return token;
         }
@@ -529,7 +532,6 @@ final class VerticalToolbarFlyout {
                     final int buttonHeight = Math.max(1, button.getHeight());
                     final Dimension clamped = clampSize(button, entry.preferredSize());
                     final Dimension targetSize = new Dimension(clamped.width, Math.min(clamped.height, perEntryCap));
-                    entry.window().setSize(targetSize);
                     final int placedY = positionBesideAnchor(entry.window(), entry.anchor(), targetSize, minNextTopY);
                     final int nextTopY = placedY + targetSize.height + ANCHOR_GAP;
                     minNextTopY = nextTopY;
@@ -711,7 +713,7 @@ final class VerticalToolbarFlyout {
             final int desiredY = minTopY == Integer.MIN_VALUE ? point.y : Math.max(point.y, minTopY);
             final GraphicsConfiguration screen = button.getGraphicsConfiguration();
             if (screen == null) {
-                dialog.setLocation(point.x - size.width - ANCHOR_GAP, desiredY);
+                dialog.setBounds(point.x - size.width - ANCHOR_GAP, desiredY, size.width, size.height);
                 return desiredY;
             }
             final Rectangle bounds = screen.getBounds();
@@ -727,7 +729,10 @@ final class VerticalToolbarFlyout {
             final int clampedY = minTopY == Integer.MIN_VALUE
                     ? Math.max(minScreenY, Math.min(desiredY, maxScreenY))
                     : Math.max(minTopY, Math.min(desiredY, Math.max(minTopY, maxScreenY)));
-            dialog.setLocation(Math.max(firstX, Math.min(openLeft ? leftX : rightX, lastX)), clampedY);
+            // Updates location and size atomically so X11/Openbox does not overwrite a pending resize with stale
+            // height.
+            dialog.setBounds(
+                    Math.max(firstX, Math.min(openLeft ? leftX : rightX, lastX)), clampedY, size.width, size.height);
             return clampedY;
         }
     }
