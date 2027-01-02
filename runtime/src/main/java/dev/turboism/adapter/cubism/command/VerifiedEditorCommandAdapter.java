@@ -823,8 +823,7 @@ public final class VerifiedEditorCommandAdapter
                 return operations.execute(command);
             }
             if (command.command() == EditorFileCommand.EXPORT_VIDEO) {
-                final VerifiedEditorFileCommandOperations.VideoRenderStaging staging =
-                        operations.renderVideoFramesOnEdt(command);
+                final var staging = operations.renderVideoFramesOnEdt(command);
                 if (staging.immediateResult() != null) {
                     return staging.immediateResult();
                 }

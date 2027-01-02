@@ -1,7 +1,8 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@cubism.view.palette.parameter.rowRepaintOwner", "@cubism.doc.model.morphTarget.rowRepaintTarget", "@cubism.doc.model.morphTarget.KeyFormMorphTargetSet", "@cubism.doc.model.morphTarget.KeyFormMorphTarget", "@cubism.doc.model.interpolator.KeyformGridSource", "@cubism.doc.model.interpolator.KeyformBindingSource", "@cubism.doc.model.morphTarget.extendedInterpolation.ExtendedKeyFormMorphTargetSet" ],
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-keyform-grid-classes.json" ],
+  "default": [ "@cubism.view.palette.parameter.rowRepaintOwner", "@cubism.doc.model.morphTarget.rowRepaintTarget", "@cubism.doc.model.morphTarget.KeyFormMorphTargetSet", "@cubism.doc.model.morphTarget.KeyFormMorphTarget", "@cubism.doc.model.morphTarget.extendedInterpolation.ExtendedKeyFormMorphTargetSet" ],
   "values": {
     "default": {
       "controllerOwner": "@cubism.view.palette.parameter.s",

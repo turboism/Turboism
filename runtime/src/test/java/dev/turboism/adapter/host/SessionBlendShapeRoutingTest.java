@@ -40,6 +40,18 @@ class SessionBlendShapeRoutingTest {
             }
 
             @Override
+            public Metadata metadata() {
+                calls.add("metadata");
+                return new Metadata("src", "base", List.of(), List.of());
+            }
+
+            @Override
+            public List<WeightLimit> weightLimits() {
+                calls.add("weightLimits");
+                return List.of();
+            }
+
+            @Override
             public void bind(final List<Float> keys) {
                 calls.add("bind");
             }
@@ -117,6 +129,8 @@ class SessionBlendShapeRoutingTest {
                 .parameterBindings(new ParameterId("ParamBlend"))
                 .blendShapes(ParameterBindingTarget.artMesh(new ArtMeshId("mesh")));
 
+        assertEquals(new BlendShapeOperations.Metadata("src", "base", List.of(), List.of()), blend.metadata());
+        assertEquals(List.of(), blend.weightLimits());
         blend.deleteKey(0.5f);
         blend.unbind();
         blend.moveKey(0.5f, 0.75f);
@@ -126,10 +140,12 @@ class SessionBlendShapeRoutingTest {
         assertEquals(Map.of("f1", color), blend.formMultiplyColors());
         blend.writeScreenColor(1f, color);
         assertEquals(Map.of("f1", color), blend.formScreenColors());
-        assertEquals(9, calls.size());
+        assertEquals(11, calls.size());
         calls.clear();
 
         host.deactivate();
+        assertThrows(IllegalStateException.class, blend::metadata);
+        assertThrows(IllegalStateException.class, blend::weightLimits);
         assertThrows(IllegalStateException.class, () -> blend.deleteKey(0.5f));
         assertThrows(IllegalStateException.class, blend::unbind);
         assertThrows(IllegalStateException.class, () -> blend.moveKey(0.5f, 0.75f));
