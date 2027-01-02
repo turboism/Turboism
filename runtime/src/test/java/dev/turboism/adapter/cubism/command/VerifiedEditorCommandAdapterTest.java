@@ -19,6 +19,7 @@ import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.command.export.EditorSceneExportScope;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocExportType;
+import dev.turboism.test.ui.SwingUiTest;
 import dev.turboism.ui.host.EdtDispatch;
 import java.io.File;
 import java.io.IOException;
@@ -41,6 +42,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+@SwingUiTest
 class VerifiedEditorCommandAdapterTest {
 
     @TempDir

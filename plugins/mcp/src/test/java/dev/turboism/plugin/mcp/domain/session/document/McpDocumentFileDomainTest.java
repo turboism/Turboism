@@ -1582,6 +1582,81 @@ class McpDocumentFileDomainTest {
         }
     }
 
+    @Test
+    void openAndImportPsdUseDirectAffinityDispatchOffUiThreadAndEnforceCapacityOnUiThread() {
+        for (String toolName : List.of(McpDocumentFileDomain.OPEN, McpDocumentFileDomain.IMPORT_PSD)) {
+            var f = new Fixture();
+            f.command = EditorFileCommand.OPEN;
+            f.commandId = EditorFileCommand.OPEN.id();
+            var uiRuns = new java.util.concurrent.atomic.AtomicInteger();
+            var onUiThread = new java.util.concurrent.atomic.AtomicBoolean();
+            var nativeSawUiThread = new java.util.concurrent.atomic.AtomicBoolean(true);
+            var execution = new McpExecutionBridge(new UiScheduler() {
+                public Registration runOnUiThread(Runnable work) {
+                    uiRuns.incrementAndGet();
+                    onUiThread.set(true);
+                    try {
+                        work.run();
+                    } finally {
+                        onUiThread.set(false);
+                    }
+                    return () -> {};
+                }
+
+                public Registration runOnUiThreadLater(Runnable work, Duration delay) {
+                    throw new AssertionError();
+                }
+            });
+            f.onNative = () -> nativeSawUiThread.set(onUiThread.get());
+            var tools = new McpDocumentFileDomain(f.commands, f.grants.domain, execution, () -> f.state, f.documents)
+                    .tools();
+
+            assertEquals(
+                    McpExecutionAffinity.DIRECT,
+                    tools.registration(toolName).affinity(),
+                    toolName + " must register with DIRECT affinity");
+
+            var args = Map.<String, Object>of(
+                    "operationId",
+                    "off-edt-" + toolName,
+                    "grantId",
+                    f.grant(UserFileMode.READ, List.of("psd")),
+                    "documentSnapshotId",
+                    f.snapshotId());
+            @SuppressWarnings("unchecked")
+            var out = (Map<String, Object>) McpRequestRegistry.inSession(f.session, () -> tools.call(toolName, args))
+                    .get("structuredContent");
+
+            assertEquals("EXECUTED", out.get("outcome"), toolName + ": " + out);
+            assertFalse(nativeSawUiThread.get(), toolName + " must invoke commands.execute off the UI thread");
+            assertEquals(
+                    3,
+                    uiRuns.get(),
+                    toolName + ": pre-check, second state check, and post-readback must still run on UI thread");
+
+            // Document capacity limit (128 docs) must still reject on the UI thread before consuming grant or executing
+            var full = new Fixture();
+            full.command = EditorFileCommand.OPEN;
+            full.commandId = EditorFileCommand.OPEN.id();
+            full.inventory.docs.clear();
+            for (int i = 0; i < 128; i++) {
+                full.inventory.docs.add(McpDocumentLifecycleDomainTest.doc("doc-" + i, "model-" + i));
+            }
+            full.inventory.active = full.inventory.docs.get(0);
+            var capacityArgs = Map.<String, Object>of(
+                    "operationId",
+                    "capacity-" + toolName,
+                    "grantId",
+                    full.grant(UserFileMode.READ, List.of("psd")),
+                    "documentSnapshotId",
+                    full.snapshotId());
+            var capacityOut = full.call(toolName, capacityArgs);
+            assertEquals("NOT_APPLIED", capacityOut.get("outcome"), toolName + ": " + capacityOut);
+            assertEquals("ADMISSION_REJECTED", capacityOut.get("code"), toolName + ": " + capacityOut);
+            assertEquals(0, full.saves, toolName + " must not execute native command when at document capacity");
+        }
+    }
+
     static Map<String, Object> fstate() {
         return Map.of(
                 "documentId",

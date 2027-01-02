@@ -577,7 +577,8 @@ public final class McpDocumentFileDomain {
     }
 
     private static boolean isOffEdtFileCommand(EditorFileCommand command) {
-        return command == EditorFileCommand.REIMPORT_PSD
+        return command == EditorFileCommand.OPEN
+                || command == EditorFileCommand.REIMPORT_PSD
                 || command == EditorFileCommand.IMPORT_MOTION
                 || command == EditorFileCommand.EXPORT_MOTION
                 || command == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
@@ -706,6 +707,7 @@ public final class McpDocumentFileDomain {
                 if (!before.equals(expected)) {
                     return "STALE_STATE";
                 }
+                if (job.command == EditorFileCommand.OPEN) McpDocumentLifecycleDomain.checkCapacity(before);
                 return commands.isAvailable() ? null : "UNAVAILABLE";
             });
             if (preCheckError != null) {
