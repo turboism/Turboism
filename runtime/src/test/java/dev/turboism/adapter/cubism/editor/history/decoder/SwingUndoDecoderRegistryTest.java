@@ -524,6 +524,8 @@ final class SwingUndoDecoderRegistryTest {
 
         final StaticSelector editSel =
                 resolver.verifiedSelector(EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_CLASS_ALIAS);
+        final StaticSelector targetSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_TARGET_ALIAS);
         final StaticSelector beforeSel =
                 resolver.verifiedSelector(EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_BEFORE_ALIAS);
         final StaticSelector afterSel =
@@ -571,8 +573,48 @@ final class SwingUndoDecoderRegistryTest {
                         m12Sel.memberName(), -5.5f));
 
         final Class<?> editClass = defineUndoEditWithFields(
-                loader, editSel.ownerInternalName(), "Transform Template", List.of(beforeSel, afterSel));
+                loader, editSel.ownerInternalName(), "Transform Template", List.of(targetSel, beforeSel, afterSel));
+
+        // 1) ADD_EDIT_TIP before drag: target == before, lazy after field is null -> PARTIAL + lazyPostStatePending
+        final Object preDragEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(preDragEdit, targetSel.memberName(), beforeAffine);
+        setField(preDragEdit, beforeSel.memberName(), beforeAffine);
+        final SwingUndoDecoderRegistry.SwingDecodeResult preDragTipResult =
+                registry.decode(resolver, preDragEdit, SwingUndoDecoderRegistry.SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertTrue(preDragTipResult.tier2());
+        assertEquals("SWING.TEMPLATE", preDragTipResult.domain());
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, preDragTipResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.template.transform-partial"),
+                preDragTipResult.detail().degradationCode());
+        assertTrue(preDragTipResult.lazyPostStatePending());
+        assertEquals(
+                "TEMPLATE_TRANSFORM", preDragTipResult.detail().targets().get(0).type());
+        assertEquals(
+                Optional.of("[1.0,0.0,0.0;0.0,1.0,0.0]"),
+                preDragTipResult.detail().changes().get(0).before());
+        assertTrue(preDragTipResult.detail().changes().get(0).after().isEmpty());
+
+        // 2) Both before and after missing -> PARTIAL with lazyPostStatePending = false
+        final Object missingBothEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(missingBothEdit, targetSel.memberName(), beforeAffine);
+        final SwingUndoDecoderRegistry.SwingDecodeResult missingBothResult = registry.decode(
+                resolver, missingBothEdit, SwingUndoDecoderRegistry.SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertTrue(missingBothResult.tier2());
+        assertEquals("SWING.TEMPLATE", missingBothResult.domain());
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, missingBothResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.template.transform-partial"),
+                missingBothResult.detail().degradationCode());
+        assertFalse(missingBothResult.lazyPostStatePending());
+        assertTrue(missingBothResult.detail().changes().get(0).before().isEmpty());
+        assertTrue(missingBothResult.detail().changes().get(0).after().isEmpty());
+
+        // 3) After field populated -> FULL with lazyPostStatePending = false
         final Object edit = editClass.getDeclaredConstructor().newInstance();
+        setField(edit, targetSel.memberName(), afterAffine);
         setField(edit, beforeSel.memberName(), beforeAffine);
         setField(edit, afterSel.memberName(), afterAffine);
 
@@ -580,6 +622,8 @@ final class SwingUndoDecoderRegistryTest {
         assertTrue(result.tier2());
         assertEquals("SWING.TEMPLATE", result.domain());
         assertEquals(HistoryAction.DetailLevel.FULL, result.detail().detailLevel());
+        assertFalse(result.lazyPostStatePending());
+        assertTrue(result.detail().degradationCode().isEmpty());
         assertEquals("TEMPLATE_TRANSFORM", result.detail().targets().get(0).type());
         assertEquals(
                 Optional.of("[1.0,0.0,0.0;0.0,1.0,0.0]"),
